@@ -15,6 +15,7 @@ from typing import Final
 
 from alerting_platform.grafana import Grafana, GrafanaSettings
 from core import TelemetrySettings, the_clock
+from deployment_platform import DeployedServiceSettings
 from deployment_platform.argocd import ArgoCdReads, ArgoCdReadSettings
 from evidence_contract import EvidenceWindows, MetricBucket, RuleSeries, SeriesQuery
 from log_source.target_service import TargetServiceLogSettings, target_service_logs
@@ -37,6 +38,7 @@ from apps.adapters.embedding import the_embedder_for
 from apps.adapters.trace_backend import TraceBackendSettings, to_the_trace_backend
 from apps.adapters.vector_search import VectorStoreSettings, a_search_opened_on_first_use
 from apps.starting.database import BETWEEN_ASKS, once_the_database_answers
+from apps.starting.deployed import the_undeclared_named
 from apps.starting.floors import the_floor_is_its_models
 
 # What this process is called in its telemetry, and the directory its runs are
@@ -172,6 +174,7 @@ def main() -> None:
         once_the_database_answers(lambda: open_pool(database, holding=None),
                                   pause=BETWEEN_ASKS) as pool
     ):
+        deployed = the_undeclared_named(DeployedServiceSettings(), beside=declared.repository)
         store = VectorStoreSettings()
         # The store's reading side, one for each repository's collection - the one
         # the catch-up loop fills, which pairs a repository with its collection the
@@ -194,8 +197,9 @@ def main() -> None:
             # The deployment platform's adapter, built here for the same reason
             # and handed on as its reads port - the read tier's own, holding the
             # read credential alone, since its settings have nowhere to put the
-            # one that rolls back.
-            ArgoCdReads(ArgoCdReadSettings()),
+            # one that rolls back. What the platform calls each service is this
+            # deployment's to declare, and the write tier is told the same.
+            ArgoCdReads(ArgoCdReadSettings(), deployed.of),
             # The code host's reading side, built here for the same reason -
             # holding the read credential alone, since its settings have nowhere
             # to put the one that pushes.

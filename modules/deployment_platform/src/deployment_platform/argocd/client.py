@@ -5,6 +5,11 @@ a managed resource is addressed by, the bodies its actions and patches take, and
 where in each answer the fact asked about lives. Everything above the port asks
 for what it wants and gets Argus's own values back.
 
+And the only place that knows what the platform calls a service. Everything above
+asks by the service's own name, and here alone it becomes the application and the
+Deployment that service is deployed as (`deployed.DeployedAs`). Neither is ever
+answered with: what is said of a service names the service.
+
 One client, built once, carries what every request shares - where the server is,
 the credential, and how long to wait - so none of the three can be forgotten on a
 request or spelled differently on two. The routes are templates, because the
@@ -100,6 +105,7 @@ from deployment_platform.argocd.server import (
     SyncPhase,
     SyncRun,
 )
+from deployment_platform.deployed import DeployedAsOf
 from deployment_platform.failures import DeploymentPlatformRefused, DeploymentPlatformUnavailable
 from deployment_platform.port import Applied, ComparedRollout, DeploymentRecord, Mark
 
@@ -249,7 +255,8 @@ class ArgoCdServerSettings(AdapterSettings):
     # application - restarting a dependency is confirmed by looking at the
     # dependency.
     argocd_resource_tree_path: str = "/argocd/{application}/resource-tree"
-    # Which namespace the application's own Deployment lives in: the one its
+    # Which namespace the application's own Deployment lives in, where its service
+    # declares none of its own (`DEPLOYED_SERVICES`): the one its
     # rollout is read from, and the one a scale-out is written to. Its own
     # setting rather than the restart's reused: a restart may be addressed at a
     # dependency in somebody else's namespace, where a scale-out only ever
@@ -314,10 +321,11 @@ class ArgoCdSettings(ArgoCdServerSettings):
     # entry to find it by. A real Argo CD's is
     # `/api/v1/applications/{application}/manifests`.
     argocd_manifests_path: str = "/argocd/{application}/manifests"
-    # Which namespace the deployment being restarted lives in. The resource
-    # itself is not configured: it is the service being restarted, because a
-    # fixed name would carry the alerting service's deployment into a request
-    # addressed at one of its dependencies.
+    # Which namespace the deployment being restarted lives in, where its service
+    # declares none of its own (`DEPLOYED_SERVICES`). The resource itself is not
+    # configured here: it is the service being restarted, because a fixed name
+    # would carry the alerting service's deployment into a request addressed at
+    # one of its dependencies.
     restart_namespace: str = "production"
 
 
@@ -327,15 +335,18 @@ class _OneServer[S: ArgoCdServerSettings]:
     and every read the read tier asks.
 
     A class because everything here shares one configured client, and every
-    request is a method on it. `transport` is where a test puts the platform; left
-    out, requests go over the network.
+    request is a method on it. Each is asked by a service's own name, and
+    `deployed_as` says what the platform calls it. `transport` is where a test puts
+    the platform; left out, requests go over the network.
     """
 
     def __init__(self,
                  settings: S,
                  credential: str,
+                 deployed_as: DeployedAsOf,
                  transport: httpx2.BaseTransport | None) -> None:
         self._settings = settings
+        self._deployed_as = deployed_as
         self._client = httpx2.Client(
             base_url=settings.argocd_base_url,
             headers=_headers_for(credential),
@@ -343,7 +354,7 @@ class _OneServer[S: ArgoCdServerSettings]:
             transport=transport
         )
 
-    def deployments_of(self, application: str, /) -> list[DeploymentRecord]:
+    def deployments_of(self, service: str, /) -> list[DeploymentRecord]:
         """Every deployment recorded, in the order the platform serves them.
 
         `history` is `omitempty` in Argo CD's own type, so an application that has
@@ -351,19 +362,19 @@ class _OneServer[S: ArgoCdServerSettings]:
         """
         return [
             _a_record_of(entry, self._settings.argocd_actor)
-            for entry in self._history_served(application, DeployedApplication[LandedFrom])
+            for entry in self._history_served(service, DeployedApplication[LandedFrom])
         ]
 
     def _history_served[E: Landed](self,
-                                   application: str,
+                                   service: str,
                                    shape: type[DeployedApplication[E]]) -> list[E]:
         """The application's history as the platform serves it, each entry read
         for as much of it as `shape` asks."""
         return _read_as(
-            shape, self._application(application), f"[{application}]'s deployment history"
+            shape, self._application(service), f"[{service}]'s deployment history"
         ).status.history
 
-    def rollout_of(self, application: str, /) -> RolloutProgress:
+    def rollout_of(self, service: str, /) -> RolloutProgress:
         """How far the running Deployment has got, read from the live resource.
 
         Asked for by the Deployment's own selectors, as every read of it is: the
@@ -382,9 +393,9 @@ class _OneServer[S: ArgoCdServerSettings]:
         because a guessed count is how a rollout nobody can read becomes one
         reported as converged.
         """
-        return _the_progress_of(application, self._the_live_deployment(application))
+        return _the_progress_of(service, self._the_live_deployment(service))
 
-    def compared_rollout_of(self, application: str, /) -> ComparedRollout:
+    def compared_rollout_of(self, service: str, /) -> ComparedRollout:
         """The rollout, and how many of the replicas still to be replaced run what the
         ones replacing them run.
 
@@ -396,13 +407,13 @@ class _OneServer[S: ArgoCdServerSettings]:
         shows that a restart or a write of Argus's may be why. Every other rollout is
         answered from the Deployment alone.
         """
-        live = self._the_live_deployment(application)
-        progress = _the_progress_of(application, live)
+        live = self._the_live_deployment(service)
+        progress = _the_progress_of(service, live)
 
         if progress.standing is not RolloutStanding.CONVERGING:
             return ComparedRollout(progress=progress, replicas_replaced_alike=0)
 
-        deployment = _read_as(TemplatedDeployment, live, f"[{application}]'s running Deployment")
+        deployment = _read_as(TemplatedDeployment, live, f"[{service}]'s running Deployment")
 
         if not _may_be_making_the_same_pods(deployment):
             return ComparedRollout(progress=progress, replicas_replaced_alike=0)
@@ -410,13 +421,13 @@ class _OneServer[S: ArgoCdServerSettings]:
         return ComparedRollout(
             progress=progress,
             replicas_replaced_alike=self._those_replaced_alike(
-                application, deployment.spec.template,
+                service, deployment.spec.template,
                 behind=progress.replicas_serving - progress.replicas_updated
             )
         )
 
     def _those_replaced_alike(self,
-                              application: str,
+                              service: str,
                               template: dict[str, JsonValue],
                               *,
                               behind: int) -> int:
@@ -433,14 +444,14 @@ class _OneServer[S: ArgoCdServerSettings]:
         """
         made_from = _without(template, *_THE_HASH)
         what_they_run = _what_its_pods_run(template)
-        older = [one for one in self._replica_sets_with_pods(application)
+        older = [one for one in self._replica_sets_with_pods(service)
                  if _without(one.spec.template, *_THE_HASH) != made_from]
         alike = [one for one in older
                  if _what_its_pods_run(one.spec.template) == what_they_run]
 
         if not older:
             raise DeploymentPlatformRefused(
-                f"[{application}] has {behind} replica{'' if behind == 1 else 's'} not "
+                f"[{service}] has {behind} replica{'' if behind == 1 else 's'} not "
                 f"updated, and no ReplicaSet of "
                 f"its Deployment says what they were made from",
                 known_not_applied=True
@@ -451,47 +462,48 @@ class _OneServer[S: ArgoCdServerSettings]:
 
         return min(sum(one.status.replicas for one in alike), behind - 1)
 
-    def _replica_sets_with_pods(self, application: str) -> list[TemplatedReplicaSet]:
+    def _replica_sets_with_pods(self, service: str) -> list[TemplatedReplicaSet]:
         """The ReplicaSets of the application's own Deployment that have pods.
 
         Found by the pods the tree lists, because a Deployment keeps its last ten
         ReplicaSets with none, and read whole, because the tree says nothing of a
         template. One whose every pod is going has none left to replace.
         """
-        what = f"[{application}]'s resource tree"
-        tree = _read_as(Tree, self._tree(application), what)
+        what = f"[{service}]'s resource tree"
+        tree = _read_as(Tree, self._tree(service), what)
         owners_of_pods = {
             (parent.namespace, parent.name)
             for node in _of_kind(POD_KIND, tree)
             for parent in _read_as(OwnedNode, node, what).parents
             if parent.kind == REPLICA_SET_KIND
         }
+        its_deployment = self._deployed_as(service).deployment
         found = []
 
         for node in _of_kind(REPLICA_SET_KIND, tree):
             replica_set = _read_as(OwnedNode, node, what)
             of_the_deployment = any(
-                parent.kind == DEPLOYMENT_KIND and parent.name == application
+                parent.kind == DEPLOYMENT_KIND and parent.name == its_deployment
                 for parent in replica_set.parents
             )
 
             if of_the_deployment and (replica_set.namespace, replica_set.name) in owners_of_pods:
-                found.append(self._the_replica_set(application, replica_set))
+                found.append(self._the_replica_set(service, replica_set))
 
         return [one for one in found if one.status.replicas > 0]
 
-    def _the_replica_set(self, application: str, node: OwnedNode) -> TemplatedReplicaSet:
+    def _the_replica_set(self, service: str, node: OwnedNode) -> TemplatedReplicaSet:
         selected = {
-            **self._the_deployment_of(application),
+            **self._the_deployment_of(service),
             "resourceName": node.name,
             NAMESPACE: node.namespace,
             KIND: REPLICA_SET_KIND
         }
 
-        return _read_as(TemplatedReplicaSet, self._manifest(application, selected),
-                        f"[{application}]'s ReplicaSet [{node.name}]")
+        return _read_as(TemplatedReplicaSet, self._manifest(service, selected),
+                        f"[{service}]'s ReplicaSet [{node.name}]")
 
-    def placements_of(self, application: str, /) -> list[PodPlacement]:
+    def placements_of(self, service: str, /) -> list[PodPlacement]:
         """Each pod's node off its own info, and that node's card off the host of
         the same name.
 
@@ -502,8 +514,8 @@ class _OneServer[S: ArgoCdServerSettings]:
         label, says nothing about a card - a platform not allow-listing the label
         and a node with no GPU look the same here, and neither is a guess.
         """
-        what = f"[{application}]'s resource tree"
-        tree = _read_as(PlacedTree, self._tree(application), what)
+        what = f"[{service}]'s resource tree"
+        tree = _read_as(PlacedTree, self._tree(service), what)
         cards = {
             host.name: host.labels.card if host.labels is not None else None
             for host in tree.hosts or []
@@ -521,7 +533,7 @@ class _OneServer[S: ArgoCdServerSettings]:
 
             if started_at is None:
                 logger.warning("pod start time unreadable", extra={
-                    "application": application, "pod": pod.name
+                    "service": service, "pod": pod.name
                 })
                 continue
 
@@ -536,48 +548,50 @@ class _OneServer[S: ArgoCdServerSettings]:
 
         return placed
 
-    def _the_deployment_of(self, application: str) -> dict[str, str]:
+    def _the_deployment_of(self, service: str) -> dict[str, str]:
         """The application's own Deployment, as the resource route selects it.
 
-        The scale-out's namespace, because it is the same Deployment a resize is
-        written to.
+        The namespace the service declares, or the scale-out's, because it is the
+        same Deployment a resize is written to.
         """
+        deployed = self._deployed_as(service)
+
         return {
-            "resourceName": application,
-            NAMESPACE: self._settings.scale_namespace,
+            "resourceName": deployed.deployment,
+            NAMESPACE: deployed.namespace or self._settings.scale_namespace,
             "group": DEPLOYMENT_GROUP,
             "version": DEPLOYMENT_VERSION,
             KIND: DEPLOYMENT_KIND
         }
 
-    def _the_live_deployment(self, application: str) -> JsonValue:
-        return self._manifest(application, self._the_deployment_of(application))
+    def _the_live_deployment(self, service: str) -> JsonValue:
+        return self._manifest(service, self._the_deployment_of(service))
 
     def _manifest(self,
-                  application: str,
+                  service: str,
                   params: dict[str, str]) -> JsonValue:
         """A managed resource's live manifest, parsed out of its text wrapper."""
-        what = f"[{application}]'s live manifest"
+        what = f"[{service}]'s live manifest"
         answer = _read_as(
             ManifestAnswer,
-            self._get(self._settings.argocd_resource_path, application, params),
+            self._get(self._settings.argocd_resource_path, service, params),
             what
         )
 
         return _parsed(lambda: _json_in(answer.manifest), what)
 
-    def _application(self, application: str) -> JsonValue:
-        return self._get(self._settings.argocd_application_path, application)
+    def _application(self, service: str) -> JsonValue:
+        return self._get(self._settings.argocd_application_path, service)
 
-    def _tree(self, application: str) -> JsonValue:
-        return self._get(self._settings.argocd_resource_tree_path, application)
+    def _tree(self, service: str) -> JsonValue:
+        return self._get(self._settings.argocd_resource_tree_path, service)
 
     def _get(self,
              route: str,
-             application: str,
+             service: str,
              params: dict[str, str] | None = None) -> JsonValue:
         """One read's answer, parsed and not yet read for what it says."""
-        response = self._send("GET", route, application, params=params)
+        response = self._send("GET", route, service, params=params)
 
         return _parsed(lambda: _json_in(response.content),
                        f"the answer from [{response.request.url}]")
@@ -585,7 +599,7 @@ class _OneServer[S: ArgoCdServerSettings]:
     def _send(self,
               method: str,
               route: str,
-              application: str,
+              service: str,
               params: dict[str, str] | None = None,
               body: Any = None) -> httpx2.Response:
         """One request, its failure said as one of the two kinds a caller tells apart.
@@ -595,9 +609,10 @@ class _OneServer[S: ArgoCdServerSettings]:
         proxy that waited, and which arrives is a fact about how the platform is
         fronted.
 
-        The application's name is quoted whole: a `#`, `?` or `/` left in it would
-        ask of another application, or of none.
+        Sent to the application the service is deployed as, its name quoted whole: a
+        `#`, `?` or `/` left in it would ask of another application, or of none.
         """
+        application = self._deployed_as(service).application
         path = route.format(application=quote(application, safe=""))
 
         try:
@@ -640,8 +655,9 @@ class ArgoCdReads(_OneServer[ArgoCdReadSettings]):
 
     def __init__(self,
                  settings: ArgoCdReadSettings,
+                 deployed_as: DeployedAsOf,
                  transport: httpx2.BaseTransport | None = None) -> None:
-        super().__init__(settings, settings.argocd_read_token, transport)
+        super().__init__(settings, settings.argocd_read_token, deployed_as, transport)
 
 
 class ArgoCdClient(_OneServer[ArgoCdSettings]):
@@ -654,10 +670,11 @@ class ArgoCdClient(_OneServer[ArgoCdSettings]):
 
     def __init__(self,
                  settings: ArgoCdSettings,
+                 deployed_as: DeployedAsOf,
                  transport: httpx2.BaseTransport | None = None) -> None:
-        super().__init__(settings, settings.argocd_auth_token, transport)
+        super().__init__(settings, settings.argocd_auth_token, deployed_as, transport)
 
-    def now(self, application: str, /) -> datetime:
+    def now(self, service: str, /) -> datetime:
         """The `Date` the application's own route is answered with.
 
         Every format RFC 9110 (5.6.7) has a recipient accept, the obsolete two
@@ -666,8 +683,8 @@ class ArgoCdClient(_OneServer[ArgoCdSettings]):
         process's clock, which a change the platform recorded could fall the
         wrong side of.
         """
-        answered = self._send("GET", self._settings.argocd_application_path, application)
-        what = f"the date [{application}] was served with"
+        answered = self._send("GET", self._settings.argocd_application_path, service)
+        what = f"the date [{service}] was served with"
         served_at = _parsed(lambda: the_date_on(answered), what)
 
         if served_at is None:
@@ -676,16 +693,16 @@ class ArgoCdClient(_OneServer[ArgoCdSettings]):
 
         return served_at
 
-    def history_of(self, application: str, /) -> list[HistoryEntry]:
+    def history_of(self, service: str, /) -> list[HistoryEntry]:
         """Every entry recorded, in the order the platform serves them, each
         with its `id` and what it applied as well as what `deployments_of`
         reads of it."""
         return [
             _an_entry_of(entry, self._settings.argocd_actor)
-            for entry in self._history_served(application, DeployedApplication[NumberedEntry])
+            for entry in self._history_served(service, DeployedApplication[NumberedEntry])
         ]
 
-    def sync_operations_of(self, application: str, /) -> SyncOperations:
+    def sync_operations_of(self, service: str, /) -> SyncOperations:
         """The application's `operation` and its `status.operationState`.
 
         The first is set the moment a sync is asked for and cleared only once it
@@ -693,8 +710,8 @@ class ArgoCdClient(_OneServer[ArgoCdSettings]):
         platform that keeps neither - the demo's stand-in keeps no state of its
         runs - answers with neither, and a caller has the history alone.
         """
-        what = f"[{application}]'s syncs"
-        served = _read_as(SyncedApplication, self._application(application), what)
+        what = f"[{service}]'s syncs"
+        served = _read_as(SyncedApplication, self._application(service), what)
         run = None if served.status is None else served.status.operation_state
         argus = self._settings.argocd_actor
 
@@ -703,7 +720,7 @@ class ArgoCdClient(_OneServer[ArgoCdSettings]):
             last_run=None if run is None else _parsed(lambda: _a_run_of(run, argus), what)
         )
 
-    def mark_on(self, application: str, kind: MarkedObject, /) -> MarkFound | None:
+    def mark_on(self, service: str, kind: MarkedObject, /) -> MarkFound | None:
         """The mark on the object's own metadata, never on a pod template's:
         Argus writes its mark on the object, and one found in a template is not
         one Argus wrote.
@@ -717,20 +734,20 @@ class ArgoCdClient(_OneServer[ArgoCdSettings]):
         """
         match kind:
             case MarkedObject.APPLICATION:
-                found = self._application(application)
+                found = self._application(service)
             case MarkedObject.DEPLOYMENT:
-                found = self._the_live_deployment(application)
+                found = self._the_live_deployment(service)
             case MarkedObject.AUTOSCALER:
-                autoscaler = self.autoscaler_of(application)
+                autoscaler = self.autoscaler_of(service)
 
                 if autoscaler is None:
                     return None
 
-                found = self._manifest(application, _addressing(autoscaler))
+                found = self._manifest(service, _addressing(autoscaler))
             case _:
                 assert_never(kind)
 
-        marked = _read_as(MarkableObject, found, f"the mark on [{application}]'s {kind}")
+        marked = _read_as(MarkableObject, found, f"the mark on [{service}]'s {kind}")
         annotations = None if marked.metadata is None else marked.metadata.annotations
 
         if annotations is None or annotations.action is None:
@@ -739,7 +756,7 @@ class ArgoCdClient(_OneServer[ArgoCdSettings]):
         return MarkFound(action_id=annotations.action,
                          written_at=_when_it_was_marked(annotations.written_at))
 
-    def is_syncing_itself(self, application: str, /) -> bool:
+    def is_syncing_itself(self, service: str, /) -> bool:
         """Read exactly as Argo CD's own `SyncPolicy.IsAutomatedSyncEnabled` reads it.
 
         An `automated` object whose `enabled` is absent or true. The presence of
@@ -748,20 +765,20 @@ class ArgoCdClient(_OneServer[ArgoCdSettings]):
         be refused by a server this had just called compliant. And
         `enabled: false` means configured and not syncing.
         """
-        served = _read_as(ReconciledApplication, self._application(application),
-                          f"[{application}]'s sync policy")
+        served = _read_as(ReconciledApplication, self._application(service),
+                          f"[{service}]'s sync policy")
         policy = served.spec.sync_policy
         automated = None if policy is None else policy.automated
 
         return automated is not None and automated.enabled is not False
 
-    def suspend_sync(self, application: str, mark: Mark, /) -> None:
-        self._set_sync(application, reconciling=False, mark=mark)
+    def suspend_sync(self, service: str, mark: Mark, /) -> None:
+        self._set_sync(service, reconciling=False, mark=mark)
 
-    def resume_sync(self, application: str, mark: Mark, /) -> None:
-        self._set_sync(application, reconciling=True, mark=mark)
+    def resume_sync(self, service: str, mark: Mark, /) -> None:
+        self._set_sync(service, reconciling=True, mark=mark)
 
-    def scale(self, application: str, replicas: int, mark: Mark, /) -> datetime | None:
+    def scale(self, service: str, replicas: int, mark: Mark, /) -> datetime | None:
         """A merge patch of the Deployment's count, beside the mark, answered
         with the answer's `Date` - see `roll_back`.
 
@@ -772,15 +789,15 @@ class ArgoCdClient(_OneServer[ArgoCdSettings]):
         return self._a_write_dated(
             "POST",
             self._settings.argocd_resource_path,
-            application,
+            service,
             params={
-                **self._the_deployment_of(application),
+                **self._the_deployment_of(service),
                 PATCH_REQUEST_TYPE: RESOURCE_MERGE_PATCH
             },
             body=json.dumps({**_marked(mark), SPEC: {REPLICAS: replicas}})
         )
 
-    def roll_back(self, application: str, to_entry: int, /) -> datetime | None:
+    def roll_back(self, service: str, to_entry: int, /) -> datetime | None:
         """The rollback route, answered with the answer's `Date`.
 
         Read as `now` reads it, off the answer to the write itself, so dating
@@ -791,24 +808,28 @@ class ArgoCdClient(_OneServer[ArgoCdSettings]):
         return self._a_write_dated(
             "POST",
             self._settings.argocd_rollback_path,
-            application,
-            body={"name": application, "id": to_entry}
+            service,
+            body={"name": self._deployed_as(service).application, "id": to_entry}
         )
 
     def restart(self, service: str, /) -> None:
         """Runs the built-in `restart` action on the service's own Deployment.
 
         v2 rather than the original, which carries the same fields as query
-        parameters and is deprecated since Argo CD 3.1. The name is the service,
-        never a configured one: a fixed name carried one deployment into every
-        request, and restarted the wrong thing when a dependency was meant.
+        parameters and is deprecated since Argo CD 3.1. The Deployment is the one
+        this service is deployed as, never one name for all: that carried one
+        deployment into every request, and restarted the wrong thing when a
+        dependency was meant.
         """
+        deployed = self._deployed_as(service)
+
         self._send(
             "POST",
             self._settings.argocd_resource_action_path,
             service,
             body=self._a_deployment_action(
-                RESTART_ACTION, self._settings.restart_namespace, service
+                RESTART_ACTION, deployed.namespace or self._settings.restart_namespace,
+                deployed.deployment
             )
         )
 
@@ -830,7 +851,7 @@ class ArgoCdClient(_OneServer[ArgoCdSettings]):
 
             if came_up is None:
                 logger.warning("pod start time unreadable", extra={
-                    "application": service, "pod": pod.name
+                    "service": service, "pod": pod.name
                 })
                 continue
 
@@ -838,37 +859,37 @@ class ArgoCdClient(_OneServer[ArgoCdSettings]):
 
         return max(readable) if readable else None
 
-    def autoscaler_of(self, application: str, /) -> Autoscaler | None:
+    def autoscaler_of(self, service: str, /) -> Autoscaler | None:
         """The first autoscaler the tree lists, matched on kind alone.
 
         An application has one horizontal pod autoscaler or none, and matching on
         a version would refuse a cluster serving `v2beta2` for a reason that has
         nothing to do with whether it can be pinned.
         """
-        tree = _read_as(Tree, self._tree(application), f"[{application}]'s resource tree")
+        tree = _read_as(Tree, self._tree(service), f"[{service}]'s resource tree")
         listed = _of_kind(AUTOSCALER_KIND, tree)
 
         if not listed:
             return None
 
-        found = _read_as(AddressedNode, listed[0], f"[{application}]'s autoscaler")
+        found = _read_as(AddressedNode, listed[0], f"[{service}]'s autoscaler")
 
         return Autoscaler(name=found.name, namespace=found.namespace)
 
     def autoscaler_bounds(self,
-                          application: str,
+                          service: str,
                           autoscaler: Autoscaler,
                           /) -> AutoscalerBounds:
         bounds = _read_as(
             BoundedAutoscaler,
-            self._manifest(application, _addressing(autoscaler)),
-            f"[{application}]'s autoscaler bounds"
+            self._manifest(service, _addressing(autoscaler)),
+            f"[{service}]'s autoscaler bounds"
         ).spec
 
         return AutoscalerBounds(floor=bounds.min_replicas, ceiling=bounds.max_replicas)
 
     def set_autoscaler_floor(self,
-                             application: str,
+                             service: str,
                              autoscaler: Autoscaler,
                              floor: int,
                              mark: Mark,
@@ -885,23 +906,23 @@ class ArgoCdClient(_OneServer[ArgoCdSettings]):
         return self._a_write_dated(
             "POST",
             self._settings.argocd_resource_path,
-            application,
+            service,
             params={**_addressing(autoscaler), PATCH_REQUEST_TYPE: RESOURCE_MERGE_PATCH},
             body=json.dumps({**_marked(mark), SPEC: {MIN_REPLICAS: floor}})
         )
 
-    def accelerator_pin_of(self, application: str, /) -> str | None:
+    def accelerator_pin_of(self, service: str, /) -> str | None:
         """The card the live Deployment's pod template selects, read off the
         resource the platform is running rather than the values file."""
-        deployment = _read_as(PinnedDeployment, self._the_live_deployment(application),
-                              f"[{application}]'s node selector")
+        deployment = _read_as(PinnedDeployment, self._the_live_deployment(service),
+                              f"[{service}]'s node selector")
         template = deployment.spec.template
         pod = None if template is None else template.spec
         selector = None if pod is None else pod.node_selector
 
         return None if selector is None else selector.card
 
-    def images_running(self, application: str, /) -> dict[str, str]:
+    def images_running(self, service: str, /) -> dict[str, str]:
         """The images the live Deployment's pod template starts, read off the
         resource the platform is running rather than the values file.
 
@@ -909,11 +930,11 @@ class ArgoCdClient(_OneServer[ArgoCdSettings]):
         any of them, and none of it leaves an entry in the platform's history.
         """
         return _the_images_in(_read_as(
-            StartedDeployment, self._the_live_deployment(application),
-            f"[{application}]'s running images"
+            StartedDeployment, self._the_live_deployment(service),
+            f"[{service}]'s running images"
         ))
 
-    def images_at(self, application: str, revision: str, /) -> dict[str, str]:
+    def images_at(self, service: str, revision: str, /) -> dict[str, str]:
         """The images the application's own Deployment starts as the platform
         renders `revision`.
 
@@ -924,30 +945,33 @@ class ArgoCdClient(_OneServer[ArgoCdSettings]):
         images: compared with nothing, every image running would read as
         somebody else's.
         """
-        what = f"[{application}]'s manifests at [{revision}]"
+        what = f"[{service}]'s manifests at [{revision}]"
         answer = _read_as(
             ManifestsAnswer,
-            self._get(self._settings.argocd_manifests_path, application,
+            self._get(self._settings.argocd_manifests_path, service,
                       {_REVISION_PARAMETER: revision}),
             what
         )
+
+        its_deployment = self._deployed_as(service).deployment
 
         def its_own_deployment() -> JsonValue:
             deployments = [
                 manifest
                 for manifest in [_json_in(text) for text in answer.manifests]
-                if _is_the_deployment_named(application, RenderedManifest.model_validate(manifest))
+                if _is_the_deployment_named(its_deployment,
+                                            RenderedManifest.model_validate(manifest))
             ]
 
             if not deployments:
-                raise ValueError(f"no Deployment named [{application}] is rendered")
+                raise ValueError(f"no Deployment named [{its_deployment}] is rendered")
 
             return deployments[0]
 
         return _the_images_in(_read_as(StartedDeployment, _parsed(its_own_deployment, what), what))
 
     def set_accelerator_pin(self,
-                            application: str,
+                            service: str,
                             accelerator: str | None,
                             mark: Mark,
                             /) -> datetime | None:
@@ -964,9 +988,9 @@ class ArgoCdClient(_OneServer[ArgoCdSettings]):
         return self._a_write_dated(
             "POST",
             self._settings.argocd_resource_path,
-            application,
+            service,
             params={
-                **self._the_deployment_of(application),
+                **self._the_deployment_of(service),
                 PATCH_REQUEST_TYPE: RESOURCE_MERGE_PATCH
             },
             body=json.dumps({
@@ -975,7 +999,7 @@ class ArgoCdClient(_OneServer[ArgoCdSettings]):
             })
         )
 
-    def _set_sync(self, application: str, *, reconciling: bool, mark: Mark) -> None:
+    def _set_sync(self, service: str, *, reconciling: bool, mark: Mark) -> None:
         """A merge patch of the switch alone, beside the mark, on the application
         route.
 
@@ -990,9 +1014,9 @@ class ArgoCdClient(_OneServer[ArgoCdSettings]):
         self._send(
             "PATCH",
             self._settings.argocd_application_path,
-            application,
+            service,
             body={
-                PATCH_REQUEST_NAME: application,
+                PATCH_REQUEST_NAME: self._deployed_as(service).application,
                 PATCH_REQUEST_PATCH: json.dumps(
                     {**_marked(mark), SPEC: {SYNC_POLICY: {AUTOMATED: {ENABLED: switch}}}}
                 ),
@@ -1015,12 +1039,12 @@ class ArgoCdClient(_OneServer[ArgoCdSettings]):
     def _a_write_dated(self,
                        method: str,
                        route: str,
-                       application: str,
+                       service: str,
                        params: dict[str, str] | None = None,
                        body: Any = None) -> datetime | None:
         """One write, answered with its answer's `Date` where it carries a
         readable one and `None` where it does not."""
-        answered = self._send(method, route, application, params=params, body=body)
+        answered = self._send(method, route, service, params=params, body=body)
 
         try:
             written_at = the_date_on(answered)
@@ -1028,7 +1052,7 @@ class ArgoCdClient(_OneServer[ArgoCdSettings]):
             written_at = None
 
         if written_at is None:
-            logger.info("write answered undated", extra={"application": application})
+            logger.info("write answered undated", extra={"service": service})
 
         return written_at
 
@@ -1231,9 +1255,9 @@ def _whether_argus_started(initiated_by: str | None, argus: str) -> bool | None:
     return initiated_by.casefold() == argus.casefold()
 
 
-def _the_progress_of(application: str, live: JsonValue) -> RolloutProgress:
+def _the_progress_of(service: str, live: JsonValue) -> RolloutProgress:
     """How far the live Deployment has got, as `rollout_of` says it is read."""
-    what = f"[{application}]'s running Deployment"
+    what = f"[{service}]'s running Deployment"
     deployment = _read_as(SizedDeployment, live, what)
     wanted = deployment.spec.replicas
     is_paused = bool(deployment.spec.paused)

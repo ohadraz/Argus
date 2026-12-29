@@ -13,6 +13,7 @@ environment.
 
 from __future__ import annotations
 
+import json
 import os
 import subprocess
 import sys
@@ -85,6 +86,12 @@ THE_ARGUS_ACTOR = "Argus"
 # The environment the provider holds every flag in, set for the same reason.
 THE_ENVIRONMENT = "production"
 
+# The one service the server is told is deployed under another name, and that name -
+# its application's and its Deployment's alike, since the double keeps one for both.
+# Every other service in this suite is deployed under its own.
+A_SERVICE_DEPLOYED_UNDER_ANOTHER_NAME = "shuki-service"
+THE_NAME_IT_IS_DEPLOYED_UNDER = "prod-shuki"
+
 # The provider's own clock as a test finds it, which stands still until the test
 # moves it: every answer is sent with it as its `Date`, which is what a flag's
 # plan is dated by and what the history is then asked from.
@@ -113,6 +120,9 @@ class RunningWriteServer:
     provider: InTurn
     platform: InTurn
     endpoint: WriteMcpEndpoint
+    # The directory its process writes its telemetry under, for a test to read back
+    # what it logged.
+    telemetry: Path
 
 
 @contextmanager
@@ -156,6 +166,11 @@ def a_running_write_mcp() -> Generator[RunningWriteServer]:
         # None: this suite changes flags and deployments, and asks the code host for
         # nothing.
         env["TARGET_REPOSITORIES"] = "[]"
+        env["DEPLOYED_SERVICES"] = json.dumps([{
+            "service": A_SERVICE_DEPLOYED_UNDER_ANOTHER_NAME,
+            "application": THE_NAME_IT_IS_DEPLOYED_UNDER,
+            "deployment": THE_NAME_IT_IS_DEPLOYED_UNDER
+        }])
         # The suite is a package tree rather than an installed distribution, so a
         # subprocess told to run one of its modules is told where the tree is.
         env["PYTHONPATH"] = str(Path(__file__).resolve().parents[1])
@@ -166,7 +181,8 @@ def a_running_write_mcp() -> Generator[RunningWriteServer]:
 
         try:
             _wait_for_write_mcp(write_mcp_process, f"{endpoint.write_mcp_url}{MCP_PATH}")
-            yield RunningWriteServer(provider=provider, platform=platform, endpoint=endpoint)
+            yield RunningWriteServer(provider=provider, platform=platform, endpoint=endpoint,
+                                     telemetry=Path(telemetry.name))
         finally:
             write_mcp_process.terminate()
             write_mcp_process.wait(timeout=10)

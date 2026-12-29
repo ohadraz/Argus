@@ -37,7 +37,7 @@ class DeclaredRepository(BaseModel):
 
     model_config = ConfigDict(frozen=True, extra="forbid")
 
-    # The service, by the name its alerts and its deployments call it.
+    # The service, by the name its alerts call it.
     service: _Name
     # The repository, in full, as its host names it - `owner/name` on GitHub.
     repository: _Name

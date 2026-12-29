@@ -1,7 +1,8 @@
 """How each service is deployed, as far as this deployment of Argus has to be told.
 
 Declared here and not in an adapter's settings, because how much Argus may ask for is
-its own bound, whichever platform is asked. And apart from the repositories
+its own bound, whichever platform is asked, and what a service is called there is asked
+of every one. And apart from the repositories
 (`target_repository`), because a dependency that is restarted has a deployment and no
 repository Argus was given.
 """
@@ -31,6 +32,11 @@ _Name = Annotated[str, StringConstraints(min_length=1, pattern=r"^\S(.*\S)?$")]
 class DeployedAs:
     """How one service is deployed."""
 
+    # What the platform calls it, and what the Deployment that runs it is called.
+    application: str
+    deployment: str
+    # Where that Deployment is, or `None` where the adapter's own setting says.
+    namespace: str | None
     # The most replicas Argus may ask for of it: past it no scale-out goes, and no
     # floor a pin raises.
     most_replicas: int
@@ -58,12 +64,22 @@ class DeployedService(BaseModel):
 
     # The service, by the name its alerts call it.
     service: _Name
+    # What the platform calls it, and what its Deployment is called: the service's own
+    # name, each where it is left out.
+    application: _Name | None = None
+    deployment: _Name | None = None
+    # The namespace its Deployment is read, scaled and restarted in. Left out, the
+    # adapter's settings say.
+    namespace: _Name | None = None
     # The most replicas Argus may ask for of it.
     most_replicas: int = Field(default=_THE_MOST_UNLESS_DECLARED, gt=0)
 
     def described(self) -> DeployedAs:
         """What this entry declares."""
-        return DeployedAs(most_replicas=self.most_replicas)
+        return DeployedAs(application=self.application or self.service,
+                          deployment=self.deployment or self.service,
+                          namespace=self.namespace,
+                          most_replicas=self.most_replicas)
 
 
 class DeployedServiceSettings(DeclaredSettings):
@@ -91,9 +107,28 @@ class DeployedServiceSettings(DeclaredSettings):
 
         return self
 
+    @model_validator(mode="after")
+    def _each_application_is_one_service_s(self) -> Self:
+        """Refuses two services on one application, one that declares none taken at its
+        own name: a change is allowed for each service and made to its application, so
+        a rollback of one would be a rollback of the other that nobody asked for."""
+        whose: dict[str, str] = {}
+
+        for declared in self.deployed_services:
+            application = declared.described().application
+            other = whose.setdefault(application, declared.service)
+
+            if other != declared.service:
+                raise ValueError(f"[{application}] is the application of [{other}] and "
+                                 f"[{declared.service}], and a rollback of one would "
+                                 f"roll back the other")
+
+        return self
+
     def of(self, service: str, /) -> DeployedAs:
         """How `service` is deployed - what a reader is handed as its
         `DeployedAsOf`."""
         return next((declared.described() for declared in self.deployed_services
                      if declared.service == service),
-                    DeployedAs(most_replicas=_THE_MOST_UNLESS_DECLARED))
+                    DeployedAs(application=service, deployment=service, namespace=None,
+                               most_replicas=_THE_MOST_UNLESS_DECLARED))

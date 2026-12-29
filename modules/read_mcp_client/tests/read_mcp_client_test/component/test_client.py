@@ -4,10 +4,12 @@ turn.
 """
 from __future__ import annotations
 
+import json
 from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 from functools import partial
-from typing import NamedTuple
+from pathlib import Path
+from typing import Any, NamedTuple
 
 import pytest
 from alerting_platform.grafana import (
@@ -40,6 +42,7 @@ from argus_testkit.assertions import (
     Assertion,
     all_of,
     an_error_was_raised,
+    eventually,
     the_answer_was,
     the_error_mentioned,
 )
@@ -57,7 +60,13 @@ from fix_contract import CodeOutsideThePatch, CodeUse
 from mcp_transport import McpToolError, ReadMcpEndpoint
 from read_mcp_client import ReadTier, read_mcp
 
-from read_mcp_client_test.conftest import ARGUS_S_ACCOUNT, FakeTargetServiceHandler
+from read_mcp_client_test.conftest import (
+    A_SERVICE_DEPLOYED_UNDER_ANOTHER_NAME,
+    ARGUS_S_ACCOUNT,
+    THE_NAME_IT_IS_DEPLOYED_UNDER,
+    FakeTargetServiceHandler,
+    RunningReadServer,
+)
 from read_mcp_client_test.framework.builders import (
     a_cause_line_at,
     a_failure_line_at,
@@ -70,6 +79,11 @@ SOME_BRANCH = "main"
 SOME_SERVICE = "kukibuki-service"
 SOME_REVISION = "53f02e9f6cb774f7f5869637bcc879941dcbc82d"
 SOME_HEAD = "544cef36a8eaf45c5b030c3d5c21473d8176cef3"
+
+# What a server says of the services it is told are deployed and has no repository for,
+# and how long it has to be on disk: its records are written once a second.
+THE_UNDECLARED_WARNING = "services deployed with no repository declared"
+LONG_PAST_ANY_FLUSH_SECONDS = 10.0
 
 
 @pytest.mark.component
@@ -389,6 +403,56 @@ def test_where_the_replicas_run_reaches_the_caller_through_the_client(
 
 
 @pytest.mark.component
+def test_the_server_names_a_service_deployed_with_no_repository_as_it_starts(
+    a_read_server_for_every_test: RunningReadServer
+) -> None:
+    # Only the process's root can ask for it: what is deployed and what has a
+    # repository are two settings, and nothing else reads both. The service named is
+    # the one this suite deploys under another name, which no repository is declared
+    # for.
+    Scenario() \
+        .given(server := a_read_server_for_every_test) \
+        .when(lambda: server.telemetry) \
+        .then(eventually(
+            _one_warning_named_as_undeclared([A_SERVICE_DEPLOYED_UNDER_ANOTHER_NAME]),
+            timeout=LONG_PAST_ANY_FLUSH_SECONDS
+        ))
+
+
+@pytest.mark.component
+@pytest.mark.usefixtures("running_read_mcp")
+def test_the_server_reads_a_service_under_the_name_its_deployment_declares(
+    argo_cd: HeldByArgoCd,
+    the_server_s_endpoint: ReadMcpEndpoint
+) -> None:
+    # Only the process's root can tell the adapter what the deployment declares: one
+    # that handed on no declaration would ask for the service by its own name, which
+    # this platform holds nothing under.
+    some_pod, some_node, some_card = "prod-shuki-a", "gpu-a100-0", "NVIDIA-A100-SXM4-40GB"
+    some_start = datetime(2026, 10, 7, 21, 40, 30, tzinfo=UTC)
+
+    Scenario() \
+        .given(
+            calling(lambda: argo_cd.hold(
+                Application(THE_NAME_IT_IS_DEPLOYED_UNDER,
+                            pods=[Pod(name=some_pod, node=some_node, created_at=some_start)]),
+                Host(name=some_node, labels={"nvidia.com/gpu.product": some_card})
+            ))
+        ) \
+        .when(
+            _asking_the_server(
+                the_server_s_endpoint,
+                lambda read: read.get_placements(A_SERVICE_DEPLOYED_UNDER_ANOTHER_NAME)
+            )
+        ) \
+        .then(
+            _the_placements_are([PodPlacement(
+                pod=some_pod, node=some_node, accelerator=some_card, started_at=some_start
+            )])
+        )
+
+
+@pytest.mark.component
 def test_whether_the_branch_contains_a_revision_reaches_the_caller_through_the_client(
     running_read_mcp: type[FakeTargetServiceHandler],
     the_server_s_endpoint: ReadMcpEndpoint
@@ -506,6 +570,47 @@ def _the_branch_contains_it() -> Assertion[bool]:
         return True
 
     return assertion
+
+
+def _one_warning_named_as_undeclared(expected: list[str]) -> Assertion[Path]:
+    """That the server whose telemetry is under this directory warned once of services
+    deployed with no repository, and named these."""
+    def assertion(telemetry: Path) -> bool:
+        warned_of = [
+            _the_strings_of(record, "services")
+            for record in _the_records_under(telemetry)
+            if record["body"]["stringValue"] == THE_UNDECLARED_WARNING
+            and record["severityText"].startswith("WARN")
+        ]
+
+        if warned_of != [expected]:
+            raise AssertionError(
+                f"Expected one warning saying [{THE_UNDECLARED_WARNING}] and naming "
+                f"{expected}, and the server's warnings of it named {warned_of}."
+            )
+
+        return True
+
+    return assertion
+
+
+def _the_records_under(telemetry: Path) -> list[dict[str, Any]]:
+    """Every log record written so far, a line still being written left for later."""
+    return [
+        record
+        for logs in telemetry.rglob("logs.jsonl")
+        for line in logs.read_text(encoding="utf-8").split("\n")[:-1]
+        for resource in json.loads(line)["resourceLogs"]
+        for scope in resource["scopeLogs"]
+        for record in scope["logRecords"]
+    ]
+
+
+def _the_strings_of(record: dict[str, Any], name: str) -> list[str]:
+    """The list of strings a record was logged with under `name`, as OTLP writes one."""
+    values = {attribute["key"]: attribute["value"] for attribute in record["attributes"]}
+
+    return [value["stringValue"] for value in values[name]["arrayValue"]["values"]]
 
 
 def _the_placements_are(expected: list[PodPlacement]) -> Assertion[list[PodPlacement]]:

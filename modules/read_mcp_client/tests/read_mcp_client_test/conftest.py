@@ -13,6 +13,7 @@ from collections.abc import Iterator
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from http.server import BaseHTTPRequestHandler, HTTPServer
+from pathlib import Path
 from tempfile import TemporaryDirectory
 from threading import Thread
 from typing import Final
@@ -104,6 +105,12 @@ ARCHIVE_ROOT = "owner-repo-77296ac"
 # as, so that what it says is Argus's is this suite's to say rather than the
 # environment's.
 ARGUS_S_ACCOUNT = "argus-in-the-suite"
+
+# The one service the server is told is deployed under another name, and that name -
+# its application's and its Deployment's alike, since the double keeps one for both.
+# Every other service in this suite is deployed under its own.
+A_SERVICE_DEPLOYED_UNDER_ANOTHER_NAME = "shuki-service"
+THE_NAME_IT_IS_DEPLOYED_UNDER = "prod-shuki"
 
 # The deployment platform's clock, which no read of this tier's asks.
 DONT_CARE_TIME = datetime(2026, 8, 20, 12, 0, tzinfo=UTC)
@@ -247,6 +254,9 @@ class RunningReadServer:
 
     platform: InTurn
     endpoint: ReadMcpEndpoint
+    # The directory its process writes its telemetry under, for a test to read back
+    # what it logged.
+    telemetry: Path
 
 
 @pytest.fixture(scope="session")
@@ -304,6 +314,11 @@ def a_read_server_for_every_test(postgres: None) -> Iterator[RunningReadServer]:
                 "source_paths": [],
                 "test_files": ["test_*.py"]
             }])
+            env["DEPLOYED_SERVICES"] = json.dumps([{
+                "service": A_SERVICE_DEPLOYED_UNDER_ANOTHER_NAME,
+                "application": THE_NAME_IT_IS_DEPLOYED_UNDER,
+                "deployment": THE_NAME_IT_IS_DEPLOYED_UNDER
+            }])
             env["READ_MCP_HOST"] = LOOPBACK
             env["READ_MCP_PORT"] = str(read_mcp_port)
             read_mcp_process = subprocess.Popen([sys.executable, "-m", "apps.read_mcp"],
@@ -314,7 +329,8 @@ def a_read_server_for_every_test(postgres: None) -> Iterator[RunningReadServer]:
 
             try:
                 _wait_for_read_mcp(read_mcp_process, f"{endpoint.read_mcp_url}{MCP_PATH}")
-                yield RunningReadServer(platform=platform, endpoint=endpoint)
+                yield RunningReadServer(platform=platform, endpoint=endpoint,
+                                        telemetry=Path(telemetry.name))
             finally:
                 read_mcp_process.terminate()
                 read_mcp_process.wait(timeout=10)

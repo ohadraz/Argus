@@ -46,8 +46,9 @@ class ArgoCd:
     holds the account the server records Argus's own changes under
     (`argocd_actor`), since whose a rollback is the server says by who made each
     history entry, and nothing in a call names it. `deployed_as` says how each
-    service is deployed, and so how much Argus may ask for of it. `transport` is
-    where a test puts the server; left out, requests go over the network.
+    service is deployed: what the server calls it, and how much Argus may ask for
+    of it. `transport` is where a test puts the server; left out, requests go over
+    the network.
 
     Its four intents are annotated with the port's own types: left to be
     inferred, each would be the adapter's class, which a type checker refuses
@@ -64,7 +65,7 @@ class ArgoCd:
                  settings: ArgoCdSettings,
                  deployed_as: DeployedAsOf,
                  transport: httpx2.BaseTransport | None = None) -> None:
-        self._server = ArgoCdClient(settings, transport)
+        self._server = ArgoCdClient(settings, deployed_as, transport)
         self.rollbacks = RollbacksOnArgoCd(self._server, settings.argocd_actor)
         self.scale_outs = ScaleOutsOnArgoCd(self._server, deployed_as)
         self.autoscaler_pins = AutoscalerPinsOnArgoCd(self._server, deployed_as)

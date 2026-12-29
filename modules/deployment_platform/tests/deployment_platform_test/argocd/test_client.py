@@ -47,6 +47,9 @@ from core import AUTHORIZATION_HEADER, BEARER_SCHEME
 from deployment_platform import (
     Applied,
     ComparedRollout,
+    DeployedAsOf,
+    DeployedService,
+    DeployedServiceSettings,
     DeploymentPlatformError,
     DeploymentPlatformReads,
     DeploymentPlatformRefused,
@@ -253,6 +256,25 @@ GET = "GET"
 POST = "POST"
 PATCH = "PATCH"
 
+# A service the platform calls something else, and runs in a Deployment called
+# something else again, in a namespace of its own: four names no two of which are one.
+SOME_SERVICE = "checkout"
+THE_SERVICE_S_APPLICATION = "prod-checkout"
+THE_SERVICE_S_DEPLOYMENT = "checkout-api"
+THE_SERVICE_S_NAMESPACE = "payments"
+SOME_DECLARED_SERVICE = DeployedService(service=SOME_SERVICE,
+                                        application=THE_SERVICE_S_APPLICATION,
+                                        deployment=THE_SERVICE_S_DEPLOYMENT,
+                                        namespace=THE_SERVICE_S_NAMESPACE)
+THE_DECLARED_APPLICATION = f"/api/v1/applications/{THE_SERVICE_S_APPLICATION}"
+THE_DECLARED_DEPLOYMENT_SELECTORS = {
+    "resourceName": THE_SERVICE_S_DEPLOYMENT,
+    "namespace": THE_SERVICE_S_NAMESPACE,
+    "group": "apps",
+    "version": "v1",
+    "kind": "Deployment"
+}
+
 
 @dataclass
 class _Platform:
@@ -297,9 +319,16 @@ def _ok_dated(date: str | None, body: Any = None) -> httpx2.Response:
     )
 
 
+def _deployed_as(*declared: DeployedService) -> DeployedAsOf:
+    """How each service is deployed, as a deployment that declares `declared` says."""
+    return as_handed(DeployedServiceSettings)(deployed_services=declared).of
+
+
 def _argo_cd_over(platform: Any,
                   auth_token: str = SOME_TOKEN,
-                  argus: str = THE_ACCOUNT_ARGUS_SIGNS_IN_AS) -> ArgoCdClient:
+                  argus: str = THE_ACCOUNT_ARGUS_SIGNS_IN_AS,
+                  *,
+                  declaring: tuple[DeployedService, ...] = ()) -> ArgoCdClient:
     """The write tier's client, configured as a real server would be and reaching
     only `platform`.
 
@@ -324,6 +353,7 @@ def _argo_cd_over(platform: Any,
             restart_namespace=SOME_RESTART_NAMESPACE,
             scale_namespace=SOME_SCALE_NAMESPACE
         ),
+        _deployed_as(*declaring),
         transport=httpx2.MockTransport(platform)
     )
 
@@ -331,7 +361,9 @@ def _argo_cd_over(platform: Any,
 def _argo_cd_reads_over(platform: Any,
                         read_token: str = SOME_READ_TOKEN,
                         argus: str = THE_ACCOUNT_ARGUS_SIGNS_IN_AS,
-                        base_url: str = DONT_CARE_BASE_URL) -> ArgoCdReads:
+                        base_url: str = DONT_CARE_BASE_URL,
+                        *,
+                        declaring: tuple[DeployedService, ...] = ()) -> ArgoCdReads:
     """The read tier's adapter, configured as `_argo_cd_over`'s client is for the routes
     a read asks, and reaching only `platform` - or, for `None`, whatever is at
     `base_url`, over the client's own transport."""
@@ -347,6 +379,7 @@ def _argo_cd_reads_over(platform: Any,
             ),
             scale_namespace=SOME_SCALE_NAMESPACE
         ),
+        _deployed_as(*declaring),
         transport=None if platform is None else httpx2.MockTransport(platform)
     )
 
@@ -1530,6 +1563,246 @@ def _a_platform_replacing(deployment: dict[str, Any],
 
 
 # ---------------------------------------------------------------------------
+# A service the platform calls something else
+# ---------------------------------------------------------------------------
+
+
+# Everything the platform is asked of a service, by the service's own name.
+EVERY_ASK_OF_THE_DECLARED_SERVICE = [
+    pytest.param(lambda argo_cd: argo_cd.now(SOME_SERVICE), id="now"),
+    pytest.param(lambda argo_cd: argo_cd.deployments_of(SOME_SERVICE), id="deployments"),
+    pytest.param(lambda argo_cd: argo_cd.history_of(SOME_SERVICE), id="history"),
+    pytest.param(lambda argo_cd: argo_cd.rollout_of(SOME_SERVICE), id="rollout"),
+    pytest.param(lambda argo_cd: argo_cd.compared_rollout_of(SOME_SERVICE),
+                 id="compared-rollout"),
+    pytest.param(lambda argo_cd: argo_cd.placements_of(SOME_SERVICE), id="placements"),
+    pytest.param(lambda argo_cd: argo_cd.newest_pod_started_at(SOME_SERVICE), id="newest-pod"),
+    pytest.param(lambda argo_cd: argo_cd.sync_operations_of(SOME_SERVICE), id="syncs"),
+    pytest.param(lambda argo_cd: argo_cd.is_syncing_itself(SOME_SERVICE), id="syncing-itself"),
+    *[pytest.param(lambda argo_cd, kind=kind: argo_cd.mark_on(SOME_SERVICE, kind),
+                   id=f"mark-on-the-{kind}") for kind in MarkedObject],
+    pytest.param(lambda argo_cd: argo_cd.autoscaler_of(SOME_SERVICE), id="autoscaler"),
+    pytest.param(lambda argo_cd: argo_cd.autoscaler_bounds(SOME_SERVICE, SOME_AUTOSCALER),
+                 id="autoscaler-bounds"),
+    pytest.param(lambda argo_cd: argo_cd.accelerator_pin_of(SOME_SERVICE), id="card"),
+    pytest.param(lambda argo_cd: argo_cd.images_running(SOME_SERVICE), id="images-running"),
+    pytest.param(lambda argo_cd: argo_cd.images_at(SOME_SERVICE, SOME_REVISION), id="images-at"),
+    pytest.param(lambda argo_cd: argo_cd.suspend_sync(SOME_SERVICE, SOME_MARK), id="suspend"),
+    pytest.param(lambda argo_cd: argo_cd.resume_sync(SOME_SERVICE, SOME_MARK), id="resume"),
+    pytest.param(lambda argo_cd: argo_cd.scale(SOME_SERVICE, 6, SOME_MARK), id="scale"),
+    pytest.param(lambda argo_cd: argo_cd.roll_back(SOME_SERVICE, SOME_HISTORY_ID), id="rollback"),
+    pytest.param(lambda argo_cd: argo_cd.restart(SOME_SERVICE), id="restart"),
+    pytest.param(lambda argo_cd: argo_cd.set_autoscaler_floor(SOME_SERVICE, SOME_AUTOSCALER, 5,
+                                                              SOME_MARK), id="floor"),
+    pytest.param(lambda argo_cd: argo_cd.set_accelerator_pin(SOME_SERVICE, SOME_CARD, SOME_MARK),
+                 id="pin")
+]
+
+# And each of them that is about its Deployment.
+EVERY_ASK_OF_THE_DECLARED_DEPLOYMENT = [
+    pytest.param(lambda argo_cd: argo_cd.rollout_of(SOME_SERVICE), {}, id="rollout"),
+    pytest.param(lambda argo_cd: argo_cd.mark_on(SOME_SERVICE, MarkedObject.DEPLOYMENT), {},
+                 id="mark"),
+    pytest.param(lambda argo_cd: argo_cd.accelerator_pin_of(SOME_SERVICE), {}, id="card"),
+    pytest.param(lambda argo_cd: argo_cd.images_running(SOME_SERVICE), {}, id="images-running"),
+    pytest.param(lambda argo_cd: argo_cd.scale(SOME_SERVICE, 6, SOME_MARK),
+                 {"patchType": "application/merge-patch+json"}, id="scale"),
+    pytest.param(lambda argo_cd: argo_cd.set_accelerator_pin(SOME_SERVICE, SOME_CARD, SOME_MARK),
+                 {"patchType": "application/merge-patch+json"}, id="pin")
+]
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize("ask", EVERY_ASK_OF_THE_DECLARED_SERVICE)
+def test_a_service_is_asked_about_by_the_application_it_is_declared_to_be(
+    ask: Callable[[ArgoCdClient], object]
+) -> None:
+    # Asked by the service's name, the platform answers of another application, or that
+    # there is none. What it answers here is nothing at all: where it was asked is the
+    # claim.
+    platform = _Platform()
+
+    Scenario() \
+        .given(argo_cd := _argo_cd_over(platform, declaring=(SOME_DECLARED_SERVICE,))) \
+        .when(attempting(lambda: ask(argo_cd))) \
+        .then(lambda _: _only_this_application_was_asked_of(platform, THE_DECLARED_APPLICATION))
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize(("ask", "beside"), EVERY_ASK_OF_THE_DECLARED_DEPLOYMENT)
+def test_a_service_s_deployment_is_the_one_declared_in_the_namespace_declared(
+    ask: Callable[[ArgoCdClient], object], beside: dict[str, str]
+) -> None:
+    platform = _Platform()
+
+    Scenario() \
+        .given(argo_cd := _argo_cd_over(platform, declaring=(SOME_DECLARED_SERVICE,))) \
+        .when(attempting(lambda: ask(argo_cd))) \
+        .then(lambda _: _the_last_request_was(
+            platform, platform.asked[-1].method, f"{THE_DECLARED_APPLICATION}/resource",
+            query={**THE_DECLARED_DEPLOYMENT_SELECTORS, **beside}
+        ))
+
+
+@pytest.mark.integration
+def test_the_read_tier_reads_a_service_by_what_it_is_declared_to_be() -> None:
+    # The two tiers are told the same, or a wait watches another Deployment than the one
+    # that was changed.
+    platform = _Platform()
+
+    Scenario() \
+        .given(argo_cd := _argo_cd_reads_over(platform, declaring=(SOME_DECLARED_SERVICE,))) \
+        .when(attempting(lambda: argo_cd.rollout_of(SOME_SERVICE))) \
+        .then(lambda _: _the_last_request_was(
+            platform, GET, f"{THE_DECLARED_APPLICATION}/resource",
+            query=THE_DECLARED_DEPLOYMENT_SELECTORS
+        ))
+
+
+@pytest.mark.integration
+def test_a_service_that_declares_its_application_alone_keeps_its_name_and_the_namespaces() -> None:
+    # Its Deployment is still called what the service is, and each namespace is still the
+    # one its own setting says.
+    platform = _Platform()
+    only_its_application = DeployedService(service=SOME_SERVICE,
+                                           application=THE_SERVICE_S_APPLICATION)
+
+    def asked() -> list[tuple[str, str]]:
+        attempting(lambda: argo_cd.rollout_of(SOME_SERVICE))()
+        attempting(lambda: argo_cd.restart(SOME_SERVICE))()
+        read, restarted = platform.asked
+        ran = json.loads(restarted.content)
+
+        return [(read.url.params["resourceName"], read.url.params["namespace"]),
+                (ran["resourceName"], ran["namespace"])]
+
+    Scenario() \
+        .given(argo_cd := _argo_cd_over(platform, declaring=(only_its_application,))) \
+        .when(asked) \
+        .then(the_answer_was([(SOME_SERVICE, SOME_SCALE_NAMESPACE),
+                              (SOME_SERVICE, SOME_RESTART_NAMESPACE)]))
+
+
+@pytest.mark.integration
+def test_restarting_a_declared_service_restarts_the_deployment_it_is_declared_to_be() -> None:
+    the_actions = f"{THE_DECLARED_APPLICATION}/resource/actions/v2"
+    platform = _Platform().answering(POST, the_actions, _ok())
+
+    Scenario() \
+        .given(argo_cd := _argo_cd_over(platform, declaring=(SOME_DECLARED_SERVICE,))) \
+        .when(lambda: argo_cd.restart(SOME_SERVICE)) \
+        .then(lambda _: _the_last_request_was(platform, POST, the_actions, body={
+            "namespace": THE_SERVICE_S_NAMESPACE,
+            "resourceName": THE_SERVICE_S_DEPLOYMENT,
+            "group": "apps",
+            "kind": "Deployment",
+            "action": "restart"
+        }))
+
+
+@pytest.mark.integration
+def test_rolling_back_a_declared_service_names_its_application_in_the_body_too() -> None:
+    the_rollback = f"{THE_DECLARED_APPLICATION}/rollback"
+    platform = _Platform().answering(POST, the_rollback, _ok())
+
+    Scenario() \
+        .given(argo_cd := _argo_cd_over(platform, declaring=(SOME_DECLARED_SERVICE,))) \
+        .when(lambda: argo_cd.roll_back(SOME_SERVICE, SOME_HISTORY_ID)) \
+        .then(lambda _: _the_last_request_was(
+            platform, POST, the_rollback,
+            body={"name": THE_SERVICE_S_APPLICATION, "id": SOME_HISTORY_ID}
+        ))
+
+
+@pytest.mark.integration
+def test_suspending_a_declared_service_s_sync_names_its_application_in_the_body_too() -> None:
+    platform = _Platform().answering(PATCH, THE_DECLARED_APPLICATION, _ok())
+
+    Scenario() \
+        .given(argo_cd := _argo_cd_over(platform, declaring=(SOME_DECLARED_SERVICE,))) \
+        .when(lambda: argo_cd.suspend_sync(SOME_SERVICE, SOME_MARK)) \
+        .then(lambda _: _the_last_request_was(
+            platform, PATCH, THE_DECLARED_APPLICATION,
+            body={**_a_sync_patch_setting_enabled_to(enabled=False),
+                  "name": THE_SERVICE_S_APPLICATION}
+        ))
+
+
+@pytest.mark.integration
+def test_the_images_a_revision_renders_for_a_declared_service_are_its_own_deployment_s() -> None:
+    # Beside another Deployment, called what the service and its application are.
+    platform = _Platform().answering(GET, f"{THE_DECLARED_APPLICATION}/manifests", _ok({
+        "manifests": [
+            json.dumps(_a_deployment_running(SOME_SERVICE, SOME_OTHER_IMAGES)),
+            json.dumps(_a_deployment_running(THE_SERVICE_S_APPLICATION, SOME_OTHER_IMAGES)),
+            json.dumps(_a_deployment_running(THE_SERVICE_S_DEPLOYMENT, THE_IMAGES))
+        ]
+    }))
+
+    Scenario() \
+        .given(argo_cd := _argo_cd_over(platform, declaring=(SOME_DECLARED_SERVICE,))) \
+        .when(lambda: argo_cd.images_at(SOME_SERVICE, SOME_REVISION)) \
+        .then(the_answer_was(THE_IMAGES))
+
+
+@pytest.mark.integration
+def test_a_revision_rendering_no_deployment_of_a_declared_service_says_which_is_missing() -> None:
+    platform = _Platform().answering(GET, f"{THE_DECLARED_APPLICATION}/manifests",
+                                     _ok({"manifests": []}))
+
+    Scenario() \
+        .given(argo_cd := _argo_cd_over(platform, declaring=(SOME_DECLARED_SERVICE,))) \
+        .when(attempting(lambda: argo_cd.images_at(SOME_SERVICE, SOME_REVISION))) \
+        .then(all_of(
+            an_error_was_raised(DeploymentPlatformRefused),
+            the_error_mentioned(f"no Deployment named [{THE_SERVICE_S_DEPLOYMENT}]")
+        ))
+
+
+@pytest.mark.integration
+def test_the_replicas_replaced_alike_are_told_by_the_declared_deployment_s_replica_sets() -> None:
+    template = _a_template(annotations={THE_RESTART_ANNOTATION: SOME_RESTART})
+    older = _a_replica_set(THE_OLDER_ONE, _a_template(), replicas=THE_COUNT_BEHIND,
+                           of_deployment=THE_SERVICE_S_DEPLOYMENT)
+    # Another Deployment's, called what the service is: a make of its own, and counted it
+    # would be told as a new revision.
+    somebody_else_s = _a_replica_set(THE_NEWEST_ONE, _a_template(image=AN_EARLIER_IMAGE),
+                                     replicas=1, of_deployment=SOME_SERVICE)
+    the_resource = f"{THE_DECLARED_APPLICATION}/resource"
+    platform = _Platform() \
+        .answering(GET, the_resource, _ok(_a_managed_resource(_a_deployment_behind(template))),
+                   named=THE_SERVICE_S_DEPLOYMENT) \
+        .answering(GET, f"{THE_DECLARED_APPLICATION}/resource-tree",
+                   _ok(_a_tree_of(*older.nodes, *somebody_else_s.nodes))) \
+        .answering(GET, the_resource, _ok(_a_managed_resource(older.manifest)),
+                   named=older.name) \
+        .answering(GET, the_resource, _ok(_a_managed_resource(somebody_else_s.manifest)),
+                   named=somebody_else_s.name)
+
+    Scenario() \
+        .given(argo_cd := _argo_cd_over(platform, declaring=(SOME_DECLARED_SERVICE,))) \
+        .when(lambda: argo_cd.compared_rollout_of(SOME_SERVICE).replicas_replaced_alike) \
+        .then(the_answer_was(THE_COUNT_BEHIND))
+
+
+@pytest.mark.integration
+def test_what_is_said_of_a_declared_service_names_the_service() -> None:
+    # The platform's own name for it is nobody's above this file: a person told of it
+    # would be told of something no alert and no page calls by that name.
+    platform = _Platform().answering(GET, THE_DECLARED_APPLICATION,
+                                     _ok({"status": {"history": "not-a-history"}}))
+
+    Scenario() \
+        .given(argo_cd := _argo_cd_over(platform, declaring=(SOME_DECLARED_SERVICE,))) \
+        .when(attempting(lambda: argo_cd.deployments_of(SOME_SERVICE))) \
+        .then(all_of(
+            an_error_was_raised(DeploymentPlatformRefused),
+            the_error_mentioned(f"[{SOME_SERVICE}]'s deployment history"),
+            the_error_left_out(THE_SERVICE_S_APPLICATION)
+        ))
+
+
+# ---------------------------------------------------------------------------
 # Reconciliation
 # ---------------------------------------------------------------------------
 
@@ -1778,7 +2051,7 @@ def test_a_pod_whose_start_cannot_be_read_is_logged_as_a_warning(
         .then(
             one_record_was_logged(caplog, "deployment_platform.argocd.client", logging.WARNING,
                                   "pod start time unreadable",
-                                  values={"application": SOME_APPLICATION, "pod": "unreadable"})
+                                  values={"service": SOME_APPLICATION, "pod": "unreadable"})
         )
 
 
@@ -2006,7 +2279,7 @@ def test_a_placed_pod_whose_start_cannot_be_read_is_logged_as_a_warning(
         .then(
             one_record_was_logged(caplog, "deployment_platform.argocd.client", logging.WARNING,
                                   "pod start time unreadable",
-                                  values={"application": SOME_APPLICATION, "pod": "unreadable"})
+                                  values={"service": SOME_APPLICATION, "pod": "unreadable"})
         )
 
 
@@ -3049,6 +3322,17 @@ def _alike(sent: Any, expected: Any) -> bool:
     return bool(sent == expected)
 
 
+def _only_this_application_was_asked_of(platform: _Platform, route: str) -> bool:
+    """Whether every request, and one at least, went to `route` or to a route under it."""
+    asked = [request.url.path for request in platform.asked]
+    elsewhere = [path for path in asked if path != route and not path.startswith(f"{route}/")]
+
+    if not asked or elsewhere:
+        raise AssertionError(f"Expected the platform asked of [{route}] alone, got {asked}.")
+
+    return True
+
+
 def _only_these_were_asked(platform: _Platform, expected: list[tuple[str, str]]) -> bool:
     asked = [(request.method, request.url.path) for request in platform.asked]
 
@@ -3346,6 +3630,7 @@ def _a_client_on(state: PlatformState, *, unreachable: bool = False) -> _Held:
     argo_cd = argo_cd_holding(state, clock=lambda: SOME_MOMENT, unreachable=unreachable)
 
     return _Held(client=ArgoCdClient(argo_cd_settings(THE_ACCOUNT_ARGUS_SIGNS_IN_AS),
+                                     _deployed_as(),
                                      transport=argo_cd.transport),
                  finished=argo_cd.finished)
 

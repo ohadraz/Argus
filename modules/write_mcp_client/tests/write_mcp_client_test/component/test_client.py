@@ -3,14 +3,16 @@ starts it, in front of the platforms' doubles.
 """
 from __future__ import annotations
 
+import json
 from collections.abc import Callable, Iterator
 from contextlib import nullcontext
 from datetime import datetime, timedelta
+from pathlib import Path
 from typing import Any, NamedTuple
 
 import pytest
 from argocd_double import HeldByArgoCd, Write, WriteTaken
-from argus_testkit.assertions import Assertion, all_of, an_error_was_raised
+from argus_testkit.assertions import Assertion, all_of, an_error_was_raised, eventually
 from argus_testkit.scenario import Scenario, attempting, calling
 from core import Fence, Holding, RunLost, parse_iso
 from evidence_contract import FlagChange
@@ -59,6 +61,8 @@ from write_mcp_client_test.a_running_deployment_platform import (
     an_application,
 )
 from write_mcp_client_test.a_running_write_server import (
+    A_SERVICE_DEPLOYED_UNDER_ANOTHER_NAME,
+    THE_NAME_IT_IS_DEPLOYED_UNDER,
     THE_PROVIDER_S_TIME,
     RunningWriteServer,
     a_running_write_mcp,
@@ -79,6 +83,11 @@ SOME_ACTION_ID = "6f1c1d2e-0000-4000-8000-0000000000a1"
 THE_ACTION_ANNOTATION = "argus/action"
 # The node label a card is selected by, spelled out for the same reason.
 THE_CARD_LABEL = "nvidia.com/gpu.product"
+
+# What a server says of the services it is told are deployed and has no repository for,
+# and how long it has to be on disk: its records are written once a second.
+THE_UNDECLARED_WARNING = "services deployed with no repository declared"
+LONG_PAST_ANY_FLUSH_SECONDS = 10.0
 
 # What a change to the platform is asked for with: the application, and for a
 # pin to a card the card beside it.
@@ -423,6 +432,48 @@ def test_restarting_a_service_reaches_the_platform_through_the_real_write_server
             the_process_reported_is_the_one_now_serving(
                 running_write_mcp_over_a_platform, some_service
             )
+        ))
+
+
+@pytest.mark.component
+def test_the_server_names_a_service_deployed_with_no_repository_as_it_starts(
+    a_write_server_for_every_test: RunningWriteServer
+) -> None:
+    # Only the process's root can ask for it: what is deployed and what has a
+    # repository are two settings, and nothing else reads both. The service named is
+    # the one this suite deploys under another name, which no repository is declared
+    # for.
+    Scenario() \
+        .given(server := a_write_server_for_every_test) \
+        .when(lambda: server.telemetry) \
+        .then(eventually(
+            _one_warning_named_as_undeclared([A_SERVICE_DEPLOYED_UNDER_ANOTHER_NAME]),
+            timeout=LONG_PAST_ANY_FLUSH_SECONDS
+        ))
+
+
+@pytest.mark.component
+def test_the_server_writes_to_a_service_under_the_name_its_deployment_declares(
+    running_write_mcp_over_a_platform: HeldByArgoCd,
+    the_server_s_endpoint: WriteMcpEndpoint
+) -> None:
+    # Only the process's root can tell the adapter what the deployment declares: one
+    # that handed on no declaration would ask for the service by its own name, which
+    # this platform holds nothing under.
+    platform = running_write_mcp_over_a_platform
+
+    Scenario() \
+        .given(
+            calling(lambda: platform.hold(an_application(THE_NAME_IT_IS_DEPLOYED_UNDER)))
+        ) \
+        .when(
+            _asking_the_server(the_server_s_endpoint, lambda tier: tier.restart_service(
+                A_SERVICE_DEPLOYED_UNDER_ANOTHER_NAME))
+        ) \
+        .then(all_of(
+            the_platform_was_asked_to_restart(platform, THE_NAME_IT_IS_DEPLOYED_UNDER),
+            the_process_reported_is_the_one_now_serving(platform,
+                                                        THE_NAME_IT_IS_DEPLOYED_UNDER)
         ))
 
 
@@ -1259,6 +1310,47 @@ def the_changes_are(expected: list[tuple[str, bool]]) -> Assertion[list[FlagChan
         return True
 
     return assertion
+
+
+def _one_warning_named_as_undeclared(expected: list[str]) -> Assertion[Path]:
+    """That the server whose telemetry is under this directory warned once of services
+    deployed with no repository, and named these."""
+    def assertion(telemetry: Path) -> bool:
+        warned_of = [
+            _the_strings_of(record, "services")
+            for record in _the_records_under(telemetry)
+            if record["body"]["stringValue"] == THE_UNDECLARED_WARNING
+            and record["severityText"].startswith("WARN")
+        ]
+
+        if warned_of != [expected]:
+            raise AssertionError(
+                f"Expected one warning saying [{THE_UNDECLARED_WARNING}] and naming "
+                f"{expected}, and the server's warnings of it named {warned_of}."
+            )
+
+        return True
+
+    return assertion
+
+
+def _the_records_under(telemetry: Path) -> list[dict[str, Any]]:
+    """Every log record written so far, a line still being written left for later."""
+    return [
+        record
+        for logs in telemetry.rglob("logs.jsonl")
+        for line in logs.read_text(encoding="utf-8").split("\n")[:-1]
+        for resource in json.loads(line)["resourceLogs"]
+        for scope in resource["scopeLogs"]
+        for record in scope["logRecords"]
+    ]
+
+
+def _the_strings_of(record: dict[str, Any], name: str) -> list[str]:
+    """The list of strings a record was logged with under `name`, as OTLP writes one."""
+    values = {attribute["key"]: attribute["value"] for attribute in record["attributes"]}
+
+    return [value["stringValue"] for value in values[name]["arrayValue"]["values"]]
 
 
 def the_platform_was_asked_to_restart(

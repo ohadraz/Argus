@@ -8,6 +8,7 @@ the wrong deployment, or to more of one than somebody allowed.
 from __future__ import annotations
 
 import json
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -19,7 +20,7 @@ from argus_testkit import (
     the_answer_was,
     the_error_mentioned,
 )
-from deployment_platform import DeployedServiceSettings
+from deployment_platform import DeployedAs, DeployedServiceSettings
 from pydantic import ValidationError
 from pydantic_settings import BaseSettings, PydanticBaseSettingsSource, SettingsConfigDict
 
@@ -33,6 +34,63 @@ THE_MOST_UNLESS_DECLARED = 12
 SOME_SERVICE = "checkout"
 ANOTHER_SERVICE = "payments"
 SOME_LIMIT = 40
+
+# One entry as a deployment writes it, key by key, no two names of it one.
+SOME_ENTRY: dict[str, object] = {
+    "service": SOME_SERVICE,
+    "application": "prod-checkout",
+    "deployment": "checkout-api",
+    "namespace": "shopping",
+    "most_replicas": SOME_LIMIT
+}
+AS_THE_ENTRY_SAYS = DeployedAs(application="prod-checkout", deployment="checkout-api",
+                               namespace="shopping", most_replicas=SOME_LIMIT)
+
+
+@pytest.mark.unit
+def test_a_service_is_deployed_as_its_entry_says(tmp_path: Path) -> None:
+    an_env_file = _an_env_file(tmp_path, [SOME_ENTRY])
+
+    Scenario() \
+        .given(an_env_file) \
+        .when(lambda: _settings_read_from(an_env_file).of(SOME_SERVICE)) \
+        .then(the_answer_was(AS_THE_ENTRY_SAYS))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("key", "deployed"), [
+    pytest.param("application", replace(AS_THE_ENTRY_SAYS, application=SOME_SERVICE),
+                 id="application"),
+    # The service's own name, and not its application's.
+    pytest.param("deployment", replace(AS_THE_ENTRY_SAYS, deployment=SOME_SERVICE),
+                 id="deployment"),
+    pytest.param("namespace", replace(AS_THE_ENTRY_SAYS, namespace=None), id="namespace"),
+    pytest.param("most_replicas",
+                 replace(AS_THE_ENTRY_SAYS, most_replicas=THE_MOST_UNLESS_DECLARED),
+                 id="most-replicas")
+])
+def test_a_key_left_out_says_what_a_service_nobody_declared_would(
+    tmp_path: Path, key: str, deployed: DeployedAs
+) -> None:
+    an_entry_without_it = {name: held for name, held in SOME_ENTRY.items() if name != key}
+    an_env_file = _an_env_file(tmp_path, [an_entry_without_it])
+
+    Scenario() \
+        .given(an_env_file) \
+        .when(lambda: _settings_read_from(an_env_file).of(SOME_SERVICE)) \
+        .then(the_answer_was(deployed))
+
+
+@pytest.mark.unit
+def test_a_service_nobody_declared_is_deployed_under_its_own_name(tmp_path: Path) -> None:
+    an_env_file = _an_env_file(tmp_path, [SOME_ENTRY])
+
+    Scenario() \
+        .given(an_env_file) \
+        .when(lambda: _settings_read_from(an_env_file).of(ANOTHER_SERVICE)) \
+        .then(the_answer_was(DeployedAs(application=ANOTHER_SERVICE, deployment=ANOTHER_SERVICE,
+                                        namespace=None,
+                                        most_replicas=THE_MOST_UNLESS_DECLARED)))
 
 
 @pytest.mark.unit
@@ -103,7 +161,7 @@ def test_an_entry_that_names_no_service_is_refused(tmp_path: Path) -> None:
 
 
 @pytest.mark.unit
-@pytest.mark.parametrize("key", ["service"])
+@pytest.mark.parametrize("key", ["service", "application", "deployment", "namespace"])
 @pytest.mark.parametrize("held", ["", "  ", " with-a-space-before", "with-a-space-after "],
                          ids=["empty", "blank", "a-space-before", "a-space-after"])
 def test_a_name_that_would_match_nothing_is_refused(tmp_path: Path, key: str, held: str) -> None:
@@ -144,6 +202,35 @@ def test_a_service_declared_twice_is_refused(tmp_path: Path) -> None:
         .then(all_of(
             an_error_was_raised(ValidationError),
             the_error_mentioned(f"[{SOME_SERVICE}] is declared twice")
+        ))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("entries", [
+    pytest.param([{"service": SOME_SERVICE, "application": "prod-suite"},
+                  {"service": ANOTHER_SERVICE, "application": "prod-suite"}],
+                 id="both-declare-it"),
+    pytest.param([{"service": SOME_SERVICE, "application": ANOTHER_SERVICE},
+                  {"service": ANOTHER_SERVICE}],
+                 id="the-other-s-own-name"),
+    pytest.param([{"service": SOME_SERVICE},
+                  {"service": ANOTHER_SERVICE, "application": SOME_SERVICE}],
+                 id="the-other-s-own-name-declared-first")
+])
+def test_two_services_on_one_application_are_refused(
+    tmp_path: Path, entries: list[dict[str, object]]
+) -> None:
+    # A rollback goes to the application whole, so a rollback of one would be one of the
+    # other - and one change at a time is held to for each service, not for each
+    # application.
+    an_env_file = _an_env_file(tmp_path, entries)
+
+    Scenario() \
+        .given(an_env_file) \
+        .when(attempting(lambda: _settings_read_from(an_env_file))) \
+        .then(all_of(
+            an_error_was_raised(ValidationError),
+            the_error_mentioned(f"is the application of [{SOME_SERVICE}] and [{ANOTHER_SERVICE}]")
         ))
 
 

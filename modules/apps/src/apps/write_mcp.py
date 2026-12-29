@@ -27,6 +27,7 @@ from write_mcp_server import HoldForAChange, OpensHolds, build_server, holds_in_
 
 from apps.adapters.trace_backend import TraceBackendSettings, to_the_trace_backend
 from apps.starting.database import BETWEEN_ASKS, once_the_database_answers
+from apps.starting.deployed import the_undeclared_named
 
 # What this process is called in its telemetry, and the directory its runs are
 # written under.
@@ -76,6 +77,9 @@ def main(holds: OpensHolds = holds_once_the_database_answers) -> None:
                         also=to_the_trace_backend(TraceBackendSettings())),
         holds(DatabaseSettings()) as hold_for_a_change
     ):
+        repository = RepositorySettings()
+        deployed = the_undeclared_named(DeployedServiceSettings(), beside=repository)
+
         build_server(
             WriteMcpEndpoint(),
             # The flag provider's adapter, built here and nowhere else in this
@@ -87,11 +91,11 @@ def main(holds: OpensHolds = holds_once_the_database_answers) -> None:
             GitHub(GitHubSettings()),
             # The repository that holds the service a fix is for, as this
             # deployment declares it.
-            RepositorySettings().of,
+            repository.of,
             # The adapter is built here and nowhere else in this tier, and handed
             # on as the writes port: no action names a route. How each service is
             # deployed is this deployment's to declare.
-            ArgoCd(ArgoCdSettings(), DeployedServiceSettings().of),
+            ArgoCd(ArgoCdSettings(), deployed.of),
             # The cache store's adapter, built here for the same reason and
             # handed on as its port: no action names a command or a client.
             RedisStore(RedisSettings()),

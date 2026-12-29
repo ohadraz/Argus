@@ -249,7 +249,9 @@ def _argo_cd(state: PlatformState,
 
     return _Standing(platform=ArgoCd(settings, _deployed_as(declaring),
                                      transport=argo_cd.transport),
-                     server=ArgoCdClient(settings, transport=argo_cd.transport),
+                     # Asked by the platform's own names, whatever the case declares.
+                     server=ArgoCdClient(settings, _deployed_as(()),
+                                         transport=argo_cd.transport),
                      finished=argo_cd.finished)
 
 
@@ -258,7 +260,7 @@ def _argo_cd_reads(state: PlatformState,
                    argus_account: str | None = THE_ACCOUNT_ARGUS_SIGNS_IN_AS,
                    unreachable: bool = False) -> _Reading:
     argo_cd = argo_cd_holding(state, clock=lambda: SOME_MOMENT, unreachable=unreachable)
-    platform = ArgoCdReads(argo_cd_read_settings(argus_account),
+    platform = ArgoCdReads(argo_cd_read_settings(argus_account), _deployed_as(()),
                            transport=argo_cd.transport)
 
     return _Reading(platform=platform)
@@ -290,6 +292,26 @@ EVERY_PLAN = [
                  id="autoscaler-pin"),
     pytest.param(lambda platform: platform.accelerator_pins.plan(FOR_THE_APPLICATION_S_CARD),
                  id="accelerator-pin")
+]
+
+# A service the platform calls `SOME_APPLICATION` - its Deployment too, which the server
+# names as its application - beside an application that has the service's own name.
+A_SERVICE_CALLED_SOMETHING_ELSE = "checkout"
+CALLED_SOMETHING_ELSE = DeployedService(service=A_SERVICE_CALLED_SOMETHING_ELSE,
+                                        application=SOME_APPLICATION,
+                                        deployment=SOME_APPLICATION)
+# Each kind's change of it: which of the platform's intents, and what it is asked with.
+EVERY_CHANGE_OF_THAT_SERVICE = [
+    pytest.param(lambda platform: platform.scale_outs,
+                 OnAnApplication(application=A_SERVICE_CALLED_SOMETHING_ELSE), id="scale-out"),
+    pytest.param(lambda platform: platform.autoscaler_pins,
+                 OnAnApplication(application=A_SERVICE_CALLED_SOMETHING_ELSE),
+                 id="autoscaler-pin"),
+    pytest.param(lambda platform: platform.accelerator_pins,
+                 OnAnApplicationsCard(application=A_SERVICE_CALLED_SOMETHING_ELSE,
+                                      accelerator=SOME_CARD), id="accelerator-pin"),
+    pytest.param(lambda platform: platform.rollbacks,
+                 OnAnApplication(application=A_SERVICE_CALLED_SOMETHING_ELSE), id="rollback")
 ]
 
 # What Argus recorded of a change of each kind that it made, and the entry the
@@ -1005,6 +1027,70 @@ def test_each_service_s_floor_is_raised_as_far_as_it_is_declared_it_may_be() -> 
 
 
 @pytest.mark.integration
+@pytest.mark.parametrize(("intent", "asked"), EVERY_CHANGE_OF_THAT_SERVICE)
+def test_a_change_of_a_service_is_made_and_put_back_where_the_platform_has_it(
+    intent: Callable[[DeploymentPlatformWrites], Any], asked: OnAnApplication
+) -> None:
+    # Every change switches the platform's own sync off while it stands, so which of the
+    # two applications still syncs itself says which was changed. And the record names the
+    # service, because it is by the service that a put-back asks.
+    def made_and_put_back() -> dict[str, object]:
+        change = intent(a_standing.platform)
+        answered = change.make(change.plan(asked), SOME_MARK)
+        a_standing.finished()
+        while_it_stands = _which_sync_themselves(a_standing)
+        change.put_back(answered, SOME_MARK)
+        a_standing.finished()
+
+        return {"recorded of": answered.application, "while it stands": while_it_stands,
+                "once put back": _which_sync_themselves(a_standing)}
+
+    an_application_with_room = {"autoscaler": AutoscalerState(
+        autoscaler=SOME_AUTOSCALER, bounds=BOUNDS_WITH_ROOM_UNDER_THE_CAP
+    )}
+
+    Scenario() \
+        .given(a_standing := _argo_cd(
+            _a_platform_holding(
+                _an_application(**an_application_with_room),
+                _an_application(name=A_SERVICE_CALLED_SOMETHING_ELSE, **an_application_with_room)
+            ),
+            declaring=(CALLED_SOMETHING_ELSE,)
+        )) \
+        .when(made_and_put_back) \
+        .then(the_answer_was({
+            "recorded of": A_SERVICE_CALLED_SOMETHING_ELSE,
+            "while it stands": {SOME_APPLICATION: False, A_SERVICE_CALLED_SOMETHING_ELSE: True},
+            "once put back": {SOME_APPLICATION: True, A_SERVICE_CALLED_SOMETHING_ELSE: True}
+        }))
+
+
+@pytest.mark.integration
+def test_a_restart_of_a_service_restarts_what_the_platform_has_it_as() -> None:
+    def restarted() -> dict[str, float | None]:
+        a_standing.platform.restart(A_SERVICE_CALLED_SOMETHING_ELSE)
+        a_standing.finished()
+
+        return {"the service": a_standing.platform.newest_pod_started_at(
+                    A_SERVICE_CALLED_SOMETHING_ELSE),
+                **{name: a_standing.server.newest_pod_started_at(name)
+                   for name in (SOME_APPLICATION, A_SERVICE_CALLED_SOMETHING_ELSE)}}
+
+    Scenario() \
+        .given(a_standing := _argo_cd(
+            _a_platform_holding(_an_application(),
+                                _an_application(name=A_SERVICE_CALLED_SOMETHING_ELSE)),
+            declaring=(CALLED_SOMETHING_ELSE,)
+        )) \
+        .when(restarted) \
+        .then(the_answer_was({
+            "the service": THE_MOMENT_TO_THE_SECOND.timestamp(),
+            SOME_APPLICATION: THE_MOMENT_TO_THE_SECOND.timestamp(),
+            A_SERVICE_CALLED_SOMETHING_ELSE: AN_EARLIER_START.timestamp()
+        }))
+
+
+@pytest.mark.integration
 def test_pods_already_held_to_the_card_asked_for_are_not_pinned() -> None:
     Scenario() \
         .given(a_standing := _argo_cd(_a_platform_holding(_an_application(
@@ -1185,6 +1271,12 @@ def _by_its_mark[Record: PlatformUndo](
     """Whether `record`'s change is said still Argus's, and what putting it back
     answered - both under the claim it was made for."""
     return change.still_argus_s(record, SOME_MARK.action_id), change.put_back(record, SOME_MARK)
+
+
+def _which_sync_themselves(standing: _Standing) -> dict[str, bool]:
+    """Of the two applications, by the platform's own names, which it syncs itself."""
+    return {name: standing.server.is_syncing_itself(name)
+            for name in (SOME_APPLICATION, A_SERVICE_CALLED_SOMETHING_ELSE)}
 
 
 def _what_it_holds(standing: _Standing) -> dict[str, object]:
