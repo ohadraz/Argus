@@ -132,6 +132,8 @@ def _the_names_bound_in(source: str) -> set[str]:
                 names.update(*(the_names_stored_in(target) for target in targets))
             case ast.AnnAssign(target=target):
                 names.update(the_names_stored_in(target))
+            case _:
+                pass
 
     return names
 

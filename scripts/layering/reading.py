@@ -63,8 +63,8 @@ def the_names_in(node: ast.AST) -> list[str]:
             return [name] if asname is None else [name, asname]
         case ast.ImportFrom(module=str(module)):
             return [module]
-
-    return []
+        case _:
+            return []
 
 
 def the_names_stored_in(target: ast.expr) -> set[str]:
@@ -259,6 +259,8 @@ def the_type_positions_in(tree: ast.AST) -> set[int]:
                 saying.extend(bound.elts if isinstance(bound, ast.Tuple) else [bound])
             case ast.TypeAlias(value=value):
                 saying.append(value)
+            case _:
+                pass
 
         # `[S = A]` defaults `S` to `A`, as `[*Ts = ...]` and `[**P = ...]` do theirs.
         match node:
@@ -266,6 +268,8 @@ def the_type_positions_in(tree: ast.AST) -> set[int]:
                     default_value=ast.expr() as default) | ast.TypeVarTuple(
                     default_value=ast.expr() as default):
                 saying.append(default)
+            case _:
+                pass
 
     return {id(inner) for outer in saying for inner in _the_types_in(outer)}
 
@@ -281,13 +285,12 @@ def _the_types_in(annotation: ast.expr) -> Iterator[ast.expr]:
             yield annotation
             yield from _the_types_in(value)
             yield from _the_types_in(first)
-            return
+        case _:
+            yield annotation
 
-    yield annotation
-
-    for child in ast.iter_child_nodes(annotation):
-        if isinstance(child, ast.expr):
-            yield from _the_types_in(child)
+            for child in ast.iter_child_nodes(annotation):
+                if isinstance(child, ast.expr):
+                    yield from _the_types_in(child)
 
 
 def the_name_referred_to(node: ast.expr) -> str | None:
@@ -296,8 +299,8 @@ def the_name_referred_to(node: ast.expr) -> str | None:
     match node:
         case ast.Name(id=name) | ast.Attribute(attr=name):
             return name
-
-    return None
+        case _:
+            return None
 
 
 def where_each_name_is_from(tree: ast.AST) -> dict[str, str]:

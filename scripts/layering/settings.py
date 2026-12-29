@@ -352,6 +352,8 @@ def _the_strings_named_in(tree: ast.AST) -> dict[str, str]:
                   | ast.AnnAssign(target=ast.Name(id=name),
                                   value=ast.Constant(value=str() as value))):
                 named[name] = value
+            case _:
+                pass
 
     return named
 

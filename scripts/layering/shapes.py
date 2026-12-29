@@ -103,6 +103,8 @@ def _the_loggers_of_scope(scope: ast.AST, inherited: frozenset[str]) -> frozense
                 otherwise.add(name)
             case ast.alias(name=imported, asname=asname):
                 otherwise.add(asname or imported.partition(".")[0])
+            case _:
+                pass
 
     return frozenset((inherited | made) - otherwise)
 

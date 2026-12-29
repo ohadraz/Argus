@@ -79,6 +79,8 @@ class InMemoryModel:
                     call_ids.extend(call.id for call in answer.tool_calls)
                 case Refusing(billed=billed) | Truncating(billed=billed) | Pausing(billed=billed):
                     _refuse_what_no_attempt_is_billed(billed)
+                case Rejecting():
+                    pass
 
         if len(set(call_ids)) != len(call_ids):
             raise ValueError(f"a call's id is given twice among {call_ids}")

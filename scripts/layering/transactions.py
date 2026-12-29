@@ -228,8 +228,8 @@ def _repeats_a_pass(node: ast.AST, repeating: Collection[str]) -> bool:
             return name == REPEATS_A_PASS
         case ast.Name(id=name):
             return name in repeating
-
-    return False
+        case _:
+            return False
 
 
 def _the_loops_beneath(node: ast.AST, repeating: Collection[str], *,

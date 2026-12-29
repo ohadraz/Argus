@@ -3286,8 +3286,9 @@ def _an_attempt_dated_only_by(source: str, instant: datetime) -> AttemptFor:
         case "alert":
             return replace(attempt, incident_began=None, alert=attempt.alert.model_copy(
                 update={"stated_onset": None, "started_at": instant}))
-
-    raise AssertionError(f"Expected a source of an incident's beginning, got [{source}].")
+        case _:
+            raise AssertionError(
+                f"Expected a source of an incident's beginning, got [{source}].")
 
 
 def _an_attempt_nothing_dates() -> AttemptFor:
