@@ -368,51 +368,24 @@
   <li>{{ said(line, link="link", status="draft") }}</li>
 {% endfor %}
 </ul>
-{# The two kinds of evidence no other section is a row for, each under the
-   label the prose cites it by, so a citation of one has somewhere to land -
-   and beneath the rows, what is said of what they do not list. #}
-{% for heading, rows, absent in [
-     (supporting.changes_heading, supporting.changes, supporting.changes_absent),
-     (supporting.log_messages_heading, supporting.log_messages, supporting.log_messages_absent)
-   ] %}
-<h3 id="heading-read-{{ loop.index }}">{{ heading }}</h3>
-{% if rows %}
-{{ evidence_table(rows, "heading-read-" ~ loop.index) }}
+{# Each kind of evidence no other section is a row for, each row under the label
+   the prose cites it by, so a citation of one has somewhere to land - and
+   beneath the rows, what is said of what they do not list. A diff and a file as
+   it ran keep a line to each of their lines, as what Code-Fix read does. #}
+{% set how_a_kind_is_set = {
+     "deployment-changes": {"kind": "diffs-read", "cell": "diff"},
+     "as-it-ran": {"kind": "diffs-read", "cell": "diff"},
+     "code-read": {"cell": "keeps-lines"}
+   } %}
+{% for listed in supporting.evidence %}
+<h3 id="heading-{{ listed.kind }}">{{ listed.heading }}</h3>
+{% if listed.rows %}
+{{ evidence_table(listed.rows, "heading-" ~ listed.kind, **how_a_kind_is_set.get(listed.kind, {})) }}
 {% endif %}
-{% if absent %}
-<p class="empty">{{ absent }}</p>
+{% if listed.absent %}
+<p class="empty">{{ listed.absent }}</p>
 {% endif %}
 {% endfor %}
-{# What each deployment looked into changed: its diff, a line to each of its
-   lines - and no heading at all where none was looked into. #}
-{% if supporting.deployment_changes %}
-<h3 id="heading-deployment-changes">{{ supporting.deployment_changes_heading }}</h3>
-{{ evidence_table(supporting.deployment_changes, "heading-deployment-changes", kind="diffs-read", cell="diff") }}
-{% endif %}
-{# What Code-Fix read in the source, headed as the reading nothing ran that it
-   is - and no heading at all where it said nothing. #}
-{% if supporting.code_read %}
-<h3 id="heading-code-read">{{ supporting.code_read_heading }}</h3>
-{{ evidence_table(supporting.code_read, "heading-code-read", cell="keeps-lines") }}
-{% endif %}
-{# Each file Code-Fix's reading names that ran as other text than it read, a
-   line to each of its lines as a diff's - and no heading where there is none. #}
-{% if supporting.as_it_ran %}
-<h3 id="heading-as-it-ran">{{ supporting.as_it_ran_heading }}</h3>
-{{ evidence_table(supporting.as_it_ran, "heading-as-it-ran", kind="diffs-read", cell="diff") }}
-{% endif %}
-{# How the code outside Code-Fix's patch uses what it changes, a line of code
-   to a row, read off the code - and no heading where there is none. #}
-{% if supporting.uses_outside %}
-<h3 id="heading-uses-outside">{{ supporting.uses_outside_heading }}</h3>
-{{ evidence_table(supporting.uses_outside, "heading-uses-outside") }}
-{% endif %}
-{# What the metrics show of a cause confirmed to be the load, a series to a
-   row, measured by Argus - and no heading for any other cause. #}
-{% if supporting.cause_measured %}
-<h3 id="heading-cause-measured">{{ supporting.cause_measured_heading }}</h3>
-{{ evidence_table(supporting.cause_measured, "heading-cause-measured") }}
-{% endif %}
 <h3>{{ supporting.assumptions_heading }}</h3>
 {% if supporting.assumptions %}
 <ul class="assumptions">

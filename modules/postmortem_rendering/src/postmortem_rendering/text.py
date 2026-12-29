@@ -194,21 +194,11 @@ def _the_supporting_information(rendered: RenderedPostmortem) -> Iterator[str]:
     supporting = rendered.supporting
     yield from (line.said for line in supporting.links)
 
-    for heading, rows, absent in (
-        (supporting.changes_heading, supporting.changes, supporting.changes_absent),
-        (supporting.log_messages_heading, supporting.log_messages, supporting.log_messages_absent),
-        (supporting.deployment_changes_heading, supporting.deployment_changes, None),
-        (supporting.code_read_heading, supporting.code_read, None),
-        (supporting.as_it_ran_heading, supporting.as_it_ran, None),
-        (supporting.uses_outside_heading, supporting.uses_outside, None),
-        (supporting.cause_measured_heading, supporting.cause_measured, None)
-    ):
-        if not rows and absent is None:
-            continue
-        yield heading
-        yield from (_CELLS.join((row.label, row.said.said)) for row in rows)
-        if absent:
-            yield absent
+    for listed in supporting.evidence:
+        yield listed.heading
+        yield from (_CELLS.join((row.label, row.said.said)) for row in listed.rows)
+        if listed.absent:
+            yield listed.absent
 
     yield supporting.assumptions_heading
     if supporting.assumptions_absent:

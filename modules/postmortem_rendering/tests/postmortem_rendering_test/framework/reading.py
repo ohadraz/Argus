@@ -57,14 +57,9 @@ def everything_held(rendered: RenderedPostmortem) -> list[str]:
     said += [part for card in rendered.cost
              for part in (card.value, card.label, *held(card.note))]
     said += [line.said for line in supporting.links]
-    for heading, rows in ((supporting.changes_heading, supporting.changes),
-                          (supporting.log_messages_heading, supporting.log_messages),
-                          (supporting.deployment_changes_heading, supporting.deployment_changes),
-                          (supporting.code_read_heading, supporting.code_read),
-                          (supporting.as_it_ran_heading, supporting.as_it_ran),
-                          (supporting.uses_outside_heading, supporting.uses_outside),
-                          (supporting.cause_measured_heading, supporting.cause_measured)):
-        said += [heading, *(part for row in rows for part in (row.label, row.said.said))]
+    for listed in supporting.evidence:
+        said += [listed.heading,
+                 *(part for row in listed.rows for part in (row.label, row.said.said))]
     said += [supporting.assumptions_heading,
              *(assumption.said for assumption in supporting.assumptions)]
     for check in rendered.review.rows:
@@ -75,7 +70,6 @@ def everything_held(rendered: RenderedPostmortem) -> list[str]:
 
 def every_labelled_row(rendered: RenderedPostmortem) -> list[tuple[str, str]]:
     """Every row a label names, as that label and the row's own words."""
-    supporting = rendered.supporting
     return [*((row.label, row.summary.said) for row in rendered.hypotheses.rows),
             *((step.label, step.action.said) for step in rendered.actions_taken.steps
               if step.label),
@@ -85,11 +79,7 @@ def every_labelled_row(rendered: RenderedPostmortem) -> list[tuple[str, str]]:
             *(((rendered.detection.said.label, rendered.detection.said.said.said),)
               if rendered.detection.said else ()),
             *((row.label, row.said.said)
-              for rows in (supporting.changes, supporting.log_messages,
-                           supporting.deployment_changes, supporting.code_read,
-                           supporting.as_it_ran, supporting.uses_outside,
-                           supporting.cause_measured)
-              for row in rows)]
+              for listed in rendered.supporting.evidence for row in listed.rows)]
 
 
 def said_of(line: Line | None) -> list[str]:

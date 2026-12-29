@@ -521,11 +521,9 @@ def _the_supporting_information(pdf: Sheet, rendered: RenderedPostmortem) -> Non
     copy from paper. Each line's words up to its first colon are its label,
     and the assumptions are the list's last entry.
 
-    Between the two, the changes and the log messages read, what each
-    deployment looked into changed, what Code-Fix read in the source and each
-    file it names as it ran, each a table of rows under the labels the prose
-    cites them by - the last three only where there is any - and beneath each,
-    what is said of what it does not list."""
+    Between the two, each list of evidence, a table of rows under the labels
+    the prose cites them by, and beneath it what is said of what it does not
+    list."""
     supporting = rendered.supporting
     for line in supporting.links:
         opening, *rest = line.runs
@@ -533,26 +531,16 @@ def _the_supporting_information(pdf: Sheet, rendered: RenderedPostmortem) -> Non
         value = [Run(text=remainder), *rest] if remainder else rest
         _a_reference(pdf, label, [value])
 
-    for heading, rows, absent in (
-        (supporting.changes_heading, supporting.changes, supporting.changes_absent),
-        (supporting.log_messages_heading, supporting.log_messages, supporting.log_messages_absent),
-        (supporting.deployment_changes_heading, supporting.deployment_changes, None),
-        (supporting.code_read_heading, supporting.code_read, None),
-        (supporting.as_it_ran_heading, supporting.as_it_ran, None),
-        (supporting.uses_outside_heading, supporting.uses_outside, None),
-        (supporting.cause_measured_heading, supporting.cause_measured, None)
-    ):
-        if not rows and absent is None:
-            continue
-        if rows:
-            _a_table_under_a_subheading(pdf, heading, Table(
-                None, [[(row.label, NUMBER, None), row.said] for row in rows],
-                widths=(16, 158), landings=[(row.label,) for row in rows],
+    for listed in supporting.evidence:
+        if listed.rows:
+            _a_table_under_a_subheading(pdf, listed.heading, Table(
+                None, [[(row.label, NUMBER, None), row.said] for row in listed.rows],
+                widths=(16, 158), landings=[(row.label,) for row in listed.rows],
                 under_a_heading=a_subheading_s_height()))
         else:
-            a_subheading(pdf, heading, keep_with=_TEXT_KEPT_WITH_A_SUBHEADING)
-        if absent:
-            quiet(pdf, absent)
+            a_subheading(pdf, listed.heading, keep_with=_TEXT_KEPT_WITH_A_SUBHEADING)
+        if listed.absent:
+            quiet(pdf, listed.absent)
     pdf.ln(2.0)
 
     assumptions = [[*assumption.runs] for assumption in supporting.assumptions]

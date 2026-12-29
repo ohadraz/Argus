@@ -41,7 +41,13 @@ from postmortem_rendering.lines import Line, Role, Run
 from postmortem_rendering.resolution import the_escalation, the_reported_resolution
 from postmortem_rendering.review import ReviewSection, the_review
 from postmortem_rendering.section_keys import SectionKey
-from postmortem_rendering.supporting import SupportingSection, the_supporting_information
+from postmortem_rendering.supporting import (
+    EvidenceKind,
+    EvidenceList,
+    EvidenceRow,
+    SupportingSection,
+    the_supporting_information,
+)
 from postmortem_rendering.timeline import TimelineRow, TimelineSection, the_timeline
 from postmortem_rendering.trigger import TriggerSection, the_trigger
 
@@ -103,22 +109,15 @@ class RenderedPostmortem(BaseModel):
     @property
     def labels(self) -> frozenset[str]:
         """Every label a row of the document goes by - a hypothesis, a step
-        taken, an action item, a labelled line of the timeline, a change, a
-        log message, what a deployment changed, what Code-Fix read or a file
-        as it ran, what the metrics show of the load confirmed, a lead,
-        what the alert said - and so every label the prose can cite with a row
-        to lead to."""
+        taken, an action item, a labelled line of the timeline, a piece of
+        evidence of any kind, a lead, what the alert said - and so every label
+        the prose can cite with a row to lead to."""
         return frozenset({*(label for row in self.hypotheses.rows for label in row.labels),
                           *(step.label for step in self.actions_taken.steps if step.label),
                           *(row.number for row in self.action_items.rows),
                           *(row.label for row in self.timeline.rows if row.label),
-                          *(row.label for row in self.supporting.changes),
-                          *(row.label for row in self.supporting.log_messages),
-                          *(row.label for row in self.supporting.deployment_changes),
-                          *(row.label for row in self.supporting.code_read),
-                          *(row.label for row in self.supporting.as_it_ran),
-                          *(row.label for row in self.supporting.uses_outside),
-                          *(row.label for row in self.supporting.cause_measured),
+                          *(row.label for listed in self.supporting.evidence
+                            for row in listed.rows),
                           *(lead.label for lead in self.leads),
                           *((self.detection.said.label,) if self.detection.said else ()),
                           *((self.impact.finding_label,) if self.impact.finding_label else ())})
@@ -352,9 +351,7 @@ def _the_rows(hypotheses: HypothesesSection,
     the day to the rows above it.
 
     A candidate goes by every label it stands for. A step taken has its
-    outcome after a colon, the outcome having dashes of its own. A diff and a
-    file as it ran are named by their first line and what Code-Fix read by its
-    heading: each row can run to pages, and the label leads to it."""
+    outcome after a colon, the outcome having dashes of its own."""
     rows: dict[str, Line] = {}
     for candidate in hypotheses.rows:
         said = Line(runs=(*candidate.summary.runs, Run(text=" - "), *candidate.result.runs))
@@ -370,16 +367,25 @@ def _the_rows(hypotheses: HypothesesSection,
                                     *line.text.runs))
              for line in timeline.rows if line.label}
     rows |= {lead.label: lead.said for lead in leads}
-    rows |= {row.label: row.said for row in (*supporting.changes, *supporting.log_messages,
-                                             *supporting.uses_outside,
-                                             *supporting.cause_measured)}
-    rows |= {row.label: _its_first_line(row.said)
-             for row in (*supporting.deployment_changes, *supporting.as_it_ran)}
-    rows |= {row.label: Line(runs=(Run(text=supporting.code_read_heading),))
-             for row in supporting.code_read}
+    rows |= {row.label: _as_a_citation_says_it(row, listed)
+             for listed in supporting.evidence for row in listed.rows}
     if detection.said is not None:
         rows[detection.said.label] = detection.said.said
     return rows
+
+
+def _as_a_citation_says_it(row: EvidenceRow, listed: EvidenceList) -> Line:
+    """A row of evidence as the chain cites it: in its own words, but a diff
+    and a file as it ran by their first line and what Code-Fix read by its
+    list's heading - each can run to pages, and the label leads to it."""
+    match listed.kind:
+        case EvidenceKind.DEPLOYMENT_CHANGES | EvidenceKind.AS_IT_RAN:
+            return _its_first_line(row.said)
+        case EvidenceKind.CODE_READ:
+            return Line(runs=(Run(text=listed.heading),))
+        case (EvidenceKind.CHANGES | EvidenceKind.LOG_MESSAGES | EvidenceKind.USES_OUTSIDE
+              | EvidenceKind.CAUSE_MEASURED):
+            return row.said
 
 
 def _the_lines_cited_at(postmortem: Postmortem, day: date | None) -> dict[str, str]:

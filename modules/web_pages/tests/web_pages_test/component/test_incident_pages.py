@@ -2833,6 +2833,32 @@ def test_what_a_deployment_changed_the_root_cause_names_links_to_its_row() -> No
 
 
 @pytest.mark.component
+@pytest.mark.parametrize("kind_read", ["deployment_changes_read", "as_it_ran_read"])
+def test_a_diff_and_a_file_as_it_ran_are_set_as_diffs(kind_read: str) -> None:
+    # In a face of one width and on their own lines, as a diff is read. The page
+    # finds how a kind of evidence is set by the kind's name, so one renamed
+    # would be set as words, and run together into one line.
+    with connect_from_env() as conn:
+        incident_id = incidents.create(conn, DONT_CARE_ALERT, at=utc_now())
+        postmortems.record(conn, incident_id, _a_document_with().model_copy(update={
+            kind_read: [CitedEvidence(label="dont-care", text=DONT_CARE_WORDS)]
+        }),
+        at=utc_now())
+
+    Scenario() \
+        .given(
+            incident_id
+        ) \
+        .when(
+            lambda: page_at(f"/incidents/{incident_id}/postmortem")
+        ) \
+        .then(all_of(
+            the_page_says('<table class="evidence-read diffs-read"'),
+            the_page_says('<td class="diff">')
+        ))
+
+
+@pytest.mark.component
 def test_what_code_fix_read_the_root_cause_names_links_to_its_row() -> None:
     # "As F1 reads the code" leads to the reading, said as one nothing ran.
     some_label = "F1"

@@ -8,11 +8,12 @@ where an address relative to nothing leads nowhere.
 from __future__ import annotations
 
 import re
+from enum import StrEnum
 from typing import Final
 
 from core import parse_iso
 from evidence_contract import PATCH_LINE_INDENT, ChangeEvent, ChangeKind, RevisionSource
-from fix_contract import NOTHING_RECORDED_AFTER_IT_WAS_OPENED
+from fix_contract import NOTHING_RECORDED_AFTER_IT_WAS_OPENED, OpenedPullRequest
 from investigation_contract import ChannelReading
 from narration import changes_not_listed, no_logs_listed, the_short_forms
 from postmortem_contract import CitedChange, CitedEvidence, PostmortemDocument
@@ -60,28 +61,45 @@ class EvidenceRow(BaseModel):
     said: Line
 
 
-class SupportingSection(BaseModel):
-    """The links, one line each; the changes and the log messages read, each a
-    labelled row; the assumptions; and the word said in place of each list
-    where it is empty - `None` where it is not. The changes' word is said
-    beneath their rows as well, of each kind of change that has none.
+class EvidenceKind(StrEnum):
+    """The kinds of evidence no other section is a row for, in the order they
+    are listed: without a row here, a citation of one would lead nowhere."""
 
-    The changes, the log messages and what each deployment looked into
-    changed are the kinds of evidence no other section is a row for, so
-    without them a citation of one would lead nowhere. A deployment's row is
-    its diff, a line of the document to each line of it, and is no row at all
-    where no deployment was looked into - most incidents look into none, and
-    "none read" under a heading for them would say a read was missed. What
-    Code-Fix read in the source is a row of its own for the same reason, and
-    headed as a reading nothing ran - which is how a cause resting on it is
-    weighed - and as proposed only where a pull request holds what it
-    proposed. Each file it names that ran as other text than it read is a row
-    too, named by its path at the revision and leading to the file there -
-    what settles a reading made on other text. And what the metrics show of a
-    cause confirmed to be the load, a series to a row, measured by Argus. The log
-    messages' heading names the zone their times are in, since each row says a
-    time as the model was shown it; a change's row says its moment with its
-    zone.
+    CHANGES = "changes"
+    LOG_MESSAGES = "log-messages"
+    # A deployment's row is its diff, a line of the document to each line of it.
+    DEPLOYMENT_CHANGES = "deployment-changes"
+    # What Code-Fix read in the source, which nothing ran.
+    CODE_READ = "code-read"
+    # Each file its reading names that ran as other text than it read, named
+    # by its path at the revision and leading to the file there.
+    AS_IT_RAN = "as-it-ran"
+    USES_OUTSIDE = "uses-outside"
+    # What the metrics show of a cause confirmed to be the load, a series to a row.
+    CAUSE_MEASURED = "cause-measured"
+
+
+class EvidenceList(BaseModel):
+    """One kind of evidence: its heading, its rows, and what is said beneath
+    them of what they do not list - in their place where there are none, and
+    `None` where there is nothing to say."""
+
+    model_config = ConfigDict(frozen=True)
+
+    kind: EvidenceKind
+    heading: str
+    rows: tuple[EvidenceRow, ...]
+    absent: str | None = None
+
+
+class SupportingSection(BaseModel):
+    """The links, one line each; the evidence, a list to each kind that has
+    something to say, in the order `EvidenceKind` gives them; and the
+    assumptions, with the word said in place of them where there are none.
+
+    A kind with no row and no word is not listed at all: most incidents look
+    into no deployment, and "none read" under a heading for them would say a
+    read was missed. The changes and the log messages always say which.
 
     `revision_addresses` is each revision the changes read name - short, as
     the prose writes one, and whole - and where it opens: the prose names a
@@ -95,26 +113,9 @@ class SupportingSection(BaseModel):
     model_config = ConfigDict(frozen=True)
 
     links: tuple[Line, ...]
-    changes_heading: str = "Changes to production read"
-    changes: tuple[EvidenceRow, ...]
-    changes_absent: str | None
+    evidence: tuple[EvidenceList, ...]
     revision_addresses: dict[str, str]
     prose_addresses: dict[str, str]
-    log_messages_heading: str = "Log messages read (UTC)"
-    log_messages: tuple[EvidenceRow, ...]
-    log_messages_absent: str | None
-    deployment_changes_heading: str = "What each deployment looked into changed"
-    deployment_changes: tuple[EvidenceRow, ...] = ()
-    code_read_heading: str = _CODE_READ_AND_PROPOSED
-    code_read: tuple[EvidenceRow, ...] = ()
-    as_it_ran_heading: str = "What ran, read at the revision running when the alert fired"
-    as_it_ran: tuple[EvidenceRow, ...] = ()
-    uses_outside_heading: str = ("How the code outside Code-Fix's patch uses what it changes, "
-                                 "read off the code")
-    uses_outside: tuple[EvidenceRow, ...] = ()
-    cause_measured_heading: str = ("What the metrics show of the confirmed cause, measured by "
-                                   "Argus")
-    cause_measured: tuple[EvidenceRow, ...] = ()
     assumptions_heading: str = "Assumptions"
     assumptions: tuple[Line, ...]
     assumptions_absent: str | None
@@ -139,43 +140,82 @@ def the_supporting_information(postmortem: PostmortemDocument,
                                 Run(text=OPENED_AS_A_DRAFT, role=Role.STATUS),
                                 Run(text=f". {NOTHING_RECORDED_AFTER_IT_WAS_OPENED}."))))
 
-    changes = tuple(EvidenceRow(label=cited.label, said=_a_change(cited))
-                    for cited in postmortem.changes_read)
-    log_messages = _rows(postmortem.log_messages_read)
     revision_addresses = the_revision_addresses(postmortem.changes_read)
-    shorts = the_short_forms(postmortem.changes_read)
-    deployment_changes = tuple(_a_diff_row(cited, revision_addresses, shorts)
-                               for cited in postmortem.deployment_changes_read)
     assumptions = tuple(Line(runs=(Run(text=assumption, role=Role.PROSE),))
                         for assumption in postmortem.assumptions)
 
     return SupportingSection(links=tuple(links),
-                             changes=changes,
-                             changes_absent=_no_changes(postmortem),
+                             evidence=_the_evidence(postmortem, revision_addresses),
                              revision_addresses=revision_addresses,
                              prose_addresses={**revision_addresses,
                                               **({fix.name: fix.url}
                                                  if fix is not None else {})},
-                             log_messages=log_messages,
-                             log_messages_absent=(None if log_messages
-                                                  else _no_log_messages(postmortem.logs_reading)),
-                             deployment_changes=deployment_changes,
-                             code_read_heading=(_CODE_READ_ALONE if fix is None
-                                                else _CODE_READ_AND_PROPOSED if fix.brings_a_test
-                                                else _CODE_READ_AND_PROPOSED_WITHOUT_A_TEST),
-                             code_read=tuple(EvidenceRow(label=cited.label,
-                                                         said=_as_its_markdown_sets_it(
-                                                             cited.text, shorts,
-                                                             revision_addresses))
-                                             for cited in postmortem.code_read),
-                             as_it_ran=tuple(_a_file_row(cited, revision_addresses, shorts)
-                                             for cited in postmortem.as_it_ran_read),
-                             uses_outside_heading=_the_uses_outside_heading(
-                                 postmortem.fix_branch_read),
-                             uses_outside=_rows(postmortem.uses_outside_read),
-                             cause_measured=_rows(postmortem.cause_measured),
                              assumptions=assumptions,
                              assumptions_absent=None if assumptions else "None.")
+
+
+def _the_evidence(postmortem: PostmortemDocument,
+                  addresses: dict[str, str]) -> tuple[EvidenceList, ...]:
+    """The list of each kind of evidence that has a row, or a word in place of
+    one."""
+    shorts = the_short_forms(postmortem.changes_read)
+    lists = (_the_list_of(kind, postmortem, addresses, shorts) for kind in EvidenceKind)
+
+    return tuple(listed for listed in lists if listed.rows or listed.absent is not None)
+
+
+def _the_list_of(kind: EvidenceKind, postmortem: PostmortemDocument,
+                 addresses: dict[str, str], shorts: dict[str, str]) -> EvidenceList:
+    """The document's evidence of one kind, headed and said as a reader reads
+    it, listed or not - and a kind with no case here does not typecheck."""
+    match kind:
+        case EvidenceKind.CHANGES:
+            return EvidenceList(kind=kind, heading="Changes to production read",
+                                rows=tuple(EvidenceRow(label=cited.label, said=_a_change(cited))
+                                           for cited in postmortem.changes_read),
+                                absent=_no_changes(postmortem))
+        case EvidenceKind.LOG_MESSAGES:
+            # The zone is the heading's, since each row says a time as the
+            # model was shown it. A change's row says its moment with its zone.
+            return EvidenceList(kind=kind, heading="Log messages read (UTC)",
+                                rows=_rows(postmortem.log_messages_read),
+                                absent=(None if postmortem.log_messages_read
+                                        else _no_log_messages(postmortem.logs_reading)))
+        case EvidenceKind.DEPLOYMENT_CHANGES:
+            return EvidenceList(kind=kind, heading="What each deployment looked into changed",
+                                rows=tuple(_a_diff_row(cited, addresses, shorts)
+                                           for cited in postmortem.deployment_changes_read))
+        case EvidenceKind.CODE_READ:
+            return EvidenceList(kind=kind, heading=_the_code_read_heading(postmortem.pull_request),
+                                rows=tuple(EvidenceRow(label=cited.label,
+                                                       said=_as_its_markdown_sets_it(
+                                                           cited.text, shorts, addresses))
+                                           for cited in postmortem.code_read))
+        case EvidenceKind.AS_IT_RAN:
+            return EvidenceList(kind=kind,
+                                heading=("What ran, read at the revision running when the alert "
+                                         "fired"),
+                                rows=tuple(_a_file_row(cited, addresses, shorts)
+                                           for cited in postmortem.as_it_ran_read))
+        case EvidenceKind.USES_OUTSIDE:
+            return EvidenceList(kind=kind,
+                                heading=_the_uses_outside_heading(postmortem.fix_branch_read),
+                                rows=_rows(postmortem.uses_outside_read))
+        case EvidenceKind.CAUSE_MEASURED:
+            return EvidenceList(kind=kind,
+                                heading=("What the metrics show of the confirmed cause, measured "
+                                         "by Argus"),
+                                rows=_rows(postmortem.cause_measured))
+
+
+def _the_code_read_heading(fix: OpenedPullRequest | None) -> str:
+    """What Code-Fix's reading is headed by: a reading nothing ran, which is
+    how a cause resting on it is weighed - and one it proposed only where a
+    pull request holds what it proposed."""
+    if fix is None:
+        return _CODE_READ_ALONE
+
+    return _CODE_READ_AND_PROPOSED if fix.brings_a_test else _CODE_READ_AND_PROPOSED_WITHOUT_A_TEST
 
 
 def _the_uses_outside_heading(branch: str | None) -> str:

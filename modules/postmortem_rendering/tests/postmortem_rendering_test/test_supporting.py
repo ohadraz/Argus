@@ -8,15 +8,20 @@ Each case is one postmortem and what the section says.
 from __future__ import annotations
 
 from datetime import UTC, datetime
-from operator import attrgetter
 
 import pytest
-from argus_testkit import Scenario, the_answer_was
+from argus_testkit import Assertion, Scenario, the_answer_was
 from fix_contract import OpenedPullRequest
 from investigation_contract import ChannelReading
 from postmortem_contract import CitedChange, CitedEvidence
 from postmortem_rendering.lines import Line, Role, Run
-from postmortem_rendering.supporting import EvidenceRow, the_supporting_information
+from postmortem_rendering.supporting import (
+    EvidenceKind,
+    EvidenceList,
+    EvidenceRow,
+    SupportingSection,
+    the_supporting_information,
+)
 
 from postmortem_rendering_test.framework.builders import (
     SOME_DEPLOYED_REVISION,
@@ -30,6 +35,9 @@ SOME_INCIDENT_ADDRESS = "http://argus.example/incidents/0b1c"
 
 # When the builders' changes were made.
 THE_CHANGES_MOMENT = datetime(2026, 10, 11, 14, 0, tzinfo=UTC)
+
+# A piece of evidence, for a case about the list it is in and not about its row.
+SOME_EVIDENCE = CitedEvidence(label="E1", text="dont care")
 
 
 @pytest.mark.unit
@@ -92,7 +100,8 @@ def test_a_deploy_read_is_a_row_naming_its_revision_short_each_time_a_link_to_it
             some_postmortem := a_postmortem(changes_read=[a_deploy_read("P2")])
         ) \
         .when(
-            lambda: the_supporting_information(some_postmortem, SOME_INCIDENT_ADDRESS).changes
+            lambda: _the_list_of(EvidenceKind.CHANGES, the_supporting_information(
+                some_postmortem, SOME_INCIDENT_ADDRESS)).rows
         ) \
         .then(
             the_answer_was((EvidenceRow(label="P2", said=Line(runs=(
@@ -161,7 +170,8 @@ def test_a_change_with_nowhere_to_open_names_what_it_changed_in_code_and_who_nob
                                                                         summary="switched on")])
         ) \
         .when(
-            lambda: the_supporting_information(some_postmortem, SOME_INCIDENT_ADDRESS).changes
+            lambda: _the_list_of(EvidenceKind.CHANGES, the_supporting_information(
+                some_postmortem, SOME_INCIDENT_ADDRESS)).rows
         ) \
         .then(
             the_answer_was((EvidenceRow(label="P1", said=Line(runs=(
@@ -182,8 +192,8 @@ def test_each_log_message_read_is_a_row_under_the_label_the_prose_cites_it_by() 
             some_postmortem := a_postmortem(log_messages_read=[some_message])
         ) \
         .when(
-            lambda: the_supporting_information(
-                some_postmortem, SOME_INCIDENT_ADDRESS).log_messages
+            lambda: _the_list_of(EvidenceKind.LOG_MESSAGES, the_supporting_information(
+                some_postmortem, SOME_INCIDENT_ADDRESS)).rows
         ) \
         .then(
             the_answer_was((EvidenceRow(label="G3fa2",
@@ -200,11 +210,11 @@ def test_the_log_messages_are_headed_with_the_zone_their_times_are_in_and_the_ch
             dont_care_postmortem := a_postmortem()
         ) \
         .when(
-            lambda: attrgetter("changes_heading", "log_messages_heading")(
-                the_supporting_information(dont_care_postmortem, SOME_INCIDENT_ADDRESS))
+            lambda: [listed.heading for listed in the_supporting_information(
+                dont_care_postmortem, SOME_INCIDENT_ADDRESS).evidence]
         ) \
         .then(
-            the_answer_was(("Changes to production read", "Log messages read (UTC)")))
+            the_answer_was(["Changes to production read", "Log messages read (UTC)"]))
 
 
 @pytest.mark.unit
@@ -226,8 +236,8 @@ def test_no_log_messages_says_whether_they_were_read(reading: ChannelReading | N
             some_postmortem := a_postmortem(log_messages_read=[], logs_reading=reading)
         ) \
         .when(
-            lambda: the_supporting_information(
-                some_postmortem, SOME_INCIDENT_ADDRESS).log_messages_absent
+            lambda: _the_list_of(EvidenceKind.LOG_MESSAGES, the_supporting_information(
+                some_postmortem, SOME_INCIDENT_ADDRESS)).absent
         ) \
         .then(
             the_answer_was(said))
@@ -257,8 +267,8 @@ def test_no_changes_says_of_the_deploys_and_the_flags_each_whether_they_were_rea
                                             flags_reading=flags)
         ) \
         .when(
-            lambda: the_supporting_information(
-                some_postmortem, SOME_INCIDENT_ADDRESS).changes_absent
+            lambda: _the_list_of(EvidenceKind.CHANGES, the_supporting_information(
+                some_postmortem, SOME_INCIDENT_ADDRESS)).absent
         ) \
         .then(
             the_answer_was(said))
@@ -287,8 +297,8 @@ def test_a_kind_of_change_with_no_row_is_said_as_what_came_of_reading_it(
                                             flags_reading=flags)
         ) \
         .when(
-            lambda: the_supporting_information(
-                some_postmortem, SOME_INCIDENT_ADDRESS).changes_absent
+            lambda: _the_list_of(EvidenceKind.CHANGES, the_supporting_information(
+                some_postmortem, SOME_INCIDENT_ADDRESS)).absent
         ) \
         .then(
             the_answer_was(said))
@@ -303,11 +313,11 @@ def test_some_read_of_both_says_nothing_in_their_place() -> None:
                 log_messages_read=[CitedEvidence(label="G3fa2", text="dont care")])
         ) \
         .when(
-            lambda: attrgetter("changes_absent", "log_messages_absent")(
-                the_supporting_information(some_postmortem, SOME_INCIDENT_ADDRESS))
+            lambda: [listed.absent for listed in the_supporting_information(
+                some_postmortem, SOME_INCIDENT_ADDRESS).evidence]
         ) \
         .then(
-            the_answer_was((None, None)))
+            the_answer_was([None, None]))
 
 
 @pytest.mark.unit
@@ -330,8 +340,8 @@ def test_what_each_deployment_changed_is_a_row_of_its_lines_its_revisions_leadin
                                             deployment_changes_read=[some_diff])
         ) \
         .when(
-            lambda: the_supporting_information(
-                some_postmortem, SOME_INCIDENT_ADDRESS).deployment_changes
+            lambda: _the_list_of(EvidenceKind.DEPLOYMENT_CHANGES, the_supporting_information(
+                some_postmortem, SOME_INCIDENT_ADDRESS)).rows
         ) \
         .then(
             the_answer_was((EvidenceRow(label="D1", said=Line(runs=(
@@ -361,8 +371,8 @@ def test_the_revision_a_deploy_was_compared_against_is_said_short_and_leads_to_i
                                             deployment_changes_read=[some_diff])
         ) \
         .when(
-            lambda: the_supporting_information(
-                some_postmortem, SOME_INCIDENT_ADDRESS).deployment_changes[0].said
+            lambda: _the_list_of(EvidenceKind.DEPLOYMENT_CHANGES, the_supporting_information(
+                some_postmortem, SOME_INCIDENT_ADDRESS)).rows[0].said
         ) \
         .then(
             the_answer_was(Line(runs=(
@@ -398,8 +408,8 @@ def test_a_compared_against_revision_whose_address_cannot_be_told_stays_whole() 
                                             deployment_changes_read=[some_diff])
         ) \
         .when(
-            lambda: the_supporting_information(
-                some_postmortem, SOME_INCIDENT_ADDRESS).deployment_changes[0].said
+            lambda: _the_list_of(EvidenceKind.DEPLOYMENT_CHANGES, the_supporting_information(
+                some_postmortem, SOME_INCIDENT_ADDRESS)).rows[0].said
         ) \
         .then(
             the_answer_was(Line(runs=(
@@ -426,8 +436,8 @@ def test_a_revision_a_diff_line_quotes_is_kept_as_the_file_says_it() -> None:
                                             deployment_changes_read=[some_diff])
         ) \
         .when(
-            lambda: the_supporting_information(
-                some_postmortem, SOME_INCIDENT_ADDRESS).deployment_changes
+            lambda: _the_list_of(EvidenceKind.DEPLOYMENT_CHANGES, the_supporting_information(
+                some_postmortem, SOME_INCIDENT_ADDRESS)).rows
         ) \
         .then(
             the_answer_was((EvidenceRow(label="D1", said=Line(runs=(
@@ -441,18 +451,18 @@ def test_a_revision_a_diff_line_quotes_is_kept_as_the_file_says_it() -> None:
 def test_what_each_deployment_changed_is_headed_as_what_was_looked_into() -> None:
     Scenario() \
         .given(
-            dont_care_postmortem := a_postmortem()
+            some_postmortem := a_postmortem(deployment_changes_read=[SOME_EVIDENCE])
         ) \
         .when(
-            lambda: the_supporting_information(
-                dont_care_postmortem, SOME_INCIDENT_ADDRESS).deployment_changes_heading
+            lambda: _the_list_of(EvidenceKind.DEPLOYMENT_CHANGES, the_supporting_information(
+                some_postmortem, SOME_INCIDENT_ADDRESS)).heading
         ) \
         .then(
             the_answer_was("What each deployment looked into changed"))
 
 
 @pytest.mark.unit
-def test_an_incident_that_looked_into_no_deployment_has_no_row_for_one() -> None:
+def test_an_incident_that_looked_into_no_deployment_has_no_list_for_one() -> None:
     # Nothing in its place either: most incidents look into no deployment, and
     # "none read" under a heading for them would say a read was missed.
     Scenario() \
@@ -460,11 +470,10 @@ def test_an_incident_that_looked_into_no_deployment_has_no_row_for_one() -> None
             some_postmortem := a_postmortem(deployment_changes_read=[])
         ) \
         .when(
-            lambda: the_supporting_information(
-                some_postmortem, SOME_INCIDENT_ADDRESS).deployment_changes
+            lambda: the_supporting_information(some_postmortem, SOME_INCIDENT_ADDRESS)
         ) \
         .then(
-            the_answer_was(()))
+            _no_list_is_of(EvidenceKind.DEPLOYMENT_CHANGES))
 
 
 @pytest.mark.unit
@@ -476,7 +485,8 @@ def test_what_code_fix_read_in_the_source_is_a_row_under_its_label() -> None:
             some_postmortem := a_postmortem(code_read=[some_reading])
         ) \
         .when(
-            lambda: the_supporting_information(some_postmortem, SOME_INCIDENT_ADDRESS).code_read
+            lambda: _the_list_of(EvidenceKind.CODE_READ, the_supporting_information(
+                some_postmortem, SOME_INCIDENT_ADDRESS)).rows
         ) \
         .then(
             the_answer_was((EvidenceRow(label="F1",
@@ -496,8 +506,8 @@ def test_what_code_fix_read_sets_the_code_it_quotes_apart_without_its_backticks(
             some_postmortem := a_postmortem(code_read=[some_reading])
         ) \
         .when(
-            lambda: the_supporting_information(some_postmortem,
-                                               SOME_INCIDENT_ADDRESS).code_read[0].said
+            lambda: _the_list_of(EvidenceKind.CODE_READ, the_supporting_information(
+                some_postmortem, SOME_INCIDENT_ADDRESS)).rows[0].said
         ) \
         .then(
             the_answer_was(Line(runs=(Run(text="v2 sets "),
@@ -518,8 +528,8 @@ def test_what_code_fix_read_sets_what_it_wrote_in_bold_as_strong_without_its_mar
             some_postmortem := a_postmortem(code_read=[some_reading])
         ) \
         .when(
-            lambda: the_supporting_information(some_postmortem,
-                                               SOME_INCIDENT_ADDRESS).code_read[0].said
+            lambda: _the_list_of(EvidenceKind.CODE_READ, the_supporting_information(
+                some_postmortem, SOME_INCIDENT_ADDRESS)).rows[0].said
         ) \
         .then(
             the_answer_was(Line(runs=(Run(text="The fix.", role=Role.STRONG),
@@ -537,8 +547,8 @@ def test_code_code_fix_quotes_inside_its_bold_is_set_as_code_and_the_rest_strong
             some_postmortem := a_postmortem(code_read=[some_reading])
         ) \
         .when(
-            lambda: the_supporting_information(some_postmortem,
-                                               SOME_INCIDENT_ADDRESS).code_read[0].said
+            lambda: _the_list_of(EvidenceKind.CODE_READ, the_supporting_information(
+                some_postmortem, SOME_INCIDENT_ADDRESS)).rows[0].said
         ) \
         .then(
             the_answer_was(Line(runs=(Run(text="The script: ", role=Role.STRONG),
@@ -557,8 +567,8 @@ def test_an_item_of_a_list_code_fix_wrote_is_set_after_a_bullet_in_place_of_its_
             some_postmortem := a_postmortem(code_read=[some_reading])
         ) \
         .when(
-            lambda: the_supporting_information(some_postmortem,
-                                               SOME_INCIDENT_ADDRESS).code_read[0].said
+            lambda: _the_list_of(EvidenceKind.CODE_READ, the_supporting_information(
+                some_postmortem, SOME_INCIDENT_ADDRESS)).rows[0].said
         ) \
         .then(
             the_answer_was(Line(runs=(Run(text="It reads:\n• "),
@@ -577,8 +587,8 @@ def test_a_double_asterisk_nothing_closes_stays_in_what_code_fix_read_as_written
             some_postmortem := a_postmortem(code_read=[some_reading])
         ) \
         .when(
-            lambda: the_supporting_information(some_postmortem,
-                                               SOME_INCIDENT_ADDRESS).code_read[0].said
+            lambda: _the_list_of(EvidenceKind.CODE_READ, the_supporting_information(
+                some_postmortem, SOME_INCIDENT_ADDRESS)).rows[0].said
         ) \
         .then(
             the_answer_was(Line(runs=(Run(text="The fix.", role=Role.STRONG),
@@ -596,8 +606,8 @@ def test_what_code_fix_read_sets_what_it_stressed_as_strong_without_its_marks() 
             some_postmortem := a_postmortem(code_read=[some_reading])
         ) \
         .when(
-            lambda: the_supporting_information(some_postmortem,
-                                               SOME_INCIDENT_ADDRESS).code_read[0].said
+            lambda: _the_list_of(EvidenceKind.CODE_READ, the_supporting_information(
+                some_postmortem, SOME_INCIDENT_ADDRESS)).rows[0].said
         ) \
         .then(
             the_answer_was(Line(runs=(Run(text="The scrape finds its port by "),
@@ -616,8 +626,8 @@ def test_an_asterisk_with_a_space_beside_it_stays_in_what_code_fix_read_as_writt
             some_postmortem := a_postmortem(code_read=[some_reading])
         ) \
         .when(
-            lambda: the_supporting_information(some_postmortem,
-                                               SOME_INCIDENT_ADDRESS).code_read[0].said
+            lambda: _the_list_of(EvidenceKind.CODE_READ, the_supporting_information(
+                some_postmortem, SOME_INCIDENT_ADDRESS)).rows[0].said
         ) \
         .then(
             the_answer_was(Line(runs=(Run(text="It costs 2 * 3 * 4"),))))
@@ -633,8 +643,8 @@ def test_asterisks_in_the_code_code_fix_quotes_stay_in_it_as_written() -> None:
             some_postmortem := a_postmortem(code_read=[some_reading])
         ) \
         .when(
-            lambda: the_supporting_information(some_postmortem,
-                                               SOME_INCIDENT_ADDRESS).code_read[0].said
+            lambda: _the_list_of(EvidenceKind.CODE_READ, the_supporting_information(
+                some_postmortem, SOME_INCIDENT_ADDRESS)).rows[0].said
         ) \
         .then(
             the_answer_was(Line(runs=(Run(text="It calls "),
@@ -657,8 +667,8 @@ def test_a_revision_what_code_fix_read_names_is_said_short_and_leads_where_it_op
                                             code_read=[some_reading])
         ) \
         .when(
-            lambda: the_supporting_information(some_postmortem,
-                                               SOME_INCIDENT_ADDRESS).code_read[0].said
+            lambda: _the_list_of(EvidenceKind.CODE_READ, the_supporting_information(
+                some_postmortem, SOME_INCIDENT_ADDRESS)).rows[0].said
         ) \
         .then(
             the_answer_was(Line(runs=(
@@ -685,27 +695,28 @@ def test_what_code_fix_read_is_headed_as_a_reading_nothing_ran(
     # false - and "its test" only where the fix brought one.
     Scenario() \
         .given(
-            some_postmortem := a_postmortem(pull_request=pull_request)
+            some_postmortem := a_postmortem(code_read=[SOME_EVIDENCE],
+                                            pull_request=pull_request)
         ) \
         .when(
-            lambda: the_supporting_information(
-                some_postmortem, SOME_INCIDENT_ADDRESS).code_read_heading
+            lambda: _the_list_of(EvidenceKind.CODE_READ, the_supporting_information(
+                some_postmortem, SOME_INCIDENT_ADDRESS)).heading
         ) \
         .then(
             the_answer_was(heading))
 
 
 @pytest.mark.unit
-def test_an_incident_code_fix_said_nothing_of_has_no_row_for_it() -> None:
+def test_an_incident_code_fix_said_nothing_of_has_no_list_for_it() -> None:
     Scenario() \
         .given(
             some_postmortem := a_postmortem(code_read=[])
         ) \
         .when(
-            lambda: the_supporting_information(some_postmortem, SOME_INCIDENT_ADDRESS).code_read
+            lambda: the_supporting_information(some_postmortem, SOME_INCIDENT_ADDRESS)
         ) \
         .then(
-            the_answer_was(()))
+            _no_list_is_of(EvidenceKind.CODE_READ))
 
 
 @pytest.mark.unit
@@ -724,7 +735,8 @@ def test_a_file_as_it_ran_is_a_row_naming_it_and_opening_it_where_it_ran() -> No
             some_postmortem := a_postmortem(as_it_ran_read=[some_file])
         ) \
         .when(
-            lambda: the_supporting_information(some_postmortem, SOME_INCIDENT_ADDRESS).as_it_ran
+            lambda: _the_list_of(EvidenceKind.AS_IT_RAN, the_supporting_information(
+                some_postmortem, SOME_INCIDENT_ADDRESS)).rows
         ) \
         .then(
             the_answer_was((EvidenceRow(label="S1", said=Line(runs=(
@@ -744,7 +756,8 @@ def test_a_file_as_it_ran_with_nowhere_to_open_is_named_alone() -> None:
             some_postmortem := a_postmortem(as_it_ran_read=[some_file])
         ) \
         .when(
-            lambda: the_supporting_information(some_postmortem, SOME_INCIDENT_ADDRESS).as_it_ran
+            lambda: _the_list_of(EvidenceKind.AS_IT_RAN, the_supporting_information(
+                some_postmortem, SOME_INCIDENT_ADDRESS)).rows
         ) \
         .then(
             the_answer_was((EvidenceRow(label="S1", said=Line(runs=(
@@ -755,27 +768,27 @@ def test_a_file_as_it_ran_with_nowhere_to_open_is_named_alone() -> None:
 def test_the_files_as_they_ran_are_headed_as_read_at_the_revision_that_ran() -> None:
     Scenario() \
         .given(
-            dont_care_postmortem := a_postmortem()
+            some_postmortem := a_postmortem(as_it_ran_read=[SOME_EVIDENCE])
         ) \
         .when(
-            lambda: the_supporting_information(
-                dont_care_postmortem, SOME_INCIDENT_ADDRESS).as_it_ran_heading
+            lambda: _the_list_of(EvidenceKind.AS_IT_RAN, the_supporting_information(
+                some_postmortem, SOME_INCIDENT_ADDRESS)).heading
         ) \
         .then(
             the_answer_was("What ran, read at the revision running when the alert fired"))
 
 
 @pytest.mark.unit
-def test_an_incident_with_no_file_as_it_ran_has_no_row_for_one() -> None:
+def test_an_incident_with_no_file_as_it_ran_has_no_list_for_one() -> None:
     Scenario() \
         .given(
             some_postmortem := a_postmortem(as_it_ran_read=[])
         ) \
         .when(
-            lambda: the_supporting_information(some_postmortem, SOME_INCIDENT_ADDRESS).as_it_ran
+            lambda: the_supporting_information(some_postmortem, SOME_INCIDENT_ADDRESS)
         ) \
         .then(
-            the_answer_was(()))
+            _no_list_is_of(EvidenceKind.AS_IT_RAN))
 
 
 @pytest.mark.unit
@@ -792,8 +805,8 @@ def test_a_use_outside_the_patch_is_a_row_under_its_label() -> None:
             some_postmortem := a_postmortem(uses_outside_read=[some_use])
         ) \
         .when(
-            lambda: the_supporting_information(some_postmortem,
-                                               SOME_INCIDENT_ADDRESS).uses_outside
+            lambda: _the_list_of(EvidenceKind.USES_OUTSIDE, the_supporting_information(
+                some_postmortem, SOME_INCIDENT_ADDRESS)).rows
         ) \
         .then(
             the_answer_was((EvidenceRow(label="U1",
@@ -813,8 +826,8 @@ def test_what_the_metrics_show_of_the_confirmed_cause_is_a_row_under_its_label()
             some_postmortem := a_postmortem(cause_measured=[some_load])
         ) \
         .when(
-            lambda: the_supporting_information(some_postmortem,
-                                               SOME_INCIDENT_ADDRESS).cause_measured
+            lambda: _the_list_of(EvidenceKind.CAUSE_MEASURED, the_supporting_information(
+                some_postmortem, SOME_INCIDENT_ADDRESS)).rows
         ) \
         .then(
             the_answer_was((EvidenceRow(label="R1",
@@ -825,11 +838,11 @@ def test_what_the_metrics_show_of_the_confirmed_cause_is_a_row_under_its_label()
 def test_what_the_metrics_show_of_the_confirmed_cause_is_headed_as_measured_by_argus() -> None:
     Scenario() \
         .given(
-            dont_care_postmortem := a_postmortem()
+            some_postmortem := a_postmortem(cause_measured=[SOME_EVIDENCE])
         ) \
         .when(
-            lambda: the_supporting_information(
-                dont_care_postmortem, SOME_INCIDENT_ADDRESS).cause_measured_heading
+            lambda: _the_list_of(EvidenceKind.CAUSE_MEASURED, the_supporting_information(
+                some_postmortem, SOME_INCIDENT_ADDRESS)).heading
         ) \
         .then(
             the_answer_was("What the metrics show of the confirmed cause, measured by Argus"))
@@ -840,11 +853,11 @@ def test_the_uses_outside_the_patch_are_headed_as_read_off_the_code() -> None:
     # Code-Fix's reading sits above them in its own words; these are the code's.
     Scenario() \
         .given(
-            dont_care_postmortem := a_postmortem()
+            some_postmortem := a_postmortem(uses_outside_read=[SOME_EVIDENCE])
         ) \
         .when(
-            lambda: the_supporting_information(
-                dont_care_postmortem, SOME_INCIDENT_ADDRESS).uses_outside_heading
+            lambda: _the_list_of(EvidenceKind.USES_OUTSIDE, the_supporting_information(
+                some_postmortem, SOME_INCIDENT_ADDRESS)).heading
         ) \
         .then(
             the_answer_was("How the code outside Code-Fix's patch uses what it changes, "
@@ -857,11 +870,12 @@ def test_the_uses_outside_the_patch_are_headed_as_read_on_the_branch_code_fix_re
     # for what ran unless the heading says otherwise.
     Scenario() \
         .given(
-            some_postmortem := a_postmortem(fix_branch_read="main")
+            some_postmortem := a_postmortem(uses_outside_read=[SOME_EVIDENCE],
+                                            fix_branch_read="main")
         ) \
         .when(
-            lambda: the_supporting_information(
-                some_postmortem, SOME_INCIDENT_ADDRESS).uses_outside_heading
+            lambda: _the_list_of(EvidenceKind.USES_OUTSIDE, the_supporting_information(
+                some_postmortem, SOME_INCIDENT_ADDRESS)).heading
         ) \
         .then(
             the_answer_was("How the code outside Code-Fix's patch uses what it changes, "
@@ -908,3 +922,44 @@ def test_no_assumptions_says_none() -> None:
         ) \
         .then(
             the_answer_was("None."))
+
+
+@pytest.mark.unit
+def test_every_kind_of_evidence_there_is_has_a_list_in_the_order_the_kinds_are_read() -> None:
+    Scenario() \
+        .given(
+            some_postmortem := a_postmortem(changes_read=[a_change_read("P1")],
+                                            log_messages_read=[SOME_EVIDENCE],
+                                            deployment_changes_read=[SOME_EVIDENCE],
+                                            code_read=[SOME_EVIDENCE],
+                                            as_it_ran_read=[SOME_EVIDENCE],
+                                            uses_outside_read=[SOME_EVIDENCE],
+                                            cause_measured=[SOME_EVIDENCE])
+        ) \
+        .when(
+            lambda: [listed.kind for listed in the_supporting_information(
+                some_postmortem, SOME_INCIDENT_ADDRESS).evidence]
+        ) \
+        .then(
+            the_answer_was(list(EvidenceKind)))
+
+
+def _the_list_of(kind: EvidenceKind, supporting: SupportingSection) -> EvidenceList:
+    """The section's list of one kind of evidence, which it has to have."""
+    for listed in supporting.evidence:
+        if listed.kind is kind:
+            return listed
+
+    raise AssertionError(f"Expected a list of the {kind} evidence, but the section lists only "
+                         f"{[str(listed.kind) for listed in supporting.evidence]}.")
+
+
+def _no_list_is_of(kind: EvidenceKind) -> Assertion[SupportingSection]:
+    def assertion(supporting: SupportingSection) -> bool:
+        found = [listed for listed in supporting.evidence if listed.kind is kind]
+        if found:
+            raise AssertionError(f"Expected no list of the {kind} evidence, but found {found}.")
+
+        return True
+
+    return assertion
