@@ -96,8 +96,8 @@ WHAT_A_CACHE_COUNT_IS_LABELLED = {GEN_AI_REQUEST_MODEL: SOME_MODEL,
 @pytest.mark.unit
 def test_a_call_is_a_client_span_named_for_the_operation_and_the_model() -> None:
     # The convention's name, `{operation} {model}`, and its kind: a call out of
-    # this process to somebody else's service. The room is the one the call
-    # actually got - the client's own, here, since the caller named none.
+    # this process to somebody else's service. The room is the one its
+    # policy gave it.
     Scenario() \
         .given(
             observed := observing()
@@ -561,7 +561,7 @@ class _AClientThatFails:
     def converse(self,
                  transcript: Transcript,
                  tools: list[ToolDefinition],
-                 max_tokens: int | None = None, *,
+                 *,
                  within: float | None = None) -> Turn:
         raise self._failure
 

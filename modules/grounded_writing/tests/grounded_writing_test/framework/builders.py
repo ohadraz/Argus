@@ -27,7 +27,7 @@ def a_model_answering_in_turn(*answers: dict[str, Any],
         def converse(self,
                      transcript: Transcript,
                      tools: list[ToolDefinition],
-                     max_tokens: int | None = None, *,
+                     *,
                      within: float | None = None) -> Turn:
             if not tools:
                 raise AssertionError("Expected a tool to answer by, and none was offered.")

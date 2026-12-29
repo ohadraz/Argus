@@ -73,7 +73,6 @@ THE_NAME: Final = GEN_AI_PROVIDER_ANTHROPIC
 A_POLICY: Final = ModelPolicy(model=MODEL)
 A_POLICY_ALLOWING_ONE_CALL: Final = ModelPolicy(model=MODEL, one_tool_call_per_turn=True)
 THE_ROOM_IT_GIVES: Final = A_POLICY.max_output_tokens
-SOME_ROOM: Final = THE_ROOM_IT_GIVES // 2
 
 SOME_QUESTION: Final = [Ask(text="some question")]
 SOME_ARGUMENT: Final = "some_argument"
@@ -321,18 +320,13 @@ def test_an_answer_slower_than_the_time_given_is_out_of_time(stand_up: _StandsUp
 
 
 @pytest.mark.unit
-@pytest.mark.parametrize(("max_tokens", "room"), [
-    pytest.param(SOME_ROOM, SOME_ROOM, id="the-callers"),
-    pytest.param(None, THE_ROOM_IT_GIVES, id="the-policys")
-])
-def test_the_double_keeps_each_question_with_the_room_it_was_given(max_tokens: int | None,
-                                                                   room: int) -> None:
+def test_the_double_keeps_what_each_question_asked_and_under_which_policy() -> None:
     Scenario() \
         .given(provider := InMemoryModel(ModelState(name=THE_NAME,
                                                     answers=(_a_turn(SOME_WORDS),)))) \
-        .when(lambda: _asked_after(provider, max_tokens)) \
+        .when(lambda: _asked_after(provider)) \
         .then(the_answer_was([Asked(policy=A_POLICY, transcript=tuple(SOME_QUESTION),
-                                    tools=(SOME_TOOL,), room=room)]))
+                                    tools=(SOME_TOOL,))]))
 
 
 @pytest.mark.unit
@@ -417,8 +411,8 @@ def test_the_double_refuses_an_answer_that_takes_no_time_as_slow() -> None:
         .then(an_error_was_raised(ValueError))
 
 
-def _asked_after(provider: InMemoryModel, max_tokens: int | None) -> list[Asked]:
-    provider.client(A_POLICY).converse(SOME_QUESTION, [SOME_TOOL], max_tokens=max_tokens)
+def _asked_after(provider: InMemoryModel) -> list[Asked]:
+    provider.client(A_POLICY).converse(SOME_QUESTION, [SOME_TOOL])
 
     return provider.asked
 

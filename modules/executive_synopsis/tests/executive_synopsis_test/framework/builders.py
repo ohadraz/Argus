@@ -134,7 +134,7 @@ def a_model_answering_in_turn(*answers: dict[str, Any] | None,
         def converse(self,
                      transcript: Transcript,
                      tools: list[ToolDefinition],
-                     max_tokens: int | None = None, *,
+                     *,
                      within: float | None = None) -> Turn:
             assert tools, "the overview must ask for a structured answer"
 
@@ -163,7 +163,7 @@ def a_judge_flagging_nothing() -> LLMClient:
         def converse(self,
                      transcript: Transcript,
                      tools: list[ToolDefinition],
-                     max_tokens: int | None = None, *,
+                     *,
                      within: float | None = None) -> Turn:
             return a_submission_of({FLAGS_FIELD: []}, tools[0].name)
 

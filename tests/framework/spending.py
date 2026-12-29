@@ -43,10 +43,9 @@ class Tally:
     def converse(self,
                  transcript: Transcript,
                  tools: list[ToolDefinition],
-                 max_tokens: int | None = None,
                  *,
                  within: float | None = None) -> Turn:
-        turn = self._client.converse(transcript, tools, max_tokens, within=within)
+        turn = self._client.converse(transcript, tools, within=within)
         self._turns.append(turn)
 
         return turn

@@ -18,7 +18,7 @@ was made, and a call that produced no answer recorded all the same.
 
 from __future__ import annotations
 
-from typing import Any, Final
+from typing import Any
 
 import pytest
 from agent_runtime import (
@@ -63,13 +63,6 @@ SOME_POLICY = ModelPolicy(model=SOME_MODEL)
 DONT_CARE_TRANSCRIPT: Transcript = [Ask(text="dont care what was asked")]
 SOME_CALL_ID = "toolu_01"
 SOME_OTHER_CALL_ID = "toolu_02"
-
-# What the remembering double below holds before anybody asks it anything.
-# `None` is the answer this file asserts - the caller named no room - so it
-# cannot also be the state of a double nothing ever called, or a wrapper that
-# never passed the call on at all would report exactly the right thing.
-NOTHING_HAS_BEEN_ASKED: Final = -1
-
 
 @pytest.mark.unit
 def test_a_conversation_is_recorded_with_what_was_asked_and_what_came_back() -> None:
@@ -116,33 +109,24 @@ def test_the_answer_reaches_the_caller_untouched() -> None:
 
 
 @pytest.mark.unit
-def test_what_the_caller_did_not_name_is_not_named_for_them() -> None:
-    # The same claim as the test above, taken in the other direction: nothing
-    # about the call changes on the way down either. A default of the
-    # wrapper's own is not a convenience but a decision, and it is the one
-    # decision nobody above can overrule - the seam a loop holds calls with two
-    # arguments, so whatever this signature defaults to is what every call
-    # supplies, and every production conversation is recorded.
-    #
-    # The adapter below reads a supplied figure as the caller's word and asks
-    # its policy only when it is handed nothing. So a figure invented here is a
-    # per-agent policy that can never take effect: an agent whose answers are
-    # whole files asks for the room it was configured with and is given
-    # sixteen thousand - under the threshold above which an answer streams, so
-    # the streaming path is unreachable and the largest files cannot be
-    # emitted at all.
-    a_client = _a_client_that_remembers_its_room()
+def test_the_room_an_answer_had_is_recorded_as_its_policy_gave_it() -> None:
+    # Read later, an answer cut short says nothing unless how much room it had is
+    # beside it.
+    some_room = 4_096
 
     Scenario() \
         .given(
-            dont_care_recorder := a_recorder_that_keeps_what_it_is_given()
+            recorded := a_recorder_that_keeps_what_it_is_given()
         ) \
         .when(
-            lambda: (_a_recorded_client(a_client, dont_care_recorder)
+            lambda: (_a_recorded_client(a_client_that_answers(a_turn_that_said("dont care")),
+                                        recorded,
+                                        ModelPolicy(model=SOME_MODEL,
+                                                    max_output_tokens=some_room))
                      .converse(DONT_CARE_TRANSCRIPT, [_a_tool()]))
         ) \
         .then(
-            _no_room_was_asked_for(a_client)
+            _the_room_recorded_was(recorded, some_room)
         )
 
 
@@ -151,7 +135,7 @@ def test_the_time_the_caller_gave_reaches_the_client() -> None:
     # Dropped here, the call below would run as long as the transport lets it,
     # whatever the agent has left.
     some_seconds = 120.0
-    a_client = _a_client_that_remembers_its_room()
+    a_client = _a_client_that_remembers_its_time()
 
     Scenario() \
         .given(
@@ -445,35 +429,28 @@ class _AClientThatFails:
     def converse(self,
                  transcript: Transcript,
                  tools: list[ToolDefinition],
-                 max_tokens: int | None = None, *,
+                 *,
                  within: float | None = None) -> Turn:
         raise self._failure
 
 
-class _AClientThatRemembersItsRoom:
-    """An `LLMClient` that answers nothing in particular and keeps what it was
-    asked for.
+class _AClientThatRemembersItsTime:
+    """An `LLMClient` that answers nothing in particular and keeps how long it was
+    given.
 
     Hand-written for the reason the two above are: `LLMClient` is a Protocol,
     and `create_autospec` does not strip `self` from a Protocol's signature,
     which turns every argument assertion into a puzzle.
-
-    `max_tokens` is typed as the adapter types it rather than as the Protocol
-    does, because the adapter is what this stands in for. The question being
-    asked is what reaches the one implementation that holds a policy, and a
-    double unable to hold `None` could not express the answer to it.
     """
 
     def __init__(self) -> None:
-        self.room: int | None = NOTHING_HAS_BEEN_ASKED
         self.given: float | None = None
 
     def converse(self,
                  transcript: Transcript,
                  tools: list[ToolDefinition],
-                 max_tokens: int | None = None, *,
+                 *,
                  within: float | None = None) -> Turn:
-        self.room = max_tokens
         self.given = within
 
         return a_turn_that_said("dont care what it said")
@@ -483,11 +460,11 @@ def _a_client_that_fails(failure: Exception) -> LLMClient:
     return _AClientThatFails(failure)
 
 
-def _a_client_that_remembers_its_room() -> _AClientThatRemembersItsRoom:
+def _a_client_that_remembers_its_time() -> _AClientThatRemembersItsTime:
     """Narrowed to itself rather than to `LLMClient`, because what this test
-    reads afterwards is the room it was handed, which the Protocol has no
+    reads afterwards is the time it was handed, which the Protocol has no
     business carrying."""
-    return _AClientThatRemembersItsRoom()
+    return _AClientThatRemembersItsTime()
 
 
 def _a_recorded_client(client: LLMClient,
@@ -521,7 +498,7 @@ def _what_was_raised_by(client: RecordedLLMClient) -> Exception | None:
     return None
 
 
-def _the_client_was_given(client: _AClientThatRemembersItsRoom,
+def _the_client_was_given(client: _AClientThatRemembersItsTime,
                           seconds: float) -> Assertion[Any]:
     def assertion(_: Any) -> bool:
         if client.given != seconds:
@@ -533,26 +510,13 @@ def _the_client_was_given(client: _AClientThatRemembersItsRoom,
     return assertion
 
 
-def _no_room_was_asked_for(client: _AClientThatRemembersItsRoom) -> Assertion[Any]:
-    """That the wrapper passed the caller's silence on as silence.
-
-    Read off the wrapped client rather than off the recorded entry, because
-    the entry is what the wrapper wrote down and the defect is what it handed
-    on. Those are one line of code apart and they are not one claim: a receipt
-    reading sixteen thousand while the adapter was handed nothing would be a
-    wrapper that behaved correctly and reported badly, and this should fail
-    for the other one.
-
-    `None` rather than any figure, because `None` is what the adapter reads as
-    "nobody said" - the only value that leaves the policy the client was built
-    with able to decide. Every integer is an answer, this file's own included.
-    """
+def _the_room_recorded_was(recorded: KeptEntries, expected: int) -> Assertion[Any]:
     def assertion(_result: Any) -> bool:
-        if client.room is not None:
-            raise AssertionError(
-                f"Expected the wrapped client to be left to its own policy for room, "
-                f"and it was asked for [{client.room}]."
-            )
+        rooms = [entry.request["max_tokens"] for entry in recorded.taken]
+
+        if rooms != [expected]:
+            raise AssertionError(f"Expected one entry recorded with room for [{expected}] "
+                                 f"tokens, got {rooms}.")
 
         return True
 

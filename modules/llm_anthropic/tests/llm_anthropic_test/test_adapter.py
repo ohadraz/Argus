@@ -156,16 +156,12 @@ DONT_CARE_REQUEST = httpx2.Request("POST", f"https://api.invalid{MESSAGES_PATH}"
 
 
 def _what_was_raised_by(client: AnthropicLLMClient,
-                        *, within: float | None = None,
-                        streamed: bool = False) -> Exception | None:
+                        *, within: float | None = None) -> Exception | None:
     """Runs the turn and hands back whatever came out of it - returned rather
     than allowed to escape, so what was raised can be read. Given `within`
-    seconds where asked, and streamed where asked, by asking for more room
-    than an unstreamed answer may have."""
+    seconds where asked."""
     try:
-        client.converse([Ask(text=DONT_CARE_ASKED)], [a_tool_on_offer()],
-                        max_tokens=LARGEST_UNSTREAMED_ANSWER + 1 if streamed else None,
-                        within=within)
+        client.converse([Ask(text=DONT_CARE_ASKED)], [a_tool_on_offer()], within=within)
     except Exception as error:
         return error
 
@@ -1983,6 +1979,11 @@ def _the_failure_does_not_say(unwanted: str) -> Assertion[Exception | None]:
     return assertion
 
 
+def _a_policy_that_streams() -> ModelPolicy:
+    """The adapter's own model, given more room than an unstreamed answer may have."""
+    return ModelPolicy(model=MODEL, max_output_tokens=LARGEST_UNSTREAMED_ANSWER + 1)
+
+
 def _a_client_of(api: Mock) -> AnthropicLLMClient:
     return AnthropicLLMClient(settings_that_reach_no_api(),
                               a_policy_naming_the_adapters_model(), client=api)
@@ -2197,11 +2198,11 @@ def test_a_stream_stopped_by_a_spending_cap_after_it_answered_is_not_said_as_una
     Scenario() \
         .given(
             client := AnthropicLLMClient(settings_that_reach_no_api(),
-                                         a_policy_naming_the_adapters_model(),
+                                         _a_policy_that_streams(),
                                          client=_an_api_failing_with(a_spend_cap))
         ) \
         .when(
-            lambda: _what_was_raised_by(client, streamed=True)
+            lambda: _what_was_raised_by(client)
         ) \
         .then(
             _the_failure_was_rejected_saying(SOME_WORDS_THE_CAP_IS_SAID_IN, a_spend_cap)
@@ -2218,11 +2219,11 @@ def test_a_stream_that_failed_for_now_after_it_answered_is_said_as_unavailable(
     Scenario() \
         .given(
             client := AnthropicLLMClient(settings_that_reach_no_api(),
-                                         a_policy_naming_the_adapters_model(),
+                                         _a_policy_that_streams(),
                                          client=_an_api_failing_with(a_failure))
         ) \
         .when(
-            lambda: _what_was_raised_by(client, streamed=True)
+            lambda: _what_was_raised_by(client)
         ) \
         .then(
             _the_failure_was_unavailable_for(a_failure)
@@ -2237,11 +2238,11 @@ def test_a_stream_rejected_as_asked_after_it_answered_is_not_said_as_unavailable
     Scenario() \
         .given(
             client := AnthropicLLMClient(settings_that_reach_no_api(),
-                                         a_policy_naming_the_adapters_model(),
+                                         _a_policy_that_streams(),
                                          client=_an_api_failing_with(a_failure))
         ) \
         .when(
-            lambda: _what_was_raised_by(client, streamed=True)
+            lambda: _what_was_raised_by(client)
         ) \
         .then(
             _the_failure_was_rejected_saying(SOME_WORDS_A_REJECTION_IS_SAID_IN, a_failure)
@@ -2262,11 +2263,11 @@ def test_a_stream_cut_while_it_was_read_is_said_as_unavailable(cut: Exception) -
     Scenario() \
         .given(
             client := AnthropicLLMClient(settings_that_reach_no_api(),
-                                         a_policy_naming_the_adapters_model(),
+                                         _a_policy_that_streams(),
                                          client=_an_api_whose_stream_is_cut_by(cut))
         ) \
         .when(
-            lambda: _what_was_raised_by(client, streamed=True)
+            lambda: _what_was_raised_by(client)
         ) \
         .then(
             _the_failure_was_unavailable_for(cut)
@@ -2281,11 +2282,11 @@ def test_a_stream_cut_is_said_in_the_transports_words() -> None:
     Scenario() \
         .given(
             client := AnthropicLLMClient(settings_that_reach_no_api(),
-                                         a_policy_naming_the_adapters_model(),
+                                         _a_policy_that_streams(),
                                          client=_an_api_whose_stream_is_cut_by(cut))
         ) \
         .when(
-            lambda: _what_was_raised_by(client, streamed=True)
+            lambda: _what_was_raised_by(client)
         ) \
         .then(
             _the_failure_was_unavailable_saying(some_words)
@@ -2301,11 +2302,11 @@ def test_a_stream_cut_the_transport_gave_no_words_for_is_said_as_the_kind_of_cut
     Scenario() \
         .given(
             client := AnthropicLLMClient(settings_that_reach_no_api(),
-                                         a_policy_naming_the_adapters_model(),
+                                         _a_policy_that_streams(),
                                          client=_an_api_whose_stream_is_cut_by(cut))
         ) \
         .when(
-            lambda: _what_was_raised_by(client, streamed=True)
+            lambda: _what_was_raised_by(client)
         ) \
         .then(
             _the_failure_was_unavailable_saying(type(cut).__name__)
@@ -2804,10 +2805,11 @@ def test_a_stream_the_time_ran_out_on_is_closed_without_its_answer_read() -> Non
     Scenario() \
         .given(
             an_api := _an_api_streaming(),
-            a_client := _a_client(an_api, _Clock(), bounded=_waited_for_too_long)
+            a_client := _a_client(an_api, _Clock(), bounded=_waited_for_too_long,
+                                  policy=_a_policy_that_streams())
         ) \
         .when(
-            lambda: _what_was_raised_by(a_client, within=SOME_SECONDS, streamed=True)
+            lambda: _what_was_raised_by(a_client, within=SOME_SECONDS)
         ) \
         .then(
             all_of(_out_of_time(),
@@ -2824,10 +2826,11 @@ def test_a_stream_the_time_runs_out_on_while_it_is_read_is_left_at_the_next_even
     Scenario() \
         .given(
             an_api := _an_api_streaming(told_after_the_first_event=told),
-            a_client := _a_client(an_api, _Clock(), bounded=_told_while_read(told))
+            a_client := _a_client(an_api, _Clock(), bounded=_told_while_read(told),
+                                  policy=_a_policy_that_streams())
         ) \
         .when(
-            lambda: _what_was_raised_by(a_client, within=SOME_SECONDS, streamed=True)
+            lambda: _what_was_raised_by(a_client, within=SOME_SECONDS)
         ) \
         .then(
             all_of(_out_of_time(),
@@ -2843,12 +2846,14 @@ type _Bounded = Callable[[Callable[[threading.Event], Message], float], Message]
 
 def _a_client(api: Mock,
               clock: _Clock,
-              bounded: _Bounded | None = None) -> AnthropicLLMClient:
+              bounded: _Bounded | None = None,
+              policy: ModelPolicy | None = None) -> AnthropicLLMClient:
     """The adapter on `api`, keeping time by `clock`, with every attempt run in
     the asking thread and given all the time it takes - unless `bounded` says
-    otherwise."""
+    otherwise - and under a policy that names its model alone, unless `policy` says
+    more."""
     return AnthropicLLMClient(settings_that_reach_no_api(),
-                              a_policy_naming_the_adapters_model(),
+                              policy or a_policy_naming_the_adapters_model(),
                               client=api,
                               now=clock.now,
                               sleep=clock.sleep,

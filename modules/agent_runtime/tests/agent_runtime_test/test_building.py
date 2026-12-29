@@ -167,7 +167,7 @@ class _AClientThatSaid:
     def converse(self,
                  transcript: Transcript,
                  tools: list[ToolDefinition],
-                 max_tokens: int | None = None, *,
+                 *,
                  within: float | None = None) -> Turn:
         answer = self._answers.pop(0)
         if isinstance(answer, Exception):

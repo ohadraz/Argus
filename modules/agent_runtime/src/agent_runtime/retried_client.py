@@ -46,7 +46,6 @@ class RetriedLLMClient:
     def converse(self,
                  transcript: Transcript,
                  tools: list[ToolDefinition],
-                 max_tokens: int | None = None,
                  *,
                  within: float | None = None) -> Turn:
         """Takes one turn through the wrapped client, or the second of two.
@@ -58,7 +57,7 @@ class RetriedLLMClient:
         started_at = self._now()
 
         try:
-            return self._client.converse(transcript, tools, max_tokens, within=within)
+            return self._client.converse(transcript, tools, within=within)
         except AnswerMalformed as malformed:
             left = within - (self._now() - started_at) if within is not None else None
 
@@ -69,7 +68,7 @@ class RetriedLLMClient:
             billed = malformed.billed
 
         try:
-            turn = self._client.converse(transcript, tools, max_tokens, within=left)
+            turn = self._client.converse(transcript, tools, within=left)
         except ModelDidNotAnswer as again:
             again.billed = _tried_before(again.billed, billed)
             raise

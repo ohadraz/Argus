@@ -189,12 +189,9 @@ class LLMClient(Protocol):
     would put Anthropic in every caller that holds a conversation. The adapter
     renders a `Transcript` into messages; nobody above it knows what one is.
 
-    `max_tokens` is how much room the answer gets, and `None` is an answer to
-    that question rather than the absence of one: it says the caller has no
-    opinion, and whatever policy the implementation was built with decides. An
-    implementation needs that distinction - a figure it cannot tell apart from
-    silence is a policy it can never apply - so it is stated here rather than
-    left to whichever implementation thought of it first.
+    How much room the answer gets is no caller's to say: it is the policy's the
+    client was built with (`ModelPolicy.max_output_tokens`), one figure for every
+    call an agent makes.
 
     `within` is how many seconds the call may take, retries and all, and `None`
     is no bound beyond the implementation's own. Past it the call raises
@@ -205,7 +202,6 @@ class LLMClient(Protocol):
     def converse(self,
                  transcript: Transcript,
                  tools: list[ToolDefinition],
-                 max_tokens: int | None = ...,
                  *,
                  within: float | None = ...) -> Turn: ...
 

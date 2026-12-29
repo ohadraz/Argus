@@ -550,7 +550,7 @@ def _a_model_failing_with(failure: Exception) -> LLMClient:
         def converse(self,
                      transcript: Transcript,
                      tools: list[ToolDefinition],
-                     max_tokens: int | None = None, *,
+                     *,
                      within: float | None = None) -> Turn:
             raise failure
 

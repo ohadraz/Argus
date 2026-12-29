@@ -699,7 +699,6 @@ class AnthropicLLMClient:
     def converse(self,
                  transcript: Transcript,
                  tools: list[ToolDefinition],
-                 max_tokens: int | None = None,
                  *,
                  within: float | None = None) -> Turn:
         """Takes one turn of a conversation in which the model may ask for tools.
@@ -717,14 +716,14 @@ class AnthropicLLMClient:
         given: the judgement being asked for is which evidence would settle
         the question, which is exactly what gets worse without reasoning.
 
-        How much room the answer gets comes from the policy unless a caller
-        names a figure, and above `LARGEST_UNSTREAMED_ANSWER` the answer is
-        streamed. That is not a preference about latency: past that line the
-        SDK refuses an ordinary request before sending it, so an agent whose
-        answers are whole files has no other way to ask for the room it
-        needs. Below the line nothing streams, because nothing gains by it:
-        the same message arrives either way, and the simpler request is the
-        one whose failures are easier to read.
+        How much room the answer gets comes from the policy, and above
+        `LARGEST_UNSTREAMED_ANSWER` the answer is streamed. That is not a
+        preference about latency: past that line the SDK refuses an ordinary
+        request before sending it, so an agent whose answers are whole files
+        has no other way to ask for the room it needs. Below the line nothing
+        streams, because nothing gains by it: the same message arrives either
+        way, and the simpler request is the one whose failures are easier to
+        read.
 
         A turn that is not a turn raises rather than returning: a refusal, an
         answer cut short or outside its schema, a pause, or an ending not known
@@ -735,7 +734,7 @@ class AnthropicLLMClient:
         turn is `OutOfTime`, and given none at all it asks nothing.
         """
         offered = [to_tool(tool) for tool in tools]
-        room = max_tokens if max_tokens is not None else self._policy.max_output_tokens
+        room = self._policy.max_output_tokens
         bound_to = self._binding_of(offered) if self._echo_thinking else None
 
         answer = self._answered(transcript, offered, room, within, bound_to)

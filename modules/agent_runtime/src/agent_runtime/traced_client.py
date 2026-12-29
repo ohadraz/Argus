@@ -153,19 +153,14 @@ class TracedLLMClient:
     def converse(self,
                  transcript: Transcript,
                  tools: list[ToolDefinition],
-                 max_tokens: int | None = None,
                  *,
                  within: float | None = None) -> Turn:
         """Takes one turn through the wrapped client, inside a span of its own.
 
-        `max_tokens` is handed on exactly as it arrived, `None` included - the
-        same reasoning as the recorder's: a figure invented here would be a
-        policy nobody above could overrule. The span records the room the call
-        actually got, and how the policy asked. `within` is handed on as it
-        arrived, too.
+        The span records the room the policy gave the answer, and how it asked.
+        `within` is handed on as it arrived.
         """
         measured = self._what_every_measurement_carries()
-        room = max_tokens if max_tokens is not None else self._policy.max_output_tokens
 
         with self._tracer.start_as_current_span(
             f"{GEN_AI_CHAT_OPERATION} {self._policy.model}",
@@ -173,7 +168,7 @@ class TracedLLMClient:
             attributes={
                 **measured,
                 **self._how_it_was_asked(),
-                GEN_AI_REQUEST_MAX_TOKENS: room,
+                GEN_AI_REQUEST_MAX_TOKENS: self._policy.max_output_tokens,
                 GEN_AI_INPUT_MESSAGES: json.dumps(_messages_of(transcript))
             },
             # Said here rather than left to the SDK, so that the status says
@@ -183,7 +178,7 @@ class TracedLLMClient:
             started_at = self._clock()
 
             try:
-                turn = self._client.converse(transcript, tools, max_tokens, within=within)
+                turn = self._client.converse(transcript, tools, within=within)
             except Exception as error:
                 failed = {**measured, ERROR_TYPE: type(error).__name__}
                 span.set_attributes({

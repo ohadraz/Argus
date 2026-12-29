@@ -72,7 +72,6 @@ class RecordedLLMClient:
     def converse(self,
                  transcript: Transcript,
                  tools: list[ToolDefinition],
-                 max_tokens: int | None = None,
                  *,
                  within: float | None = None) -> Turn:
         """Takes one turn through the wrapped client, and writes down the turn.
@@ -88,18 +87,8 @@ class RecordedLLMClient:
         neither said they read as one asked twice. The digest rather than the
         words, which are code and the same on every call an agent makes.
 
-        `max_tokens` is handed on exactly as it arrived, `None` included. A
-        default of this decorator's own would not be a convenience but the last
-        word on the subject: the seam a loop holds calls with two arguments,
-        every production conversation is recorded, and the client below reads
-        any supplied figure as the caller's word. A figure invented here is
-        therefore a per-agent policy that can never take effect - and the
-        agents whose answers are whole files are the ones it would silence.
-
-        The receipt records the room the call actually got, which is that
-        figure where the caller named one and the wrapped client's own where it
-        did not. A null would read as a fact about the call rather than as the
-        absence of an opinion about it.
+        The receipt records the room the answer had, which is the policy's: an
+        answer cut short is read against it.
 
         `within` is handed on and not written down: how long the call was given
         is not part of what the model was asked.
@@ -117,14 +106,13 @@ class RecordedLLMClient:
         asked = {
             **self._the_conversation_as_recorded(conversation),
             "tools": [tool.model_dump(mode="json") for tool in tools],
-            "max_tokens": (max_tokens if max_tokens is not None
-                           else self._policy.max_output_tokens),
+            "max_tokens": self._policy.max_output_tokens,
             EFFORT_KEY: self._policy.effort.value,
             BRIEF_DIGEST_KEY: self._policy.brief_digest
         }
 
         try:
-            turn = self._client.converse(transcript, tools, max_tokens, within=within)
+            turn = self._client.converse(transcript, tools, within=within)
         except Exception as error:
             self._record(conversation, request=asked, response=_what_went_wrong(error))
             raise

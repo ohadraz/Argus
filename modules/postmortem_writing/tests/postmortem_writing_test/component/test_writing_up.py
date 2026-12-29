@@ -335,14 +335,14 @@ def _a_model_spending(tokens: int) -> Callable[[Replay], LLMClient]:
             def converse(self,
                          transcript: Transcript,
                          tools: list[ToolDefinition],
-                         max_tokens: int | None = None, *,
+                         *,
                          within: float | None = None) -> Turn:
                 replay.record(call_type=CallType.LLM,
                               target=DONT_CARE_MODEL,
                               request={},
                               response={TOKENS_FIELD: tokens})
 
-                return answering.converse(transcript, tools, max_tokens, within=within)
+                return answering.converse(transcript, tools, within=within)
 
         return Spending()
 

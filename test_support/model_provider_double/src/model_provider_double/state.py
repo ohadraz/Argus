@@ -84,11 +84,9 @@ class ModelState:
 @dataclass(frozen=True)
 class Asked:
     """One question put to the provider, as a suite reads back what was asked:
-    under which policy, about what, offering which tools, and with how much
-    room - the caller's figure, or the policy's where the caller named none.
-    The conversation is kept as it stood when asked."""
+    under which policy, about what, and offering which tools. The conversation is
+    kept as it stood when asked."""
 
     policy: ModelPolicy
     transcript: tuple[Exchange, ...]
     tools: tuple[ToolDefinition, ...]
-    room: int

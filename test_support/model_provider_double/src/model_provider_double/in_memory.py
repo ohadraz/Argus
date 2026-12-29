@@ -101,7 +101,6 @@ class InMemoryModel:
                 policy: ModelPolicy,
                 transcript: Transcript,
                 tools: list[ToolDefinition],
-                max_tokens: int | None,
                 within: float | None) -> Turn:
         """The next answer, given or raised - the one place a question is
         answered, whichever client asked it.
@@ -112,9 +111,8 @@ class InMemoryModel:
         if within is not None and within <= 0:
             raise OutOfTime("the agent had no time left to ask the model")
 
-        room = max_tokens if max_tokens is not None else policy.max_output_tokens
-        self.asked.append(Asked(policy=policy, transcript=tuple(transcript), tools=tuple(tools),
-                                room=room))
+        room = policy.max_output_tokens
+        self.asked.append(Asked(policy=policy, transcript=tuple(transcript), tools=tuple(tools)))
 
         if self._unreachable:
             raise ModelUnavailable("the model provider is not reachable")
@@ -161,10 +159,9 @@ class _Client:
     def converse(self,
                  transcript: Transcript,
                  tools: list[ToolDefinition],
-                 max_tokens: int | None = None,
                  *,
                  within: float | None = None) -> Turn:
-        return self._provider._answer(self._policy, transcript, tools, max_tokens, within)
+        return self._provider._answer(self._policy, transcript, tools, within)
 
 
 def _refuse_more_calls_than_allowed(turn: Turn, policy: ModelPolicy) -> None:

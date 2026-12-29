@@ -40,7 +40,7 @@ class AClientThatAnswers:
     def converse(self,
                  transcript: Transcript,
                  tools: list[ToolDefinition],
-                 max_tokens: int | None = None, *,
+                 *,
                  within: float | None = None) -> Turn:
         self.asked_about = transcript
         self.offered = tools

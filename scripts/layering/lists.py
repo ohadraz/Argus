@@ -134,7 +134,6 @@ HANDED_ON: Mapping[str, str] = {
 # has none.
 LEFT_TO_THE_PORT: Mapping[str, str] = {
     "agent_runtime.client.Conversation.__call__.within": "the provider's own bound",
-    "agent_runtime.client.LLMClient.converse.max_tokens": "the provider's own policy",
     "agent_runtime.client.LLMClient.converse.within": "the provider's own bound"
 }
 

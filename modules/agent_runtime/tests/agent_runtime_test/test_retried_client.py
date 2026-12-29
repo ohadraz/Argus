@@ -43,7 +43,6 @@ from agent_runtime_test.framework.llm import a_turn_that_said
 SOME_TRANSCRIPT: Transcript = [Ask(text="some question")]
 SOME_TOOLS = [ToolDefinition(name="some_tool", description="Does something.",
                              properties={}, required=[])]
-SOME_ROOM = 16_000
 DONT_CARE_REASON = "dont care"
 NO_BOUND = None
 
@@ -51,14 +50,14 @@ NO_BOUND = None
 @pytest.mark.unit
 def test_an_answer_that_did_not_fit_its_schema_is_asked_for_once_more() -> None:
     # The same request over, word for word: nothing was wrong with it.
-    the_request = call(SOME_TRANSCRIPT, SOME_TOOLS, SOME_ROOM, within=NO_BOUND)
+    the_request = call(SOME_TRANSCRIPT, SOME_TOOLS, within=NO_BOUND)
 
     Scenario() \
         .given(
             a_client := _a_client_answering(_malformed(), _a_turn_costing())
         ) \
         .when(
-            lambda: RetriedLLMClient(a_client).converse(SOME_TRANSCRIPT, SOME_TOOLS, SOME_ROOM)
+            lambda: RetriedLLMClient(a_client).converse(SOME_TRANSCRIPT, SOME_TOOLS)
         ) \
         .then(
             _it_was_asked(a_client, the_request, the_request)
@@ -135,8 +134,8 @@ def test_the_second_attempt_is_given_what_the_first_left() -> None:
         .then(
             _it_was_asked(
                 a_client,
-                call(SOME_TRANSCRIPT, SOME_TOOLS, None, within=some_seconds_given),
-                call(SOME_TRANSCRIPT, SOME_TOOLS, None, within=the_seconds_left)
+                call(SOME_TRANSCRIPT, SOME_TOOLS, within=some_seconds_given),
+                call(SOME_TRANSCRIPT, SOME_TOOLS, within=the_seconds_left)
             )
         )
 
@@ -159,7 +158,7 @@ def test_an_attempt_that_left_no_time_is_not_followed_by_another() -> None:
         .then(
             all_of(
                 the_same_error_reached_the_caller(the_first_failure),
-                _it_was_asked(a_client, call(SOME_TRANSCRIPT, SOME_TOOLS, None,
+                _it_was_asked(a_client, call(SOME_TRANSCRIPT, SOME_TOOLS,
                                              within=some_seconds_given))
             )
         )
@@ -187,7 +186,7 @@ def test_no_other_failure_is_asked_about_again(failure: Exception) -> None:
         .then(
             all_of(
                 the_same_error_reached_the_caller(failure),
-                _it_was_asked(a_client, call(SOME_TRANSCRIPT, SOME_TOOLS, None, within=NO_BOUND))
+                _it_was_asked(a_client, call(SOME_TRANSCRIPT, SOME_TOOLS, within=NO_BOUND))
             )
         )
 
@@ -206,7 +205,7 @@ def test_an_answer_that_came_is_handed_back_as_it_was() -> None:
         .then(
             all_of(
                 the_answer_was(some_answer),
-                _it_was_asked(a_client, call(SOME_TRANSCRIPT, SOME_TOOLS, None, within=NO_BOUND))
+                _it_was_asked(a_client, call(SOME_TRANSCRIPT, SOME_TOOLS, within=NO_BOUND))
             )
         )
 
