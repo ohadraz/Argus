@@ -310,7 +310,7 @@ def test_an_incident_page_says_a_candidate_s_confidence_as_the_postmortem_does()
             lambda: page_at(f"/incidents/{incident_id}")
         ) \
         .then(
-            the_page_says('<span class="confidence">0.90</span>')
+            the_page_says('<span class="confidence">confidence 0.90</span>')
         )
 
 

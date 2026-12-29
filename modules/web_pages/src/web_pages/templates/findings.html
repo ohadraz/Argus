@@ -1,0 +1,21 @@
+{# What a candidate was formed from, under its claim, on the walk and in the
+   story alike. `links` is where the words of the findings lead.
+
+   A finding that names a minute the page holds points at it. One that does not
+   is shown as written: matching prose to a log line would be a guess, and a
+   link that points confidently at the wrong evidence is worse than none. #}
+{% if candidate.evidence %}
+<ul class="findings">
+  {% for finding in candidate.evidence %}
+  <li>
+    {{ finding.text | references([], links) }}
+    {% if finding.links_to_minute %}
+      <a class="jump" href="#minute-{{ finding.links_to_minute }}">{{ finding.minute_said }}</a>
+    {% endif %}
+    {% if finding.links_to_lines %}
+      <a class="jump" href="#log-at-{{ finding.links_to_lines }}">log lines at {{ finding.minute_said }}</a>
+    {% endif %}
+  </li>
+  {% endfor %}
+</ul>
+{% endif %}

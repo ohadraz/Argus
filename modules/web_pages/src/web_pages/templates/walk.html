@@ -14,6 +14,7 @@
    page: a reply at the version already on screen is not swapped in. Whether to
    ask again is part of it, so the reply that ends the asking always is.
    `data-now` and `data-speed` are what the page counts time from, as there. #}
+{% from "moved.html" import moved %}
 <section id="walk"
          data-version="{{ version }}"
          data-now="{{ the_clock.now().isoformat() }}"
@@ -56,13 +57,12 @@
         <span class="number">#{{ candidate.number }}</span>
         {{ candidate.summary | references([], candidate.links) }}
         {% if candidate.subject %}<code>{{ candidate.subject | references([], candidate.links) }}</code>{% endif %}
-        {# The move it blamed, struck through and picked out - the same shape
-           the flag table and the story use for a change. #}
+        {# The move it blamed. #}
         {% if candidate.moved_to %}
-          <span class="moved"><s>{{ candidate.moved_from | references([], candidate.links) }}</s><span class="arrow">→</span><span class="now">{{ candidate.moved_to | references([], candidate.links) }}</span></span>
+          <span class="moved">{{ moved(candidate.moved_from | references([], candidate.links), candidate.moved_to | references([], candidate.links)) }}</span>
         {% endif %}
         {% if candidate.confidence is not none %}
-          <span class="confidence">{{ candidate.confidence|confidence }}</span>
+          <span class="confidence">confidence {{ candidate.confidence|confidence }}</span>
         {% endif %}
         {# A candidate never tried, in the postmortem's words for it, and why
            where its row says: the gate writes why it held the test back, and
@@ -76,21 +76,7 @@
 
       {# Against the claim that cited it, never as a dump of its own: a reader
          matching evidence to claims by timestamp is investigating again. #}
-      {% if candidate.evidence %}
-      <ul class="findings">
-        {% for finding in candidate.evidence %}
-        <li class="evidence-line">
-          {{ finding.text | references([], candidate.links) }}
-          {% if finding.links_to_minute %}
-            <a class="jump" href="#minute-{{ finding.links_to_minute }}">{{ finding.minute_said }}</a>
-          {% endif %}
-          {% if finding.links_to_lines %}
-            <a class="jump" href="#log-at-{{ finding.links_to_lines }}">log lines at {{ finding.minute_said }}</a>
-          {% endif %}
-        </li>
-        {% endfor %}
-      </ul>
-      {% endif %}
+      {% with links = candidate.links %}{% include "findings.html" %}{% endwith %}
 
       <ul class="attempts">
       {% for attempt in candidate.attempts %}

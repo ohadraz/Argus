@@ -13,6 +13,7 @@
    A redraw leaves a table alone while its `data-kept` is the same, so a new
    line of the timeline does not have every row of these gone through again. It
    is made from the rows: a table with one more is gone through, and gains it. #}
+{% from "moved.html" import moved %}
 <div class="evidence">
 
 {% if story.metrics %}
@@ -132,12 +133,7 @@
           data-flag="{{ toggle.flag }}">
         <td class="when">{{ toggle.when }}</td>
         <td><em>{{ toggle.flag }}</em></td>
-        {# The state it left is struck through: the flag is not off any more,
-           and saying so in the row is what makes it a change rather than a
-           pair of words with an arrow between them. #}
-        <td class="moved">
-          <s>{{ toggle.was }}</s><span class="arrow">→</span><span class="now">{{ toggle.now }}</span>
-        </td>
+        <td class="moved">{{ moved(toggle.was, toggle.now) }}</td>
         <td>{{ toggle.actor or "-" }}</td>
       </tr>
     {% endfor %}

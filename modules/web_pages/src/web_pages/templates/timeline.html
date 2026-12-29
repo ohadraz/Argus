@@ -19,6 +19,7 @@
    incident is over and Argus is done with it, nothing is happening now, so the
    story opens at its start. The tables of evidence still open at their newest
    rows, which are the minutes of the incident itself. #}
+{% from "moved.html" import moved %}
 <div id="timeline-frame" class="scroll" data-scroll="timeline"
      {% if incident.status.is_terminal() and not incident.still_at_work %}data-opens="at-its-start"{% endif %}
      tabindex="0" role="region" aria-labelledby="what-argus-did">
@@ -50,10 +51,8 @@
         {% else %}
           {{ line.text | references([], line.links) }}
         {% endif %}
-        {# The same struck-out transition the flag table shows, so a change
-           reads as a change wherever it appears on the page. #}
         {% if line.moved_to %}
-          <span class="moved"><s>{{ line.moved_from }}</s><span class="arrow">→</span><span class="now">{{ line.moved_to }}</span></span>
+          <span class="moved">{{ moved(line.moved_from, line.moved_to) }}</span>
         {% endif %}
         {# A line that mentions evidence points at it. The tables are below the
            story, and a reader who has to find the right one has been handed a
@@ -82,34 +81,16 @@
           {% for candidate in line.candidates %}
           <li data-candidate="{{ candidate.number }}" value="{{ candidate.number }}">
             <span class="claim">{{ candidate.summary | references([], line.links) }}</span>
-            {# The change it blamed, drawn the way the flag table draws one.
-               Beside the claim rather than inside it: the model's sentence is
-               the model's, and the states are what the page can strike out. #}
+            {# The change it blamed, beside the claim rather than inside it: the
+               model's sentence is the model's, and the states are what the page
+               can strike out. #}
             {% if candidate.moved_to %}
-              <span class="moved"><s>{{ candidate.moved_from | references([], line.links) }}</s><span class="arrow">→</span><span class="now">{{ candidate.moved_to | references([], line.links) }}</span></span>
+              <span class="moved">{{ moved(candidate.moved_from | references([], line.links), candidate.moved_to | references([], line.links)) }}</span>
             {% endif %}
             {% if candidate.confidence %}
               <span class="confidence">confidence {{ candidate.confidence }}</span>
             {% endif %}
-            {# A finding that names a minute the page holds points at it.
-               One that does not is shown as written: matching prose to a log
-               line would be a guess, and a link that points confidently at the
-               wrong evidence is worse than none. #}
-            {% if candidate.evidence %}
-            <ul class="findings">
-              {% for finding in candidate.evidence %}
-              <li>
-                {{ finding.text | references([], line.links) }}
-                {% if finding.links_to_minute %}
-                  <a class="jump" href="#minute-{{ finding.links_to_minute }}">{{ finding.minute_said }}</a>
-                {% endif %}
-                {% if finding.links_to_lines %}
-                  <a class="jump" href="#log-at-{{ finding.links_to_lines }}">log lines at {{ finding.minute_said }}</a>
-                {% endif %}
-              </li>
-              {% endfor %}
-            </ul>
-            {% endif %}
+            {% with links = line.links %}{% include "findings.html" %}{% endwith %}
           </li>
           {% endfor %}
         </ol>

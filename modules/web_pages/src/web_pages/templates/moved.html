@@ -1,0 +1,6 @@
+{# A change of state, wherever the page says one. The state it left is struck
+   through: the flag is not off any more, and saying so is what makes it a
+   change rather than a pair of words with an arrow between them. #}
+{% macro moved(was, now) -%}
+<s>{{ was }}</s><span class="arrow">→</span><span class="now">{{ now }}</span>
+{%- endmacro %}
