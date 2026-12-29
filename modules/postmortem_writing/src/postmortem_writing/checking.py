@@ -48,6 +48,7 @@ import re
 from collections.abc import Iterable, Sequence
 from functools import partial
 from itertools import pairwise
+from pathlib import PurePosixPath
 from typing import Final
 
 from agent_runtime import Turn, the_calls
@@ -724,7 +725,7 @@ def _the_rows_named_in(sentence: str, uses: dict[str, CodeUse]) -> list[str]:
 
 def _names_of(label: str, use: CodeUse) -> set[str]:
     """Every name a sentence may call a line by."""
-    stem = use.path.rsplit("/", 1)[-1].removesuffix(".py")
+    stem = PurePosixPath(use.path).stem
 
     return {label, use.path, stem, stem.replace("_", " "), stem.replace("_", "-"),
             stem.rsplit("_", 1)[-1], *([use.function] if use.function else [])}
