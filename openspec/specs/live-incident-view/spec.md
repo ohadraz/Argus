@@ -127,6 +127,14 @@ record decides everything else.
 - **THEN** the page passes on which incident it is and the note, and whether the
   resolution is accepted is decided where the incident lives
 
+#### Scenario: The page shows another incident while a note is half typed
+
+- **WHEN** the front page shows another incident than the one whose note is half typed, because
+  it moved there by itself or was reloaded or gone back to
+- **THEN** the other incident's note is empty
+- **AND** the first incident's note is as it was left wherever the same tab shows that incident
+  again, until the tab is closed
+
 #### Scenario: Withdrawal decides nothing on the page
 
 - **WHEN** the withdrawal is invoked from the page

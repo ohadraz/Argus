@@ -6,8 +6,8 @@ in a reader's way, and what says so when Argus does not answer or refuses. The
 other suites hold what the page is sent; only a browser shows what becomes of it.
 
 Chrome, as it is installed. Nothing listens anywhere: whatever the browser asks
-for is answered here, by the application itself. The one case that is about a page
-being reloaded has the application on a port of its own.
+for is answered here, by the application itself. The cases about a page
+being reloaded or gone back to have the application on a port of its own.
 """
 
 from __future__ import annotations
@@ -131,6 +131,8 @@ THE_LINE_READ: Final = ".logs-table tr[id] .message"
 THE_FIRST_LINE: Final = ".timeline-table .line:first-child"
 THE_NEWEST_LINE: Final = ".timeline-table .line:last-child"
 HALF_A_NOTE: Final = "somebody rolled"
+THE_REST_OF_IT: Final = " it back"
+NOTHING_TYPED: Final = ""
 THE_STATUS: Final = ".status"
 THE_TIMER: Final = ".elapsed"
 HOW_LONG_AGO_THE_LAST_STEP_WAS: Final = ".since"
@@ -158,6 +160,18 @@ WITHOUT_MOVE_BEFORE: Final = """
     for (const held of [Element, Document, DocumentFragment]) {
         delete held.prototype.moveBefore;
     }"""
+# As a browser told to keep nothing of the pages it shows refuses it.
+WITH_NOTHING_KEPT: Final = """
+    Object.defineProperty(window, 'sessionStorage', {
+        get() { throw new DOMException('Access is denied.', 'SecurityError'); }
+    });"""
+# As one with no room left does, once the first words are kept.
+WITH_ROOM_FOR_ONE_LETTER: Final = """
+    const setItem = Storage.prototype.setItem;
+    Storage.prototype.setItem = function (name, words) {
+        if (words.length > 1) { throw new DOMException('No room.', 'QuotaExceededError'); }
+        setItem.call(this, name, words);
+    };"""
 THE_ANNOUNCEMENT: Final = "#announcement"
 THE_CONNECTION_LINE: Final = "#connection"
 THE_REFUSAL_LINE: Final = "#refusal"
@@ -626,8 +640,10 @@ def test_an_incident_that_cannot_be_read_any_more_leaves_the_keyboard_on_the_hea
 
 
 @pytest.mark.component
-@pytest.mark.parametrize("prepared", [NOTHING_TAKEN_AWAY, WITHOUT_MOVE_BEFORE],
-                         ids=["chrome", "a-browser-without-move-before"])
+@pytest.mark.parametrize("prepared", [NOTHING_TAKEN_AWAY, WITHOUT_MOVE_BEFORE,
+                                      WITH_NOTHING_KEPT, WITH_ROOM_FOR_ONE_LETTER],
+                         ids=["chrome", "a-browser-without-move-before",
+                              "a-browser-that-keeps-nothing", "a-browser-with-no-room"])
 def test_a_poll_with_a_new_step_leaves_a_note_as_far_as_it_was_typed(prepared: str,
                                                                      page: Page) -> None:
     incident_id = _a_running_incident()
@@ -666,6 +682,223 @@ def test_what_was_typed_in_a_note_can_be_undone_after_a_new_step(page: Page) -> 
         .then(all_of(
             _the_timeline_has_lines(1),
             _the_note_says("")
+        ))
+
+
+@pytest.mark.component
+def test_a_newer_incident_does_not_take_over_the_note_about_the_older_one(page: Page) -> None:
+    an_older_incident = _a_running_incident()
+
+    Scenario() \
+        .given(
+            calling(lambda: page.goto(THE_FRONT_PAGE)),
+            calling(lambda: page.locator(THE_NOTE).press_sequentially(HALF_A_NOTE)),
+            calling(_a_running_incident)
+        ) \
+        .when(
+            lambda: _after_one_poll(page)
+        ) \
+        .then(all_of(
+            _the_incident_shown_is_no_longer(an_older_incident),
+            _the_note_says(""),
+            _the_keyboard_is_on(THE_INCIDENT)
+        ))
+
+
+@pytest.mark.component
+def test_a_note_a_newer_incident_interrupted_is_on_the_page_of_its_own_incident(
+    page: Page
+) -> None:
+    an_older_incident = _a_running_incident()
+
+    Scenario() \
+        .given(
+            calling(lambda: page.goto(THE_FRONT_PAGE)),
+            calling(lambda: page.locator(THE_NOTE).press_sequentially(HALF_A_NOTE)),
+            calling(_a_running_incident),
+            calling(lambda: _after_one_poll(page))
+        ) \
+        .when(
+            lambda: _having_followed(
+                THE_LINK_TO_ANOTHER_OPEN_ONE.format(an_older_incident), page)
+        ) \
+        .then(
+            _the_note_says(HALF_A_NOTE)
+        )
+
+
+@pytest.mark.component
+def test_a_note_a_newer_incident_interrupted_is_back_once_that_one_has_ended(
+    page: Page
+) -> None:
+    an_older_incident = _a_running_incident()
+
+    Scenario() \
+        .given(
+            calling(lambda: page.goto(THE_FRONT_PAGE)),
+            calling(lambda: page.locator(THE_NOTE).press_sequentially(HALF_A_NOTE)),
+            calling(_a_running_incident),
+            calling(lambda: _after_one_poll(page)),
+            calling(lambda: _it_ends(_the_incident_shown_on(page)))
+        ) \
+        .when(
+            lambda: _after_one_poll(page)
+        ) \
+        .then(all_of(
+            _the_incident_shown_is(an_older_incident),
+            _the_note_says(HALF_A_NOTE)
+        ))
+
+
+@pytest.mark.component
+def test_what_a_note_says_about_one_incident_is_not_said_about_another(page: Page) -> None:
+    # Both are kept, each under its own incident.
+    an_older_incident = _a_running_incident()
+    a_newer_incident = _a_running_incident()
+
+    Scenario() \
+        .given(
+            calling(lambda: page.goto(AN_INCIDENTS_PAGE.format(an_older_incident))),
+            calling(lambda: page.locator(THE_NOTE).press_sequentially(HALF_A_NOTE)),
+            calling(lambda: page.goto(AN_INCIDENTS_PAGE.format(a_newer_incident))),
+            calling(lambda: page.locator(THE_NOTE).press_sequentially(THE_REST_OF_IT))
+        ) \
+        .when(
+            lambda: _opened(AN_INCIDENTS_PAGE.format(an_older_incident), page)
+        ) \
+        .then(
+            _the_note_says(HALF_A_NOTE)
+        )
+
+
+@pytest.mark.component
+def test_a_reloaded_page_has_the_note_as_it_was_left(page_from_a_port: Page) -> None:
+    _a_running_incident()
+
+    Scenario() \
+        .given(
+            calling(lambda: page_from_a_port.goto(THE_FRONT_PAGE)),
+            calling(lambda: page_from_a_port.locator(THE_NOTE).press_sequentially(HALF_A_NOTE))
+        ) \
+        .when(
+            lambda: _reloaded(page_from_a_port)
+        ) \
+        .then(
+            _the_note_says(HALF_A_NOTE)
+        )
+
+
+@pytest.mark.component
+@pytest.mark.parametrize("typed_since", [HALF_A_NOTE + THE_REST_OF_IT, NOTHING_TYPED],
+                         ids=["typed-on", "emptied"])
+def test_going_back_shows_the_note_as_it_was_left_on_its_own_page(
+    typed_since: str,
+    page_from_a_port: Page
+) -> None:
+    incident_id = _a_running_incident()
+
+    Scenario() \
+        .given(
+            calling(lambda: page_from_a_port.goto(THE_FRONT_PAGE)),
+            calling(lambda: page_from_a_port.locator(THE_NOTE).press_sequentially(HALF_A_NOTE)),
+            calling(lambda: page_from_a_port.goto(AN_INCIDENTS_PAGE.format(incident_id))),
+            calling(lambda: page_from_a_port.locator(THE_NOTE).fill(typed_since))
+        ) \
+        .when(
+            lambda: _having_gone_back(page_from_a_port)
+        ) \
+        .then(
+            _the_note_says(typed_since)
+        )
+
+
+@pytest.mark.component
+def test_going_back_to_a_page_that_shows_a_newer_incident_now_leaves_its_note_empty(
+    page: Page
+) -> None:
+    # A browser fills a note in by where it stands on the page, whichever
+    # incident's it is.
+    an_older_incident = _a_running_incident()
+
+    Scenario() \
+        .given(
+            calling(lambda: page.goto(THE_FRONT_PAGE)),
+            calling(lambda: page.locator(THE_NOTE).press_sequentially(HALF_A_NOTE)),
+            calling(lambda: page.goto(THE_HISTORY)),
+            calling(_a_running_incident)
+        ) \
+        .when(
+            lambda: _having_gone_back(page)
+        ) \
+        .then(all_of(
+            _the_incident_shown_is_no_longer(an_older_incident),
+            _the_note_says(NOTHING_TYPED)
+        ))
+
+
+@pytest.mark.component
+@pytest.mark.parametrize("typed_since", [HALF_A_NOTE + THE_REST_OF_IT, NOTHING_TYPED],
+                         ids=["typed-on", "emptied"])
+def test_a_page_shown_again_as_it_was_left_has_the_note_typed_since(typed_since: str,
+                                                                    page: Page) -> None:
+    # A browser may keep the page it leaves whole. Whether it does is up to the
+    # browser, so a page as it was left earlier is made here.
+    _a_running_incident()
+
+    Scenario() \
+        .given(
+            calling(lambda: page.goto(THE_FRONT_PAGE)),
+            calling(lambda: page.locator(THE_NOTE).press_sequentially(HALF_A_NOTE)),
+            calling(lambda: page.locator(THE_NOTE).fill(typed_since)),
+            calling(lambda: page.locator(THE_NOTE).evaluate(
+                "(note, words) => { note.value = words; }", HALF_A_NOTE))
+        ) \
+        .when(
+            lambda: _shown_again(page)
+        ) \
+        .then(
+            _the_note_says(typed_since)
+        )
+
+
+@pytest.mark.component
+def test_a_note_emptied_again_stays_empty_after_a_new_step(page: Page) -> None:
+    incident_id = _a_running_incident()
+
+    Scenario() \
+        .given(
+            calling(lambda: page.goto(THE_FRONT_PAGE)),
+            calling(lambda: page.locator(THE_NOTE).press_sequentially(HALF_A_NOTE)),
+            calling(lambda: page.locator(THE_NOTE).fill(NOTHING_TYPED)),
+            calling(lambda: _a_step_recorded_on(incident_id))
+        ) \
+        .when(
+            lambda: _after_one_poll(page)
+        ) \
+        .then(all_of(
+            _the_timeline_has_lines(1),
+            _the_note_says(NOTHING_TYPED)
+        ))
+
+
+@pytest.mark.component
+def test_a_new_step_leaves_the_cursor_where_it_was_in_a_note(page: Page) -> None:
+    incident_id = _a_running_incident()
+
+    Scenario() \
+        .given(
+            calling(lambda: page.goto(THE_FRONT_PAGE)),
+            calling(lambda: page.locator(THE_NOTE).press_sequentially(THE_REST_OF_IT)),
+            calling(lambda: _with_the_key("Home", page)),
+            calling(lambda: _a_step_recorded_on(incident_id)),
+            calling(lambda: _after_one_poll(page))
+        ) \
+        .when(
+            lambda: _having_typed(HALF_A_NOTE, page)
+        ) \
+        .then(all_of(
+            _the_timeline_has_lines(1),
+            _the_note_says(HALF_A_NOTE + THE_REST_OF_IT)
         ))
 
 
@@ -1462,6 +1695,36 @@ def _reloaded(page: Page) -> Page:
     return page
 
 
+def _having_gone_back(page: Page) -> Page:
+    page.go_back()
+
+    return page
+
+
+def _shown_again(page: Page) -> Page:
+    page.evaluate(
+        "() => { dispatchEvent(new PageTransitionEvent('pageshow', {persisted: true})); }")
+
+    return page
+
+
+def _having_followed(link: str, page: Page) -> Page:
+    page.locator(link).click()
+    page.wait_for_url(AN_INCIDENTS_PAGE.format("*"))
+
+    return page
+
+
+def _having_typed(words: str, page: Page) -> Page:
+    page.keyboard.type(words)
+
+    return page
+
+
+def _the_incident_shown_on(page: Page) -> str:
+    return page.locator("[data-live-incident]").get_attribute("data-live-incident") or ""
+
+
 def _scrolled_to(down: int, page: Page) -> Page:
     page.evaluate("down => window.scrollTo(0, down)", down)
 
@@ -1633,6 +1896,15 @@ def _it_is_scrolled_across(table: str, expected: int) -> Assertion[Page]:
             raise AssertionError(
                 f"Expected [{table}] to be scrolled [{expected}] pixels across, got [{across}]."
             )
+
+        return True
+
+    return assertion
+
+
+def _the_incident_shown_is(expected: str) -> Assertion[Page]:
+    def assertion(page: Page) -> bool:
+        expect(page.locator(".alert")).to_have_attribute("data-live-incident", expected)
 
         return True
 

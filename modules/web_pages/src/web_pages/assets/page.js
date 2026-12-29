@@ -111,6 +111,7 @@
     }
 
     frames(restore);
+    takeUpTheNotes();
     elapse();
     announceTheStatus();
     dropWhatIsAnswered();
@@ -332,6 +333,48 @@
 
     return changed;
   }
+
+  // A note half typed is kept for as long as the tab is, under its incident's id:
+  // the front page moves to a newer incident by itself, and the form goes with
+  // the older one. Wherever this tab shows that incident again, its note is as it
+  // was left.
+  var NOTES = '.resolve-note';
+
+  document.addEventListener('input', function (event) {
+    if (event.target.matches(NOTES)) { keep(event.target); }
+  });
+
+  // One emptied is kept too, or going back to a page the browser kept whole would
+  // bring the old words back. What was kept before goes first: where there is no
+  // room for the new words, the old ones would replace them on the page.
+  function keep(note) {
+    try {
+      sessionStorage.removeItem(whereItIsKept(note));
+      sessionStorage.setItem(whereItIsKept(note), note.value);
+    } catch (refused) { /* The browser keeps nothing: the note is on the page alone. */ }
+  }
+
+  function takeUpTheNotes() {
+    document.querySelectorAll(NOTES).forEach(function (note) {
+      var kept = null;
+
+      try {
+        kept = sessionStorage.getItem(whereItIsKept(note));
+      } catch (refused) { /* Then nothing was kept. */ }
+
+      // Only where it differs, so one being typed is never touched.
+      if (kept !== null && note.value !== kept) { note.value = kept; }
+    });
+  }
+
+  function whereItIsKept(note) {
+    return 'what-ended-' + note.form.dataset.resolve;
+  }
+
+  document.addEventListener('DOMContentLoaded', takeUpTheNotes);
+  // A browser may keep the page it leaves whole, and going back shows it as it was
+  // left, with the note as it was then.
+  window.addEventListener('pageshow', takeUpTheNotes);
 
   // How close to the bottom still counts as following the newest row. A few
   // pixels of slack, because a table is rarely scrolled to exactly its last

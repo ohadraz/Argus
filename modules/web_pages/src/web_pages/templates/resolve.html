@@ -17,7 +17,12 @@
    A redraw leaves the form alone while its `data-kept` is the same, with the
    note half typed: gone through, it would lose the note, which the answer has
    no words for. Both that and the form's id name the incident, so a newer
-   incident's form is a new one and starts empty. #}
+   incident's form is a new one and starts empty. The script keeps the note of
+   the one that went, by `data-resolve`, for when this tab shows it again.
+
+   The browser is told not to remember the note itself: it goes by where a field
+   stands on the page, so after a reload or Back it would put the words about one
+   incident into the note of another. #}
 <div class="resolve-slot">
   {% if incident.status.accepts_resolution() %}
   <form id="resolve-{{ incident.id }}"
@@ -29,7 +34,7 @@
         hx-disabled-elt="find button"
         hx-confirm="Report {{ incident.alert.alert_name }} on {{ incident.alert.service }} (#{{ incident.id[:8] }}) as resolved? This cannot be taken back."
         hx-swap="none">
-    <input class="resolve-note" type="text" name="note" maxlength="500"
+    <input class="resolve-note" type="text" name="note" maxlength="500" autocomplete="off"
            placeholder="what ended it (optional)" aria-label="what ended it (optional)">
     <button class="resolve" type="submit">resolved</button>
   </form>
