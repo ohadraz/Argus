@@ -5,8 +5,9 @@ Code-Fix said of the code it did not change that every reader of a stored figure
 trusts it, and one of those readers compares the figure with the purchases to
 catch it being wrong. What each line outside the patch does with what the patch
 changes is a fact the tree holds, so the tree says it: the fields the patch's
-changed functions now write, every read of them outside the patch, and every call
-of a function whose definition the patch changes.
+changed functions now write, every read of them outside the patch, and every use
+of a function whose definition the patch changes - called, passed on as a value, or
+reached by its name as text.
 """
 
 from __future__ import annotations
@@ -378,6 +379,177 @@ def test_a_bare_call_of_a_name_not_imported_from_the_changed_module_is_not_a_cal
         ) \
         .then(
             the_answer_was([])
+        )
+
+
+A_GUARDED_SUMMARY = (
+    "def average(account, count):\n"
+    "    return account.month // count if count else 0\n"
+)
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("some_import", "some_line", "does"), [
+    ("from shop.summary import average as avg", "figure = avg(account, 3)",
+     "calls it by its other name, avg"),
+    ("from shop.summary import average", "figures = map(average, accounts, counts)",
+     "passes it on as a value"),
+    ("from shop.summary import average", "figure = priced(account, by=average)",
+     "passes it on as a value"),
+    ("from shop.summary import average", "return average", "passes it on as a value"),
+    ("from shop.summary import average", "FIGURES = {'average': average}",
+     "passes it on as a value"),
+    ("from shop.summary import average as avg", "figures = map(avg, accounts, counts)",
+     "passes it on as a value by its other name, avg"),
+    ("from shop import summary", "figures = map(summary.average, accounts, counts)",
+     "passes it on as a value"),
+    ("from shop import summary", 'figure = getattr(summary, "average")(account, 3)',
+     "reaches it by its name as text"),
+    ("import shop.summary as figures", 'work_out = getattr(figures, "average", None)',
+     "reaches it by its name as text")
+], ids=["called-by-another-name", "handed-to-a-map", "handed-by-keyword", "returned",
+        "kept-in-a-table", "handed-on-by-another-name", "handed-on-through-its-module",
+        "reached-by-text", "reached-by-text-with-a-default"])
+def test_a_changed_function_used_without_a_call_of_its_name_is_said_as_what_is_done(
+        some_import: str, some_line: str, does: str) -> None:
+    # A fix that changes what a function takes breaks each of these, and none of them
+    # calls it by its name: unsaid, the fix looks safer than it is.
+    Scenario() \
+        .when(
+            lambda: uses_outside(
+                {**THE_SHOP, PAGE: f"{some_import}\n\n\ndef render(account):\n    {some_line}\n"},
+                {SUMMARY: A_GUARDED_SUMMARY},
+                _is_a_test
+            )
+        ) \
+        .then(
+            the_answer_was([Use(name="average", path=PAGE, line=5, function="render",
+                                does=f"{does}: {some_line}")])
+        )
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("some_import", "some_line"), [
+    ("from shop.other import average as avg", "figure = avg(account, 3)"),
+    ("from shop.summary import total as average", "figure = average(account, 3)"),
+    ("from shop.other import average", "figures = map(average, accounts, counts)"),
+    ("from shop import other", "figures = map(other.average, accounts, counts)"),
+    ("from shop import summary", "figures = map(account.average, counts)"),
+    ("from shop import other", 'figure = getattr(other, "average")(account, 3)'),
+    ("from shop import summary", 'figure = getattr(summary, "total")(account)'),
+    ("from shop import summary", 'figure = getattr(account, "average")'),
+    ("from shop import summary", "figure = getattr(summary, average)"),
+    ("from shop import summary", 'figure = found(summary, "average")'),
+    ("from shop.summary import average", 'figure = "average"'),
+    ("from shop.summary import average", '__all__ = ["average"]'),
+    ("from shop.summary import average", "average.cache_clear()"),
+    ("from shop.summary import average", "figure = account.priced(average=3)")
+], ids=["another-module-s-by-another-name", "another-function-by-its-name",
+        "another-module-s-handed-on", "handed-on-through-another-module",
+        "an-object-s-handed-on", "another-module-s-by-text", "another-function-by-text",
+        "an-object-s-by-text", "a-name-worked-out-as-the-code-runs",
+        "text-handed-to-something-else", "its-name-in-a-text", "its-name-in-a-list-of-texts",
+        "something-of-the-function-s-own", "a-keyword-of-its-name"])
+def test_another_of_a_changed_function_s_name_and_its_name_alone_are_no_use_of_it(
+        some_import: str, some_line: str) -> None:
+    Scenario() \
+        .when(
+            lambda: uses_outside(
+                {**THE_SHOP, PAGE: f"{some_import}\n\n\ndef render(account):\n    {some_line}\n"},
+                {SUMMARY: A_GUARDED_SUMMARY},
+                _is_a_test
+            )
+        ) \
+        .then(the_answer_was([]))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("some_page", [
+    "from shop.summary import average as avg\n\n\ndef render(avg):\n    return avg(3)\n",
+    "from shop.summary import average\n\n\ndef render(average):\n    return average(3)\n",
+    "from shop.summary import average\n\n\ndef render(rows, average):\n"
+    "    return map(average, rows)\n",
+    "from shop import summary\n\n\ndef render(rows, summary):\n"
+    "    return map(summary.average, rows)\n",
+    "from shop import summary\n\n\ndef render(summary):\n"
+    '    return getattr(summary, "average")\n',
+    "from shop import summary\n\n\ndef getattr(of, name): ...\n\n\ndef render():\n"
+    '    return getattr(summary, "average")\n'
+], ids=["another-name-called", "its-name-called", "handed-on", "its-module-s-handed-on",
+        "reached-by-text", "a-getattr-of-the-file-s-own"])
+def test_a_name_the_file_takes_for_something_else_is_no_use_of_the_changed_function(
+        some_page: str) -> None:
+    Scenario() \
+        .when(
+            lambda: uses_outside({**THE_SHOP, PAGE: some_page}, {SUMMARY: A_GUARDED_SUMMARY},
+                                 _is_a_test)
+        ) \
+        .then(the_answer_was([]))
+
+
+@pytest.mark.unit
+def test_a_changed_function_that_decorates_another_is_called() -> None:
+    # What a decorator is handed is the function below it, and it is called with it.
+    Scenario() \
+        .when(
+            lambda: uses_outside(
+                {**THE_SHOP, PAGE: "from shop.summary import average\n\n\n@average\n"
+                                   "def render(account): ...\n"},
+                {SUMMARY: A_GUARDED_SUMMARY},
+                _is_a_test
+            )
+        ) \
+        .then(
+            the_answer_was([Use(name="average", path=PAGE, line=4, function="render",
+                                does="calls it: @average")])
+        )
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("some_definition", "does"), [
+    ("def render(account: Annotated[str, Depends(average(3))]): ...", "calls it"),
+    ("def render(account: Annotated[str, Depends(average)]): ...", "passes it on as a value"),
+    ("def render(account) -> Annotated[str, Depends(average(3))]: ...", "calls it")
+], ids=["called-in-a-parameter-s", "handed-on-in-a-parameter-s", "called-in-what-it-returns"])
+def test_a_changed_function_an_annotation_uses_is_said_as_what_is_done(
+        some_definition: str, does: str) -> None:
+    # A web framework is told in an annotation what to call before the page is.
+    Scenario() \
+        .when(
+            lambda: uses_outside(
+                {**THE_SHOP,
+                 PAGE: f"from shop.summary import average\n\n\n{some_definition}\n"},
+                {SUMMARY: A_GUARDED_SUMMARY},
+                _is_a_test
+            )
+        ) \
+        .then(
+            the_answer_was([Use(name="average", path=PAGE, line=4, function="render",
+                                does=f"{does}: {some_definition}")])
+        )
+
+
+@pytest.mark.unit
+def test_two_changed_functions_of_one_name_are_each_found_where_they_are_used() -> None:
+    some_other = "src/shop/other.py"
+
+    Scenario() \
+        .when(
+            lambda: uses_outside(
+                {SUMMARY: SUMMARY_DIVIDING_THE_MONTH, some_other: SUMMARY_DIVIDING_THE_MONTH,
+                 PAGE: "from shop.summary import average\nfrom shop import other\n\n\n"
+                       "FIGURE = average(ACCOUNT, 3)\nOTHER = other.average(ACCOUNT, 3)\n"},
+                {SUMMARY: A_GUARDED_SUMMARY, some_other: A_GUARDED_SUMMARY},
+                _is_a_test
+            )
+        ) \
+        .then(
+            the_answer_was([
+                Use(name="average", path=PAGE, line=5, function=None,
+                    does="calls it: FIGURE = average(ACCOUNT, 3)"),
+                Use(name="average", path=PAGE, line=6, function=None,
+                    does="calls it: OTHER = other.average(ACCOUNT, 3)")
+            ])
         )
 
 

@@ -12,8 +12,20 @@ mattered. A changed function in a test file writes none either, for the same
 reason: its keywords build fixtures. A file the tree cannot parse says nothing it
 could be wrong about, so it is passed over rather than guessed at.
 
-A definition here is one another file can call: a module's own function, by its
-name or through the module, and a method of any of its classes, through an object.
+A definition here is one another file can call: a module's own function, and a
+method of any of its classes. A function is found where a file uses what it imported
+for it (`names`), and each use is said as what it is: called, by its own name, by
+another the file gives it or through its module; passed on as a value, which whoever
+is handed it calls; or reached by its name as text, `getattr(stats, "average")`. A
+method is found where it is called through an object, and no other way: nothing in
+the text says whose `average` an object's is.
+
+What is not found, so that no row is no proof that nobody uses it: a name worked out
+when the code runs, `getattr(stats, name)`; a function a framework calls, since a
+rule for each framework is a task without an end; and one that reaches the file some
+other way than by the module defining it - `import *`, a package that imports it and
+is imported for it, or a dotted path, `import shop.stats` and then
+`shop.stats.average(...)`.
 """
 
 from __future__ import annotations
@@ -24,7 +36,8 @@ from collections.abc import Callable, Iterator, Mapping, Sequence
 from typing import Final, NamedTuple
 
 from code_reading.language import Use
-from code_reading.python.reading import FUNCTIONS, Read, read
+from code_reading.python.names import Imported, what_each_name_is
+from code_reading.python.reading import DEFINITIONS, FUNCTIONS, Read, read
 
 # What the name of a module's file ends in, which its importers leave out.
 _A_MODULE_S_ENDING: Final = ".py"
@@ -43,16 +56,20 @@ _VERBS: Final[dict[type[ast.operator], str]] = {
 # class's are.
 _BUILDS_A_COPY: Final = frozenset({"replace", "_replace"})
 
+# The builtin that reaches a name by its text.
+_REACHES_BY_TEXT: Final = "getattr"
+
 type Parents = dict[ast.AST, ast.AST]
+type Names = Mapping[ast.Name, Sequence[Imported | None]]
 
 
 class _Changes(NamedTuple):
     """What a patch changes that code outside it can use: the fields its
     changed code now writes differently, each module-level function whose
-    definition it changes with the module defining it, and each method."""
+    definition it changes, as an import of it says it, and each method."""
 
     fields: set[str]
-    functions: dict[str, str]
+    functions: set[Imported]
     methods: set[str]
 
 
@@ -79,7 +96,7 @@ def _what_it_changes(source: Mapping[str, str],
                      is_a_test: Callable[[str], bool]) -> _Changes:
     """The fields the patch's changed functions now write differently, and the
     functions and methods whose definitions it changes."""
-    changes = _Changes(fields=set(), functions={}, methods=set())
+    changes = _Changes(fields=set(), functions=set(), methods=set())
 
     for path, text in patch.items():
         after = read(text)
@@ -103,7 +120,7 @@ def _what_it_changes(source: Mapping[str, str],
                 if are_methods:
                     changes.methods.add(name)
                 else:
-                    changes.functions[name] = module
+                    changes.functions.add(Imported(module, name))
 
                 # A test builds its fixtures by keyword, and a test the patch
                 # changes is no more a writer of the service's fields than one
@@ -213,14 +230,14 @@ def _as_written(value: ast.expr, given: Mapping[str, Sequence[ast.AST]]) -> str:
 
 
 def _uses_in(path: str, file: Read, changes: _Changes) -> Iterator[Use]:
-    """Each line of one untouched file that reads a changed field or calls a
+    """Each line of one untouched file that reads a changed field or uses a
     changed function."""
     text, tree = file
     parents: Parents = {child: node for node in ast.walk(tree)
                         for child in ast.iter_child_nodes(node)}
     lines = text.splitlines()
-    modules = _modules_imported_by(tree)
-    names_from = _the_module_each_name_is_imported_from(tree)
+    # However a file reaches a changed function, its text holds the function's own name.
+    names = what_each_name_is(tree) if any(each.name in text for each in changes.functions) else {}
     returns = _what_each_one_line_function_returns(file)
 
     for node in ast.walk(tree):
@@ -229,70 +246,99 @@ def _uses_in(path: str, file: Read, changes: _Changes) -> Iterator[Use]:
                       function=_the_function_around(node, parents),
                       does=_what_it_does(node, parents, text, lines, returns),
                       set_against_a_call=_is_set_against_a_call(node, parents, returns))
-        elif isinstance(node, ast.Call) and (
-            called := _a_changed_call(node, changes, modules, names_from)
+        elif isinstance(node, ast.expr) and (
+            used := _how_a_changed_one_is_used(node, parents, changes, names)
         ):
-            yield Use(name=called, path=path, line=node.lineno,
+            name, how = used
+            yield Use(name=name, path=path, line=node.lineno,
                       function=_the_function_around(node, parents),
-                      does=f"calls it: {lines[node.lineno - 1].strip()}")
+                      does=f"{how}: {lines[node.lineno - 1].strip()}")
 
 
-def _a_changed_call(call: ast.Call,
-                    changes: _Changes,
-                    modules: Mapping[str, str],
-                    names_from: Mapping[str, str]) -> str | None:
-    """The changed function or method a call calls - `None` where it calls none.
+def _how_a_changed_one_is_used(node: ast.expr,
+                               parents: Parents,
+                               changes: _Changes,
+                               names: Names) -> tuple[str, str] | None:
+    """The changed function or method a node uses, by its own name, and how it uses
+    it - `None` where it uses none.
 
-    A module's function is called by its own name, where the file imported it
-    from that module, or through its module by whatever name the file imported
-    that module as; a method, through an object. `cache.average(...)` calls whatever the
-    cache's `average` is, and is not the changed function of a module that
-    defines one."""
-    if isinstance(call.func, ast.Name):
-        # By its name only where its file imported that name from the module
-        # defining it: a file's own function of the same name - a test's helper
-        # beside the changed one in another test - is not it.
-        name = call.func.id
-        return (name if name in changes.functions
-                and names_from.get(name) == changes.functions[name] else None)
+    A call is said at the call, and a function's name anywhere else hands it on. Not
+    where something of the function's own is read, `average.cache_clear()`: that is
+    no use of what it works out."""
+    if isinstance(node, ast.Call):
+        if isinstance(node.func, ast.Attribute) and node.func.attr in changes.methods:
+            return node.func.attr, "calls it"
 
-    if not isinstance(call.func, ast.Attribute):
+        if (reached := _the_changed_function_by_text(node, changes, names)) is not None:
+            return reached, "reaches it by its name as text"
+
+        return _said_of(node.func, "calls it", changes, names)
+
+    if not (isinstance(node, ast.Name | ast.Attribute) and isinstance(node.ctx, ast.Load)):
         return None
 
-    name = call.func.attr
+    parent = parents.get(node)
 
-    if name in changes.methods:
-        return name
+    if isinstance(parent, ast.Attribute) or (isinstance(parent, ast.Call) and parent.func is node):
+        return None
 
-    through = call.func.value
-    if (name in changes.functions and isinstance(through, ast.Name)
-            and modules.get(through.id) == changes.functions[name]):
-        return name
+    decorates = isinstance(parent, DEFINITIONS) and node in parent.decorator_list
+
+    return _said_of(node, "calls it" if decorates else "passes it on as a value", changes, names)
+
+
+def _said_of(expression: ast.expr,
+             how: str,
+             changes: _Changes,
+             names: Names) -> tuple[str, str] | None:
+    """The changed function an expression is, with how it is used and any other name it
+    is used by - `None` where it is none.
+
+    It is one by what its file imported: its own name or another from the module
+    defining it, or that module by whatever name. A file's own function of the same
+    name - a test's helper beside the changed one in another test - is not it, and
+    `cache.average` is whatever the cache's is."""
+    if isinstance(expression, ast.Name):
+        changed = next((each for each in names.get(expression, ()) if each in changes.functions),
+                       None)
+
+        if changed is None:
+            return None
+
+        other = "" if expression.id == changed.name else f" by its other name, {expression.id}"
+        return changed.name, f"{how}{other}"
+
+    if isinstance(expression, ast.Attribute) and _is_in_a_module_named(
+        expression.value, expression.attr, changes, names
+    ):
+        return expression.attr, how
 
     return None
 
 
-def _the_module_each_name_is_imported_from(tree: ast.Module) -> dict[str, str]:
-    """Each name a file imports from a module, with the module, by the last
-    part of its dotted name - as a changed function's module is known."""
-    return {alias.asname or alias.name: node.module.rsplit(".", 1)[-1]
-            for node in ast.walk(tree)
-            if isinstance(node, ast.ImportFrom) and node.module
-            for alias in node.names}
+def _the_changed_function_by_text(call: ast.Call, changes: _Changes, names: Names) -> str | None:
+    """The changed function a `getattr` names in quotes, of the module defining it -
+    `None` for any other call, one of a `getattr` the file binds itself included."""
+    if not (isinstance(call.func, ast.Name) and call.func.id == _REACHES_BY_TEXT
+            and call.func not in names and len(call.args) > 1):
+        return None
+
+    through, name = call.args[0], call.args[1]
+
+    return (name.value if isinstance(name, ast.Constant) and isinstance(name.value, str)
+            and _is_in_a_module_named(through, name.value, changes, names) else None)
 
 
-def _modules_imported_by(tree: ast.Module) -> dict[str, str]:
-    """Each name a module imports another module as, with the module it is."""
-    imported: dict[str, str] = {}
-
-    for node in ast.walk(tree):
-        if isinstance(node, ast.ImportFrom):
-            imported |= {alias.asname or alias.name: alias.name for alias in node.names}
-        elif isinstance(node, ast.Import):
-            imported |= {alias.asname or alias.name: alias.name.rsplit(".", 1)[-1]
-                         for alias in node.names}
-
-    return imported
+def _is_in_a_module_named(expression: ast.expr,
+                          function: str,
+                          changes: _Changes,
+                          names: Names) -> bool:
+    """Whether an expression is the name of a module whose `function` the patch
+    changes."""
+    return isinstance(expression, ast.Name) and any(
+        each is not None and Imported(each.name, function) in changes.functions
+        for each in names.get(expression, ())
+    )
 
 
 def _called(call: ast.Call) -> str | None:
