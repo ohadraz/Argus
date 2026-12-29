@@ -97,22 +97,36 @@ def _it_changes(hunks: list[_Hunk], subject: str) -> bool:
 
 def _it_changes_the_setting(hunks: list[_Hunk], subject: str) -> bool:
     """Whether a deploy's diff, as the read tier read it, removes or adds a
-    line that is the setting `subject` itself - naming its last part or the
-    whole of it, by `_it_is_the_setting` - whatever states it went between.
+    line that sets the setting `subject` itself (`_it_sets_a_key`) - by its last
+    part or the whole of it, by `_it_is_the_setting` - whatever states it went
+    between.
 
-    A line that only calls it is no setting of that name: what changed there is
-    whatever makes the call."""
+    With no state to look for beside the name, a line that only mentions it - an
+    import, a call, a type - is a change to something else."""
     *parents, last = subject.split(".")
 
     return any(line.startswith(("-", "+"))
-               and any(_names(_A_CALL.sub("", _code_of(line)), name) for name in (last, subject))
+               and (_it_sets_a_key(line, last) or _it_sets_a_key(line, subject))
                and _it_is_the_setting(hunk, at, subject, parents)
                for hunk in hunks
                for at, line in enumerate(hunk.lines))
 
 
-# A name with the bracket that calls it, or that opens what it takes.
-_A_CALL: Final = re.compile(r"[\w.]+\(")
+def _it_sets_a_key(patch_line: str, key: str) -> bool:
+    """Whether a patch line sets `key`: the name stands first on it, before a `:` or
+    a `=`, or is the whole value of a `name:`, as an environment variable's is in a
+    Kubernetes manifest."""
+    code = _code_of(patch_line)
+    name = rf"[\"']?{re.escape(key)}[\"']?"
+
+    return (re.match(rf"{_BEFORE_A_KEY}{name}\s*(?::(?!:)|=(?!=))", code) is not None
+            or re.match(rf"{_BEFORE_A_KEY}[\"']?name[\"']?\s*:\s*{name}\s*,?\s*$", code)
+            is not None)
+
+
+# What can stand before the key a line sets: a list's dash, and the words a shell
+# and JavaScript declare a name with.
+_BEFORE_A_KEY: Final = r"\s*(?:-\s+)?(?:(?:export|const|let|var)\s+)*"
 
 
 def _it_changes_inside(hunk: _Hunk, name: str) -> bool:

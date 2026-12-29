@@ -296,6 +296,58 @@ def test_a_method_and_its_class_are_carried_by_a_line_changed_in_the_method(
 
 
 @pytest.mark.unit
+@pytest.mark.parametrize("line", [
+    "PORT: 6379", "PORT = 6379", "    PORT=6379", "- PORT: 6379", '  "PORT": 6379,',
+    "'PORT': 6379", "export PORT=6379", "const PORT = 6379;", "let PORT = 6379;",
+    "var PORT = 6379;", "export const PORT = 6379;", "PORT: int = 6379",
+    "- name: PORT", '  name: "PORT"', "- name: 'PORT'", '  "name": "PORT",'
+], ids=["a-key", "an-assignment", "set-in", "in-a-list", "in-json", "in-single-quotes",
+        "exported-by-a-shell", "a-const", "a-let", "a-var", "an-exported-const", "annotated",
+        "an-environment-variable", "one-in-quotes", "one-in-single-quotes", "one-in-json"])
+def test_a_setting_with_no_states_is_carried_by_a_changed_line_that_sets_it(line: str) -> None:
+    Scenario() \
+        .given(files := [_a_file_with([A_HEADER, f"-{line}"])]) \
+        .when(lambda: it_carries(files, SOME_FILE, "PORT", None, None)) \
+        .then(_it_was_carried(expected=True))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("line", [
+    "import Page", "from pages import Page", "    if isinstance(shown, Page):",
+    "    page: Page = the_page()", ") -> Page:", "    page = Page", "    return Page",
+    "    Page(title)", "    page = env('Page', 1)", "    Page == shown", "    Page::new()",
+    "  title: the Page", "  - Page", "  rename: Page", "  name: the Page",
+    "  name: Page title"
+], ids=["imported", "imported-from", "asked-after", "an-annotation", "what-is-returned",
+        "assigned", "returned", "called", "read-by-its-name", "compared", "a-path-through-it",
+        "in-a-value", "in-a-list", "the-value-of-another-key", "at-the-end-of-a-name",
+        "at-the-start-of-a-name"])
+def test_a_name_with_no_states_is_not_carried_by_a_changed_line_that_only_mentions_it(
+        line: str) -> None:
+    # Another change that happens to spell it. Credited, a rollback would return a deploy
+    # that left what was blamed as it was.
+    Scenario() \
+        .given(files := [_a_source_file_with([A_HEADER, f"-{line}"])]) \
+        .when(lambda: it_carries(files, SOME_SOURCE_FILE, "Page", None, None)) \
+        .then(_it_was_carried(expected=False))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("patch", "carried"), [
+    ([A_HEADER, " cache:", "-  port: 6379"], True),
+    ([A_HEADER, "-cache.port: 6379"], True),
+    ([A_HEADER, " queue:", "-  port: 6379"], False),
+    ([A_HEADER, "-  url: cache.port"], False)
+], ids=["nested", "flat", "under-another-section", "mentioned-whole"])
+def test_a_setting_of_a_section_with_no_states_is_carried_by_its_own_line(
+        patch: list[str], *, carried: bool) -> None:
+    Scenario() \
+        .given(files := [_a_file_with(patch)]) \
+        .when(lambda: it_carries(files, SOME_FILE, "cache.port", None, None)) \
+        .then(_it_was_carried(expected=carried))
+
+
+@pytest.mark.unit
 def test_a_class_that_extends_another_is_carried_by_a_line_changed_in_it() -> None:
     Scenario() \
         .given(files := [_a_source_file_with(
