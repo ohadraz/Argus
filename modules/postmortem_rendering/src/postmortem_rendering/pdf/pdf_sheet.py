@@ -11,7 +11,7 @@ from __future__ import annotations
 
 from collections.abc import Generator, Mapping
 from contextlib import contextmanager
-from typing import Final
+from typing import Final, override
 
 from fpdf import FPDF
 
@@ -69,6 +69,7 @@ class Sheet(FPDF):
         """Lands the links citing `label` at `y` on `page`."""
         self.set_link(self.citation(label), y=y, page=page)
 
+    @override
     def header(self) -> None:
         if self.page_no() == 1:
             return
@@ -93,6 +94,7 @@ class Sheet(FPDF):
         # inside goes on at its indent.
         self.set_y(BELOW_THE_HEADER)
 
+    @override
     def footer(self) -> None:
         with self._from_the_side():
             self.set_y(-15)

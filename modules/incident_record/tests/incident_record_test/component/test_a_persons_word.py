@@ -15,7 +15,7 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Callable, Generator
-from typing import Final
+from typing import Final, override
 
 import pytest
 from argus_testkit import Assertion, Scenario, all_of
@@ -210,6 +210,7 @@ class _Noted(logging.Handler):
         super().__init__(level=logging.INFO)
         self.lines: list[tuple[str, object]] = []
 
+    @override
     def emit(self, record: logging.LogRecord) -> None:
         self.lines.append((record.getMessage(), baggage.get_baggage(ARGUS_INCIDENT_ID)))
 

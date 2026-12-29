@@ -11,7 +11,7 @@ from __future__ import annotations
 import logging
 from collections.abc import Callable, Generator, Mapping
 from contextlib import AbstractAsyncContextManager, contextmanager, nullcontext
-from typing import Any, Final
+from typing import Any, Final, override
 
 import uvicorn
 from core import said_with_its_type
@@ -146,6 +146,7 @@ class TracedMCPServer(MCPServer):
         self._port = port
         self._anticipated = anticipated
 
+    @override
     async def call_tool(self,
                         name: str,
                         arguments: dict[str, Any],

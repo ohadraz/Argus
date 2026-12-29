@@ -22,7 +22,7 @@ from collections.abc import Callable, Generator, Iterator
 from contextlib import AbstractContextManager, contextmanager
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from typing import Final, get_args
+from typing import Final, get_args, override
 from unittest.mock import MagicMock, Mock, call
 
 import anthropic
@@ -605,6 +605,7 @@ def _an_api_listening() -> Generator[_AnApiListening]:
             self.end_headers()
             self.wfile.write(answered)
 
+        @override
         def log_message(self, format: str, *args: object) -> None:
             pass
 

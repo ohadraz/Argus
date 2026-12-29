@@ -27,7 +27,7 @@ from __future__ import annotations
 from collections import Counter
 from collections.abc import Iterable
 from dataclasses import dataclass, fields
-from typing import Any, Final, Protocol, get_args
+from typing import Any, Final, Protocol, get_args, override
 
 from pydantic import BaseModel, ConfigDict
 
@@ -218,6 +218,7 @@ class FlagChangeKind(ChangeKind[OnAFlag, FlagUndo]):
     A kind of its own so that no other has to take that argument and ignore it.
     """
 
+    @override
     def to_make(self, planned: Planned[FlagUndo]) -> dict[str, object]:
         """The plan and the state to set, which is always the reverse of the one
         the plan found: a flag already as asked is refused when it is planned."""

@@ -7,7 +7,7 @@ package names.
 
 from __future__ import annotations
 
-from typing import Any, ClassVar, Final, Literal
+from typing import Any, ClassVar, Final, Literal, override
 
 from conversation_contract import Standing
 from core import UuidStr
@@ -55,6 +55,7 @@ class RetrievalRequested(Event):
     containing: str | None = None
 
     @property
+    @override
     def may_rule_out(self) -> bool:
         """Only a request for changes: it is said with the read that answered
         it, and that read's class is what is ruled out. A request for the logs

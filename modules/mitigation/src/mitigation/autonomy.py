@@ -51,7 +51,7 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from collections.abc import Set as AbstractSet
-from typing import Final, NoReturn, final
+from typing import Final, NoReturn, final, override
 
 from evidence_contract import ServiceDependency
 from mitigation_contract import (
@@ -152,9 +152,11 @@ class Admitted[A: Action]:
         """The action that was admitted."""
         return self._action
 
+    @override
     def __repr__(self) -> str:
         return f"Admitted({self._action!r})"
 
+    @override
     def __reduce__(self) -> NoReturn:
         """Refuses to be pickled. `copy` and `pickle` both rebuild an object
         from what this returns, and the default for a slotted class rebuilds it

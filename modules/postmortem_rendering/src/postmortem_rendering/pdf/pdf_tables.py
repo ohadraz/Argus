@@ -11,7 +11,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Sequence
 from itertools import accumulate, pairwise
-from typing import Final, NamedTuple
+from typing import Final, NamedTuple, override
 
 from fpdf.enums import TableBordersLayout, TableBorderStyle, TableCellStyle
 from fpdf.fonts import FontFace
@@ -80,6 +80,7 @@ class _RuledAcross(TableBordersLayout):
         self._going_on = going_on
         self.tops: dict[int, tuple[int, float]] = {}
 
+    @override
     def cell_style_getter(self, row_idx: int, col_idx: int, col_pos: int,
                           num_heading_rows: int, num_rows: int, num_col_idx: int,
                           num_col_pos: int) -> TableCellStyle:

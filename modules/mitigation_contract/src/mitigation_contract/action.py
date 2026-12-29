@@ -12,7 +12,7 @@ from __future__ import annotations
 
 from abc import abstractmethod
 from enum import StrEnum
-from typing import Annotated, Any, ClassVar, Final, Literal, get_args
+from typing import Annotated, Any, ClassVar, Final, Literal, get_args, override
 
 from pydantic import BaseModel, Field, GetCoreSchemaHandler, ValidationError
 from pydantic_core import CoreSchema, core_schema
@@ -222,6 +222,7 @@ class ActionKind(BaseModel):
     leaves: ClassVar[Leaves]
     reports_what_it_changed: ClassVar[bool]
 
+    @override
     def __init_subclass__(cls,
                           *,
                           platform: Platform,
@@ -345,10 +346,12 @@ class RevertFeatureFlag(ActionKind,
     undo_descriptor: FlagUndo
 
     @property
+    @override
     def subject(self) -> str:
         return self.flag
 
     @property
+    @override
     def service_addressed(self) -> str | None:
         # A switch in Argus's own provider, which nobody owns but Argus: its
         # name compared against a list of service names gives a confident
@@ -356,10 +359,12 @@ class RevertFeatureFlag(ActionKind,
         return None
 
     @property
+    @override
     def direction(self) -> bool | None:
         return self.enabled
 
     @property
+    @override
     def pinned_to(self) -> str | None:
         return None
 
@@ -393,18 +398,22 @@ class RestartService(ActionKind,
     service: str
 
     @property
+    @override
     def subject(self) -> str:
         return self.service
 
     @property
+    @override
     def service_addressed(self) -> str | None:
         return self.service
 
     @property
+    @override
     def direction(self) -> bool | None:
         return None
 
     @property
+    @override
     def pinned_to(self) -> str | None:
         return None
 
@@ -452,20 +461,24 @@ class RollBackDeployment(ActionKind,
     application: str
 
     @property
+    @override
     def subject(self) -> str:
         return self.application
 
     @property
+    @override
     def service_addressed(self) -> str | None:
         # A service under the platform's word for it, so it has an address
         # like a restart does.
         return self.application
 
     @property
+    @override
     def direction(self) -> bool | None:
         return None
 
     @property
+    @override
     def pinned_to(self) -> str | None:
         return None
 
@@ -507,18 +520,22 @@ class ScaleOut(ActionKind,
     application: str
 
     @property
+    @override
     def subject(self) -> str:
         return self.application
 
     @property
+    @override
     def service_addressed(self) -> str | None:
         return self.application
 
     @property
+    @override
     def direction(self) -> bool | None:
         return None
 
     @property
+    @override
     def pinned_to(self) -> str | None:
         return None
 
@@ -565,18 +582,22 @@ class PinAutoscaler(ActionKind,
     application: str
 
     @property
+    @override
     def subject(self) -> str:
         return self.application
 
     @property
+    @override
     def service_addressed(self) -> str | None:
         return self.application
 
     @property
+    @override
     def direction(self) -> bool | None:
         return None
 
     @property
+    @override
     def pinned_to(self) -> str | None:
         return None
 
@@ -624,6 +645,7 @@ class DiscardCacheEntries(ActionKind,
     keys: tuple[str, ...] = Field(min_length=1)
 
     @property
+    @override
     def subject(self) -> str:
         # The service rather than the keys, and the keys are the reason to say
         # so. A subject is what an action is known by across attempts, and the
@@ -633,6 +655,7 @@ class DiscardCacheEntries(ActionKind,
         return self.service
 
     @property
+    @override
     def service_addressed(self) -> str | None:
         # An address like a restart's, not a flag's. The store holds one
         # service's derived copies, so the discard is aimed at that service -
@@ -641,10 +664,12 @@ class DiscardCacheEntries(ActionKind,
         return self.service
 
     @property
+    @override
     def direction(self) -> bool | None:
         return None
 
     @property
+    @override
     def pinned_to(self) -> str | None:
         return None
 
@@ -683,20 +708,24 @@ class PinToAccelerator(ActionKind,
     accelerator: str
 
     @property
+    @override
     def subject(self) -> str:
         # The application rather than the card: which card is half of what was
         # done, and not what the action is known by across attempts.
         return self.application
 
     @property
+    @override
     def service_addressed(self) -> str | None:
         return self.application
 
     @property
+    @override
     def direction(self) -> bool | None:
         return None
 
     @property
+    @override
     def pinned_to(self) -> str | None:
         return self.accelerator
 

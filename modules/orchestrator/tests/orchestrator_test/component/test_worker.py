@@ -5,7 +5,7 @@ import time
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager, nullcontext
 from datetime import timedelta
-from typing import Any, TypedDict, Unpack
+from typing import Any, TypedDict, Unpack, override
 
 import psycopg
 import pytest
@@ -3047,6 +3047,7 @@ class _GoneOnceNoRunIsRunning(psycopg.Connection[Any]):
     """A connection the server closes the moment a commit on it leaves no run
     running: what was committed stands, and nothing after it is answered."""
 
+    @override
     def commit(self) -> None:
         super().commit()
 

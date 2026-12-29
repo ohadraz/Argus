@@ -10,7 +10,7 @@ from __future__ import annotations
 import asyncio
 import logging
 from contextlib import suppress
-from typing import Any, Final
+from typing import Any, Final, override
 from unittest.mock import create_autospec
 
 import pytest
@@ -204,6 +204,7 @@ class _CountingArrivals(TracedMCPServer):
         self.a_second_arrived = asyncio.Event()
         self._arrived = 0
 
+    @override
     async def call_tool(self,
                         name: str,
                         arguments: dict[str, Any],

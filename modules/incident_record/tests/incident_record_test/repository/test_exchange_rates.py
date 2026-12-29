@@ -17,7 +17,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from datetime import date, timedelta
 from decimal import Decimal
-from typing import Any
+from typing import Any, override
 
 import psycopg
 import pytest
@@ -209,6 +209,7 @@ def _what_follows_the_first_read_of(conn: psycopg.Connection,
     still_to_happen = [happens]
 
     class ACursorOthersWriteBeside(psycopg.Cursor[Any]):
+        @override
         def fetchall(self) -> list[Any]:
             rows = super().fetchall()
 

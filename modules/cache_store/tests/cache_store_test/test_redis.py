@@ -15,7 +15,7 @@ be spelled as, which fails before anything is asked of any network.
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Any
+from typing import Any, override
 from unittest.mock import create_autospec
 
 import pytest
@@ -408,6 +408,7 @@ def _settings_read_from(env_file: Path) -> RedisSettings:
         model_config = SettingsConfigDict(env_file=env_file)
 
         @classmethod
+        @override
         def settings_customise_sources(cls,
                                        settings_cls: type[BaseSettings],
                                        init_settings: PydanticBaseSettingsSource,

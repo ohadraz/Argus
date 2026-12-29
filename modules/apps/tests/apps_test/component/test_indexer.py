@@ -14,7 +14,7 @@ from collections.abc import Callable, Iterator
 from concurrent.futures import Future, ThreadPoolExecutor
 from contextlib import contextmanager
 from threading import Event
-from typing import Any, Final
+from typing import Any, Final, override
 from unittest.mock import create_autospec
 
 import pytest
@@ -124,6 +124,7 @@ def _told_when_one_waits() -> Iterator[Event]:
     one_waits = Event()
 
     class _Listening(logging.Handler):
+        @override
         def emit(self, record: logging.LogRecord) -> None:
             if record.getMessage() == _THAT_IT_WAITS:
                 one_waits.set()

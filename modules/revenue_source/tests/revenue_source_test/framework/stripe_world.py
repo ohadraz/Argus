@@ -22,7 +22,7 @@ from __future__ import annotations
 import json
 import threading
 from http.server import BaseHTTPRequestHandler
-from typing import Any, Final
+from typing import Any, Final, override
 from urllib.parse import parse_qs, urlsplit
 
 from revenue_source.stripe_adapter import (
@@ -103,6 +103,7 @@ def _a_handler_reading(world: StripeWorld) -> type[BaseHTTPRequestHandler]:
             self.end_headers()
             self.wfile.write(written)
 
+        @override
         def log_message(self, format: str, *args: Any) -> None:
             """Quiet: a suite's output is its results."""
 

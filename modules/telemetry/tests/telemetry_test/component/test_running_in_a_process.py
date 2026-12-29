@@ -27,7 +27,7 @@ from contextlib import contextmanager
 from datetime import UTC, datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from typing import Any
+from typing import Any, override
 
 import pytest
 from argus_testkit import Assertion, Scenario, all_of
@@ -221,6 +221,7 @@ def _a_receiver() -> Generator[_Received]:
             self.send_response(200)
             self.end_headers()
 
+        @override
         def log_message(self, format: str, *args: Any) -> None:
             pass
 

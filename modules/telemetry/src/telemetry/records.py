@@ -16,7 +16,7 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Callable, Mapping
-from typing import Final
+from typing import Final, override
 
 from core.telemetry import ARGUS_AGENT, ARGUS_INCIDENT_ID, ARGUS_RUN_ID
 from opentelemetry import baggage
@@ -54,6 +54,7 @@ class StampedFromBaggage(logging.Filter):
         super().__init__()
         self._baggage_now = baggage_now
 
+    @override
     def filter(self, record: logging.LogRecord) -> logging.LogRecord:
         carried = self._baggage_now()
 
@@ -72,6 +73,7 @@ class Redacted(logging.Filter):
     because a message here is a fixed phrase with no values in it.
     """
 
+    @override
     def filter(self, record: logging.LogRecord) -> logging.LogRecord:
         for name in _values_of(record):
             if any(secret in name.lower() for secret in _SECRET_NAMES):
@@ -90,6 +92,7 @@ class ConsoleFormatter(logging.Formatter):
     def __init__(self) -> None:
         super().__init__(_CONSOLE_FORMAT)
 
+    @override
     def formatMessage(self, record: logging.LogRecord) -> str:
         line = super().formatMessage(record)
         values = _values_of(record)

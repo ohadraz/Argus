@@ -10,6 +10,7 @@ label no Prometheus could carry is refused there, rather than by every query.
 from __future__ import annotations
 
 from pathlib import Path
+from typing import override
 
 import pytest
 from argus_testkit import (
@@ -135,6 +136,7 @@ def _settings_read_from(env_file: Path) -> PrometheusSettings:
         model_config = SettingsConfigDict(env_file=env_file)
 
         @classmethod
+        @override
         def settings_customise_sources(cls,
                                        settings_cls: type[BaseSettings],
                                        init_settings: PydanticBaseSettingsSource,

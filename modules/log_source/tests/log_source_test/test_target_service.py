@@ -12,7 +12,7 @@ from __future__ import annotations
 from datetime import UTC, datetime, timedelta
 from http import HTTPStatus
 from pathlib import Path
-from typing import Any
+from typing import Any, override
 from unittest.mock import Mock
 
 import httpx2
@@ -338,6 +338,7 @@ def _settings_read_from(env_file: Path) -> TargetServiceLogSettings:
         model_config = SettingsConfigDict(env_file=env_file)
 
         @classmethod
+        @override
         def settings_customise_sources(cls,
                                        settings_cls: type[BaseSettings],
                                        init_settings: PydanticBaseSettingsSource,

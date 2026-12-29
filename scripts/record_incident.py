@@ -49,7 +49,7 @@ from enum import Enum, auto
 from http import HTTPStatus
 from io import TextIOWrapper
 from pathlib import Path
-from typing import Any, Final, NamedTuple, assert_never
+from typing import Any, Final, NamedTuple, assert_never, override
 
 import httpx2
 import psycopg
@@ -287,6 +287,7 @@ class _Published(NamedTuple):
             for event in published
         )
 
+    @override
     def __str__(self) -> str:
         said = ", ".join(f"{field}={said}" for field, said in (self.saying or {}).items())
 

@@ -8,7 +8,7 @@ has since moved on, or a worker's write that names no run at all.
 
 from __future__ import annotations
 
-from typing import Any, Final
+from typing import Any, Final, override
 
 from core import Fence, Holding
 
@@ -50,6 +50,7 @@ class FencedPool(TranslatingPool):
         named = {**(pool.pop("kwargs", None) or {}), "application_name": A_WORKER}
         super().__init__(conninfo, kwargs=named, **pool)
 
+    @override
     def getconn(self, timeout: float | None = None) -> Any:
         conn = super().getconn(timeout)
 

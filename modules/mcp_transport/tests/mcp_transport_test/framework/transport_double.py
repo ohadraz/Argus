@@ -33,7 +33,7 @@ from collections.abc import Generator, Mapping
 from contextlib import contextmanager
 from pathlib import Path
 from types import TracebackType
-from typing import Any, Final, Self
+from typing import Any, Final, Self, override
 
 import uvicorn
 from argus_testkit import a_free_port
@@ -153,6 +153,7 @@ class _AnsweringAnUnreadableRefusal(TracedMCPServer):
     """A traced server that answers `refuse_unreadably` with a refusal no client
     can read - a kind nobody has - as a server of another version might."""
 
+    @override
     async def answer(self,
                      name: str,
                      arguments: dict[str, Any],

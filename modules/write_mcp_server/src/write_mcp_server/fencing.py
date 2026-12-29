@@ -56,7 +56,7 @@ from contextlib import (
     asynccontextmanager,
     contextmanager,
 )
-from typing import Any, Final
+from typing import Any, Final, override
 
 from anyio import CancelScope, to_thread
 from core import Fence, said_in_its_words
@@ -170,6 +170,7 @@ class FencedMCPServer(TracedMCPServer):
 
         return registered
 
+    @override
     def turn_for(self, meta: Mapping[str, Any] | None) -> AbstractAsyncContextManager[None]:
         """The turn of the run the call names, held from before that run is
         asked after until the call ends."""
@@ -177,6 +178,7 @@ class FencedMCPServer(TracedMCPServer):
 
         return self._turns.of(named.run_id if named is not None else None)
 
+    @override
     async def answer(self,
                      name: str,
                      arguments: dict[str, Any],

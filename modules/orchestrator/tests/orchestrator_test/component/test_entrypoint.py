@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import logging
-from typing import Any
+from typing import Any, override
 from unittest.mock import create_autospec
 
 import psycopg
@@ -760,6 +760,7 @@ class _ACheckpointerGoneOnceAStepRan(InMemorySaver):
         super().__init__()
         self._ran = ran
 
+    @override
     def put(self, *saved: Any) -> RunnableConfig:
         if self._ran:
             raise StoreUnavailable("the database went away", sqlstate=None)

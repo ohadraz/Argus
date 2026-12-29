@@ -21,7 +21,7 @@ import logging
 import threading
 from collections.abc import Callable, Generator
 from contextlib import AbstractContextManager, contextmanager
-from typing import Any, Final, NamedTuple
+from typing import Any, Final, NamedTuple, override
 
 import pytest
 from anyio import CancelScope, Event, create_task_group, from_thread
@@ -705,6 +705,7 @@ class _CountingArrivals(FencedMCPServer):
         self.a_second_arrived = threading.Event()
         self._arrived = 0
 
+    @override
     async def call_tool(self,
                         name: str,
                         arguments: dict[str, Any],

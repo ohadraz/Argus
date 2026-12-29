@@ -20,7 +20,7 @@ from __future__ import annotations
 
 from collections.abc import Iterator
 from contextlib import contextmanager
-from typing import Any, Final, Protocol
+from typing import Any, Final, Protocol, override
 
 import psycopg
 from core import RunLost
@@ -114,6 +114,7 @@ class TranslatingPool(ConnectionPool):
     """
 
     @contextmanager
+    @override
     def connection(self, timeout: float | None = None) -> Iterator[Any]:
         with translated(), super().connection(timeout) as conn:
             yield conn

@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, override
 
 from fastapi.staticfiles import StaticFiles
 from starlette.responses import Response
@@ -17,6 +17,7 @@ class FreshAssets(StaticFiles):
     unchanged file is answered with no body, so the asking costs next to nothing.
     """
 
+    @override
     def file_response(self, *args: Any, **kwargs: Any) -> Response:
         response = super().file_response(*args, **kwargs)
         response.headers["Cache-Control"] = "no-cache"

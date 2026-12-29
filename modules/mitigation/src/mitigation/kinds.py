@@ -26,7 +26,7 @@ import logging
 from abc import ABC, abstractmethod
 from datetime import datetime, timedelta
 from functools import partial
-from typing import Any, NamedTuple, Protocol, assert_never
+from typing import Any, NamedTuple, Protocol, assert_never, override
 
 from core import said_in_its_words, utc_now
 from evidence_contract import PlatformSync, RolloutProgress, flag_state_name
@@ -338,6 +338,7 @@ class _PutBackByOneTool[Act, Asked: BaseModel, Record: PlatformUndo, Answer: Put
 
     @property
     @abstractmethod
+    @override
     def its(self) -> PlatformChangeKind[Asked, Record, Answer]:
         """The kind's row, which also names the tool that puts it back and what
         that tool answers with."""
@@ -429,9 +430,11 @@ class RevertFeatureFlagKind(_LeavesAChange[RevertFeatureFlag, OnAFlag, FlagUndo]
         self._takes = takes
         self._now = now
 
+    @override
     def asks(self, action: RevertFeatureFlag, /) -> OnAFlag:
         return OnAFlag(flag=action.flag, enabled=action.enabled)
 
+    @override
     def said(self, action: RevertFeatureFlag, descriptor: FlagUndo, /) -> str:
         return f"set flag [{action.flag}] {flag_state_name(enabled=action.enabled)}"
 
@@ -629,12 +632,15 @@ class RollBackDeploymentKind(
     its = ROLLBACKS
     its_own_half = "the revision it was running"
 
+    @override
     def asks(self, action: RollBackDeployment, /) -> OnAnApplication:
         return OnAnApplication(application=action.application)
 
+    @override
     def could_not(self, descriptor: DeploymentRollbackUndo, /) -> str:
         return f"could not be put back on revision [{descriptor.was_on.revision}]"
 
+    @override
     def restored(self, descriptor: DeploymentRollbackUndo, answer: DeploymentRestored, /
                  ) -> Restored:
         # Still Argus's, for a rollback, is the newest history entry Argus's
@@ -645,6 +651,7 @@ class RollBackDeploymentKind(
             ", and its automated sync was restored"
         ))
 
+    @override
     def said(self, action: RollBackDeployment, descriptor: DeploymentRollbackUndo, /) -> str:
         # The revision it came *from*, which is what the descriptor records and
         # what a reader needs to know was undone - by its commit, which a reader
@@ -701,13 +708,16 @@ class ScaleOutKind(_PutBackByOneTool[ScaleOut, OnAnApplication, ReplicaUndo, Cap
     its = SCALE_OUTS
     its_own_half = "the number of replicas it was running"
 
+    @override
     def asks(self, action: ScaleOut, /) -> OnAnApplication:
         return OnAnApplication(application=action.application)
 
+    @override
     def could_not(self, descriptor: ReplicaUndo, /) -> str:
         return (f"could not be put back to [{descriptor.was_replicas}] "
                 f"{_replicas(descriptor.was_replicas)}")
 
+    @override
     def restored(self, descriptor: ReplicaUndo, answer: CapacityRestored, /) -> Restored:
         """The count put back, or left to the autoscaler that sizes it.
 
@@ -730,6 +740,7 @@ class ScaleOutKind(_PutBackByOneTool[ScaleOut, OnAnApplication, ReplicaUndo, Cap
             ", and its automated sync was restored"
         ))
 
+    @override
     def said(self, action: ScaleOut, descriptor: ReplicaUndo, /) -> str:
         # The count it came *from*, which is what the descriptor records and
         # what a reader needs to know was undone. Where it went is the tier's to
@@ -814,13 +825,16 @@ class PinAutoscalerKind(
     its = AUTOSCALER_PINS
     its_own_half = "the floor its autoscaler was holding"
 
+    @override
     def asks(self, action: PinAutoscaler, /) -> OnAnApplication:
         return OnAnApplication(application=action.application)
 
+    @override
     def could_not(self, descriptor: AutoscalerUndo, /) -> str:
         return (f"could not have its autoscaler floor put back to "
                 f"[{descriptor.was_min_replicas}]")
 
+    @override
     def restored(self, descriptor: AutoscalerUndo, answer: AutoscalingRestored, /) -> Restored:
         """The floor put back, which is the one put-back that starts something
         moving again rather than putting a value back.
@@ -835,6 +849,7 @@ class PinAutoscalerKind(
             descriptor, ", and its automated sync restored"
         ))
 
+    @override
     def said(self, action: PinAutoscaler, descriptor: AutoscalerUndo, /) -> str:
         # The floor it came *from*, named as the floor it came from rather than
         # as the floor it is now - which is the whole care of this line. The
@@ -929,13 +944,16 @@ class PinToAcceleratorKind(
     its = ACCELERATOR_PINS
     its_own_half = "the card its pods are held to"
 
+    @override
     def asks(self, action: PinToAccelerator, /) -> OnAnApplicationsCard:
         return OnAnApplicationsCard(application=action.application,
                                     accelerator=action.accelerator)
 
+    @override
     def could_not(self, descriptor: AcceleratorPinUndo, /) -> str:
         return "could not have its pods let off their card"
 
+    @override
     def restored(self, descriptor: AcceleratorPinUndo, answer: AcceleratorPinRestored, /
                  ) -> Restored:
         """The pods let off the card Argus held them to - back onto the card
@@ -951,6 +969,7 @@ class PinToAcceleratorKind(
             ", and its automated sync restored"
         ))
 
+    @override
     def said(self, action: PinToAccelerator, descriptor: AcceleratorPinUndo, /) -> str:
         # Where the pods were held before, because that is what a withdrawal
         # puts back - and "held to the V100" alone reads as though they had been

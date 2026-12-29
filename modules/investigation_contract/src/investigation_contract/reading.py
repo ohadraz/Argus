@@ -20,6 +20,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from enum import StrEnum
+from typing import override
 
 
 class RetrievalChannel(StrEnum):
@@ -80,6 +81,7 @@ class Reading:
     window_end: str | None = None
     containing: str | None = None
 
+    @override
     def __str__(self) -> str:
         """How a reading is put to the model - as prose, not as a repr.
 

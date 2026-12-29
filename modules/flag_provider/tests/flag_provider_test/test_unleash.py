@@ -33,7 +33,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from email.utils import format_datetime
 from pathlib import Path
-from typing import Any
+from typing import Any, override
 
 import httpx2
 import pytest
@@ -1814,6 +1814,7 @@ def _settings_read_from(env_file: Path) -> UnleashSettings:
         model_config = SettingsConfigDict(env_file=env_file)
 
         @classmethod
+        @override
         def settings_customise_sources(cls,
                                        settings_cls: type[BaseSettings],
                                        init_settings: PydanticBaseSettingsSource,
