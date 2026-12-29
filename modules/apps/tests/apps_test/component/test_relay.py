@@ -27,7 +27,7 @@ from argus_testkit import (
     these_were_collected,
 )
 from chat_platform import ChatPlatformWrites, Line, Posted
-from communication import Relay, a_chat_destination
+from communication import Relay, a_chat_destination, saying_record_over
 from core import utc_now
 from core.models import Alert, IncidentStatus
 from incident_events import AlertAcknowledged, IncidentEvent, StatusChanged
@@ -124,7 +124,7 @@ def _a_relays_pass(posted: Kept[str],
         backlog=events_since(connect_from_env),
         place=place_for(connect_from_env, CHAT_RELAY),
         chat=_a_chat_platform(posted, meanwhile),
-        saying_through=lambda chat: a_chat_destination(connect_from_env,
+        saying_through=lambda chat: a_chat_destination(saying_record_over(connect_from_env),
                                                        channel=DONT_CARE_CHANNEL, chat=chat)
     )
 

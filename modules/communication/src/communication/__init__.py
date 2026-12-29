@@ -21,19 +21,24 @@ Offered here is what is asked for what is new on every look (`Relay`), how a
 line is to be said (`how_it_is_said`, a `Register`), and the destinations a line
 is said to: a channel and its threads (`a_chat_destination`), the people sent
 the briefing (`a_briefing`), and the one that chooses between them by register
-(`a_destination_per_register`).
+(`a_destination_per_register`). A destination asks the incident record what
+saying a line needs of it through one role (`SayingRecord`), which the relay's
+root builds over its connections (`saying_record_over`).
 """
 
 from communication.policy import Register, how_it_is_said
 from communication.relaying import Destination, Relay
 from communication.saying import a_briefing, a_chat_destination, a_destination_per_register
+from communication.saying_record import SayingRecord, saying_record_over
 
 __all__ = [
     "Destination",
     "Register",
     "Relay",
+    "SayingRecord",
     "a_briefing",
     "a_chat_destination",
     "a_destination_per_register",
-    "how_it_is_said"
+    "how_it_is_said",
+    "saying_record_over"
 ]

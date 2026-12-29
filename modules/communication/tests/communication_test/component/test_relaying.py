@@ -33,6 +33,7 @@ from chat_platform import Line, Offer
 from chat_platform.slack import Slack, SlackSettings
 from communication.relaying import Relay
 from communication.saying import a_briefing, a_chat_destination, a_destination_per_register
+from communication.saying_record import saying_record_over
 from core import utc_now
 from core.models import (
     CHAT_THREAD,
@@ -353,7 +354,8 @@ def test_a_synopsis_that_stopped_part_way_is_sent_to_nobody_twice(
                     place=place_for(connect_from_env, CHAT_RELAY),
                     chat=_slack_at(slack),
                     saying_through=lambda chat: a_briefing(
-                        a_database, sent_to=f"{A_MEMBER},{ANOTHER_MEMBER}", chat=chat,
+                        saying_record_over(a_database),
+                        sent_to=f"{A_MEMBER},{ANOTHER_MEMBER}", chat=chat,
                         argus_at=DONT_CARE_ARGUS_AT)),
                 calling(lambda: _publish(conn, written)),
                 calling(attempting(lambda: a_relay.say_what_is_new())),
@@ -396,8 +398,8 @@ def _a_relay_to_the_war_room(base_url: str,
         backlog=events_since(connect_from_env),
         place=place_for(place_kept_in, CHAT_RELAY),
         chat=_slack_at(base_url),
-        saying_through=lambda chat: a_chat_destination(thread_kept_in, channel=A_WAR_ROOM,
-                                                       chat=chat)
+        saying_through=lambda chat: a_chat_destination(saying_record_over(thread_kept_in),
+                                                       channel=A_WAR_ROOM, chat=chat)
     )
 
 
@@ -410,9 +412,12 @@ def _a_relay_filing_write_ups(base_url: str, *, archive_kept_in: Connections) ->
         place=place_for(connect_from_env, CHAT_RELAY),
         chat=_slack_at(base_url),
         saying_through=lambda chat: a_destination_per_register(
-            conversation=a_chat_destination(connect_from_env, channel=A_WAR_ROOM, chat=chat),
-            archive=a_chat_destination(archive_kept_in, channel=AN_ARCHIVE, chat=chat),
-            briefing=a_briefing(connect_from_env, sent_to=DONT_CARE_BRIEFED_TO, chat=chat,
+            conversation=a_chat_destination(saying_record_over(connect_from_env),
+                                            channel=A_WAR_ROOM, chat=chat),
+            archive=a_chat_destination(saying_record_over(archive_kept_in),
+                                       channel=AN_ARCHIVE, chat=chat),
+            briefing=a_briefing(saying_record_over(connect_from_env),
+                                sent_to=DONT_CARE_BRIEFED_TO, chat=chat,
                                 argus_at=DONT_CARE_ARGUS_AT),
             argus_at=DONT_CARE_ARGUS_AT,
             filed_in=AN_ARCHIVE)

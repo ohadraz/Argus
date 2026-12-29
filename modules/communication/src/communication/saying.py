@@ -11,7 +11,8 @@ button is the platform adapter's; this hands it a line in its parts.
 An incident's thread is whatever the platform called its first message. That is
 remembered against the incident, because the line said twenty minutes later is
 said by another pass and usually another process, and a conversation nobody can
-find again is a channel of loose sentences.
+find again is a channel of loose sentences. What the record is asked, and what it
+is told, is one role (`SayingRecord`), handed in by the relay's root.
 """
 
 from __future__ import annotations
@@ -29,12 +30,10 @@ from core.models import (
     a_chat_resolution_offer,
     a_chat_thread,
     a_chat_withdrawal_offer,
-    the_place_of,
 )
 from core.stored import Unreadable
 from core.telemetry import ARGUS_INCIDENT_ID
 from incident_events import CommunicationFailed
-from incident_record import events_into, incident_names_over, incident_reads_over
 from narration import (
     NarrationLine,
     ShownRevision,
@@ -43,11 +42,12 @@ from narration import (
     the_pull_requests,
     the_revisions,
 )
-from postgres import Connections, StoreError
+from postgres import StoreError
 
 from communication.offers import OfferFacts, nothing_offered
 from communication.policy import Register
 from communication.relaying import Destination, Outcome
+from communication.saying_record import SayingRecord
 
 # What the button on an offer says, by the ending its press brings about. The
 # question is the line above it, so the button is the answer, in the words of
@@ -185,7 +185,7 @@ def _where_to_read_it(line: NarrationLine, filed_in: str) -> NarrationLine:
     })
 
 
-def a_chat_destination(connections: Connections,
+def a_chat_destination(record: SayingRecord,
                        channel: str,
                        chat: ChatPlatformWrites) -> Destination:
     """A destination: one channel of the chat platform, and a thread per
@@ -206,7 +206,7 @@ def a_chat_destination(connections: Connections,
             offers: OfferFacts,
             register: Register,
             link: Link | None) -> Outcome:
-        thread = _the_thread_of(connections, incident_id, channel)
+        thread = _the_thread_of(record, incident_id, channel)
         # An announcement goes to the channel even where a thread exists: how
         # an incident ended is addressed to everyone, including the people who
         # never opened it. A line to be followed goes into the thread when
@@ -215,7 +215,7 @@ def a_chat_destination(connections: Connections,
         # mid-incident, and a line in the wrong shape is worth more than
         # silence about an incident being worked.
         replying_to = thread if register is Register.FOLLOWED else None
-        said = _the_chat_line(line, link, *_the_names_read_by(connections, incident_id))
+        said = _the_chat_line(line, link, *_the_names_read_by(record, incident_id))
         about = offers.asks_to_confirm
         ending = offers.offers_to_end_as
         offer = (Offer(about=about, label=_CONFIRMING[ending])
@@ -235,7 +235,7 @@ def a_chat_destination(connections: Connections,
             logger.error("line will never be said",
                          extra={ARGUS_INCIDENT_ID: incident_id, "channel": channel,
                                 "refusal": posted.refusal})
-            _write_the_gap_down(connections, incident_id, channel, line, posted.refusal)
+            _write_the_gap_down(record, incident_id, channel, line, posted.refusal)
 
             return Outcome.NEVER
 
@@ -250,25 +250,25 @@ def a_chat_destination(connections: Connections,
         if thread is None:
             # Whatever the platform called the first message is this incident's
             # conversation from now on, however loudly that message was said.
-            _remember_the_thread(connections, incident_id, chat, channel, posted.message)
+            _remember_the_thread(record, incident_id, chat, channel, posted.message)
 
         if offer is not None and ending is not None:
             # A button outlives the question it asked: the incident may end by
             # another channel while it is still on screen, and whoever ends it
             # has to find this message again to take the button away.
-            _remember_the_offer(connections, incident_id, chat, channel, posted.message,
+            _remember_the_offer(record, incident_id, chat, channel, posted.message,
                                 ending)
 
         # Once the ending - or Argus carrying on without an answer - has been
         # said, not before: a line held back by a throttle comes round again,
         # and its offers are retired then.
-        return _retire_the_offers(connections, incident_id, channel, offers.retires,
+        return _retire_the_offers(record, incident_id, channel, offers.retires,
                                   line, said, chat)
 
     return say
 
 
-def a_briefing(connections: Connections,
+def a_briefing(record: SayingRecord,
                sent_to: str,
                chat: ChatPlatformWrites,
                argus_at: str) -> Destination:
@@ -301,21 +301,21 @@ def a_briefing(connections: Connections,
         # `offers` goes unread: a synopsis is sent where no thread is, and it
         # holds no button.
         waiting = [recipient for recipient in recipients
-                   if not _the_messages_of(connections, incident_id, CHAT_BRIEFING, recipient)]
+                   if not record.messages(incident_id, CHAT_BRIEFING, recipient)]
 
         if not waiting:
             return Outcome.SAID
 
         try:
-            said = _the_synopsis_line(connections, incident_id, line, argus_at)
+            said = _the_synopsis_line(record, incident_id, line, argus_at)
         except StoreError:
             # The database, not the synopsis: the pass fails, as any does.
             raise
         except Exception as failure:
-            return _what_becomes_of_one_unread(Unreadable.of(failure), connections,
+            return _what_becomes_of_one_unread(Unreadable.of(failure), record,
                                                incident_id, line, waiting)
 
-        answers = {recipient: _sent_to(recipient, connections, incident_id, said, chat)
+        answers = {recipient: _sent_to(recipient, record, incident_id, said, chat)
                    for recipient in waiting}
 
         # Held for another pass while anybody it is for was only asked to
@@ -330,7 +330,7 @@ def a_briefing(connections: Connections,
             logger.error("synopsis will never be sent",
                          extra={ARGUS_INCIDENT_ID: incident_id, "channel": recipient,
                                 "refusal": refusal})
-            _write_the_gap_down(connections, incident_id, recipient, line, refusal)
+            _write_the_gap_down(record, incident_id, recipient, line, refusal)
 
         return Outcome.NEVER if len(refused) == len(answers) else Outcome.SAID
 
@@ -338,7 +338,7 @@ def a_briefing(connections: Connections,
 
 
 def _what_becomes_of_one_unread(unreadable: Unreadable,
-                                connections: Connections,
+                                record: SayingRecord,
                                 incident_id: str,
                                 line: NarrationLine,
                                 waiting: list[str]) -> Outcome:
@@ -355,12 +355,12 @@ def _what_becomes_of_one_unread(unreadable: Unreadable,
     logger.error("synopsis will never be sent: it cannot be read", extra=told)
 
     for recipient in waiting:
-        _write_the_gap_down(connections, incident_id, recipient, line, _SYNOPSIS_UNREADABLE)
+        _write_the_gap_down(record, incident_id, recipient, line, _SYNOPSIS_UNREADABLE)
 
     return Outcome.NEVER
 
 
-def _the_synopsis_line(connections: Connections,
+def _the_synopsis_line(record: SayingRecord,
                        incident_id: str,
                        line: NarrationLine,
                        argus_at: str) -> Line:
@@ -372,18 +372,18 @@ def _the_synopsis_line(connections: Connections,
     word of it. The walk stores the synopsis before it publishes that, so a
     record without one is a broken one, and refused.
     """
-    synopsis = incident_reads_over(connections).synopsis(incident_id)
+    overview = record.synopsis_overview(incident_id)
 
-    if synopsis is None or synopsis.overview is None:
+    if overview is None:
         raise ValueError(f"incident [{incident_id}] has no synopsis to send")
 
     return Line(who=line.who,
-                text=synopsis.overview,
+                text=overview,
                 link=_the_synopsis_pdf(argus_at, incident_id))
 
 
 def _sent_to(recipient: str,
-             connections: Connections,
+             record: SayingRecord,
              incident_id: str,
              said: Line,
              chat: ChatPlatformWrites) -> Posted:
@@ -392,8 +392,7 @@ def _sent_to(recipient: str,
     posted = chat.post(recipient, said, thread=None, offer=None)
 
     if posted.message is not None:
-        incident_names_over(connections).give(
-            incident_id, [a_chat_briefing(chat.name, recipient, posted.message)])
+        record.know_it_as(incident_id, a_chat_briefing(chat.name, recipient, posted.message))
 
     return posted
 
@@ -460,7 +459,7 @@ def _with_its_move(line: NarrationLine) -> NarrationLine:
     return line.model_copy(update={"text": line.text.rstrip() + move, **ending})
 
 
-def _retire_the_offers(connections: Connections,
+def _retire_the_offers(record: SayingRecord,
                        incident_id: str,
                        channel: str,
                        kinds: Collection[str],
@@ -488,7 +487,7 @@ def _retire_the_offers(connections: Connections,
     """
     rewritten = [chat.rewrite(channel, offer, said)
                  for kind in sorted(kinds)
-                 for offer in _the_messages_of(connections, incident_id, kind, channel)]
+                 for offer in record.messages(incident_id, kind, channel)]
 
     if any(_told_to_wait(answer) for answer in rewritten):
         return Outcome.NOT_NOW
@@ -498,7 +497,7 @@ def _retire_the_offers(connections: Connections,
             logger.warning("offer keeps its button",
                            extra={ARGUS_INCIDENT_ID: incident_id, "channel": channel,
                                   "refusal": answer.refusal})
-            _write_the_gap_down(connections, incident_id, channel, line, answer.refusal)
+            _write_the_gap_down(record, incident_id, channel, line, answer.refusal)
 
     return Outcome.SAID
 
@@ -509,18 +508,18 @@ def _told_to_wait(answer: Posted) -> bool:
     return answer.message is None and answer.worth_another_go
 
 
-def _write_the_gap_down(connections: Connections,
+def _write_the_gap_down(record: SayingRecord,
                         incident_id: str,
                         channel: str,
                         line: NarrationLine,
                         refusal: str) -> None:
     """Records on the incident that one line of its account never arrived.
 
-    On its own connection rather than beside a decision, because there is no
-    decision here to join: nothing about the incident happened, and what is
-    being written down is that something failed to be said about it.
+    Beside no decision, because there is none here to join: nothing about the
+    incident happened, and what is being written down is that something failed to
+    be said about it.
     """
-    events_into(connections)(CommunicationFailed(
+    record.never_arrived(CommunicationFailed(
         incident_id=incident_id,
         channel=channel,
         refusal=refusal,
@@ -528,7 +527,7 @@ def _write_the_gap_down(connections: Connections,
     ))
 
 
-def _the_names_read_by(connections: Connections,
+def _the_names_read_by(record: SayingRecord,
                        incident_id: str) -> tuple[dict[str, ShownRevision], dict[str, str]]:
     """Each revision the incident has read so far and each pull request it
     has opened, and how a line says each - read from the record each time,
@@ -537,34 +536,21 @@ def _the_names_read_by(connections: Connections,
     From what of the record can be read. Raised at a row that cannot be, the
     line would stop the relay, and so every incident's account, over a name; a
     name missed is said in full, as the line has it."""
-    recorded = incident_reads_over(connections).readable_account(incident_id)
+    recorded = record.readable_account(incident_id)
 
     return the_revisions(recorded), the_pull_requests(recorded)
 
 
-def _the_thread_of(connections: Connections,
+def _the_thread_of(record: SayingRecord,
                    incident_id: str,
                    channel: str) -> str | None:
     """The thread the incident is told in in this channel, as the platform
     named its first message - one of the incident's references, found again in
     another pass, another process, another day."""
-    return next(iter(_the_messages_of(connections, incident_id, CHAT_THREAD, channel)), None)
+    return next(iter(record.messages(incident_id, CHAT_THREAD, channel)), None)
 
 
-def _the_messages_of(connections: Connections,
-                     incident_id: str,
-                     kind: str,
-                     channel: str) -> list[str]:
-    """Every message of one kind the incident remembers in this channel, as the
-    platform named each - the thread it is told in, or the offers it made."""
-    values = incident_names_over(connections).values_for(incident_id, kind)
-
-    places = (the_place_of(value) for value in values)
-
-    return [message for in_channel, message in places if in_channel == channel]
-
-
-def _remember_the_thread(connections: Connections,
+def _remember_the_thread(record: SayingRecord,
                          incident_id: str,
                          chat: ChatPlatformWrites,
                          channel: str,
@@ -578,11 +564,10 @@ def _remember_the_thread(connections: Connections,
     delivery; scattering the rest of the incident into a conversation nobody is
     reading is not.
     """
-    incident_names_over(connections).give(incident_id,
-                                          [a_chat_thread(chat.name, channel, message)])
+    record.know_it_as(incident_id, a_chat_thread(chat.name, channel, message))
 
 
-def _remember_the_offer(connections: Connections,
+def _remember_the_offer(record: SayingRecord,
                         incident_id: str,
                         chat: ChatPlatformWrites,
                         channel: str,
@@ -590,5 +575,4 @@ def _remember_the_offer(connections: Connections,
                         ending: IncidentStatus) -> None:
     """Records an offer Argus posted, as the kind of offer it is, so that the
     incident's endings can find its button again."""
-    incident_names_over(connections).give(
-        incident_id, [_REMEMBERED_AS[ending](chat.name, channel, message)])
+    record.know_it_as(incident_id, _REMEMBERED_AS[ending](chat.name, channel, message))
