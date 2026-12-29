@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime
 from functools import partial
 from typing import Final, assert_never
@@ -190,26 +190,38 @@ def codefix_node(state: IncidentState,
 
         logger.warning("fix could not be proposed", exc_info=True)
 
-        return _said(narrator, _Account(
-            outcome=FixOutcome.NOT_POSSIBLE,
-            action="no code-level fix could be proposed",
-            detail=said_in_its_words(error),
-            reason=_led_into("the fix could not be proposed", said_in_its_words(error))
-        ))
+        return _said(narrator, _the_account_of_a_failure(error))
 
+    if isinstance(answer, Stopped):
+        # Logged by the agent where it stopped, which is the one place that
+        # knows whether it was between turns or before the write.
+        return StateDelta()
+
+    if isinstance(answer, NotTaken):
+        # A claim a later try may get past refused nothing: a database away for a
+        # moment, or a claim a newer Argus wrote. It is raised for the reason the
+        # broad clause above raises any other such failure.
+        if isinstance(answer.failure, A_LATER_TRY_MAY_PASS) and not last_try():
+            raise answer.failure
+
+        logger.warning("fix could not be proposed", exc_info=answer.failure)
+
+    return _said(narrator, _the_account_of(answer, state.alert.service))
+
+
+def _the_account_of(answer: ProposedFix | NoRepository | NotAnswered | Declined | NotTaken,
+                    service: str) -> _Account:
+    """What this step says of what Code-Fix answered, asked about `service`: every
+    answer but a fix stopped, of which nothing is said."""
     match answer:
-        case Stopped():
-            # Logged by the agent where it stopped, which is the one place that
-            # knows whether it was between turns or before the write.
-            return StateDelta()
         case NoRepository():
             # Nobody was asked anything, so nothing is said of the code and nothing
             # of a repository that refused. The event names the service, which is
             # what somebody has to declare a repository for, and the move says why.
-            account = _Account(
+            return _Account(
                 outcome=FixOutcome.NO_REPOSITORY,
                 action="no code fix looked for",
-                detail=state.alert.service,
+                detail=service,
                 reason=answer.because
             )
         case NotAnswered():
@@ -217,7 +229,7 @@ def codefix_node(state: IncidentState,
             # out - a bound that was too small, or a cause too wide to narrow from
             # - and reporting that as "no fix was found" would be a verdict on code
             # nobody finished looking at.
-            account = _Account(
+            return _Account(
                 outcome=FixOutcome.NOT_ANSWERED,
                 action="no code-level fix was proposed",
                 detail=answer.because,
@@ -227,7 +239,7 @@ def codefix_node(state: IncidentState,
             # Neither an outage to repair nor a budget to widen. With no reason
             # after it: a refusal comes with none, and the sentence that it
             # declined is the whole of what there is to say.
-            account = _Account(
+            return _Account(
                 outcome=FixOutcome.DECLINED,
                 action="no code-level fix was proposed",
                 detail="",
@@ -237,28 +249,14 @@ def codefix_node(state: IncidentState,
             # Not possible, as any refusal is, and with what came before the
             # refusal kept: what Code-Fix said of the code, and the branch the fix
             # sits on where that write landed.
-            #
-            # But a claim a later try may get past refused nothing: a database away
-            # for a moment, or a claim a newer Argus wrote. It is raised for the
-            # reason the broad clause above raises any other such failure.
-            if isinstance(answer.failure, A_LATER_TRY_MAY_PASS) and not last_try():
-                raise answer.failure
-
-            logger.warning("fix could not be proposed", exc_info=answer.failure)
-            account = _Account(
-                outcome=FixOutcome.NOT_POSSIBLE,
-                action="no code-level fix could be proposed",
-                detail=said_in_its_words(answer.failure),
-                reason=_led_into("the fix could not be proposed",
-                                 said_in_its_words(answer.failure)),
-                read=answer.reading,
-                unproposed=True,
-                branch_written=answer.branch
-            )
+            return replace(_the_account_of_a_failure(answer.failure),
+                           read=answer.reading,
+                           unproposed=True,
+                           branch_written=answer.branch)
         case ProposedFix(needs_code_outside=True):
             # Written and not kept. Not "no fix found": the model found one and
             # said what else it needs, and that is what the explanation carries.
-            account = _Account(
+            return _Account(
                 outcome=FixOutcome.NOT_OPENED,
                 action="a code-level fix was written and not kept",
                 detail=_HELPS_ONLY_WITH_CODE_OUTSIDE,
@@ -267,7 +265,7 @@ def codefix_node(state: IncidentState,
             )
         case ProposedFix(pull_request=OpenedPullRequest() as opened):
             where = f"a draft pull request is open at {opened.url}"
-            account = _Account(
+            return _Account(
                 found=True,
                 outcome=FixOutcome.PROPOSED,
                 proposal=opened,
@@ -280,7 +278,7 @@ def codefix_node(state: IncidentState,
             # The reason alone. The move it explains is the hand-over, and every
             # place that reads it - the move's line, the postmortem's "Ended by" -
             # has said a person has it before the reason starts.
-            account = _Account(
+            return _Account(
                 outcome=FixOutcome.NOT_WARRANTED,
                 action="no code-level fix found",
                 detail="no code-level fix found",
@@ -290,7 +288,16 @@ def codefix_node(state: IncidentState,
         case _:
             assert_never(answer)
 
-    return _said(narrator, account)
+
+def _the_account_of_a_failure(failure: Exception) -> _Account:
+    """What this step says where `failure` stopped a fix from being proposed, in the
+    failure's own words: the one outcome somebody can act on before asking again."""
+    return _Account(
+        outcome=FixOutcome.NOT_POSSIBLE,
+        action="no code-level fix could be proposed",
+        detail=said_in_its_words(failure),
+        reason=_led_into("the fix could not be proposed", said_in_its_words(failure))
+    )
 
 
 def _what_was_running(state: IncidentState) -> str | None:
