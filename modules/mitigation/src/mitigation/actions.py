@@ -8,7 +8,7 @@ anyway.
 
 *Which* action answers a given cause is not decided here: that is one thing per
 cause, and it lives with the strategy for it in `strategies.py`. What is here is
-the lookup, and the answer for a cause no strategy is registered for.
+the lookup, and the one question every caller asks: the action, or why there is none.
 
 Keeping the choice separate from the doing is what makes §13's gate more than a
 comment: the Orchestrator can reject an action before anything mutating is
@@ -29,13 +29,20 @@ from mitigation_contract import (
     Action,
     Circumstances,
     Outcome,
+    Refusal,
     RevertFeatureFlag,
     Undone,
     Verdict,
 )
 from pydantic import BaseModel
 
-from mitigation.strategies import DEFAULT_STRATEGIES, Strategies
+from mitigation.strategies import (
+    DEFAULT_STRATEGIES,
+    NO_MITIGATION_BECAUSE,
+    Reasons,
+    Strategies,
+    why_nothing_was_proposed,
+)
 
 __all__ = [
     "REVERT_FEATURE_FLAG",
@@ -90,20 +97,22 @@ class UndoAttempt(BaseModel):
     reconciliation_put_back: bool | None = None
 
 
-def propose_action(hypothesis: Hypothesis,
-                   circumstances: Circumstances,
-                   strategies: Strategies = DEFAULT_STRATEGIES) -> Action | None:
-    """The action that answers `hypothesis`, or `None` where none does
-    (spec §7.3).
+def propose_action(hypothesis: Hypothesis | None,
+                   circumstances: Circumstances | None,
+                   strategies: Strategies = DEFAULT_STRATEGIES,
+                   because: Reasons = NO_MITIGATION_BECAUSE) -> Action | Refusal:
+    """The action that answers `hypothesis`, or why none does (spec §7.3).
 
     A lookup, and nothing else. What to do about a given cause is the
-    strategy's to say; what this adds is that a cause nobody registered one for
-    is answered with `None` rather than with an exception - the walk has a
-    place to go when Argus has nothing to offer, and it is the same place as
-    "there was a strategy and it found nothing to reverse". A candidate that
-    named no cause at all reaches that same answer: there is nothing to look a
-    strategy up by, which is not a different situation from having looked and
-    found none.
+    strategy's to say, and so is why it would do nothing. What this adds is the
+    reason where there is no strategy to ask (`why_nothing_was_proposed`): no
+    candidate, no cause named, a cause Argus takes nothing for, or a record
+    nobody could read.
+
+    Asked by everything that needs either half - the walk ordering its
+    candidates, the node that proposes and the gate that refuses - so the reason
+    a person reads is the answer the walk went by. A mode in neither table raises:
+    nobody has decided about it.
 
     Pure: the circumstances arrive as a value rather than being fetched here,
     so that choosing an action cannot depend on a provider being reachable, and
@@ -114,17 +123,17 @@ def propose_action(hypothesis: Hypothesis,
     handed everything a cause can be answered with, rather than reaching back
     for the parts it happens to need.
 
-    `strategies` is a parameter so a caller can ask what a different set of
-    them would propose. The default is the real registry rather than nothing,
-    because proposing is policy: a caller that had to supply the policy in
-    order to ask the question would be answering it.
+    `strategies` and `because` are parameters so a caller can ask what a
+    different set of them would propose. The defaults are the real registry
+    rather than nothing, because proposing is policy: a caller that had to
+    supply the policy in order to ask the question would be answering it.
     """
-    if hypothesis.failure_mode is None:
-        return None
+    refusal = why_nothing_was_proposed(hypothesis, circumstances, strategies, because)
 
-    strategy = strategies.get(hypothesis.failure_mode)
+    if refusal is not None:
+        return refusal
 
-    if strategy is None:
-        return None
+    if hypothesis is None or hypothesis.failure_mode is None or circumstances is None:
+        raise AssertionError("Unreachable: each of these is refused above.")
 
-    return strategy.propose(hypothesis, circumstances)
+    return strategies[hypothesis.failure_mode].propose(hypothesis, circumstances)

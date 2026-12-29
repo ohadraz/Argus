@@ -690,6 +690,7 @@ def test_a_candidate_whose_change_may_have_been_made_is_not_one_nobody_tried(
 
 @pytest.mark.unit
 @pytest.mark.parametrize("refusal", [
+    Refusal.CARRIED_BY_SEVERAL_DEPLOYS,
     Refusal.WOULD_UNDO_A_MEANT_CHANGE,
     Refusal.NOT_A_GENERIC_MITIGATION,
     Refusal.OUTSIDE_WHAT_ARGUS_MAY_TOUCH,

@@ -30,7 +30,14 @@ from unittest.mock import MagicMock, create_autospec
 import pytest
 from argus_testkit import Assertion, Scenario, all_of, calling, one_record_was_logged
 from core.models import Alert, IncidentStatus
-from evidence_contract import FlagChange, Ownership, ServiceDependency
+from evidence_contract import (
+    DeploymentChanges,
+    FileRead,
+    FlagChange,
+    Ownership,
+    ServiceDependency,
+    Side,
+)
 from incident_events import ActionRecommended, ActionRefused, IncidentEvent, Publisher
 from investigation_contract import (
     EstablishedOnset,
@@ -76,6 +83,8 @@ from orchestrator.walk.state import (
 
 from orchestrator_test.framework.assertions import the_route_is
 from orchestrator_test.framework.builders import (
+    a_candidate_blaming,
+    a_corruption_blamed_on,
     a_deployment,
     a_determined_hypothesis,
     a_new_id,
@@ -580,6 +589,64 @@ def test_a_candidate_naming_a_flag_somebody_has_put_back_is_said_to_be_that(
             _the_candidate_was_recorded_as_untried(
                 some_candidate, why_it_was_refused(Refusal.FLAG_ALREADY_PUT_BACK),
                 record_outcome)
+        ))
+
+
+@pytest.mark.unit
+def test_a_change_several_deploys_carried_is_said_to_be_that(
+    record_outcome: MagicMock
+) -> None:
+    # Said as evidence that named nothing, a person was sent looking for a change the
+    # incident already had, twice over. The gate reads the diffs and the onset, which
+    # are what say that more than one deploy made it.
+    published: list[IncidentEvent] = []
+    some_file = "src/io_shop/months.py"
+    some_candidate = a_corruption_blamed_on(a_new_id(), some_file)
+
+    Scenario() \
+        .given(
+            a_gated_incident := _an_incident_whose_deploys_each_changed(
+                some_file, about=some_candidate)
+        ) \
+        .when(lambda: tier_gate_node(a_gated_incident,
+                                     record_outcome=record_outcome,
+                                     admit=_a_kind_argus_may_take(),
+                                     **_gated_with(publisher=published.append))) \
+        .then(all_of(
+            _the_refusal_was_published(Refusal.CARRIED_BY_SEVERAL_DEPLOYS, published),
+            _the_candidate_was_recorded_as_untried(
+                some_candidate, why_it_was_refused(Refusal.CARRIED_BY_SEVERAL_DEPLOYS),
+                record_outcome),
+            _the_trying_ended_there(expected=False)
+        ))
+
+
+@pytest.mark.unit
+def test_an_action_found_only_at_the_gate_is_not_taken(
+    record_outcome: MagicMock
+) -> None:
+    # Nothing was proposed, and asked again the policy has an action: a worker
+    # upgraded between the two steps. The gate judges what is put to it, so an
+    # action it came upon by itself is one nobody proposed.
+    published: list[IncidentEvent] = []
+    some_flag = "kuki-flag"
+
+    Scenario() \
+        .given(
+            a_gated_incident := _a_mitigating_incident(
+                about=a_candidate_blaming(a_new_id(), some_flag),
+                whose_flag_record_reads=[
+                    FlagChange(flag=some_flag, enabled=True, occurred_at="2026-09-22T09:15:00Z")
+                ]
+            )
+        ) \
+        .when(lambda: tier_gate_node(a_gated_incident,
+                                     record_outcome=record_outcome,
+                                     admit=_a_kind_argus_may_take(),
+                                     **_gated_with(publisher=published.append))) \
+        .then(all_of(
+            _the_action_was_cleared(),
+            _the_refusal_was_published(Refusal.NO_MITIGATION_PROPOSED, published)
         ))
 
 
@@ -1144,6 +1211,29 @@ def _a_mitigating_incident(proposing: Action | None = None,
     )
 
 
+def _an_incident_whose_deploys_each_changed(path: str, *, about: Hypothesis) -> IncidentState:
+    """An incident two different revisions were deployed into, in the minute it began,
+    each of which changed the file at `path`."""
+    the_onset = "2026-09-22T09:15:00Z"
+    deploys = [a_deployment().model_copy(update={"reference": revision,
+                                                 "occurred_at": the_onset})
+               for revision in ("a" * 40, "b" * 40)]
+    incident = _a_mitigating_incident(about=about, whose_flag_record_reads=[],
+                                      whose_onset_was=the_onset)
+
+    return incident.model_copy(update={
+        "evidence": incident.evidence.model_copy(update={"deployments": deploys}),
+        "history": incident.history.model_copy(update={
+            "deployment_changes": {
+                deploy.reference: DeploymentChanges(
+                    sides=[Side(files=[FileRead(path=path, status="modified")])],
+                    lists_every_file=True)
+                for deploy in deploys
+            }
+        })
+    })
+
+
 def _a_proposed_action() -> Action:
     """A well-formed action, of whatever kind the gate is told this one is.
 
@@ -1584,7 +1674,8 @@ def _an_incident_with_evidence_for_every_mode(candidate: Hypothesis,
     action = propose_action(candidate, _the_circumstances_of(incident))
 
     return incident.model_copy(update={
-        "action": ActionInFlight(proposed_action=action) if action is not None else None
+        "action": (None if isinstance(action, Refusal)
+                   else ActionInFlight(proposed_action=action))
     })
 
 

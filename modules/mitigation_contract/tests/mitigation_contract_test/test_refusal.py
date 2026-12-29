@@ -20,6 +20,9 @@ from mitigation_contract import Refusal, why_it_was_refused
     (Refusal.NAMED_CHANGE_NOT_RECORDED,
      "the change the candidate names is not in the record of what changed, so undoing "
      "it is left to a person"),
+    (Refusal.CARRIED_BY_SEVERAL_DEPLOYS,
+     "several recorded deploys made the change the candidate names, and nothing says "
+     "which to undo"),
     (Refusal.FLAG_ALREADY_PUT_BACK,
      "the flag was already put back, so there is nothing to undo"),
     (Refusal.SOMEBODY_ELSES_SERVICE,
@@ -43,7 +46,8 @@ from mitigation_contract import Refusal, why_it_was_refused
     (Refusal.SUBJECT_ALREADY_OPEN,
      "another change of Argus's to the same thing is in progress or may still be in "
      "place, so it was left alone")
-], ids=["no-mitigation-proposed", "named-change-not-recorded", "flag-already-put-back",
+], ids=["no-mitigation-proposed", "named-change-not-recorded",
+        "carried-by-several-deploys", "flag-already-put-back",
         "somebody-elses-service", "would-undo-a-meant-change", "not-a-generic-mitigation",
         "already-tried-enough", "outside-what-argus-may-touch", "nothing-could-confirm-it",
         "subject-already-open"])

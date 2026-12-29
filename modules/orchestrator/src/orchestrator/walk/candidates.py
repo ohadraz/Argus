@@ -23,7 +23,7 @@ from core import parse_iso
 from core.models import Alert
 from evidence_contract import ChangeEvent, DeploymentChanges, FlagChange, RecordedPlacement
 from investigation_contract import EstablishedOnset, Hypothesis
-from mitigation import propose_action, why_nothing_was_proposed
+from mitigation import propose_action
 from mitigation_contract import (
     Action,
     ActionType,
@@ -150,34 +150,30 @@ def what_each_would_do(candidates: Sequence[Hypothesis],
     takes nothing for ends the trying all the same: the gate reads that off the
     diagnosis and not off the history.
     """
-    proposals = (
-        (candidate,
-         propose_action(candidate, circumstances) if circumstances is not None else None)
-        for candidate in candidates
-    )
+    proposals = ((candidate, propose_action(candidate, circumstances))
+                 for candidate in candidates)
 
     return [
         WhatWouldBeTried(
             candidate=candidate,
-            identity=the_identity_of(action) if action is not None else None,
+            identity=None if isinstance(answered, Refusal) else the_identity_of(answered),
             ends_the_trying=_the_gate_would_end_it_at(
-                candidate, action, circumstances,
+                answered,
                 dated_by_the_alert=dated_by_the_alert,
                 readings_cover_the_incident=readings_cover_the_incident
             )
         )
-        for candidate, action in proposals
+        for candidate, answered in proposals
     ]
 
 
-def _the_gate_would_end_it_at(candidate: Hypothesis,
-                              action: Action | None,
-                              circumstances: Circumstances | None,
+def _the_gate_would_end_it_at(answered: Action | Refusal,
                               *,
                               dated_by_the_alert: bool,
                               readings_cover_the_incident: bool) -> bool:
-    """Whether the gate, handed this candidate and this action, would end the
-    trying.
+    """Whether the gate, handed a candidate answered so, would end the trying: a
+    refusal where it is the diagnosis saying Argus takes nothing for the mode, an
+    action where nothing could confirm it.
 
     Whether the action is admitted, and how often it was taken already, are the
     gate's alone and not asked here. An action it would turn away for either
@@ -185,10 +181,10 @@ def _the_gate_would_end_it_at(candidate: Hypothesis,
     could confirm it. That errs towards leaving an order alone: it can keep a
     candidate in its place, and never put one out of reach.
     """
-    if action is None:
-        return why_nothing_was_proposed(candidate, circumstances) in THE_MODE_HAS_NO_MITIGATION
+    if isinstance(answered, Refusal):
+        return answered in THE_MODE_HAS_NO_MITIGATION
 
-    return nothing_could_confirm(action.action_type,
+    return nothing_could_confirm(answered.action_type,
                                  dated_by_the_alert=dated_by_the_alert,
                                  readings_cover_the_incident=readings_cover_the_incident)
 

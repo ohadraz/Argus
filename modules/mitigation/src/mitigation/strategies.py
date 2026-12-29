@@ -15,12 +15,12 @@ the one module of the Mitigator that the rest of it may neither ask for an
 admission nor build one with - a strategy says what would help, and has no
 business also saying what is permitted.
 
-A second question is asked of the registry rather than of any strategy, and
-`why_nothing_was_proposed` is it: why a candidate reached the gate with no action. The
-gate needs it to tell the silences apart - a mitigation that could not identify what to
-act on, a change the candidate named that the record does not hold, a flag somebody has
-already put back, and a mode Argus takes nothing for (`why_no_mitigation_answers`) - and
-asking it here is what keeps the gate from holding its own copy of what Argus can do.
+A strategy that proposes nothing says why, as a `Refusal`: it is the one that looked,
+and a reason worked out afterwards by anything else would be a guess at what it found.
+What no strategy is there to see - no candidate, a record nobody could read, a mode Argus
+takes nothing for (`why_no_mitigation_answers`) - is `why_nothing_was_proposed`'s, asked
+before one is. Both are said here, which is what keeps the gate from holding its own copy
+of what Argus can do.
 """
 
 from __future__ import annotations
@@ -100,10 +100,13 @@ class MitigationStrategy(Protocol):
     # Everything but the candidate arrives as one value. Most strategies read
     # one or two parts of it, and a new kind of evidence is a field there rather
     # than a parameter every strategy has to spell whether or not it reads it.
+    #
+    # Never `None`: a strategy that proposes nothing says why, and a new one does
+    # not type-check until it does.
     def propose(self,
                 hypothesis: Hypothesis,
                 circumstances: Circumstances,
-                /) -> Action | None: ...
+                /) -> Action | Refusal: ...
 
 
 class RevertFeatureFlagStrategy:
@@ -121,9 +124,10 @@ class RevertFeatureFlagStrategy:
 
     def propose(self,
                 hypothesis: Hypothesis,
-                circumstances: Circumstances) -> Action | None:
-        """The flag change to reverse, or `None` where the evidence names none
-        or somebody has put the flag back since the incident began.
+                circumstances: Circumstances) -> Action | Refusal:
+        """The flag change to reverse, or why there is none: the flag was put back
+        since the incident began (`_has_been_put_back`), the candidate named a change
+        no record holds, or it named no flag at all.
 
         Reading the Investigator's conclusion is not a second investigation.
         This stays a pure function of the hypothesis and the changes handed to
@@ -132,13 +136,31 @@ class RevertFeatureFlagStrategy:
         record, never from the hypothesis, so prose that described the toggle
         backwards cannot turn a flag the wrong way.
 
+        A flag toggled more than once counts once, and it is its *latest* change
+        that is reverted: the incident is happening now, so the state to revert
+        from is the one the service is in now, not whatever it was at the far edge
+        of the window. The changes arrive oldest first, so the last is the current
+        one.
+
+        Only a flag the hypothesis named. A window holding one change is not a
+        candidate blaming it: the walk reads the history over a window of its own,
+        and its one change can be a flag the Investigator never saw - reverted, it
+        would be Argus acting on a cause nobody weighed.
+
         The service is not read. A flag is named by the provider's own record
         and is the same flag whichever service was alerting on it.
         """
-        change = _the_change_to_undo(hypothesis.subject, circumstances)
+        changes = _the_changes_of(hypothesis.subject, circumstances)
 
-        if change is None:
-            return None
+        if not changes:
+            return (Refusal.NAMED_CHANGE_NOT_RECORDED
+                    if _names_a_change_nothing_recorded(hypothesis, circumstances)
+                    else Refusal.NO_MITIGATION_PROPOSED)
+
+        if _has_been_put_back(changes, circumstances.onset):
+            return Refusal.FLAG_ALREADY_PUT_BACK
+
+        change = changes[-1]
 
         return RevertFeatureFlag(
             flag=change.flag,
@@ -173,7 +195,7 @@ class RestartServiceStrategy:
 
     def propose(self,
                 hypothesis: Hypothesis,
-                circumstances: Circumstances) -> Action | None:
+                circumstances: Circumstances) -> Action:
         """The service to restart - the one the incident is about.
 
         Neither the hypothesis nor the recorded flag changes are read. A leak
@@ -182,9 +204,9 @@ class RestartServiceStrategy:
         not act on - and what the candidate calls the leak is a description,
         not an address.
 
-        Always an action, where the older shape could answer `None`. A leak
-        the model found no words for is still a leak in a service the alert
-        names, and there is nothing left for this to fail to identify.
+        Always an action. A leak the model found no words for is still a leak in
+        a service the alert names, and there is nothing left for this to fail to
+        identify.
         """
         return RestartService(service=circumstances.service)
 
@@ -221,7 +243,7 @@ class RollBackDeploymentStrategy:
 
     def propose(self,
                 hypothesis: Hypothesis,
-                circumstances: Circumstances) -> Action | None:
+                circumstances: Circumstances) -> Action:
         """The deployment to roll back - the one the incident is about.
 
         Neither the hypothesis nor the recorded flag changes are read. What was
@@ -272,14 +294,13 @@ class RestartDependencyStrategy:
 
     def propose(self,
                 hypothesis: Hypothesis,
-                circumstances: Circumstances) -> Action | None:
-        """The dependency to restart, or `None` where the evidence names none.
+                circumstances: Circumstances) -> Action | Refusal:
+        """The dependency to restart, or `NO_MITIGATION_PROPOSED` where the evidence
+        names none.
 
-        `None` rather than a restart of the alerting service, for the reason
-        above. It reaches the same place a flag revert's `None` reaches - a
-        refusal saying no mitigation could be identified for this cause - which
-        is the honest account: the mode has an answer in general and this
-        particular diagnosis did not say what to apply it to.
+        A refusal rather than a restart of the alerting service, for the reason
+        above. It is the honest account: the mode has an answer in general and
+        this particular diagnosis did not say what to apply it to.
 
         Nothing in the circumstances is read. The alerting service is the one
         thing this must never fall back to, and a neighbour being slow is not
@@ -287,7 +308,7 @@ class RestartDependencyStrategy:
         coincidence this must not act on.
         """
         if hypothesis.faulting_service is None:
-            return None
+            return Refusal.NO_MITIGATION_PROPOSED
 
         return RestartService(service=hypothesis.faulting_service)
 
@@ -324,7 +345,7 @@ class ScaleOutStrategy:
 
     def propose(self,
                 hypothesis: Hypothesis,
-                circumstances: Circumstances) -> Action | None:
+                circumstances: Circumstances) -> Action:
         """The deployment to make larger - the one the incident is about.
 
         Neither the hypothesis nor the recorded flag changes are read. Traffic
@@ -374,7 +395,7 @@ class PinAutoscalerStrategy:
 
     def propose(self,
                 hypothesis: Hypothesis,
-                circumstances: Circumstances) -> Action | None:
+                circumstances: Circumstances) -> Action:
         """The deployment whose autoscaler to hold - the one the incident is about.
 
         Neither the hypothesis nor the recorded flag changes are read. A controller
@@ -408,9 +429,9 @@ class DiscardCacheEntriesStrategy:
     built those keys in order to compare the copies, which is why it can hand them
     over and this cannot derive them.
 
-    So this is the one strategy that reads `stale_entry_keys`, and the only one
-    that can answer `None` for a reason the flag revert's does not share: the mode
-    is right and the evidence did not say what to act on. A discard of nothing
+    So this is the one strategy that reads `stale_entry_keys`, and where there are
+    none it refuses: the mode is right and the evidence did not say what to act on.
+    A discard of nothing
     would reach the store, be refused by it, and be reported as a store that could
     not be reached - which would narrow the walk away from every action on a store
     that is perfectly well.
@@ -420,8 +441,9 @@ class DiscardCacheEntriesStrategy:
 
     def propose(self,
                 hypothesis: Hypothesis,
-                circumstances: Circumstances) -> Action | None:
-        """The entries to discard, or `None` where the evidence named none.
+                circumstances: Circumstances) -> Action | Refusal:
+        """The entries to discard, or `NO_MITIGATION_PROPOSED` where the evidence
+        named none.
 
         The keys are passed through exactly as they arrived - same keys, same
         order, duplicates included. A `set` here would answer with a collection of
@@ -437,7 +459,7 @@ class DiscardCacheEntriesStrategy:
         and the model's `subject` is a description rather than an address.
         """
         if not circumstances.stale_entry_keys:
-            return None
+            return Refusal.NO_MITIGATION_PROPOSED
 
         return DiscardCacheEntries(
             service=circumstances.service, keys=tuple(circumstances.stale_entry_keys)
@@ -478,31 +500,32 @@ class UndoTheRecordedChangeStrategy:
 
     def propose(self,
                 hypothesis: Hypothesis,
-                circumstances: Circumstances) -> Action | None:
+                circumstances: Circumstances) -> Action | Refusal:
         """The flag revert where the candidate named a recorded flag change,
         else the rollback where it named a recorded revision, or a setting or a
-        file one recorded deploy carried, else `None`.
+        file one recorded revision carried, else why neither.
 
-        Two deploys that carried it, and the diffs cannot say which to undo; one
-        made after the onset did not begin the incident; and one the platform did
-        not record is not the deploy a rollback of the service returns.
+        More than one revision that carried it, and the diffs cannot say which to
+        undo: `CARRIED_BY_SEVERAL_DEPLOYS`. Only those made by the end of the onset
+        are counted, since a later one did not begin the incident and leaves nothing
+        to choose between. One the platform did not record is not the deploy a
+        rollback of the service returns. Where no revision carried it the reason is
+        the flag revert's own, which asks every record there is.
 
-        A flag somebody has put back is answered with nothing, whatever the deploys
-        did: it is what the candidate named, and it is undone."""
+        A flag somebody has put back is answered so, whatever the deploys did: it is
+        what the candidate named, and it is undone."""
         flag_revert = RevertFeatureFlagStrategy().propose(hypothesis, circumstances)
 
-        if flag_revert is not None:
+        if (not isinstance(flag_revert, Refusal)
+                or flag_revert is Refusal.FLAG_ALREADY_PUT_BACK):
             return flag_revert
 
-        if _has_been_put_back(_the_changes_of(hypothesis.subject, circumstances),
-                              circumstances.onset):
-            return None
+        carriers = _the_revisions_that_carried_it(hypothesis, circumstances)
 
-        if (_names_a_revision_to_roll_back(hypothesis, circumstances)
-                or len(_the_revisions_that_carried_it(hypothesis, circumstances)) == 1):
+        if _names_a_revision_to_roll_back(hypothesis, circumstances) or len(carriers) == 1:
             return RollBackDeploymentStrategy().propose(hypothesis, circumstances)
 
-        return None
+        return Refusal.CARRIED_BY_SEVERAL_DEPLOYS if carriers else flag_revert
 
 
 class PinToAcceleratorStrategy:
@@ -529,9 +552,10 @@ class PinToAcceleratorStrategy:
 
     def propose(self,
                 hypothesis: Hypothesis,
-                circumstances: Circumstances) -> Action | None:
-        """The deployment to hold and the card to hold it to, or `None` where
-        the placement does not name one card unambiguously.
+                circumstances: Circumstances) -> Action | Refusal:
+        """The deployment to hold and the card to hold it to, or
+        `NO_MITIGATION_PROPOSED` where the placement does not name one card
+        unambiguously.
 
         Neither the hypothesis nor the recorded histories are read. A replica the
         platform moved is not something a flag or a deployment did, and one that
@@ -540,7 +564,7 @@ class PinToAcceleratorStrategy:
         card = the_accelerator_to_pin_to(circumstances.placement)
 
         if card is None:
-            return None
+            return Refusal.NO_MITIGATION_PROPOSED
 
         return PinToAccelerator(application=circumstances.service, accelerator=card)
 
@@ -602,7 +626,7 @@ DEFAULT_STRATEGIES: Strategies = {
     # The change the candidate named, as the record holds it, undone - and the one entry
     # here whose action the gate will decline. That refusal is the gate's
     # judgement and not this table's: a mode absent from this mapping proposes
-    # `None`, and the incident then ends saying a person is needed without
+    # nothing, and the incident then ends saying a person is needed without
     # saying what for. Named here so there is something to recommend.
     FailureMode.SILENT_DATA_CORRUPTION: UndoTheRecordedChangeStrategy(),
     # The only mode returning a deployment where what comes back is the sight of the
@@ -655,9 +679,8 @@ def why_no_mitigation_answers(failure_mode: FailureMode,
     """Why Argus takes nothing for this kind of failure, or `None` where a
     mitigation answers it.
 
-    Asked first by `why_nothing_was_proposed`, which tells an incident that
-    reached the gate with no action because Argus takes nothing for the mode
-    from one whose mode a mitigation does answer. They end differently and mean
+    Asked by `why_nothing_was_proposed`, which tells an incident Argus takes
+    nothing for from one whose mode a mitigation does answer. They end differently and mean
     different things to whoever picks the incident up - and the first has two
     reasons, which mean different things again.
 
@@ -682,24 +705,18 @@ def why_no_mitigation_answers(failure_mode: FailureMode,
 def why_nothing_was_proposed(hypothesis: Hypothesis | None,
                              circumstances: Circumstances | None,
                              strategies: Strategies = DEFAULT_STRATEGIES,
-                             because: Reasons = NO_MITIGATION_BECAUSE) -> Refusal:
-    """Why no action was proposed for `hypothesis` - asked by the gate, of a
-    candidate that reached it with none.
+                             because: Reasons = NO_MITIGATION_BECAUSE) -> Refusal | None:
+    """Why nothing is proposed for `hypothesis` whatever a strategy would say, or
+    `None` where one is to be asked.
 
-    Four silences, each sent to a different reader. A mode Argus takes nothing
-    for says why (`why_no_mitigation_answers`). A candidate that named the
-    change it blames, answered by a mitigation that undoes a recorded change,
-    with no such change in the record that was read, is left to a person: the
-    candidate said what to undo, and nothing says which way to put it back.
-    One whose flag somebody has put back since the incident began has nothing
-    left to undo (`_has_been_put_back`).
-    Everything else is the evidence not saying what to act on - no candidate,
-    no mode, a record nobody could read, a subject that is no change, or a file
-    the diffs read show changed where no one recorded deploy carried it.
+    Only what no strategy sees, since each is handed a candidate that has a mode
+    and a record that was read: no candidate, or no mode; a mode Argus takes
+    nothing for (`why_no_mitigation_answers`); and a record nobody could read. The
+    mode comes before the record, because another company's outage is not Argus's
+    to act on whether or not its own history was read.
 
-    Read off the record rather than off which strategy proposed nothing: a
-    subject the record holds, under a strategy that did not act on it, is no
-    change missing from the record.
+    Why a strategy that was asked proposes nothing is its own answer, and is not
+    worked out again here.
     """
     if hypothesis is None or hypothesis.failure_mode is None:
         return Refusal.NO_MITIGATION_PROPOSED
@@ -708,29 +725,20 @@ def why_nothing_was_proposed(hypothesis: Hypothesis | None,
     if reason is not None:
         return reason
 
-    if (circumstances is not None
-            and REVERT_FEATURE_FLAG in strategies[hypothesis.failure_mode].action_types):
-        if _names_a_change_nothing_recorded(hypothesis, circumstances):
-            return Refusal.NAMED_CHANGE_NOT_RECORDED
-
-        if _has_been_put_back(_the_changes_of(hypothesis.subject, circumstances),
-                              circumstances.onset):
-            return Refusal.FLAG_ALREADY_PUT_BACK
-
-    return Refusal.NO_MITIGATION_PROPOSED
+    return Refusal.NO_MITIGATION_PROPOSED if circumstances is None else None
 
 
 def _names_a_change_nothing_recorded(hypothesis: Hypothesis, circumstances: Circumstances) -> bool:
-    """Whether the candidate's subject names something, and no record read holds
-    it - the flag history, the deploy history, or a diff: naming it among the files
-    a deploy changed, or moving the setting it is. A deploy counts whenever it was
-    made, since the record holds one made too late to be to blame as well."""
+    """Whether the candidate's subject, no flag the flag history holds, names
+    something no other record holds either - the deploy history, or a diff: naming it
+    among the files a deploy changed, or moving the setting it is. A deploy counts
+    whenever it was made, since the record holds one made too late to be to blame as
+    well."""
     if hypothesis.subject is None:
         return False
 
-    return not (any(change.flag == hypothesis.subject for change in circumstances.flag_changes)
-                or any(names_the_change(hypothesis, deployment.reference)
-                       for deployment in circumstances.deployments)
+    return not (any(names_the_change(hypothesis, deployment.reference)
+                    for deployment in circumstances.deployments)
                 or _the_file_named(hypothesis.subject, circumstances) is not None
                 or _the_deploys_that_carried_it(hypothesis, circumstances, by=None))
 
@@ -785,31 +793,6 @@ def _the_end_of_its_onset(circumstances: Circumstances) -> datetime | None:
     `None` where nothing dates it."""
     return (the_end_of_the_onset(circumstances.onset)
             if circumstances.onset is not None else None)
-
-
-def _the_change_to_undo(subject: str | None,
-                        circumstances: Circumstances) -> FlagChange | None:
-    """The recorded change an action should reverse, or `None` where the
-    evidence does not identify one, and where somebody has undone it already
-    (`_has_been_put_back`).
-
-    A flag toggled more than once counts once, and it is its *latest* change
-    that is reverted: the incident is happening now, so the state to revert
-    from is the one the service is in now, not whatever it was at the far edge of the
-    window. The changes arrive oldest first, so the last mention of a flag is
-    the current one.
-
-    Only a flag the hypothesis named. A window holding one change is not a
-    candidate blaming it: the walk reads the history over a window of its own,
-    and its one change can be a flag the Investigator never saw - reverted, it
-    would be Argus acting on a cause nobody weighed.
-    """
-    changes = _the_changes_of(subject, circumstances)
-
-    if not changes or _has_been_put_back(changes, circumstances.onset):
-        return None
-
-    return changes[-1]
 
 
 def _the_changes_of(flag: str | None, circumstances: Circumstances) -> list[FlagChange]:

@@ -13,7 +13,7 @@ from incident_events import (
     publish,
 )
 from investigation_contract import Hypothesis
-from mitigation import why_nothing_was_proposed
+from mitigation import propose_action
 from mitigation_contract import (
     Action,
     Attempt,
@@ -276,18 +276,22 @@ def _why_the_action_cannot_proceed(action: Action | None,
 
     The rejections reach their statuses for different reasons, and a human reading the
     incident needs to know which: a kind of failure Argus takes nothing for and why, a
-    change the candidate named that the record does not hold, a flag somebody has
-    already put back, nothing to do about a cause that does have an answer, something to
-    do that nobody pre-authorised, something aimed at a service Argus may not touch, or
-    something that has already been done to this subject as often as it may be. Answered
-    as the value, so that the sentence a reader sees is derived from it in one place
-    rather than written here and matched on somewhere else.
+    change the candidate named that the record does not hold, one that several recorded
+    deploys made, a flag somebody has already put back, nothing to do about a cause that
+    does have an answer, something to do that nobody pre-authorised, something aimed at a
+    service Argus may not touch, or something that has already been done to this subject
+    as often as it may be. Answered as the value, so that the sentence a reader sees is
+    derived from it in one place rather than written here and matched on somewhere else.
 
-    Those where no action arrived are told apart here, which is the whole reason the
-    candidate and the record it was proposed against are read. Which is which is asked
-    of the policy that holds the mapping rather than worked out locally: a gate keeping
-    its own copy of what Argus can do is a second copy to fall out of step with the
-    first.
+    Those where no action arrived are told apart by asking again what was asked when
+    nothing was proposed, of the same candidate and the same record, which is the whole
+    reason those two are read. The answer is the policy's rather than worked out
+    locally: a gate keeping its own copy of what Argus can do is a second copy to fall
+    out of step with the first.
+
+    Should that answer be an action, which takes a worker upgraded between the two
+    steps, it is not taken: what the gate judges is what was proposed to it, and
+    nothing was.
 
     Admission is asked of the autonomy policy rather than read off the action.
     Nothing about an instance can put its kind in or out of the declared set,
@@ -338,7 +342,9 @@ def _why_the_action_cannot_proceed(action: Action | None,
     minute, left as a recommendation, on an incident that reads as handled.
     """
     if action is None:
-        return why_nothing_was_proposed(hypothesis, circumstances)
+        answered = propose_action(hypothesis, circumstances)
+
+        return answered if isinstance(answered, Refusal) else Refusal.NO_MITIGATION_PROPOSED
 
     admission = admit(action, alerting_service=alerting_service, dependencies=dependencies)
 

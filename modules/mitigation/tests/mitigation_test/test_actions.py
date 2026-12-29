@@ -7,7 +7,7 @@ from argus_testkit import Assertion, Scenario
 from evidence_contract import FlagChange
 from investigation_contract import FailureMode
 from mitigation import Action, RevertFeatureFlag, propose_action
-from mitigation_contract import Circumstances
+from mitigation_contract import Circumstances, Refusal
 
 from mitigation_test.framework.assertions import nothing_was_proposed
 from mitigation_test.framework.builders import (
@@ -324,8 +324,8 @@ def test_no_flag_change_proposes_nothing() -> None:
         )
 
 
-def _the_action_proposed_sets(flag: str, *, enabled: bool) -> Assertion[Action | None]:
-    def assertion(action: Action | None) -> bool:
+def _the_action_proposed_sets(flag: str, *, enabled: bool) -> Assertion[Action | Refusal]:
+    def assertion(action: Action | Refusal) -> bool:
         if not isinstance(action, RevertFeatureFlag):
             raise AssertionError(
                 f"Expected an action setting flag [{flag}] to [{enabled}], "
@@ -343,8 +343,8 @@ def _the_action_proposed_sets(flag: str, *, enabled: bool) -> Assertion[Action |
     return assertion
 
 
-def _the_undo_records(flag: str, *, was_enabled: bool) -> Assertion[Action | None]:
-    def assertion(action: Action | None) -> bool:
+def _the_undo_records(flag: str, *, was_enabled: bool) -> Assertion[Action | Refusal]:
+    def assertion(action: Action | Refusal) -> bool:
         if not isinstance(action, RevertFeatureFlag):
             raise AssertionError(
                 f"Expected an action recording flag [{flag}] as [{was_enabled}], "

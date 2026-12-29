@@ -62,6 +62,7 @@ from mitigation_test.framework.builders import (
     a_hypothesis_blaming,
     an_action_setting,
     an_enabling_of,
+    an_undetermined_hypothesis,
 )
 
 # What a model actually wrote in the `subject` of a leak it had diagnosed. Kept
@@ -76,6 +77,9 @@ SOME_SUBJECT_A_MODEL_WROTE = "kuki heap (memory_used_bytes / heap of 2048MiB lim
 DONT_CARE_SERVICE = "dont-care-service"
 
 NO_FLAGS_CHANGED: Sequence[FlagChange] = []
+
+# A record that was read and holds nothing, where what it holds is not the question.
+SOME_CIRCUMSTANCES = Circumstances(service=DONT_CARE_SERVICE, flag_changes=NO_FLAGS_CHANGED)
 
 SOME_APPLICATION_THE_ALERT_NAMES = "io-shop"
 
@@ -138,8 +142,10 @@ def test_the_strategy_registered_for_a_cause_is_the_one_asked() -> None:
 @pytest.mark.unit
 def test_a_cause_no_strategy_answers_for_proposes_nothing() -> None:
     # Not an error: a cause Argus has nothing to offer for is an ordinary
-    # outcome, and it is the same outcome as a strategy that looked and found
-    # nothing to reverse. The walk has one place to go from here either way.
+    # outcome, as a strategy that looked and found nothing to reverse is. The
+    # reason is the mode's own, and it is answered before any strategy is asked.
+    some_reason = Refusal.WOULD_UNDO_A_MEANT_CHANGE
+
     Scenario() \
         .given(
             a_registry_that_answers_for_nothing := _no_strategies()
@@ -149,11 +155,12 @@ def test_a_cause_no_strategy_answers_for_proposes_nothing() -> None:
                 a_hypothesis_blaming(FailureMode.FEATURE_FLAG_TOGGLE),
                 Circumstances(service=DONT_CARE_SERVICE,
                               flag_changes=[an_enabling_of(DONT_CARE_FLAG)]),
-                strategies=a_registry_that_answers_for_nothing
+                strategies=a_registry_that_answers_for_nothing,
+                because={FailureMode.FEATURE_FLAG_TOGGLE: some_reason}
             )
         ) \
         .then(
-            nothing_was_proposed()
+            _the_refusal_is(some_reason)
         )
 
 
@@ -360,7 +367,7 @@ def test_a_candidate_naming_a_change_nothing_recorded_is_left_to_a_person(
                 mode, subject="kuki-flag")
         ) \
         .when(
-            lambda: why_nothing_was_proposed(
+            lambda: propose_action(
                 a_candidate_naming_an_unrecorded_flag,
                 Circumstances(service=DONT_CARE_SERVICE,
                               flag_changes=[an_enabling_of("another-flag")],
@@ -379,18 +386,12 @@ def test_a_candidate_naming_a_change_nothing_recorded_is_left_to_a_person(
     (a_hypothesis_blaming(FailureMode.INTERNAL_DEPENDENCY_FAILURE, subject="kuki-service"),
      Circumstances(service=DONT_CARE_SERVICE, flag_changes=NO_FLAGS_CHANGED)),
     (None, Circumstances(service=DONT_CARE_SERVICE, flag_changes=NO_FLAGS_CHANGED)),
-    (a_hypothesis_blaming(FailureMode.FEATURE_FLAG_TOGGLE, subject="kuki-flag"),
-     Circumstances(service=DONT_CARE_SERVICE, flag_changes=[an_enabling_of("kuki-flag")])),
-    (a_hypothesis_blaming(FailureMode.FEATURE_FLAG_TOGGLE, subject="kuki-flag"),
-     Circumstances(service=DONT_CARE_SERVICE,
-                   flag_changes=[an_enabling_of("another-flag"), an_enabling_of("kuki-flag")])),
     (a_hypothesis_blaming(FailureMode.FEATURE_FLAG_TOGGLE,
                           subject=(a_recorded_deployment := a_deployment()).reference),
      Circumstances(service=DONT_CARE_SERVICE, flag_changes=NO_FLAGS_CHANGED,
                    deployments=[a_recorded_deployment]))
 ], ids=["names-nothing", "the-record-was-not-read", "a-mitigation-that-undoes-no-change",
-        "no-candidate", "a-flag-the-record-holds", "a-flag-the-record-holds-among-others",
-        "a-revision-the-record-holds"])
+        "no-candidate", "a-revision-the-record-holds"])
 def test_a_candidate_whose_evidence_said_nothing_to_act_on_is_said_so(
         candidate: Hypothesis | None, circumstances: Circumstances | None) -> None:
     # Not a change missing from the record. A candidate naming nothing, a
@@ -400,7 +401,7 @@ def test_a_candidate_whose_evidence_said_nothing_to_act_on_is_said_so(
     Scenario() \
         .given(candidate) \
         .when(
-            lambda: why_nothing_was_proposed(candidate, circumstances)
+            lambda: propose_action(candidate, circumstances)
         ) \
         .then(
             _the_refusal_is(Refusal.NO_MITIGATION_PROPOSED)
@@ -420,7 +421,7 @@ def test_a_candidate_naming_a_flag_already_put_back_leaves_nothing_to_undo(
             naming_the_flag := a_hypothesis_blaming(mode, subject=DONT_CARE_FLAG)
         ) \
         .when(
-            lambda: why_nothing_was_proposed(naming_the_flag, _a_flag_put_back_since_the_onset())
+            lambda: propose_action(naming_the_flag, _a_flag_put_back_since_the_onset())
         ) \
         .then(
             _the_refusal_is(Refusal.FLAG_ALREADY_PUT_BACK)
@@ -437,8 +438,8 @@ def test_a_flag_put_back_that_the_candidate_does_not_name_is_not_said_of_it(
                                                           subject=subject)
         ) \
         .when(
-            lambda: why_nothing_was_proposed(naming_something_else,
-                                             _a_flag_put_back_since_the_onset())
+            lambda: propose_action(naming_something_else,
+                                   _a_flag_put_back_since_the_onset())
         ) \
         .then(
             _the_refusal_is_not(Refusal.FLAG_ALREADY_PUT_BACK)
@@ -454,7 +455,7 @@ def test_a_flag_put_back_is_not_said_of_a_mode_no_flag_is_reverted_for() -> None
                                                     subject=DONT_CARE_FLAG)
         ) \
         .when(
-            lambda: why_nothing_was_proposed(naming_the_flag, _a_flag_put_back_since_the_onset())
+            lambda: propose_action(naming_the_flag, _a_flag_put_back_since_the_onset())
         ) \
         .then(
             _the_refusal_is(Refusal.NO_MITIGATION_PROPOSED)
@@ -464,9 +465,8 @@ def test_a_flag_put_back_is_not_said_of_a_mode_no_flag_is_reverted_for() -> None
 @pytest.mark.unit
 @pytest.mark.parametrize(("mode", "deploys"), [
     (FailureMode.FEATURE_FLAG_TOGGLE, [(SOME_REVISION, IN_THE_ONSET_S_MINUTE)]),
-    (FailureMode.SILENT_DATA_CORRUPTION,
-     [(SOME_REVISION, IN_THE_ONSET_S_MINUTE), (ANOTHER_REVISION, IN_THE_ONSET_S_MINUTE)])
-], ids=["a-flag-toggle", "damage-either-of-two-deploys-left"])
+    (FailureMode.SILENT_DATA_CORRUPTION, [(SOME_REVISION, AFTER_THE_ONSET)])
+], ids=["a-flag-toggle", "damage-only-a-later-deploy-could-have-left"])
 def test_a_candidate_naming_a_file_a_deploy_changed_names_no_change_the_record_lacks(
         mode: FailureMode, deploys: list[tuple[str, str]]) -> None:
     # The record holds the change: a deploy's diff names the file among those
@@ -477,7 +477,7 @@ def test_a_candidate_naming_a_file_a_deploy_changed_names_no_change_the_record_l
             naming_a_file := a_hypothesis_blaming(mode, subject=SOME_FILE)
         ) \
         .when(
-            lambda: why_nothing_was_proposed(
+            lambda: propose_action(
                 naming_a_file, _circumstances_where_the_file_was_changed_by(deploys))
         ) \
         .then(
@@ -487,24 +487,116 @@ def test_a_candidate_naming_a_file_a_deploy_changed_names_no_change_the_record_l
 
 @pytest.mark.unit
 @pytest.mark.parametrize(("subject", "from_state", "to_state", "deploys"), [
-    ("cache.port", "6379", "6380",
-     [(SOME_REVISION, IN_THE_ONSET_S_MINUTE), (ANOTHER_REVISION, IN_THE_ONSET_S_MINUTE)]),
     ("cache.port", "6379", "6380", [(SOME_REVISION, AFTER_THE_ONSET)]),
+    ("cache.port", "6379", "6380",
+     [(SOME_REVISION, AFTER_THE_ONSET), (ANOTHER_REVISION, LATER_AFTER_THE_ONSET)]),
+    (f"{SOME_VALUES_FILE}:cache.ttl", "60", "90", [(SOME_REVISION, IN_THE_ONSET_S_MINUTE)]),
     ("the month total record_purchase keeps", ANOTHER_REVISION, SOME_REVISION,
      [(SOME_REVISION, AFTER_THE_ONSET)])
-], ids=["a-setting-two-deploys-moved", "a-setting-moved-only-after-the-onset",
+], ids=["a-setting-moved-only-after-the-onset", "a-setting-two-moved-only-after-the-onset",
+        "a-setting-its-file-s-deploy-left-alone",
         "a-revision-it-moved-to-deployed-after-the-onset"])
 def test_a_candidate_naming_what_a_recorded_deploy_did_names_no_change_the_record_lacks(
         subject: str, from_state: str, to_state: str, deploys: list[tuple[str, str]]) -> None:
-    # The record holds the change, whichever deploy it was and whenever it came.
+    # The record holds a change to what it names, and none that could have begun the
+    # incident by moving it. Two that came too late are no choice between them.
     naming_it = a_hypothesis_blaming(FailureMode.SILENT_DATA_CORRUPTION, subject=subject,
                                      from_state=from_state, to_state=to_state)
 
     Scenario() \
         .given(naming_it) \
-        .when(lambda: why_nothing_was_proposed(
+        .when(lambda: propose_action(
             naming_it, _a_round_whose_deploys_each_moved_the_port(deploys))) \
         .then(_the_refusal_is(Refusal.NO_MITIGATION_PROPOSED))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("subject", "from_state", "to_state"), [
+    (SOME_VALUES_FILE, None, None),
+    (f"{SOME_VALUES_FILE}:cache.port", "6379", "6380"),
+    ("cache.port", "6379", "6380")
+], ids=["a-file", "a-setting-in-it", "a-setting-named-with-no-file"])
+def test_a_change_several_deploys_carried_is_refused_as_that(
+        subject: str, from_state: str | None, to_state: str | None) -> None:
+    # The evidence named two things to act on. Said as evidence that named none, the
+    # person who takes over looks for what the incident already has.
+    naming_it = a_hypothesis_blaming(FailureMode.SILENT_DATA_CORRUPTION, subject=subject,
+                                     from_state=from_state, to_state=to_state)
+
+    Scenario() \
+        .given(naming_it) \
+        .when(lambda: propose_action(
+            naming_it, _a_round_whose_deploys_each_moved_the_port(
+                [(SOME_REVISION, IN_THE_ONSET_S_MINUTE),
+                 (ANOTHER_REVISION, IN_THE_ONSET_S_MINUTE)]))) \
+        .then(_the_refusal_is(Refusal.CARRIED_BY_SEVERAL_DEPLOYS))
+
+
+@pytest.mark.unit
+def test_one_revision_deployed_twice_is_one_change_to_roll_back() -> None:
+    naming_the_setting = a_hypothesis_blaming(FailureMode.SILENT_DATA_CORRUPTION,
+                                              subject="cache.port",
+                                              from_state="6379", to_state="6380")
+
+    Scenario() \
+        .given(naming_the_setting) \
+        .when(lambda: propose_action(
+            naming_the_setting, _a_round_whose_deploys_each_moved_the_port(
+                [(SOME_REVISION, BEFORE_THE_ONSET), (SOME_REVISION, IN_THE_ONSET_S_MINUTE)]))) \
+        .then(_it_rolls_back(SOME_APPLICATION_THE_ALERT_NAMES))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("mode", [FailureMode.INTERNAL_DEPENDENCY_FAILURE,
+                                  FailureMode.STATE_DIVERGENCE,
+                                  FailureMode.ACCELERATOR_HETEROGENEITY],
+                         ids=["a-dependency-nobody-named", "no-entries-named",
+                              "a-placement-nobody-read"])
+def test_a_strategy_with_nothing_to_act_on_says_the_evidence_did_not_say(
+        mode: FailureMode) -> None:
+    Scenario() \
+        .given(a_candidate := a_hypothesis_blaming(mode)) \
+        .when(lambda: propose_action(
+            a_candidate, Circumstances(service=DONT_CARE_SERVICE,
+                                       flag_changes=NO_FLAGS_CHANGED))) \
+        .then(_the_refusal_is(Refusal.NO_MITIGATION_PROPOSED))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("candidate", "circumstances", "refusal"), [
+    (None, SOME_CIRCUMSTANCES, Refusal.NO_MITIGATION_PROPOSED),
+    (an_undetermined_hypothesis(), SOME_CIRCUMSTANCES, Refusal.NO_MITIGATION_PROPOSED),
+    (a_hypothesis_blaming(FailureMode.FEATURE_FLAG_TOGGLE), None,
+     Refusal.NO_MITIGATION_PROPOSED),
+    (a_hypothesis_blaming(FailureMode.UPSTREAM_DEPENDENCY_FAILURE), SOME_CIRCUMSTANCES,
+     Refusal.SOMEBODY_ELSES_SERVICE),
+    (a_hypothesis_blaming(FailureMode.UPSTREAM_DEPENDENCY_FAILURE), None,
+     Refusal.SOMEBODY_ELSES_SERVICE),
+    (a_hypothesis_blaming(FailureMode.FEATURE_FLAG_TOGGLE), SOME_CIRCUMSTANCES, None)
+], ids=["no-candidate", "no-mode", "a-record-nobody-could-read", "a-mode-with-no-mitigation",
+        "a-mode-with-no-mitigation-and-no-record", "a-mode-a-strategy-answers"])
+def test_what_no_strategy_can_see_is_answered_before_one_is_asked(
+        candidate: Hypothesis | None, circumstances: Circumstances | None,
+        refusal: Refusal | None) -> None:
+    # None of these is a strategy's to know: it is handed a candidate that has a
+    # mode, and a record that was read. Where one is to be asked there is no
+    # reason yet, and what it finds is its own to say.
+    Scenario() \
+        .given(candidate) \
+        .when(lambda: why_nothing_was_proposed(candidate, circumstances)) \
+        .then(_the_refusal_is(refusal))
+
+
+@pytest.mark.unit
+def test_a_strategy_s_own_reason_is_the_one_given() -> None:
+    # Whatever it is, and with nothing worked out over its head.
+    some_reason = Refusal.CARRIED_BY_SEVERAL_DEPLOYS
+
+    Scenario() \
+        .given(refusing := {FailureMode.RESOURCE_LEAK: _StandInStrategy(answering=some_reason)}) \
+        .when(lambda: propose_action(a_hypothesis_blaming(FailureMode.RESOURCE_LEAK),
+                                     SOME_CIRCUMSTANCES, strategies=refusing)) \
+        .then(_the_refusal_is(some_reason))
 
 
 @pytest.mark.unit
@@ -517,7 +609,7 @@ def test_a_mode_argus_takes_nothing_for_is_said_as_its_reason_whatever_it_names(
                 FailureMode.UPSTREAM_DEPENDENCY_FAILURE, subject="kuki-flag")
         ) \
         .when(
-            lambda: why_nothing_was_proposed(
+            lambda: propose_action(
                 an_upstream_failure,
                 Circumstances(service=DONT_CARE_SERVICE, flag_changes=NO_FLAGS_CHANGED))
         ) \
@@ -1316,8 +1408,8 @@ def _a_replica_moved_onto_another_card() -> RecordedPlacement:
     )
 
 
-def _it_pins(application: str, card: str) -> Assertion[Action | None]:
-    def assertion(action: Action | None) -> bool:
+def _it_pins(application: str, card: str) -> Assertion[Action | Refusal]:
+    def assertion(action: Action | Refusal) -> bool:
         if action != PinToAccelerator(application=application, accelerator=card):
             raise AssertionError(
                 f"Expected [{application}] to be held to [{card}], and the "
@@ -1456,7 +1548,7 @@ def test_the_registry_argus_ships_answers_state_divergence() -> None:
 
 
 class _StandInStrategy:
-    """A strategy built to propose one particular thing.
+    """A strategy built to answer one particular thing.
 
     A class rather than `create_autospec`, because what is being stood in for
     is a `Protocol` carrying an attribute as well as a method, and the
@@ -1470,13 +1562,13 @@ class _StandInStrategy:
 
     action_types: frozenset[ActionType] = frozenset({REVERT_FEATURE_FLAG})
 
-    def __init__(self, proposing: Action | None) -> None:
-        self._proposing = proposing
+    def __init__(self, answering: Action | Refusal) -> None:
+        self._answering = answering
 
     def propose(self,
                 dont_care_hypothesis: Hypothesis,
-                dont_care_circumstances: Circumstances) -> Action | None:
-        return self._proposing
+                dont_care_circumstances: Circumstances) -> Action | Refusal:
+        return self._answering
 
 
 def _a_deploy_of(revision: str, at: str) -> ChangeEvent:
@@ -1541,11 +1633,11 @@ def _a_round_of(patches: dict[str, list[str]], deploys: list[tuple[str, str]]) -
 
 
 def _a_strategy_proposing(action: Action) -> MitigationStrategy:
-    return _StandInStrategy(proposing=action)
+    return _StandInStrategy(answering=action)
 
 
-def _the_action_proposed_names(flag: str) -> Assertion[Action | None]:
-    def assertion(action: Action | None) -> bool:
+def _the_action_proposed_names(flag: str) -> Assertion[Action | Refusal]:
+    def assertion(action: Action | Refusal) -> bool:
         if not isinstance(action, RevertFeatureFlag):
             raise AssertionError(
                 f"Expected an action naming flag [{flag}], got [{action}]."
@@ -1562,11 +1654,11 @@ def _the_action_proposed_names(flag: str) -> Assertion[Action | None]:
     return assertion
 
 
-def _it_switches_off(flag: str) -> Assertion[Action | None]:
+def _it_switches_off(flag: str) -> Assertion[Action | Refusal]:
     expected = RevertFeatureFlag(flag=flag, enabled=False,
                                  undo_descriptor=FlagUndo(flag=flag, was_enabled=True))
 
-    def assertion(action: Action | None) -> bool:
+    def assertion(action: Action | Refusal) -> bool:
         if action != expected:
             raise AssertionError(f"Expected [{expected}], got [{action}].")
 
@@ -1575,8 +1667,8 @@ def _it_switches_off(flag: str) -> Assertion[Action | None]:
     return assertion
 
 
-def _the_service_to_restart_is(service: str) -> Assertion[Action | None]:
-    def assertion(action: Action | None) -> bool:
+def _the_service_to_restart_is(service: str) -> Assertion[Action | Refusal]:
+    def assertion(action: Action | Refusal) -> bool:
         if not isinstance(action, RestartService):
             raise AssertionError(
                 f"Expected a restart of [{service}], got [{action}]."
@@ -1604,8 +1696,8 @@ def _a_flag_put_back_since_the_onset() -> Circumstances:
     )
 
 
-def _the_refusal_is_not(forbidden: Refusal) -> Assertion[Refusal | None]:
-    def assertion(refusal: Refusal | None) -> bool:
+def _the_refusal_is_not(forbidden: Refusal) -> Assertion[Action | Refusal]:
+    def assertion(refusal: Action | Refusal) -> bool:
         if refusal is forbidden:
             raise AssertionError(f"Expected any refusal but [{forbidden}], and it was that.")
 
@@ -1614,8 +1706,8 @@ def _the_refusal_is_not(forbidden: Refusal) -> Assertion[Refusal | None]:
     return assertion
 
 
-def _the_refusal_is(expected: Refusal | None) -> Assertion[Refusal | None]:
-    def assertion(refusal: Refusal | None) -> bool:
+def _the_refusal_is(expected: Refusal | None) -> Assertion[Action | Refusal | None]:
+    def assertion(refusal: Action | Refusal | None) -> bool:
         if refusal is not expected:
             raise AssertionError(
                 f"Expected the refusal [{expected}], got [{refusal}]."
@@ -1639,8 +1731,8 @@ def _no_mode_is_in_neither_table_or_both() -> Assertion[list[FailureMode]]:
     return assertion
 
 
-def _it_scales_out(application: str) -> Assertion[Action | None]:
-    def assertion(action: Action | None) -> bool:
+def _it_scales_out(application: str) -> Assertion[Action | Refusal]:
+    def assertion(action: Action | Refusal) -> bool:
         if not isinstance(action, ScaleOut):
             raise AssertionError(f"Expected a scale-out, got [{action}].")
 
@@ -1657,9 +1749,9 @@ def _it_scales_out(application: str) -> Assertion[Action | None]:
 
 def _the_leak_restarts_and_the_saturation_scales(
     service: str
-) -> Assertion[Sequence[Action | None]]:
+) -> Assertion[Sequence[Action | Refusal]]:
     """Both halves reported, whichever of them the registry got wrong."""
-    def assertion(proposed: Sequence[Action | None]) -> bool:
+    def assertion(proposed: Sequence[Action | Refusal]) -> bool:
         for_the_leak, for_the_saturation = proposed
         wrong: list[str] = []
 
@@ -1686,8 +1778,8 @@ def _the_leak_restarts_and_the_saturation_scales(
     return assertion
 
 
-def _the_scale_out_carries_nothing_but_the_application() -> Assertion[Action | None]:
-    def assertion(action: Action | None) -> bool:
+def _the_scale_out_carries_nothing_but_the_application() -> Assertion[Action | Refusal]:
+    def assertion(action: Action | Refusal) -> bool:
         if not isinstance(action, ScaleOut):
             raise AssertionError(f"Expected a scale-out, got [{action}].")
 
@@ -1704,8 +1796,8 @@ def _the_scale_out_carries_nothing_but_the_application() -> Assertion[Action | N
     return assertion
 
 
-def _it_is_not_a_restart_of(service: str) -> Assertion[Action | None]:
-    def assertion(action: Action | None) -> bool:
+def _it_is_not_a_restart_of(service: str) -> Assertion[Action | Refusal]:
+    def assertion(action: Action | Refusal) -> bool:
         if isinstance(action, RestartService) and action.service == service:
             raise AssertionError(
                 f"The mitigation was addressed to [{service}], which is the "
@@ -1718,8 +1810,8 @@ def _it_is_not_a_restart_of(service: str) -> Assertion[Action | None]:
     return assertion
 
 
-def _it_rolls_back(application: str) -> Assertion[Action | None]:
-    def assertion(action: Action | None) -> bool:
+def _it_rolls_back(application: str) -> Assertion[Action | Refusal]:
+    def assertion(action: Action | Refusal) -> bool:
         if not isinstance(action, RollBackDeployment):
             raise AssertionError(f"Expected a rollback, got [{action}].")
 
@@ -1734,8 +1826,8 @@ def _it_rolls_back(application: str) -> Assertion[Action | None]:
     return assertion
 
 
-def _it_carries_nothing_but_the_application() -> Assertion[Action | None]:
-    def assertion(action: Action | None) -> bool:
+def _it_carries_nothing_but_the_application() -> Assertion[Action | Refusal]:
+    def assertion(action: Action | Refusal) -> bool:
         if not isinstance(action, RollBackDeployment):
             raise AssertionError(f"Expected a rollback, got [{action}].")
 
@@ -1752,7 +1844,7 @@ def _it_carries_nothing_but_the_application() -> Assertion[Action | None]:
     return assertion
 
 
-def _the_entries_discarded_are(expected: tuple[str, ...]) -> Assertion[Action | None]:
+def _the_entries_discarded_are(expected: tuple[str, ...]) -> Assertion[Action | Refusal]:
     """Exactly the addresses the evidence named, in the order it named them.
 
     Order and entirety are both asserted because both can be lost silently. A
@@ -1761,7 +1853,7 @@ def _the_entries_discarded_are(expected: tuple[str, ...]) -> Assertion[Action | 
     reporting the same count - which is the one corruption a receipt cannot
     expose, since the count would still be right.
     """
-    def assertion(action: Action | None) -> bool:
+    def assertion(action: Action | Refusal) -> bool:
         if not isinstance(action, DiscardCacheEntries):
             raise AssertionError(
                 f"Expected a discard of the entries the evidence named, and the "

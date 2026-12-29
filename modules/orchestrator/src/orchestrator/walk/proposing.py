@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from mitigation import propose_action
+from mitigation_contract import Refusal
 
 from orchestrator.walk.candidates import the_circumstances
 from orchestrator.walk.deltas import StateDelta
@@ -27,6 +28,9 @@ def mitigation_proposal_node(state: IncidentState) -> StateDelta:
 
     A provider that could not be read leaves no circumstances, and proposes nothing:
     `investigating` answers such a history with `None`, and says why it fails no graph.
+
+    Where nothing is proposed, the reason is not kept: the gate asks the same question
+    of the same state and says it (`gating`).
     """
     # Built the way the node that chose this candidate built them, so the two
     # cannot reason about different accounts of the same round.
@@ -36,9 +40,6 @@ def mitigation_proposal_node(state: IncidentState) -> StateDelta:
         deployment_changes=state.history.deployment_changes, onset=state.history.onset
     )
 
-    if state.cursor.hypothesis is None or circumstances is None:
-        return StateDelta(proposed_action=None)
+    answered = propose_action(state.cursor.hypothesis, circumstances)
 
-    return StateDelta(
-        proposed_action=propose_action(state.cursor.hypothesis, circumstances)
-    )
+    return StateDelta(proposed_action=None if isinstance(answered, Refusal) else answered)

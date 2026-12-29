@@ -14,6 +14,7 @@ from mitigation_contract import (
     CandidateResult,
     Outcome,
     Planned,
+    Refusal,
     UndoDescriptor,
     Verdict,
 )
@@ -31,16 +32,16 @@ def the_verdict_is(verdict: Verdict) -> Assertion[Outcome]:
     return assertion
 
 
-def nothing_was_proposed() -> Assertion[Action | None]:
+def nothing_was_proposed() -> Assertion[Action | Refusal]:
     """That the agent found nothing worth doing, rather than something wrong.
 
-    `None` is a real answer here and not an absence of one: a hypothesis this
-    tier has no action for is a hypothesis it declines, and the walk escalates
-    on that rather than treating it as a failure to decide.
+    A refusal is a real answer here and not an absence of one: a hypothesis this
+    tier has no action for is a hypothesis it declines, and says why. Which reason
+    it gives is asked where that is the subject, by name.
     """
-    def assertion(action: Action | None) -> bool:
-        if action is not None:
-            raise AssertionError(f"Expected no action to be proposed, got [{action}].")
+    def assertion(answered: Action | Refusal) -> bool:
+        if not isinstance(answered, Refusal):
+            raise AssertionError(f"Expected no action to be proposed, got [{answered}].")
 
         return True
 

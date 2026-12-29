@@ -50,6 +50,12 @@ class Refusal(StrEnum):
     # put it back. Said as that silence, a write-up read it as Argus having no
     # mitigation for a flag and never told a person to switch the flag off.
     NAMED_CHANGE_NOT_RECORDED = "named-change-not-recorded"
+    # The candidate named a change the record does hold, and more than one
+    # revision made it by the time the incident began: undoing one leaves the
+    # other. Not the first silence, though it reaches the gate as that one does:
+    # said as evidence that named nothing, it would send a reader looking for a
+    # change the incident already has, where what is owed is choosing.
+    CARRIED_BY_SEVERAL_DEPLOYS = "carried-by-several-deploys"
     # The candidate named a flag the record does hold, and somebody has put it
     # back since the incident began. Nothing is missing and nothing is owed:
     # undoing the newest change would bring the fault back. Said as the first
@@ -135,6 +141,9 @@ _WHY_IT_WAS_REFUSED = {
     # undo, and nothing Argus read says which way.
     Refusal.NAMED_CHANGE_NOT_RECORDED: "the change the candidate names is not in the record "
                                        "of what changed, so undoing it is left to a person",
+    # What there is to choose between, so the person choosing starts from the deploys.
+    Refusal.CARRIED_BY_SEVERAL_DEPLOYS: "several recorded deploys made the change the "
+                                        "candidate names, and nothing says which to undo",
     # What somebody else already did, so nobody goes to do it again.
     Refusal.FLAG_ALREADY_PUT_BACK: "the flag was already put back, so there is nothing to undo",
     # Said as what it is rather than as an absence. These two are Argus having

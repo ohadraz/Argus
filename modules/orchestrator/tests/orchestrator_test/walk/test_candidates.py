@@ -707,6 +707,38 @@ def test_a_candidate_with_nothing_to_act_on_does_not_end_the_trying() -> None:
 
 
 @pytest.mark.unit
+def test_a_change_several_deploys_carried_does_not_end_the_trying() -> None:
+    # A reason of its own, and still a gap in what says which to undo rather than a
+    # decision to take nothing: a candidate behind this one is worth its turn.
+    some_incident_id = a_new_id()
+    some_path = "src/io_shop/purchase_ledger.py"
+    the_onset = datetime(2026, 9, 27, 9, 14, tzinfo=UTC)
+
+    Scenario() \
+        .given(
+            two_deploys_of_one_file := [a_deployment(),
+                                        a_deployment().model_copy(
+                                            update={"reference": "b" * 40})]
+        ) \
+        .when(lambda: what_each_would_do(
+            [a_corruption_blamed_on(some_incident_id, some_path)],
+            Circumstances(
+                service=SOME_SERVICE, flag_changes=[], deployments=two_deploys_of_one_file,
+                deployment_changes={
+                    deploy.reference: DeploymentChanges(
+                        sides=[Side(files=[FileRead(path=some_path, status="modified")])],
+                        lists_every_file=True)
+                    for deploy in two_deploys_of_one_file
+                },
+                onset=the_onset),
+            dated_by_the_alert=True,
+            readings_cover_the_incident=True
+        )) \
+        .then(all_of(_each_would_do([None]),
+                     _each_ends_the_trying([False])))
+
+
+@pytest.mark.unit
 def test_the_circumstances_carry_the_alerts_addresses_beside_the_rounds_histories() -> None:
     # Everything an action can be worked out from, gathered once. The service and
     # the keys are the alert's, because those are addresses and only the alert
