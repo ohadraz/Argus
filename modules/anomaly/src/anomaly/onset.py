@@ -308,12 +308,11 @@ def has_a_departure_in_it(buckets: Sequence[MetricBucket],
                           thresholds: AnomalyThresholds) -> bool:
     """Whether this window holds an incident for a recovery to be measured against.
 
-    The third question asked of one window, and the one that keeps the first from
-    answering about a world it has no evidence of. `has_recovered_since` reports
-    every minute of a flat window as recovered, which is true of the minutes and
-    says nothing about whether anything was ever wrong - so a caller reading it
-    alone confirms whatever was just done on the strength of a window that was
-    never evidence of anything.
+    What keeps `has_recovered_since` from answering about a window it has no evidence
+    of. That one reports every minute of a flat window as recovered, which is true of
+    the minutes and says nothing about whether anything was ever wrong - so a caller
+    reading it alone confirms whatever was just done on the strength of a window that
+    was never evidence of anything.
 
     A sibling asked first rather than a wider answer from that one, which is the
     shape this package already chose for the same class of defect:

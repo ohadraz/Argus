@@ -32,19 +32,18 @@ class Undone(StrEnum):
     to turn it back on is a person's call, so it escalates; and it is settled,
     since a second pass would find the same and decide the same.
 
-    `NO_UNDO_WAS_OWED` is the fifth, and says that nothing of Argus's is owed
-    back, so nothing was put back. Whether Argus changed anything is not its to
-    say, because it is the answer for two actions that differ in exactly that.
-    A discard of stale cached figures changed something real: what it removed
-    was derived from records it never touched, and writing those figures back
-    would be recreating the incident rather than undoing it. A change nobody
-    could account for, asked after and not found, with nothing of Argus's left
-    beside it, leaves nothing to undo - and may still have been made: a flag
-    Argus switched and put back is answered as one never switched. Which of the
-    two a row is, its kind says - a discard's leaves no way back, and only a
-    kind that leaves one is ever asked after - and a line saying either says it
-    in words. Silence would say neither, since an action the gate refused is
-    passed over in the same silence.
+    `NO_UNDO_WAS_OWED` says that nothing of Argus's is owed back, so nothing was put
+    back. Whether Argus changed anything is not its to say, because it is the answer for
+    two actions that differ in exactly that. A discard of stale cached figures changed
+    something real: what it removed was derived from records it never touched, and
+    writing those figures back would be recreating the incident rather than undoing it.
+    A change nobody could account for, asked after and not found, with nothing of
+    Argus's left beside it, leaves nothing to undo - and may still have been made: a
+    flag Argus switched and put back is answered as one never switched. Which of the two
+    a row is, its kind says - a discard's leaves no way back, and only a kind that
+    leaves one is ever asked after - and a line saying either says it in words. Silence
+    would say neither, since an action the gate refused is passed over in the same
+    silence.
 
     Reported rather than raised. An unwind runs over every change an incident
     made, and one flag nobody can read must not stop the others being put back.

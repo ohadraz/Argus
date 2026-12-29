@@ -3259,7 +3259,7 @@ def e2e(session: nox.Session) -> None:
 # The scale-out case, left to `both` because its claim does not vary by which
 # tool found a file, rather than for the index cases' reason: this stack has the
 # mechanism. What it proves is a mode reaching the
-# fourth strategy, the gate admitting it, the tier reading what is running before
+# scale-out, the gate admitting it, the tier reading what is running before
 # it doubles it, and the shop answering for the capacity - none of which a search
 # tool touches.
 #
@@ -3279,7 +3279,7 @@ _THE_PIN_CASE: Final = "tests/e2e/test_a_flapping_autoscaler.py"
 
 # The unreachable-platform case, left to `both` for the scale-out's reason. What
 # it proves is a walk narrowing itself to the one platform still answering - the
-# rollback reached for and refused, the three other platform candidates passed
+# rollback reached for and refused, any other candidate of that platform's passed
 # over, the flag revert taken - and none of that is touched by which tool the
 # model found a file with.
 #
@@ -3584,9 +3584,9 @@ def _the_cases_for(mode: str) -> list[str]:
     rescheduled-scorer cases, the two endings reached without a cause, the
     three resolutions and the synopsis case, are left out of the other two modes for a different
     reason, and it is a decision rather than an absence. One claims that a mode
-    reaches the fourth mitigation and the platform answers for the capacity;
-    another that a controller re-derives a count Argus set, and that the fifth
-    mitigation is what holds; the third that a walk narrows itself to the one
+    reaches the scale-out and the platform answers for the capacity;
+    another that a controller re-derives a count Argus set, and that the
+    autoscaler's pin is what holds; the third that a walk narrows itself to the one
     platform still answering; the fourth that a finding nobody can date is walked
     from the minute it paged; the fifth that a walk dates and judges an incident
     on the rule's own series; the sixth that a walk pins a deployment to the card

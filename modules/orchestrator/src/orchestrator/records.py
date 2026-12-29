@@ -59,11 +59,12 @@ logger = logging.getLogger(__name__)
 
 
 class Records:
-    """Every write a node makes, against one source of connections.
+    """What a node writes to the record, and the few things it reads from it, against
+    one source of connections.
 
-    One object rather than nine functions taking a tenth argument: each of its
-    methods is already the shape of the `Protocol` a node asks for, so a bound
-    method goes straight in where the node expects a collaborator and the
+    One object rather than a function for each with the connections as one more
+    argument: every method is already the shape of the `Protocol` a node asks for, so a
+    bound method goes straight in where the node expects a collaborator and the
     database stops appearing in any node's signature.
 
     Built once where the graph is assembled, from whatever that process holds -

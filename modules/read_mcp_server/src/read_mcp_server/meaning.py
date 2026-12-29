@@ -1,10 +1,10 @@
 """Finding the Target Service's code by describing what it does (spec §7.4, §11).
 
-The repository channel's third tool, and the only one that does not need the
-cause to have a name. Substring search turns a named cause into a place to look;
-this turns a *description* of one into a place to look, which is what Code-Fix
-actually holds when the investigation concluded "the discount is divided by a
-count that can be zero" and no file in the repository says `discount` anywhere.
+The repository channel's only tool that does not need the cause to have a name.
+Substring search turns a named cause into a place to look; this turns a *description* of
+one into a place to look, which is what Code-Fix actually holds when the investigation
+concluded "the discount is divided by a count that can be zero" and no file in the
+repository says `discount` anywhere.
 
 Passages rather than files, because passages are what the index holds: a cut of
 source with the lines it spans. Nothing here reads a repository - the passages

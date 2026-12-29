@@ -1,10 +1,9 @@
 """The deployment channel: what one deployment changed.
 
-The fifth, and the second that is not a window over time. What a deployment
-changed is a fact about one commit, so there is nothing to date, nothing to widen
-and no reading to record - but unlike the register it takes an argument, because
-there is more than one deployment and which one is being asked about is the
-model's to name.
+Not a window over time. What a deployment changed is a fact about one commit, so there
+is nothing to date, nothing to widen and no reading to record - but unlike the register
+it takes an argument, because there is more than one deployment and which one is being
+asked about is the model's to name.
 
 The one channel that composes with another. The change channel says a deployment
 happened and hands over its revision; this says what was in it. So its

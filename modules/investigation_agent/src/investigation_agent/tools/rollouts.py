@@ -1,9 +1,8 @@
 """The rollout channel: whether the deployment has finished arriving.
 
-The sixth, and the third that is not a window over time. Whether a rollout
-converged is a fact about the deployment running now, so there is nothing to
-date, nothing to widen and no reading to record - and, like the register, nothing
-for a model to name: the service is the incident's.
+Not a window over time. Whether a rollout converged is a fact about the deployment
+running now, so there is nothing to date, nothing to widen and no reading to record -
+and, like the register, nothing for a model to name: the service is the incident's.
 
 The one channel whose ordinary answer is itself a finding. Every scenario the
 fixture stages but one answers that the deployment converged, and that is not a

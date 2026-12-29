@@ -16,12 +16,11 @@ admission nor build one with - a strategy says what would help, and has no
 business also saying what is permitted.
 
 A second question is asked of the registry rather than of any strategy, and
-`why_nothing_was_proposed` is it: why a candidate reached the gate with no
-action. The gate needs it to tell three silences apart - a mitigation that
-could not identify what to act on, a change the candidate named that the record
-does not hold, and a mode Argus takes nothing for (`why_no_mitigation_answers`)
-- and asking it here is what keeps the gate from holding its own copy of what
-Argus can do.
+`why_nothing_was_proposed` is it: why a candidate reached the gate with no action. The
+gate needs it to tell the silences apart - a mitigation that could not identify what to
+act on, a change the candidate named that the record does not hold, a flag somebody has
+already put back, and a mode Argus takes nothing for (`why_no_mitigation_answers`) - and
+asking it here is what keeps the gate from holding its own copy of what Argus can do.
 """
 
 from __future__ import annotations
@@ -193,13 +192,13 @@ class RollBackDeploymentStrategy:
     """Answering a change that was deployed into a broken state by putting the
     deployment back on the revision before it.
 
-    The third generic mitigation, and the one that is neither a value nor a
-    process. What it restores was already deployed and already reviewed, which
+    The generic mitigation that restores neither a value nor a process but a
+    revision. What it restores was already deployed and already reviewed, which
     is what admits it unasked - Argus replays somebody's change rather than
     authoring one, and writing to the repository would be the other thing
     entirely.
 
-    Two modes are answered here, and that is not a compromise: a revision
+    More than one mode is answered here, and that is not a compromise: a revision
     carries the code and the configuration it shipped with, so the platform's
     rollback is one operation over both. A configuration changed into a broken
     state and new code that broke it are different accounts of an incident and
@@ -296,11 +295,11 @@ class RestartDependencyStrategy:
 class ScaleOutStrategy:
     """Answering load that outgrew its capacity by adding capacity.
 
-    The fourth generic mitigation, and the only one that adds something rather
-    than restoring something. That is not a weaker kind of answer: Google SRE's
-    own list of generic mitigations names adding capacity beside draining,
-    rolling back and restarting, and what admits any of them unasked is
-    membership of the declared set rather than what they leave behind.
+    The only generic mitigation that adds something rather than restoring something.
+    That is not a weaker kind of answer: Google SRE's own list of generic mitigations
+    names adding capacity beside draining, rolling back and restarting, and what admits
+    any of them unasked is membership of the declared set rather than what they leave
+    behind.
 
     It answers the other half of resource exhaustion. A leak is answered by
     reclaiming what accumulated, which a restart does without knowing what
@@ -344,10 +343,10 @@ class ScaleOutStrategy:
 class PinAutoscalerStrategy:
     """Answering a controller that will not settle by taking away its room to shrink.
 
-    The fifth generic mitigation, and the first that stops something rather than
-    adding or restoring something. The set's criterion is unchanged by that, as it
-    was unchanged by the one that adds: what admits an action unasked is membership
-    of the declared set, never what kind of change it makes.
+    The generic mitigation that stops something rather than adding or restoring
+    something. The set's criterion is unchanged by that, as it was unchanged by the one
+    that adds: what admits an action unasked is membership of the declared set, never
+    what kind of change it makes.
 
     It answers the other half of capacity, and the half is not a smaller version of
     the first. A deployment that outgrew its size has too little capacity and is
@@ -396,19 +395,18 @@ class PinAutoscalerStrategy:
 class DiscardCacheEntriesStrategy:
     """Answering copies that stopped agreeing with their records by throwing them away.
 
-    The sixth generic mitigation, and the first that removes something rather than
-    restoring, adding or stopping something. The set's criterion is unchanged by
-    that, as it was unchanged by the one that adds and the one that stops: what
-    admits an action unasked is membership of the declared set, never the kind of
-    change it makes. This is the member most likely to be read as a weakening,
-    because removing data sounds heavier than reverting a value - and it is
-    not, because what it removes was derived from records it never touches.
+    The generic mitigation that removes something rather than restoring, adding or
+    stopping something. The set's criterion is unchanged by that, as it was unchanged by
+    the one that adds and the one that stops: what admits an action unasked is
+    membership of the declared set, never the kind of change it makes. This is the
+    member most likely to be read as a weakening, because removing data sounds heavier
+    than reverting a value - and it is not, because what it removes was derived from
+    records it never touches.
 
     It is also the one strategy whose action is addressed by something the
-    evidence had to name. The other six are addressed to a flag the provider
-    recorded or to a service the alert named - the pin to a card holding that
-    service to a card the recorded placement names; an entry in a store is
-    addressed by
+    evidence had to name. Every other is addressed to a flag the provider recorded, or
+    to a service the alert or the register named - the pin to a card holding that
+    service to a card the recorded placement names. An entry in a store is addressed by
     a key, a key's format belongs to whoever wrote the store, and so there is no
     honest way for Argus to work one out. The check that found the divergence
     built those keys in order to compare the copies, which is why it can hand them
@@ -511,10 +509,10 @@ class PinToAcceleratorStrategy:
     """Answering a replica moved onto another card by holding the deployment to
     the card the fleet ran on.
 
-    The seventh generic mitigation, and a drain: pods move off a class of hardware
-    and nothing deployed changes. Admitted on the ground every member is -
-    somebody declared it - and named beside rolling back, restarting and adding
-    capacity on Google SRE's own list.
+    A drain, as a generic mitigation: pods move off a class of hardware and nothing
+    deployed changes. Admitted on the ground every member is - somebody declared it -
+    and named beside rolling back, restarting and adding capacity on Google SRE's own
+    list.
 
     The deployment comes from the alert, as every action addressed to a service's
     platform does. The card comes from the placement the round recorded against
@@ -554,22 +552,22 @@ Reasons = Mapping[FailureMode, Refusal]
 # takes nothing for, and each of those is absent deliberately rather than
 # pending - `NO_MITIGATION_BECAUSE` below says why, one mode at a time.
 #
-# Many-to-one, and the three deployment modes are where that shows: a revision
+# Many-to-one, and the modes a returned deployment answers show it: a revision
 # carries the code and the configuration it shipped with, so returning the
 # deployment answers a bad deploy and a broken value alike. A mode is a
 # distinction a reader of an incident makes, never one this mapping makes for
 # them - what separates those two is the account the incident gives and the fix
 # left afterwards, not what is done about it now.
 #
-# The third of them reaches this strategy for a reason the other two do not
-# share, and it is worth reading before anybody concludes the mapping is merely
+# An in-flight compatibility break reaches this strategy for a reason neither of those
+# shares, and it is worth reading before anybody concludes the mapping is merely
 # loose. For a bad deploy and a broken value, returning the deployment *removes*
 # the thing that was wrong. For an in-flight compatibility break nothing that was
 # deployed is wrong: each revision alone would work, and what returning the
 # deployment does is get every replica onto one of them. One call, two things
 # achieved - and the record says which in the hypothesis rather than in the
 # action, because the narration dispatches on what was done and what was done is
-# identical in all three. A line that varied with the diagnosis would put a
+# identical whichever it is. A line that varied with the diagnosis would put a
 # verdict in a sentence about a call the platform answered the same way.
 #
 # The two restarts are the other shape of the same thing, and they are two
@@ -586,13 +584,12 @@ Reasons = Mapping[FailureMode, Refusal]
 # so they map to different strategies and a reader who cannot tell them apart
 # gets the wrong one. That is what the mode is for.
 #
-# The capacity family's third member sharpens that to a point. A flapping
-# autoscaler *is* a saturated deployment at the bottom of every cycle, so the
-# near-miss is not a careless reading of different evidence - it is the same
-# evidence, read a minute too early. And the wrong answer is worse here than
-# anywhere else in this mapping: a scale-out against a controller that owns the
-# count is the incident performed by Argus rather than an action that merely fails
-# to help. What separates them is one series, and it is retrievable.
+# A flapping autoscaler sharpens that to a point. It *is* a saturated deployment at the
+# bottom of every cycle, so the near-miss is not a careless reading of different
+# evidence - it is the same evidence, read a minute too early. And the wrong answer is
+# worse here than anywhere else in this mapping: a scale-out against a controller that
+# owns the count is the incident performed by Argus rather than an action that merely
+# fails to help. What separates them is one series, and it is retrievable.
 DEFAULT_STRATEGIES: Strategies = {
     FailureMode.BAD_DEPLOYMENT: RollBackDeploymentStrategy(),
     FailureMode.FEATURE_FLAG_TOGGLE: RevertFeatureFlagStrategy(),
@@ -608,29 +605,27 @@ DEFAULT_STRATEGIES: Strategies = {
     # `None`, and the incident then ends saying a person is needed without
     # saying what for. Named here so there is something to recommend.
     FailureMode.SILENT_DATA_CORRUPTION: UndoTheRecordedChangeStrategy(),
-    # The fourth mode returning a deployment, and the only one where what comes
-    # back is the sight of the service rather than its behaviour. Nothing about
-    # the service got worse; a revision changed what reaches the scrape, and
-    # returning it is what restores the readings. So what confirms this action
-    # is the rows existing again rather than a level coming down, which is the
-    # one place in this table where the action and what judges it come apart.
+    # The only mode returning a deployment where what comes back is the sight of the
+    # service rather than its behaviour. Nothing about the service got worse; a revision
+    # changed what reaches the scrape, and returning it is what restores the readings.
+    # So what confirms this action is the rows existing again rather than a level coming
+    # down, which is the one place in this table where the action and what judges it
+    # come apart.
     FailureMode.MONITORING_BLIND_SPOT: RollBackDeploymentStrategy(),
-    # The sixth mitigation, and the only entry here whose action is addressed by
-    # something no other mode's evidence carries. Every other strategy can be
-    # handed an incident and work out what to act on; this one is handed the
-    # addresses or proposes nothing, because a cache key is not Argus's to
-    # compose.
+    # The only entry here whose action is addressed by something no other mode's
+    # evidence carries. Every other strategy can be handed an incident and work out what
+    # to act on; this one is handed the addresses or proposes nothing, because a cache
+    # key is not Argus's to compose.
     FailureMode.STATE_DIVERGENCE: DiscardCacheEntriesStrategy(),
-    # The fifth mode returning a deployment, and the one whose requests never
-    # failed: the revision made the answers worse while every request still
-    # succeeded as fast as before. Returning it restores the answers, and what
-    # confirms that is the rule that paged - whose series is the only one that
-    # moved.
+    # The mode returning a deployment whose requests never failed: the revision made the
+    # answers worse while every request still succeeded as fast as before. Returning it
+    # restores the answers, and what confirms that is the rule that paged - whose series
+    # is the only one that moved.
     FailureMode.OUTPUT_QUALITY_DEGRADATION: RollBackDeploymentStrategy(),
-    # The seventh mitigation, and the near-miss of the entry above. Both are
-    # answers that got worse while every request still succeeded as fast as
-    # before; what separates them is whether a revision or a placement changed at
-    # the onset, and the two are undone by opposite kinds of action.
+    # The near-miss of the entry above. Both are answers that got worse while every
+    # request still succeeded as fast as before; what separates them is whether a
+    # revision or a placement changed at the onset, and the two are undone by opposite
+    # kinds of action.
     FailureMode.ACCELERATOR_HETEROGENEITY: PinToAcceleratorStrategy()
 }
 

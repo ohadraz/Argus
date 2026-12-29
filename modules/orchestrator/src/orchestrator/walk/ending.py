@@ -17,7 +17,7 @@ def stopping_when_a_person_ended_it(
     sends it, instead of round the walk again.
 
     Applied at registration to every router, for the reason `with_status` is
-    applied to every node: five routers cannot each be trusted to remember, and
+    applied to every node: the routers cannot each be trusted to remember, and
     the one that forgot would be the loop. A person's ending is the one routing
     decision that is the same wherever in the walk it is asked.
 

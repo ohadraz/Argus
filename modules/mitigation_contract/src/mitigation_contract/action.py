@@ -30,11 +30,11 @@ class Verdict(StrEnum):
     thing a stopped experiment must not leave behind. The change it made is
     still out there, which is why the outcome carries its undo descriptor.
 
-    `NOT_ATTEMPTED` is the fourth way no verdict is reached, and it is the one
-    that keeps the walk moving. The action was admitted and then refused by the
-    tier that performs it, because the action itself is exhausted: a deployment
-    already at the most replicas Argus may ask for, an autoscaler whose floor
-    already meets its ceiling. Nothing is broken and nothing was changed.
+    `NOT_ATTEMPTED` is no verdict either, and the walk goes on. The action was admitted
+    and then refused by the tier that performs it, because the action itself is
+    exhausted: a deployment already at the most replicas Argus may ask for, an
+    autoscaler whose floor already meets its ceiling. Nothing is broken and nothing was
+    changed.
 
     It is neither of the two it would otherwise collapse into, and both
     collapses cost something real. `ESCALATED` stops the walk, so an incident
@@ -48,15 +48,14 @@ class Verdict(StrEnum):
     So it says what is true - the action could not be taken, and the cause is
     still open - and the walk moves to its next candidate on those terms.
 
-    `PLATFORM_UNREACHABLE` is the fifth, and the only one that is not about the
-    action at all. The tier was reached and the platform it would have acted
-    through was not, so nothing was asked and nothing was changed. It keeps the
-    walk moving like `NOT_ATTEMPTED`, and says something `NOT_ATTEMPTED` cannot:
-    that every *other* action through that platform is unavailable too, which is
-    what lets a walk pass over three candidates and reach for the fourth instead
-    of ending. Folded into `NOT_ATTEMPTED` it would make that member cover two
-    reasons - a bound reached, and a platform that never answered - and a
-    postmortem reading it would report a bound nothing ever hit.
+    `PLATFORM_UNREACHABLE` is the only one that is not about the action at all. The tier
+    was reached and the platform it would have acted through was not, so nothing was
+    asked and nothing was changed. It keeps the walk moving like `NOT_ATTEMPTED`, and
+    says something `NOT_ATTEMPTED` cannot: that every *other* action through that
+    platform is unavailable too, which is what lets a walk pass over three candidates
+    and reach for the fourth instead of ending. Folded into `NOT_ATTEMPTED` it would
+    make that member cover two reasons - a bound reached, and a platform that never
+    answered - and a postmortem reading it would report a bound nothing ever hit.
     """
 
     CONFIRMED = "confirmed"
@@ -467,12 +466,12 @@ class ScaleOut(ActionKind,
                reports_what_it_changed=False):
     """Giving a deployment more replicas than it was sized for.
 
-    The fourth generic mitigation, and the only one that adds something rather
-    than restoring something. That is not a weakening of the criterion: what
-    admits an action unasked is membership of the declared set (spec §13), never
-    whether the change can be put back - and this one happens to be reversible
-    anyway. Google SRE's own list of generic mitigations names adding capacity
-    beside draining, rolling back and restarting.
+    The only generic mitigation that adds something rather than restoring something.
+    That is not a weakening of the criterion: what admits an action unasked is
+    membership of the declared set (spec §13), never whether the change can be put
+    back - and this one happens to be reversible anyway. Google SRE's own list of
+    generic mitigations names adding capacity beside draining, rolling back and
+    restarting.
 
     The application, and no count. Which count to scale to is named nowhere here
     for a stronger version of the reason a rollback names no revision: a target
@@ -520,10 +519,10 @@ class PinAutoscaler(ActionKind,
                     reports_what_it_changed=False):
     """Holding a deployment's size still by raising its autoscaler's floor.
 
-    The fifth generic mitigation, and the first that stops something rather than
-    adding or restoring something. The criterion is unchanged by that, as it was
-    unchanged by a mitigation that adds: what admits an action unasked is
-    membership of the declared set (spec §13), never what kind of change it makes.
+    The generic mitigation that stops something rather than adding or restoring
+    something. The criterion is unchanged by that, as it was unchanged by a mitigation
+    that adds: what admits an action unasked is membership of the declared set (spec
+    §13), never what kind of change it makes.
 
     It answers a control loop rather than a change or a state, which is what
     separates it from every action above. A flag was moved once, a revision shipped
@@ -578,12 +577,11 @@ class DiscardCacheEntries(ActionKind,
                           reports_what_it_changed=True):
     """Throwing away the copies of something that have stopped agreeing with it.
 
-    The sixth generic mitigation, and the first that removes something rather
-    than restoring, adding or stopping something. The criterion is unchanged
-    again, and saying so a third time is the point: what admits an action unasked
-    is membership of the declared set (spec §13), never the kind of change it
-    makes - and this is the member most likely to be mistaken for a weakening,
-    because removing data sounds heavier than reverting a value and is not.
+    The generic mitigation that removes something rather than restoring, adding or
+    stopping something. The criterion is unchanged by that too: what admits an action
+    unasked is membership of the declared set (spec §13), never the kind of change it
+    makes - and this is the member most likely to be mistaken for a weakening, because
+    removing data sounds heavier than reverting a value and is not.
 
     Nothing is lost. What is discarded was derived from a store this never
     touches, the service recomputes from that store on the next read, and what is
@@ -647,7 +645,7 @@ class PinToAccelerator(ActionKind,
                        reports_what_it_changed=False):
     """Holding a deployment's pods to one kind of accelerator.
 
-    The seventh generic mitigation, and a drain in Google SRE's sense: traffic is
+    A drain, in Google SRE's sense of the generic mitigation: traffic is
     moved off a class of hardware without anything deployed changing. It is
     admitted on that ground, which is the set's own (spec §13), and not because
     it can be put back - though it can.
@@ -892,7 +890,7 @@ class CapacityRestored(BaseModel):
 class AcceleratorPinRestored(BaseModel):
     """Which of the two things a pin to an accelerator changed were put back.
 
-    `AutoscalingRestored`'s shape for the fourth action that changes live state
+    `AutoscalingRestored`'s shape for another action that changes live state
     under a GitOps controller, and two flags for that one's reason: a deployment
     back on the selector it had looks right from every angle a reader has, and is
     silently receiving nothing anybody ships to it while the reconciliation Argus
@@ -1119,7 +1117,7 @@ class Outcome(BaseModel):
     first judged anything - so the candidate's row is decided on this rather
     than on a word that means both.
 
-    A field rather than a seventh `Verdict` member because nothing routes on it.
+    A field rather than another `Verdict` member because nothing routes on it.
     The status derived from either is the same, the walk ends either way, and
     the only reader is the `tested` argument on the candidate's row. A member
     would put the distinction into a stored vocabulary and give

@@ -180,10 +180,10 @@ class ReadTier:
                           excluding_argus_s_own: bool = False) -> list[ChangeEvent]:
         """Reads what changed on a service within one window of an incident.
 
-        The third retrieval channel (spec §16). Its window is deliberately far
-        wider than a log window's: a deploy or a flag flip can precede the symptoms
-        it causes by an unbounded lag, and there are only ever a handful of changes
-        to read where there would be millions of log lines.
+        The change channel (spec §16). Its window is deliberately far wider than a log
+        window's: a deploy or a flag flip can precede the symptoms it causes by an
+        unbounded lag, and there are only ever a handful of changes to read where there
+        would be millions of log lines.
 
         Raises rather than returning an empty list when the change source cannot be
         reached, because "nothing changed" is a conclusion a caller will act on.

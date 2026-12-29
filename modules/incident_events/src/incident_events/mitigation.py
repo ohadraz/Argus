@@ -199,10 +199,10 @@ class RecoveryChecked(Event):
 class VerdictReached(Event):
     """What the service said about an action once it had been measured.
 
-    The verdict is carried as the value rather than as its spelling: the four
+    The verdict is carried as the value rather than as its spelling: the
     answers already have a name in this system, and an event typed `str` is
     one every reader downstream has to recognise a word in - which is how a
-    page and a policy end up matching on different sets of four.
+    page and a policy end up matching on different sets of them.
 
     Which action it was, and whether it was performed at all. An attempt that
     ended before its write is announced by nothing else - the announcement is
@@ -336,10 +336,10 @@ class ActionRecommended(Event):
 class PlatformUnavailable(Event):
     """A platform Argus acts through did not answer, and what went with it.
 
-    The account of a thing that is never about one action. Five of the seven
-    generic mitigations reach the estate through the deployment platform, so a
-    platform that is not answering has taken five away at once - and an incident
-    that was then mitigated by the one action on a live platform reads, without
+    The account of a thing that is never about one action. Most generic
+    mitigations reach the estate through the deployment platform, so one that
+    is not answering has taken all of those away at once - and an incident
+    that was then mitigated by an action on a live platform reads, without
     this, as though Argus simply preferred that action. Which is the record
     misstating the reasoning it exists to hold.
 

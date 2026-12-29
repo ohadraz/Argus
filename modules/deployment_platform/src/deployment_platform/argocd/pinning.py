@@ -1,12 +1,12 @@
 """Holding a deployment's autoscaler still through the platform (spec §7.3, §12.1,
 §13).
 
-The Argo CD adapter's autoscaler pin, the port's `autoscaler_pins` - the write
-tier's fifth action, and the first that *stops* something rather than adding or
-restoring something. It stops it by raising a floor: the controller is
-left running, with nowhere left to scale down to. Nothing is removed, nothing is
-deleted, and the ceiling a human declared is never moved - which is what keeps
-this reversible, and what makes the thing to put back one number.
+The Argo CD adapter's autoscaler pin, the port's `autoscaler_pins` - the write tier's
+action that *stops* something rather than adding or restoring something. It stops it by
+raising a floor: the controller is left running, with nowhere left to scale down to.
+Nothing is removed, nothing is deleted, and the ceiling a human declared is never
+moved - which is what keeps this reversible, and what makes the thing to put back one
+number.
 
 Written as the scale-out beside it is: a merge patch of the resource itself, with
 Argus's mark beside the floor. How is the client's (`client.ArgoCdClient`).

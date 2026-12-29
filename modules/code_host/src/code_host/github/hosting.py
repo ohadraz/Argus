@@ -17,7 +17,7 @@ And that each asks GitHub through the one `RateLimit` its class keeps, so that a
 limit told to any of its requests holds them all until it is over - whichever
 repository each is about, since the limit is on the token. That is why one of each
 serves every repository, and is told which with each call. It holds for one
-adapter, and so for one process: the three that build one do not tell each other,
+adapter, and so for one process: the processes that build one do not tell each other,
 and each finds a limit out by a request of its own.
 """
 

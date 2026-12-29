@@ -489,7 +489,7 @@ def _the_investigation(read: ReadTier,
         # agent has, so their model calls are filed in one place.
         publisher=publisher,
         recorder=recorder,
-        # What the read tier serves, as that tier declares it. Which three of its
+        # What the read tier serves, as that tier declares it. Which of its
         # tools the model is offered is the agent's to say, and it asks with its
         # own list.
         read_tier_tools=read.offered,
@@ -677,11 +677,11 @@ def _the_closing(connections: Connections,
     # middle of an incident.
     judged_under = judge_policy(vendors.model_settings.judge_model,
                                 settings.postmortem.judge_effort)
-    # The postmortem's own model and effort, handed over here because this is
-    # where an agent is assembled. It is the cheapest of the three to serve and
-    # the clearest candidate for a lower effort: one piece of prose, every figure
-    # already measured, and no tools to explore with. The brief is the agent's,
-    # and arrives inside the policy it hands out.
+    # The postmortem's own model and effort, handed over here because this is where an
+    # agent is assembled. It is cheaper to serve than the agents that explore, and the
+    # clearest candidate for a lower effort: one piece of prose, every figure already
+    # measured, and no tools to explore with. The brief is the agent's, and arrives
+    # inside the policy it hands out.
     postmortem_written_under = postmortem_policy(vendors.model_settings.postmortem_model,
                                                  settings.postmortem.postmortem_effort)
     # The postmortem's model and effort - one short paragraph, every figure

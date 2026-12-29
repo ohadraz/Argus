@@ -1,6 +1,6 @@
 """The kinds of change that leave something to put back, one row each.
 
-Five of the seven kinds of action leave one: a flag set, a deployment rolled
+These are the kinds of action that leave one: a flag set, a deployment rolled
 back, a deployment scaled out, an autoscaler's floor raised, and pods held to
 one card. Each is asked the same questions - what it would be, make it as
 planned, whether a claim's was made, whether one made is still as Argus left it,

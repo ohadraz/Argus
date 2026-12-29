@@ -686,7 +686,7 @@ def _the_incident_needs_a_person(work: UnitOfWork,
     `escalated` because it is what the walk already means by "a person is needed
     and Argus has no move left", and an exception nobody planned for is the
     plainest case of it. The alternative - a status of its own for a walk that
-    crashed - would be a sixth thing every reader has to learn in order to
+    crashed - would be one more thing every reader has to learn in order to
     discover that it means what `escalated` already means.
 
     In the transaction that settles the run, and inside a block of its own

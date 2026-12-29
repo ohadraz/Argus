@@ -67,7 +67,7 @@ class CandidateCursor(BaseModel):
     # The candidate under test - the one the gate judges and Mitigation acts
     # on. Kept beside the list rather than derived at every use, because every
     # node downstream asks "the hypothesis this incident is about", and making
-    # each of them index into a list would be four chances to index differently.
+    # each of them index into a list would be as many chances to index differently.
     hypothesis: Hypothesis | None = None
     # Every explanation the investigation offered, best first, and how far along
     # them the walk has got. The list is what makes a refuted mitigation
@@ -342,12 +342,11 @@ class IncidentState(BaseModel):
 def status_after(state: IncidentState, max_rounds: int) -> IncidentStatus:
     """Where the incident stands, given everything done to it so far (spec §10).
 
-    The state machine, stated once. Every node in the graph produces work - a
-    verdict measured against re-queried metrics, a list of candidates, an
-    attempt that did not help - and the status is a conclusion drawn from that
-    work rather than a decision any node gets to make. Five nodes each drawing
-    it separately is how `fixing` came to mean "looking for the next candidate"
-    in one place and "Code-Fix is working" in another.
+    The state machine, stated once. Every node in the graph produces work - a verdict
+    measured against re-queried metrics, a list of candidates, an attempt that did not
+    help - and the status is a conclusion drawn from that work rather than a decision
+    any node gets to make. Each node drawing it separately is how `fixing` came to mean
+    "looking for the next candidate" in one place and "Code-Fix is working" in another.
 
     Pure, and deliberately so. Every input here was measured: a verdict comes
     from metrics re-queried after the change, an index from a list the

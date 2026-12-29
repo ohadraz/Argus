@@ -20,10 +20,10 @@ from mitigation_contract import TakenAction, Verdict, WhatWasTried, the_identity
 
 from incident_memory.records import RememberedIncident
 
-# The two outcomes that say something about the action that was taken. The
-# other two members of `Verdict` say only that nothing was learned: an action
-# that could not be performed at all, and one abandoned while the service was
-# still being watched.
+# The outcomes that say something about the action that was taken. No other
+# member of `Verdict` does: the action was never performed, was stopped while the
+# service was still being watched, or ended with a person called - which is said
+# alike of one the service judged and one nobody saw it answer.
 VERDICTS_THAT_JUDGE_AN_ACTION: frozenset[Verdict] = frozenset(
     {Verdict.CONFIRMED, Verdict.REFUTED}
 )

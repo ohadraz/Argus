@@ -1,11 +1,10 @@
 """Discarding the cache entries an incident's evidence named (spec §7.3, §12.1).
 
-The write tier's sixth action, and the first that does not go through a control
-plane. No control plane offers this one: a platform's built-in resource actions
-reach a workload's lifecycle and its size - restart, scale, pause, resume - and
-none of them reaches what a cache holds. So this action speaks to the store
-itself, through the cache store's port (`cache_store`), whose adapter speaks the
-protocol that store publishes.
+The write tier's action that goes through no control plane, because none offers it: a
+platform's built-in resource actions reach a workload's lifecycle and its size -
+restart, scale, pause, resume - and none of them reaches what a cache holds. So this
+action speaks to the store itself, through the cache store's port (`cache_store`), whose
+adapter speaks the protocol that store publishes.
 
 Everything above the port sees a list of keys going in and a count coming back.
 The keys are addresses and arrive from the evidence that named them; this module

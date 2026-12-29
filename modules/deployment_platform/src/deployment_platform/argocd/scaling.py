@@ -1,9 +1,8 @@
 """Making a deployment larger through the platform (spec §7.3, §12.1, §13).
 
-The Argo CD adapter's scale-out, the port's `scale_outs` - the write tier's fourth
-action, and the only one that adds something rather than restoring something.
-Everything above the port sees an application name going in and a record of what
-changed coming back.
+The Argo CD adapter's scale-out, the port's `scale_outs` - the write tier's only action
+that adds something rather than restoring something. Everything above the port sees an
+application name going in and a record of what changed coming back.
 
 A merge patch of the Deployment's count through Argo CD's own resource route, with
 Argus's mark beside it. Not the `scale` action Argo CD builds in, which writes the

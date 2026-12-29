@@ -164,7 +164,7 @@ def get_change_events(service: str,
                       excluding_argus_s_own: bool = False) -> list[ChangeEvent]:
     """Returns what changed on a service within one window (spec §16).
 
-    The third retrieval channel, beside logs and metrics. Metrics say when an
+    The change channel, beside logs and metrics. Metrics say when an
     incident started and logs say what the service said about it; this says
     what *changed* - which is what a cause actually is. Its window is the
     caller's and is passed on untouched: this tool decides nothing about which

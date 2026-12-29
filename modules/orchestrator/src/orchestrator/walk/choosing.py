@@ -121,7 +121,7 @@ def next_candidate_node(state: IncidentState,
     # Names the actions rather than the platform alone, and derives them from the
     # kinds rather than listing them, so a further mitigation cannot leave this
     # sentence stale. A reader told only that a platform is down has to work out
-    # which of Argus's seven went with it, which is what saying anything here is
+    # which of Argus's actions went with it, which is what saying anything here is
     # for.
     if state.history.unreachable_platforms:
         return StateDelta(
@@ -195,7 +195,7 @@ def _what_the_platforms_took_away(platforms: Sequence[Platform]) -> str:
     """The escalation's own sentence: which platform, and what went with it.
 
     Both halves, because a reader acts on the second. "The deployment platform
-    is not answering" sends somebody to look at one thing; naming the four
+    is not answering" sends somebody to look at one thing; naming the
     actions it carries tells them what Argus could not do about the incident
     they are now holding, which is the question they actually have.
 

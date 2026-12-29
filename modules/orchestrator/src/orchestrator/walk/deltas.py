@@ -8,7 +8,7 @@ machine as whatever the node happened to build.
 
 So a node returns this instead, and `with_status` - which every node already
 passes through - is the single function that speaks LangGraph's convention. One
-boundary rather than seven.
+boundary rather than one in every node.
 
 Only what a node sets is sent on. `model_fields_set` is what makes that true:
 an absent field is absent from the update, where a default would be the node

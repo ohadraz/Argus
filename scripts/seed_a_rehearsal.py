@@ -398,7 +398,7 @@ def _a_controller_that_will_not_settle(was: dict[str, Any]) -> dict[str, Any]:
     somebody who already knows which mode this is.
 
     So what a green replay of this set proves is the plumbing and nothing else:
-    the mode reaching the fifth strategy, the gate admitting it, the tier reading
+    the mode reaching the autoscaler's pin, the gate admitting it, the tier reading
     the live bounds before it patches, the controller stopping, and the walk
     carrying on to a postmortem. Whether a model reads a moving `cpu_limit_cores`
     correctly is measured by the eval pair and by the paid recording, never here.
@@ -1276,8 +1276,8 @@ _THE_ANSWERS_THAT_HAVE_TO_DIFFER: Final[
     # collected in that mode only.
     "both-control-plane-unreachable": ((THE_TOOL_THAT_ANSWERS,
                                         _a_deployment_ranked_above_a_flag),),
-    # `both` alone, and here the reason is the opposite of the four above it.
-    # Those are collected in that mode only because nothing about their claim
+    # `both` alone, and here the reason is the opposite of the one given above:
+    # those sets are collected in that mode only because nothing about their claim
     # varies by which tool found a file. This one is *excluded* from `meaning`
     # only, and will be recorded under `grep` as well - so the day that happens
     # a `grep-` set becomes worth fabricating too. Until then `both` is the mode

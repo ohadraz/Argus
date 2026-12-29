@@ -160,10 +160,10 @@ def _register_telemetry(mcp: TracedMCPServer,
                         rules: AlertingPlatform) -> None:
     """Registers the tools that read what the service did and what changed
     around it: its logs, its metrics and its changes."""
-    # The deploy history for a window, as the change channel asks for it. The
-    # deployment channel and the rollout channel are handed the platform itself,
-    # so one object decides where the platform is for all three - and the code
-    # host likewise, which says where each revision can be read.
+    # The deploy history for a window, as the change channel asks for it. The other
+    # channels that read the platform are handed it as well, so one object decides where
+    # it is for all of them - and the code host likewise, which says where each revision
+    # can be read.
     def deploys(application: str,
                 *,
                 window_start: str,

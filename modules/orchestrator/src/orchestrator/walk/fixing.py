@@ -94,13 +94,13 @@ def codefix_node(state: IncidentState,
     it as `somebody_elses_fault_for`):
     there "nobody looked" is the finding, and the gate's refusal line says it.
 
-    Three outcomes rather than two, because a proposal that could not be *made*
+    More than a fix or none (`FixOutcome`), because a proposal that could not be *made*
     is a different thing from one that was not warranted - and the difference
     matters to whoever reads it: "no fix was found" is a verdict on the code,
     where "the repository refused" is something somebody can go and repair
     before asking again.
 
-    A service Argus was given no repository for is a fourth: nobody looked, and
+    A service Argus was given no repository for is different again: nobody looked, and
     what there is to do is declare the repository.
 
     **It publishes its own account, rather than only narrating.** Every other

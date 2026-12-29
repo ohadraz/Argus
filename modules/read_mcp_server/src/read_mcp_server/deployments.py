@@ -1,10 +1,9 @@
 """What one deployment changed, read as evidence (spec §16).
 
-The fifth retrieval channel, and the only one that answers about a change rather
-than about the service. Two sources meet here and neither leaves the tier: the
-deployment history says which revision was running before the one being asked
-about, and the repository says what differs between the two. A caller names one
-revision and learns what landed.
+The only retrieval channel that answers about a change rather than about the service.
+Two sources meet here and neither leaves the tier: the deployment history says which
+revision was running before the one being asked about, and the repository says what
+differs between the two. A caller names one revision and learns what landed.
 
 It exists for one distinction nothing else here can make. A bad deployment and a
 broken configuration arrive the same way, move the same signals, and are put right

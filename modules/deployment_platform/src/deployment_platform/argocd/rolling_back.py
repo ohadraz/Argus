@@ -1,8 +1,7 @@
 """Rolling a deployment back through the platform (spec §7.3, §12.1).
 
-The Argo CD adapter's rollback, the port's `rollbacks` - the write tier's third
-action. Everything above the port sees an application name going in and a
-record of what changed coming back.
+The Argo CD adapter's rollback, the port's `rollbacks`. Everything above the port sees
+an application name going in and a record of what changed coming back.
 
 The deployment rather than its configuration, because a revision carries the
 code and the configuration it shipped with and the platform returns both

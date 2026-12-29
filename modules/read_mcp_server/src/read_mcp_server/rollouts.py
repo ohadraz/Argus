@@ -1,14 +1,12 @@
 """Whether a deployment converged, read as evidence (spec §16).
 
-The sixth retrieval channel, and the only one that reads a deployment as a
-stretch rather than as an instant. Every channel before it describes something
-that happened at a moment: the metrics say when the service departed, the logs
-say what it said about it, the flag provider and the deploy history say what
-changed, and the diff says what a change carried. The history in particular
-records that a revision was deployed and is silent on whether it finished
-arriving - so a rollout that stopped part way is invisible to all five, and that
-is precisely what separates a revision that is wrong from two revisions serving
-at once.
+The only retrieval channel that reads a deployment as a stretch rather than as an
+instant. Every other describes something that happened at a moment: the metrics say when
+the service departed, the logs say what it said about it, the flag provider and the
+deploy history say what changed, and the diff says what a change carried. The history in
+particular records that a revision was deployed and is silent on whether it finished
+arriving - so a rollout that stopped part way is invisible to all of them, and that is
+precisely what separates a revision that is wrong from two revisions serving at once.
 
 Two reads meet here and neither leaves the tier. The live Deployment says how
 many replicas have reached the new revision and whether the rolling update is

@@ -51,12 +51,11 @@ class RevisionSource(BaseModel):
 class ChangeEvent(BaseModel):
     """Something that changed on the service, as Argus sees it (spec §16).
 
-    The third retrieval channel's model, beside `MetricBucket` and the raw log
-    line. Metrics say *when* an incident started and logs say what the service
-    said about it; this says *what changed* - which is what a cause actually
-    is. The lag between a change and the symptoms it produces is unbounded, so
-    these are retrieved over their own much wider window: changes are sparse
-    where log lines are not.
+    The change channel's model, beside `MetricBucket` and the raw log line. Metrics say
+    *when* an incident started and logs say what the service said about it; this says
+    *what changed* - which is what a cause actually is. The lag between a change and the
+    symptoms it produces is unbounded, so these are retrieved over their own much wider
+    window: changes are sparse where log lines are not.
 
     Vendor-neutral by construction. Argo, a flag provider's audit log and a
     CI system all describe a change differently, and each gets an adapter that

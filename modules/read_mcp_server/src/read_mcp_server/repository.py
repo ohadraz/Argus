@@ -1,13 +1,12 @@
 """Reading the Target Service's own source (spec §7.4, §12.1, §13).
 
-The read tier's fourth channel, and the one a fault is localized in: what files
-there are, what one of them says, and every line matching a substring. The
-second is the code host's answer as it stands, asked by `server`; the other two
-are scoped here. Between them a model can find a bug in a repository small
-enough to hold in mind, which is what the Target Service is - and they are
-deliberately not enough for a repository that is not, because deciding what to
-read when you cannot read everything is a different problem with a different
-answer, and the benchmark rather than this module is where that answer should
+The read tier's channel a fault is localized in: what files there are, what one of them
+says, and every line matching a substring. What a file says is the code host's answer as
+it stands, asked by `server`; the other two are scoped here. Between them a model can
+find a bug in a repository small enough to hold in mind, which is what the Target
+Service is - and they are deliberately not enough for a repository that is not, because
+deciding what to read when you cannot read everything is a different problem with a
+different answer, and the benchmark rather than this module is where that answer should
 come from.
 
 Nothing here can write. The code host this tier is handed is typed as its reads

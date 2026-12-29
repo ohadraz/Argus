@@ -296,7 +296,7 @@ def main() -> None:
     the_suites_keep_to_the_autonomy_contract()
     no_repository_commits()
     # Built once: it is the whole workspace with every third party in it, and
-    # eleven rules read it.
+    # most of the rules below read it.
     whole = the_whole_graph()
     every_vendor_is_spoken_by_its_adapter_alone(whole)
     the_driver_is_spoken_to_by_the_store_alone(whole)

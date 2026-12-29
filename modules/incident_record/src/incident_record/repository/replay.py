@@ -5,9 +5,8 @@ the only thing that knows it ends up in Postgres. The same division as the
 event stream, and for the same reason: the shared library cannot depend on the
 module that owns the tables.
 
-Writes here and touches nothing else, which is what leaves spec §7.1's
-single-writer rule intact as this table arrives. The four domain tables keep
-the one writer they had, `incident_event` has its own, and this has a third.
+Writes here and touches nothing else, which is what keeps spec §7.1's
+single-writer rule: this table has one writer, and it is no other table's.
 """
 
 from __future__ import annotations

@@ -299,13 +299,14 @@ class Mitigator:
 
         An action that could not be taken at all is never `REFUTED`: nothing was
         changed, so there is nothing to judge and nothing to undo, and a verdict
-        here would describe an experiment that never ran. Which of the other two
+        here would describe an experiment that never ran. Which of the others
         it is depends on *why* it could not be taken, and the difference decides
-        whether the walk goes on. A tier that could not be reached, or that
-        refused after it had already changed something, is `ESCALATED` - nobody
-        can say what state production is in. A tier that answered and said the
-        action has nowhere left to go is `NOT_ATTEMPTED`, and the walk moves to
-        its next candidate: a bound Argus holds is not a reason to wake somebody.
+        whether the walk goes on. A tier that answered that the action has nowhere
+        left to go is `NOT_ATTEMPTED`, and one whose platform did not answer is
+        `PLATFORM_UNREACHABLE`: after either, the walk moves to its next candidate,
+        since neither is a reason to wake somebody. Any other failure - a tier that
+        could not be reached, or one that refused after it had changed something - is
+        `ESCALATED`: nobody can say what state production is in.
 
         A write sent and never answered, which the transport would not ask again
         (`OutcomeUnknown`), is none of these: nothing can say whether the change
@@ -319,13 +320,12 @@ class Mitigator:
         the world after they did, and leave behind something for the withdrawal
         to put back.
 
-        `change_made` is told once the write has landed, before the wait, with
-        the descriptor the tier returned. Never on any of the four ways an
-        attempt ends before its write: nothing was made, and told otherwise a
-        caller records a candidate as tried that never was. What a caller does
-        with it is the caller's - this does not guard it, since whether a failure
-        to record may be survived is the recorder's judgement and not the
-        Mitigator's.
+        `change_made` is told once the write has landed, before the wait, with the
+        descriptor the tier returned. Never where an attempt ends before its write,
+        whatever ended it: nothing was made, and told otherwise a caller records a
+        candidate as tried that never was. What a caller does with it is the caller's -
+        this does not guard it, since whether a failure to record may be survived is the
+        recorder's judgement and not the Mitigator's.
 
         `put_back_owed` is told once the wait has refuted a change that left
         something to put back, with what the wait found, before the put-back -
@@ -776,12 +776,11 @@ def _not_performed(error: Exception,
         # Asked before the broad case for the reason the exhausted action is:
         # this is a refusal too.
         #
-        # Not `ESCALATED`, because Argus has not run out of moves - it has run
-        # out of *this platform's* moves. Five of the seven generic mitigations
-        # act through the deployment platform, so a platform that is not
-        # answering has taken five away at once and left the other two;
-        # escalating here ends a walk whose next candidate is a flag revert on a
-        # provider that is still answering.
+        # Not `ESCALATED`, because Argus has not run out of moves - it has run out of
+        # *this platform's* moves. Most generic mitigations act through the deployment
+        # platform, so one that is not answering has taken all of those away at once and
+        # left the rest; escalating here ends a walk whose next candidate is a flag
+        # revert on a provider that is still answering.
         #
         # Not `NOT_ATTEMPTED`, which is the distinction worth holding: that says
         # the tier answered and had nowhere left to go - a deployment already at
@@ -790,9 +789,9 @@ def _not_performed(error: Exception,
         # never reached.
         logger.warning("deployment platform unreachable", extra={"action_type": action_type})
 
-        # Carries what the action left behind, where it left anything. Four of
-        # the five actions through the deployment platform suspend its
-        # reconciliation before doing what they were asked, so a platform lost
+        # Carries what the action left behind, where it left anything. Every
+        # action through the deployment platform but a restart suspends its
+        # reconciliation before doing what it was asked, so a platform lost
         # after that point leaves an application un-reconciled - and the row
         # this outcome writes is the only record of it. `None` on the ordinary
         # failure, which is the platform going before the first write, and
@@ -919,7 +918,7 @@ def _undone(performed: Performed,
 
     # Matched exhaustively rather than tested two at a time with a fallthrough,
     # and the difference is what the unnamed case meant. "Anything else" here
-    # was the restore's sentence - *so it was put back* - so a fourth outcome
+    # was the restore's sentence - *so it was put back* - so an outcome added later
     # would have been reported as a change that was written back, which is the
     # one claim an account must never make falsely. `assert_never` turns that
     # into a type error against a member nobody has added yet, before anything

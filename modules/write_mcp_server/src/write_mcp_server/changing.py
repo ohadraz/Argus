@@ -1,13 +1,12 @@
 """Registering a platform change's five tools from its row of the table and the
 port's member that makes it.
 
-Four kinds of change to the deployment platform leave something to put back, and
-each is asked the same five questions through tools of its own. What differs
-between them is said twice already - by the kind's row in `mitigation_contract`,
-which names the tools and what each takes and answers, and by the platform's port,
-whose member for the kind makes the change - so nothing of a kind is said here but
-the words a call naming no claim is refused in. The name on a tool is found by the
-row that says it.
+Every kind of change to the deployment platform that leaves something to put back is
+asked the same five questions through tools of its own. What differs between them is
+said twice already - by the kind's row in `mitigation_contract`, which names the tools
+and what each takes and answers, and by the platform's port, whose member for the kind
+makes the change - so nothing of a kind is said here but the words a call naming no
+claim is refused in. The name on a tool is found by the row that says it.
 
 What is the same of every kind is said here, once:
 

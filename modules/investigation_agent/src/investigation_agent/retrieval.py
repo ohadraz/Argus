@@ -104,7 +104,7 @@ class DeploymentDiffFetcher(Protocol):
 class RolloutFetcher(Protocol):
     """One service, asked whether the deployment it is running has converged.
 
-    The third channel with no window, and the register's shape rather than the
+    A channel with no window, and the register's shape rather than the
     deployment diff's: whether a rollout finished is a fact about the deployment
     running now, so there is nothing to date - and there is nothing for a model
     to name either, because the service is the incident's.
@@ -134,7 +134,7 @@ class PlacementFetcher(Protocol):
 
 
 # The two systems that record a change, as this module reaches them. Named types
-# for the reason the three above are, and told apart by name rather than by
+# for the reason the fetchers above are, and told apart by name rather than by
 # position: a deploy history and a flag history are two three-argument callables
 # and nothing else would distinguish them.
 
@@ -169,7 +169,7 @@ def fetch_change_events(service: str,
                         get_change_events: DeployHistory,
                         get_recent_flag_changes: FlagHistory
                         ) -> list[ChangeEvent]:
-    """The third channel: what changed on the service over one explicit window.
+    """The change channel: what changed on the service over one explicit window.
 
     A separate seam from the log fetcher because it answers a different
     question on a different timescale - *what changed* rather than what the

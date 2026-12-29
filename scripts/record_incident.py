@@ -256,13 +256,12 @@ A_POLL_SECONDS = 5.0
 class _Published(NamedTuple):
     """One thing a walk has to have put on the record, and what it has to say.
 
-    `saying` exists because the event alone is not always the claim. Code-Fix
-    publishes `fix-attempted` whether it opened a pull request, found nothing
-    worth changing, or ran out of turns halfway through reading - five
-    outcomes, one event. A check that asked only whether the event was there
-    would accept a walk that searched the repository twenty-three times,
-    proposed nothing, and stopped; which is not a recording of this incident,
-    it is a recording of a budget running out.
+    `saying` exists because the event alone is not always the claim. Code-Fix publishes
+    `fix-attempted` whether it opened a pull request, found nothing worth changing, or
+    ran out of turns halfway through reading - one event for every way its turn ends. A
+    check that asked only whether the event was there would accept a walk that searched
+    the repository twenty-three times, proposed nothing, and stopped; which is not a
+    recording of this incident, it is a recording of a budget running out.
     """
     event: type[BaseModel]
     saying: dict[str, object] | None = None
@@ -928,12 +927,10 @@ EVERY_RECORDING: tuple[_Recording, ...] = (
         IncidentStatus.MITIGATED,
         (_AN_ACTION_WAS_TAKEN,)
     ),
-    # The third latency incident, and the one whose answer is not the service
-    # that was paged. Its alert is latency for the same reason as the two above
-    # - nothing fails, the dependency answers every call slowly - and what
-    # separates it from them is that the deploy history is empty, so the
-    # release its shape suggests is refuted by the one channel that could
-    # confirm it.
+    # The latency incident whose answer is not the service that was paged. Nothing
+    # fails, the dependency answers every call slowly, and what separates it from
+    # the others is that the deploy history is empty, so the release its shape
+    # suggests is refuted by the one channel that could confirm it.
     _Recording(
         RECORDED_PRICING_SERVICE_DEGRADED,
         "pricing-service-degraded",
@@ -992,17 +989,17 @@ EVERY_RECORDING: tuple[_Recording, ...] = (
         and_then=_the_shop_is_reporting,
         a_false_alarm=True
     ),
-    # The one incident whose alert is not written here. The shop's own weekly
+    # An incident whose alert is not written here. The shop's own weekly
     # check finds stored totals that stopped keeping up with the purchases
     # behind them, and pages with the count, the widest gap and the oldest
     # affected purchase - the last of which dates the fault a week back, where
     # no series marks anything at all.
     #
-    # Held to the recommendation rather than to the refusal alone. A walk that
-    # refused for any of the other five reasons would also publish
-    # `action-refused`, and would be a recording of the wrong ending: this one
-    # is of Argus naming the cause, working out the move, and declining to make
-    # it because only next week's check could say whether it worked.
+    # Held to the recommendation rather than to the refusal alone. A walk that refused
+    # for any other reason would also publish `action-refused`, and would be a recording
+    # of the wrong ending: this one is of Argus naming the cause, working out the move,
+    # and declining to make it because only next week's check could say whether it
+    # worked.
     _Recording(
         RECORDED_SILENT_DATA_CORRUPTION,
         "silent-data-corruption",
@@ -1029,7 +1026,7 @@ EVERY_RECORDING: tuple[_Recording, ...] = (
     # The one incident staged against a platform that will not act. Two changes
     # moved in the window and the closer of them is the deployment, so the walk
     # is meant to reach for the rollback, be told the platform is unavailable,
-    # pass over the three other actions that go through it, and end on the flag
+    # pass over anything else that goes through it, and end on the flag
     # revert - the only mitigation left to it.
     #
     # Captured under `both` alone, like the case that replays it: nothing in this
@@ -1077,13 +1074,13 @@ EVERY_RECORDING: tuple[_Recording, ...] = (
         IncidentStatus.ESCALATED,
         (_A_HYPOTHESIS_WAS_FORMED, _AN_ACTION_WAS_REFUSED, _A_FIX_WAS_PROPOSED)
     ),
-    # The third incident the shop pages about itself, and the only one whose
-    # alert carries addresses. Replication to the summary cache's standby broke
-    # three hours before the primary died; the standby was promoted and has been
-    # serving whatever it last managed to copy. The alert cannot be written here
-    # for the reason the other two cannot - it states the promotion as the onset,
-    # and that minute is the whole of what dates the incident - and it carries one
-    # key per stale entry, which only the shop's own check can produce.
+    # An incident the shop pages about itself, and the only one whose alert carries
+    # addresses. Replication to the summary cache's standby broke three hours before the
+    # primary died; the standby was promoted and has been serving whatever it last
+    # managed to copy. The alert cannot be written here for the reason the shop's others
+    # cannot - it states the promotion as the onset, and that minute is the whole of
+    # what dates the incident - and it carries one key per stale entry, which only the
+    # shop's own check can produce.
     #
     # Held to the action and the verdict rather than the ending alone, as the
     # blind spot is, and here the verdict is the point. No series ever departed,

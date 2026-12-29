@@ -7,7 +7,7 @@ wait has to see before the change is in force, and - for a kind that leaves
 something behind - its row (`mitigation_contract.ChangeKind`), what its plan is
 asked for with, and the words for putting it back. The calls themselves do not
 differ, so they are written once: every kind with a row plans, makes and asks
-after its change through that row, and the four that change the deployment
+after its change through that row, and those that change the deployment
 platform are put back by one method. The waiting and the judging are not here
 either: `watching` asks every kind the same question of the same numbers by the
 same rule.
@@ -296,7 +296,7 @@ class _LeavesAChange[Act, Asked: BaseModel, Record: UndoDescriptor](ABC):
     can ask for its own change through another's tool.
 
     `UndoableKind` is what the rest of the package asks of a kind, and says what
-    each method owes; this is how five of them answer alike.
+    each method owes; this is how those with a row answer alike.
     """
 
     @property
@@ -337,7 +337,7 @@ class _PutBackByOneTool[Act, Asked: BaseModel, Record: PlatformUndo, Answer: Put
 
     Every such change is two: the kind's own, and the platform's reconciliation
     of the application, suspended so that the first could stand. The put-back is
-    of both and is the same for all four kinds, so it is written here once. What
+    of both and is the same for every such kind, so it is written here once. What
     a kind says is the three things that differ - how the sentence begins where
     the put-back failed, how it ends where it worked, and what the kind's own
     half is called where only the other came back.
@@ -1059,7 +1059,7 @@ def kind_planning(action: Action) -> UndoableKind[Any] | None:
     """The kind that plans `action`, or `None` for an action with nothing to
     plan.
 
-    The five kinds that leave a change behind are planned: the write compares
+    The kinds that leave a change behind are planned: the write compares
     the estate with the plan before it changes anything. A restart changes
     nothing that outlives it and a discard's figures are not Argus's to write
     back, so neither leaves the write anything to compare with - and the claim
@@ -1177,15 +1177,14 @@ def arrival_of(action: Action,
                kinds: KindOf = kind_of) -> HasArrived:
     """Which arrival this action has to wait for, chosen by what it changes.
 
-    Five of the seven kinds have nothing to wait for, each for a reason of its
-    own that comes to the same thing - every one of them says its reason on its
-    `arrival` - unless the service holds its flags for a while, which `kinds` is told
-    (`kind_of_where_a_flag_takes`). The two that change a Deployment's size or revision wait on
-    different counts - the revision reaching every replica, and the replicas
-    asked for existing - which is why this dispatches rather than handing one
-    check to all seven. A single check would either make five actions wait for a
-    rollout nobody started, or let the two that matter be judged on minutes their
-    change was not in force for.
+    Most kinds have nothing to wait for, each for a reason of its own that comes to the
+    same thing - every one of them says its reason on its `arrival` - unless the service
+    holds its flags for a while, which `kinds` is told (`kind_of_where_a_flag_takes`).
+    Those that change a Deployment's size or revision wait on different counts - the
+    revision reaching every replica, and the replicas asked for existing - which is why
+    this dispatches rather than handing one check to every kind. A single check would
+    either make the rest wait for a rollout nobody started, or let these be judged on
+    minutes their change was not in force for.
 
     Here rather than at the caller that assembles the walk, because the caller
     builds the Mitigator and holds no action - the kind is only known at the
@@ -1297,7 +1296,7 @@ def _only_partly_put_back(subject: str,
     """The answer for a change the write tier put back only half of, naming the
     half that remains as Argus left it: its own (`its_own_half`, said as what
     remains) or the reconciliation Argus suspended (said as its automated sync).
-    All four kinds put back these two halves.
+    Every kind that changes the deployment platform puts back these two halves.
 
     Carries whether reconciliation is back, which the outcome cannot say: a
     change whose own half failed with its reconciliation resumed has nothing of

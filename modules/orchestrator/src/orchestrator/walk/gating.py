@@ -69,28 +69,28 @@ def tier_gate_node(
     could have written there: the node that takes the action asks the policy
     again, of the same action, alert and register, and is answered as this was.
 
-    Six of the nine rejections are recorded and the walk moves on, rather than
-    ending the incident. The gate is judging *this* action, and the explanations
-    after it on the list may be answered by a mitigation that is admitted -
-    stopping there would let one unauthorised proposal spend the whole of
-    Argus's autonomy. Where nothing follows, the node that decides that says so.
+    Most rejections are recorded and the walk moves on, rather than ending the incident.
+    The gate is judging *this* action, and the explanations after it on the list may be
+    answered by a mitigation that is admitted - stopping there would let one
+    unauthorised proposal spend the whole of Argus's autonomy. Where nothing follows,
+    the node that decides that says so.
 
-    Three stop instead, because none is a judgement on the action. One rejects
+    The rest stop instead, because none is a judgement on the action. One rejects
     the possibility of confirming *any* action on this incident, so the next
     candidate would be refused for the same reason and would overwrite the
-    recommendation with its own on the way past. The other two are the diagnosis
+    recommendation with its own on the way past. The others are the diagnosis
     saying Argus takes no mitigation for this kind of failure - the fault is in
     another company's service, or the one action that reaches it would undo a
     change somebody meant: the candidate in hand is the likeliest explanation
     still standing, and acting on a less likely one would be acting against it.
 
-    Those six refusals move the incident nowhere - a rejection is the end of
-    this attempt, not of the incident, so the status is `mitigating` before and
-    after. The three that stop do move it, because none is an attempt that
-    failed but an ending: one leaves a recommendation and the other two a mode
-    Argus takes nothing for, and the status derives from each. So this node
-    narrates in exactly those cases and in no other, a narration for a move that
-    did not happen being a line in the account describing nothing.
+    A refusal the walk moves on from takes the incident nowhere - a rejection is the end
+    of this attempt, not of the incident, so the status is `mitigating` before and
+    after. The ones that stop do move it, because none is an attempt that failed but an
+    ending: one leaves a recommendation and the others a mode Argus takes nothing for,
+    and the status derives from each. So this node narrates in exactly those cases and
+    in no other, a narration for a move that did not happen being a line in the account
+    describing nothing.
 
     The refusal is published from here rather than returned as a sentence for
     somebody else to write down: this is the only place that knows a refusal
@@ -225,7 +225,7 @@ def tier_gate_node(
         proposed_action=None,
         ending=Recommended(action=recommended) if recommended is not None else None,
         # Only where there is a recommendation, because only then does this
-        # return move the incident. The other six refusals that reach it end an
+        # return move the incident. The other refusals that reach it end an
         # attempt and leave the status where it was, and the walk refuses a move
         # nothing accounts for - which is how this was found, one case after the
         # ending was written.
@@ -274,21 +274,20 @@ def _why_the_action_cannot_proceed(action: Action | None,
                                    readings_cover_the_incident: bool) -> Refusal | None:
     """Which refusal this is, or `None` when there is none to give.
 
-    The rejections reach their statuses for different reasons, and a human
-    reading the incident needs to know which: a kind of failure Argus takes
-    nothing for and why, a change the candidate named that the record does not
-    hold, nothing to do about a cause that does have an answer, something to
-    do that nobody pre-authorised, something aimed at a service
-    Argus may not touch, or something that has already been done to this subject
-    as often as it may be. Answered as the value, so that the sentence a reader
-    sees is derived from it in one place rather than written here and matched on
-    somewhere else.
+    The rejections reach their statuses for different reasons, and a human reading the
+    incident needs to know which: a kind of failure Argus takes nothing for and why, a
+    change the candidate named that the record does not hold, a flag somebody has
+    already put back, nothing to do about a cause that does have an answer, something to
+    do that nobody pre-authorised, something aimed at a service Argus may not touch, or
+    something that has already been done to this subject as often as it may be. Answered
+    as the value, so that the sentence a reader sees is derived from it in one place
+    rather than written here and matched on somewhere else.
 
-    The first three are all "no action arrived", and telling them apart is the
-    whole reason the candidate and the record it was proposed against are read
-    here. Which is which is asked of the policy that holds the mapping rather
-    than worked out locally: a gate keeping its own copy of what Argus can do
-    is a second copy to fall out of step with the first.
+    Those where no action arrived are told apart here, which is the whole reason the
+    candidate and the record it was proposed against are read. Which is which is asked
+    of the policy that holds the mapping rather than worked out locally: a gate keeping
+    its own copy of what Argus can do is a second copy to fall out of step with the
+    first.
 
     Admission is asked of the autonomy policy rather than read off the action.
     Nothing about an instance can put its kind in or out of the declared set,

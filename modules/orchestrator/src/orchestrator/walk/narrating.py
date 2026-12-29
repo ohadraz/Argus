@@ -3,7 +3,7 @@
 A node does its work and says what it did. Deriving where that leaves the
 incident, writing it down and publishing it happen here, once, for every node
 the graph runs - which is what makes "a status is written only when the incident
-enters it" a property of the graph rather than a rule five nodes must remember.
+enters it" a property of the graph rather than a rule every node must remember.
 """
 
 from __future__ import annotations
@@ -58,7 +58,7 @@ def with_status(
 
     Applied at registration time rather than called inside each node, because
     the guarantee wanted here - a status is written only when the incident
-    enters it - is not one five nodes can be trusted to remember. They forgot it
+    enters it - is not one every node can be trusted to remember. It was forgotten
     twice: a refuted action wrote `fixing` and was overwritten one node later,
     and an exhausted walk wrote `escalated` on its way into Code-Fix.
 
@@ -78,10 +78,10 @@ def with_status(
     to say and no status to change publishes it itself; returning narration for
     it would be returning something nobody reads.
 
-    A node returns a `StateDelta` and this is the only place it becomes the
-    mapping LangGraph merges. One boundary rather than seven: a key misspelt in
-    a literal type-checks, runs, and silently drops whatever the walk turned on,
-    and `StateDelta` is what makes that a type error instead.
+    A node returns a `StateDelta` and this is the only place it becomes the mapping
+    LangGraph merges. One boundary rather than one in every node: a key misspelt in a
+    literal type-checks, runs, and silently drops whatever the walk turned on, and
+    `StateDelta` is what makes that a type error instead.
 
     `narration` is read off the delta and left out of the updates. Passed on it
     would become a field of `IncidentState`, checkpointed with the incident

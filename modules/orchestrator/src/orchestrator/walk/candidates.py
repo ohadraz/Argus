@@ -227,13 +227,12 @@ def the_next_worth_trying(
     and restarting the same service once per candidate.
 
     A third thing disqualifies one, and it is the only one that is not about the
-    candidate at all: the platform its action would act through is not answering.
-    Five of the seven generic mitigations reach the estate through the deployment
-    platform, so a platform that failed one of them has failed every candidate
-    that needs it - and trying the next of them buys a second failure and a
-    verification window. What it does not do is end the walk: the flag revert
-    acts through something else, and an incident whose next candidate is one is
-    still an incident Argus can mitigate.
+    candidate at all: the platform its action would act through is not answering. Most
+    generic mitigations reach the estate through the deployment platform, so a platform
+    that failed one of them has failed every candidate that needs it - and trying the
+    next of them buys a second failure and a verification window. What it does not do is
+    end the walk: the flag revert acts through something else, and an incident whose
+    next candidate is one is still an incident Argus can mitigate.
 
     `unreachable_platforms` is empty until something has actually failed, which is
     the only way it can be right. Nothing asks a platform in advance whether it is

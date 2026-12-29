@@ -101,7 +101,7 @@ def the_opening_message(hypothesis: Hypothesis | None,
                         holds_what_ran: bool | None) -> str:
     """The first thing the model is sent, built for this incident alone.
 
-    Assembled rather than templated, because five of its paragraphs are
+    Assembled rather than templated, because most of its paragraphs are
     conditional on what this deployment can do, what the investigation
     actually found, whether anybody wrote in the incident's thread and whether
     the commit read contains what ran - and an empty heading tells a model there
