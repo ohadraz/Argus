@@ -11,12 +11,14 @@ from __future__ import annotations
 
 from typing import Final
 
+import httpx2
 import psycopg
 import pytest
-from argus_testkit import Scenario, all_of, calling
+from argus_testkit import Assertion, Scenario, all_of, calling
 from core import utc_now
 from core.models import Alert, IncidentStatus
 from evidence_contract import MetricBucket, RuleReading
+from fastapi.testclient import TestClient
 from fix_contract import FixOutcome
 from incident_events import (
     AlertAcknowledged,
@@ -31,6 +33,7 @@ from incident_record.repository import events, incidents
 from investigation_contract import FailureMode
 from postgres import connect_from_env
 
+from web_pages_test.framework.application import app
 from web_pages_test.framework.assertions import (
     the_page_does_not_say,
     the_page_keeps_asking,
@@ -38,6 +41,7 @@ from web_pages_test.framework.assertions import (
     the_page_says,
     the_page_shows,
 )
+from web_pages_test.framework.incidents import a_running_incident
 from web_pages_test.framework.reading import page_at
 
 DONT_CARE_SERVICE = "dont-care-service"
@@ -98,6 +102,11 @@ DONT_CARE_FLAG = "dont-care-flag"
 DONT_CARE_RANK = 1
 DONT_CARE_NUMBER = 1
 
+# What a browser says it can unpack, and what a packed answer says it was packed with.
+WHAT_IT_TAKES: Final = "Accept-Encoding"
+HOW_IT_WAS_SENT: Final = "Content-Encoding"
+COMPRESSED: Final = "gzip"
+
 
 @pytest.mark.component
 def test_the_front_page_says_when_nothing_is_happening() -> None:
@@ -112,6 +121,28 @@ def test_the_front_page_says_when_nothing_is_happening() -> None:
         ) \
         .then(
             the_page_shows("idle", "true")
+        )
+
+
+@pytest.mark.component
+@pytest.mark.parametrize("asked_for", ["/now", "/incidents/{}/walk"],
+                         ids=["the-front-page-s", "an-incident-s"])
+def test_the_answer_to_a_poll_is_sent_compressed_to_a_browser_that_takes_it(
+    asked_for: str
+) -> None:
+    # Each answer says the whole story again, every two seconds. Sent as it is,
+    # it never arrives on a slow line in the time a poll has.
+    incident_id = a_running_incident()
+
+    Scenario() \
+        .given(
+            incident_id
+        ) \
+        .when(
+            lambda: _answered_to_a_browser_that_takes(COMPRESSED, asked_for.format(incident_id))
+        ) \
+        .then(
+            _it_was_sent(COMPRESSED)
         )
 
 
@@ -714,3 +745,20 @@ def _a_hypothesis_formed_for(incident_id: str) -> HypothesisFormed:
         rank=DONT_CARE_RANK,
         number=DONT_CARE_NUMBER
     )
+
+
+def _answered_to_a_browser_that_takes(packing: str, address: str) -> httpx2.Response:
+    with TestClient(app) as client:
+        return client.get(address, headers={WHAT_IT_TAKES: packing})
+
+
+def _it_was_sent(expected: str) -> Assertion[httpx2.Response]:
+    def assertion(response: httpx2.Response) -> bool:
+        sent = response.headers.get(HOW_IT_WAS_SENT)
+
+        if sent != expected:
+            raise AssertionError(f"Expected the answer to be sent as [{expected}], got [{sent}].")
+
+        return True
+
+    return assertion

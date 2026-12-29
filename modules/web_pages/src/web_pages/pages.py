@@ -24,6 +24,7 @@ from core.stored import NewerShape, RowUnreadable
 from core.telemetry import ARGUS_INCIDENT_ID
 from fastapi import APIRouter, Depends, FastAPI, Form, HTTPException, Request, Response
 from fastapi.exception_handlers import http_exception_handler
+from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import HTMLResponse, PlainTextResponse
 from fastapi.templating import Jinja2Templates
 from incident_events import IncidentEvent
@@ -98,6 +99,9 @@ def a_page_app(*,
     `database` is where the pool opens.
     """
     app = FastAPI(lifespan=holding_a_pool(database))
+    # An open page asks for the whole story every two seconds. It is rows of much
+    # the same markup, so little of it is left once compressed.
+    app.add_middleware(GZipMiddleware, compresslevel=5)
     hear_alerts_from(app, alert_sources)
     # Argus's own mark, the stylesheet and the scripts, all shipped with the
     # module and mounted from a path relative to it, so they resolve the same in
