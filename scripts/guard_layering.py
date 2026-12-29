@@ -83,6 +83,16 @@ it: each of its own dependencies, the kernel aside, is imported by something its
 front door reaches. All of it is asked of the packages that keep a module `port`,
 so a package that holds an adapter and is not named for its vendor keeps one.
 
+And it asks the same of every other package that declares an extra - the
+database's migrations, the postmortem's PDF - and of every library whether it names
+an extra it reaches: the PDF is reached through one, and a root's own imports say
+nothing of it. Nor may a module outside an extra load one inside it, as a package's
+front would for everybody who imports the package. A distribution imported under
+another name than its own is in `IMPORTED_AS`, and a module that imports what an
+extra installs only when it is called is in `IMPORTED_WHEN_CALLED`. Nor does a
+process's extra name a package, or an extra of one, that its root does not import:
+its image would hold what nothing in it runs. These are said and not refused.
+
 And it holds that a vendor is one adapter and one line that chooses it. An
 adapter that several roots build is chosen in `apps.adapters`, which is no
 process and has no extra: what a module there imports, every process that
@@ -188,6 +198,7 @@ from scripts.layering.environment import only_a_root_reads_the_environment
 from scripts.layering.importing import no_contract_is_passed_by_a_front
 from scripts.layering.installs import (
     each_client_is_installed_with_its_adapter,
+    every_extra_is_named_by_who_reaches_it,
     every_root_imports_what_its_process_installs,
 )
 from scripts.layering.settings import every_variable_is_declared_once
@@ -248,7 +259,8 @@ def main() -> None:
     two third parties alone, the walk reaches no unfenced store, only the walk
     admits, only the write tier writes, every root imports what its process
     installs, each vendor's client is installed with its adapter alone and each
-    package that holds an adapter keeps its port, no package's front runs what a
+    package that holds an adapter keeps its port, every other extra is named by
+    whoever reaches it, no package's front runs what a
     contract forbids the modules under it, only a root reads the environment
     and every environment variable is declared by one settings class alone, by a name
     it can work out, nothing takes a lost run for a failure, every variable the
@@ -286,6 +298,7 @@ def main() -> None:
     only_the_write_tier_writes()
     every_root_imports_what_its_process_installs(whole)
     each_client_is_installed_with_its_adapter(whole)
+    every_extra_is_named_by_who_reaches_it(whole)
     no_contract_is_passed_by_a_front(whole)
     only_a_root_reads_the_environment()
     every_variable_is_declared_once()

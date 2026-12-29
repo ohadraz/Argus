@@ -16,8 +16,8 @@ from pathlib import Path
 from typing import Final, NamedTuple
 
 from postmortem_rendering.lines import Line, Role, Run
-from postmortem_rendering.look import BODY, CLOAK, DISPLAY, INK, LINK, MONO, MUTED
-from postmortem_rendering.pdf_sheet import (
+from postmortem_rendering.pdf.look import BODY, CLOAK, DISPLAY, INK, LINK, MONO, MUTED
+from postmortem_rendering.pdf.pdf_sheet import (
     BELOW_THE_HEADER,
     LINE,
     SIDE,

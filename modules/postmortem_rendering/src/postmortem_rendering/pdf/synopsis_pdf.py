@@ -13,11 +13,18 @@ from typing import Final
 from fpdf.fonts import FontFace
 
 from postmortem_rendering.lines import Line, Role, Run
-from postmortem_rendering.look import BODY
-from postmortem_rendering.pdf_sheet import Sheet, a_sheet
-from postmortem_rendering.pdf_tables import NUMBER, TIME, Cell, a_table
-from postmortem_rendering.pdf_text import a_heading, a_masthead, a_paragraph, a_term, an_item, quiet
-from postmortem_rendering.pdf_tiles import tiles
+from postmortem_rendering.pdf.look import BODY
+from postmortem_rendering.pdf.pdf_sheet import Sheet, a_sheet
+from postmortem_rendering.pdf.pdf_tables import NUMBER, TIME, Cell, a_table
+from postmortem_rendering.pdf.pdf_text import (
+    a_heading,
+    a_masthead,
+    a_paragraph,
+    a_term,
+    an_item,
+    quiet,
+)
+from postmortem_rendering.pdf.pdf_tiles import tiles
 from postmortem_rendering.section_keys import SynopsisPartKey
 from postmortem_rendering.synopsis import HumanCost, SynopsisLines
 

@@ -169,6 +169,8 @@ THE_DOORS: Mapping[str, str] = {
     "incident_memory.keeping": "writes the store, which the walk's contract forbids the walk",
     "mitigation.autonomy": "the autonomy policy, which a contract leaves to the walk, the "
                            "worker's root and the Mitigator",
+    "postmortem_rendering.pdf": "the PDF, an extra of the package that whoever reads the "
+                                "words alone does not install",
     "postgres.driver": "hands back the database's driver, which `SPOKEN_TO_THE_DRIVER_BY` "
                        "leaves to the packages that make statements",
     "repository_index.records": "the index's rows, the one part of the package a contract "
@@ -340,6 +342,20 @@ OF_NO_VENDOR: Mapping[str, str] = {
 WITHOUT_A_PORT: Mapping[str, str] = {
     "telemetry": "answers OpenTelemetry's own API, which instrumented code speaks: a backend "
                  "is where the exporters send, and brings no client of its own"
+}
+
+# The distributions imported under another name than their own, each with that name.
+# Everywhere else a distribution's name is taken for what it is imported as.
+# Reported stale the day no package depends on it.
+IMPORTED_AS: Mapping[str, str] = {"fpdf2": "fpdf"}
+
+# The modules that import what an extra of their package installs and are not in
+# that extra, each with what it imports, and why it may. Reported stale the day it
+# imports it no more, or no extra keeps it back.
+IMPORTED_WHEN_CALLED: Mapping[tuple[str, str], str] = {
+    ("postgres.schema", "alembic"): "inside the one function that runs the migrations, which "
+                                    "the schema job alone calls; every service reaches the "
+                                    "rest of the module as it starts, and installs none"
 }
 
 # Port types shaped like their vendor's wire that may be, by the module that

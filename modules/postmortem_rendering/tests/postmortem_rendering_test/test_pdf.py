@@ -40,7 +40,7 @@ from postmortem_contract import (
     TimelineMarker,
     WhyNoTrigger,
 )
-from postmortem_rendering.pdf import as_pdf
+from postmortem_rendering.pdf.pdf import as_pdf
 from postmortem_rendering.rendering import RenderedPostmortem, render
 from postmortem_rendering.section_keys import SectionKey
 from pypdf import PdfReader

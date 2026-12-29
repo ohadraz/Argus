@@ -12,8 +12,8 @@ from collections.abc import Sequence
 from typing import Final
 
 from postmortem_rendering.impact import Card
-from postmortem_rendering.look import BODY, INK, MONO, MUTED, RULE
-from postmortem_rendering.pdf_sheet import SIDE, WIDTH, Sheet
+from postmortem_rendering.pdf.look import BODY, INK, MONO, MUTED, RULE
+from postmortem_rendering.pdf.pdf_sheet import SIDE, WIDTH, Sheet
 from postmortem_rendering.wrapping import the_lines_wrapped
 
 # Type sizes in points, each the mock's pixel size at 96 to the inch.

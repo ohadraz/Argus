@@ -138,7 +138,7 @@ def _measure() -> tuple[FPDF, dict[str, str]]:
     family each is loaded as by the name a PDF gives it."""
     measure = FPDF(unit="pt")
     families: dict[str, str] = {}
-    for font in (files("postmortem_rendering") / "fonts").iterdir():
+    for font in (files("postmortem_rendering.pdf") / "fonts").iterdir():
         if font.name.endswith(".ttf"):
             measure.add_font(font.name, fname=str(font))
             families[measure.fonts[font.name.lower()].name] = font.name

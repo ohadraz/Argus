@@ -14,9 +14,9 @@ from collections.abc import Sequence
 import pytest
 from argus_testkit import Assertion, Scenario, all_of, calling
 from postmortem_rendering.lines import Run
-from postmortem_rendering.look import BODY, INK
-from postmortem_rendering.pdf_sheet import LINE, PAGE_WIDTH, SIDE, TABLE_PT, TEXT_PT, WIDTH
-from postmortem_rendering.pdf_text import Look, written
+from postmortem_rendering.pdf.look import BODY, INK
+from postmortem_rendering.pdf.pdf_sheet import LINE, PAGE_WIDTH, SIDE, TABLE_PT, TEXT_PT, WIDTH
+from postmortem_rendering.pdf.pdf_text import Look, written
 from pypdf import PdfReader
 
 from postmortem_rendering_test.framework.assertions import (

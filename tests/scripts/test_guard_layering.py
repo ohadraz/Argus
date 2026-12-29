@@ -1,7 +1,7 @@
 """The layering guard's own rules that import-linter cannot hold, asked of
 graphs and sources built here.
 
-Twenty-eight rules. No package that walks an incident may reach a store the fence cannot
+Thirty rules. No package that walks an incident may reach a store the fence cannot
 reach - a vector store, a chat platform's SDK - except recall's one read. No
 module but a vendor's adapter may import that vendor's SDK. No module but the
 database's own, the incident record's and the two repositories that write
@@ -61,7 +61,11 @@ its package keeps the client in; no other module of that package imports the
 client; the extra names nothing the package installs without it, nor anything
 the adapter does not import; each of the package's own dependencies, the kernel
 aside, is imported behind its front door; and a package that holds an adapter,
-and is not named for its vendor, keeps a port. And no contract that forbids an
+and is not named for its vendor, keeps a port. The first four hold a package that
+keeps no port and declares an extra as well, and two more hold every library: it
+names each extra of another package's that it reaches, which no root's imports
+show; and no module outside an extra loads one inside it, as a front would for
+everybody who imports the package. And no contract that forbids an
 import, and relaxes nothing, may be kept by what its sources write and broken by
 what importing them runs, a package's front among it. Their failure is silent, like
 every guard's: a rule that stopped matching passes every build while the import
@@ -118,11 +122,16 @@ from scripts.layering.installs import (
     the_clients_imported_past_their_adapter,
     the_clients_installed_with_the_port,
     the_extras_each_process_installs,
+    the_extras_loaded_by_their_own_package,
     the_extras_passed_where_roots_share,
+    the_extras_reached_without_being_named,
     the_packages_holding_an_adapter_and_no_port,
     the_processes_reaching_past_their_extra,
+    the_stale_import_names,
+    the_stale_imports_when_called,
     the_stale_packages_without_a_port,
     the_workspace_packages_named_by,
+    what_a_process_installs_and_does_not_run,
     what_an_extra_does_not_hold_back,
     what_each_process_installs,
 )
@@ -169,7 +178,7 @@ THE_WALK = {"apps.worker", "orchestrator"}
 # The packages that are somebody else's, which the rules are about reaching - and
 # one of the standard library's, which a graph built with externals may hold too.
 THIRD_PARTIES = {"qdrant_client", "prometheus_client", "slack_sdk", "psycopg", "psycopg_pool",
-                 "pydantic", "opentelemetry", "json"}
+                 "pydantic", "opentelemetry", "alembic", "fpdf", "json"}
 
 
 @pytest.mark.unit
@@ -2147,6 +2156,17 @@ def test_an_extra_naming_what_the_package_installs_anyway_is_reported() -> None:
 
 
 @pytest.mark.unit
+def test_an_extra_naming_a_package_the_port_installs_with_an_extra_of_its_own_passes() -> None:
+    # The port installs the package, and only the adapter what that extra brings.
+    Scenario() \
+        .given(a_graph := _a_graph_with((f"{A_PORT_S_PACKAGE}.teams", "http_applying"))) \
+        .when(lambda: what_an_extra_does_not_hold_back(
+            a_graph, _a_package(A_PORT_S_PACKAGE, dependencies=["argus-http_applying"],
+                                extras={"teams": ["argus-http_applying[retrying]"]}))) \
+        .then(the_answer_was([]))
+
+
+@pytest.mark.unit
 @pytest.mark.parametrize("importer", [
     pytest.param(f"{A_PORT_S_PACKAGE}.port", id="only-the-port-does"),
     pytest.param("orchestrator", id="only-another-package-does")
@@ -2205,6 +2225,36 @@ def test_a_client_installed_with_a_port_that_does_not_import_it_is_reported(
 
 
 @pytest.mark.unit
+@pytest.mark.parametrize(("door", "reported"), [
+    pytest.param(f"{A_PORT_S_PACKAGE}.words", [], id="a-door-beside-the-front"),
+    pytest.param(f"{A_PORT_S_PACKAGE}.teams", [(A_PORT_S_PACKAGE, THE_CLIENT)],
+                 id="a-door-that-is-an-adapter-with-an-extra")
+])
+def test_a_client_only_a_door_beside_the_front_imports_is_installed_for_it(
+    door: str, reported: list[tuple[str, str]]
+) -> None:
+    Scenario() \
+        .given(a_graph := _a_graph_with((A_PORT_S_PACKAGE, "pydantic"), (door, THE_CLIENT))) \
+        .when(lambda: the_clients_installed_with_the_port(
+            a_graph, _a_port_s_package(dependencies=(THE_CLIENT_S_DISTRIBUTION,),
+                                       teams=("teams-sdk",)), [door])) \
+        .then(the_answer_was(reported))
+
+
+@pytest.mark.unit
+def test_a_client_only_an_adapter_with_no_extra_imports_is_reported_whatever_its_doors() -> None:
+    # The client nobody put in an extra, which is what the rule is for.
+    Scenario() \
+        .given(a_graph := _a_graph_with((A_PORT_S_PACKAGE, "pydantic"),
+                                        (ITS_ADAPTER, THE_CLIENT))) \
+        .when(lambda: the_clients_installed_with_the_port(
+            a_graph, _a_package(A_PORT_S_PACKAGE, dependencies=["pydantic>=2.0",
+                                                                THE_CLIENT_S_DISTRIBUTION]),
+            [ITS_ADAPTER])) \
+        .then(the_answer_was([(A_PORT_S_PACKAGE, THE_CLIENT)]))
+
+
+@pytest.mark.unit
 def test_a_package_of_the_workspace_s_installed_with_a_port_is_held_as_a_third_party_is() -> None:
     # It installs what it is written in: an HTTP client would come with the port
     # again, under a name of Argus's own.
@@ -2254,6 +2304,260 @@ def _a_port_s_package(dependencies: tuple[str, ...] = (),
             }
         }
     }
+
+
+# A package that keeps no port and declares an extra, the module the extra is for and
+# what it is drawn with, which is imported under a name that is not its distribution's.
+A_WORDED_PACKAGE = "postmortem_rendering"
+ITS_PRINTER = f"{A_WORDED_PACKAGE}.pdf"
+THE_PRINTER_S_EXTRA = f"{A_WORDED_PACKAGE}[pdf]"
+A_DISTRIBUTION_IMPORTED_AS_ANOTHER = "fpdf2"
+WHAT_IT_IS_IMPORTED_AS = "fpdf"
+
+# The library that serves what the extra prints.
+WHO_SERVES_IT = "web_app"
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("reaching", "requirement", "extras"), [
+    pytest.param(ITS_PRINTER, f"argus-{A_WORDED_PACKAGE}", {}, id="its-package-alone-is-named"),
+    pytest.param(f"{ITS_PRINTER}.look", f"argus-{A_WORDED_PACKAGE}", {},
+                 id="a-module-beneath-the-extra-s"),
+    pytest.param(ITS_PRINTER, f"argus-{A_WORDED_PACKAGE}[fonts]", {}, id="another-extra-is-named"),
+    pytest.param(ITS_PRINTER, "pydantic>=2.0", {}, id="its-package-is-not-named"),
+    pytest.param(ITS_PRINTER, f"argus-{A_WORDED_PACKAGE}",
+                 {"printing": [f"argus-{THE_PRINTER_S_EXTRA}"]}, id="only-its-own-extra-names-it")
+])
+def test_a_library_reaching_an_extra_it_does_not_name_is_reported(
+    reaching: str, requirement: str, extras: dict[str, list[str]]
+) -> None:
+    # A root that imports the library imports nothing of the extra, so no rule over
+    # the roots says it, and the process fails in its own image.
+    Scenario() \
+        .given(a_graph := _a_graph_with((f"{WHO_SERVES_IT}.pages", reaching))) \
+        .when(lambda: the_extras_reached_without_being_named(
+            a_graph, {**_a_worded_package(),
+                      **_a_package(WHO_SERVES_IT, dependencies=[requirement], extras=extras)})) \
+        .then(the_answer_was([(f"{WHO_SERVES_IT}.pages", THE_PRINTER_S_EXTRA)]))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("importer", "reaching", "requirement", "extras"), [
+    pytest.param(f"{WHO_SERVES_IT}.pages", ITS_PRINTER, f"argus-{THE_PRINTER_S_EXTRA}", {},
+                 id="the-extra-is-named"),
+    pytest.param(f"{WHO_SERVES_IT}.pages", f"{A_WORDED_PACKAGE}.text",
+                 f"argus-{A_WORDED_PACKAGE}", {}, id="the-words-alone-are-reached"),
+    pytest.param(f"{WHO_SERVES_IT}.printing", ITS_PRINTER, f"argus-{A_WORDED_PACKAGE}",
+                 {"printing": [f"argus-{THE_PRINTER_S_EXTRA}"]},
+                 id="the-extra-the-module-is-in-names-it"),
+    pytest.param(f"{A_WORDED_PACKAGE}.sheets", ITS_PRINTER, f"argus-{A_WORDED_PACKAGE}", {},
+                 id="its-own-package-does"),
+    pytest.param("apps.web", ITS_PRINTER, f"argus-{A_WORDED_PACKAGE}", {}, id="a-root-does")
+])
+def test_a_library_naming_each_extra_it_reaches_passes(
+    importer: str, reaching: str, requirement: str, extras: dict[str, list[str]]
+) -> None:
+    Scenario() \
+        .given(a_graph := _a_graph_with((importer, reaching))) \
+        .when(lambda: the_extras_reached_without_being_named(
+            a_graph, {**_a_worded_package(),
+                      **_a_package(WHO_SERVES_IT, dependencies=[requirement], extras=extras)})) \
+        .then(the_answer_was([]))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("importer", "extras"), [
+    pytest.param(A_WORDED_PACKAGE, {}, id="its-front"),
+    pytest.param(f"{A_WORDED_PACKAGE}.text", {}, id="a-module-beside-it"),
+    pytest.param(f"{A_WORDED_PACKAGE}.html", {"html": ["jinja2>=3.1"]}, id="another-extra-s-module")
+])
+def test_a_module_outside_an_extra_that_loads_it_is_reported(
+    importer: str, extras: dict[str, list[str]]
+) -> None:
+    # Whoever imports the package would load the extra's code, and fail where only
+    # the words are installed.
+    Scenario() \
+        .given(a_graph := _a_graph_with((importer, ITS_PRINTER))) \
+        .when(lambda: the_extras_loaded_by_their_own_package(
+            a_graph, _a_worded_package(extras=extras))) \
+        .then(the_answer_was([(importer, ITS_PRINTER)]))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("importer", "imported"), [
+    pytest.param(f"{ITS_PRINTER}.sheet", f"{ITS_PRINTER}.look", id="the-extra-s-own-modules"),
+    pytest.param(ITS_PRINTER, f"{A_WORDED_PACKAGE}.text", id="the-extra-reading-the-words"),
+    pytest.param(A_WORDED_PACKAGE, f"{A_WORDED_PACKAGE}.text", id="the-front-offering-the-words"),
+    pytest.param(f"{WHO_SERVES_IT}.pages", ITS_PRINTER, id="another-package")
+])
+def test_an_extra_loaded_by_itself_and_by_who_names_it_passes(importer: str,
+                                                              imported: str) -> None:
+    Scenario() \
+        .given(a_graph := _a_graph_with((importer, imported))) \
+        .when(lambda: the_extras_loaded_by_their_own_package(
+            a_graph, {**_a_worded_package(), **_a_package(WHO_SERVES_IT)})) \
+        .then(the_answer_was([]))
+
+
+@pytest.mark.unit
+def test_an_extra_loaded_by_its_own_package_only_when_called_passes_and_is_not_stale() -> None:
+    some_module = f"{A_WORDED_PACKAGE}.text"
+    allowed = [(some_module, ITS_PRINTER)]
+
+    Scenario() \
+        .given(a_graph := _a_graph_with((some_module, ITS_PRINTER))) \
+        .when(lambda: (
+            the_extras_loaded_by_their_own_package(a_graph, _a_worded_package(), allowed),
+            the_stale_imports_when_called(a_graph, _a_worded_package(), allowed)
+        )) \
+        .then(the_answer_was(([], [])))
+
+
+# A process that serves the words, and the root of it.
+A_PROCESS = "web"
+ITS_ROOT = f"apps.{A_PROCESS}"
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("named", "imports", "idle"), [
+    pytest.param("argus-postmortem_rendering", [(ITS_ROOT, "core")], ["postmortem_rendering"],
+                 id="a-package-its-root-does-not-import"),
+    pytest.param("argus-postmortem_rendering",
+                 [("apps.webhooks", A_WORDED_PACKAGE), (ITS_ROOT, "core")],
+                 ["postmortem_rendering"], id="a-package-another-root-imports"),
+    pytest.param("argus-postmortem_rendering[pdf]", [(ITS_ROOT, A_WORDED_PACKAGE)],
+                 ["postmortem_rendering[pdf]"], id="an-extra-its-root-does-not-import"),
+    pytest.param("argus-postmortem_rendering", [(ITS_ROOT, A_WORDED_PACKAGE)], [],
+                 id="a-package-its-root-imports"),
+    pytest.param("argus-postmortem_rendering", [(f"{ITS_ROOT}.serving", A_WORDED_PACKAGE)], [],
+                 id="a-package-a-module-of-its-root-imports"),
+    pytest.param("argus-postmortem_rendering[pdf]", [(ITS_ROOT, ITS_PRINTER)], [],
+                 id="an-extra-its-root-imports"),
+    pytest.param("argus-postmortem_rendering[pdf]",
+                 [(ITS_ROOT, "apps.adapters.printing"), ("apps.adapters.printing", ITS_PRINTER)],
+                 [], id="an-extra-it-reaches-where-roots-share"),
+    pytest.param("uvicorn[standard]>=0.30", [(ITS_ROOT, "core")], [], id="a-third-party")
+])
+def test_what_a_process_installs_and_its_root_does_not_import_is_reported(
+    named: str, imports: list[tuple[str, str]], idle: list[str]
+) -> None:
+    # It would be in the process's image, and nothing there would run it.
+    Scenario() \
+        .given(a_graph := _a_graph_with(*imports)) \
+        .when(lambda: what_a_process_installs_and_does_not_run(
+            a_graph, {"project": {"optional-dependencies": {A_PROCESS: [named]}}},
+            _a_worded_package())) \
+        .then(the_answer_was([(A_PROCESS, each) for each in idle]))
+
+
+@pytest.mark.unit
+def test_an_extra_a_module_imports_when_called_is_never_said_not_to_run() -> None:
+    # Which process calls it is nothing an import says.
+    Scenario() \
+        .given(a_graph := _a_graph_with(("apps.schema", "postgres.schema"),
+                                        ("postgres.schema", "alembic"))) \
+        .when(lambda: what_a_process_installs_and_does_not_run(
+            a_graph,
+            {"project": {"optional-dependencies": {"schema": ["argus-postgres[migrations]"]}}},
+            _the_database_s(), [("postgres.schema", "alembic")])) \
+        .then(the_answer_was([]))
+
+
+@pytest.mark.unit
+def test_an_extra_is_held_by_the_name_its_distribution_is_imported_under() -> None:
+    # Taken for its distribution's own name it would be an extra nothing imports.
+    Scenario() \
+        .given(a_graph := _a_graph_with((ITS_PRINTER, WHAT_IT_IS_IMPORTED_AS))) \
+        .when(lambda: what_an_extra_does_not_hold_back(a_graph, _a_worded_package())) \
+        .then(the_answer_was([]))
+
+
+@pytest.mark.unit
+def test_a_stray_import_is_found_by_the_name_its_distribution_is_imported_under() -> None:
+    Scenario() \
+        .given(a_graph := _a_graph_with((f"{A_WORDED_PACKAGE}.text", WHAT_IT_IS_IMPORTED_AS))) \
+        .when(lambda: the_clients_imported_past_their_adapter(a_graph, _a_worded_package())) \
+        .then(the_answer_was([(f"{A_WORDED_PACKAGE}.text", WHAT_IT_IS_IMPORTED_AS)]))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("packages", "stale"), [
+    pytest.param({"dependencies": ["fpdf2>=2.8"]}, [], id="a-package-s-own"),
+    pytest.param({"extras": {"pdf": ["fpdf2>=2.8"]}}, [], id="an-extra-s"),
+    pytest.param({"dependencies": ["fpdf>=2.8"]}, [A_DISTRIBUTION_IMPORTED_AS_ANOTHER],
+                 id="nobody-s")
+])
+def test_a_distribution_listed_with_another_name_that_nobody_depends_on_is_stale(
+    packages: dict[str, Any], stale: list[str]
+) -> None:
+    Scenario() \
+        .given(those_packages := _a_package(A_WORDED_PACKAGE, **packages)) \
+        .when(lambda: the_stale_import_names(those_packages,
+                                             {A_DISTRIBUTION_IMPORTED_AS_ANOTHER})) \
+        .then(the_answer_was(stale))
+
+
+# The one module that may import what an extra of its package installs, and what.
+WHO_MIGRATES = "postgres.schema"
+THE_MIGRATION_TOOL = "alembic"
+
+
+@pytest.mark.unit
+def test_the_schema_s_module_may_import_the_migrations_tool() -> None:
+    Scenario() \
+        .given(a_graph := _a_graph_with((WHO_MIGRATES, THE_MIGRATION_TOOL))) \
+        .when(lambda: [*the_clients_imported_past_their_adapter(a_graph, _the_database_s()),
+                       *what_an_extra_does_not_hold_back(a_graph, _the_database_s())]) \
+        .then(the_answer_was([]))
+
+
+@pytest.mark.unit
+def test_no_other_module_of_the_database_s_may() -> None:
+    # Every service imports it, and none installs the tool.
+    Scenario() \
+        .given(a_graph := _a_graph_with((WHO_MIGRATES, THE_MIGRATION_TOOL),
+                                        ("postgres.db", THE_MIGRATION_TOOL))) \
+        .when(lambda: the_clients_imported_past_their_adapter(a_graph, _the_database_s())) \
+        .then(the_answer_was([("postgres.db", THE_MIGRATION_TOOL)]))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("imported", "dependencies", "stale"), [
+    pytest.param(THE_MIGRATION_TOOL, [], [], id="still-needed"),
+    pytest.param("psycopg", [], [(WHO_MIGRATES, THE_MIGRATION_TOOL)], id="imported-no-more"),
+    pytest.param(THE_MIGRATION_TOOL, ["alembic>=1.20.0"], [(WHO_MIGRATES, THE_MIGRATION_TOOL)],
+                 id="installed-by-the-package-itself")
+])
+def test_an_import_when_called_that_needs_no_line_is_reported_stale(
+    imported: str, dependencies: list[str], stale: list[tuple[str, str]]
+) -> None:
+    Scenario() \
+        .given(a_graph := _a_graph_with((WHO_MIGRATES, imported))) \
+        .when(lambda: the_stale_imports_when_called(
+            a_graph, _the_database_s(dependencies), {(WHO_MIGRATES, THE_MIGRATION_TOOL)})) \
+        .then(the_answer_was(stale))
+
+
+def _a_worded_package(extras: Mapping[str, list[str]] | None = None) -> dict[str, dict[str, Any]]:
+    """The package whose extra is its printer, with more `extras` of its own."""
+    return _a_package(A_WORDED_PACKAGE, dependencies=["argus-core"],
+                      extras={"pdf": [f"{A_DISTRIBUTION_IMPORTED_AS_ANOTHER}>=2.8"],
+                              **(extras or {})})
+
+
+def _the_database_s(dependencies: list[str] | None = None) -> dict[str, dict[str, Any]]:
+    """The database's package, whose extra is the tool its migrations run on, with
+    more `dependencies` of its own."""
+    return _a_package("postgres", dependencies=["psycopg[binary]>=3.1", *(dependencies or [])],
+                      extras={"migrations": ["alembic>=1.20.0"]})
+
+
+def _a_package(name: str,
+               dependencies: list[str] | None = None,
+               extras: Mapping[str, list[str]] | None = None) -> dict[str, dict[str, Any]]:
+    """A package as its `pyproject.toml` declares it, by its name."""
+    return {name: {"project": {"dependencies": dependencies or [],
+                               "optional-dependencies": extras or {}}}}
 
 
 @pytest.mark.unit

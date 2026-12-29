@@ -18,9 +18,9 @@ from fpdf.fonts import FontFace
 from fpdf.util import Padding
 
 from postmortem_rendering.lines import Line, Role, Run
-from postmortem_rendering.look import BODY, INK, LINK, MONO, MUTED, RULE
-from postmortem_rendering.pdf_sheet import BELOW_THE_HEADER, TABLE_PT, TINY_PT, Sheet
-from postmortem_rendering.pdf_text import (
+from postmortem_rendering.pdf.look import BODY, INK, LINK, MONO, MUTED, RULE
+from postmortem_rendering.pdf.pdf_sheet import BELOW_THE_HEADER, TABLE_PT, TINY_PT, Sheet
+from postmortem_rendering.pdf.pdf_text import (
     A_HEADING,
     BREAKS,
     JOINTS,

@@ -39,13 +39,12 @@ from narration import said_as_a_confidence, said_as_a_share
 from postgres import Connections, DatabaseSettings, UnitOfWork, at_one_moment
 from postmortem_rendering import (
     a_title,
-    as_pdf,
     in_utc,
     on_the_clock,
-    synopsis_as_pdf,
     the_person_who_resolved,
     the_reported_resolution,
 )
+from postmortem_rendering.pdf import as_pdf, synopsis_as_pdf
 from starlette.exceptions import HTTPException as AnyHTTPException
 from wording import said_as_a_time
 

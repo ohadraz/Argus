@@ -33,8 +33,8 @@ from fpdf.fonts import FontFace
 from postmortem_rendering.cause import RuledOutLine
 from postmortem_rendering.lessons import LessonList
 from postmortem_rendering.lines import Line, Role, Run
-from postmortem_rendering.look import BODY, FALLBACK, INK, LINK, MONO, MUTED
-from postmortem_rendering.pdf_sheet import (
+from postmortem_rendering.pdf.look import BODY, FALLBACK, INK, LINK, MONO, MUTED
+from postmortem_rendering.pdf.pdf_sheet import (
     BELOW_THE_HEADER,
     LINE,
     PAGE_WIDTH,
@@ -47,7 +47,7 @@ from postmortem_rendering.pdf_sheet import (
     Sheet,
     a_sheet,
 )
-from postmortem_rendering.pdf_tables import (
+from postmortem_rendering.pdf.pdf_tables import (
     NUMBER,
     TIME,
     Cell,
@@ -55,7 +55,7 @@ from postmortem_rendering.pdf_tables import (
     a_table,
     how_much_of_a_table_starts,
 )
-from postmortem_rendering.pdf_text import (
+from postmortem_rendering.pdf.pdf_text import (
     A_HEADING,
     Look,
     a_heading,
@@ -74,7 +74,7 @@ from postmortem_rendering.pdf_text import (
     quiet,
     written,
 )
-from postmortem_rendering.pdf_tiles import tiles
+from postmortem_rendering.pdf.pdf_tiles import tiles
 from postmortem_rendering.rendering import RenderedPostmortem
 from postmortem_rendering.review import Met, ReviewRow
 from postmortem_rendering.section_keys import SectionKey

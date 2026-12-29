@@ -11,7 +11,13 @@ from grimp import ImportGraph
 
 from scripts.layering.contracts import the_modules_the_contracts_see
 from scripts.layering.importing import what_importing_runs
-from scripts.layering.lists import SPOKEN_ONLY_BY_ITS_ADAPTER, WITHOUT_A_PORT
+from scripts.layering.lists import (
+    IMPORTED_AS,
+    IMPORTED_WHEN_CALLED,
+    SPOKEN_ONLY_BY_ITS_ADAPTER,
+    THE_DOORS,
+    WITHOUT_A_PORT,
+)
 from scripts.layering.vendors import the_adapters_in, whose_adapter
 from scripts.layering.workspace import (
     APPS,
@@ -68,12 +74,18 @@ def the_extras_each_process_installs(configuration: Mapping[str, Any]
     base = project.get("dependencies", [])
 
     return {
-        process: {(package, extra)
-                  for requirement in [*base, *requirements]
-                  for package in the_workspace_packages_named_by([requirement])
-                  for extra in _the_extras_named_by(requirement)}
+        process: _the_extras_of_packages_in([*base, *requirements])
         for process, requirements in project.get("optional-dependencies", {}).items()
     }
+
+
+def _the_extras_of_packages_in(requirements: Iterable[str]) -> set[tuple[str, str]]:
+    """The extras of workspace packages these requirements name, each as the
+    package and the extra."""
+    return {(package, extra)
+            for requirement in requirements
+            for package in the_workspace_packages_named_by([requirement])
+            for extra in _the_extras_named_by(requirement)}
 
 
 def _the_extras_named_by(requirement: str) -> set[str]:
@@ -118,16 +130,64 @@ def the_adapters_run_without_their_extra(
     })
 
 
+def what_a_process_installs_and_does_not_run(
+    graph: ImportGraph,
+    configuration: Mapping[str, Any],
+    packages: Mapping[str, Mapping[str, Any]],
+    when_called: Collection[tuple[str, str]] = frozenset(IMPORTED_WHEN_CALLED)
+) -> list[tuple[str, str]]:
+    """Every workspace package, and every extra of one, that a process's own extra
+    names and its root does not import, itself or through what roots share, as the
+    process and what it names.
+
+    Read from the roots' `pyproject.toml`, as `configuration`, and each library's, as
+    `packages`. Such a requirement puts in the process's image what nothing there
+    runs: the pages' PDF writer in the webhooks'. An extra holding what `when_called`
+    lets a module of its package import is not one, since no import says who calls it.
+    Empty where every process installs only what it runs.
+    """
+    declared = {package: _what_each_extra_installs(each) for package, each in packages.items()}
+    idle = set()
+
+    # The base dependencies are not asked: those are every process's.
+    named = configuration.get("project", {}).get("optional-dependencies", {})
+
+    for process, requirements in named.items():
+        root = f"{APPS}.{process}"
+        imported = {
+            each
+            for module in the_roots_in(graph) if module == root or module.startswith(f"{root}.")
+            for importer in {module, *what_importing_runs(module, graph,
+                                                          within=WHERE_ROOTS_SHARE)}
+            for each in graph.find_modules_directly_imported_by(importer)
+        }
+        run = {(package, _the_extra_of(each, declared.get(package, {})))
+               for each in imported for package in [each.partition(".")[0]]}
+        idle |= {(process, package)
+                 for package in the_workspace_packages_named_by(requirements)
+                 if package not in {name for name, _ in run}}
+        idle |= {(process, f"{package}[{extra}]")
+                 for package, extra in _the_extras_of_packages_in(requirements)
+                 if (package, extra) not in run
+                 and not any(module.partition(".")[0] == package
+                             and client in declared.get(package, {}).get(extra, set())
+                             for module, client in when_called)}
+
+    return sorted(idle)
+
+
 def the_clients_imported_past_their_adapter(
     graph: ImportGraph,
-    ports: Mapping[str, Mapping[str, Any]]
+    ports: Mapping[str, Mapping[str, Any]],
+    when_called: Collection[tuple[str, str]] = frozenset(IMPORTED_WHEN_CALLED)
 ) -> list[tuple[str, str]]:
     """Every module of a port's package that imports what an extra installs and
     is not that extra's adapter, as the module and what it imports.
 
     What the package's own dependencies install too is not one: it is there for
     whoever imports it, and `what_an_extra_does_not_hold_back` says it is named
-    twice. Empty where each client is its adapter's alone.
+    twice. Nor is a module `when_called` allows, with the client it allows it. Empty
+    where each client is its adapter's alone.
     """
     past = set()
 
@@ -140,50 +200,73 @@ def the_clients_imported_past_their_adapter(
             past |= {(module, client)
                      for client in (_the_packages_imported_by(module, graph) & held_back) - its_own}
 
-    return sorted(past)
+    return sorted(past - set(when_called))
+
+
+def the_stale_imports_when_called(
+    graph: ImportGraph,
+    packages: Mapping[str, Mapping[str, Any]],
+    when_called: Collection[tuple[str, str]] = frozenset(IMPORTED_WHEN_CALLED)
+) -> list[tuple[str, str]]:
+    """Every module allowed to import what an extra of its package is for, a client
+    or a module of the extra's own, that imports it no more, or that no extra keeps
+    from it."""
+    return sorted(set(when_called)
+                  - set(the_clients_imported_past_their_adapter(graph, packages, ()))
+                  - set(the_extras_loaded_by_their_own_package(graph, packages, ())))
 
 
 def what_an_extra_does_not_hold_back(
     graph: ImportGraph,
-    ports: Mapping[str, Mapping[str, Any]]
+    ports: Mapping[str, Mapping[str, Any]],
+    when_called: Collection[tuple[str, str]] = frozenset(IMPORTED_WHEN_CALLED)
 ) -> list[tuple[str, str]]:
     """Everything a port's package names in an adapter's extra to no purpose, as
     the extra and what it names: what the package's own dependencies install
-    already, and what the adapter does not import.
+    already, and what the adapter does not import. A package named again for an extra
+    of its own is not installed already: `argus-x` brings nothing of `argus-x[y]`.
 
-    The second is also how a distribution imported under another name than its own
-    is said, since no rule here could follow it: it is reported, never passed.
+    The second is also how a distribution imported under a name that is neither its
+    own nor `IMPORTED_AS`'s is said, since no rule here could follow it: it is
+    reported, never passed. What `when_called` lets another module of the package
+    import is not one: that module is who the extra is for.
     """
     idle = set()
 
     for package, configuration in ports.items():
         base = _what_the_base_installs(configuration)
         extras = _what_each_extra_installs(configuration)
+        with_more = _what_each_extra_names_with_one_of_its_own(configuration)
 
         for extra, clients in extras.items():
             imported = {name for module in _the_modules_of_the_package(package, graph)
                         if _the_extra_of(module, extras) == extra
                         for name in _the_packages_imported_by(module, graph)}
             idle |= {(f"{package}[{extra}]", client)
-                     for client in clients if client in base or client not in imported}
+                     for client in clients - {allowed for module, allowed in when_called
+                                              if module.partition(".")[0] == package}
+                     if (client in base and client not in with_more[extra])
+                     or client not in imported}
 
     return sorted(idle)
 
 
 def the_clients_installed_with_the_port(
     graph: ImportGraph,
-    ports: Mapping[str, Mapping[str, Any]]
+    ports: Mapping[str, Mapping[str, Any]],
+    doors: Collection[str] = frozenset(THE_DOORS)
 ) -> list[tuple[str, str]]:
     """Each of a port's package's own dependencies, the kernel aside, that nothing its
-    front door reaches inside the package imports, as the package and what it is
-    imported as.
+    front door reaches inside the package imports, nor one of its other `doors`, as
+    the package and what it is imported as. A door that is an adapter is not asked:
+    what it alone wants is what its extra is for.
 
     Only an adapter could want it, and whoever installs the port alone would
     install it: a client nobody put in an extra, which no rule over the extras can
     see. A package of the workspace's is one as much as a vendor's is, since it
     installs what it is written in - `http_applying` brings an HTTP client. A
-    distribution imported under another name than its own is reported too, never
-    passed. Empty where each is what the port is written in.
+    distribution imported under a name that is neither its own nor `IMPORTED_AS`'s is
+    reported too, never passed. Empty where each is what the port is written in.
     """
     # The kernel is left out by name: every package has it, whether its port says a
     # type of it or its adapter alone does, and what it may install is held by a rule
@@ -191,10 +274,105 @@ def the_clients_installed_with_the_port(
     return sorted(
         (package, client)
         for package, configuration in ports.items()
-        for reached in [{package, *what_importing_runs(package, graph, within={package})}]
+        for fronts in [{package} | _the_doors_of_no_adapter(package, configuration, graph, doors)]
+        for reached in [fronts.union(*(what_importing_runs(front, graph, within={package})
+                                       for front in fronts))]
         for client in _what_the_base_installs(configuration) - {KERNEL}
         if not any(client in _the_packages_imported_by(module, graph) for module in reached)
     )
+
+
+def _the_doors_of_no_adapter(package: str,
+                             configuration: Mapping[str, Any],
+                             graph: ImportGraph,
+                             doors: Collection[str]) -> set[str]:
+    """The modules of a package that others may name by path and that whoever installs
+    it alone may import: no vendor's adapter, and in no extra."""
+    extras = _what_each_extra_installs(configuration)
+
+    return {door for door in doors
+            if door.partition(".")[0] == package and door in graph.modules
+            and not whose_adapter(door) and _the_extra_of(door, extras) is None}
+
+
+def the_extras_reached_without_being_named(
+    graph: ImportGraph,
+    packages: Mapping[str, Mapping[str, Any]]
+) -> list[tuple[str, str]]:
+    """Every module of a library that imports what another package's extra is for
+    where its own package does not name that extra, as the module and
+    `package[extra]`.
+
+    `packages` is each library's `pyproject.toml`. A module in an extra of its own
+    package's may be brought the other by that extra too. What the roots import is
+    `the_adapters_run_without_their_extra`'s to say, and a root sees nothing of an
+    extra reached through a library. Empty where every library names what it reaches.
+    """
+    declared = {package: set(_what_each_extra_installs(configuration))
+                for package, configuration in packages.items()}
+    reached = set()
+
+    for package, configuration in packages.items():
+        project = configuration.get("project", {})
+        base = _the_extras_of_packages_in(project.get("dependencies", []))
+        with_each_extra = {
+            _as_a_module(extra): _the_extras_of_packages_in(requirements)
+            for extra, requirements in project.get("optional-dependencies", {}).items()
+        }
+
+        for module in _the_modules_of_the_package(package, graph):
+            named = base | with_each_extra.get(_the_extra_of(module, with_each_extra) or "", set())
+
+            for imported in graph.find_modules_directly_imported_by(module):
+                whose = imported.partition(".")[0]
+                extra = _the_extra_of(imported, declared.get(whose, set()))
+
+                if whose != package and extra is not None and (whose, extra) not in named:
+                    reached.add((module, f"{whose}[{extra}]"))
+
+    return sorted(reached)
+
+
+def the_extras_loaded_by_their_own_package(
+    graph: ImportGraph,
+    packages: Mapping[str, Mapping[str, Any]],
+    when_called: Collection[tuple[str, str]] = frozenset(IMPORTED_WHEN_CALLED)
+) -> list[tuple[str, str]]:
+    """Every module that imports a module of its own package's extra and is not in
+    that extra, as the two modules - but for one `when_called` allows.
+
+    A front that did it would load the extra's code into whoever imports the
+    package, and fail where the extra is not installed. Empty where each extra is
+    reached by naming it.
+    """
+    return sorted(
+        (module, imported)
+        for package, configuration in packages.items()
+        for extras in [_what_each_extra_installs(configuration)]
+        for module in _the_modules_of_the_package(package, graph)
+        for imported in graph.find_modules_directly_imported_by(module)
+        if imported.partition(".")[0] == package
+        and _the_extra_of(imported, extras) not in (None, _the_extra_of(module, extras))
+        and (module, imported) not in when_called
+    )
+
+
+def the_stale_import_names(
+    packages: Mapping[str, Mapping[str, Any]],
+    imported_as: Collection[str] = frozenset(IMPORTED_AS)
+) -> list[str]:
+    """Every distribution listed with the name it is imported under that none of
+    `packages` depends on, itself or by an extra."""
+    named = {
+        the_distribution_named_by(requirement)
+        for configuration in packages.values()
+        for project in [configuration.get("project", {})]
+        for requirements in [project.get("dependencies", []),
+                             *project.get("optional-dependencies", {}).values()]
+        for requirement in requirements
+    }
+
+    return sorted(set(imported_as) - named)
 
 
 def the_packages_holding_an_adapter_and_no_port(
@@ -253,6 +431,18 @@ def _what_each_extra_installs(configuration: Mapping[str, Any]) -> dict[str, set
             for extra, requirements in declared.items()}
 
 
+def _what_each_extra_names_with_one_of_its_own(
+    configuration: Mapping[str, Any]
+) -> dict[str, set[str]]:
+    """What each extra a package declares names together with an extra of the named
+    one's own - `argus-x[y]` - by extra, as it is imported."""
+    declared = configuration.get("project", {}).get("optional-dependencies", {})
+
+    return {_as_a_module(extra): _the_names_imported_from(
+                requirement for requirement in requirements if _the_extras_named_by(requirement))
+            for extra, requirements in declared.items()}
+
+
 def _what_the_base_installs(configuration: Mapping[str, Any]) -> set[str]:
     """What a package's own dependencies name, as it is imported."""
     return _the_names_imported_from(configuration.get("project", {}).get("dependencies", []))
@@ -260,10 +450,11 @@ def _what_the_base_installs(configuration: Mapping[str, Any]) -> set[str]:
 
 def _the_names_imported_from(requirements: Iterable[str]) -> set[str]:
     """What each requirement is imported as, taken to be its distribution's own
-    name - which holds of every client an adapter here is written in."""
+    name unless `IMPORTED_AS` lists another."""
     return {
-        _as_a_module(the_distribution_named_by(requirement).removeprefix(WORKSPACE_DISTRIBUTION))
-        for requirement in requirements
+        IMPORTED_AS.get(distribution,
+                        _as_a_module(distribution.removeprefix(WORKSPACE_DISTRIBUTION)))
+        for distribution in map(the_distribution_named_by, requirements)
     }
 
 
@@ -381,44 +572,10 @@ def each_client_is_installed_with_its_adapter(graph: ImportGraph) -> None:
     portless = the_packages_holding_an_adapter_and_no_port(sources)
     portless_stale = the_stale_packages_without_a_port(sources)
 
-    if without:
-        print(
-            "these processes run an adapter and do not install its client:\n"
-            + "\n".join(f"  {root} -> {importer} -> {WORKSPACE_DISTRIBUTION}{extra}"
-                        for root, importer, extra in without)
-            + f"\nName the package with that extra in the process's own, in "
-              f"{APPS_CONFIGURATION.relative_to(REPOSITORY).as_posix()}.",
-            file=sys.stderr
-        )
+    misplaced = _the_clients_misplaced(without, past, idle, with_the_port)
 
-    if past:
-        print(
-            "these import a client that only another module's extra installs:\n"
-            + "\n".join(f"  {module} -> {client}" for module, client in past)
-            + "\nMove what needs the client into its adapter, or name it in the package's "
-              "own dependencies if the port itself is written in it.",
-            file=sys.stderr
-        )
-
-    if idle:
-        print(
-            "these extras name what their package installs without them, or what their "
-            "adapter does not import:\n"
-            + "\n".join(f"  {extra} -> {client}" for extra, client in idle)
-            + "\nName it once: in the extra where the adapter alone imports it, in the "
-              "package's dependencies where another module does.",
-            file=sys.stderr
-        )
-
-    if with_the_port:
-        print(
-            "these packages install with their port what nothing their front door reaches "
-            "imports:\n"
-            + "\n".join(f"  {package} -> {client}" for package, client in with_the_port)
-            + "\nMove it into the extra named for the adapter that imports it, or take it out "
-              "where nothing does.",
-            file=sys.stderr
-        )
+    for each in misplaced:
+        print(each, file=sys.stderr)
 
     if portless:
         print(
@@ -438,18 +595,148 @@ def each_client_is_installed_with_its_adapter(graph: ImportGraph) -> None:
             file=sys.stderr
         )
 
-    if any((without, past, idle, with_the_port, portless, portless_stale)):
+    if any((misplaced, portless, portless_stale)):
         sys.exit(1)
+
+
+def every_extra_is_named_by_who_reaches_it(graph: ImportGraph) -> None:
+    """Says what `each_client_is_installed_with_its_adapter` refuses of the packages
+    that keep a port, of every other package that declares an extra: `postgres`'s
+    migrations, the postmortem's PDF. And, of every library, one that reaches
+    another package's extra and does not name it, and a module outside an extra of
+    its own package's that loads it. And of every process, what it installs and does
+    not run. Says and does not refuse: a rule fails the build only once CI has shown
+    it green."""
+    with APPS_CONFIGURATION.open("rb") as configuration:
+        processes = tomllib.load(configuration)
+
+    installed = the_extras_each_process_installs(processes)
+    libraries = _the_libraries()
+    ports = _the_port_packages()
+    extended = {package: configuration for package, configuration in libraries.items()
+                if package not in ports and _what_each_extra_installs(configuration)}
+
+    said = _the_clients_misplaced(
+        the_adapters_run_without_their_extra(graph, installed, extended),
+        the_clients_imported_past_their_adapter(graph, extended),
+        what_an_extra_does_not_hold_back(graph, extended),
+        the_clients_installed_with_the_port(graph, extended)
+    )
+
+    if not_run := what_a_process_installs_and_does_not_run(graph, processes, libraries):
+        said.append(
+            "these processes install what their root does not import:\n"
+            + "\n".join(f"  {process} -> {WORKSPACE_DISTRIBUTION}{named}"
+                        for process, named in not_run)
+            + f"\nTake it out of the process's extra in "
+              f"{APPS_CONFIGURATION.relative_to(REPOSITORY).as_posix()}: a package that needs "
+              "it names it itself."
+        )
+
+    if unnamed := the_extras_reached_without_being_named(graph, libraries):
+        said.append(
+            "these import what another package's extra is for, and their package does not "
+            "name it:\n"
+            + "\n".join(f"  {module} -> {WORKSPACE_DISTRIBUTION}{extra}"
+                        for module, extra in unnamed)
+            + "\nName the package with that extra in the `dependencies` of the module's own."
+        )
+
+    if loaded := the_extras_loaded_by_their_own_package(graph, libraries):
+        said.append(
+            "these load a module that is an extra of their own package's:\n"
+            + "\n".join(f"  {module} -> {imported}" for module, imported in loaded)
+            + "\nWhoever wants the extra names its module: take the import out, or move what "
+              "needs it into the extra."
+        )
+
+    if stale := the_stale_imports_when_called(graph, libraries):
+        said.append(
+            "these may import what an extra installs, and need not:\n"
+            + "\n".join(f"  {module} -> {client}" for module, client in stale)
+            + "\nTake them out of `IMPORTED_WHEN_CALLED` in scripts/layering/lists.py."
+        )
+
+    if stale_names := the_stale_import_names(libraries):
+        said.append(
+            "these are listed with the name they are imported under, and no package "
+            "depends on them:\n"
+            + "\n".join(f"  {distribution}" for distribution in stale_names)
+            + "\nTake them out of `IMPORTED_AS` in scripts/layering/lists.py."
+        )
+
+    if said:
+        print("REPORTED, NOT REFUSED - " + "\n".join(said))
+    else:
+        print("Every extra is named by whoever reaches it, and loaded by nobody else, and no "
+              "process installs what it does not run.")
+
+
+def _the_clients_misplaced(without: list[tuple[str, str, str]],
+                           past: list[tuple[str, str]],
+                           idle: list[tuple[str, str]],
+                           with_the_port: list[tuple[str, str]]) -> list[str]:
+    """What the four rules over a package's extras found, each that found anything
+    as the text that says what and how it is put right."""
+    said = []
+
+    if without:
+        said.append(
+            "these processes run an adapter and do not install its client:\n"
+            + "\n".join(f"  {root} -> {importer} -> {WORKSPACE_DISTRIBUTION}{extra}"
+                        for root, importer, extra in without)
+            + f"\nName the package with that extra in the process's own, in "
+              f"{APPS_CONFIGURATION.relative_to(REPOSITORY).as_posix()}."
+        )
+
+    if past:
+        said.append(
+            "these import a client that only another module's extra installs:\n"
+            + "\n".join(f"  {module} -> {client}" for module, client in past)
+            + "\nMove what needs the client into its adapter, or name it in the package's "
+              "own dependencies if the port itself is written in it."
+        )
+
+    if idle:
+        said.append(
+            "these extras name what their package installs without them, or what their "
+            "adapter does not import:\n"
+            + "\n".join(f"  {extra} -> {client}" for extra, client in idle)
+            + "\nName it once: in the extra where the adapter alone imports it, in the "
+              "package's dependencies where another module does."
+        )
+
+    if with_the_port:
+        said.append(
+            "these packages install with their port what nothing their front door reaches "
+            "imports:\n"
+            + "\n".join(f"  {package} -> {client}" for package, client in with_the_port)
+            + "\nMove it into the extra named for the adapter that imports it, or take it out "
+              "where nothing does."
+        )
+
+    return said
+
+
+def _the_libraries() -> dict[str, dict[str, Any]]:
+    """The `pyproject.toml` of each package under `modules/`, by package, the roots'
+    left out."""
+    # `apps` is left out by name: its extras are the processes, each named for a root
+    # and installing all that root runs, and no client is held back by one. What a
+    # root installs is `every_root_imports_what_its_process_installs`'s to hold.
+    return {
+        configuration.parent.name: tomllib.loads(configuration.read_text(encoding="utf-8"))
+        for configuration in sorted(MODULES.glob("*/pyproject.toml"))
+        if configuration.parent.name != APPS
+    }
 
 
 def _the_port_packages() -> dict[str, dict[str, Any]]:
     """The `pyproject.toml` of each package that keeps a port, by package."""
-    return {
-        port.partition(".")[0]: tomllib.loads(
-            (MODULES / port.partition(".")[0] / "pyproject.toml").read_text(encoding="utf-8")
-        )
-        for port in the_shipped_modules() if port.count(".") == 1 and port.endswith(f".{PORT}")
-    }
+    shipped = the_shipped_modules()
+
+    return {package: configuration for package, configuration in _the_libraries().items()
+            if f"{package}.{PORT}" in shipped}
 
 
 def what_the_processes_install() -> dict[str, set[str]]:

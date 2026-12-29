@@ -15,8 +15,8 @@ from typing import Any
 
 import pytest
 from argus_testkit import Assertion, Scenario, all_of
+from postmortem_rendering.pdf.synopsis_pdf import synopsis_as_pdf
 from postmortem_rendering.section_keys import SynopsisPartKey
-from postmortem_rendering.synopsis_pdf import synopsis_as_pdf
 from pypdf import PdfReader
 
 from postmortem_rendering_test.framework.synopses import (

@@ -12,14 +12,19 @@ dependencies = [
     "argus-postmortem_contract",
     "argus-narration",
     "argus-wording",
-    "fpdf2>=2.8",
     "pydantic>=2.0",
 ]
+
+[project.optional-dependencies]
+# What the PDF is drawn with, taken by the package that serves the file
+# (`web_app`) and by this suite: whoever reads the words alone prints nothing.
+pdf = ["fpdf2>=2.8"]
 
 [dependency-groups]
 dev = [
     "argus-argus_testkit",
     "argus-conversation_contract",
+    "argus-postmortem_rendering[pdf]",
     "pypdf>=6.0",
 ]
 
@@ -31,6 +36,7 @@ argus-investigation_contract = { workspace = true }
 argus-conversation_contract = { workspace = true }
 argus-incident_events = { workspace = true }
 argus-postmortem_contract = { workspace = true }
+argus-postmortem_rendering = { workspace = true }
 argus-narration = { workspace = true }
 argus-wording = { workspace = true }
 argus-argus_testkit = { workspace = true }

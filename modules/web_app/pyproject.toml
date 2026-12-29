@@ -28,7 +28,7 @@ dependencies = [
     "argus-alert_source",
     "argus-push_source",
     # What the postmortem says, in the words the PDF says it in, and the PDF.
-    "argus-postmortem_rendering",
+    "argus-postmortem_rendering[pdf]",
     "fastapi>=0.115",
     "jinja2>=3.1",
     "markupsafe>=3.0",

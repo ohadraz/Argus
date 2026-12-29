@@ -15,7 +15,7 @@ from typing import Final
 
 from fpdf import FPDF
 
-from postmortem_rendering.look import BODY, CLOAK, INK, MONO, MUTED, RULE, with_the_typefaces
+from postmortem_rendering.pdf.look import BODY, CLOAK, INK, MONO, MUTED, RULE, with_the_typefaces
 
 # A4, in millimetres, with the mock's margins.
 PAGE_WIDTH: Final = 210.0

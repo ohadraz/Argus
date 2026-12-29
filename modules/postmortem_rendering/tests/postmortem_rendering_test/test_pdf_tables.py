@@ -14,9 +14,15 @@ import io
 import pytest
 from argus_testkit import Assertion, Scenario, calling
 from postmortem_rendering.lines import Line, Role, Run
-from postmortem_rendering.look import CLOAK
-from postmortem_rendering.pdf_tables import NUMBER, Cell, Table, a_table, how_much_of_a_table_starts
-from postmortem_rendering.pdf_text import a_heading
+from postmortem_rendering.pdf.look import CLOAK
+from postmortem_rendering.pdf.pdf_tables import (
+    NUMBER,
+    Cell,
+    Table,
+    a_table,
+    how_much_of_a_table_starts,
+)
+from postmortem_rendering.pdf.pdf_text import a_heading
 from pypdf import PdfReader
 from pypdf.generic import ContentStream
 

@@ -728,6 +728,7 @@ ignore_imports = [
     "web_app.** -> narration",
     "web_app.** -> wording",
     "web_app.** -> postmortem_rendering",
+    "web_app.** -> postmortem_rendering.pdf",
     # The watermark, and nothing else of the index: `repository_index.records` is
     # one row saying where the repository is. The package's own door offers what
     # builds the index and what searches it, and this process may reach neither.

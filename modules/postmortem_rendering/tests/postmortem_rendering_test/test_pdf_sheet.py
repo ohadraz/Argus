@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import pytest
 from argus_testkit import Assertion, Scenario, calling
-from postmortem_rendering.pdf_sheet import SIDE, Sheet, a_sheet
+from postmortem_rendering.pdf.pdf_sheet import SIDE, Sheet, a_sheet
 
 from postmortem_rendering_test.framework.assertions import (
     everything_set_inside_the_margins,

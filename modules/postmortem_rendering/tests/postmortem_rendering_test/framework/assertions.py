@@ -7,7 +7,7 @@ import io
 import re
 
 from argus_testkit import Assertion, all_of
-from postmortem_rendering.pdf_sheet import Sheet
+from postmortem_rendering.pdf.pdf_sheet import Sheet
 from pypdf import PdfReader
 
 from postmortem_rendering_test.framework.paper import (

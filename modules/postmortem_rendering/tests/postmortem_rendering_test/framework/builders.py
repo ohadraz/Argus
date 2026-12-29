@@ -43,7 +43,7 @@ from postmortem_contract import (
     TimelineMarker,
     Trigger,
 )
-from postmortem_rendering.pdf_sheet import Sheet, a_sheet
+from postmortem_rendering.pdf.pdf_sheet import Sheet, a_sheet
 
 DONT_CARE_MOMENT = datetime(2026, 10, 11, 14, 30, tzinfo=UTC)
 # When the filled postmortem's incident began.

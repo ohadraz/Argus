@@ -10,7 +10,7 @@ from __future__ import annotations
 import pytest
 from argus_testkit import Scenario
 from postmortem_rendering.impact import Card
-from postmortem_rendering.pdf_tiles import tiles
+from postmortem_rendering.pdf.pdf_tiles import tiles
 
 from postmortem_rendering_test.framework.assertions import (
     a_cell_reads,

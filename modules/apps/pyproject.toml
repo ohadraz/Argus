@@ -46,7 +46,6 @@ worker = [
     # What the write-up asks of the world, over the providers built here.
     "argus-postmortem_sources",
     "argus-executive_synopsis",
-    "argus-incident_cost",
     "argus-oncall_source[pagerduty]",
     "argus-pay_band_source[bamboohr]",
     "argus-revenue_source[stripe]",
@@ -180,7 +179,6 @@ argus-codefix_agent = { workspace = true }
 argus-postmortem_writing = { workspace = true }
 argus-postmortem_sources = { workspace = true }
 argus-executive_synopsis = { workspace = true }
-argus-incident_cost = { workspace = true }
 argus-oncall_source = { workspace = true }
 argus-pay_band_source = { workspace = true }
 argus-revenue_source = { workspace = true }
