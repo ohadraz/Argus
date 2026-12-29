@@ -1,6 +1,6 @@
-"""What one deploy's diff did to a setting, read off the lines of its patch: whose key a
-line sets, which values it went between, and what says nothing - a comment, a key of the
-same last name elsewhere, a value inside a longer one.
+"""What one deploy's diff did to a setting or a definition, read off the lines of its patch:
+whose key a line sets, which values it went between, which definition it lies in, and what
+says nothing - a comment, a key of the same last name elsewhere, a value inside a longer one.
 """
 
 from __future__ import annotations
@@ -18,6 +18,13 @@ NO_KEY_NAMED = ""
 A_HEADER = "@@ -1,3 +1,3 @@"
 UNDER_THE_CACHE = "@@ -24,4 +24,4 @@ cache:"
 THE_PORT_MOVED = ["-  port: 6379", "+  port: 6380"]
+
+SOME_SOURCE_FILE = "src/io_shop/purchase_ledger.py"
+SOME_FUNCTION = "record_purchase"
+ITS_DEFINITION = " def record_purchase(account, cents):"
+ANOTHER_DEFINITION = " def refund_purchase(account, cents):"
+# A line of a body, taken away.
+A_LINE_CHANGED = "-    account.month += cents"
 
 
 @pytest.mark.unit
@@ -114,8 +121,205 @@ def test_a_file_named_alone_is_carried_by_the_diff_that_names_it(
         .then(_it_was_carried(expected=carried))
 
 
+@pytest.mark.unit
+@pytest.mark.parametrize(("from_state", "to_state", "carried"), [
+    ("month total kept", "month total dropped", True),
+    ("6379", "6380", False),
+    ("kept", "dropped", False),
+    ("30 seconds", "5 seconds", False),
+    ("month total kept", "5 seconds", False),
+    ("5 seconds", "month total kept", False),
+    ("month total kept", "dropped", False),
+    ("kept", "month total dropped", False)
+], ids=["words", "values", "one-word-each", "words-with-a-figure", "a-figure-it-went-to",
+        "a-figure-it-left", "one-word-it-went-to", "one-word-it-left"])
+def test_a_file_is_carried_by_its_name_alone_only_where_its_states_are_words(
+        from_state: str, to_state: str, *, carried: bool) -> None:
+    # Words say nothing a diff can check, so the file is all that is named. A state that
+    # could be a value can be checked, and this diff moved another setting.
+    Scenario() \
+        .given(files := [_a_file_with([A_HEADER, " cache:", "-  ttl: 60", "+  ttl: 90"])]) \
+        .when(lambda: it_carries(files, SOME_FILE, NO_KEY_NAMED, from_state, to_state)) \
+        .then(_it_was_carried(expected=carried))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("states", "carried"), [
+    ((None, None), True),
+    (("month total kept", "month total dropped"), True),
+    (("kept", "dropped"), False),
+    (("1", "0"), False)
+], ids=["no-states", "words", "one-word-each", "values"])
+def test_a_function_is_carried_by_a_line_changed_in_it_where_no_value_is_named(
+        states: tuple[str | None, str | None], *, carried: bool) -> None:
+    from_state, to_state = states
+
+    Scenario() \
+        .given(files := [_a_source_file_with([A_HEADER, ITS_DEFINITION, A_LINE_CHANGED])]) \
+        .when(lambda: it_carries(files, SOME_SOURCE_FILE, SOME_FUNCTION,
+                                 from_state, to_state)) \
+        .then(_it_was_carried(expected=carried))
+
+
+@pytest.mark.unit
+def test_a_function_whose_states_are_words_is_not_carried_by_its_file_alone() -> None:
+    # The function is named, so the file having changed says too little.
+    Scenario() \
+        .given(files := [_a_source_file_with([A_HEADER, ANOTHER_DEFINITION, A_LINE_CHANGED])]) \
+        .when(lambda: it_carries(files, SOME_SOURCE_FILE, SOME_FUNCTION,
+                                 "month total kept", "month total dropped")) \
+        .then(_it_was_carried(expected=False))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("path", "carried"), [
+    (SOME_SOURCE_FILE, True), ("src/io_shop/another.py", False), (NO_FILE_NAMED, False)
+], ids=["its-file", "another-file", "no-file"])
+def test_a_function_is_looked_for_in_the_file_named_with_it_alone(
+        path: str | None, *, carried: bool) -> None:
+    Scenario() \
+        .given(files := [_a_source_file_with([A_HEADER, ITS_DEFINITION, A_LINE_CHANGED]),
+                         FileRead(path="src/io_shop/another.py", status="modified",
+                                  patch=[A_HEADER, ANOTHER_DEFINITION, A_LINE_CHANGED])]) \
+        .when(lambda: it_carries(files, path, SOME_FUNCTION, None, None)) \
+        .then(_it_was_carried(expected=carried))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("patch", [
+    [f"@@ -40,4 +40,3 @@{ITS_DEFINITION}", "     account.check()", A_LINE_CHANGED],
+    [A_HEADER, ITS_DEFINITION, "     if cents:", "-        account.month += cents"],
+    [A_HEADER, ITS_DEFINITION, "+    account.month += cents"],
+    [A_HEADER, "-def record_purchase(account):", "+def record_purchase(account, cents):"],
+    [A_HEADER, "-def record_purchase(account):", "-    account.month += 1"],
+    [A_HEADER, ITS_DEFINITION, "", " # set in less far than what it is about",
+     A_LINE_CHANGED],
+    [A_HEADER, " class Ledger:", "     async def record_purchase(self, cents):",
+     "-        self.month += cents"],
+    [A_HEADER, " func (ledger *Ledger) record_purchase(cents int) {", "-\tledger.month += cents"],
+    [A_HEADER, " export function record_purchase(account, cents) {", "-  account.month += cents"],
+    [A_HEADER, " pub fn record_purchase<T: Account>(account: T) {", "-    account.add();"]
+], ids=["the-header-names-it", "under-a-block-of-its-own", "a-line-added", "its-opening-line",
+        "a-definition-taken-away-whole", "past-a-blank-line-and-a-comment", "a-method",
+        "a-method-with-a-receiver", "exported", "generic"])
+def test_a_function_is_carried_by_a_line_changed_inside_it(patch: list[str]) -> None:
+    Scenario() \
+        .given(files := [_a_source_file_with(patch)]) \
+        .when(lambda: it_carries(files, SOME_SOURCE_FILE, SOME_FUNCTION, None, None)) \
+        .then(_it_was_carried(expected=True))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("patch", [
+    [A_HEADER, ITS_DEFINITION, "     account.save()", "", ANOTHER_DEFINITION, A_LINE_CHANGED],
+    [f"@@ -40,4 +40,3 @@{ITS_DEFINITION}", "     account.save()", "", ANOTHER_DEFINITION,
+     A_LINE_CHANGED],
+    [f"@@ -40,4 +40,3 @@{ITS_DEFINITION}", "-MONTHS_KEPT = 12", "+MONTHS_KEPT = 6"],
+    [f"@@ -40,4 +40,3 @@{ANOTHER_DEFINITION}", "     account.check()", A_LINE_CHANGED]
+], ids=["the-one-after-it", "the-one-after-it-and-the-header-names-it",
+        "past-its-end-and-the-header-names-it", "the-header-names-another"])
+def test_a_function_is_not_carried_by_a_line_changed_in_another(patch: list[str]) -> None:
+    Scenario() \
+        .given(files := [_a_source_file_with(patch)]) \
+        .when(lambda: it_carries(files, SOME_SOURCE_FILE, SOME_FUNCTION, None, None)) \
+        .then(_it_was_carried(expected=False))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("patch", [
+    [A_HEADER, ITS_DEFINITION, "     account.check()", "+def refund_purchase(account, cents):",
+     A_LINE_CHANGED],
+    [A_HEADER, ITS_DEFINITION, "     account.check()", "-def refund_purchase(account, cents):",
+     "+    account.save()"]
+], ids=["taken-away-where-another-now-begins", "added-where-another-began"])
+def test_a_line_lies_in_the_function_its_own_side_of_the_diff_shows_it_in(
+        patch: list[str]) -> None:
+    # A line taken away lay where the file as it was had it, and one added lies where
+    # the file as it became does.
+    Scenario() \
+        .given(files := [_a_source_file_with(patch)]) \
+        .when(lambda: it_carries(files, SOME_SOURCE_FILE, SOME_FUNCTION, None, None)) \
+        .then(_it_was_carried(expected=True))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("patch", [
+    [A_HEADER, " def record_purchase(", "     account: Account, cents: int", " ) -> Receipt:",
+     A_LINE_CHANGED],
+    ["@@ -40,4 +40,3 @@ def record_purchase(", "     account: Account, cents: int",
+     " ) -> Receipt:", A_LINE_CHANGED],
+    [A_HEADER, " def record_purchase(", "     account: Account, cents: int", "-) -> Receipt:",
+     "+) -> Receipt | None:"]
+], ids=["shown-whole", "opened-in-the-header", "its-closing-line-changed"])
+def test_a_function_whose_signature_closes_at_the_margin_is_carried_by_a_line_in_its_body(
+        patch: list[str]) -> None:
+    # The line that closes a bracket is part of what opened it, however far it is set in.
+    Scenario() \
+        .given(files := [_a_source_file_with(patch)]) \
+        .when(lambda: it_carries(files, SOME_SOURCE_FILE, SOME_FUNCTION, None, None)) \
+        .then(_it_was_carried(expected=True))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("patch", [
+    [A_HEADER, ANOTHER_DEFINITION, "     if record_purchase(account, -cents):",
+     "-        account.month -= cents"],
+    [A_HEADER, ANOTHER_DEFINITION, "     with record_purchase(account, -cents):",
+     "-        account.month -= cents"],
+    [A_HEADER, ANOTHER_DEFINITION, "-    record_purchase(account, -cents)"],
+    [A_HEADER, " def record_purchase_again(account, cents):", A_LINE_CHANGED],
+    [A_HEADER, " def undo_record_purchase(account, cents):", A_LINE_CHANGED],
+    [A_HEADER, ITS_DEFINITION, "-    # was in cents", "-", "+", "+    # is in cents"]
+], ids=["under-a-call-that-opens-a-block", "under-a-call-in-a-with", "a-call-to-it-changed",
+        "a-longer-name", "a-name-that-ends-as-it-does", "only-a-comment-in-it"])
+def test_a_function_is_not_carried_by_a_line_that_is_not_of_its_definition(
+        patch: list[str]) -> None:
+    Scenario() \
+        .given(files := [_a_source_file_with(patch)]) \
+        .when(lambda: it_carries(files, SOME_SOURCE_FILE, SOME_FUNCTION, None, None)) \
+        .then(_it_was_carried(expected=False))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("named", "carried"), [
+    ("Ledger.record_purchase", True), ("Ledger", True), ("Ledger.refund_purchase", False),
+    ("Purchase", False)
+], ids=["the-method-with-its-class", "the-class", "another-method", "a-part-of-a-name"])
+def test_a_method_and_its_class_are_carried_by_a_line_changed_in_the_method(
+        named: str, *, carried: bool) -> None:
+    Scenario() \
+        .given(files := [_a_source_file_with(
+            [A_HEADER, " class Ledger(Purchases):", "     def record_purchase(self, cents):",
+             "-        self.month += cents"])]) \
+        .when(lambda: it_carries(files, SOME_SOURCE_FILE, named, None, None)) \
+        .then(_it_was_carried(expected=carried))
+
+
+@pytest.mark.unit
+def test_a_class_that_extends_another_is_carried_by_a_line_changed_in_it() -> None:
+    Scenario() \
+        .given(files := [_a_source_file_with(
+            [A_HEADER, " class Ledger extends Purchases {", "-  months = 12;"])]) \
+        .when(lambda: it_carries(files, SOME_SOURCE_FILE, "Ledger", None, None)) \
+        .then(_it_was_carried(expected=True))
+
+
+@pytest.mark.unit
+def test_a_section_of_a_values_file_is_no_definition() -> None:
+    # A setting named with no states is carried by its own line alone, and a line under
+    # it is another setting.
+    Scenario() \
+        .given(files := [_a_file_with([UNDER_THE_CACHE, "-  ttl: 60", "+  ttl: 90"])]) \
+        .when(lambda: it_carries(files, SOME_FILE, "cache", None, None)) \
+        .then(_it_was_carried(expected=False))
+
+
 def _a_file_with(patch: list[str]) -> FileRead:
     return FileRead(path=SOME_FILE, status="modified", patch=patch)
+
+
+def _a_source_file_with(patch: list[str]) -> FileRead:
+    return FileRead(path=SOME_SOURCE_FILE, status="modified", patch=patch)
 
 
 def _it_was_carried(*, expected: bool) -> Assertion[bool]:

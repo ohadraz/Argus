@@ -782,7 +782,8 @@ class WhyNoTrigger(StrEnum):
       `NOT_EVERY_DEPLOY_READ_IN_FULL`, `NO_DEPLOY_READ_IN_FULL`: it blames a
       file, and the deploys read came to none, changed it in none of their
       full listings, or were not all read in full.
-    - `NOT_TIED`: anything else - nothing read was tied to it.
+    - `NOT_TIED`: anything else - nothing read was tied to it, whether or not
+      a deploy changed the file it names something in.
     """
 
     CARRIED_BY_SEVERAL_BY_THE_ONSET = "carried_by_several_by_the_onset"

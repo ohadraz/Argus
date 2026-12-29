@@ -114,6 +114,13 @@ SOME_OTHER_FILE = "src/io_shop/pricing_service.py"
 # A setting of `SOME_FILE` moving, and another of its settings moving beside it.
 THE_PORT_MOVED = ["@@ -1,3 +1,3 @@", " cache:", "-  port: 6379", "+  port: 6380"]
 ANOTHER_SETTING_MOVED = ["@@ -1,3 +1,3 @@", " cache:", "-  ttl: 60", "+  ttl: 90"]
+# A function of `SOME_OTHER_FILE`, and a line of its body taken away.
+SOME_FUNCTION = "price_of"
+THE_FUNCTION_CHANGED = ["@@ -40,3 +40,2 @@ def price_of(item):", "     item.check()",
+                        "-    item.priced = True"]
+# The same line in a method, where the hunk's header names its class and nothing the method.
+A_METHOD_CHANGED = ["@@ -40,3 +40,2 @@ class Prices:", "         item.check()",
+                    "-        item.priced = True"]
 SOME_DEPENDENCY = "io-pricing"
 SOME_SERVICE = "io-shop"
 # The one word the comparison gives a file it changed.
@@ -1115,6 +1122,66 @@ def test_a_setting_is_carried_by_the_deploy_that_moved_it_and_not_by_its_file_s_
 
 
 @pytest.mark.unit
+@pytest.mark.parametrize(("subject", "from_state", "to_state"), [
+    (f"{SOME_OTHER_FILE}:{SOME_FUNCTION}", None, None),
+    (SOME_OTHER_FILE, "a price kept", "a price dropped"),
+    (f"{SOME_OTHER_FILE}:{SOME_FUNCTION}", "a price kept", "a price dropped")
+], ids=["the-function", "the-file-and-words", "the-function-and-words"])
+@pytest.mark.parametrize("result", [Verdict.CONFIRMED, None], ids=["confirmed", "never-tested"])
+def test_the_deploy_that_changed_the_source_code_blamed_is_the_trigger(
+        subject: str, from_state: str | None, to_state: str | None,
+        result: Verdict | None) -> None:
+    # Said without it, a person is told that no deploy read changed the function, or is
+    # left to find which did. The Mitigator is asked the same.
+    Scenario() \
+        .given(
+            evidence := an_evidence_bundle(
+                candidates=[a_candidate("dont care", subject=subject, from_state=from_state,
+                                        to_state=to_state, tested=result is not None,
+                                        result=result)],
+                changes=[_a_deploy_of(SOME_EARLIER_REVISION, at="2026-09-02T11:50:00Z"),
+                         _a_deploy_of(SOME_REVISION, at="2026-09-02T11:58:00Z")],
+                deployment_changes=[
+                    _everything_the_deploy_of(SOME_EARLIER_REVISION, SOME_FILE),
+                    _a_record_of(SOME_REVISION, [FileRead(
+                        path=SOME_OTHER_FILE, status=SOME_STATUS, patch=THE_FUNCTION_CHANGED)],
+                        lists_every_file=True)],
+                deploys_reading=ChannelReading.READ,
+                flags_reading=ChannelReading.READ)
+        ) \
+        .when(
+            lambda: (getattr(trigger_of(evidence), "carried_by", None), why_no_trigger(evidence))
+        ) \
+        .then(
+            the_answer_was(("P2", None))
+        )
+
+
+@pytest.mark.unit
+def test_two_deploys_that_changed_the_function_blamed_are_both_named() -> None:
+    Scenario() \
+        .given(
+            evidence := an_evidence_bundle(
+                candidates=[a_candidate("dont care", subject=f"{SOME_OTHER_FILE}:{SOME_FUNCTION}",
+                                        tested=True, result=Verdict.CONFIRMED)],
+                changes=[_a_deploy_of(revision, at="2026-09-02T11:58:00Z")
+                         for revision in (SOME_EARLIER_REVISION, SOME_REVISION)],
+                deployment_changes=[
+                    _a_record_of(revision, [FileRead(
+                        path=SOME_OTHER_FILE, status=SOME_STATUS, patch=THE_FUNCTION_CHANGED)])
+                    for revision in (SOME_EARLIER_REVISION, SOME_REVISION)],
+                deploys_reading=ChannelReading.READ,
+                flags_reading=ChannelReading.READ)
+        ) \
+        .when(
+            lambda: getattr(why_no_trigger(evidence), "deploys", None)
+        ) \
+        .then(
+            the_answer_was(["P1", "P2"])
+        )
+
+
+@pytest.mark.unit
 def test_a_setting_named_with_its_file_moving_in_another_file_carries_nothing() -> None:
     # The file is part of the name: the same key moving in another file is
     # another setting.
@@ -1906,6 +1973,64 @@ def test_a_file_no_deploy_read_in_full_changed_says_none_did() -> None:
             the_answer_was(NoTrigger(why=WhyNoTrigger.NO_DEPLOY_READ_CHANGED_IT,
                                      candidate="C1",
                                      subject=SOME_FILE))
+        )
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("unread", [[], [SOME_THIRD_REVISION]],
+                         ids=["every-deploy-read-in-full", "one-not-read-in-full"])
+def test_a_function_whose_file_changed_and_that_nothing_placed_is_said_to_be_untied(
+        unread: list[str]) -> None:
+    # A method far below its `def`, which neither the hunk nor its header shows. "None of
+    # the deploys changed it" can be false of it, and so can "none read in full did".
+    Scenario() \
+        .given(
+            evidence := an_evidence_bundle(
+                candidates=[a_candidate("dont care", subject=f"{SOME_OTHER_FILE}:{SOME_FUNCTION}",
+                                        tested=True, result=Verdict.CONFIRMED)],
+                changes=[_a_deploy_of(revision, at="2026-09-02T11:58:00Z")
+                         for revision in (SOME_REVISION, *unread)],
+                deployment_changes=[_a_record_of(SOME_REVISION, [FileRead(
+                    path=SOME_OTHER_FILE, status=SOME_STATUS, patch=A_METHOD_CHANGED)],
+                    lists_every_file=True)],
+                deploys_reading=ChannelReading.READ,
+                flags_reading=ChannelReading.READ)
+        ) \
+        .when(
+            lambda: why_no_trigger(evidence)
+        ) \
+        .then(
+            the_answer_was(NoTrigger(why=WhyNoTrigger.NOT_TIED,
+                                     candidate="C1",
+                                     subject=f"{SOME_OTHER_FILE}:{SOME_FUNCTION}"))
+        )
+
+
+@pytest.mark.unit
+def test_a_function_whose_file_only_a_deploy_not_read_in_full_changed_names_that_deploy() -> None:
+    # What the deploy read in full says of the file is true: it did not change it.
+    Scenario() \
+        .given(
+            evidence := an_evidence_bundle(
+                candidates=[a_candidate("dont care", subject=f"{SOME_OTHER_FILE}:{SOME_FUNCTION}",
+                                        tested=True, result=Verdict.CONFIRMED)],
+                changes=[_a_deploy_of(SOME_EARLIER_REVISION, at="2026-09-02T11:50:00Z"),
+                         _a_deploy_of(SOME_REVISION, at="2026-09-02T11:58:00Z")],
+                deployment_changes=[
+                    _everything_the_deploy_of(SOME_EARLIER_REVISION, SOME_FILE),
+                    _a_record_of(SOME_REVISION, [FileRead(
+                        path=SOME_OTHER_FILE, status=SOME_STATUS, patch=A_METHOD_CHANGED)])],
+                deploys_reading=ChannelReading.READ,
+                flags_reading=ChannelReading.READ)
+        ) \
+        .when(
+            lambda: why_no_trigger(evidence)
+        ) \
+        .then(
+            the_answer_was(NoTrigger(why=WhyNoTrigger.NOT_EVERY_DEPLOY_READ_IN_FULL,
+                                     candidate="C1",
+                                     subject=f"{SOME_OTHER_FILE}:{SOME_FUNCTION}",
+                                     deploys=["P2"]))
         )
 
 

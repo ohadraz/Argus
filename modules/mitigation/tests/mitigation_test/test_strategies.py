@@ -533,6 +533,34 @@ def test_a_change_several_deploys_carried_is_refused_as_that(
 
 
 @pytest.mark.unit
+@pytest.mark.parametrize(("subject", "from_state", "to_state"), [
+    (f"{SOME_FILE}:record_purchase", None, None),
+    (SOME_FILE, "month total kept", "month total dropped"),
+    (f"{SOME_FILE}:record_purchase", "month total kept", "month total dropped")
+], ids=["the-function", "the-file-and-words", "the-function-and-words"])
+def test_the_deploy_that_changed_the_source_code_blamed_is_rolled_back(
+        subject: str, from_state: str | None, to_state: str | None) -> None:
+    # The write-up is asked the same three, and names the deploy rolled back here.
+    blaming_the_code = a_hypothesis_blaming(FailureMode.SILENT_DATA_CORRUPTION, subject=subject,
+                                            from_state=from_state, to_state=to_state)
+    a_round = Circumstances(
+        service=SOME_APPLICATION_THE_ALERT_NAMES,
+        flag_changes=NO_FLAGS_CHANGED,
+        deployments=[_a_deploy_of(SOME_REVISION, IN_THE_ONSET_S_MINUTE)],
+        deployment_changes={SOME_REVISION: DeploymentChanges(sides=[Side(files=[FileRead(
+            path=SOME_FILE, status=SOME_STATUS,
+            patch=["@@ -40,2 +40,1 @@ def record_purchase(account, cents):",
+                   "-    account.month += cents"])])])},
+        onset=THE_ONSET
+    )
+
+    Scenario() \
+        .given(a_round) \
+        .when(lambda: propose_action(blaming_the_code, a_round)) \
+        .then(_it_rolls_back(SOME_APPLICATION_THE_ALERT_NAMES))
+
+
+@pytest.mark.unit
 def test_one_revision_deployed_twice_is_one_change_to_roll_back() -> None:
     naming_the_setting = a_hypothesis_blaming(FailureMode.SILENT_DATA_CORRUPTION,
                                               subject="cache.port",

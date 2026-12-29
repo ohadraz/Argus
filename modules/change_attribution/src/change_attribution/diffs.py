@@ -1,8 +1,9 @@
-"""What one deploy's diff did to a setting: whether it moved it from one value to
-another, or changed it at all.
+"""What one deploy's diff did to a setting or to a function: whether it moved the one
+from one value to another, or changed either at all.
 
-Read off the lines of the patch, in the form a values file is written in: a key
-and its value, flat or nested, with comments that say nothing. Which deploy that
+Read off the lines of the patch. A setting is in the form a values file is written
+in: a key and its value, flat or nested. A function or a class is the lines set in
+under the line that defines it. Comments say nothing of either. Which deploy that
 makes the one to blame is `carrying`'s.
 """
 
@@ -33,17 +34,24 @@ def it_carries(files: Sequence[FileRead], path: str | None, key: str,
 
     A file named alone carries what it blames wherever the diff names it, on
     either side, its patch shown or not: the name is what says the deploy
-    touched it."""
+    touched it.
+
+    Two states in words (`_said_in_words`) name nothing a diff could spell, so
+    with a file named they are asked as no states are."""
     if path is None:
         return (from_state is not None and to_state is not None
                 and _it_moves(_the_hunks_of(files), key, from_state, to_state))
 
     named = [changed for changed in files if changed.path == path]
     hunks = _the_hunks_of(named)
+    changed_at_all = _it_changes(hunks, key) if key else bool(named)
     if from_state is None or to_state is None:
-        return _it_changes_the_setting(hunks, key) if key else bool(named)
-    return (_it_moves(hunks, key, from_state, to_state) if key
-            else _one_key_moves(hunks, from_state, to_state))
+        return changed_at_all
+
+    moved = (_it_moves(hunks, key, from_state, to_state) if key
+             else _one_key_moves(hunks, from_state, to_state))
+    return moved or (changed_at_all
+                     and _said_in_words(from_state) and _said_in_words(to_state))
 
 
 class _Hunk(NamedTuple):
@@ -73,17 +81,100 @@ def _the_sections_of(changed: FileRead) -> list[str]:
     return ["".join(header.split(HUNK_HEADER, 2)[2:]) for header in headers]
 
 
+def _said_in_words(state: str) -> bool:
+    """Whether a state is a description and no value: two words or more, and no
+    figure in any. "month total kept" is; "6379", "kept" and "30 seconds" could
+    each be what a setting was set to, which a diff can be asked."""
+    return len(state.split()) > 1 and not any(character.isdigit() for character in state)
+
+
+def _it_changes(hunks: list[_Hunk], subject: str) -> bool:
+    """Whether a deploy's diff changes what `subject` names, whatever it went
+    between: the setting of that name, or the function or class of it."""
+    return (_it_changes_the_setting(hunks, subject)
+            or any(_it_changes_inside(hunk, subject.split(".")[-1]) for hunk in hunks))
+
+
 def _it_changes_the_setting(hunks: list[_Hunk], subject: str) -> bool:
     """Whether a deploy's diff, as the read tier read it, removes or adds a
     line that is the setting `subject` itself - naming its last part or the
-    whole of it, by `_it_is_the_setting` - whatever states it went between."""
+    whole of it, by `_it_is_the_setting` - whatever states it went between.
+
+    A line that only calls it is no setting of that name: what changed there is
+    whatever makes the call."""
     *parents, last = subject.split(".")
 
     return any(line.startswith(("-", "+"))
-               and (_names(_code_of(line), last) or _names(_code_of(line), subject))
+               and any(_names(_A_CALL.sub("", _code_of(line)), name) for name in (last, subject))
                and _it_is_the_setting(hunk, at, subject, parents)
                for hunk in hunks
                for at, line in enumerate(hunk.lines))
+
+
+# A name with the bracket that calls it, or that opens what it takes.
+_A_CALL: Final = re.compile(r"[\w.]+\(")
+
+
+def _it_changes_inside(hunk: _Hunk, name: str) -> bool:
+    """Whether `hunk` removes or adds a line of the function or class `name`: the
+    line that opens it, or one set in under that.
+
+    A line taken away is placed in the file as it was, and one added in the file
+    as it became, so each is read among the lines of its own side alone."""
+    return any(line.startswith(marker) and _it_names_something(line)
+               and _it_lies_in(name, side, at, hunk.section)
+               for marker in ("-", "+")
+               for side in [[line for line in hunk.lines if line.startswith((marker, " "))]]
+               for at, line in enumerate(side))
+
+
+def _it_lies_in(name: str, side: list[str], at: int, section: str) -> bool:
+    """Whether the line at `at` of one side of a hunk is in the definition of
+    `name`: is the line that opens it, or has it among what it is set in under.
+
+    What a line is set in under is found walking up by strictly smaller indents:
+    the nearest line above set in less far, then the nearest above that set in
+    less far again. A second line as far in as one already reached is another
+    definition's, ended before this one began. A blank line, a comment and a line
+    that closes a bracket are walked past: the last is part of what it closes,
+    and a signature written over several lines closes at the margin of its `def`.
+
+    The section the hunk's header names stands in for the lines above the hunk,
+    where the walk leaves off still set in further than the section is."""
+    if _it_opens(side[at], name):
+        return True
+
+    # A line that closes a bracket is set in as far as what opened it.
+    indent = _indent_of(side[at]) + (1 if _it_closes_a_bracket(side[at]) else 0)
+    for line in reversed(side[:at]):
+        if (not _it_names_something(line) or _it_closes_a_bracket(line)
+                or _indent_of(line) >= indent):
+            continue
+        if _it_opens(line, name):
+            return True
+        indent = _indent_of(line)
+
+    return _indent_of(section) < indent and _it_opens(section, name)
+
+
+def _it_closes_a_bracket(patch_line: str) -> bool:
+    """Whether a patch line's own text starts by closing a bracket."""
+    return _own_text(patch_line).lstrip().startswith((")", "]", "}"))
+
+
+def _it_opens(patch_line: str, name: str) -> bool:
+    """Whether a patch line opens the definition of `name`: a word that defines,
+    then the name whole, and then what it takes or holds. The word is what tells a
+    definition from a call that opens a block, `if record_purchase(x):`; between
+    the two a method can name what it is a method of, `func (l *Ledger) add(`."""
+    return re.search(
+        rf"(?<!\w){_A_WORD_THAT_DEFINES}\s+(?:\([^()]*\)\s*)?{re.escape(name)}"
+        rf"(?=\s*(?:[(:\[<{{]|extends\b|$))", _code_of(patch_line)) is not None
+
+
+# What a line that defines a function or a class says before its name. A language
+# that says none of these has no definition found in it.
+_A_WORD_THAT_DEFINES: Final = "(?:def|class|function|func|fn)"
 
 
 def _it_moves(hunks: list[_Hunk], subject: str, from_state: str, to_state: str) -> bool:

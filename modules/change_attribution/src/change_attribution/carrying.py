@@ -66,11 +66,13 @@ def the_deploys_that_carried(blamed: Blamed,
     candidate left to the one it went to. Named with the file it lives in, it is
     looked for in that file's part of each diff alone: the same key in another
     file is another setting. Named with its file and no states, it is carried by
-    the deploy that removes or adds the key's own line.
+    the deploy that removes or adds the key's own line - and a function or a class
+    named so, by the one that removes or adds a line of its definition.
 
     A file named alone is carried by the deploy whose diff names it among those it
     changed - or, with two states, by the one that moves exactly one of its keys
-    between them.
+    between them. Two states that are words and no values say nothing a diff can
+    be asked, and what is named with its file is then carried as with none.
 
     Several can carry one thing, and the diffs cannot then say which did it: what
     to make of that is the caller's.

@@ -359,10 +359,13 @@ def why_no_trigger(evidence: IncidentEvidence) -> NoTrigger | None:
     not by what in it the cause names; a cause naming nothing; a deploy or a
     flag history unread or unanswered; the alerting service blamed whole; and,
     for a file, what the deploys read say of it, read in full or not.
-    Anything else nothing read was tied to.
+    Anything else nothing read was tied to - and so is what a cause names in a
+    file that a deploy read in full did change, where no line it changed was found
+    to be of it: that the deploy left it alone is more than its diff says.
 
-    Never told to the model: the brief says nothing where there is no
-    trigger, and this is the page's alone.
+    Not told to the Postmortem Writer's model, whose brief says nothing where
+    there is no trigger. It is on the page, though, and the synopsis's grounding
+    judge is shown the page.
     """
     confirmed = _the_confirmed(evidence.candidates)
     if confirmed is None or trigger_of(evidence) is not None:
@@ -411,7 +414,13 @@ def why_no_trigger(evidence: IncidentEvidence) -> NoTrigger | None:
         return NoTrigger(why=WhyNoTrigger.NO_DEPLOYS_READ, candidate=candidate)
 
     # Only a listing of every file says anything of a file it leaves out.
-    in_full = {read.revision for read in evidence.deployment_changes if read.lists_every_file}
+    in_full = {read.revision: read.files for read in evidence.deployment_changes
+               if read.lists_every_file}
+    # A file named alone and changed was carried, so what is left names something in it.
+    if any(read.path == path for _, change in deploys
+           for read in in_full.get(change.reference, ())):
+        return NoTrigger(why=WhyNoTrigger.NOT_TIED, candidate=candidate, subject=subject)
+
     partly = [(position, change) for position, change in deploys
               if change.reference not in in_full]
     if not partly:
