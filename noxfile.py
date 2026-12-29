@@ -3452,8 +3452,11 @@ def e2e_replay_in_containers(session: nox.Session) -> None:
 
     try:
         session.run("docker", "compose", "up", "-d", "--wait", "--build", external=True)
+        # `--no-deps`: what the suite needs is up. Every stand-in builds the one image
+        # they share, so its tag may have moved past what one was started from, and
+        # `run` would start that one again - the one whose network the rest are in.
         session.run(
-            "docker", "compose", "run", "--rm", "--no-TTY", "suite",
+            "docker", "compose", "run", "--rm", "--no-deps", "--no-TTY", "suite",
             "python", "-m", "pytest", *_the_cases_for(_SEARCHING_BOTH_WAYS), "-v",
             "-p", "no:cacheprovider",
             "-o", f"faulthandler_timeout={_A_REPLAYED_CASE_HAS_STALLED_AFTER_SECONDS}",
