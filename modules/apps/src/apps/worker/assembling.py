@@ -520,8 +520,8 @@ def _the_investigation(read: ReadTier,
         # Investigator, bound to the configuration this deployment holds: how
         # far back to look is read once, here, rather than every time the
         # question is asked.
-        fetch_flag_changes=lambda *, onset: fetch_recent_flag_changes(
-            mitigation, write.get_recent_flag_changes, onset=onset
+        fetch_flag_changes=lambda *, service, onset: fetch_recent_flag_changes(
+            mitigation, write.get_recent_flag_changes, service, onset=onset
         ),
         # The other change a service has, over the same lookback and read over
         # the read tier the Investigator's change channel uses.

@@ -82,6 +82,8 @@ from write_mcp_server_test.framework.resuming import (
     nothing_landed,
 )
 
+SOME_SERVICE = "monthly-spend"
+DONT_CARE_SERVICE = "dont-care-service"
 SOME_FLAG = "monthly-spend-feature"
 SOME_OTHER_FLAG = "recommendations-v2"
 DONT_CARE_FLAG = "dont-care-flag"
@@ -101,6 +103,7 @@ SOME_READ_AT = datetime(2026, 9, 6, 17, 37, tzinfo=UTC)
 
 SOME_UNDO = FlagUndo(
     flag=SOME_FLAG,
+    service=SOME_SERVICE,
     was_enabled=True,
     environment="production",
     written_at=datetime(2026, 9, 6, 17, 38, tzinfo=UTC)
@@ -144,8 +147,8 @@ def test_a_plan_records_the_state_the_admin_read_found(*, found: bool) -> None:
     # Nothing is written, so nothing is dated.
     Scenario() \
         .given(flags := _a_provider_reading(enabled=found)) \
-        .when(lambda: plan_flag(SOME_FLAG, enabled=not found, flags=flags)) \
-        .then(_the_plan_puts_back(SOME_FLAG, was_enabled=found))
+        .when(lambda: plan_flag(SOME_SERVICE, SOME_FLAG, enabled=not found, flags=flags)) \
+        .then(_the_plan_puts_back(SOME_FLAG, SOME_SERVICE, was_enabled=found))
 
 
 @pytest.mark.unit
@@ -159,7 +162,7 @@ def test_a_plan_finding_the_flag_already_in_the_state_asked_for_is_refused_as_ex
     # The state is named as Argus names it everywhere else.
     Scenario() \
         .given(flags := _a_provider_reading(enabled=found)) \
-        .when(attempting(lambda: plan_flag(SOME_FLAG, enabled=found, flags=flags))) \
+        .when(attempting(lambda: plan_flag(SOME_SERVICE, SOME_FLAG, enabled=found, flags=flags))) \
         .then(all_of(
             it_was_refused_as(FlagNotSet),
             _the_refusal_says_the_action_is_exhausted(),
@@ -175,23 +178,26 @@ def test_a_plan_is_dated_by_the_providers_own_time_for_the_read() -> None:
     # whatever they disagree by.
     Scenario() \
         .given(flags := _a_provider_reading(enabled=DONT_CARE_ENABLED, read_at=SOME_READ_AT)) \
-        .when(lambda: plan_flag(DONT_CARE_FLAG, enabled=not DONT_CARE_ENABLED, flags=flags)) \
+        .when(lambda: plan_flag(DONT_CARE_SERVICE, DONT_CARE_FLAG, enabled=not DONT_CARE_ENABLED,
+                                flags=flags)) \
         .then(_the_plan_is_dated(SOME_READ_AT))
 
 
 @pytest.mark.unit
-def test_a_plan_reads_the_flag_it_was_asked_about() -> None:
+def test_a_plan_reads_the_service_s_flag_it_was_asked_about() -> None:
     Scenario() \
         .given(flags := _a_provider_reading(enabled=DONT_CARE_ENABLED)) \
-        .when(lambda: plan_flag(SOME_FLAG, enabled=not DONT_CARE_ENABLED, flags=flags)) \
-        .then(_the_admin_read_was_asked_for(flags, SOME_FLAG))
+        .when(lambda: plan_flag(SOME_SERVICE, SOME_FLAG, enabled=not DONT_CARE_ENABLED,
+                                flags=flags)) \
+        .then(_the_admin_read_was_asked_for(flags, SOME_SERVICE, SOME_FLAG))
 
 
 @pytest.mark.unit
 def test_a_plan_changes_nothing() -> None:
     Scenario() \
         .given(flags := _a_provider_reading(enabled=DONT_CARE_ENABLED)) \
-        .when(lambda: plan_flag(DONT_CARE_FLAG, enabled=not DONT_CARE_ENABLED, flags=flags)) \
+        .when(lambda: plan_flag(DONT_CARE_SERVICE, DONT_CARE_FLAG, enabled=not DONT_CARE_ENABLED,
+                                flags=flags)) \
         .then(_nothing_was_written(flags))
 
 
@@ -204,7 +210,8 @@ def test_a_plan_whose_read_failed_is_refused_as_having_changed_nothing() -> None
             FlagProviderUnavailable(SOME_PROVIDER_WORDS)
         )) \
         .when(attempting(
-            lambda: plan_flag(DONT_CARE_FLAG, enabled=DONT_CARE_ENABLED, flags=flags)
+            lambda: plan_flag(DONT_CARE_SERVICE, DONT_CARE_FLAG, enabled=DONT_CARE_ENABLED,
+                              flags=flags)
         )) \
         .then(all_of(
             it_was_refused_as(FlagNotSet),
@@ -388,17 +395,20 @@ def test_a_flip_argus_made_again_after_its_own_put_back_is_answered_as_made_date
         ([_a_change(SOME_FLAG, by=BY_SOMEBODY_ELSE, at=SOME_OTHER_CHANGE_AT)], None, False),
         ([_a_change(SOME_FLAG, by=BY_ARGUS, at=SOME_ARGUS_CHANGE_AT),
           _a_change(SOME_FLAG, by=BY_SOMEBODY_ELSE, at=SOME_OTHER_CHANGE_AT)],
-         FlagUndo(flag=SOME_FLAG, was_enabled=SOME_STATE_FOUND, written_at=SOME_READ_AT), True),
+         FlagUndo(flag=SOME_FLAG, service=SOME_SERVICE, was_enabled=SOME_STATE_FOUND,
+                  written_at=SOME_READ_AT), True),
         ([_a_change(SOME_FLAG, by=BY_SOMEBODY_ELSE, at=SOME_EARLIER_OTHER_CHANGE_AT),
           _a_change(SOME_FLAG, by=BY_ARGUS, at=SOME_ARGUS_CHANGE_AT)],
-         FlagUndo(flag=SOME_FLAG, was_enabled=SOME_STATE_FOUND, written_at=SOME_READ_AT), True),
+         FlagUndo(flag=SOME_FLAG, service=SOME_SERVICE, was_enabled=SOME_STATE_FOUND,
+                  written_at=SOME_READ_AT), True),
         # Argus's flip landed and its answer was lost, and a person put the
         # flag back before Argus asked again: their change is to where the plan
         # found the flag, and it is still their decision.
         ([_a_change(SOME_FLAG, by=BY_ARGUS, at=SOME_ARGUS_CHANGE_AT),
           _a_change(SOME_FLAG, by=BY_SOMEBODY_ELSE, at=SOME_OTHER_CHANGE_AT,
                     to=SOME_STATE_FOUND)],
-         FlagUndo(flag=SOME_FLAG, was_enabled=SOME_STATE_FOUND, written_at=SOME_READ_AT), True),
+         FlagUndo(flag=SOME_FLAG, service=SOME_SERVICE, was_enabled=SOME_STATE_FOUND,
+                  written_at=SOME_READ_AT), True),
         ([_a_change(SOME_FLAG, by=BY_SOMEBODY_ELSE, at=SOME_EARLIER_OTHER_CHANGE_AT),
           _a_change(SOME_FLAG, by=BY_SOMEBODY_ELSE, at=SOME_OTHER_CHANGE_AT,
                     to=SOME_STATE_FOUND)],
@@ -578,8 +588,10 @@ def test_a_flag_set_is_logged(caplog: pytest.LogCaptureFixture) -> None:
 def _a_plan(flag: str, *, was_enabled: bool, since: datetime = SOME_READ_AT) -> Planned[FlagUndo]:
     """A plan as `plan_flag` makes it: what the flag was found in, nothing
     written yet to date or place it, and the provider's time for the read."""
-    return Planned[FlagUndo](descriptor=FlagUndo(flag=flag, was_enabled=was_enabled),
-                             since=since)
+    return Planned[FlagUndo](
+        descriptor=FlagUndo(flag=flag, service=SOME_SERVICE, was_enabled=was_enabled),
+        since=since
+    )
 
 
 def _a_provider_reading(*, enabled: bool, read_at: datetime = SOME_READ_AT) -> Mock:
@@ -620,9 +632,12 @@ def _a_provider_whose_write_fails(failure: FlagWriteFailed) -> Mock:
     return flags
 
 
-def _the_plan_puts_back(flag: str, *, was_enabled: bool) -> Assertion[Planned[FlagUndo]]:
+def _the_plan_puts_back(flag: str,
+                        service: str,
+                        *, was_enabled: bool) -> Assertion[Planned[FlagUndo]]:
     def assertion(plan: Planned[FlagUndo]) -> bool:
-        wanted = {"flag": flag, "was_enabled": was_enabled, "written_at": None}
+        wanted = {"flag": flag, "service": service, "was_enabled": was_enabled,
+                  "written_at": None}
         wrong = {
             field: (expected, getattr(plan.descriptor, field))
             for field, expected in wanted.items()
@@ -709,15 +724,15 @@ def _the_refusal_says_the_action_is_exhausted() -> Assertion[object]:
     return assertion
 
 
-def _the_admin_read_was_asked_for(flags: Mock, flag: str) -> Assertion[object]:
+def _the_admin_read_was_asked_for(flags: Mock, service: str, flag: str) -> Assertion[object]:
     """Read off `call_args` for the reason `_the_provider_was_asked_to_set` gives."""
     def assertion(dont_care_answer: object) -> bool:
         asked = [call.args for call in flags.state_of.call_args_list]
 
-        if asked != [(flag,)]:
+        if asked != [(service, flag)]:
             raise AssertionError(
-                f"Expected the provider's admin read asked once for [{flag}], and it was "
-                f"asked {asked}."
+                f"Expected the provider's admin read asked once for [{service}]'s [{flag}], "
+                f"and it was asked {asked}."
             )
 
         return True
@@ -733,11 +748,11 @@ def _the_history_was_read_once_before_the_write(flags: Mock,
         asked = [(name, call_args) for name, call_args, _ in flags.method_calls]
         write_at = next((index for index, (name, _) in enumerate(asked) if name == "set"),
                         len(asked))
-        expected_before_the_write = [("changes_since", (since,))]
+        expected_before_the_write = [("changes_since", (SOME_SERVICE, since))]
 
         if asked[:write_at] != expected_before_the_write:
             raise AssertionError(
-                f"Expected the provider's history read once, since [{since}], and nothing "
+                f"Expected [{SOME_SERVICE}]'s history read once, since [{since}], and nothing "
                 f"else asked before the write, and it was asked {asked}"
             )
 
@@ -777,7 +792,7 @@ def _the_provider_was_asked_to_set(flags: Mock, flag: str, *, enabled: bool) -> 
     not survive a spec built from a `Protocol`: `self` is left on the signature."""
     asked = [(call.args, call.kwargs) for call in flags.set.call_args_list]
 
-    if asked != [((flag,), {"enabled": enabled})]:
+    if asked != [((SOME_SERVICE, flag), {"enabled": enabled})]:
         raise AssertionError(
             f"Expected the provider to be asked once to set [{flag}] to [{enabled}], "
             f"and it was asked {asked}."

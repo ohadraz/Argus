@@ -56,6 +56,7 @@ from pydantic import BaseModel
 SOME_APPLICATION = "io-shop"
 SOME_ACCELERATOR = "Tesla-V100-SXM2-16GB"
 SOME_FLAG = "kuki-flag"
+SOME_SERVICE = "kuki-service"
 SOME_MOMENT = datetime(2026, 3, 4, 5, 6, tzinfo=UTC)
 
 EVERY_KIND_LEAVING_SOMETHING: Final[list[ActionType]] = [
@@ -82,9 +83,9 @@ class _Written:
 
 WRITTEN_HERE: Final[Mapping[str, _Written]] = {
     REVERT_FEATURE_FLAG: _Written(
-        asked=OnAFlag(flag=SOME_FLAG, enabled=False),
-        asked_with={"flag": SOME_FLAG, "enabled": False},
-        undo=FlagUndo(flag=SOME_FLAG, was_enabled=True),
+        asked=OnAFlag(flag=SOME_FLAG, service=SOME_SERVICE, enabled=False),
+        asked_with={"flag": SOME_FLAG, "service": SOME_SERVICE, "enabled": False},
+        undo=FlagUndo(flag=SOME_FLAG, service=SOME_SERVICE, was_enabled=True),
         beside_the_plan={"enabled": False},
         answer=None,
         tools={

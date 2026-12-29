@@ -29,7 +29,7 @@ from argus_testkit import (
     these_were_collected,
 )
 from cache_store.redis import RedisSettings
-from flag_provider.unleash import UnleashSettings
+from flag_provider.unleash import ServiceProject, UnleashSettings
 from postgres import DatabaseSettings, SchemaNotApplied
 
 from apps_test.framework.passes import THE_DATABASE_OUT_OF_REACH
@@ -57,6 +57,28 @@ def test_the_tier_is_refused_several_services_whose_flags_and_cache_are_one() ->
             an_error_was_raised(ValueError),
             the_error_mentioned("UNLEASH_PROJECT"),
             the_error_mentioned("CACHE_URL")
+        ))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("services", [
+    pytest.param((SOME_SERVICE,), id="the-only-service"),
+    pytest.param((SOME_SERVICE, SOME_OTHER_SERVICE), id="one-of-several")
+])
+def test_the_tier_is_refused_a_service_its_flags_projects_leave_out(
+    services: tuple[str, ...]
+) -> None:
+    # Declared for another, the list tells one service from no other - and this one's
+    # every flag would be looked for nowhere.
+    projects_of_another = (ServiceProject(service="buki-service", project="buki-project"),)
+
+    Scenario() \
+        .given(a_deployment := _declared_for(*services, projects=projects_of_another)) \
+        .when(attempting(lambda: fit_to_start_on(a_deployment))) \
+        .then(all_of(
+            an_error_was_raised(ValueError),
+            the_error_mentioned("UNLEASH_PROJECTS"),
+            the_error_mentioned(f"[{SOME_SERVICE}]")
         ))
 
 
@@ -102,13 +124,15 @@ def test_a_database_with_no_schema_ends_the_tier_as_it_starts() -> None:
         ))
 
 
-def _declared_for(*services: str) -> DeclaredForTheTier:
-    """A deployment that declares these services, and everything else as it is by
-    default."""
+def _declared_for(*services: str,
+                  projects: tuple[ServiceProject, ...] = ()) -> DeclaredForTheTier:
+    """A deployment that declares these services and these projects for their flags,
+    and everything else as it is by default."""
     return DeclaredForTheTier(repository=declaring(*services),
                               flags=as_handed(UnleashSettings)(
                                   base_url=DONT_CARE_FLAGS_URL,
-                                  frontend_token=DONT_CARE_FLAGS_TOKEN
+                                  frontend_token=DONT_CARE_FLAGS_TOKEN,
+                                  projects=projects
                               ),
                               cache=as_handed(RedisSettings)())
 

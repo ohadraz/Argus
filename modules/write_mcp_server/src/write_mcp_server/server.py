@@ -149,14 +149,14 @@ def build_server(endpoint: WriteMcpEndpoint,
     )
 
     @mcp.tool()
-    def plan_flag(flag: str, *, enabled: bool) -> Planned[FlagUndo]:
-        """Plans setting a feature flag on or off: the state the provider holds
+    def plan_flag(service: str | None, flag: str, *, enabled: bool) -> Planned[FlagUndo]:
+        """Plans setting a service's feature flag on or off: the state the provider holds
         it in, which is what puts it back, dated by the provider's own clock.
 
         A read, and changes nothing. Refused as an exhausted action where the
         flag is already as asked. The behavior lives in `flag_state.plan_flag`;
         this is registration only."""
-        return flag_state.plan_flag(flag, enabled=enabled, flags=flags)
+        return flag_state.plan_flag(service, flag, enabled=enabled, flags=flags)
 
     @mcp.change(marked=False)
     def set_feature_flag(planned: Planned[FlagUndo], *, enabled: bool) -> FlagUndo:
@@ -235,9 +235,9 @@ def build_server(endpoint: WriteMcpEndpoint,
         return discarding.discard_cache_entries(keys, store)
 
     @mcp.tool()
-    def get_recent_flag_changes(since: str) -> list[FlagChange]:
-        """Returns the flag toggles the provider recorded since `since`, oldest
-        first - for each, the flag, the state it was changed to, when, and who
+    def get_recent_flag_changes(service: str, since: str) -> list[FlagChange]:
+        """Returns the toggles of `service`'s flags the provider recorded since `since`,
+        oldest first - for each, the flag, the state it was changed to, when, and who
         by.
 
         A read on the write server, which is where the credential to make it
@@ -250,7 +250,7 @@ def build_server(endpoint: WriteMcpEndpoint,
         in which direction - so that a flag switched *off* into an incident is
         distinguishable from one that was off all along. The behavior lives
         behind the flag provider's port; this is registration only."""
-        return flags.changes_since(parse_iso(since))
+        return flags.changes_since(service, parse_iso(since))
 
     @mcp.tool()
     def whether_flag_was_made(planned: Planned[FlagUndo]) -> Made[FlagUndo] | NotMade[FlagUndo]:
@@ -277,8 +277,10 @@ def build_server(endpoint: WriteMcpEndpoint,
         return flag_state.still_argus_s(planned, descriptor, flags)
 
     @mcp.tool()
-    def was_flag_changed_by_others_since(flag: str, since: str) -> bool | None:
-        """Answers whether anybody but Argus changed `flag` at or after `since`,
+    def was_flag_changed_by_others_since(service: str | None,
+                                         flag: str,
+                                         since: str) -> bool | None:
+        """Answers whether anybody but Argus changed `service`'s `flag` at or after `since`,
         or nothing where nobody can say.
 
         What an undo asks before it writes: a change made after Argus's own is
@@ -288,7 +290,7 @@ def build_server(endpoint: WriteMcpEndpoint,
         No answer is never "nobody": the two are the difference between putting
         a change back and overwriting a person. The behavior lives behind the
         flag provider's port; this is registration only."""
-        return flags.others_changed_since(flag, parse_iso(since))
+        return flags.others_changed_since(service, flag, parse_iso(since))
 
     @mcp.change(marked=False)
     def commit_to_new_branch(service: str,

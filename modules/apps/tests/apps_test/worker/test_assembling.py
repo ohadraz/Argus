@@ -159,8 +159,25 @@ def test_the_investigators_change_channel_asks_each_tier_for_the_history_it_keep
         ) \
         .then(all_of(
             _the_tier_was_asked_only(read, "get_change_events"),
-            _the_tier_was_asked_only(write, "get_recent_flag_changes")
+            _the_tier_was_asked_only(write, "get_recent_flag_changes"),
+            _the_flags_were_asked_for(write, SOME_SERVICE, SOME_WINDOW_START)
         ))
+
+
+@pytest.mark.unit
+def test_the_walks_flag_history_is_the_one_of_the_service_it_asks_about() -> None:
+    # The binding is the root's own, so nothing else would notice it asking about
+    # another service: a revert would then be weighed on that one's flags.
+    Scenario() \
+        .given(write := _a_write_tier_answering_nothing_changed()) \
+        .when(
+            lambda: against(connections_that_must_not_be_opened(),
+                            a_read_tier_that_must_not_be_reached(), write, None, Holding(),
+                            settings=a_configuration(), vendors=Vendors.read(as_handed),
+                            models=_models_that_must_not_be_asked())
+            .investigation.fetch_flag_changes(service=SOME_SERVICE, onset=None)
+        ) \
+        .then(_the_flags_were_asked_for_of(write, SOME_SERVICE))
 
 
 @pytest.mark.unit
@@ -905,6 +922,35 @@ def _the_changes_read_through(collaborators: Collaborators) -> None:
     """The Investigator's change channel, as assembled, asked about one window."""
     investigator = _the_investigator_asked_by(collaborators.investigation.investigate)
     investigator.fetch_change_events(SOME_SERVICE, SOME_WINDOW_START, SOME_WINDOW_END)
+
+
+def _the_flags_were_asked_for(write: Any, *expected: str) -> Assertion[None]:
+    """Whose flags, and from when: two texts, so handed over the other way round they
+    would type-check and be a history of nothing."""
+    def assertion(dont_care_read: None) -> bool:
+        asked = write.get_recent_flag_changes.call_args_list
+
+        if asked != [call(*expected)]:
+            raise AssertionError(f"Expected the flag history asked once for {expected}, and it "
+                                 f"was asked {asked}.")
+
+        return True
+
+    return assertion
+
+
+def _the_flags_were_asked_for_of(write: Any, service: str) -> Assertion[object]:
+    def assertion(dont_care_history: object) -> bool:
+        asked = [each.kwargs.get("service")
+                 for each in write.get_recent_flag_changes.call_args_list]
+
+        if asked != [service]:
+            raise AssertionError(f"Expected the flag history asked once, of [{service}], and it "
+                                 f"was asked of {asked}.")
+
+        return True
+
+    return assertion
 
 
 def _the_tier_was_asked_only(tier: Any, history: str) -> Assertion[None]:

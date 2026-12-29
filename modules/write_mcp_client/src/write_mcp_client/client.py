@@ -396,8 +396,9 @@ class WriteTier:
             service=service
         )
 
-    def get_recent_flag_changes(self, since: str) -> list[FlagChange]:
-        """Reads the flag toggles the provider recorded since `since`, oldest first.
+    def get_recent_flag_changes(self, service: str, since: str) -> list[FlagChange]:
+        """Reads the toggles of `service`'s flags the provider recorded since `since`,
+        oldest first.
 
         How Mitigation learns which flag an incident is about, and in which
         direction it moved - neither of which current flag state can answer, since
@@ -416,6 +417,7 @@ class WriteTier:
             "get_recent_flag_changes",
             _FLAG_HISTORY.validate_python,
             asking=Asking.READ,
+            service=service,
             since=since
         )
 
@@ -434,9 +436,12 @@ class WriteTier:
             **_on_the_wire({_PLANNED: planned, _DESCRIPTOR: descriptor})
         )
 
-    def was_flag_changed_by_others_since(self, flag: str, since: datetime) -> bool | None:
-        """Whether anybody but Argus changed `flag` at or after `since`, or `None`
-        where nobody can say.
+    def was_flag_changed_by_others_since(self,
+                                         service: str | None,
+                                         flag: str,
+                                         since: datetime) -> bool | None:
+        """Whether anybody but Argus changed `service`'s `flag` at or after `since`,
+        or `None` where nobody can say.
 
         What an undo asks before it writes. `None` is never "nobody": the two are
         the difference between putting a change back and overwriting a person.
@@ -445,6 +450,7 @@ class WriteTier:
             "was_flag_changed_by_others_since",
             _AN_ANSWER_OR_NONE.validate_python,
             asking=Asking.READ,
+            service=service,
             flag=flag,
             since=to_iso(since)
         )

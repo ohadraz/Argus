@@ -57,7 +57,7 @@ from mitigation_test.framework.attempts import (
     the_put_back_cannot_be_owed,
     the_put_back_is_refused_for_a_lost_run,
 )
-from mitigation_test.framework.builders import a_clock_frozen_at
+from mitigation_test.framework.builders import a_clock_frozen_at, an_action_setting
 
 # What would put the change back, as the tier said it while it made it.
 SOME_WAY_BACK = FlagUndo(flag=DONT_CARE_FLAG, was_enabled=True)
@@ -522,18 +522,23 @@ def test_an_action_on_the_service_that_alerted_is_announced_as_nobodys_dependenc
 
 
 @pytest.mark.unit
-def test_a_flag_reverted_is_announced_as_nobodys_dependency() -> None:
-    # A flag is not an address. Its subject is the flag's own name, which is
-    # never the service that alerted - so anything deciding this by comparing
-    # the two announces every revert Argus makes as acting on a dependency,
-    # and the clause that was meant to mark the unusual incident marks the
-    # commonest one instead.
+@pytest.mark.parametrize("whose", [
+    pytest.param(THE_SERVICE_THAT_ALERTED, id="the-alerting-service-s"),
+    # Proposed before a flag's service was recorded.
+    pytest.param(None, id="nobody-said-whose")
+])
+def test_a_flag_reverted_is_announced_as_nobodys_dependency(whose: str | None) -> None:
+    # Whose the flag is, and not what it is called. Its subject is the flag's own
+    # name, which is never the service that alerted - so anything deciding this by
+    # comparing the two announces every revert Argus makes as acting on a
+    # dependency, and the clause that was meant to mark the unusual incident marks
+    # the commonest one instead.
     published: list[IncidentEvent] = []
 
     Scenario() \
         .given(
             an_attempt_reverting_a_flag := an_attempt_at(
-                proposing=an_action_with_an_undo_descriptor()
+                proposing=an_action_setting(DONT_CARE_FLAG, enabled=False, service=whose)
             )
         ) \
         .when(lambda: the_change_was_made(

@@ -46,6 +46,10 @@ class FlagUndo(BaseModel):
     # with one still reads: the key is ignored.
     kind: Literal["feature-flag"] = "feature-flag"
     flag: str
+    # Whose flag it is, by the name the service's alerts call it: with several
+    # services, what the provider finds the flag by. Absent from a change recorded
+    # before it was, whose flag is where every flag was then.
+    service: str | None = None
     was_enabled: bool
     # The provider environment the change was made in, as the provider's answer
     # to the write named it. Absent where the descriptor was not taken from that

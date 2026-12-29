@@ -33,15 +33,17 @@ from mitigation.settings import MitigationSettings
 from mitigation_test.framework.builders import a_deployment
 
 SOME_FLAG = "kukibuki"
+SOME_SERVICE = "kuki-service"
 THE_MOMENT_IT_WAS_CLAIMED = datetime(2026, 9, 4, 22, 15, tzinfo=UTC)
 
 SOME_APPLICATION = "io-shop"
 
 
 @pytest.mark.unit
-def test_the_window_asked_for_reaches_back_one_lookback_from_now() -> None:
+def test_the_service_s_history_is_asked_for_one_lookback_back_from_now() -> None:
     # The window is decided here rather than by the caller, so that proposing
-    # an action stays free of both configuration and I/O.
+    # an action stays free of both configuration and I/O. The service is the
+    # caller's: a flag of another's in the answer is one reverted for nothing.
     some_lookback = timedelta(minutes=30)
     some_moment = datetime(2026, 9, 4, 22, 15, tzinfo=UTC)
 
@@ -53,6 +55,7 @@ def test_the_window_asked_for_reaches_back_one_lookback_from_now() -> None:
             lambda: fetch_recent_flag_changes(
                 _some_mitigation_settings(lookback=some_lookback),
                 fetch=fetch,
+                service=SOME_SERVICE,
                 now=lambda: some_moment,
                 onset=None
             )
@@ -84,6 +87,7 @@ def test_the_window_ends_at_an_onset_the_alert_stated() -> None:
             lambda: fetch_recent_flag_changes(
                 _some_mitigation_settings(lookback=some_lookback),
                 fetch=fetch,
+                service=SOME_SERVICE,
                 now=lambda: THE_MOMENT_IT_WAS_CLAIMED,
                 onset=a_week_earlier
             )
@@ -113,6 +117,7 @@ def test_a_change_made_after_the_onset_is_not_in_the_window() -> None:
             lambda: fetch_recent_flag_changes(
                 _some_mitigation_settings(),
                 fetch=fetch,
+                service=SOME_SERVICE,
                 now=lambda: THE_MOMENT_IT_WAS_CLAIMED,
                 onset=an_onset
             ).changes
@@ -138,6 +143,7 @@ def test_a_change_inside_the_onset_s_minute_is_in_the_window() -> None:
             lambda: fetch_recent_flag_changes(
                 _some_mitigation_settings(),
                 fetch=fetch,
+                service=SOME_SERVICE,
                 now=lambda: THE_MOMENT_IT_WAS_CLAIMED,
                 onset=an_onset
             ).changes
@@ -164,6 +170,7 @@ def test_changes_argus_made_itself_are_left_out() -> None:
             lambda: fetch_recent_flag_changes(
                 _some_mitigation_settings(),
                 fetch=fetch,
+                service=SOME_SERVICE,
                 now=lambda: THE_MOMENT_IT_WAS_CLAIMED,
                 onset=None
             ).changes
@@ -188,6 +195,7 @@ def test_a_change_nobody_can_say_was_argus_own_is_kept() -> None:
             lambda: fetch_recent_flag_changes(
                 _some_mitigation_settings(),
                 fetch=fetch,
+                service=SOME_SERVICE,
                 now=lambda: THE_MOMENT_IT_WAS_CLAIMED,
                 onset=None
             ).changes
@@ -217,6 +225,7 @@ def test_the_history_says_the_window_it_was_read_over(onset: datetime | None,
             lambda: fetch_recent_flag_changes(
                 _some_mitigation_settings(lookback=timedelta(minutes=30)),
                 fetch=fetch,
+                service=SOME_SERVICE,
                 now=lambda: THE_MOMENT_IT_WAS_CLAIMED,
                 onset=onset
             )
@@ -344,6 +353,7 @@ def test_a_flag_history_that_could_not_be_read_is_never_an_empty_one() -> None:
             attempting(lambda: fetch_recent_flag_changes(
                 _some_mitigation_settings(),
                 fetch=fetch,
+                service=SOME_SERVICE,
                 now=lambda: THE_MOMENT_IT_WAS_CLAIMED,
                 onset=None
             ))
@@ -378,9 +388,9 @@ def test_a_deploy_history_that_could_not_be_read_is_never_an_empty_one() -> None
 
 def _it_asked_from(fetch: MagicMock, moment: str) -> Assertion[object]:
     def assertion(_answer: object) -> bool:
-        if fetch.call_args.kwargs != {"since": moment}:
+        if fetch.call_args.kwargs != {"service": SOME_SERVICE, "since": moment}:
             raise AssertionError(
-                f"Expected the provider to be asked from [{moment}], "
+                f"Expected the provider to be asked for [{SOME_SERVICE}] from [{moment}], "
                 f"got {fetch.call_args.kwargs}."
             )
 

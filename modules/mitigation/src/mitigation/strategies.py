@@ -147,8 +147,8 @@ class RevertFeatureFlagStrategy:
         and its one change can be a flag the Investigator never saw - reverted, it
         would be Argus acting on a cause nobody weighed.
 
-        The service is not read. A flag is named by the provider's own record
-        and is the same flag whichever service was alerting on it.
+        The flag is the alerting service's: it was found in that service's
+        history, which is what the changes handed here are.
         """
         changes = _the_changes_of(hypothesis.subject, circumstances)
 
@@ -164,9 +164,11 @@ class RevertFeatureFlagStrategy:
 
         return RevertFeatureFlag(
             flag=change.flag,
+            service=circumstances.service,
             enabled=not change.enabled,
             undo_descriptor=FlagUndo(
                 flag=change.flag,
+                service=circumstances.service,
                 was_enabled=change.enabled
             )
         )

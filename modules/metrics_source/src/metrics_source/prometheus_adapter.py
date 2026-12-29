@@ -317,13 +317,14 @@ def buckets_between(service: str,
     a query Argus could not read costs the window its sixth series rather than
     the five every other judgement rests on.
     """
-    read_as_one = settings.why_it_tells_no_services_apart
+    if reported_by is not None and service != reported_by:
+        read_as_one = settings.why_it_tells_no_services_apart((reported_by, service))
 
-    if read_as_one is not None and reported_by is not None and service != reported_by:
-        raise MetricsSourceUnavailable(
-            f"the metrics at [{settings.prometheus_base_url}] are [{reported_by}]'s, and "
-            f"[{service}] is not in {THE_SERVICES_DECLARED_IN}: {read_as_one}"
-        )
+        if read_as_one is not None:
+            raise MetricsSourceUnavailable(
+                f"the metrics at [{settings.prometheus_base_url}] are [{reported_by}]'s, and "
+                f"[{service}] is not in {THE_SERVICES_DECLARED_IN}: {read_as_one}"
+            )
 
     first = _the_first_minute_in(started_at)
     last = _the_minute_of(ended_at)

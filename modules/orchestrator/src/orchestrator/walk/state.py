@@ -47,7 +47,7 @@ from pydantic import BaseModel, ConfigDict, Field
 # is meant to fail, a value is taken away only once no saved walk can hold it,
 # and a step is renamed or taken away only once no saved walk can be waiting at
 # it.
-WALK_STATE_SHAPE: Final = FIRST_SHAPE + 1
+WALK_STATE_SHAPE: Final = FIRST_SHAPE + 2
 
 # Every group and every ending is checked afresh each time the state is built,
 # as a field of the state always was. A group arrives as an instance a node's

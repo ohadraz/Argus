@@ -170,7 +170,7 @@ EVERY_PLANNED_TOOL_AND_WHAT_IT_TAKES = [
     pytest.param(PLAN_AUTOSCALER_PIN, {"application"}, id="plan_autoscaler_pin"),
     pytest.param(PLAN_ACCELERATOR_PIN, {"application", "accelerator"},
                  id="plan_accelerator_pin"),
-    pytest.param(PLAN_FLAG, {"flag", "enabled"}, id="plan_flag"),
+    pytest.param(PLAN_FLAG, {"service", "flag", "enabled"}, id="plan_flag"),
     pytest.param("roll_back_deployment", {"planned"}, id="roll_back_deployment"),
     pytest.param("scale_out", {"planned"}, id="scale_out"),
     pytest.param("pin_autoscaler", {"planned"}, id="pin_autoscaler"),
@@ -212,6 +212,7 @@ EVERY_PLATFORM_WRITE = {".".join(THE_PORT_S_QUESTION_BEHIND[tool]) for tool in E
     "restart"
 }
 
+SOME_SERVICE = "monthly-spend"
 SOME_FLAG = "monthly-spend-feature"
 SOME_MOMENT = datetime(2026, 9, 4, 22, 15, tzinfo=UTC)
 # Who the provider says made a change to a flag: somebody, and Argus.
@@ -233,7 +234,7 @@ DONT_CARE_PROVIDER_WORDS = "the provider did not answer"
 THE_MOMENT_THE_FLIP_WAS_ANSWERED = SOME_MOMENT + timedelta(seconds=2)
 # Argus's flip of `SOME_FLAG`, as the row records it - what puts it back - and as
 # the provider's history records it.
-ARGUS_S_FLIP = FlagUndo(flag=SOME_FLAG, was_enabled=True,
+ARGUS_S_FLIP = FlagUndo(flag=SOME_FLAG, service=SOME_SERVICE, was_enabled=True,
                         written_at=THE_MOMENT_THE_FLIP_WAS_ANSWERED)
 ARGUS_S_FLIP_IN_THE_HISTORY = FlagChange(
     flag=SOME_FLAG,
@@ -399,10 +400,11 @@ def test_a_flag_plan_is_read_holding_no_run_dated_by_the_provider_and_changes_no
         ) \
         .when(
             lambda: _the_plan_answered(a_server, PLAN_FLAG, Planned[FlagUndo],
-                                       flag=SOME_FLAG, enabled=False)
+                                       service=SOME_SERVICE, flag=SOME_FLAG, enabled=False)
         ) \
         .then(all_of(
             _it_is_dated(SOME_MOMENT),
+            lambda _: _the_provider_was_asked(a_provider.state_of, (SOME_SERVICE, SOME_FLAG)),
             lambda _: _the_flag_was_never_set(a_provider)
         ))
 
@@ -578,11 +580,13 @@ def test_the_history_is_the_providers_from_the_moment_asked() -> None:
         .given(a_server := _a_server(a_provider)) \
         .when(lambda: [
             FlagChange.model_validate(each)
-            for each in _the_answer_to(a_server, THE_HISTORY, since=to_iso(SOME_MOMENT))
+            for each in _the_answer_to(a_server, THE_HISTORY, service=SOME_SERVICE,
+                                       since=to_iso(SOME_MOMENT))
         ]) \
         .then(all_of(
             the_answer_was([SOME_CHANGE]),
-            lambda _: _the_provider_was_asked(a_provider.changes_since, (SOME_MOMENT,))
+            lambda _: _the_provider_was_asked(a_provider.changes_since,
+                                              (SOME_SERVICE, SOME_MOMENT))
         ))
 
 
@@ -594,7 +598,8 @@ def test_a_history_the_provider_could_not_give_is_an_error_rather_than_empty() -
 
     Scenario() \
         .given(a_server := _a_server(a_provider)) \
-        .when(lambda: _asked(a_server, THE_HISTORY, None, since=to_iso(SOME_MOMENT)).is_error) \
+        .when(lambda: _asked(a_server, THE_HISTORY, None, service=SOME_SERVICE,
+                             since=to_iso(SOME_MOMENT)).is_error) \
         .then(the_answer_was(expected=True))
 
 
@@ -610,11 +615,12 @@ def test_whether_anybody_else_changed_a_flag_is_the_providers_answer(
     Scenario() \
         .given(a_server := _a_server(a_provider)) \
         .when(lambda: _the_answer_to(a_server, WHETHER_ANYBODY_ELSE_CHANGED_IT,
-                                     flag=SOME_FLAG, since=to_iso(SOME_MOMENT))) \
+                                     service=SOME_SERVICE, flag=SOME_FLAG,
+                                     since=to_iso(SOME_MOMENT))) \
         .then(all_of(
             _it_answered(expected=answer),
             lambda _: _the_provider_was_asked(a_provider.others_changed_since,
-                                              (SOME_FLAG, SOME_MOMENT))
+                                              (SOME_SERVICE, SOME_FLAG, SOME_MOMENT))
         ))
 
 
@@ -629,7 +635,7 @@ def _a_provider_nobody_changed_anything_on() -> Mock:
     asked either way it can be."""
     flags = _a_provider()
     flags.changes_since.return_value = []
-    flags.set.return_value = FlagUndo(flag=SOME_FLAG, was_enabled=True)
+    flags.set.return_value = FlagUndo(flag=SOME_FLAG, service=SOME_SERVICE, was_enabled=True)
 
     return flags
 
@@ -658,8 +664,10 @@ def _the_question_behind(tool: str, platform: Mock) -> Mock:
 
 
 def _a_flag_plan(*, was_enabled: bool) -> Planned[FlagUndo]:
-    return Planned[FlagUndo](descriptor=FlagUndo(flag=SOME_FLAG, was_enabled=was_enabled),
-                             since=SOME_MOMENT)
+    return Planned[FlagUndo](
+        descriptor=FlagUndo(flag=SOME_FLAG, service=SOME_SERVICE, was_enabled=was_enabled),
+        since=SOME_MOMENT
+    )
 
 
 def _a_plan_of[D: BaseModel](descriptor: D) -> Planned[D]:
@@ -924,10 +932,11 @@ def _the_flag_was_set(flags: Mock, flag: str, *, enabled: bool) -> Assertion[Cal
     def assertion(result: CallToolResult) -> bool:
         asked = [(call.args, call.kwargs) for call in flags.set.call_args_list]
 
-        if asked != [((flag,), {"enabled": enabled})]:
+        if asked != [((SOME_SERVICE, flag), {"enabled": enabled})]:
             raise AssertionError(
-                f"Expected the provider asked once to set [{flag}] to [{enabled}], and it "
-                f"was asked [{asked}] (the call answered [{result.content}])."
+                f"Expected the provider asked once to set [{SOME_SERVICE}]'s [{flag}] to "
+                f"[{enabled}], and it was asked [{asked}] (the call answered "
+                f"[{result.content}])."
             )
 
         return True
@@ -1103,7 +1112,8 @@ def test_a_flag_as_argus_left_it_is_found_so_from_the_plans_read() -> None:
         ) \
         .then(all_of(
             _it_found_it_still_argus_s(expected=True),
-            lambda _: _the_provider_was_asked(a_provider.changes_since, (SOME_MOMENT,)),
+            lambda _: _the_provider_was_asked(a_provider.changes_since,
+                                              (SOME_SERVICE, SOME_MOMENT)),
             lambda _: _the_flag_was_never_set(a_provider)
         ))
 
@@ -1511,7 +1521,8 @@ def test_whether_a_flip_was_made_is_the_provider_s_history_since_the_plan(
         ) \
         .then(all_of(
             _it_came_back(came_back),
-            lambda _: _the_provider_was_asked(a_provider.changes_since, (SOME_MOMENT,)),
+            lambda _: _the_provider_was_asked(a_provider.changes_since,
+                                              (SOME_SERVICE, SOME_MOMENT)),
             lambda _: _the_flag_was_never_set(a_provider)
         ))
 
@@ -1572,7 +1583,7 @@ SOME_PORT_WORDS = "the port did not answer"
 # through, what that tool is asked with - a change holding `SOME_FENCE`, a read
 # holding nothing - and a tier whose port raises it.
 EVERY_FORESEEN_FAILURE = [
-    pytest.param(THE_HISTORY, None, {"since": to_iso(SOME_MOMENT)},
+    pytest.param(THE_HISTORY, None, {"service": SOME_SERVICE, "since": to_iso(SOME_MOMENT)},
                  FlagProviderUnavailable,
                  lambda: _a_server(_failing(
                      FlagProviderWrites, FlagProviderUnavailable(SOME_PORT_WORDS),

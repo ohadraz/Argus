@@ -22,17 +22,21 @@ like one off for a year. And the admin toggle changes a flag, and is not done
 until evaluation agrees: Unleash accepts the write before the change reaches
 evaluation, and a caller trusting the write would judge a service nothing had yet
 been done to.
+
+A flag is addressed by the project it is in, so a service's flags are the flags of
+the project declared for it. Where none is declared for any, every service's are in
+the one project `UNLEASH_PROJECT` names.
 """
 
 from __future__ import annotations
 
 import logging
 import time
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterator, Sequence
 from contextlib import contextmanager
 from datetime import datetime
 from itertools import takewhile
-from typing import Any, Final
+from typing import Annotated, Any, Final, Self
 
 import httpx2
 from core import (
@@ -48,7 +52,7 @@ from core import (
 from evidence_contract import FlagChange, flag_state_name
 from http_applying import DATE_HEADER, known_not_applied, the_date_on, the_status_said
 from mitigation_contract import FlagState, FlagUndo
-from pydantic import Field
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
 from pydantic_settings import SettingsConfigDict
 
 from flag_provider.failures import FlagProviderUnavailable, FlagWriteFailed
@@ -60,9 +64,10 @@ logger = logging.getLogger(__name__)
 EVALUATION_PATH: Final = "/api/frontend"
 EVENTS_PATH: Final = "/api/admin/search/events"
 
-# The event search's query: two filters, each an operator and its values, and the
+# The event search's query: its filters, each an operator and its values, and the
 # page asked for.
 SEARCH_TYPE: Final = "type"
+SEARCH_PROJECT: Final = "project"
 SEARCH_ENVIRONMENT: Final = "environment"
 SEARCH_OFFSET: Final = "offset"
 SEARCH_LIMIT: Final = "limit"
@@ -92,6 +97,7 @@ EVENTS_TOTAL: Final = "total"
 EVENT_ID: Final = "id"
 EVENT_TYPE: Final = "type"
 EVENT_FLAG: Final = "featureName"
+EVENT_PROJECT: Final = "project"
 EVENT_ENVIRONMENT: Final = "environment"
 EVENT_CREATED_AT: Final = "createdAt"
 EVENT_CREATED_BY: Final = "createdBy"
@@ -101,6 +107,12 @@ EVENT_CREATED_BY: Final = "createdBy"
 # tokens issued - left evaluation where it was, and so is not a change to undo.
 ENABLED_EVENT: Final = "feature-environment-enabled"
 DISABLED_EVENT: Final = "feature-environment-disabled"
+
+# What a token begins with, up to the first of these: the project it is of, or one of
+# two that name no single project - every one there is, and a list the server keeps.
+TOKEN_PROJECT_END: Final = ":"
+EVERY_PROJECT: Final = "*"
+SEVERAL_PROJECTS: Final = "[]"
 
 # The method the admin write is made with, as the classification of its
 # failure is asked about it.
@@ -117,6 +129,24 @@ _SECONDS_BETWEEN_ATTEMPTS: Final = 0.2
 # How the wait between looks is spent. Injected so that a change which never
 # becomes visible is a case a test can afford, rather than five real seconds.
 Sleeper = Callable[[float], None]
+
+
+# A name somebody has to have written: never blank, and with no space at either
+# end, which would make it another name.
+_Name = Annotated[str, StringConstraints(min_length=1, pattern=r"^\S(.*\S)?$")]
+
+
+class ServiceProject(BaseModel):
+    """The project one service's flags are in.
+
+    No other key is accepted. One misspelled would be ignored, and what it said lost.
+    """
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    # The service, by the name its alerts call it.
+    service: _Name
+    project: _Name
 
 
 class UnleashSettings(AdapterSettings):
@@ -137,6 +167,16 @@ class UnleashSettings(AdapterSettings):
     Target Service maps to one environment, and a flag toggled in another did
     not cause its incident.
 
+    `projects` is which project each service's flags are in, for a deployment that
+    watches several. Empty, `project` is where every flag is. Not empty, `project`
+    is only where the flag of a change recorded with no service is, and a service
+    left out has no flags Argus can ask for. Refused as it is read: a service
+    declared twice, two services in one project, whose flags nothing would tell
+    apart, and an evaluation token of one project where another is declared too. A
+    flag of that other one is absent from what the token is answered, exactly as one
+    that is off is, so setting it on would be reported failed when it was made, and
+    setting it off confirmed before anything saw it.
+
     `actor` is the name the provider attributes Argus's own writes to - the admin
     token's name, which Unleash records as a change's `createdBy`, seeded by the
     Target Environment's compose file. It is what tells a change Argus made from
@@ -153,15 +193,66 @@ class UnleashSettings(AdapterSettings):
     frontend_token: str = Field(default=..., min_length=1)
     admin_token: str = Field(default="")
     project: str = Field(default="default")
+    projects: tuple[ServiceProject, ...] = ()
     environment: str = Field(default="production")
     actor: str = Field(default="Argus")
 
-    @property
-    def why_it_tells_no_services_apart(self) -> str:
-        """Why this source takes several services for one, as whoever is refused a
-        start by it is told. Said whatever the project: a change is reported
-        with its flag, and never with a service."""
-        return "the flags in UNLEASH_PROJECT are not said to be any one service's"
+    @model_validator(mode="after")
+    def _each_service_has_a_project_of_its_own(self) -> Self:
+        project_of: dict[str, str] = {}
+        whose: dict[str, str] = {}
+
+        for entry in self.projects:
+            if entry.service in project_of:
+                raise ValueError(f"[{entry.service}] is declared twice, and a service's flags "
+                                 f"are in one project")
+
+            if entry.project in whose:
+                raise ValueError(f"[{entry.project}] is the project of [{whose[entry.project]}] "
+                                 f"and [{entry.service}], and nothing would say whose a flag "
+                                 f"in it is")
+
+            project_of[entry.service] = entry.project
+            whose[entry.project] = entry.service
+
+        return self
+
+    @model_validator(mode="after")
+    def _the_evaluation_token_is_of_every_project_declared(self) -> Self:
+        # A token written any other way names no project, and is not read back here.
+        of, names_one, _ = self.frontend_token.partition(TOKEN_PROJECT_END)
+        out_of_reach = [entry.project for entry in self.projects if entry.project != of]
+
+        if names_one and of not in (EVERY_PROJECT, SEVERAL_PROJECTS) and out_of_reach:
+            raise ValueError(
+                f"UNLEASH_FRONTEND_TOKEN is of project [{of}] alone, and UNLEASH_PROJECTS "
+                f"declares [{', '.join(out_of_reach)}] too, where it would see no flag "
+                "switched"
+            )
+
+        return self
+
+    def why_it_tells_no_services_apart(self, services: Sequence[str]) -> str | None:
+        """Why this source takes several of `services` for one, as whoever is refused
+        a start by it is told, or `None` where each has a project of its own. A
+        change is reported with its flag and its project, and never with a
+        service."""
+        if not self.projects:
+            return "the flags in UNLEASH_PROJECT are not said to be any one service's"
+
+        return self.why_it_leaves_a_service_out(services)
+
+    def why_it_leaves_a_service_out(self, services: Sequence[str]) -> str | None:
+        """Which of `services` have no flags Argus can ask for, as whoever is refused
+        a start by it is told: the ones left out of a list that names others. `None`
+        where none is, and where there is no list."""
+        declared = [entry.service for entry in self.projects]
+        left_out = [service for service in services if service not in declared]
+
+        if not declared or not left_out:
+            return None
+
+        return f"UNLEASH_PROJECTS declares no project for {_each_named(left_out)}"
 
 
 class Unleash:
@@ -185,23 +276,24 @@ class Unleash:
         self._admin = _a_client(settings.base_url, settings.admin_token, transport)
         self._sleep = sleep
 
-    def state_of(self, flag: str, /) -> FlagState:
-        """Whether `flag` is on in the configured environment, as the admin API
-        holds it, dated by the answer's own `Date`.
+    def state_of(self, service: str | None, flag: str, /) -> FlagState:
+        """Whether `service`'s `flag` is on in the configured environment, as the
+        admin API holds it, dated by the answer's own `Date`.
 
         Never read from evaluation, which is a cache and says neither what the
         provider holds nor when. The configured environment alone: the answer
         lists every environment the flag can be used in, and the one listed first
         is not the one asked about.
 
-        Any failure to get a dated state - unreachable host, error status (a flag
-        that does not exist among them), unreadable body, a flag not in the
-        configured environment, a missing or unreadable `Date` - becomes
+        Any failure to get a dated state - no project declared for the service,
+        unreachable host, error status (a flag that does not exist among them),
+        unreadable body, a flag not in the configured environment, a missing or
+        unreadable `Date` - becomes
         `FlagProviderUnavailable`. Not dated by this process instead: the date is
         what the change is later made over, and a read with no time of the
         provider's own cannot be compared with its history.
         """
-        path = self._feature_path(flag)
+        path = self._feature_path(self._project_of(service), flag)
         the_flag_unreadable = f"could not read flag [{flag}] at [{self._settings.base_url}{path}]"
 
         try:
@@ -229,15 +321,16 @@ class Unleash:
 
         return FlagState(enabled=enabled, read_at=read_at)
 
-    def set(self, flag: str, /, *, enabled: bool) -> FlagUndo:
-        """Sets `flag` on or off in the configured environment and waits until it is.
+    def set(self, service: str | None, flag: str, /, *, enabled: bool) -> FlagUndo:
+        """Sets `service`'s `flag` on or off in the configured environment and waits
+        until it is.
 
         Returns the undo descriptor: the state that existed before, which is what
-        restores it. `was_enabled` is the opposite of what is being set rather
-        than a fresh reading of the flag - this is only ever called to move a flag
-        from one state to the other, and re-reading it here would open a window in
-        which the answer changed between the two calls without making the record
-        any truer.
+        restores it, and the service the flag was found by. `was_enabled` is the
+        opposite of what is being set rather than a fresh reading of the flag - this
+        is only ever called to move a flag from one state to the other, and
+        re-reading it here would open a window in which the answer changed between
+        the two calls without making the record any truer.
 
         Raises `FlagWriteFailed` unless the provider accepted the change *and*
         the change became visible to evaluation, saying what it left behind. A
@@ -246,7 +339,16 @@ class Unleash:
         and nobody saw evaluating has flipped it, so the failure carries what puts
         it back.
         """
-        path = self._toggle_path(flag, enabled=enabled)
+        try:
+            project = self._project_of(service)
+        except FlagProviderUnavailable as error:
+            raise FlagWriteFailed(
+                f"could not set flag [{flag}] {flag_state_name(enabled=enabled)}: {error}",
+                known_not_applied=True,
+                left_behind=None
+            ) from error
+
+        path = self._toggle_path(project, flag, enabled=enabled)
 
         try:
             response = self._admin.post(path)
@@ -261,6 +363,7 @@ class Unleash:
 
         undo = FlagUndo(
             flag=flag,
+            service=service,
             was_enabled=not enabled,
             environment=self._settings.environment,
             written_at=_when_the_provider_recorded(flag, response)
@@ -270,9 +373,9 @@ class Unleash:
 
         return undo
 
-    def changes_since(self, since: datetime, /) -> list[FlagChange]:
-        """The flag toggles recorded in the configured environment at or after
-        `since`, oldest first.
+    def changes_since(self, service: str | None, since: datetime, /) -> list[FlagChange]:
+        """The toggles of `service`'s flags recorded in the configured environment at
+        or after `since`, oldest first.
 
         Ordered oldest-first although the provider answers newest-first, matching
         every other windowed read in Argus. Callers ask which change was *latest*,
@@ -287,18 +390,20 @@ class Unleash:
         event read twice, pushed onto the next page by one recorded between the
         two, is kept once, by its id.
 
-        The search is asked for this environment's toggles alone, which can only
-        narrow its answer to what is kept here, and what is kept is checked here
-        all the same. It is asked for no `from`: the provider cuts one at a day
-        in its database session's zone, and a cut made there could drop a change
-        the moment asked from keeps - so the moment is applied here.
+        The search is asked for this environment's toggles alone, and where projects
+        are declared for this project's, which can only narrow its answer to what is
+        kept here, and what is kept is checked here all the same. It is asked for no
+        `from`: the provider cuts one at a day in its database session's zone, and a
+        cut made there could drop a change the moment asked from keeps - so the moment
+        is applied here.
         """
+        project = self._project_of(service)
         kept: dict[int, dict[str, Any]] = {}
         read = 0
 
         with _in_a_shape_this_reads(self._the_history_unreadable()):
             while True:
-                page, total = self._a_page_of_the_history(read)
+                page, total = self._a_page_of_the_history(project, read)
                 read += len(page)
                 within = list(takewhile(
                     lambda event: parse_iso(event[EVENT_CREATED_AT]) >= since, page
@@ -309,13 +414,16 @@ class Unleash:
                     break
 
             toggles = [
-                event for event in kept.values() if self._is_a_toggle_of_this_environment(event)
+                event for event in kept.values() if self._is_a_toggle_here(project, event)
             ]
 
             return [self._as_flag_change(event) for event in sorted(toggles, key=_recorded_order)]
 
-    def others_changed_since(self, flag: str, since: datetime, /) -> bool | None:
-        """Whether anybody but Argus changed `flag` at or after `since`.
+    def others_changed_since(self,
+                             service: str | None,
+                             flag: str,
+                             since: datetime, /) -> bool | None:
+        """Whether anybody but Argus changed `service`'s `flag` at or after `since`.
 
         What an undo consults before it writes: a change made after Argus's own
         is somebody's deliberate decision, and putting the flag back would
@@ -328,14 +436,17 @@ class Unleash:
         read - the difference between putting a change back and overwriting a
         person.
         """
-        changes = self._changes_to_attribute(flag, since)
+        changes = self._changes_to_attribute(service, flag, since)
 
         if changes is None:
             return None
 
         return any(change.made_by_argus is False for change in changes)
 
-    def _changes_to_attribute(self, flag: str, since: datetime) -> list[FlagChange] | None:
+    def _changes_to_attribute(self,
+                              service: str | None,
+                              flag: str,
+                              since: datetime) -> list[FlagChange] | None:
         """`flag`'s changes since `since`, or `None` where nobody can say whose
         any of them was.
 
@@ -347,7 +458,7 @@ class Unleash:
             return None
 
         try:
-            changes = self.changes_since(since)
+            changes = self.changes_since(service, since)
         except FlagProviderUnavailable:
             logger.warning("flag history could not be read", exc_info=True, extra={"flag": flag})
 
@@ -355,7 +466,26 @@ class Unleash:
 
         return [change for change in changes if change.flag == flag]
 
-    def _a_page_of_the_history(self, offset: int) -> tuple[list[dict[str, Any]], int]:
+    def _project_of(self, service: str | None) -> str:
+        """The project `service`'s flags are in: its own where projects are declared,
+        and the one there is where none is, or where no service was recorded.
+
+        Raises `FlagProviderUnavailable` for a service left out of the ones declared:
+        asked about in any project, it would be told that nothing of it changed."""
+        if service is None or not self._settings.projects:
+            return self._settings.project
+
+        for entry in self._settings.projects:
+            if entry.service == service:
+                return entry.project
+
+        raise FlagProviderUnavailable(
+            f"UNLEASH_PROJECTS declares no project for [{service}], so its flags cannot be found"
+        )
+
+    def _a_page_of_the_history(self,
+                               project: str,
+                               offset: int) -> tuple[list[dict[str, Any]], int]:
         """The page of the event search starting `offset` events from the newest,
         and how many events the search matched in all.
 
@@ -368,6 +498,9 @@ class Unleash:
             SEARCH_OFFSET: offset,
             SEARCH_LIMIT: EVENTS_PAGE_SIZE
         }
+
+        if self._settings.projects:
+            query[SEARCH_PROJECT] = f"{EQUALS_OPERATOR}{project}"
 
         try:
             response = self._admin.get(EVENTS_PATH, params=query)
@@ -417,12 +550,12 @@ class Unleash:
             left_behind=undo
         )
 
-    def _feature_path(self, flag: str) -> str:
-        return f"/api/admin/projects/{self._settings.project}/features/{flag}"
+    def _feature_path(self, project: str, flag: str) -> str:
+        return f"/api/admin/projects/{project}/features/{flag}"
 
-    def _toggle_path(self, flag: str, *, enabled: bool) -> str:
+    def _toggle_path(self, project: str, flag: str, *, enabled: bool) -> str:
         return (
-            f"{self._feature_path(flag)}"
+            f"{self._feature_path(project, flag)}"
             f"/environments/{self._settings.environment}/{_state_name(enabled=enabled)}"
         )
 
@@ -436,11 +569,14 @@ class Unleash:
 
         return None
 
-    def _is_a_toggle_of_this_environment(self, event: dict[str, Any]) -> bool:
+    def _is_a_toggle_here(self, project: str, event: dict[str, Any]) -> bool:
+        """Whether a log row is a flag switched in the configured environment, and in
+        `project` where projects are declared."""
         return (
             event.get(EVENT_TYPE) in (ENABLED_EVENT, DISABLED_EVENT)
             and event.get(EVENT_ENVIRONMENT) == self._settings.environment
             and event.get(EVENT_FLAG) is not None
+            and (not self._settings.projects or event.get(EVENT_PROJECT) == project)
         )
 
     def _as_flag_change(self, event: dict[str, Any]) -> FlagChange:
@@ -472,6 +608,10 @@ class Unleash:
             return None
 
         return actor is not None and actor.casefold() == self._settings.actor.casefold()
+
+
+def _each_named(services: Sequence[str]) -> str:
+    return ", ".join(f"[{service}]" for service in services)
 
 
 def _a_client(base_url: str,

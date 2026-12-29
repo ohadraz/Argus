@@ -217,8 +217,11 @@ class PuttingBack(PlansAndMakes, Protocol):
         """
         ...
 
-    def was_flag_changed_by_others_since(self, flag: str, since: datetime, /) -> bool | None:
-        """Whether somebody other than Argus changed a flag since a given moment,
+    def was_flag_changed_by_others_since(self,
+                                         service: str | None,
+                                         flag: str,
+                                         since: datetime, /) -> bool | None:
+        """Whether somebody other than Argus changed a service's flag since a given moment,
         or `None` where the tier says nobody can say.
 
         What an undo consults before it writes: a change made after Argus's own is

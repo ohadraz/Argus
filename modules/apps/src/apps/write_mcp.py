@@ -29,7 +29,7 @@ from write_mcp_server import HoldForAChange, OpensHolds, build_server, holds_in_
 from apps.adapters.trace_backend import TraceBackendSettings, to_the_trace_backend
 from apps.starting.database import BETWEEN_ASKS, once_the_database_answers
 from apps.starting.deployed import the_undeclared_named
-from apps.starting.services import each_service_read_alone
+from apps.starting.services import each_service_read_alone, no_service_left_out
 
 # What this process is called in its telemetry, and the directory its runs are
 # written under.
@@ -47,14 +47,16 @@ class DeclaredForTheTier:
 
 
 def fit_to_start_on(declared: DeclaredForTheTier) -> DeclaredForTheTier:
-    """`declared` as it was handed over, once its start-up check has passed it.
+    """`declared` as it was handed over, once every start-up check has passed it.
 
-    Refused where it declares several services whose flags or cache are taken for one
-    (`each_service_read_alone`).
+    Refused where it declares a service whose flags are looked for nowhere, the
+    projects being declared for others (`no_service_left_out`), and where it declares
+    several whose flags or cache are taken for one (`each_service_read_alone`).
 
     Handed back rather than only looked at, so that `main` has its settings from
     here: a check it did not ask for would leave it with none.
     """
+    no_service_left_out(declared.repository, declared.flags.why_it_leaves_a_service_out)
     each_service_read_alone(declared.repository,
                             declared.flags.why_it_tells_no_services_apart,
                             declared.cache.why_it_tells_no_services_apart)

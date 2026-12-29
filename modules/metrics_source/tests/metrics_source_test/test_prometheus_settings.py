@@ -31,6 +31,7 @@ from pydantic import ValidationError
 from pydantic_settings import BaseSettings, PydanticBaseSettingsSource, SettingsConfigDict
 
 DONT_CARE_ADDRESS = "http://dont-care:9090"
+DONT_CARE_SERVICE = "dont-care-service"
 # A query with the place of the service's matcher marked in it.
 SOME_MARKED_QUERY = "max(kuki_metric{<service>})"
 
@@ -140,7 +141,7 @@ def test_metrics_with_no_label_are_said_to_tell_no_services_apart() -> None:
             settings := as_handed(PrometheusSettings)(prometheus_base_url=DONT_CARE_ADDRESS,
                                                       prometheus_service_label="")
         ) \
-        .when(lambda: settings.why_it_tells_no_services_apart) \
+        .when(lambda: settings.why_it_tells_no_services_apart((DONT_CARE_SERVICE,))) \
         .then(_it_says(the_variable_that_tells_them_apart))
 
 
@@ -151,7 +152,7 @@ def test_a_label_leaves_nothing_to_say_against_several_services() -> None:
             settings := as_handed(PrometheusSettings)(prometheus_base_url=DONT_CARE_ADDRESS,
                                                       prometheus_service_label="namespace")
         ) \
-        .when(lambda: settings.why_it_tells_no_services_apart) \
+        .when(lambda: settings.why_it_tells_no_services_apart((DONT_CARE_SERVICE,))) \
         .then(the_answer_was(None))
 
 
@@ -221,7 +222,7 @@ def test_a_declared_query_that_marks_no_service_tells_no_services_apart() -> Non
             settings := _declaring({"p95_ms": SOME_MARKED_QUERY,
                                     "cpu_used_cores": "sum(kuki_cpu)"}, label="namespace")
         ) \
-        .when(lambda: settings.why_it_tells_no_services_apart) \
+        .when(lambda: settings.why_it_tells_no_services_apart((DONT_CARE_SERVICE,))) \
         .then(
             _it_says("PROMETHEUS_QUERIES"),
             _it_says("cpu_used_cores"),
@@ -233,7 +234,7 @@ def test_a_declared_query_that_marks_no_service_tells_no_services_apart() -> Non
 def test_declared_queries_that_mark_the_service_tell_services_apart() -> None:
     Scenario() \
         .given(settings := _declaring({"p95_ms": SOME_MARKED_QUERY}, label="namespace")) \
-        .when(lambda: settings.why_it_tells_no_services_apart) \
+        .when(lambda: settings.why_it_tells_no_services_apart((DONT_CARE_SERVICE,))) \
         .then(the_answer_was(None))
 
 

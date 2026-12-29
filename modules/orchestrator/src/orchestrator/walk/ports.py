@@ -94,7 +94,7 @@ class RecordOutcome(Protocol):
 
 
 class FetchFlagChanges(Protocol):
-    """The provider's own history of who moved which flag, and when.
+    """The provider's own history of who moved which of a service's flags, and when.
 
     Takes the onset the alert stated, which is `None` for almost every incident
     there is. The deployment's lookback settles how wide the window is; what
@@ -108,16 +108,14 @@ class FetchFlagChanges(Protocol):
     argument would land on the parameter after those two, which is the clock.
     """
 
-    def __call__(self, *, onset: datetime | None) -> FlagHistory: ...
+    def __call__(self, *, service: str, onset: datetime | None) -> FlagHistory: ...
 
 
 class FetchDeployments(Protocol):
     """The platform's own history of what was deployed to a service, and when.
 
     The flag history's question asked of the other change a service has, over
-    the same window and ending at the same place. Takes the service where that
-    one takes nothing, because a deployment belongs to an application and the
-    platform is asked about one.
+    the same window and ending at the same place.
 
     Keyword-only for the flag history's reason: the binding is a `partial` over
     Mitigation's settings and the read tier's deploy history.

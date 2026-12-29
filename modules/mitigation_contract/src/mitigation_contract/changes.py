@@ -106,6 +106,9 @@ class OnAFlag(BaseModel):
     model_config = ConfigDict(frozen=True)
 
     flag: str
+    # Whose flag it is, or `None` where the change being put back was recorded
+    # before that was.
+    service: str | None = None
     enabled: bool
 
 

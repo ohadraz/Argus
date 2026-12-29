@@ -45,6 +45,12 @@ class ProviderState:
 
     `evaluation_follows` is False for a provider that takes a write and never
     evaluates it: what it holds changes, and what evaluates does not.
+
+    `whose` is each service's flags, as the flag and then the service - empty
+    where the provider is asked about every service's flags alike. Where it is
+    not, a flag it leaves out is one no service is said to own, which is what is
+    asked about where no service is named; and a service it never names has no
+    flags the provider could be asked for.
     """
 
     environment: str
@@ -52,3 +58,4 @@ class ProviderState:
     history: tuple[RecordedToggle, ...]
     signed_in_as: str
     evaluation_follows: bool = True
+    whose: tuple[tuple[str, str], ...] = ()

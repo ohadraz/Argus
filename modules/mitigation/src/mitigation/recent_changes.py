@@ -15,19 +15,19 @@ from mitigation.arriving import Clock
 from mitigation.settings import MitigationSettings
 
 
-# The flag history asked from a moment the caller says, rather than one
+# A service's flag history asked from a moment the caller says, rather than one
 # configuration says: `fetch_recent_flag_changes` works the start out from the
 # lookback and, where one was stated, the onset.
 class FlagChangesSince(Protocol):
-    def __call__(self, since: str) -> list[FlagChange]: ...
+    def __call__(self, *, service: str, since: str) -> list[FlagChange]: ...
 
 
 class DeploymentsBetween(Protocol):
     """What Mitigation needs from whatever reads a service's deploy history.
 
     A window rather than a moment, unlike the flag history above, because that
-    is how the platform is asked: a history entry belongs to an application, and
-    the read tier answers for a span of it. `excluding_argus_s_own` leaves out
+    is how the platform is asked: the read tier answers for a span of an
+    application's history. `excluding_argus_s_own` leaves out
     the deployments the platform says Argus started, which only its adapter can
     tell.
     """
@@ -66,12 +66,14 @@ def _the_span_looked_back_over(settings: MitigationSettings,
 def fetch_recent_flag_changes(
     settings: MitigationSettings,
     fetch: FlagChangesSince,
+    service: str,
     now: Clock = utc_now,
     *,
     onset: datetime | None
 ) -> FlagHistory:
-    """The flag toggles recorded over the configured lookback, oldest first -
-    excluding the ones Argus itself made - and the window they were read over.
+    """The toggles of `service`'s flags recorded over the configured lookback,
+    oldest first - excluding the ones Argus itself made - and the window they were
+    read over.
 
     The window is the one the changes were kept from, its end computed once and
     used for the question and the cut alike, so that what is said of the read
@@ -115,7 +117,7 @@ def fetch_recent_flag_changes(
     few seconds into the minute it broke is read by both.
     """
     looked_at = _the_span_looked_back_over(settings, onset, now)
-    changes = fetch(since=to_iso(looked_at.since))
+    changes = fetch(service=service, since=to_iso(looked_at.since))
 
     return FlagHistory(
         changes=[change for change in changes

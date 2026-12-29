@@ -73,6 +73,7 @@ from mitigation_contract import (
 
 DONT_CARE_FLAG = "dont-care-flag"
 SOME_SERVICE = "io-shop"
+SOME_OTHER_SERVICE = "kuki-search"
 SOME_DEPENDENCY = "io-pricing"
 SOME_SERVICE_NOBODY_LISTED = "io-billing"
 SOME_ACCELERATOR = "Tesla-V100-SXM2-16GB"
@@ -319,14 +320,58 @@ def test_an_empty_register_still_leaves_the_alerting_service_reachable() -> None
 
 
 @pytest.mark.unit
-def test_an_action_that_names_no_service_is_within_reach() -> None:
-    # A flag is not an address. What this asks is whose the thing on the other
-    # end is, and that has no meaning for a name identifying a switch in
-    # Argus's own provider rather than a service somebody owns. Asked of one
-    # anyway, it compares a flag against a list of service names, finds no
-    # match, and refuses the mitigation Argus was built around.
+def test_the_alerting_service_s_own_flag_is_within_reach() -> None:
+    # Whose the flag is, and not what it is called: a flag's name compared against a
+    # list of service names finds no match, and refuses the mitigation Argus was
+    # built around.
     Scenario() \
-        .given(a_revert := _a_revert_of(DONT_CARE_FLAG)) \
+        .given(a_revert := _a_revert_of(DONT_CARE_FLAG, service=SOME_SERVICE)) \
+        .when(
+            lambda: is_within_reach(
+                a_revert,
+                alerting_service=SOME_SERVICE,
+                dependencies=[]
+            )
+        ) \
+        .then(_it_is_within_reach())
+
+
+@pytest.mark.unit
+def test_another_service_s_flag_is_out_of_reach() -> None:
+    # A flag that turns somebody else's service on or off, for an incident on this
+    # one: as far out of reach as a restart of it.
+    Scenario() \
+        .given(a_revert := _a_revert_of(DONT_CARE_FLAG, service=SOME_OTHER_SERVICE)) \
+        .when(
+            lambda: is_within_reach(
+                a_revert,
+                alerting_service=SOME_SERVICE,
+                dependencies=[]
+            )
+        ) \
+        .then(_it_is_out_of_reach())
+
+
+@pytest.mark.unit
+def test_a_flag_of_a_dependency_the_organisation_owns_is_within_reach() -> None:
+    Scenario() \
+        .given(ours := _a_dependency(SOME_DEPENDENCY, Ownership.INTERNAL)) \
+        .when(
+            lambda: is_within_reach(
+                _a_revert_of(DONT_CARE_FLAG, service=SOME_DEPENDENCY),
+                alerting_service=SOME_SERVICE,
+                dependencies=[ours]
+            )
+        ) \
+        .then(_it_is_within_reach())
+
+
+@pytest.mark.unit
+def test_a_flag_nobody_said_whose_it_is_is_within_reach() -> None:
+    # A revert proposed before a flag's service was recorded, taken up again since.
+    # It was within reach when it was proposed.
+    Scenario() \
+        .given(a_revert := _a_revert_of(DONT_CARE_FLAG, service=None)) \
         .when(
             lambda: is_within_reach(
                 a_revert,
@@ -484,11 +529,12 @@ def test_the_declared_set_holds_no_kind_whose_change_is_irreversible() -> None:
         .then(_none_of_them_is_irreversible())
 
 
-def _a_revert_of(flag: str) -> RevertFeatureFlag:
+def _a_revert_of(flag: str, *, service: str | None = SOME_SERVICE) -> RevertFeatureFlag:
     return RevertFeatureFlag(
         flag=flag,
+        service=service,
         enabled=False,
-        undo_descriptor=FlagUndo(flag=flag, was_enabled=True)
+        undo_descriptor=FlagUndo(flag=flag, service=service, was_enabled=True)
     )
 
 

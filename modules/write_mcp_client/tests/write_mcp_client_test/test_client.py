@@ -90,6 +90,7 @@ SINCE = "2026-08-20T11:00:00Z"
 
 SOME_CARD = "Tesla-V100-SXM2-16GB"
 SOME_FLAG = "monthly-spend-feature"
+WHOSE_FLAG_IT_IS = "monthly-spend"
 
 # What a change to the platform is asked for with: the application, and for a
 # pin to a card the card beside it.
@@ -255,10 +256,10 @@ EVERY_READ_OF_THE_WRITE_TIER = [
                  id="autoscaler-pin-still-argus-s"),
     pytest.param(lambda tier: tier.still_argus_s(ACCELERATOR_PINS, THE_ACCELERATOR_PIN_PLANNED),
                  id="accelerator-pin-still-argus-s"),
-    pytest.param(lambda tier: tier.get_recent_flag_changes(SINCE),
+    pytest.param(lambda tier: tier.get_recent_flag_changes(WHOSE_FLAG_IT_IS, SINCE),
                  id="recent-flag-changes"),
     pytest.param(lambda tier: tier.was_flag_changed_by_others_since(
-        SOME_FLAG, THE_PROVIDER_S_TIME), id="flag-changed-by-others")
+        WHOSE_FLAG_IT_IS, SOME_FLAG, THE_PROVIDER_S_TIME), id="flag-changed-by-others")
 ]
 
 
@@ -290,9 +291,9 @@ class _Written:
 
 WRITTEN_HERE: Final[Mapping[type[ActionKind], _Written]] = {
     RevertFeatureFlag: _Written(
-        asked=OnAFlag(flag=SOME_FLAG, enabled=False),
-        asked_with={"flag": SOME_FLAG, "enabled": False},
-        undo=FlagUndo(flag=SOME_FLAG, was_enabled=True),
+        asked=OnAFlag(flag=SOME_FLAG, service=WHOSE_FLAG_IT_IS, enabled=False),
+        asked_with={"flag": SOME_FLAG, "service": WHOSE_FLAG_IT_IS, "enabled": False},
+        undo=FlagUndo(flag=SOME_FLAG, service=WHOSE_FLAG_IT_IS, was_enabled=True),
         beside_the_plan={"enabled": False},
         tools={
             "plan": "plan_flag",
@@ -395,9 +396,9 @@ EVERY_CALL_OF_NO_KIND = [
                  "restart_service", Asking.CHANGE_ASKED_ONCE,
                  {"service": DONT_CARE_SERVICE},
                  id="restart"),
-    pytest.param(lambda tier: tier.get_recent_flag_changes(SINCE),
+    pytest.param(lambda tier: tier.get_recent_flag_changes(WHOSE_FLAG_IT_IS, SINCE),
                  "get_recent_flag_changes", Asking.READ,
-                 {"since": SINCE},
+                 {"service": WHOSE_FLAG_IT_IS, "since": SINCE},
                  id="recent-flag-changes"),
     pytest.param(lambda tier: tier.commit_to_new_branch(
         SOME_FIX_BRANCH, SOME_COMMIT, SOME_FILES, SOME_MESSAGE, service=SOME_SERVICE),
@@ -575,13 +576,15 @@ def test_what_the_tier_answers_about_who_changed_a_flag_is_the_answer(
             session := _a_session_read_as_answering(answer)
         ) \
         .when(
-            lambda: WriteTier(session).was_flag_changed_by_others_since(SOME_FLAG,
-                                                                        THE_PROVIDER_S_TIME)
+            lambda: WriteTier(session).was_flag_changed_by_others_since(
+                WHOSE_FLAG_IT_IS, SOME_FLAG, THE_PROVIDER_S_TIME
+            )
         ) \
         .then(all_of(
             the_answer_was(answer),
             _the_tier_was_asked(session, "was_flag_changed_by_others_since", Asking.READ,
-                                {"flag": SOME_FLAG, "since": to_iso(THE_PROVIDER_S_TIME)})
+                                {"service": WHOSE_FLAG_IT_IS, "flag": SOME_FLAG,
+                                 "since": to_iso(THE_PROVIDER_S_TIME)})
         ))
 
 

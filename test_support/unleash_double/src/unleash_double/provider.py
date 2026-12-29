@@ -19,6 +19,8 @@ version the Target Service runs:
 - Events are answered newest first - `created_at` and then `id`, both
   descending, whatever is asked - with the count of every event the filters
   match beside the page (`searchEvents`, src/lib/features/events/event-store.ts).
+- A flag is in one project, and no other project has one of its name: the name is
+  the `features` table's primary key.
 
 Evaluation lags a write, as Unleash's does: the frontend API answers from a
 cache (src/lib/features/frontend-api/global-frontend-api-cache.ts) refreshed on
@@ -61,6 +63,7 @@ class RecordedEvent:
     id: int
     type: str
     flag: str
+    project: str
     environment: str
     created_at: datetime
     created_by: str
@@ -69,9 +72,9 @@ class RecordedEvent:
 class HeldByUnleash:
     """One server's flags, what evaluates, and its event log.
 
-    Every flag is in the one `project`, and in two environments: `environment`,
-    which is the one evaluated and the one a case stages, and
-    `ANOTHER_ENVIRONMENT`.
+    Every flag is in two environments: `environment`, which is the one evaluated
+    and the one a case stages, and `ANOTHER_ENVIRONMENT`. And in one project:
+    `project`, unless the case held it in another.
     `signed_in_as` is the name of the token writes arrive under. `now` is the
     server's clock, which stands still until a case moves it.
     """
@@ -96,6 +99,7 @@ class HeldByUnleash:
         self._now = now
         self._evaluation_lags = evaluation_lags
         self._evaluation_follows = evaluation_follows
+        self._projects: dict[str, str] = {}
         self._flags: dict[str, bool] = {}
         self._flags_elsewhere: dict[str, bool] = {}
         self._evaluated: dict[str, bool] = {}
@@ -111,16 +115,19 @@ class HeldByUnleash:
         what a write is recorded at."""
         self._now = now
 
-    def hold(self, flag: str, *, enabled: bool) -> None:
+    def hold(self, flag: str, *, enabled: bool, project: str | None = None) -> None:
         """`flag` in the state given, and evaluating so, with nothing in the log
-        to say how it came to be."""
+        to say how it came to be. In `project`, or the server's own where none is
+        named."""
+        self._projects[flag] = project or self.project
         self._flags[flag] = enabled
         self._flags_elsewhere[flag] = not enabled
         self._evaluated[flag] = enabled
 
     def record(self, flag: str, *, enabled: bool, at: datetime, by: str) -> None:
         """A row of the log alone, leaving the flag as it is: for a history
-        whose flags are staged apart from it."""
+        whose flags are staged apart from it. Under the project the flag is held
+        in, or the server's own for a flag it does not hold."""
         self._log(flag, environment=self.environment, enabled=enabled, at=at, by=by)
 
     def somebody_switched(self, flag: str, *, enabled: bool, at: datetime, by: str) -> None:
@@ -146,6 +153,10 @@ class HeldByUnleash:
         named, or `None` where the server has no such flag there."""
         return self._flags_in(environment or self.environment).get(flag)
 
+    def project_of(self, flag: str) -> str | None:
+        """The project `flag` is in, or `None` where the server has no such flag."""
+        return self._projects.get(flag)
+
     def switched_on(self) -> list[str]:
         """The flags the server holds as on, in the order it lists them -
         whether or not evaluation has followed."""
@@ -166,25 +177,31 @@ class HeldByUnleash:
         if environment == self.environment:
             self._stale_looks = 1 if self._evaluation_lags else 0
 
-    def evaluating(self) -> list[str]:
+    def evaluating(self, project: str | None = None) -> list[str]:
         """One look at evaluation: the flags on, in the order they were held - the
         first look after a write still seeing what was before it. An order
-        Unleash may give and no rule of its own: its query asks for none."""
+        Unleash may give and no rule of its own: its query asks for none.
+
+        Only `project`'s where one is named, as a token of one project sees it: a
+        flag in another is absent, exactly as one that is off is."""
         if self._stale_looks > 0:
             self._stale_looks -= 1
         elif self._evaluation_follows:
             self._evaluated = dict(self._flags)
 
-        return [flag for flag, on in self._evaluated.items() if on]
+        return [flag for flag, on in self._evaluated.items()
+                if on and project in (None, self._projects[flag])]
 
     def search(self,
                *,
                types: Collection[str] | None = None,
+               projects: Collection[str] | None = None,
                environments: Collection[str] | None = None) -> list[RecordedEvent]:
         """Every event the filters given match, newest first."""
         matched = [
             event for event in self._events
             if (types is None or event.type in types)
+            and (projects is None or event.project in projects)
             and (environments is None or event.environment in environments)
         ]
 
@@ -201,6 +218,7 @@ class HeldByUnleash:
             id=len(self._events) + 1,
             type=ENABLED_EVENT if enabled else DISABLED_EVENT,
             flag=flag,
+            project=self._projects.get(flag, self.project),
             environment=environment,
             created_at=_to_the_millisecond(at),
             created_by=by

@@ -209,10 +209,11 @@ def test_a_flag_history_that_cannot_be_read_is_a_failure_of_the_investigation() 
 
 
 @pytest.mark.unit
-def test_the_flag_history_is_asked_about_the_window_it_was_given() -> None:
-    # The provider takes a `since` and nothing else, so this is the only bound
-    # it is told about - and getting it wrong is invisible in every other test
-    # here, which asserts on what came back rather than on what was asked for.
+def test_the_flag_history_is_asked_for_the_service_from_the_window_s_start() -> None:
+    # The provider takes a `since` and no end, so this is the only bound it is told
+    # about - and getting it wrong, or asking for another service's flags, is
+    # invisible in every other test here, which asserts on what came back rather
+    # than on what was asked for.
     some_window_starting_at = SOME_WINDOW_START
     asked = create_autospec(FlagHistory, instance=True, return_value=[])
 
@@ -283,16 +284,16 @@ def _the_changes_read(deploys: list[ChangeEvent] | None = None,
 
 
 def _the_flag_history_was_asked_since(asked: Mock, since: str) -> Assertion[object]:
-    """That the provider was asked once, about this moment.
+    """That the provider was asked once, about the service and this moment.
 
     Compared against `call_args` rather than through `assert_called_once_with`,
     which does not survive a spec built from a `Protocol`: `self` is left on
     the signature, so every comparison fails while printing identically.
     """
     def assertion(_changes: object) -> bool:
-        if asked.call_count != 1 or asked.call_args != call(since):
+        if asked.call_count != 1 or asked.call_args != call(A_SERVICE, since):
             raise AssertionError(
-                f"Expected the flag history to be asked once since [{since}], "
+                f"Expected [{A_SERVICE}]'s flag history to be asked once since [{since}], "
                 f"and it was called {asked.call_count} time(s) "
                 f"as {asked.call_args}."
             )

@@ -9,6 +9,12 @@ port for it to be handed.
 Every operation is named for what Argus wants rather than for the route that
 answers it, and every answer is Argus's own value. Nothing here is a URL, a token
 or an event name; those are an adapter's, and an adapter is named for its vendor.
+
+Each asks about one service's flags, by the name its alerts call it. `None` is a
+change recorded before a flag's service was: where its flag is held is the
+adapter's to know, being where every flag was then. A service the provider keeps no
+flags for, where it was told whose each service's are, is refused as unavailable
+and never answered with none.
 """
 
 from __future__ import annotations
@@ -23,16 +29,20 @@ from mitigation_contract import FlagState, FlagUndo
 class FlagAudit(Protocol):
     """What the provider recorded as having changed, and whose change it was."""
 
-    def changes_since(self, since: datetime, /) -> list[FlagChange]:
-        """The flag toggles recorded at or after `since`, oldest first.
+    def changes_since(self, service: str | None, since: datetime, /) -> list[FlagChange]:
+        """The toggles of `service`'s flags recorded at or after `since`, oldest
+        first.
 
         A history that cannot be read raises `FlagProviderUnavailable`: "nothing
         changed" is a conclusion Mitigation escalates on.
         """
         ...
 
-    def others_changed_since(self, flag: str, since: datetime, /) -> bool | None:
-        """Whether anybody but Argus changed `flag` at or after `since`.
+    def others_changed_since(self,
+                             service: str | None,
+                             flag: str,
+                             since: datetime, /) -> bool | None:
+        """Whether anybody but Argus changed `service`'s `flag` at or after `since`.
 
         `None` where nobody can say - the history could not be read, or the
         provider cannot tell Argus's changes from anybody else's.
@@ -43,8 +53,8 @@ class FlagAudit(Protocol):
 class FlagProviderWrites(FlagAudit, Protocol):
     """What changing a flag can ask, beside everything the audit can."""
 
-    def state_of(self, flag: str, /) -> FlagState:
-        """Whether `flag` is on, as the provider itself holds it, dated by the
+    def state_of(self, service: str | None, flag: str, /) -> FlagState:
+        """Whether `service`'s `flag` is on, as the provider itself holds it, dated by the
         provider's own clock.
 
         What a change is planned over, and not the evaluation: evaluation is a
@@ -58,10 +68,11 @@ class FlagProviderWrites(FlagAudit, Protocol):
         """
         ...
 
-    def set(self, flag: str, /, *, enabled: bool) -> FlagUndo:
-        """Sets `flag` on or off, returning only once evaluation agrees.
+    def set(self, service: str | None, flag: str, /, *, enabled: bool) -> FlagUndo:
+        """Sets `service`'s `flag` on or off, returning only once evaluation agrees.
 
-        Answers with what restores the state it replaced. A failure raises
+        Answers with what restores the state it replaced, whose flag it is among
+        it: that is all a put-back has to find the flag by. A failure raises
         `FlagWriteFailed`, saying what it left behind.
         """
         ...

@@ -1575,7 +1575,9 @@ def test_a_change_written_in_an_older_shape_is_brought_up_before_it_is_read() ->
     # at the claim, the change made when it was made. Read with the shapes of
     # a release one step on, which reads this release's as one step behind.
     some_alert = Alert(service="io-shop", alert_name="HighErrorRate")
-    one_step_on = Shapes(upcasters={UNDO_DESCRIPTOR: [_a_step_writing_the_entry]})
+    one_step_on = Shapes(upcasters={UNDO_DESCRIPTOR: [
+        *RECORD_SHAPES.steps_of(UNDO_DESCRIPTOR), _a_step_writing_the_entry
+    ]})
 
     with connect_from_env() as conn:
         a_hypothesis_recorded_for = partial(_a_hypothesis_recorded_for, conn)

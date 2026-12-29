@@ -57,9 +57,16 @@ class FlagNotSet(ChangeRefused):
     """
 
 
-def plan_flag(flag: str, *, enabled: bool, flags: FlagProviderWrites) -> Planned[FlagUndo]:
-    """Plans setting `flag` on or off: the state the provider holds it in, which
-    is what puts it back, dated by the provider's own time for the read.
+def plan_flag(service: str | None,
+              flag: str,
+              *,
+              enabled: bool,
+              flags: FlagProviderWrites) -> Planned[FlagUndo]:
+    """Plans setting `service`'s `flag` on or off: the state the provider holds it in,
+    which is what puts it back, dated by the provider's own time for the read.
+
+    The plan says whose the flag is, and everything asked of it afterwards - the
+    write, whether it was made, whether it still stands - is asked of that service.
 
     The state it is in rather than the opposite of the one asked for: a flag
     somebody already moved is planned from where it is. Nothing is written, so
@@ -72,7 +79,7 @@ def plan_flag(flag: str, *, enabled: bool, flags: FlagProviderWrites) -> Planned
     spent is what lets the walk move on to another candidate.
     """
     try:
-        state = flags.state_of(flag)
+        state = flags.state_of(service, flag)
     except FlagProviderUnavailable as failure:
         raise FlagNotSet(
             a_refusal_saying_what_it_left(str(failure), left_behind=None)
@@ -83,8 +90,10 @@ def plan_flag(flag: str, *, enabled: bool, flags: FlagProviderWrites) -> Planned
             an_exhausted_action(f"flag [{flag}] is already {flag_state_name(enabled=enabled)}")
         )
 
-    return Planned[FlagUndo](descriptor=FlagUndo(flag=flag, was_enabled=state.enabled),
-                             since=state.read_at)
+    return Planned[FlagUndo](
+        descriptor=FlagUndo(flag=flag, service=service, was_enabled=state.enabled),
+        since=state.read_at
+    )
 
 
 def set_flag(planned: Planned[FlagUndo], *, enabled: bool, flags: FlagProviderWrites) -> FlagUndo:
@@ -143,7 +152,7 @@ def set_flag(planned: Planned[FlagUndo], *, enabled: bool, flags: FlagProviderWr
         return made
 
     try:
-        undo = flags.set(flag, enabled=enabled)
+        undo = flags.set(planned.descriptor.service, flag, enabled=enabled)
     except FlagWriteFailed as failure:
         said = str(failure)
 
@@ -207,7 +216,7 @@ def still_argus_s(planned: Planned[FlagUndo],
     flag = descriptor.flag
 
     try:
-        history = flags.changes_since(planned.since)
+        history = flags.changes_since(planned.descriptor.service, planned.since)
     except FlagProviderUnavailable as failure:
         logger.warning("change ownership check failed", exc_info=True, extra={"flag": flag})
         return ChangeFound(
@@ -267,7 +276,7 @@ def _made_since_the_plan(planned: Planned[FlagUndo],
     found = planned.descriptor.was_enabled
 
     try:
-        history = flags.changes_since(planned.since)
+        history = flags.changes_since(planned.descriptor.service, planned.since)
     except FlagProviderUnavailable as failure:
         raise FlagNotSet(a_refusal_saying_what_it_left(
             f"could not read what changed to flag [{flag}] since it was planned: {failure}",

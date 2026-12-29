@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from collections.abc import Sequence
+
 from core import AdapterSettings
 
 
@@ -31,9 +33,8 @@ class StripeSettings(AdapterSettings):
     # and object model all still run.
     stripe_base_url: str = ""
 
-    @property
-    def why_it_tells_no_services_apart(self) -> str:
+    def why_it_tells_no_services_apart(self, services: Sequence[str]) -> str:
         """Why this source takes several services for one, as whoever is refused a
-        start by it is told. Said whatever the credential: a charge names
-        no service."""
+        start by it is told. Said whatever the credential and whichever `services`
+        there are: a charge names no service."""
         return "the account STRIPE_API_KEY reads holds every service's charges together"

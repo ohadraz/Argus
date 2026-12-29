@@ -313,7 +313,8 @@ def test_the_flag_history_is_asked_at_an_onset_the_alert_stated(
                                       **_run_with(fetch_flag_changes=fetch_flag_changes))
         ) \
         .then(
-            assert_that(fetch_flag_changes).was_called_with(onset=a_stated_onset)
+            assert_that(fetch_flag_changes).was_called_with(service=SOME_SERVICE,
+                                                            onset=a_stated_onset)
         )
 
 
@@ -337,7 +338,9 @@ def test_an_alert_that_states_no_onset_asks_the_flag_history_for_the_present(
                                       **_run_with(fetch_flag_changes=fetch_flag_changes))
         ) \
         .then(
-            assert_that(fetch_flag_changes).was_called_with(onset=None)
+            assert_that(fetch_flag_changes).was_called_with(
+                service=an_ordinary_incident.alert.service, onset=None
+            )
         )
 
 
@@ -375,7 +378,7 @@ def test_an_incident_whose_minutes_nothing_read_asks_the_flag_history_for_the_pr
                                       **_run_with(fetch_flag_changes=fetch_flag_changes))
         ) \
         .then(
-            assert_that(fetch_flag_changes).was_called_with(onset=None)
+            assert_that(fetch_flag_changes).was_called_with(service=SOME_SERVICE, onset=None)
         )
 
 

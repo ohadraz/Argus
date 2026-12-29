@@ -342,6 +342,9 @@ class RevertFeatureFlag(ActionKind,
 
     action_type: Literal["revert-feature-flag"] = "revert-feature-flag"
     flag: str
+    # Whose flag it is: the service whose history the change was found in. Absent
+    # from an action recorded before it was.
+    service: str | None = None
     enabled: bool
     undo_descriptor: FlagUndo
 
@@ -353,10 +356,9 @@ class RevertFeatureFlag(ActionKind,
     @property
     @override
     def service_addressed(self) -> str | None:
-        # A switch in Argus's own provider, which nobody owns but Argus: its
-        # name compared against a list of service names gives a confident
-        # wrong answer.
-        return None
+        # The service the flag is, and never the flag's own name, which compared
+        # against a list of service names gives a confident wrong answer.
+        return self.service
 
     @property
     @override

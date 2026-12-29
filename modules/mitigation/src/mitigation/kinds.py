@@ -432,7 +432,7 @@ class RevertFeatureFlagKind(_LeavesAChange[RevertFeatureFlag, OnAFlag, FlagUndo]
 
     @override
     def asks(self, action: RevertFeatureFlag, /) -> OnAFlag:
-        return OnAFlag(flag=action.flag, enabled=action.enabled)
+        return OnAFlag(flag=action.flag, service=action.service, enabled=action.enabled)
 
     @override
     def said(self, action: RevertFeatureFlag, descriptor: FlagUndo, /) -> str:
@@ -528,7 +528,9 @@ class RevertFeatureFlagKind(_LeavesAChange[RevertFeatureFlag, OnAFlag, FlagUndo]
         planned: Planned[FlagUndo] | Exception | None
 
         try:
-            planned = putting_back.plan(self.its, OnAFlag(flag=flag, enabled=was_enabled))
+            planned = putting_back.plan(
+                self.its, OnAFlag(flag=flag, service=descriptor.service, enabled=was_enabled)
+            )
         except ChangeRefused as refused:
             # Spent is already back, which is as asked if nobody else did it.
             planned = None if refused.kind is ChangeRefusalKind.EXHAUSTED else refused
@@ -536,7 +538,9 @@ class RevertFeatureFlagKind(_LeavesAChange[RevertFeatureFlag, OnAFlag, FlagUndo]
             planned = failed
 
         try:
-            changed = putting_back.was_flag_changed_by_others_since(flag, written_at)
+            changed = putting_back.was_flag_changed_by_others_since(
+                descriptor.service, flag, written_at
+            )
         except Exception:
             logger.warning("flag history could not be read", exc_info=True,
                            extra={"flag": flag})

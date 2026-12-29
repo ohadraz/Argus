@@ -255,7 +255,8 @@ def test_a_flag_switched_off_unanswered_is_switched_back_on(estate: _Estate) -> 
             incident_id := _a_withdrawn_incident_whose_worker_went(
                 estate, REVERT_FEATURE_FLAG, SOME_FLAG,
                 plans=lambda: estate.write.plan(FLAG_CHANGES,
-                                                OnAFlag(flag=SOME_FLAG, enabled=False)),
+                                                OnAFlag(flag=SOME_FLAG, service=SOME_APPLICATION,
+                                                        enabled=False)),
                 before_it_went=lambda planned: estate.write.make(FLAG_CHANGES, planned)
             ),
             calling(lambda: _argus_s_switch_stands(estate))

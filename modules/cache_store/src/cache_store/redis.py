@@ -50,11 +50,10 @@ class RedisSettings(AdapterSettings):
     # places.
     cache_url: str = "redis://localhost:6379"
 
-    @property
-    def why_it_tells_no_services_apart(self) -> str:
+    def why_it_tells_no_services_apart(self, services: Sequence[str]) -> str:
         """Why this source takes several services for one, as whoever is refused a
-        start by it is told. Said whatever the address: a key names no
-        service."""
+        start by it is told. Said whatever the address and whichever `services`
+        there are: a key names no service."""
         return "the cache at CACHE_URL is one for every service"
 
 

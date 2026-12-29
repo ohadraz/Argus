@@ -149,7 +149,7 @@ class DeployHistory(Protocol):
 
 
 class FlagHistory(Protocol):
-    def __call__(self, since: str, /) -> list[FlagChange]: ...
+    def __call__(self, service: str, since: str, /) -> list[FlagChange]: ...
 
 
 def changes_from(deploys: DeployHistory, flags: FlagHistory) -> ChangeFetcher:
@@ -213,7 +213,7 @@ def fetch_change_events(service: str,
     window_closed = parse_iso(window_end)
     toggles = [
         as_a_change(toggle)
-        for toggle in get_recent_flag_changes(window_start)
+        for toggle in get_recent_flag_changes(service, window_start)
         if parse_iso(toggle.occurred_at) <= window_closed
     ]
 

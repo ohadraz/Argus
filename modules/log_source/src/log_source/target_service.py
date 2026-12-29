@@ -41,11 +41,10 @@ class TargetServiceLogSettings(AdapterSettings):
 
     target_service_url: str = Field(default=..., min_length=1)
 
-    @property
-    def why_it_tells_no_services_apart(self) -> str:
+    def why_it_tells_no_services_apart(self, services: Sequence[str]) -> str:
         """Why this source reads several services as one, as whoever is refused a
-        start by it is told. Said whatever the address: no route here names a
-        service."""
+        start by it is told. Said whatever the address and whichever `services`
+        there are: no route here names a service."""
         return "the log at TARGET_SERVICE_URL is one service's"
 
 

@@ -42,6 +42,8 @@ from mitigation_contract import (
 from pydantic import ValidationError
 
 SOME_FLAG = "monthly-spend-feature"
+DONT_CARE_FLAG = "dont-care-flag"
+SOME_SERVICE = "monthly-spend"
 A_FLAG_CHANGE = "feature-flag"
 A_CONFIG_ROLLBACK = "deployment-revision"
 SOME_APPLICATION = "io-shop"
@@ -78,6 +80,30 @@ def test_a_descriptor_says_which_flag_to_restore_and_to_what() -> None:
             _it_restores(SOME_FLAG, to_state=True),
             _it_dates_the_write_to(THE_MOMENT_ARGUS_WROTE)
         ))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("written", "whose"), [
+    pytest.param(lambda: _the_wire_shape_of_a_write(DONT_CARE_FLAG, was_enabled=True),
+                 SOME_SERVICE, id="its-service-recorded"),
+    # One stored before it was. Unreadable, a change Argus made is one nobody puts back.
+    pytest.param(lambda: _without("service", _the_wire_shape_of_a_write(DONT_CARE_FLAG,
+                                                                        was_enabled=True)),
+                 None, id="from-before-it-was")
+])
+def test_a_flag_s_descriptor_says_whose_the_flag_is_where_that_was_recorded(
+    written: Callable[[], dict[str, Any]], whose: str | None
+) -> None:
+    Scenario() \
+        .given(
+            a_write := written()
+        ) \
+        .when(
+            lambda: parse_undo_descriptor(a_write)
+        ) \
+        .then(
+            _it_is_a_flag_of(whose)
+        )
 
 
 @pytest.mark.unit
@@ -727,6 +753,7 @@ def _the_wire_shape_of_a_write(flag: str, *, was_enabled: bool) -> dict[str, Any
     return {
         "kind": A_FLAG_CHANGE,
         "flag": flag,
+        "service": SOME_SERVICE,
         "environment": SOME_ENVIRONMENT,
         "was_enabled": was_enabled,
         "written_at": to_iso(THE_MOMENT_ARGUS_WROTE)
@@ -745,6 +772,22 @@ def _it_restores(flag: str, *, to_state: bool) -> Assertion[UndoDescriptor]:
             raise AssertionError(
                 f"Expected a descriptor restoring [{flag}] to [{to_state}], got "
                 f"[{descriptor.flag}] to [{descriptor.was_enabled}]."
+            )
+
+        return True
+
+    return assertion
+
+
+def _without(field: str, shape: dict[str, Any]) -> dict[str, Any]:
+    return {name: value for name, value in shape.items() if name != field}
+
+
+def _it_is_a_flag_of(service: str | None) -> Assertion[UndoDescriptor]:
+    def assertion(descriptor: UndoDescriptor) -> bool:
+        if not isinstance(descriptor, FlagUndo) or descriptor.service != service:
+            raise AssertionError(
+                f"Expected a descriptor restoring a flag of [{service}], got [{descriptor!r}]."
             )
 
         return True

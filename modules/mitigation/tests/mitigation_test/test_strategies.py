@@ -765,6 +765,8 @@ def test_a_flag_still_as_the_incident_began_with_it_is_switched_off(
         moves: list[FlagChange], onset: datetime | None) -> None:
     # None of these holds a flag put back since the incident began: it is on
     # now, and it was on when the incident began or nobody can say it was not.
+    some_alerting_service = "kukibuki-service"
+
     Scenario() \
         .given(
             naming_the_flag := a_hypothesis_blaming(FailureMode.FEATURE_FLAG_TOGGLE,
@@ -772,9 +774,9 @@ def test_a_flag_still_as_the_incident_began_with_it_is_switched_off(
         ) \
         .when(lambda: propose_action(
             naming_the_flag,
-            Circumstances(service=DONT_CARE_SERVICE, flag_changes=moves, onset=onset)
+            Circumstances(service=some_alerting_service, flag_changes=moves, onset=onset)
         )) \
-        .then(_it_switches_off(DONT_CARE_FLAG))
+        .then(_it_switches_off(DONT_CARE_FLAG, of=some_alerting_service))
 
 
 @pytest.mark.unit
@@ -1682,9 +1684,12 @@ def _the_action_proposed_names(flag: str) -> Assertion[Action | Refusal]:
     return assertion
 
 
-def _it_switches_off(flag: str) -> Assertion[Action | Refusal]:
-    expected = RevertFeatureFlag(flag=flag, enabled=False,
-                                 undo_descriptor=FlagUndo(flag=flag, was_enabled=True))
+def _it_switches_off(flag: str, *, of: str) -> Assertion[Action | Refusal]:
+    """`flag`, as `of`'s - in the action, which is what the gate asks
+    about, and in what puts it back, which is all a put-back has."""
+    expected = RevertFeatureFlag(flag=flag, service=of, enabled=False,
+                                 undo_descriptor=FlagUndo(flag=flag, service=of,
+                                                          was_enabled=True))
 
     def assertion(action: Action | Refusal) -> bool:
         if action != expected:

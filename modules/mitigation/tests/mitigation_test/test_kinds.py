@@ -244,9 +244,11 @@ EVERY_KIND_OF_UNPLANNED_WRITE = [
 # not work out for itself.
 EVERY_KIND_OF_PLAN = [
     pytest.param(RevertFeatureFlagKind(),
-                 lambda: an_action_setting(SOME_FLAG, enabled=THE_STATE_THE_FLAG_IS_ASKED_INTO),
+                 lambda: an_action_setting(SOME_FLAG, enabled=THE_STATE_THE_FLAG_IS_ASKED_INTO,
+                                           service=SOME_SERVICE),
                  FLAG_CHANGES,
-                 OnAFlag(flag=SOME_FLAG, enabled=THE_STATE_THE_FLAG_IS_ASKED_INTO), id="flag"),
+                 OnAFlag(flag=SOME_FLAG, service=SOME_SERVICE,
+                         enabled=THE_STATE_THE_FLAG_IS_ASKED_INTO), id="flag"),
     pytest.param(RollBackDeploymentKind(), lambda: RollBackDeployment(application=SOME_APPLICATION),
                  ROLLBACKS, OnAnApplication(application=SOME_APPLICATION), id="rollback"),
     pytest.param(ScaleOutKind(), lambda: ScaleOut(application=SOME_APPLICATION),
@@ -1965,17 +1967,25 @@ def test_a_record_that_cannot_be_read_is_not_written_over() -> None:
 
 
 @pytest.mark.unit
-def test_the_record_is_asked_about_from_the_moment_argus_wrote() -> None:
+@pytest.mark.parametrize("whose", [
+    pytest.param(SOME_SERVICE, id="its-service-recorded"),
+    # A row stored before a flag's change said whose the flag is.
+    pytest.param(None, id="from-before-it-was")
+])
+def test_the_record_is_asked_about_the_service_s_flag_from_the_moment_argus_wrote(
+    whose: str | None
+) -> None:
     # Not from the moment of the undo, and not from a lookback window: a change
     # made before Argus wrote is not somebody overriding Argus, and asking from
-    # anywhere but the write would count it as one.
+    # anywhere but the write would count it as one. And of the service the row says,
+    # which is where the provider finds the flag.
     the_moment_argus_wrote = ACTION_TIME
     asked = _a_record_asked_about(answering=False)
 
     Scenario() \
         .given(
             descriptor := an_undo_descriptor_for(
-                SOME_FLAG, was_enabled=True, written_at=the_moment_argus_wrote)
+                SOME_FLAG, was_enabled=True, written_at=the_moment_argus_wrote, service=whose)
         ) \
         .when(
             lambda: RevertFeatureFlagKind().undo(
@@ -1983,8 +1993,31 @@ def test_the_record_is_asked_about_from_the_moment_argus_wrote() -> None:
             )
         ) \
         .then(
-            _it_was_asked_from(asked, the_moment_argus_wrote)
+            _it_was_asked_from(asked, the_moment_argus_wrote, service=whose)
         )
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("whose", [
+    pytest.param(SOME_SERVICE, id="its-service-recorded"),
+    pytest.param(None, id="from-before-it-was")
+])
+def test_a_flag_is_put_back_for_the_service_the_record_says(whose: str | None) -> None:
+    # The record is all a put-back has: planned for any other, the flag is one that is
+    # not there, and what Argus changed is left changed.
+    planner = a_flag_planner()
+
+    Scenario() \
+        .given(
+            descriptor := an_undo_descriptor_for(SOME_FLAG, was_enabled=True, service=whose)
+        ) \
+        .when(
+            lambda: RevertFeatureFlagKind().undo(descriptor, the_way_back(plan=planner))
+        ) \
+        .then(all_of(
+            _it_reports(Undone.RESTORED),
+            _the_plan_was_asked_for(planner, OnAFlag(flag=SOME_FLAG, service=whose, enabled=True))
+        ))
 
 
 @pytest.mark.unit
@@ -2868,11 +2901,11 @@ class _ARecordAskedAbout:
     """The question the undo asked, kept so a test can assert on it."""
 
     def __init__(self, *, answering: bool) -> None:
-        self.asked_about: tuple[str, datetime] | None = None
+        self.asked_about: tuple[str | None, str, datetime] | None = None
         self._answer = answering
 
-    def record(self, flag: str, since: datetime) -> bool | None:
-        self.asked_about = (flag, since)
+    def record(self, service: str | None, flag: str, since: datetime) -> bool | None:
+        self.asked_about = (service, flag, since)
 
         return self._answer
 
@@ -3238,12 +3271,27 @@ def _it_was_put_back_through(put_back: MagicMock,
     return assertion
 
 
-def _it_was_asked_from(asked: _ARecordAskedAbout,
-                       moment: datetime) -> Assertion[UndoAttempt]:
+def _the_plan_was_asked_for(planner: MagicMock,
+                            expected: OnAFlag) -> Assertion[UndoAttempt]:
     def assertion(_attempt: UndoAttempt) -> bool:
-        if asked.asked_about != (SOME_FLAG, moment):
+        if planner.call_args_list != [call(FLAG_CHANGES, expected)]:
             raise AssertionError(
-                f"Expected the record to be asked about [{SOME_FLAG}] from "
+                f"Expected the put-back planned once, for [{expected}], and the tier was "
+                f"asked {planner.call_args_list}."
+            )
+
+        return True
+
+    return assertion
+
+
+def _it_was_asked_from(asked: _ARecordAskedAbout,
+                       moment: datetime,
+                       *, service: str | None) -> Assertion[UndoAttempt]:
+    def assertion(_attempt: UndoAttempt) -> bool:
+        if asked.asked_about != (service, SOME_FLAG, moment):
+            raise AssertionError(
+                f"Expected the record to be asked about [{service}]'s [{SOME_FLAG}] from "
                 f"[{moment}], and it was asked {asked.asked_about}."
             )
 
@@ -4081,13 +4129,18 @@ class _AFlagChangedWhileItIsPlanned:
 
         return self._planner(its, asked)
 
-    def changed_from_outside(self, dont_care_flag: str, dont_care_since: datetime, /) -> bool:
+    def changed_from_outside(self,
+                             dont_care_service: str | None,
+                             dont_care_flag: str,
+                             dont_care_since: datetime, /) -> bool:
         return self._changed
 
 
 def _a_flag_history_nobody_can_read() -> WhetherOthersChangedIt:
     """The provider's event log could not be read at all."""
-    def changed_from_outside(dont_care_flag: str, dont_care_since: datetime) -> bool | None:
+    def changed_from_outside(dont_care_service: str | None,
+                             dont_care_flag: str,
+                             dont_care_since: datetime) -> bool | None:
         raise ConnectionError("the write tier is down")
 
     return changed_from_outside

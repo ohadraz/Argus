@@ -38,6 +38,7 @@ from pydantic import ValidationError
 
 SOME_APPLICATION = "io-shop"
 SOME_FLAG = "monthly-spend-feature"
+SOME_SERVICE = "monthly-spend"
 SOME_CARD = "Tesla-V100-SXM2-16GB"
 SOME_REVISION_IT_WAS_ON = "0d8e826225f0de73958a8a8dd3d867b2ae249e72"
 SOME_REVISION_TO_ROLL_BACK_TO = "544cef36a8eaf45c5b030c3d5c21473d8176cef3"
@@ -61,6 +62,7 @@ def _the_wire_shape_of_a_planned_flag_change() -> dict[str, Any]:
     return {
         "kind": "feature-flag",
         "flag": SOME_FLAG,
+        "service": SOME_SERVICE,
         "was_enabled": True,
         "environment": None,
         "written_at": None

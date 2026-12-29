@@ -64,16 +64,18 @@ CALM_P99_MS = 350
 CALM_MEMORY_BYTES = 440 * 1024**2
 LEAKING_MEMORY_BYTES = CALM_MEMORY_BYTES * 3
 
-# What the write tier says of a flag asked about from a moment on: somebody but
-# Argus changed it, nobody did, or - `None` - nobody can say.
-type WhetherOthersChangedIt = Callable[[str, datetime], bool | None]
+# What the write tier says of a service's flag asked about from a moment on: somebody
+# but Argus changed it, nobody did, or - `None` - nobody can say.
+type WhetherOthersChangedIt = Callable[[str | None, str, datetime], bool | None]
 
 
 def an_undo_descriptor_for(flag: str,
                            *, was_enabled: bool = True,
-                           written_at: datetime = ACTION_TIME) -> FlagUndo:
+                           written_at: datetime = ACTION_TIME,
+                           service: str | None = None) -> FlagUndo:
     return FlagUndo(
         flag=flag,
+        service=service,
         was_enabled=was_enabled,
         environment="production",
         written_at=written_at
@@ -137,11 +139,13 @@ def a_deployment() -> ChangeEvent:
     )
 
 
-def an_action_setting(flag: str, *, enabled: bool) -> RevertFeatureFlag:
+def an_action_setting(flag: str, *, enabled: bool,
+                      service: str | None = None) -> RevertFeatureFlag:
     return RevertFeatureFlag(
         flag=flag,
+        service=service,
         enabled=enabled,
-        undo_descriptor=FlagUndo(flag=flag, was_enabled=not enabled)
+        undo_descriptor=FlagUndo(flag=flag, service=service, was_enabled=not enabled)
     )
 
 
@@ -157,8 +161,8 @@ def an_admission_of[A: Action](action: A) -> Admitted[A]:
     `admit`. The service the action is addressed to is taken as the one that
     alerted, which is always within reach - so every kind Argus has is admitted
     this way, and a case about what the Mitigator does with an admitted action
-    is not also a case about the register. A flag is addressed to nothing, and
-    any alerting service admits it.
+    is not also a case about the register. A flag nobody said whose it is is
+    addressed to nothing, and any alerting service admits it.
     """
     admission = admit(
         action,
@@ -476,7 +480,7 @@ def nobody_wanted_it_before_it_was_taken() -> StillWanted:
 
 def nobody_changed_it() -> WhetherOthersChangedIt:
     """The provider's record shows nothing after Argus's own write."""
-    def changed_from_outside(_flag: str, _since: datetime) -> bool | None:
+    def changed_from_outside(_service: str | None, _flag: str, _since: datetime) -> bool | None:
         return False
 
     return changed_from_outside
@@ -489,7 +493,7 @@ def somebody_changed_it() -> WhetherOthersChangedIt:
     still read as what Argus wrote, because the provider evaluates from a cache
     and the change that matters is the newest thing there is.
     """
-    def changed_from_outside(_flag: str, _since: datetime) -> bool | None:
+    def changed_from_outside(_service: str | None, _flag: str, _since: datetime) -> bool | None:
         return True
 
     return changed_from_outside
@@ -497,7 +501,7 @@ def somebody_changed_it() -> WhetherOthersChangedIt:
 
 def nobody_can_say() -> WhetherOthersChangedIt:
     """The provider could not be asked, so neither answer is available."""
-    def changed_from_outside(_flag: str, _since: datetime) -> bool | None:
+    def changed_from_outside(_service: str | None, _flag: str, _since: datetime) -> bool | None:
         return None
 
     return changed_from_outside
@@ -597,7 +601,8 @@ def a_flag_planner() -> MagicMock:
     def planning(its: KindsRow[Any, Any], asked: OnAFlag, /) -> Planned[FlagUndo]:
         _refuse_another_kind_s(its, FLAG_CHANGES)
 
-        return a_plan_of(FlagUndo(flag=asked.flag, was_enabled=not asked.enabled))
+        return a_plan_of(FlagUndo(flag=asked.flag, service=asked.service,
+                                  was_enabled=not asked.enabled))
 
     return _a_call_over_a_row(planning)
 

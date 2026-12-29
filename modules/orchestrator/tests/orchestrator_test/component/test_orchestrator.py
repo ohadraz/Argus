@@ -1508,13 +1508,14 @@ DONT_CARE_HISTORY_END = DONT_CARE_HISTORY_START + timedelta(minutes=30)
 def _a_provider_reporting(*changes: FlagChange) -> ports.FetchFlagChanges:
     """Whatever the provider recorded, whichever window it is asked about.
 
-    The onset is taken and ignored: which window these changes would fall in is
-    settled where the window is built, and a double that filtered on it would be
-    a second implementation of that rule agreeing with itself. Named rather than
-    starred, so that a caller passing it positionally stops here instead of
-    landing on a parameter this does not have.
+    The service and the onset are taken and ignored: whose flags these are is the
+    provider's to say, and which window they would fall in is settled where the
+    window is built, and a double that filtered on either would be a second
+    implementation of that rule agreeing with itself. Named rather than starred, so
+    that a caller passing one positionally stops here instead of landing on a
+    parameter this does not have.
     """
-    def fetch_flag_changes(*, onset: datetime | None) -> FlagHistory:
+    def fetch_flag_changes(*, service: str, onset: datetime | None) -> FlagHistory:
         return FlagHistory(changes=list(changes), since=DONT_CARE_HISTORY_START,
                            until=DONT_CARE_HISTORY_END)
 

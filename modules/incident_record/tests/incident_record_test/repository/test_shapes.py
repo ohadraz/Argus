@@ -11,7 +11,7 @@ from __future__ import annotations
 import pytest
 from argus_testkit import Assertion, Scenario, the_answer_was
 from core.stored import FIRST_SHAPE, Stored, up_to_date
-from incident_record.repository.shapes import POSTMORTEM, RECORD_SHAPES
+from incident_record.repository.shapes import POSTMORTEM, RECORD_SHAPES, UNDO_DESCRIPTOR
 
 # A row holding no fields by name - nothing a step can write a field to.
 SOME_ROW_THAT_IS_NO_MAPPING: Stored = ["said", "something"]
@@ -29,6 +29,27 @@ def test_a_postmortem_is_written_past_its_first_shape() -> None:
 
 
 @pytest.mark.unit
+def test_what_puts_a_change_back_is_written_past_its_first_shape() -> None:
+    # A flag's came to say whose the flag is. A release that does not know that would
+    # pass over it, and put the flag back in the project every flag was in.
+    Scenario() \
+        .when(lambda: RECORD_SHAPES.current(UNDO_DESCRIPTOR)) \
+        .then(_it_is_past_the_first_shape())
+
+
+@pytest.mark.unit
+def test_a_flag_s_change_from_before_it_said_whose_the_flag_is_is_passed_on_as_it_stands(
+) -> None:
+    # Nothing is made up for it: whose it was is not known, and is read as not known.
+    from_before: Stored = {"kind": "feature-flag", "flag": "kuki-flag", "was_enabled": True}
+
+    Scenario() \
+        .given(from_before) \
+        .when(lambda: up_to_date(UNDO_DESCRIPTOR, FIRST_SHAPE, from_before, RECORD_SHAPES)) \
+        .then(the_answer_was(from_before))
+
+
+@pytest.mark.unit
 def test_a_postmortem_that_is_no_mapping_is_passed_through_its_steps_as_it_stands() -> None:
     # Not refused by the step: a step that raised over it would say so in its
     # own words, where the repository refuses it in its.
@@ -41,7 +62,7 @@ def test_a_postmortem_that_is_no_mapping_is_passed_through_its_steps_as_it_stand
 def _it_is_past_the_first_shape() -> Assertion[int]:
     def assertion(shape: int) -> bool:
         if shape <= FIRST_SHAPE:
-            raise AssertionError(f"Expected the postmortem written past its first shape "
+            raise AssertionError(f"Expected the row written past its first shape "
                                  f"[{FIRST_SHAPE}], and it is written in shape [{shape}].")
 
         return True

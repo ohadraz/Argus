@@ -82,9 +82,10 @@ SOME_MINUTE = SOME_MOMENT.isoformat()
 
 SOME_REVERT = RevertFeatureFlag(
     flag=SOME_FLAG,
+    service=SOME_SERVICE,
     enabled=False,
-    undo_descriptor=FlagUndo(flag=SOME_FLAG, was_enabled=True, environment="some-environment",
-                             written_at=SOME_MOMENT)
+    undo_descriptor=FlagUndo(flag=SOME_FLAG, service=SOME_SERVICE, was_enabled=True,
+                             environment="some-environment", written_at=SOME_MOMENT)
 )
 
 # Every action a walk can hold, and every ending: one of each, so that a state

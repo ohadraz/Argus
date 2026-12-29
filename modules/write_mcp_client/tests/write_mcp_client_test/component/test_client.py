@@ -77,6 +77,8 @@ INSIDE_THE_WINDOW = parse_iso("2026-08-20T11:04:38.033Z")
 SOME_HUMAN = "admin"
 SOME_CARD = "Tesla-V100-SXM2-16GB"
 SOME_FLAG = "monthly-spend-feature"
+# Any, since the server is told of no projects: every service's flags are in the one.
+WHOSE_FLAG_IT_IS = "monthly-spend"
 # The incident the run a call is made for walks, which no case here reads.
 DONT_CARE_INCIDENT_ID = "3cd00c42-6c21-4209-9d22-8f2f89455386"
 # The action row a walk's platform writes are made for.
@@ -164,7 +166,7 @@ A_CLAIM_THE_RUN_MOVED_PAST = Fence(run_id=THE_RUN_HELD.run_id, epoch=THE_RUN_HEL
 
 # A flag switched off from on, as the provider records it once it has the
 # change under the name Argus writes as: after the plan's read.
-THE_FLAG_SET_AND_ASKED_AGAIN = FlagUndo(flag=SOME_FLAG, was_enabled=True,
+THE_FLAG_SET_AND_ASKED_AGAIN = FlagUndo(flag=SOME_FLAG, service=WHOSE_FLAG_IT_IS, was_enabled=True,
                                         written_at=AFTER_THE_PROVIDER_S_PLAN)
 
 
@@ -233,10 +235,11 @@ def test_a_flag_s_plan_survives_the_wire_and_changes_nothing(
         ) \
         .when(
             _asking_the_server_as(the_server_s_endpoint, None, lambda tier: tier.plan(
-                FLAG_CHANGES, OnAFlag(flag=SOME_FLAG, enabled=False)))
+                FLAG_CHANGES, OnAFlag(flag=SOME_FLAG, service=WHOSE_FLAG_IT_IS, enabled=False)))
         ) \
         .then(all_of(
-            _the_plan_is(FlagUndo(flag=SOME_FLAG, was_enabled=True), THE_PROVIDER_S_TIME),
+            _the_plan_is(FlagUndo(flag=SOME_FLAG, service=WHOSE_FLAG_IT_IS, was_enabled=True),
+                         THE_PROVIDER_S_TIME),
             the_provider_now_reports_enabled(running_write_mcp, [SOME_FLAG])
         ))
 
@@ -334,7 +337,7 @@ def test_reading_flag_changes_reaches_the_provider_through_the_real_write_server
         .when(
             _asking_the_server_as(
                 the_server_s_endpoint,
-                None, lambda tier: tier.get_recent_flag_changes(SINCE)
+                None, lambda tier: tier.get_recent_flag_changes(WHOSE_FLAG_IT_IS, SINCE)
             )
         ) \
         .then(
@@ -360,7 +363,9 @@ def test_asking_whether_others_changed_a_flag_reaches_the_provider_through_the_r
             _asking_the_server_as(
                 the_server_s_endpoint,
                 None,
-                lambda tier: tier.was_flag_changed_by_others_since(SOME_FLAG, parse_iso(SINCE))
+                lambda tier: tier.was_flag_changed_by_others_since(
+                    WHOSE_FLAG_IT_IS, SOME_FLAG, parse_iso(SINCE)
+                )
             )
         ) \
         .then(
@@ -909,7 +914,9 @@ def test_a_change_made_while_no_run_is_held_is_refused_and_changes_nothing(
 def _setting(flag: str, *, enabled: bool, tier: WriteTier) -> UndoDescriptor:
     """`flag` planned and then set to `enabled` from its plan, as the walk
     makes a change: two calls over one session."""
-    return tier.make(FLAG_CHANGES, tier.plan(FLAG_CHANGES, OnAFlag(flag=flag, enabled=enabled)))
+    return tier.make(FLAG_CHANGES, tier.plan(
+        FLAG_CHANGES, OnAFlag(flag=flag, service=WHOSE_FLAG_IT_IS, enabled=enabled)
+    ))
 
 
 def _undoing(undo_descriptor: UndoDescriptor,
@@ -925,7 +932,8 @@ def _planned_and_then_toggled_by_somebody(provider: HeldByUnleash,
     """The flag planned to go off, then switched off and back on by somebody
     after the plan's read - the provider's history says so, its state does not
     - then set from the plan."""
-    planned = tier.plan(FLAG_CHANGES, OnAFlag(flag=SOME_FLAG, enabled=False))
+    planned = tier.plan(FLAG_CHANGES, OnAFlag(flag=SOME_FLAG, service=WHOSE_FLAG_IT_IS,
+                                              enabled=False))
     _somebody_switched_it_off_and_back_on(provider)()
 
     return tier.make(FLAG_CHANGES, planned)
@@ -1196,7 +1204,8 @@ def _set_and_asked_again(provider: HeldByUnleash,
     assert recorded.written_at is not None
 
     asked = not recorded.was_enabled
-    planned = tier.plan(FLAG_CHANGES, OnAFlag(flag=recorded.flag, enabled=asked))
+    planned = tier.plan(FLAG_CHANGES, OnAFlag(flag=recorded.flag, service=WHOSE_FLAG_IT_IS,
+                                              enabled=asked))
     provider.set_the_clock(recorded.written_at)
     tier.make(FLAG_CHANGES, planned)
     provider.set_the_clock(recorded.written_at + timedelta(minutes=1))
@@ -1968,7 +1977,7 @@ def _nothing_more_was_written_to(platform: HeldByArgoCd,
 
 
 # The flag change a claim plans: the flag found on, to be switched off.
-THE_FLAG_CHANGE_PLANNED = FlagUndo(flag=SOME_FLAG, was_enabled=True)
+THE_FLAG_CHANGE_PLANNED = FlagUndo(flag=SOME_FLAG, service=WHOSE_FLAG_IT_IS, was_enabled=True)
 
 
 @pytest.mark.component
@@ -2243,7 +2252,7 @@ def _a_flag_planned_off(provider: HeldByUnleash,
     nothing written."""
     _the_provider_holds(provider, enabled=True)()
 
-    return tier.plan(FLAG_CHANGES, OnAFlag(flag=SOME_FLAG, enabled=False))
+    return tier.plan(FLAG_CHANGES, OnAFlag(flag=SOME_FLAG, service=WHOSE_FLAG_IT_IS, enabled=False))
 
 
 def _a_flag_switched_off_by_argus(provider: HeldByUnleash,

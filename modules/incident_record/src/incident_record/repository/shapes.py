@@ -26,6 +26,14 @@ EXECUTIVE_SYNOPSIS: Final = "executive-synopsis"
 FIX_CLAIM: Final = "fix-claim"
 
 
+def of_no_recorded_service(raw: Stored) -> Stored:
+    """A change stored before a flag's said whose the flag is. It is passed on as it
+    stands: absent, the service is read as `None`, which is where every flag was
+    when it was made. The step is for the reader of the release before, which would
+    pass over the service of a newer one and look for the flag in the wrong place."""
+    return raw
+
+
 def narrowed_to_nothing(raw: Stored) -> Stored:
     """A postmortem stored before log reads could be narrowed: where it says
     what the logs show of a stretch the metrics missed, none of the reads
@@ -52,7 +60,7 @@ def narrowed_to_nothing(raw: Stored) -> Stored:
 RECORD_SHAPES: Final = Shapes(upcasters={
     ALERT: (),
     EVIDENCE: (),
-    UNDO_DESCRIPTOR: (),
+    UNDO_DESCRIPTOR: (of_no_recorded_service,),
     POSTMORTEM: (narrowed_to_nothing,),
     EXECUTIVE_SYNOPSIS: (),
     FIX_CLAIM: ()

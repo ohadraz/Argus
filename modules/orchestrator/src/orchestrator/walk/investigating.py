@@ -277,9 +277,12 @@ def _what_the_provider_recorded(state: IncidentState,
     `ChannelsUnread` exists to draw and cannot draw on its own.
     """
     history = _asked(
-        lambda: fetch_flag_changes(onset=_where_the_change_window_ends(
-            state, readings_cover_the_incident=readings_cover_the_incident
-        )),
+        lambda: fetch_flag_changes(
+            service=state.alert.service,
+            onset=_where_the_change_window_ends(
+                state, readings_cover_the_incident=readings_cover_the_incident
+            )
+        ),
         state=state, publisher=publisher, unread="flag history could not be read",
         what_was_asked=ASKING_THE_FLAG_PROVIDER
     )

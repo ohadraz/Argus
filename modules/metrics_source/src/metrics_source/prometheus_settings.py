@@ -3,7 +3,7 @@ what each figure is asked for by where a deployment names its metrics otherwise.
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from typing import Annotated, Final, Self
 
 from core import AdapterSettings
@@ -85,11 +85,11 @@ class PrometheusSettings(AdapterSettings):
     # JSON object of queries. Empty asks for every figure as the adapter does.
     prometheus_queries: DeclaredQueries = DeclaredQueries()
 
-    @property
-    def why_it_tells_no_services_apart(self) -> str | None:
+    def why_it_tells_no_services_apart(self, services: Sequence[str]) -> str | None:
         """Why this source reads several services as one, as whoever is refused a
         start by it is told, or `None` where a label tells them apart in every
-        query."""
+        query. A label tells any service from any other, so which `services` there
+        are is not looked at."""
         if not self.prometheus_service_label:
             return ("PROMETHEUS_SERVICE_LABEL is empty, so every service's metrics are added "
                     "together")

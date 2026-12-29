@@ -35,6 +35,7 @@ from pydantic_settings import BaseSettings, PydanticBaseSettingsSource, Settings
 from redis.exceptions import RedisError
 
 SOME_CACHE_URL = "redis://cache.invalid:6379"
+DONT_CARE_SERVICE = "dont-care-service"
 # Spelled as the store spells them. A placeholder would hide the one mistake
 # these tests exist to catch - a seam that reordered or dropped an address.
 SOME_KEYS = ("io-shop:summary:shopper-7", "io-shop:summary:shopper-2")
@@ -277,7 +278,7 @@ def test_the_one_store_is_said_to_tell_no_services_apart() -> None:
     # the variable, which is what whoever is refused a start looks for.
     Scenario() \
         .given(settings := _some_settings()) \
-        .when(lambda: settings.why_it_tells_no_services_apart) \
+        .when(lambda: settings.why_it_tells_no_services_apart((DONT_CARE_SERVICE,))) \
         .then(_it_says("CACHE_URL"))
 
 

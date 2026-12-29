@@ -48,6 +48,7 @@ SOME_LINES = ("2026-11-25T09:00:00Z INFO GET /account 200",
               "2026-11-25T09:00:01Z ERROR GET /account 500")
 SOME_SERVICE = "kukibuki-service"
 SOME_OTHER_SERVICE = "shuki-service"
+DONT_CARE_SERVICE = "dont-care-service"
 # A window with every line here inside it.
 SOME_START = datetime(2026, 11, 25, 9, 0, tzinfo=UTC)
 SOME_END = SOME_START + timedelta(minutes=30)
@@ -298,7 +299,7 @@ def test_the_one_log_is_said_to_tell_no_services_apart() -> None:
     the_variable_that_aims_it = "TARGET_SERVICE_URL"
 
     Scenario() \
-        .when(lambda: _some_settings().why_it_tells_no_services_apart) \
+        .when(lambda: _some_settings().why_it_tells_no_services_apart((DONT_CARE_SERVICE,))) \
         .then(_it_says(the_variable_that_aims_it))
 
 

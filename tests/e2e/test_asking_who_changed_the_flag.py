@@ -44,6 +44,9 @@ from write_mcp_client import WriteTier, write_mcp
 from tests.e2e.framework.flags import THE_DEMO_FLAG, THE_FALLBACK_FLAG
 from tests.e2e.framework.worker import the_worker_is_paused, the_worker_resumes
 
+# The service whose flags the stack's provider holds, as its alerts name it.
+THE_SERVICE: Final = "io-shop"
+
 # Outlasts the test, so the run is still the claim's when the flag is set.
 A_GENEROUS_LEASE: Final = timedelta(minutes=5)
 
@@ -61,7 +64,7 @@ def claimed_run() -> Iterator[Run]:
     try:
         with connect_from_env() as conn:
             incident_id = incidents.create(
-                conn, Alert(service="io-shop", alert_name="HighErrorRate"), at=utc_now()
+                conn, Alert(service=THE_SERVICE, alert_name="HighErrorRate"), at=utc_now()
             )
             runs.enqueue(conn, incident_id)
             claimed = runs.claim(conn, "dont-care-worker", A_GENEROUS_LEASE)
@@ -102,7 +105,7 @@ def test_argus_recognises_the_change_it_made_and_no_other(
     Scenario() \
         .given(
             the_fallback_s_plan := write_tier.plan(
-                FLAG_CHANGES, OnAFlag(flag=THE_FALLBACK_FLAG, enabled=False)
+                FLAG_CHANGES, OnAFlag(flag=THE_FALLBACK_FLAG, service=THE_SERVICE, enabled=False)
             ),
             the_demo_flag_s_plan := _planned_and_set_by_argus(THE_DEMO_FLAG, enabled=True,
                                                               tier=write_tier)
@@ -136,7 +139,7 @@ def _planned_and_set_by_argus(flag: str,
     """A change made through Argus's own write path from its plan, so the
     provider attributes it exactly as it would during an incident - and the
     plan, as the claim carries it."""
-    planned = tier.plan(FLAG_CHANGES, OnAFlag(flag=flag, enabled=enabled))
+    planned = tier.plan(FLAG_CHANGES, OnAFlag(flag=flag, service=THE_SERVICE, enabled=enabled))
     tier.make(FLAG_CHANGES, planned)
 
     return planned

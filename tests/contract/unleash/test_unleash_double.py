@@ -19,11 +19,16 @@ the end. The provider's event log is an audit log, kept whatever happens to the
 flag, so the cases read the newest rows of it only, and only after writing
 them: they run one at a time, so those are the case's own.
 
-Left out, because the double leaves them out: credentials, an error's body, the
-strategy Unleash adds to a flag switched on with none, and how long evaluation
-takes to follow a write. Where a case needs evaluation to have followed, it
-waits for the real one as Argus's adapter does - a few looks, a fifth of a
-second apart - and that wait is Unleash's own clock, which no test can inject.
+Two cases need a second project there, which the open-source Unleash has no
+route to make. It answers for one written to its database as for its own, so
+that is where the row is put.
+
+Left out, because the double leaves them out: which token may ask what, a token
+of a list of projects, an error's body, the strategy Unleash adds to a flag
+switched on with none, and how long evaluation takes to follow a write. Where a
+case needs evaluation to have followed, it waits for the real one as Argus's
+adapter does - a few looks, a fifth of a second apart - and that wait is
+Unleash's own clock, which no test can inject.
 """
 
 from __future__ import annotations
@@ -37,6 +42,7 @@ from typing import Any, Final
 from uuid import uuid4
 
 import httpx2
+import psycopg
 import pytest
 from argus_testkit import Assertion, Scenario, all_of, calling
 from fastapi.testclient import TestClient
@@ -52,6 +58,12 @@ THE_ADMIN_TOKEN: Final = "*:*.argus-demo-admin-token"
 THE_FRONTEND_TOKEN: Final = "default:production.argus-demo-frontend-token"
 THE_PROJECT: Final = "default"
 THE_ENVIRONMENT: Final = "production"
+
+# That provider's own database, as the same file publishes it, and the project
+# written there for the cases about more than one.
+THE_REAL_ONE_S_DATABASE: Final = "postgresql://unleash:unleash@localhost:5433/unleash"
+ANOTHER_PROJECT: Final = "contract-another-project"
+EVERY_PROJECT: Final = "*"
 
 # Where the double is asked. Nothing listens there: the transport answers.
 THE_DOUBLE_S_ADDRESS: Final = "http://unleash.invalid"
@@ -103,6 +115,11 @@ class _Party:
     def read(self, flag: str) -> httpx2.Response:
         return self.admin.get(f"{FEATURES}/{flag}")
 
+    def switch_on_in(self, project: str, flag: str) -> None:
+        self.admin.post(
+            f"{_the_features_of(project)}/{flag}/environments/{THE_ENVIRONMENT}/on"
+        ).raise_for_status()
+
     def switch(self,
                flag: str,
                *,
@@ -117,12 +134,22 @@ class _Party:
 
         return found
 
-    def evaluating(self) -> list[dict[str, Any]]:
+    def evaluating(self, token: str = THE_FRONTEND_TOKEN) -> list[dict[str, Any]]:
         toggles: list[dict[str, Any]] = (
-            self.frontend.get(EVALUATION).raise_for_status().json()["toggles"]
+            self.frontend.get(EVALUATION, headers={"Authorization": token})
+            .raise_for_status().json()["toggles"]
         )
 
         return toggles
+
+
+@dataclass(frozen=True)
+class _InAnotherProject:
+    """A flag of the case's own in a second project, and an evaluation token of each
+    project and of every one, by the project it is of."""
+
+    flag: str
+    tokens: dict[str, str]
 
 
 @dataclass(frozen=True)
@@ -182,8 +209,7 @@ def both(as_unleash_ships: None) -> Iterator[_Both]:
 
     with httpx2.Client(base_url=THE_REAL_ONE, timeout=REQUEST_TIMEOUT_SECONDS,
                        headers={"Authorization": THE_ADMIN_TOKEN}) as admin, \
-            httpx2.Client(base_url=THE_REAL_ONE, timeout=REQUEST_TIMEOUT_SECONDS,
-                          headers={"Authorization": THE_FRONTEND_TOKEN}) as frontend:
+            httpx2.Client(base_url=THE_REAL_ONE, timeout=REQUEST_TIMEOUT_SECONDS) as frontend:
         admin.post(FEATURES, json={"name": flag}).raise_for_status()
         held = HeldByUnleash(environment=THE_ENVIRONMENT, project=THE_PROJECT,
                              signed_in_as=_the_name_of(admin, THE_ADMIN_TOKEN),
@@ -207,6 +233,36 @@ def both(as_unleash_ships: None) -> Iterator[_Both]:
             # lifecycle, whose row then names a flag already gone, and the
             # foreign key's refusal is thrown where nothing catches it.
             admin.delete(f"{FEATURES}/{flag}").raise_for_status()
+
+
+@pytest.fixture
+def in_another_project(both: _Both) -> Iterator[_InAnotherProject]:
+    """A second flag, off, in a second project at each, and the tokens to evaluate
+    under. The flag is archived and the tokens deleted at the end; the project
+    stays, since the archived flag is still in it."""
+    flag = f"contract-{uuid4().hex[:12]}"
+    features = _the_features_of(ANOTHER_PROJECT)
+    admin = both.unleash.admin
+
+    with psycopg.connect(THE_REAL_ONE_S_DATABASE) as database:
+        database.execute("INSERT INTO projects (id, name) VALUES (%s, %s) ON CONFLICT DO NOTHING",
+                         (ANOTHER_PROJECT, ANOTHER_PROJECT))
+        database.execute("INSERT INTO project_environments (project_id, environment_name) "
+                         "VALUES (%s, %s) ON CONFLICT DO NOTHING",
+                         (ANOTHER_PROJECT, THE_ENVIRONMENT))
+
+    admin.post(features, json={"name": flag}).raise_for_status()
+    both.held.hold(flag, enabled=False, project=ANOTHER_PROJECT)
+    tokens = {project: _a_token_of(admin, project)
+              for project in (THE_PROJECT, ANOTHER_PROJECT, EVERY_PROJECT)}
+
+    try:
+        yield _InAnotherProject(flag, tokens)
+    finally:
+        for token in tokens.values():
+            admin.delete(f"{API_TOKENS}/{token}").raise_for_status()
+
+        admin.delete(f"{features}/{flag}").raise_for_status()
 
 
 @pytest.mark.contract
@@ -341,6 +397,68 @@ def test_evaluation_names_no_flag_that_is_not_on_at_either(both: _Both) -> None:
 
 
 @pytest.mark.contract
+def test_a_token_evaluates_its_own_project_alone_at_both(
+    both: _Both, in_another_project: _InAnotherProject
+) -> None:
+    def switched_and_evaluated(party: _Party) -> dict[str, list[str]]:
+        party.switch_on_in(THE_PROJECT, both.flag)
+        party.switch_on_in(ANOTHER_PROJECT, in_another_project.flag)
+        everything = in_another_project.tokens[EVERY_PROJECT]
+
+        for flag in (both.flag, in_another_project.flag):
+            _its_entry_once_evaluated(party, flag, enabled=True, token=everything)
+
+        return {
+            project: [flag for flag in (both.flag, in_another_project.flag)
+                      if flag in {toggle["name"] for toggle in party.evaluating(token)}]
+            for project, token in in_another_project.tokens.items()
+        }
+
+    evaluated = {
+        THE_PROJECT: [both.flag],
+        ANOTHER_PROJECT: [in_another_project.flag],
+        EVERY_PROJECT: [both.flag, in_another_project.flag]
+    }
+
+    Scenario() \
+        .given(calling(lambda: both.staged(enabled=False))) \
+        .when(lambda: both.each(switched_and_evaluated)) \
+        .then(_it_was_at_both((evaluated, evaluated), "what each project's token evaluates"))
+
+
+@pytest.mark.contract
+def test_the_history_of_one_project_is_searched_for_at_the_double_as_at_unleash(
+    both: _Both, in_another_project: _InAnotherProject
+) -> None:
+    def switched_and_searched(party: _Party) -> dict[str, Any]:
+        party.switch_on_in(THE_PROJECT, both.flag)
+        party.switch_on_in(ANOTHER_PROJECT, in_another_project.flag)
+
+        return {
+            project: [
+                _with_what_is_its_own_as_a_shape(row)
+                for row in party.search(**THE_ADAPTER_S_SEARCH, project=f"IS:{project}",
+                                        limit="1")["events"]
+            ]
+            for project in (THE_PROJECT, ANOTHER_PROJECT, NO_SUCH_PROJECT)
+        }
+
+    Scenario() \
+        .given(calling(lambda: both.staged(enabled=False))) \
+        .when(lambda: both.each(switched_and_searched)) \
+        .then(all_of(
+            _it_says_everything_the_double_does(),
+            _each_said(
+                lambda answer: {project: [row["featureName"] for row in rows]
+                                for project, rows in answer.items()},
+                {THE_PROJECT: [both.flag], ANOTHER_PROJECT: [in_another_project.flag],
+                 NO_SUCH_PROJECT: []},
+                "the flag last switched in each project"
+            )
+        ))
+
+
+@pytest.mark.contract
 def test_a_page_of_events_is_cut_by_the_double_as_by_unleash(both: _Both) -> None:
     # Each answer as the count of its rows and the newest of them: how far a
     # page reaches, and where it starts. And how many switches were recorded,
@@ -422,6 +540,22 @@ def test_what_cannot_be_answered_is_refused_by_the_double_as_by_unleash(
         .then(_it_says_everything_the_double_does())
 
 
+def _the_features_of(project: str) -> str:
+    return f"/api/admin/projects/{project}/features"
+
+
+def _a_token_of(admin: httpx2.Client, project: str) -> str:
+    """A new evaluation token of `project` in this environment, as Unleash words it."""
+    token: str = admin.post(API_TOKENS, json={
+        "type": "frontend",
+        "environment": THE_ENVIRONMENT,
+        "projects": [project],
+        "tokenName": f"contract-{uuid4().hex[:12]}"
+    }).raise_for_status().json()["secret"]
+
+    return token
+
+
 def _the_name_of(admin: httpx2.Client, token: str) -> str:
     """The name Unleash gave `token`: what it records a write made with it under."""
     for listed in admin.get(API_TOKENS).raise_for_status().json()["tokens"]:
@@ -466,13 +600,18 @@ def _as_answered(response: httpx2.Response) -> dict[str, Any]:
     }
 
 
-def _its_entry_once_evaluated(party: _Party, flag: str, *, enabled: bool) -> Any:
+def _its_entry_once_evaluated(party: _Party,
+                              flag: str,
+                              *,
+                              enabled: bool,
+                              token: str = THE_FRONTEND_TOKEN) -> Any:
     """The flag's entry in evaluation, once evaluation has followed the switch -
     `None` where it lists none - or what it last said, where it never did."""
     entry = None
 
     for _ in range(EVALUATION_LOOKS):
-        entry = next((toggle for toggle in party.evaluating() if toggle["name"] == flag), None)
+        entry = next((toggle for toggle in party.evaluating(token) if toggle["name"] == flag),
+                     None)
 
         if (entry is not None and entry.get("enabled", True)) == enabled:
             break

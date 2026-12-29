@@ -53,13 +53,15 @@ from argus_testkit import (
 from core import AUTHORIZATION_HEADER, to_iso
 from evidence_contract import FlagChange, flag_state_name
 from flag_provider import FlagProviderUnavailable, FlagWriteFailed
-from flag_provider.unleash import Unleash, UnleashSettings
+from flag_provider.unleash import ServiceProject, Unleash, UnleashSettings
 from mitigation_contract import FlagState, FlagUndo
 from pydantic import ValidationError
 from pydantic_settings import BaseSettings, PydanticBaseSettingsSource, SettingsConfigDict
 
 DONT_CARE_BASE_URL = "http://flags.invalid"
 SOME_FRONTEND_TOKEN = "default:production.some-frontend-token"
+A_TOKEN_OF_EVERY_PROJECT = "*:production.some-frontend-token"
+A_TOKEN_OF_A_LIST_OF_PROJECTS = "[]:production.some-frontend-token"
 SOME_ADMIN_TOKEN = "*:*.some-admin-token"
 SOME_PROJECT = "kuki-project"
 SOME_ENVIRONMENT = "production"
@@ -70,6 +72,13 @@ SOME_HUMAN = "admin"
 # No name configured: Argus and its operators share one credential, and the
 # provider cannot tell their changes apart.
 NO_ACTOR = ""
+
+SOME_SERVICE = "monthly-spend"
+SOME_OTHER_SERVICE = "kuki-search"
+# A service no project is declared for, where two others have one each.
+A_SERVICE_LEFT_OUT = "buki-billing"
+SOME_SERVICE_S_PROJECT = "monthly-spend-flags"
+SOME_OTHER_SERVICE_S_PROJECT = "kuki-search-flags"
 
 SOME_FLAG = "monthly-spend-feature"
 SOME_OTHER_FLAG = "recommendations-v2"
@@ -114,6 +123,12 @@ REFUSED = "connection refused"
 PAST_ANY_FLOAT = "1e999"
 # How Python's JSON writer spells an infinity, which no JSON reader need accept.
 _INFINITY_AS_PYTHON_WRITES_IT = json.dumps(math.inf)
+
+
+A_PROJECT_EACH = (
+    ServiceProject(service=SOME_SERVICE, project=SOME_SERVICE_S_PROJECT),
+    ServiceProject(service=SOME_OTHER_SERVICE, project=SOME_OTHER_SERVICE_S_PROJECT)
+)
 
 
 # ---------------------------------------------------------------------------
@@ -304,13 +319,16 @@ def _as_the_provider_dates(moment: datetime) -> str:
 
 
 def _settings(actor: str = SOME_ARGUS_ACTOR,
-              environment: str = SOME_ENVIRONMENT) -> UnleashSettings:
+              environment: str = SOME_ENVIRONMENT,
+              projects: tuple[ServiceProject, ...] = (),
+              frontend_token: str = SOME_FRONTEND_TOKEN) -> UnleashSettings:
     """Every field named, so a developer's own environment reaches no case."""
     return as_handed(UnleashSettings)(
         base_url=DONT_CARE_BASE_URL,
-        frontend_token=SOME_FRONTEND_TOKEN,
+        frontend_token=frontend_token,
         admin_token=SOME_ADMIN_TOKEN,
         project=SOME_PROJECT,
+        projects=projects,
         environment=environment,
         actor=actor
     )
@@ -332,6 +350,19 @@ def _unleash_over(provider: _Provider,
     )
 
 
+def _unleash_with_a_project_each(provider: _Provider) -> Unleash:
+    """The adapter where each of two services has a project of its own."""
+    return Unleash(
+        _settings(projects=A_PROJECT_EACH, frontend_token=A_TOKEN_OF_EVERY_PROJECT),
+        transport=httpx2.MockTransport(provider),
+        sleep=dont_care_sleep
+    )
+
+
+def _in_project(project: str, row: dict[str, Any]) -> dict[str, Any]:
+    return {**row, "project": project}
+
+
 # ---------------------------------------------------------------------------
 # Credentials
 # ---------------------------------------------------------------------------
@@ -347,7 +378,7 @@ def test_a_flag_is_set_with_the_admin_credential() -> None:
 
     Scenario() \
         .given(unleash := _unleash_over(provider)) \
-        .when(lambda: unleash.set(SOME_FLAG, enabled=False)) \
+        .when(lambda: unleash.set(SOME_SERVICE, SOME_FLAG, enabled=False)) \
         .then(lambda _: _every_request_to_carried(
             provider, POST, _the_toggle_of(SOME_FLAG, enabled=False), SOME_ADMIN_TOKEN
         ))
@@ -363,7 +394,7 @@ def test_a_flag_set_is_confirmed_with_the_evaluation_credential() -> None:
 
     Scenario() \
         .given(unleash := _unleash_over(provider)) \
-        .when(lambda: unleash.set(SOME_FLAG, enabled=False)) \
+        .when(lambda: unleash.set(SOME_SERVICE, SOME_FLAG, enabled=False)) \
         .then(lambda _: _every_request_to_carried(
             provider, GET, THE_EVALUATION, SOME_FRONTEND_TOKEN
         ))
@@ -377,7 +408,7 @@ def test_the_history_is_read_with_the_admin_credential() -> None:
 
     Scenario() \
         .given(unleash := _unleash_over(provider)) \
-        .when(lambda: unleash.changes_since(SINCE)) \
+        .when(lambda: unleash.changes_since(SOME_SERVICE, SINCE)) \
         .then(lambda _: _every_request_to_carried(
             provider, GET, THE_EVENT_SEARCH, SOME_ADMIN_TOKEN
         ))
@@ -393,7 +424,7 @@ def test_a_flags_state_is_read_with_the_admin_credential() -> None:
 
     Scenario() \
         .given(unleash := _unleash_over(provider)) \
-        .when(lambda: unleash.state_of(SOME_FLAG)) \
+        .when(lambda: unleash.state_of(SOME_SERVICE, SOME_FLAG)) \
         .then(lambda _: _every_request_to_carried(
             provider, GET, _the_feature(SOME_FLAG), SOME_ADMIN_TOKEN
         ))
@@ -421,7 +452,7 @@ def test_a_flags_state_is_read_as_the_provider_holds_it_and_dated_by_its_own_clo
 
     Scenario() \
         .given(unleash := _unleash_over(provider)) \
-        .when(lambda: unleash.state_of(SOME_FLAG)) \
+        .when(lambda: unleash.state_of(SOME_SERVICE, SOME_FLAG)) \
         .then(the_answer_was(FlagState(enabled=enabled, read_at=SOME_READ_AT)))
 
 
@@ -437,7 +468,7 @@ def test_a_date_naming_no_zone_is_read_as_utc() -> None:
 
     Scenario() \
         .given(unleash := _unleash_over(provider)) \
-        .when(lambda: unleash.state_of(SOME_FLAG).read_at) \
+        .when(lambda: unleash.state_of(SOME_SERVICE, SOME_FLAG).read_at) \
         .then(the_answer_was(SOME_READ_AT))
 
 
@@ -454,7 +485,7 @@ def test_a_flags_state_is_read_in_the_configured_environment_alone(*, enabled: b
 
     Scenario() \
         .given(unleash := _unleash_over(provider, environment=SOME_ENVIRONMENT)) \
-        .when(lambda: unleash.state_of(SOME_FLAG).enabled) \
+        .when(lambda: unleash.state_of(SOME_SERVICE, SOME_FLAG).enabled) \
         .then(the_answer_was(enabled))
 
 
@@ -468,7 +499,7 @@ def test_a_flags_state_is_never_read_from_the_evaluation() -> None:
 
     Scenario() \
         .given(unleash := _unleash_over(provider)) \
-        .when(lambda: unleash.state_of(SOME_FLAG).enabled) \
+        .when(lambda: unleash.state_of(SOME_SERVICE, SOME_FLAG).enabled) \
         .then(all_of(
             the_answer_was(expected=False),
             lambda _: _it_was_asked_once(provider, GET, _the_feature(SOME_FLAG)),
@@ -489,7 +520,7 @@ def test_a_flags_state_the_provider_did_not_date_is_unavailable(dated: str | Non
 
     Scenario() \
         .given(unleash := _unleash_over(provider)) \
-        .when(attempting(lambda: unleash.state_of(SOME_FLAG))) \
+        .when(attempting(lambda: unleash.state_of(SOME_SERVICE, SOME_FLAG))) \
         .then(an_error_was_raised(FlagProviderUnavailable))
 
 
@@ -514,7 +545,7 @@ def test_a_flags_state_the_provider_could_not_give_is_unavailable(answer: _Answe
 
     Scenario() \
         .given(unleash := _unleash_over(provider, environment=SOME_ENVIRONMENT)) \
-        .when(attempting(lambda: unleash.state_of(SOME_FLAG))) \
+        .when(attempting(lambda: unleash.state_of(SOME_SERVICE, SOME_FLAG))) \
         .then(an_error_was_raised(FlagProviderUnavailable))
 
 
@@ -526,7 +557,7 @@ def test_an_unreadable_flag_state_says_which_flag_and_where_it_was_asked() -> No
 
     Scenario() \
         .given(unleash := _unleash_over(provider)) \
-        .when(attempting(lambda: unleash.state_of(SOME_FLAG))) \
+        .when(attempting(lambda: unleash.state_of(SOME_SERVICE, SOME_FLAG))) \
         .then(_it_said(
             f"could not read flag [{SOME_FLAG}] at "
             f"[{DONT_CARE_BASE_URL}{_the_feature(SOME_FLAG)}]: {REFUSED}"
@@ -545,7 +576,7 @@ def test_a_flag_state_in_a_shape_this_cannot_read_is_said_with_the_type_of_what_
 
     Scenario() \
         .given(unleash := _unleash_over(provider, environment=SOME_ENVIRONMENT)) \
-        .when(attempting(lambda: unleash.state_of(SOME_FLAG))) \
+        .when(attempting(lambda: unleash.state_of(SOME_SERVICE, SOME_FLAG))) \
         .then(all_of(
             an_error_was_raised(FlagProviderUnavailable),
             _it_said(
@@ -573,7 +604,7 @@ def test_setting_a_flag_addresses_it_in_the_configured_environment(*, enabled: b
 
     Scenario() \
         .given(unleash := _unleash_over(provider)) \
-        .when(lambda: unleash.set(SOME_FLAG, enabled=enabled)) \
+        .when(lambda: unleash.set(SOME_SERVICE, SOME_FLAG, enabled=enabled)) \
         .then(lambda _: _it_was_asked_once(provider, POST, _the_toggle_of(SOME_FLAG,
                                                                           enabled=enabled)))
 
@@ -591,7 +622,7 @@ def test_setting_a_flag_off_returns_only_once_it_evaluates_off() -> None:
 
     Scenario() \
         .given(unleash := _unleash_over(provider)) \
-        .when(lambda: unleash.set(SOME_FLAG, enabled=False)) \
+        .when(lambda: unleash.set(SOME_SERVICE, SOME_FLAG, enabled=False)) \
         .then(lambda _: _evaluation_was_read(provider, times=3))
 
 
@@ -603,7 +634,7 @@ def test_setting_a_flag_on_returns_only_once_it_evaluates_on() -> None:
 
     Scenario() \
         .given(unleash := _unleash_over(provider)) \
-        .when(lambda: unleash.set(SOME_FLAG, enabled=True)) \
+        .when(lambda: unleash.set(SOME_SERVICE, SOME_FLAG, enabled=True)) \
         .then(lambda _: _evaluation_was_read(provider, times=3))
 
 
@@ -619,7 +650,7 @@ def test_a_flag_reported_as_not_enabled_is_seen_to_be_off() -> None:
 
     Scenario() \
         .given(unleash := _unleash_over(provider)) \
-        .when(lambda: unleash.set(SOME_FLAG, enabled=False)) \
+        .when(lambda: unleash.set(SOME_SERVICE, SOME_FLAG, enabled=False)) \
         .then(lambda _: _evaluation_was_read(provider, times=1))
 
 
@@ -634,7 +665,7 @@ def test_a_flag_reported_without_saying_whether_it_is_enabled_is_seen_to_be_on()
 
     Scenario() \
         .given(unleash := _unleash_over(provider)) \
-        .when(lambda: unleash.set(SOME_FLAG, enabled=True)) \
+        .when(lambda: unleash.set(SOME_SERVICE, SOME_FLAG, enabled=True)) \
         .then(lambda _: _evaluation_was_read(provider, times=1))
 
 
@@ -651,7 +682,7 @@ def test_a_flag_not_yet_evaluating_as_set_is_waited_for_between_one_look_and_the
 
     Scenario() \
         .given(unleash := _unleash_over(provider, sleep=waits.take)) \
-        .when(attempting(lambda: unleash.set(SOME_FLAG, enabled=False))) \
+        .when(attempting(lambda: unleash.set(SOME_SERVICE, SOME_FLAG, enabled=False))) \
         .then(lambda _: _it_waited_between_looks_alone(provider, waits.taken))
 
 
@@ -666,9 +697,10 @@ def test_switching_a_flag_off_records_that_it_had_been_on_where_it_was_set() -> 
 
     Scenario() \
         .given(unleash := _unleash_over(provider)) \
-        .when(lambda: unleash.set(SOME_FLAG, enabled=False)) \
+        .when(lambda: unleash.set(SOME_SERVICE, SOME_FLAG, enabled=False)) \
         .then(the_answer_was(FlagUndo(
-            flag=SOME_FLAG, was_enabled=True, environment=SOME_ENVIRONMENT, written_at=None
+            flag=SOME_FLAG, service=SOME_SERVICE, was_enabled=True,
+            environment=SOME_ENVIRONMENT, written_at=None
         )))
 
 
@@ -683,7 +715,7 @@ def test_switching_a_flag_on_records_that_it_had_been_off() -> None:
 
     Scenario() \
         .given(unleash := _unleash_over(provider)) \
-        .when(lambda: unleash.set(SOME_FLAG, enabled=True).was_enabled) \
+        .when(lambda: unleash.set(SOME_SERVICE, SOME_FLAG, enabled=True).was_enabled) \
         .then(the_answer_was(expected=False))
 
 
@@ -701,7 +733,7 @@ def test_the_undo_is_dated_by_the_providers_own_clock() -> None:
 
     Scenario() \
         .given(unleash := _unleash_over(provider)) \
-        .when(lambda: unleash.set(SOME_FLAG, enabled=False).written_at) \
+        .when(lambda: unleash.set(SOME_SERVICE, SOME_FLAG, enabled=False).written_at) \
         .then(the_answer_was(some_moment_the_provider_recorded))
 
 
@@ -722,7 +754,7 @@ def test_a_write_dated_naming_no_zone_is_read_as_utc() -> None:
 
     Scenario() \
         .given(unleash := _unleash_over(provider)) \
-        .when(lambda: unleash.set(SOME_FLAG, enabled=False).written_at) \
+        .when(lambda: unleash.set(SOME_SERVICE, SOME_FLAG, enabled=False).written_at) \
         .then(the_answer_was(some_moment_the_provider_recorded))
 
 
@@ -739,7 +771,7 @@ def test_a_write_the_provider_did_not_date_leaves_the_moment_absent(dated: str |
 
     Scenario() \
         .given(unleash := _unleash_over(provider)) \
-        .when(lambda: unleash.set(SOME_FLAG, enabled=False).written_at) \
+        .when(lambda: unleash.set(SOME_SERVICE, SOME_FLAG, enabled=False).written_at) \
         .then(the_answer_was(None))
 
 
@@ -757,7 +789,7 @@ def test_a_write_the_provider_never_took_is_known_not_applied(answer: _Answer) -
 
     Scenario() \
         .given(unleash := _unleash_over(provider)) \
-        .when(attempting(lambda: unleash.set(SOME_FLAG, enabled=False))) \
+        .when(attempting(lambda: unleash.set(SOME_SERVICE, SOME_FLAG, enabled=False))) \
         .then(_it_failed_the_write(known_not_applied=True, left_behind=None))
 
 
@@ -776,7 +808,7 @@ def test_a_write_whose_answer_was_lost_is_not_said_to_have_changed_nothing(
 
     Scenario() \
         .given(unleash := _unleash_over(provider)) \
-        .when(attempting(lambda: unleash.set(SOME_FLAG, enabled=False))) \
+        .when(attempting(lambda: unleash.set(SOME_SERVICE, SOME_FLAG, enabled=False))) \
         .then(_it_failed_the_write(known_not_applied=False, left_behind=None))
 
 
@@ -788,7 +820,7 @@ def test_a_write_that_never_left_says_what_it_was_and_where() -> None:
 
     Scenario() \
         .given(unleash := _unleash_over(provider)) \
-        .when(attempting(lambda: unleash.set(SOME_FLAG, enabled=False))) \
+        .when(attempting(lambda: unleash.set(SOME_SERVICE, SOME_FLAG, enabled=False))) \
         .then(_it_said(
             f"could not set flag [{SOME_FLAG}] {flag_state_name(enabled=False)} at "
             f"[{DONT_CARE_BASE_URL}{_the_toggle_of(SOME_FLAG, enabled=False)}]: {REFUSED}"
@@ -806,11 +838,11 @@ def test_a_write_accepted_and_never_seen_in_effect_carries_what_puts_it_back() -
 
     Scenario() \
         .given(unleash := _unleash_over(provider)) \
-        .when(attempting(lambda: unleash.set(SOME_FLAG, enabled=False))) \
+        .when(attempting(lambda: unleash.set(SOME_SERVICE, SOME_FLAG, enabled=False))) \
         .then(all_of(
             _it_failed_the_write(known_not_applied=False, left_behind=FlagUndo(
-                flag=SOME_FLAG, was_enabled=True, environment=SOME_ENVIRONMENT,
-                written_at=None
+                flag=SOME_FLAG, service=SOME_SERVICE, was_enabled=True,
+                environment=SOME_ENVIRONMENT, written_at=None
             )),
             _it_said(f"flag [{SOME_FLAG}] was accepted as {flag_state_name(enabled=False)} "
                      f"but still evaluates {flag_state_name(enabled=True)}")
@@ -826,11 +858,11 @@ def test_a_write_accepted_and_then_unconfirmable_carries_what_puts_it_back() -> 
 
     Scenario() \
         .given(unleash := _unleash_over(provider)) \
-        .when(attempting(lambda: unleash.set(SOME_FLAG, enabled=False))) \
+        .when(attempting(lambda: unleash.set(SOME_SERVICE, SOME_FLAG, enabled=False))) \
         .then(all_of(
             _it_failed_the_write(known_not_applied=False, left_behind=FlagUndo(
-                flag=SOME_FLAG, was_enabled=True, environment=SOME_ENVIRONMENT,
-                written_at=None
+                flag=SOME_FLAG, service=SOME_SERVICE, was_enabled=True,
+                environment=SOME_ENVIRONMENT, written_at=None
             )),
             _it_began(f"could not confirm flag [{SOME_FLAG}] is {flag_state_name(enabled=False)}: ")
         ))
@@ -860,11 +892,11 @@ def test_a_write_confirmed_by_an_answer_this_cannot_read_carries_what_puts_it_ba
 
     Scenario() \
         .given(unleash := _unleash_over(provider)) \
-        .when(attempting(lambda: unleash.set(SOME_FLAG, enabled=False))) \
+        .when(attempting(lambda: unleash.set(SOME_SERVICE, SOME_FLAG, enabled=False))) \
         .then(all_of(
             _it_failed_the_write(known_not_applied=False, left_behind=FlagUndo(
-                flag=SOME_FLAG, was_enabled=True, environment=SOME_ENVIRONMENT,
-                written_at=None
+                flag=SOME_FLAG, service=SOME_SERVICE, was_enabled=True,
+                environment=SOME_ENVIRONMENT, written_at=None
             )),
             _it_began(
                 f"could not confirm flag [{SOME_FLAG}] is {flag_state_name(enabled=False)}: "
@@ -885,7 +917,7 @@ def test_a_write_the_provider_did_not_date_is_logged_as_a_warning(
 
     Scenario() \
         .given(unleash := _unleash_over(provider)) \
-        .when(lambda: unleash.set(SOME_FLAG, enabled=False)) \
+        .when(lambda: unleash.set(SOME_SERVICE, SOME_FLAG, enabled=False)) \
         .then(one_record_was_logged(caplog, "flag_provider.unleash", logging.WARNING,
                                     "provider gave no write time",
                                     values={"flag": SOME_FLAG}))
@@ -905,7 +937,7 @@ def test_a_write_the_provider_dated_unreadably_is_logged_as_a_warning(
 
     Scenario() \
         .given(unleash := _unleash_over(provider)) \
-        .when(lambda: unleash.set(SOME_FLAG, enabled=False)) \
+        .when(lambda: unleash.set(SOME_SERVICE, SOME_FLAG, enabled=False)) \
         .then(one_record_was_logged(caplog, "flag_provider.unleash", logging.WARNING,
                                     "provider gave no write time",
                                     values={"flag": SOME_FLAG, "date": some_unreadable_date}))
@@ -924,7 +956,7 @@ def test_a_flag_that_never_evaluates_as_set_is_logged_as_a_warning(
 
     Scenario() \
         .given(unleash := _unleash_over(provider)) \
-        .when(attempting(lambda: unleash.set(SOME_FLAG, enabled=False))) \
+        .when(attempting(lambda: unleash.set(SOME_SERVICE, SOME_FLAG, enabled=False))) \
         .then(one_record_was_logged(caplog, "flag_provider.unleash", logging.WARNING,
                                     "flag accepted but not evaluating",
                                     values={"flag": SOME_FLAG, "enabled": False}))
@@ -946,7 +978,7 @@ def test_a_change_is_read_as_the_provider_recorded_it() -> None:
 
     Scenario() \
         .given(unleash := _unleash_over(provider)) \
-        .when(lambda: unleash.changes_since(SINCE)) \
+        .when(lambda: unleash.changes_since(SOME_SERVICE, SINCE)) \
         .then(the_answer_was([FlagChange(
             flag=SOME_FLAG,
             enabled=True,
@@ -967,7 +999,7 @@ def test_a_flag_that_was_switched_off_is_reported_as_disabled() -> None:
 
     Scenario() \
         .given(unleash := _unleash_over(provider)) \
-        .when(lambda: _what_changed(unleash.changes_since(SINCE))) \
+        .when(lambda: _what_changed(unleash.changes_since(SOME_SERVICE, SINCE))) \
         .then(the_answer_was([(SOME_FLAG, False)]))
 
 
@@ -981,7 +1013,7 @@ def test_changes_before_the_window_are_not_reported() -> None:
 
     Scenario() \
         .given(unleash := _unleash_over(provider)) \
-        .when(lambda: unleash.changes_since(SINCE)) \
+        .when(lambda: unleash.changes_since(SOME_SERVICE, SINCE)) \
         .then(the_answer_was([]))
 
 
@@ -996,7 +1028,7 @@ def test_a_change_at_the_very_moment_asked_from_is_reported() -> None:
 
     Scenario() \
         .given(unleash := _unleash_over(provider)) \
-        .when(lambda: _what_changed(unleash.changes_since(SINCE))) \
+        .when(lambda: _what_changed(unleash.changes_since(SOME_SERVICE, SINCE))) \
         .then(the_answer_was([(SOME_FLAG, True)]))
 
 
@@ -1011,7 +1043,7 @@ def test_changes_in_another_environment_are_not_reported() -> None:
 
     Scenario() \
         .given(unleash := _unleash_over(provider, environment=SOME_ENVIRONMENT)) \
-        .when(lambda: unleash.changes_since(SINCE)) \
+        .when(lambda: unleash.changes_since(SOME_SERVICE, SINCE)) \
         .then(the_answer_was([]))
 
 
@@ -1028,7 +1060,7 @@ def test_events_that_are_not_flag_toggles_are_not_reported() -> None:
 
     Scenario() \
         .given(unleash := _unleash_over(provider)) \
-        .when(lambda: unleash.changes_since(SINCE)) \
+        .when(lambda: unleash.changes_since(SOME_SERVICE, SINCE)) \
         .then(the_answer_was([]))
 
 
@@ -1043,7 +1075,7 @@ def test_changes_are_reported_oldest_first() -> None:
 
     Scenario() \
         .given(unleash := _unleash_over(provider)) \
-        .when(lambda: _what_changed(unleash.changes_since(SINCE))) \
+        .when(lambda: _what_changed(unleash.changes_since(SOME_SERVICE, SINCE))) \
         .then(the_answer_was([(SOME_FLAG, True), (SOME_FLAG, False)]))
 
 
@@ -1061,7 +1093,7 @@ def test_two_changes_within_the_same_second_keep_the_order_they_happened_in() ->
 
     Scenario() \
         .given(unleash := _unleash_over(provider)) \
-        .when(lambda: _what_changed(unleash.changes_since(SINCE))) \
+        .when(lambda: _what_changed(unleash.changes_since(SOME_SERVICE, SINCE))) \
         .then(the_answer_was([(SOME_FLAG, True), (SOME_FLAG, False)]))
 
 
@@ -1076,13 +1108,60 @@ def test_the_history_is_searched_for_the_toggles_of_the_configured_environment_f
 
     Scenario() \
         .given(unleash := _unleash_over(provider, environment=SOME_ENVIRONMENT)) \
-        .when(lambda: unleash.changes_since(SINCE)) \
+        .when(lambda: unleash.changes_since(SOME_SERVICE, SINCE)) \
         .then(lambda _: _the_history_was_asked(provider, [{
             "type": f"IS_ANY_OF:{ENABLED_EVENT},{DISABLED_EVENT}",
             "environment": f"IS:{SOME_ENVIRONMENT}",
             "offset": "0",
             "limit": THE_LARGEST_PAGE
         }]))
+
+
+@pytest.mark.integration
+def test_where_projects_are_declared_the_history_is_searched_for_the_service_s_alone() -> None:
+    provider = _Provider().answering(GET, THE_EVENT_SEARCH, _recording())
+
+    Scenario() \
+        .given(unleash := _unleash_with_a_project_each(provider)) \
+        .when(lambda: unleash.changes_since(SOME_SERVICE, SINCE)) \
+        .then(lambda _: _the_history_was_asked(provider, [{
+            "type": f"IS_ANY_OF:{ENABLED_EVENT},{DISABLED_EVENT}",
+            "environment": f"IS:{SOME_ENVIRONMENT}",
+            "project": f"IS:{SOME_SERVICE_S_PROJECT}",
+            "offset": "0",
+            "limit": THE_LARGEST_PAGE
+        }]))
+
+
+@pytest.mark.integration
+def test_a_change_in_another_project_is_left_out_though_the_search_answered_with_it() -> None:
+    # The filter is asked for and not relied on, as the environment's is.
+    provider = _Provider().answering(GET, THE_EVENT_SEARCH, _recording(
+        _in_project(SOME_OTHER_SERVICE_S_PROJECT,
+                    _an_enabling_of(SOME_OTHER_FLAG, at=LATER_IN_THE_WINDOW, event_id=12)),
+        _in_project(SOME_SERVICE_S_PROJECT,
+                    _a_disabling_of(SOME_FLAG, at=INSIDE_THE_WINDOW, event_id=11))
+    ))
+
+    Scenario() \
+        .given(unleash := _unleash_with_a_project_each(provider)) \
+        .when(lambda: _what_changed(unleash.changes_since(SOME_SERVICE, SINCE))) \
+        .then(the_answer_was([(SOME_FLAG, False)]))
+
+
+@pytest.mark.integration
+def test_a_service_with_no_project_is_refused_before_the_provider_is_asked() -> None:
+    provider = _Provider().answering(GET, THE_EVENT_SEARCH, _recording())
+
+    Scenario() \
+        .given(unleash := _unleash_with_a_project_each(provider)) \
+        .when(attempting(lambda: unleash.changes_since(A_SERVICE_LEFT_OUT, SINCE))) \
+        .then(all_of(
+            an_error_was_raised(FlagProviderUnavailable),
+            the_error_mentioned("UNLEASH_PROJECTS"),
+            the_error_mentioned(f"[{A_SERVICE_LEFT_OUT}]"),
+            lambda _: _nothing_was_asked(provider)
+        ))
 
 
 @pytest.mark.integration
@@ -1099,7 +1178,7 @@ def test_a_page_short_of_the_total_is_followed_by_the_next_from_where_it_ended()
 
     Scenario() \
         .given(unleash := _unleash_over(provider)) \
-        .when(lambda: _what_changed(unleash.changes_since(SINCE))) \
+        .when(lambda: _what_changed(unleash.changes_since(SOME_SERVICE, SINCE))) \
         .then(all_of(
             the_answer_was([(SOME_FLAG, False), (SOME_FLAG, True), (SOME_FLAG, False)]),
             lambda _: _the_history_was_asked_from(provider, [0, 2])
@@ -1122,7 +1201,7 @@ def test_the_history_is_read_no_further_than_its_first_change_before_the_moment_
 
     Scenario() \
         .given(unleash := _unleash_over(provider)) \
-        .when(lambda: _what_changed(unleash.changes_since(SINCE))) \
+        .when(lambda: _what_changed(unleash.changes_since(SOME_SERVICE, SINCE))) \
         .then(all_of(
             the_answer_was([(SOME_FLAG, True)]),
             lambda _: _the_history_was_asked_from(provider, [0])
@@ -1143,7 +1222,7 @@ def test_an_empty_page_ends_the_history_whatever_the_total_said() -> None:
 
     Scenario() \
         .given(unleash := _unleash_over(provider)) \
-        .when(lambda: _what_changed(unleash.changes_since(SINCE))) \
+        .when(lambda: _what_changed(unleash.changes_since(SOME_SERVICE, SINCE))) \
         .then(all_of(
             the_answer_was([(SOME_FLAG, True)]),
             lambda _: _the_history_was_asked_from(provider, [0, 1])
@@ -1165,7 +1244,7 @@ def test_a_change_pushed_onto_the_next_page_by_a_newer_one_is_read_once() -> Non
 
     Scenario() \
         .given(unleash := _unleash_over(provider)) \
-        .when(lambda: _what_changed(unleash.changes_since(SINCE))) \
+        .when(lambda: _what_changed(unleash.changes_since(SOME_SERVICE, SINCE))) \
         .then(all_of(
             the_answer_was([(SOME_FLAG, False), (SOME_FLAG, True), (SOME_FLAG, False)]),
             lambda _: _the_history_was_asked_from(provider, [0, 2])
@@ -1201,7 +1280,7 @@ def test_a_history_that_could_not_be_read_is_unavailable_rather_than_empty(
 
     Scenario() \
         .given(unleash := _unleash_over(provider)) \
-        .when(attempting(lambda: unleash.changes_since(SINCE))) \
+        .when(attempting(lambda: unleash.changes_since(SOME_SERVICE, SINCE))) \
         .then(an_error_was_raised(FlagProviderUnavailable))
 
 
@@ -1225,7 +1304,7 @@ def test_a_history_holding_an_event_this_cannot_read_is_unavailable(event: Any) 
 
     Scenario() \
         .given(unleash := _unleash_over(provider)) \
-        .when(attempting(lambda: unleash.changes_since(SINCE))) \
+        .when(attempting(lambda: unleash.changes_since(SOME_SERVICE, SINCE))) \
         .then(an_error_was_raised(FlagProviderUnavailable))
 
 
@@ -1240,7 +1319,7 @@ def test_an_event_this_cannot_read_is_said_with_the_type_of_what_failed() -> Non
 
     Scenario() \
         .given(unleash := _unleash_over(provider)) \
-        .when(attempting(lambda: unleash.changes_since(SINCE))) \
+        .when(attempting(lambda: unleash.changes_since(SOME_SERVICE, SINCE))) \
         .then(_it_said(
             f"could not read flag history at [{DONT_CARE_BASE_URL}{THE_EVENT_SEARCH}]: "
             f"an answer in a shape this cannot read: {KeyError.__name__}: {missing!r}"
@@ -1255,7 +1334,7 @@ def test_an_unreadable_history_says_where_it_was_asked() -> None:
 
     Scenario() \
         .given(unleash := _unleash_over(provider)) \
-        .when(attempting(lambda: unleash.changes_since(SINCE))) \
+        .when(attempting(lambda: unleash.changes_since(SOME_SERVICE, SINCE))) \
         .then(_it_said(
             f"could not read flag history at [{DONT_CARE_BASE_URL}{THE_EVENT_SEARCH}]: {REFUSED}"
         ))
@@ -1283,7 +1362,7 @@ def test_the_history_is_read_where_no_actor_is_configured(
 
     Scenario() \
         .given(unleash := _unleash_over(provider, actor=NO_ACTOR)) \
-        .when(lambda: _what_changed(unleash.changes_since(SINCE))) \
+        .when(lambda: _what_changed(unleash.changes_since(SOME_SERVICE, SINCE))) \
         .then(all_of(
             the_answer_was(expected),
             lambda _: _it_was_asked_once(provider, GET, THE_EVENT_SEARCH)
@@ -1320,7 +1399,7 @@ def test_whether_argus_made_a_change_is_read_off_who_the_provider_says_made_it(
 
     Scenario() \
         .given(unleash := _unleash_over(provider, actor=SOME_ARGUS_ACTOR)) \
-        .when(lambda: _whether_argus_made_each(unleash.changes_since(SINCE))) \
+        .when(lambda: _whether_argus_made_each(unleash.changes_since(SOME_SERVICE, SINCE))) \
         .then(the_answer_was([expected]))
 
 
@@ -1338,7 +1417,7 @@ def test_no_change_is_said_to_be_argus_own_or_not_where_no_actor_is_configured()
 
     Scenario() \
         .given(unleash := _unleash_over(provider, actor=NO_ACTOR)) \
-        .when(lambda: _whether_argus_made_each(unleash.changes_since(SINCE))) \
+        .when(lambda: _whether_argus_made_each(unleash.changes_since(SOME_SERVICE, SINCE))) \
         .then(the_answer_was([None, None]))
 
 
@@ -1369,7 +1448,7 @@ def test_whether_anybody_else_changed_a_flag_since_a_moment(recorded: list[dict[
 
     Scenario() \
         .given(unleash := _unleash_over(provider)) \
-        .when(lambda: unleash.others_changed_since(SOME_FLAG, SINCE)) \
+        .when(lambda: unleash.others_changed_since(SOME_SERVICE, SOME_FLAG, SINCE)) \
         .then(_it_answered(expected=expected))
 
 
@@ -1388,7 +1467,7 @@ def test_whether_anybody_else_changed_a_flag_is_not_answered_where_no_actor_is_c
 
     Scenario() \
         .given(unleash := _unleash_over(provider, actor=NO_ACTOR)) \
-        .when(lambda: unleash.others_changed_since(SOME_FLAG, SINCE)) \
+        .when(lambda: unleash.others_changed_since(SOME_SERVICE, SOME_FLAG, SINCE)) \
         .then(_it_answered(expected=None))
 
 
@@ -1404,7 +1483,7 @@ def test_whether_anybody_else_changed_a_flag_is_not_answered_where_the_history_c
 
     Scenario() \
         .given(unleash := _unleash_over(provider)) \
-        .when(lambda: unleash.others_changed_since(SOME_FLAG, SINCE)) \
+        .when(lambda: unleash.others_changed_since(SOME_SERVICE, SOME_FLAG, SINCE)) \
         .then(_it_answered(expected=None))
 
 
@@ -1420,7 +1499,7 @@ def test_a_history_that_could_not_be_read_for_whether_anybody_else_changed_a_fla
 
     Scenario() \
         .given(unleash := _unleash_over(provider)) \
-        .when(lambda: unleash.others_changed_since(SOME_FLAG, SINCE)) \
+        .when(lambda: unleash.others_changed_since(SOME_SERVICE, SOME_FLAG, SINCE)) \
         .then(one_record_was_logged(caplog, "flag_provider.unleash", logging.WARNING,
                                     "flag history could not be read",
                                     values={"flag": SOME_FLAG},
@@ -1440,6 +1519,7 @@ def test_the_provider_is_configured_by_the_variables_a_deployment_sets(tmp_path:
     some_frontend_token = "default:staging.kuki-frontend-token"
     some_admin_token = "*:*.kuki-admin-token"
     some_project = "buki-project"
+    some_service, some_service_s_project = "kuki-search", "default"
     some_environment = "staging"
     some_actor = "Kuki Buki"
     an_env_file = tmp_path / ".env"
@@ -1447,6 +1527,8 @@ def test_the_provider_is_configured_by_the_variables_a_deployment_sets(tmp_path:
                            f"UNLEASH_FRONTEND_TOKEN={some_frontend_token}\n"
                            f"UNLEASH_ADMIN_TOKEN={some_admin_token}\n"
                            f"UNLEASH_PROJECT={some_project}\n"
+                           f'UNLEASH_PROJECTS=[{{"service": "{some_service}", '
+                           f'"project": "{some_service_s_project}"}}]\n'
                            f"UNLEASH_ENVIRONMENT={some_environment}\n"
                            f"UNLEASH_ACTOR={some_actor}\n", encoding="utf-8")
 
@@ -1458,6 +1540,9 @@ def test_the_provider_is_configured_by_the_variables_a_deployment_sets(tmp_path:
                                        frontend_token=some_frontend_token,
                                        admin_token=some_admin_token,
                                        project=some_project,
+                                       projects=(ServiceProject(
+                                           service=some_service, project=some_service_s_project
+                                       ),),
                                        environment=some_environment,
                                        actor=some_actor).model_dump()
         ))
@@ -1472,8 +1557,112 @@ def test_the_one_project_is_said_to_tell_no_services_apart() -> None:
         .given(settings := as_handed(UnleashSettings)(
             base_url=DONT_CARE_BASE_URL, frontend_token=SOME_FRONTEND_TOKEN
         )) \
-        .when(lambda: settings.why_it_tells_no_services_apart) \
+        .when(lambda: settings.why_it_tells_no_services_apart((SOME_SERVICE,))) \
         .then(_it_says("UNLEASH_PROJECT"))
+
+
+@pytest.mark.unit
+def test_a_project_for_each_service_is_said_to_tell_them_apart() -> None:
+    Scenario() \
+        .given(settings := _settings(projects=A_PROJECT_EACH,
+                                     frontend_token=A_TOKEN_OF_EVERY_PROJECT)) \
+        .when(lambda: (
+            settings.why_it_tells_no_services_apart((SOME_SERVICE, SOME_OTHER_SERVICE)),
+            settings.why_it_leaves_a_service_out((SOME_SERVICE, SOME_OTHER_SERVICE))
+        )) \
+        .then(the_answer_was((None, None)))
+
+
+@pytest.mark.unit
+def test_a_service_left_out_of_the_projects_is_said_by_name_and_by_the_setting() -> None:
+    # Declared for some of the services, the flags are not told apart for the rest, and
+    # a deployment of the one service left out is as wrong as one of several.
+    Scenario() \
+        .given(settings := _settings(projects=A_PROJECT_EACH,
+                                     frontend_token=A_TOKEN_OF_EVERY_PROJECT)) \
+        .when(lambda: (
+            settings.why_it_tells_no_services_apart((SOME_SERVICE, A_SERVICE_LEFT_OUT)),
+            settings.why_it_leaves_a_service_out((A_SERVICE_LEFT_OUT,))
+        )) \
+        .then(all_of(
+            lambda said: _it_says("UNLEASH_PROJECTS")(said[0]),
+            lambda said: _it_says(f"[{A_SERVICE_LEFT_OUT}]")(said[0]),
+            lambda said: _it_says(f"[{A_SERVICE_LEFT_OUT}]")(said[1])
+        ))
+
+
+@pytest.mark.unit
+def test_no_projects_declared_leaves_no_service_out() -> None:
+    # Every service's flags are then in the one project, which is what a deployment of
+    # one service says.
+    Scenario() \
+        .given(settings := _settings()) \
+        .when(lambda: settings.why_it_leaves_a_service_out((SOME_SERVICE,))) \
+        .then(the_answer_was(None))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("projects", "said"), [
+    pytest.param(((SOME_SERVICE, SOME_SERVICE_S_PROJECT),
+                  (SOME_SERVICE, SOME_OTHER_SERVICE_S_PROJECT)),
+                 (f"[{SOME_SERVICE}]", "twice"), id="one-service-twice"),
+    pytest.param(((SOME_SERVICE, SOME_SERVICE_S_PROJECT),
+                  (SOME_OTHER_SERVICE, SOME_SERVICE_S_PROJECT)),
+                 (f"[{SOME_SERVICE}]", f"[{SOME_OTHER_SERVICE}]", f"[{SOME_SERVICE_S_PROJECT}]"),
+                 id="one-project-for-two-services")
+])
+def test_projects_that_tell_no_flag_s_service_are_refused(
+    projects: tuple[tuple[str, str], ...], said: tuple[str, ...]
+) -> None:
+    Scenario() \
+        .given(entries := tuple(ServiceProject(service=service, project=project)
+                                for service, project in projects)) \
+        .when(attempting(lambda: _settings(projects=entries,
+                                           frontend_token=A_TOKEN_OF_EVERY_PROJECT))) \
+        .then(all_of(
+            an_error_was_raised(ValidationError),
+            *(the_error_mentioned(part) for part in said)
+        ))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("of_one", [SOME_SERVICE_S_PROJECT, SOME_PROJECT],
+                         ids=["one-of-the-two", "neither"])
+def test_an_evaluation_token_of_one_project_is_refused_where_another_is_declared(
+    of_one: str
+) -> None:
+    # A flag of a project the token is not of is absent from what it is answered, as one
+    # that is off is: switched off, it would be confirmed at the first look.
+    some_secret = "kuki-secret"
+
+    Scenario() \
+        .given(token := f"{of_one}:{SOME_ENVIRONMENT}.{some_secret}") \
+        .when(attempting(lambda: _settings(projects=A_PROJECT_EACH, frontend_token=token))) \
+        .then(all_of(
+            an_error_was_raised(ValidationError),
+            the_error_mentioned("UNLEASH_FRONTEND_TOKEN"),
+            the_error_mentioned(f"[{of_one}]"),
+            the_error_mentioned(SOME_OTHER_SERVICE_S_PROJECT),
+            _it_never_said(some_secret)
+        ))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("projects", "token"), [
+    pytest.param(A_PROJECT_EACH, A_TOKEN_OF_EVERY_PROJECT, id="of-every-project"),
+    # Which projects it lists is the server's to know, so it is taken at its word.
+    pytest.param(A_PROJECT_EACH, A_TOKEN_OF_A_LIST_OF_PROJECTS, id="of-a-list"),
+    pytest.param(A_PROJECT_EACH[:1], f"{SOME_SERVICE_S_PROJECT}:production.dont-care-secret",
+                 id="of-the-one-declared"),
+    pytest.param((), SOME_FRONTEND_TOKEN, id="nothing-declared")
+])
+def test_an_evaluation_token_that_may_see_every_project_declared_is_taken(
+    projects: tuple[ServiceProject, ...], token: str
+) -> None:
+    Scenario() \
+        .given(projects, token) \
+        .when(lambda: _settings(projects=projects, frontend_token=token).projects) \
+        .then(the_answer_was(projects))
 
 
 @pytest.mark.unit
@@ -1515,6 +1704,7 @@ def test_a_provider_said_only_how_to_reach_has_the_rest_as_the_demo_seeds_it() -
             "frontend_token": SOME_FRONTEND_TOKEN,
             "admin_token": "",
             "project": "default",
+            "projects": (),
             "environment": "production",
             "actor": "Argus"
         }))
@@ -1533,11 +1723,11 @@ def test_a_provider_said_only_how_to_reach_has_the_rest_as_the_demo_seeds_it() -
 # The two reads, each by the route it asks and the words its failure begins
 # with.
 THE_READS = [
-    pytest.param(_the_feature(SOME_FLAG), lambda unleash: unleash.state_of(SOME_FLAG),
+    pytest.param(_the_feature(SOME_FLAG), lambda unleash: unleash.state_of(SOME_SERVICE, SOME_FLAG),
                  f"could not read flag [{SOME_FLAG}] at "
                  f"[{DONT_CARE_BASE_URL}{_the_feature(SOME_FLAG)}]",
                  id="a-flags-state"),
-    pytest.param(THE_EVENT_SEARCH, lambda unleash: unleash.changes_since(SINCE),
+    pytest.param(THE_EVENT_SEARCH, lambda unleash: unleash.changes_since(SOME_SERVICE, SINCE),
                  f"could not read flag history at [{DONT_CARE_BASE_URL}{THE_EVENT_SEARCH}]",
                  id="the-history")
 ]
@@ -1583,7 +1773,7 @@ def test_a_write_answered_an_error_status_is_said_as_unleash_answered_it() -> No
 
     Scenario() \
         .given(unleash := _unleash_over(provider)) \
-        .when(attempting(lambda: unleash.set(SOME_FLAG, enabled=False))) \
+        .when(attempting(lambda: unleash.set(SOME_SERVICE, SOME_FLAG, enabled=False))) \
         .then(_it_said(
             f"could not set flag [{SOME_FLAG}] {flag_state_name(enabled=False)} at "
             f"[{DONT_CARE_BASE_URL}{_the_toggle_of(SOME_FLAG, enabled=False)}]: "
@@ -1600,7 +1790,7 @@ def test_a_write_whose_confirming_was_answered_an_error_status_is_said_as_unleas
 
     Scenario() \
         .given(unleash := _unleash_over(provider)) \
-        .when(attempting(lambda: unleash.set(SOME_FLAG, enabled=False))) \
+        .when(attempting(lambda: unleash.set(SOME_SERVICE, SOME_FLAG, enabled=False))) \
         .then(_it_said(
             f"could not confirm flag [{SOME_FLAG}] is {flag_state_name(enabled=False)}: "
             f"Unleash answered 500 Internal Server Error"
@@ -1615,7 +1805,7 @@ def test_a_write_whose_confirming_failed_with_no_words_is_said_by_its_type() -> 
 
     Scenario() \
         .given(unleash := _unleash_over(provider)) \
-        .when(attempting(lambda: unleash.set(SOME_FLAG, enabled=False))) \
+        .when(attempting(lambda: unleash.set(SOME_SERVICE, SOME_FLAG, enabled=False))) \
         .then(_it_said(
             f"could not confirm flag [{SOME_FLAG}] is {flag_state_name(enabled=False)}: "
             f"{httpx2.PoolTimeout.__name__}"
@@ -1649,7 +1839,7 @@ def test_a_change_holding_something_that_is_not_text_is_said_by_the_providers_fi
 
     Scenario() \
         .given(unleash := _unleash_over(provider)) \
-        .when(attempting(lambda: unleash.changes_since(SINCE))) \
+        .when(attempting(lambda: unleash.changes_since(SOME_SERVICE, SINCE))) \
         .then(all_of(
             _it_said(
                 f"could not read flag history at [{DONT_CARE_BASE_URL}{THE_EVENT_SEARCH}]: "
@@ -1717,6 +1907,16 @@ def _it_was_asked_once(provider: _Provider, method: str, path: str) -> bool:
     if len(asked) != 1:
         raise AssertionError(
             f"Expected one {method} to [{path}], and the provider was asked "
+            f"{[(request.method, request.url.path) for request in provider.asked]}."
+        )
+
+    return True
+
+
+def _nothing_was_asked(provider: _Provider) -> bool:
+    if provider.asked:
+        raise AssertionError(
+            f"Expected the provider asked nothing, and it was asked "
             f"{[(request.method, request.url.path) for request in provider.asked]}."
         )
 
@@ -1865,9 +2065,20 @@ def _settings_read_from(env_file: Path) -> UnleashSettings:
     return ReadFromThatFile()
 
 
-def _it_says(expected: str) -> Assertion[str]:
-    def assertion(said: str) -> bool:
-        if expected not in said:
+def _it_never_said(secret: str) -> Assertion[Exception | None]:
+    def assertion(error: Exception | None) -> bool:
+        if secret in str(error):
+            raise AssertionError(f"Expected the refusal to keep [{secret}] to itself, got "
+                                 f"[{error}].")
+
+        return True
+
+    return assertion
+
+
+def _it_says(expected: str) -> Assertion[str | None]:
+    def assertion(said: str | None) -> bool:
+        if said is None or expected not in said:
             raise AssertionError(f"Expected [{expected}] said, got [{said}].")
 
         return True

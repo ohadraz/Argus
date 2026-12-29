@@ -17,9 +17,16 @@ version the Target Service runs:
   src/lib/features/events/event-store.ts, `.limit(100)`), so a caller that fell
   back to it would lose a change behind 100 newer ones.
 
-Left out on purpose: credentials. No token is looked at here, where Unleash
-answers a 401 to none or an unknown one and a 403 to the evaluation token on an
-admin route. Which token goes where is `flag_provider_test/test_unleash.py`'s.
+Evaluation answers for the projects of the token it is asked under, and says
+nothing of a flag in any other. A token is `<project>:<environment>.<secret>`, and
+one whose project is `*` is of every project. A token written any other way is a
+401 there - one whose project is `[]` among them, being of a list of projects the
+server keeps, which nothing here stages.
+
+Left out on purpose: the rest of a credential. Neither a token's environment nor its
+secret is looked at, and no token at all on an admin route, where Unleash
+answers a 401 to none or an unknown one and a 403 to the evaluation token.
+Which token goes where is `flag_provider_test/test_unleash.py`'s.
 
 Left out on purpose too: an error's body, which is `{}` here where Unleash's says what
 was wrong. Nothing of Argus's reads one.
@@ -53,6 +60,7 @@ _STATES: Final = {"on": True, "off": False}
 
 # The event search's query.
 _TYPE: Final = "type"
+_PROJECT: Final = "project"
 _ENVIRONMENT: Final = "environment"
 _OFFSET: Final = "offset"
 _LIMIT: Final = "limit"
@@ -60,11 +68,17 @@ _FILTER: Final = re.compile(r"^(?:IS|IS_ANY_OF):(?P<values>.*)$")
 _LIMIT_DEFAULT: Final = 50
 _LIMIT_MOST: Final = 1000
 
+# How a token is written, as far as it is read here, and the project of one that is
+# of every project.
+_TOKEN: Final = re.compile(r"^(?P<project>\*|[^:.\[\]]+):[^:.]+\..+$")
+_EVERY_PROJECT: Final = "*"
+
 # How many of the newest events the older event route answers with.
 _THE_NEWEST_THE_LOG_ANSWERS: Final = 100
 
 _OK: Final = 200
 _BAD_REQUEST: Final = 400
+_UNAUTHORIZED: Final = 401
 _NOT_FOUND: Final = 404
 
 
@@ -86,10 +100,17 @@ def serving(held: HeldByUnleash) -> FastAPI:
         return JSONResponse(body, status_code=status, headers=dated())
 
     @app.get(_EVALUATION)
-    async def evaluate() -> JSONResponse:
+    async def evaluate(request: Request) -> JSONResponse:
+        token = _TOKEN.match(request.headers.get("Authorization", ""))
+
+        if token is None:
+            return answer({}, _UNAUTHORIZED)
+
+        project = None if token["project"] == _EVERY_PROJECT else token["project"]
+
         return answer({"toggles": [
             {"name": flag, "enabled": True, "variant": {"name": "disabled", "enabled": False}}
-            for flag in held.evaluating()
+            for flag in held.evaluating(project)
         ]})
 
     @app.get(_EVENT_LOG)
@@ -98,8 +119,7 @@ def serving(held: HeldByUnleash) -> FastAPI:
 
         return answer({
             "version": 1,
-            "events": [_as_a_row(event, held.project)
-                       for event in events[:_THE_NEWEST_THE_LOG_ANSWERS]],
+            "events": [_as_a_row(event) for event in events[:_THE_NEWEST_THE_LOG_ANSWERS]],
             "totalEvents": len(events)
         })
 
@@ -109,6 +129,7 @@ def serving(held: HeldByUnleash) -> FastAPI:
 
         try:
             matched = held.search(types=_the_values_asked(query.get(_TYPE)),
+                                  projects=_the_values_asked(query.get(_PROJECT)),
                                   environments=_the_values_asked(query.get(_ENVIRONMENT)))
         except _UnreadableFilter:
             return answer({}, _BAD_REQUEST)
@@ -119,7 +140,7 @@ def serving(held: HeldByUnleash) -> FastAPI:
         most = int(limit) if limit is not None and 0 < limit <= _LIMIT_MOST else _LIMIT_DEFAULT
 
         return answer({
-            "events": [_as_a_row(event, held.project) for event in matched[first:first + most]],
+            "events": [_as_a_row(event) for event in matched[first:first + most]],
             "total": len(matched)
         })
 
@@ -127,7 +148,7 @@ def serving(held: HeldByUnleash) -> FastAPI:
     async def read_a_flag(project: str, flag: str) -> JSONResponse:
         enabled = held.state_of(flag)
 
-        if project != held.project or enabled is None:
+        if project != held.project_of(flag) or enabled is None:
             return answer({}, _NOT_FOUND)
 
         return answer({
@@ -148,7 +169,7 @@ def serving(held: HeldByUnleash) -> FastAPI:
                             flag: str,
                             environment: str,
                             state: str) -> Response:
-        if (project != held.project or state not in _STATES
+        if (project != held.project_of(flag) or state not in _STATES
                 or held.state_of(flag, environment=environment) is None):
             return answer({}, _NOT_FOUND)
 
@@ -175,14 +196,14 @@ def _the_values_asked(asked: str | None) -> Collection[str] | None:
     return [value.strip() for value in read["values"].split(",")]
 
 
-def _as_a_row(event: RecordedEvent, project: str) -> dict[str, Any]:
+def _as_a_row(event: RecordedEvent) -> dict[str, Any]:
     return {
         "id": event.id,
         "type": event.type,
         "createdAt": _as_the_log_dates(event.created_at),
         "createdBy": event.created_by,
         "featureName": event.flag,
-        "project": project,
+        "project": event.project,
         "environment": event.environment
     }
 

@@ -38,7 +38,14 @@ from collections.abc import Mapping
 from typing import Any, Final, get_args
 
 import pytest
-from argus_testkit import Assertion, Scenario, all_of, an_error_was_raised, attempting
+from argus_testkit import (
+    Assertion,
+    Scenario,
+    all_of,
+    an_error_was_raised,
+    attempting,
+    the_answer_was,
+)
 from argus_testkit.assertions import the_error_mentioned
 from mitigation_contract import (
     CACHE,
@@ -84,6 +91,8 @@ from pydantic import ValidationError
 SOME_SPELLING_NO_VERDICT_HAS = "dissolved"
 A_SPELLING_A_VERDICT_HAS = Verdict.CONFIRMED.value
 SOME_APPLICATION = "io-shop"
+SOME_SERVICE = "kuki-service"
+DONT_CARE_FLAG = "dont-care-flag"
 SOME_ACCELERATOR = "Tesla-V100-SXM2-16GB"
 
 # Written out rather than read off each answer's fields, so that one whose own
@@ -852,6 +861,42 @@ def _it_carries_no_replica_count() -> Assertion[set[str]]:
         return True
 
     return assertion
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("whose", "addressed"), [
+    pytest.param(SOME_SERVICE, SOME_SERVICE, id="its-service-recorded"),
+    pytest.param(None, None, id="from-before-it-was")
+])
+def test_a_revert_is_addressed_to_the_service_the_flag_is(
+    whose: str | None, addressed: str | None
+) -> None:
+    # What the gate asks about. Never the flag's own name, which is no service and
+    # would be refused as one the register does not know.
+    Scenario() \
+        .given(a_revert := RevertFeatureFlag(
+            flag=DONT_CARE_FLAG, service=whose, enabled=False,
+            undo_descriptor=FlagUndo(flag=DONT_CARE_FLAG, service=whose, was_enabled=True)
+        )) \
+        .when(lambda: a_revert.service_addressed) \
+        .then(the_answer_was(addressed))
+
+
+@pytest.mark.unit
+def test_a_revert_stored_before_it_said_whose_the_flag_is_is_still_a_revert() -> None:
+    # A walk saved under an earlier release holds one, and is taken up again.
+    from_before = {
+        "action_type": REVERT_FEATURE_FLAG,
+        "flag": DONT_CARE_FLAG,
+        "enabled": False,
+        "undo_descriptor": {"kind": "feature-flag", "flag": DONT_CARE_FLAG,
+                            "was_enabled": True}
+    }
+
+    Scenario() \
+        .given(from_before) \
+        .when(lambda: RevertFeatureFlag.model_validate(from_before)) \
+        .then(the_answer_was(_a_revert_of(DONT_CARE_FLAG)))
 
 
 def _a_revert_of(flag: str) -> RevertFeatureFlag:
