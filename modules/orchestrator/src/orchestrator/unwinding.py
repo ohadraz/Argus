@@ -23,7 +23,7 @@ from __future__ import annotations
 import logging
 from collections.abc import Callable, Sequence
 from contextlib import AbstractContextManager
-from typing import Protocol
+from typing import Protocol, assert_never
 
 from core.stored import NewerShape
 from incident_events import ChangeUndone
@@ -539,18 +539,23 @@ def _said_in_the_log(attempt: UndoAttempt) -> None:
     A change asked after and found not to be there had nothing put back, and is
     not logged as though it had. Nor is one somebody changed since, which is
     settled and left as they set it."""
-    if attempt.outcome is Undone.NOT_ESTABLISHED:
-        logger.error("change could not be put back",
-                     extra={"subject": attempt.subject, "detail": attempt.detail})
-    elif attempt.outcome is Undone.LEFT_STANDING:
-        logger.error("change left standing",
-                     extra={"subject": attempt.subject, "detail": attempt.detail})
-    elif attempt.outcome is Undone.NO_UNDO_WAS_OWED:
-        logger.info("change not found, so nothing was put back",
-                    extra={"subject": attempt.subject, "detail": attempt.detail})
-    elif attempt.outcome is Undone.LEFT_AS_FOUND:
-        logger.info("change left as found",
-                    extra={"subject": attempt.subject, "detail": attempt.detail})
-    else:
-        logger.info("change put back",
-                    extra={"subject": attempt.subject, "outcome": attempt.outcome})
+    # Matched to the last case, so that an outcome nobody has added yet is a type error and
+    # not one more change logged as put back.
+    match attempt.outcome:
+        case Undone.NOT_ESTABLISHED:
+            logger.error("change could not be put back",
+                         extra={"subject": attempt.subject, "detail": attempt.detail})
+        case Undone.LEFT_STANDING:
+            logger.error("change left standing",
+                         extra={"subject": attempt.subject, "detail": attempt.detail})
+        case Undone.NO_UNDO_WAS_OWED:
+            logger.info("change not found, so nothing was put back",
+                        extra={"subject": attempt.subject, "detail": attempt.detail})
+        case Undone.LEFT_AS_FOUND:
+            logger.info("change left as found",
+                        extra={"subject": attempt.subject, "detail": attempt.detail})
+        case Undone.RESTORED:
+            logger.info("change put back",
+                        extra={"subject": attempt.subject, "outcome": attempt.outcome})
+        case _:
+            assert_never(attempt.outcome)

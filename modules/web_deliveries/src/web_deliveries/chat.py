@@ -95,6 +95,8 @@ def receive_chat_delivery(body: bytes,
             # edits, other conversations - so it is said where it can be
             # looked for rather than read every day.
             logger.debug("chat delivery not acted on", extra={"why": why})
+        case _:
+            assert_never(delivery)
 
     return None
 
