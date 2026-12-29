@@ -9,6 +9,7 @@ of the two made them.
 from __future__ import annotations
 
 from argus_testkit import Assertion
+from core import to_iso
 from incident_events import AnchoredOnTheAlarm, HypothesisFormed, IncidentEvent, OnsetDetected
 from investigation_contract import Findings
 
@@ -58,7 +59,8 @@ def the_disproof_spans(earliest_minute: str, latest_minute: str) -> Assertion[Fi
                 f"got none."
             )
 
-        said = (findings.disproof.earliest_minute, findings.disproof.latest_minute)
+        said = (to_iso(findings.disproof.earliest_minute),
+                to_iso(findings.disproof.latest_minute))
 
         if said != (earliest_minute, latest_minute):
             raise AssertionError(

@@ -14,6 +14,8 @@ node's first read a crash.
 """
 from __future__ import annotations
 
+from datetime import UTC, datetime
+
 import pytest
 from argus_testkit import (
     Assertion,
@@ -606,8 +608,8 @@ def _all_of_a_state_but(left_out: str) -> dict[str, object]:
 def _a_disproof() -> Disproof:
     return Disproof(
         signals_judged=("error_rate", "p95_ms"),
-        earliest_minute="2026-10-03T09:00Z",
-        latest_minute="2026-10-03T09:29Z",
+        earliest_minute=datetime(2026, 10, 3, 9, 0, tzinfo=UTC),
+        latest_minute=datetime(2026, 10, 3, 9, 29, tzinfo=UTC),
         minutes_judged=30
     )
 

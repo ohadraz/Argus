@@ -20,7 +20,7 @@ from argus_testkit import (
     one_record_was_logged,
     the_answer_was,
 )
-from core import new_id, to_iso, to_iso_minute
+from core import new_id, the_minute, to_iso
 from core.still_wanted import StillWanted
 from evidence_contract import AlertRuleStanding, MetricBucket, ServiceUnderRule
 from incident_events import (
@@ -85,7 +85,7 @@ _AN_HOUR_IN_SECONDS = int(timedelta(hours=1).total_seconds())
 # earliest one a verdict may be read off.
 _THE_ACTIONS_MINUTE = ACTION_TIME.replace(second=0)
 _THE_FIRST_WHOLE_MINUTE = _THE_ACTIONS_MINUTE + _A_MINUTE
-_THE_FIRST_WHOLE_MINUTE_AFTER = to_iso_minute(_THE_FIRST_WHOLE_MINUTE)
+_THE_FIRST_WHOLE_MINUTE_AFTER = to_iso(the_minute(_THE_FIRST_WHOLE_MINUTE))
 # A call that straddles a minute: claimed late in the minute ACTION_TIME falls
 # inside, and the write's answer back early in the next. The service restores
 # its rows from the minute it acted in, which is the claim's.
@@ -1025,9 +1025,9 @@ def test_the_minute_a_verdict_is_read_from_follows_the_change_arriving() -> None
         ) \
         .then(all_of(
             _the_verdict_is(Verdict.CONFIRMED),
-            _the_wait_will_judge_from(published, to_iso_minute(
+            _the_wait_will_judge_from(published, to_iso(the_minute(
                 ACTION_TIME + timedelta(seconds=the_change_lands_in_the_minute_after) + _A_MINUTE
-            ))
+            )))
         ))
 
 
@@ -1187,7 +1187,7 @@ def _dated_from(minute: MetricBucket,
                 ) -> EstablishedOnset:
     """An incident dated from `minute`, by its metrics unless a case says how
     else."""
-    return EstablishedOnset(minute=to_iso(minute.bucket_id), how_known=how_known)
+    return EstablishedOnset(minute=minute.bucket_id, how_known=how_known)
 
 
 def _the_first_calm_minute_after_the_failure(window: list[MetricBucket]) -> str:
@@ -1641,7 +1641,7 @@ def test_the_look_that_sees_a_blind_spot_read_again_is_said_with_when_its_rows_r
     # Dated by the first row after the onset, which is 11:10, the minute the
     # rollback fell inside, and not 11:11, the minute the verdict is read from:
     # when the rows returned is a fact about the service.
-    the_minute_the_rows_resumed = to_iso_minute(ACTION_TIME)
+    the_minute_the_rows_resumed = to_iso(the_minute(ACTION_TIME))
 
     Scenario() \
         .given(
@@ -2588,7 +2588,7 @@ def test_a_change_after_which_more_failed_only_briefly_is_confirmed(
             _the_verdict_is(Verdict.CONFIRMED),
             _the_recovery_was_recorded_at(
                 published,
-                to_iso_minute(service.first_whole_minute + recovered_after * _A_MINUTE)
+                to_iso(the_minute(service.first_whole_minute + recovered_after * _A_MINUTE))
             )
         ))
 
@@ -2970,7 +2970,7 @@ def test_an_action_on_a_service_too_thin_to_show_an_incident_is_handed_to_a_pers
     a_window = _ALongIncident([(1, _THIN_AND_CALM)], since=_THIN_AND_CALM,
                               before=failing_now_and_then)
     the_alarms_minute = EstablishedOnset(
-        minute=to_iso_minute(a_window.the_action_was_at()),
+        minute=the_minute(a_window.the_action_was_at()),
         how_known=HowTheMinuteIsKnown.NOTHING_DATES_IT
     )
 
@@ -3141,7 +3141,7 @@ def test_a_blind_spot_is_waited_on_though_its_window_holds_no_calm() -> None:
     # Nothing was published, so there is no calm in the window and none is owed:
     # what answers a blind spot is its rows returning, at whatever level.
     an_onset_the_alert_stated = EstablishedOnset(
-        minute=to_iso_minute(THE_ONSET), how_known=HowTheMinuteIsKnown.STATED_BY_THE_ALERT
+        minute=the_minute(THE_ONSET), how_known=HowTheMinuteIsKnown.STATED_BY_THE_ALERT
     )
     nothing_published: list[MetricBucket] = []
 

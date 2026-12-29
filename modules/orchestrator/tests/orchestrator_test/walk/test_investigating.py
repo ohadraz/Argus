@@ -150,8 +150,8 @@ WHAT_THE_REGISTER_LISTS = [
 
 A_DISPROOF = Disproof(
     signals_judged=("error_rate", "p95_ms"),
-    earliest_minute="2026-10-03T09:00Z",
-    latest_minute="2026-10-03T09:29Z",
+    earliest_minute=datetime(2026, 10, 3, 9, 0, tzinfo=UTC),
+    latest_minute=datetime(2026, 10, 3, 9, 29, tzinfo=UTC),
     minutes_judged=30
 )
 
@@ -725,8 +725,8 @@ def test_a_resumed_investigation_is_told_what_was_read_and_what_failed(
     # without the attempts it re-answers the question that has already been
     # answered.
     a_window_already_read = Reading(channel=RetrievalChannel.LOGS,
-                                    window_start="2026-08-20T10:30:00Z",
-                                    window_end="2026-08-20T11:08:00Z")
+                                    window_start=datetime(2026, 8, 20, 10, 30, tzinfo=UTC),
+                                    window_end=datetime(2026, 8, 20, 11, 8, tzinfo=UTC))
     a_refuted_attempt = _an_attempt_to(reverting(SOME_FLAG))
     a_second_round = _an_investigating_incident().model_copy(
         update={"history": WhatWasLearnt(already_read=[a_window_already_read],
@@ -777,7 +777,7 @@ def test_a_later_round_is_handed_the_onset_the_first_round_established(
     # An incident has one beginning. A later round reads a window Argus has since
     # acted on, so it is told when the incident began rather than left to find a
     # beginning among what the action left behind.
-    some_onset = EstablishedOnset(minute="2026-10-13T12:16:00Z",
+    some_onset = EstablishedOnset(minute=datetime(2026, 10, 13, 12, 16, tzinfo=UTC),
                                   how_known=HowTheMinuteIsKnown.MEASURED)
     a_second_round = _an_investigating_incident().model_copy(
         update={"history": WhatWasLearnt(onset=some_onset)}
@@ -801,7 +801,7 @@ def test_the_round_that_dates_the_incident_keeps_its_onset(investigate: MagicMoc
     # What every later step is dated from: the next round is handed it, the gate
     # and the Mitigator judge by it, and a resumed walk asks whether the metrics
     # still reach back to it.
-    some_onset = EstablishedOnset(minute="2026-10-13T12:16:00Z",
+    some_onset = EstablishedOnset(minute=datetime(2026, 10, 13, 12, 16, tzinfo=UTC),
                                   how_known=HowTheMinuteIsKnown.MEASURED)
     an_investigating_incident = _an_investigating_incident()
 
@@ -834,7 +834,7 @@ def test_a_round_blames_no_deploy_made_after_the_onset_it_found(
         sides=[Side(files=[FileRead(path=some_changed_file, status="modified")])],
         lists_every_file=True)
     an_onset_before_the_deploy = EstablishedOnset(
-        minute=to_iso(parse_iso(the_deploy.occurred_at) - timedelta(minutes=10)),
+        minute=parse_iso(the_deploy.occurred_at) - timedelta(minutes=10),
         how_known=HowTheMinuteIsKnown.MEASURED)
     an_investigating_incident = _an_investigating_incident()
 
@@ -864,9 +864,9 @@ def test_a_later_round_keeps_the_onset_the_first_round_established(investigate: 
     # Investigator hands back the onset it was handed; one measured again, off a
     # window Argus has since acted on, would be what followed the action, and
     # everything dated from the onset would move with it.
-    the_first_rounds_onset = EstablishedOnset(minute="2026-10-13T12:16:00Z",
+    the_first_rounds_onset = EstablishedOnset(minute=datetime(2026, 10, 13, 12, 16, tzinfo=UTC),
                                               how_known=HowTheMinuteIsKnown.MEASURED)
-    a_later_onset = EstablishedOnset(minute="2026-10-13T12:41:00Z",
+    a_later_onset = EstablishedOnset(minute=datetime(2026, 10, 13, 12, 41, tzinfo=UTC),
                                      how_known=HowTheMinuteIsKnown.MEASURED)
     a_second_round = _an_investigating_incident().model_copy(
         update={"history": WhatWasLearnt(onset=the_first_rounds_onset)}
@@ -2393,8 +2393,8 @@ def _the_disproof_published_names(expected: Disproof,
             said[0].latest_minute, said[0].minutes_judged
         )
         wanted = (
-            expected.signals_judged, expected.earliest_minute,
-            expected.latest_minute, expected.minutes_judged
+            expected.signals_judged, to_iso(expected.earliest_minute),
+            to_iso(expected.latest_minute), expected.minutes_judged
         )
 
         if grounds != wanted:

@@ -9,7 +9,7 @@ from datetime import datetime
 from functools import partial
 from typing import Any, Final, Protocol
 
-from core import parse_iso, said_in_its_words
+from core import said_in_its_words
 from incident_events import (
     ActionTaken,
     Actor,
@@ -619,7 +619,7 @@ def _when_the_incident_began(attempt: AttemptFor) -> datetime | None:
     one the alert stated, else when the alert fired - `None` where nothing
     states one."""
     if attempt.incident_began is not None:
-        return parse_iso(attempt.incident_began.minute)
+        return attempt.incident_began.minute
 
     return attempt.alert.stated_onset if attempt.alert.stated_onset is not None \
         else attempt.alert.started_at

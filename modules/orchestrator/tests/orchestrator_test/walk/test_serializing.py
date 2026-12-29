@@ -15,7 +15,7 @@ from datetime import UTC, datetime
 from enum import Enum
 
 import pytest
-from argus_testkit import Assertion, Scenario
+from argus_testkit import Assertion, Scenario, the_answer_was
 from core.models import AlarmClaim, Alert, IncidentStatus, Reference
 from evidence_contract import (
     ChangeEvent,
@@ -100,13 +100,33 @@ EVERY_ACTION: Sequence[Action] = (
     DiscardCacheEntries(service=SOME_SERVICE, keys=("some-key", "another-key"))
 )
 EVERY_ENDING: Sequence[Ending] = (
-    Disproven(disproof=Disproof(signals_judged=("some-signal",), earliest_minute=SOME_MINUTE,
-                                latest_minute=SOME_MINUTE, minutes_judged=1)),
+    Disproven(disproof=Disproof(signals_judged=("some-signal",), earliest_minute=SOME_MOMENT,
+                                latest_minute=SOME_MOMENT, minutes_judged=1)),
     NothingWorthTrying(),
     Confirmed(),
     Recommended(action=SOME_REVERT),
     NoMitigationForTheMode(somebody_elses_fault_for="some-hypothesis"),
     Escalated()
+)
+
+# Two of a walk's fields as a release that held each moment as text saved them, byte for
+# byte: what it learnt, its onset and one read among it, and a disproof that ended it.
+A_SAVED_KIND = "msgpack"
+WHAT_WAS_LEARNT_AS_SAVED = (
+    b"\xc8\x01\xa6\x05\x94\xb7orchestrator.walk.state\xadWhatWasLearnt\x88\xa8attempts\x90"
+    b"\xacalready_read\x91\x84\xa7channel\xc76\x00\x93\xbeinvestigation_contract.reading"
+    b"\xb0RetrievalChannel\xa4logs\xacwindow_start\xb42026-12-14T20:09:00Z"
+    b"\xaawindow_end\xb42026-12-14T20:31:07Z\xaacontaining\xc0\xb2deployment_changes\x80"
+    b"\xa5onset\x82\xa6minute\xb42026-12-14T20:24:00Z\xa9how_known\xc7;\x00\x93"
+    b"\xbcinvestigation_contract.onset\xb3HowTheMinuteIsKnown\xa8measured\xa6rounds\x00"
+    b"\xafattempts_handed\x00\xb1candidates_formed\x00\xb5unreachable_platforms\x90"
+    b"\xb3model_validate_json"
+)
+A_DISPROOF_AS_SAVED = (
+    b"\xc7\xc5\x05\x94\xb7orchestrator.walk.state\xa9Disproven\x82\xa4kind\xa9disproven"
+    b"\xa8disproof\x84\xaesignals_judged\x91\xaaerror_rate"
+    b"\xafearliest_minute\xb42026-12-14T17:24:00Z\xadlatest_minute\xb42026-12-14T20:24:00Z"
+    b"\xaeminutes_judged\xcc\xb5\xb3model_validate_json"
 )
 
 
@@ -159,6 +179,25 @@ def test_a_walk_this_release_saved_comes_back_as_it_was() -> None:
         .given(a_walk := _a_walk_holding_everything()) \
         .when(lambda: _saved_and_read_back(a_walk, gone=nothing_gone)) \
         .then(_it_is_the_walk(a_walk))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("saved", [
+    pytest.param(WHAT_WAS_LEARNT_AS_SAVED, id="the-onset-and-a-reading"),
+    pytest.param(A_DISPROOF_AS_SAVED, id="a-disproof")
+])
+def test_a_walk_with_its_moments_saved_as_text_is_read_and_saved_again_the_same(
+    saved: bytes
+) -> None:
+    # A walk outlives the release that began it, and its next step is saved beside the
+    # ones before: a moment read as anything else, or written any other way, is a walk
+    # that cannot be resumed.
+    serializer = the_walks_serializer()
+
+    Scenario() \
+        .given(saved) \
+        .when(lambda: serializer.dumps_typed(serializer.loads_typed((A_SAVED_KIND, saved)))) \
+        .then(the_answer_was((A_SAVED_KIND, saved)))
 
 
 @pytest.mark.unit
@@ -270,7 +309,7 @@ def _everything_learnt() -> WhatWasLearnt:
             occurred_at=SOME_MINUTE,
             refuted_because="some reason"
         )],
-        already_read=[Reading(channel, window_start=SOME_MINUTE, window_end=SOME_MINUTE,
+        already_read=[Reading(channel, window_start=SOME_MOMENT, window_end=SOME_MOMENT,
                               containing="some text") for channel in RetrievalChannel],
         deployment_changes={
             comparison.value: DeploymentChanges(
@@ -286,7 +325,7 @@ def _everything_learnt() -> WhatWasLearnt:
                 comparison=comparison
             ) for comparison in DeploymentComparison
         },
-        onset=EstablishedOnset(minute=SOME_MINUTE,
+        onset=EstablishedOnset(minute=SOME_MOMENT,
                                how_known=HowTheMinuteIsKnown.STATED_BY_THE_ALERT),
         rounds=1,
         attempts_handed=1,

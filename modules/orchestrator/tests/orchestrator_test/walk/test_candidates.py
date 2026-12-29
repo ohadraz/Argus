@@ -840,7 +840,7 @@ def test_the_circumstances_carry_the_diffs_read_and_when_the_incident_began() ->
 
     Scenario() \
         .given(
-            the_onset := EstablishedOnset(minute="2026-09-10T09:12:00Z",
+            the_onset := EstablishedOnset(minute=datetime(2026, 9, 10, 9, 12, tzinfo=UTC),
                                           how_known=HowTheMinuteIsKnown.MEASURED)
         ) \
         .when(lambda: the_circumstances(

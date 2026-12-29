@@ -13,8 +13,8 @@ from unittest.mock import Mock, call, create_autospec
 
 import pytest
 from agent_runtime import RETRIEVED_TAG, ToolDefinition, ToolResult
-from argus_testkit import Assertion, Scenario, all_of
-from core import parse_iso, to_iso
+from argus_testkit import Assertion, Scenario, all_of, the_answer_was
+from core import parse_iso, the_second, to_iso
 from evidence_contract import MetricBucket, RuleReading
 from investigation_agent.minutes import (
     HOW_THE_ROWS_ARE_LAID_OUT,
@@ -24,7 +24,8 @@ from investigation_agent.minutes import (
 )
 from investigation_agent.retrieval import MetricsFetcher
 from investigation_agent.tools import METRICS_TOOL
-from investigation_agent.tools.metrics import metrics_tool
+from investigation_agent.tools.metrics import metrics_tool, the_metrics_read_around
+from investigation_contract import Reading, RetrievalChannel
 
 from investigation_agent_test.framework.assertions.tool_results import the_result_failed
 from investigation_agent_test.framework.builders.dispatcher import (
@@ -189,6 +190,28 @@ def test_an_alert_with_no_start_time_still_reads_the_metrics() -> None:
         ) \
         .then(
             _the_metrics_read_were_anchored_on(some_fetch_metrics, None)
+        )
+
+
+@pytest.mark.unit
+def test_the_metrics_read_around_a_moment_with_a_fraction_are_the_ones_a_walk_saved() -> None:
+    # A walk is saved with every moment to the second. A reading that kept the
+    # fraction would be unequal to the one a resumed walk hands back, and the
+    # same minutes would be read twice.
+    an_alert_time_with_a_fraction = "2026-08-29T22:20:07.250Z"
+
+    Scenario() \
+        .given(
+            as_the_walk_saved_it := Reading(
+                RetrievalChannel.METRICS,
+                window_start=the_second(parse_iso(an_alert_time_with_a_fraction))
+            )
+        ) \
+        .when(
+            lambda: the_metrics_read_around(an_alert_time_with_a_fraction)
+        ) \
+        .then(
+            the_answer_was(as_the_walk_saved_it)
         )
 
 

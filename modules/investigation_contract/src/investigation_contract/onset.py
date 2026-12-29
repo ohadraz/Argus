@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from enum import StrEnum
 
+from core import Moment
 from pydantic import BaseModel
 
 
@@ -61,5 +62,5 @@ class EstablishedOnset(BaseModel, frozen=True):
     it from one round to the next and dates the incident's end against it.
     """
 
-    minute: str
+    minute: Moment
     how_known: HowTheMinuteIsKnown

@@ -15,7 +15,7 @@ from unittest.mock import create_autospec
 import pytest
 from anomaly import THE_JUDGED_SIGNALS
 from argus_testkit import Assertion, Scenario, all_of, the_answer_was
-from core import new_id, to_iso, to_iso_minute
+from core import new_id, parse_iso, the_minute, the_second, to_iso
 from core.models import AlarmClaim, Alert
 from evidence_contract import MetricBucket, RuleLine, RuleReading
 from incident_events import IncidentEvent, Narrator, Publisher
@@ -147,6 +147,30 @@ def test_a_disproof_spans_the_window_from_its_first_minute_to_its_last() -> None
 
 
 @pytest.mark.unit
+def test_a_disproof_says_the_minutes_it_was_made_from_as_every_moment_is_written() -> None:
+    # The sentence a person picking the incident up is given for why nothing was looked into.
+    a_window = a_steady_window()
+    first, last = to_iso(a_window[0].bucket_id), to_iso(a_window[-1].bucket_id)
+
+    Scenario() \
+        .given(
+            a_window
+        ) \
+        .when(
+            lambda: the_onset_or_an_ending(
+                an_alert(stated_onset=None), DONT_CARE_INCIDENT_ID, NO_EARLIER_CANDIDATES,
+                a_window, metrics_answered=True, thresholds=some_thresholds(),
+                established_onset=None, narrator=DONT_CARE_NARRATOR
+            )
+        ) \
+        .then(
+            _an_ending_where(the_only_candidate_says(
+                f"in the minutes read from {first} to {last} ({len(a_window)} in all)"
+            ))
+        )
+
+
+@pytest.mark.unit
 def test_a_disproof_names_the_rules_series_among_the_signals_it_judged() -> None:
     # The rule's series was read and stayed where it always is, so the alarm is
     # contradicted on the series it fired on as well as on the five. A disproof
@@ -207,7 +231,7 @@ def test_an_undated_finding_is_anchored_on_the_minute_the_alarm_fired_in() -> No
         ) \
         .then(
             all_of(
-                the_anchor_published_was(published, to_iso_minute(AN_ALERT_TIME)),
+                the_anchor_published_was(published, to_iso(the_minute(AN_ALERT_TIME))),
                 nothing_was_published_as_the_start(published)
             )
         )
@@ -233,7 +257,7 @@ def test_a_flat_window_of_too_few_requests_does_not_disprove_the_alarm() -> None
         ) \
         .then(
             _the_onset_established_is(EstablishedOnset(
-                minute=to_iso_minute(AN_ALERT_TIME),
+                minute=the_minute(AN_ALERT_TIME),
                 how_known=HowTheMinuteIsKnown.NOTHING_DATES_IT
             ))
         )
@@ -303,7 +327,7 @@ def test_a_first_round_carries_the_onset_it_measured_and_how_it_knows() -> None:
         ) \
         .then(
             _the_onset_established_is(EstablishedOnset(
-                minute=the_onset_of(a_window), how_known=HowTheMinuteIsKnown.MEASURED
+                minute=parse_iso(the_onset_of(a_window)), how_known=HowTheMinuteIsKnown.MEASURED
             ))
         )
 
@@ -328,7 +352,7 @@ def test_an_incident_that_fills_its_window_is_dated_and_said_to_be_by_the_rules_
         ) \
         .then(
             _the_onset_established_is(EstablishedOnset(
-                minute=to_iso(a_window[0].bucket_id),
+                minute=a_window[0].bucket_id,
                 how_known=HowTheMinuteIsKnown.MEASURED_BY_THE_RULES_LINE
             ))
         )
@@ -337,11 +361,11 @@ def test_an_incident_that_fills_its_window_is_dated_and_said_to_be_by_the_rules_
 @pytest.mark.unit
 @pytest.mark.parametrize(("alert", "established"), [
     pytest.param(an_alert(stated_onset=A_STATED_ONSET),
-                 EstablishedOnset(minute=to_iso(A_STATED_ONSET),
+                 EstablishedOnset(minute=the_second(A_STATED_ONSET),
                                   how_known=HowTheMinuteIsKnown.STATED_BY_THE_ALERT),
                  id="an alert that says when it began"),
     pytest.param(an_alert(claim=AlarmClaim.ITS_OWN_FINDING),
-                 EstablishedOnset(minute=to_iso_minute(AN_ALERT_TIME),
+                 EstablishedOnset(minute=the_minute(AN_ALERT_TIME),
                                   how_known=HowTheMinuteIsKnown.NOTHING_DATES_IT),
                  id="a finding of its own, undated")
 ])
@@ -395,7 +419,7 @@ def test_an_alarm_hours_into_its_incident_is_dated_from_where_the_level_was_left
         ) \
         .then(
             _the_onset_established_is(EstablishedOnset(
-                minute=to_iso(a_window[CALM_MINUTES_BEFORE_THE_SLOWDOWN].bucket_id),
+                minute=a_window[CALM_MINUTES_BEFORE_THE_SLOWDOWN].bucket_id,
                 how_known=HowTheMinuteIsKnown.MEASURED
             ))
         )
@@ -404,15 +428,15 @@ def test_an_alarm_hours_into_its_incident_is_dated_from_where_the_level_was_left
 @pytest.mark.unit
 @pytest.mark.parametrize(("alert", "established"), [
     pytest.param(an_alert(started_at=AT_THE_SLOW_WINDOWS_END, stated_onset=A_STATED_ONSET),
-                 EstablishedOnset(minute=to_iso(A_STATED_ONSET),
+                 EstablishedOnset(minute=the_second(A_STATED_ONSET),
                                   how_known=HowTheMinuteIsKnown.STATED_BY_THE_ALERT),
                  id="an alert that says when it began"),
     pytest.param(an_alert(started_at=AT_THE_SLOW_WINDOWS_END, claim=AlarmClaim.ITS_OWN_FINDING),
-                 EstablishedOnset(minute=to_iso_minute(AT_THE_SLOW_WINDOWS_END),
+                 EstablishedOnset(minute=the_minute(AT_THE_SLOW_WINDOWS_END),
                                   how_known=HowTheMinuteIsKnown.NOTHING_DATES_IT),
                  id="a finding of its own"),
     pytest.param(an_alert(started_at=AT_THE_SLOW_WINDOWS_END, rule=SOME_RULE),
-                 EstablishedOnset(minute=to_iso_minute(AT_THE_SLOW_WINDOWS_END),
+                 EstablishedOnset(minute=the_minute(AT_THE_SLOW_WINDOWS_END),
                                   how_known=HowTheMinuteIsKnown.NOTHING_DATES_IT),
                  id="a rule whose series was not read")
 ])
@@ -459,7 +483,7 @@ def test_a_departure_dates_the_incident_ahead_of_the_rules_line() -> None:
         ) \
         .then(
             _the_onset_established_is(EstablishedOnset(
-                minute=the_onset_of(a_window), how_known=HowTheMinuteIsKnown.MEASURED
+                minute=parse_iso(the_onset_of(a_window)), how_known=HowTheMinuteIsKnown.MEASURED
             ))
         )
 
@@ -483,7 +507,7 @@ def test_a_window_past_its_line_opens_inside_the_incident_only_where_the_line_da
 
     Scenario() \
         .given(
-            established := EstablishedOnset(minute=to_iso(a_window[the_minute].bucket_id),
+            established := EstablishedOnset(minute=a_window[the_minute].bucket_id,
                                             how_known=how_known)
         ) \
         .when(

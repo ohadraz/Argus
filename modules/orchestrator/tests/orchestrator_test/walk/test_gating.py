@@ -29,6 +29,7 @@ from unittest.mock import MagicMock, create_autospec
 
 import pytest
 from argus_testkit import Assertion, Scenario, all_of, calling, one_record_was_logged
+from core import to_iso
 from core.models import Alert, IncidentStatus
 from evidence_contract import (
     DeploymentChanges,
@@ -573,7 +574,7 @@ def test_a_candidate_naming_a_flag_somebody_has_put_back_is_said_to_be_that(
         .given(
             a_gated_incident := _a_mitigating_incident(
                 about=some_candidate,
-                whose_onset_was="2026-09-22T09:15:00Z",
+                whose_onset_was=datetime(2026, 9, 22, 9, 15, tzinfo=UTC),
                 whose_flag_record_reads=[
                     FlagChange(flag=some_flag, enabled=True, occurred_at="2026-09-22T09:15:00Z"),
                     FlagChange(flag=some_flag, enabled=False, occurred_at="2026-09-22T09:20:00Z")
@@ -1182,7 +1183,7 @@ def _a_mitigating_incident(proposing: Action | None = None,
                            *, whose_minutes_were_read: bool = True,
                            whose_mode_has_no_mitigation: bool = False,
                            whose_flag_record_reads: list[FlagChange] | None = None,
-                           whose_onset_was: str | None = None
+                           whose_onset_was: datetime | None = None
                            ) -> IncidentState:
     some_incident_id = a_new_id()
     some_alert = Alert(
@@ -1214,9 +1215,9 @@ def _a_mitigating_incident(proposing: Action | None = None,
 def _an_incident_whose_deploys_each_changed(path: str, *, about: Hypothesis) -> IncidentState:
     """An incident two different revisions were deployed into, in the minute it began,
     each of which changed the file at `path`."""
-    the_onset = "2026-09-22T09:15:00Z"
+    the_onset = datetime(2026, 9, 22, 9, 15, tzinfo=UTC)
     deploys = [a_deployment().model_copy(update={"reference": revision,
-                                                 "occurred_at": the_onset})
+                                                 "occurred_at": to_iso(the_onset)})
                for revision in ("a" * 40, "b" * 40)]
     incident = _a_mitigating_incident(about=about, whose_flag_record_reads=[],
                                       whose_onset_was=the_onset)

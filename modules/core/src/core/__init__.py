@@ -44,7 +44,6 @@ from core.timestamps import (
     the_minute,
     the_second,
     to_iso,
-    to_iso_minute,
     utc_now,
 )
 
@@ -74,7 +73,6 @@ __all__ = [
     "the_minute",
     "the_second",
     "to_iso",
-    "to_iso_minute",
     "utc_now",
     "where_out_of_shape"
 ]

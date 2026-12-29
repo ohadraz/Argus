@@ -30,7 +30,7 @@ from argus_testkit import (
     attempting,
     the_error_mentioned,
 )
-from core import to_iso, to_iso_minute
+from core import to_iso
 from evidence_contract import (
     ChangeEvent,
     ChangeIdentity,
@@ -54,7 +54,7 @@ A_SECOND_LATER = to_iso(SOME_MOMENT + timedelta(seconds=1))
 
 @pytest.mark.unit
 def test_a_deploy_event_carries_what_changed_and_when() -> None:
-    some_moment = to_iso_minute(datetime(2026, 8, 20, 11, 5, tzinfo=UTC))
+    some_moment = to_iso(datetime(2026, 8, 20, 11, 5, tzinfo=UTC))
     some_revision = "9f4c1e7b2a"
 
     Scenario() \
@@ -252,7 +252,7 @@ def an_iso_minute() -> str:
     some_day = 20
     some_hour = 11
     some_minute = 0
-    return to_iso_minute(datetime(
+    return to_iso(datetime(
         some_year, some_month, some_day, some_hour, some_minute, tzinfo=UTC))
 
 

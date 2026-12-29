@@ -12,7 +12,7 @@ from collections.abc import Sequence
 from typing import Final
 
 from agent_runtime import ToolCall, ToolDefinition
-from core import to_iso
+from core import parse_iso, the_second, to_iso
 from incident_events import MetricsRetrieved, Narrator, RetrievalRequested
 from investigation_contract import Reading, RetrievalChannel
 
@@ -52,6 +52,15 @@ def metrics_tool() -> ToolDefinition:
     )
 
 
+def the_metrics_read_around(alert_time: str | None) -> Reading:
+    """The metrics read as a reading: the span is the metrics source's, so what
+    names it is the moment it was anchored on, to the second as a saved walk
+    hands it back."""
+    anchor = the_second(parse_iso(alert_time)) if alert_time is not None else None
+
+    return Reading(RetrievalChannel.METRICS, window_start=anchor)
+
+
 def read_metrics(call: ToolCall,
                  service: str,
                  alert_time: str | None,
@@ -72,7 +81,7 @@ def read_metrics(call: ToolCall,
     A second identical read is refused like any other: the span is fixed, so
     asking again returns the same row a minute at the same cost.
     """
-    reading = Reading(RetrievalChannel.METRICS, window_start=alert_time)
+    reading = the_metrics_read_around(alert_time)
     if was_already_read(reading, already_read):
         return could_not_serve(call, (
             "you already read the metrics in this investigation. The span is fixed, so "

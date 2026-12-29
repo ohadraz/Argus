@@ -548,8 +548,8 @@ def _the_alarm_was_disproven(state: IncidentState,
             # as the rule made it, or a reader cannot match the two.
             condition=state.alert.summary or state.alert.alert_name,
             signals_judged=disproof.signals_judged,
-            earliest_minute=disproof.earliest_minute,
-            latest_minute=disproof.latest_minute,
+            earliest_minute=to_iso(disproof.earliest_minute),
+            latest_minute=to_iso(disproof.latest_minute),
             minutes_judged=disproof.minutes_judged
         ),
         publisher

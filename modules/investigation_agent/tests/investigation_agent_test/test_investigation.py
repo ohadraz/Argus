@@ -47,7 +47,7 @@ from argus_testkit import (
     the_answer_was,
 )
 from conversation_contract import Standing, ThreadMessage, Weighing
-from core import new_id, parse_iso, to_iso, to_iso_minute
+from core import new_id, parse_iso, the_minute, to_iso
 from core.models import AlarmClaim, Alert
 from evidence_contract import (
     DeploymentChanges,
@@ -925,8 +925,8 @@ def test_the_opening_message_is_written_from_what_the_loop_measured_and_was_hand
         occurred_at=some_time_the_flag_was_changed
     )
     a_reading_already_made = Reading(channel=RetrievalChannel.LOGS,
-                                     window_start=some_window_start_already_read,
-                                     window_end=some_window_end_already_read)
+                                     window_start=parse_iso(some_window_start_already_read),
+                                     window_end=parse_iso(some_window_end_already_read))
     a_lead_written = a_lead()
     opening = create_autospec(OpeningMessage, instance=True, return_value=SOME_OPENING_MESSAGE)
     investigation = an_investigation(a_model_that_says(
@@ -972,7 +972,7 @@ def test_a_read_of_the_metrics_that_answered_with_no_minute_is_handed_on_as_answ
     # differently from a read nobody took. With no rows, nothing dates the
     # incident, and the alarm's minute is what it is anchored on.
     a_paging_alert = an_alert()
-    the_alarm_s_minute = to_iso_minute(AN_ALERT_TIME)
+    the_alarm_s_minute = to_iso(the_minute(AN_ALERT_TIME))
     opening = create_autospec(OpeningMessage, instance=True, return_value=SOME_OPENING_MESSAGE)
     investigation = an_investigation(a_model_that_says(a_turn_answering(an_explanation())))
 
@@ -1386,7 +1386,7 @@ def test_a_series_alarm_over_a_window_with_no_minutes_is_investigated_from_the_a
             all_of(
                 _nothing_was_disproven(),
                 _the_model_was_asked(investigation.model, times=1),
-                the_anchor_published_was(published, to_iso_minute(AN_ALERT_TIME)),
+                the_anchor_published_was(published, to_iso(the_minute(AN_ALERT_TIME))),
                 nothing_was_published_as_the_start(published)
             )
         )
@@ -4016,7 +4016,7 @@ def test_a_first_round_carries_the_onset_it_measured_and_how_it_knows() -> None:
         ) \
         .then(
             _the_findings_carry_the_onset(EstablishedOnset(
-                minute=the_onset_of(a_window), how_known=HowTheMinuteIsKnown.MEASURED
+                minute=parse_iso(the_onset_of(a_window)), how_known=HowTheMinuteIsKnown.MEASURED
             ))
         )
 
@@ -4028,9 +4028,9 @@ def test_a_later_round_works_from_the_onset_an_earlier_round_established() -> No
     # after a revert - rather than a better reading of when the incident began.
     some_metrics = a_window_that_starts_calm()
     earlier_onset = EstablishedOnset(
-        minute=to_iso(some_metrics[0].bucket_id), how_known=HowTheMinuteIsKnown.MEASURED
+        minute=some_metrics[0].bucket_id, how_known=HowTheMinuteIsKnown.MEASURED
     )
-    a_pair_of_pods = a_pair_of_pods_either_side_of(earlier_onset.minute)
+    a_pair_of_pods = a_pair_of_pods_either_side_of(to_iso(earlier_onset.minute))
     published: list[IncidentEvent] = []
     investigation = an_investigation(a_model_that_says(a_turn_answering(an_explanation())))
 
@@ -4045,7 +4045,7 @@ def test_a_later_round_works_from_the_onset_an_earlier_round_established() -> No
         ) \
         .then(all_of(
             _the_placement_published_was(published, RecordedPlacement(
-                onset=parse_iso(earlier_onset.minute), pods=tuple(a_pair_of_pods)
+                onset=earlier_onset.minute, pods=tuple(a_pair_of_pods)
             )),
             _no_onset_was_published(published),
             _the_findings_carry_the_onset(earlier_onset)
@@ -4058,7 +4058,7 @@ def test_a_later_round_is_told_how_the_earlier_round_knew_its_onset() -> None:
     # stated minute would be graded by a departure that followed the action.
     some_metrics = a_window_that_starts_calm()
     earlier_onset = EstablishedOnset(
-        minute=to_iso(some_metrics[0].bucket_id), how_known=HowTheMinuteIsKnown.STATED_BY_THE_ALERT
+        minute=some_metrics[0].bucket_id, how_known=HowTheMinuteIsKnown.STATED_BY_THE_ALERT
     )
     investigation = an_investigation(a_model_that_says(a_turn_answering(an_explanation())))
 
@@ -4512,7 +4512,7 @@ def test_metrics_that_could_not_be_read_are_said_and_investigated_from_the_alarm
         .then(all_of(
             _the_reads_said_to_have_gone_unanswered(published, "the service's metrics"),
             _no_window_was_published(published),
-            the_anchor_published_was(published, to_iso_minute(AN_ALERT_TIME)),
+            the_anchor_published_was(published, to_iso(the_minute(AN_ALERT_TIME))),
             _the_model_was_asked(investigation.model, times=1),
             _what_was_asked_first_mentions(investigation.model, "could not be read")
         ))
@@ -4610,7 +4610,7 @@ def test_pods_placed_at_the_alarms_minute_are_marked_as_that_and_never_as_at_the
     # the alarm's own. A pod placed then was placed as the alarm went
     # off, and a model told it started at the onset reads the replacement as
     # the cause.
-    a_pair_of_pods = a_pair_of_pods_either_side_of(to_iso_minute(AN_ALERT_TIME))
+    a_pair_of_pods = a_pair_of_pods_either_side_of(to_iso(the_minute(AN_ALERT_TIME)))
     investigation = an_investigation(a_model_that_says(a_turn_answering(an_explanation())))
 
     Scenario() \

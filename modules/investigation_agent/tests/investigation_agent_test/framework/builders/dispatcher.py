@@ -8,6 +8,7 @@ means in the next.
 
 from __future__ import annotations
 
+from datetime import UTC, datetime
 from unittest.mock import Mock, create_autospec
 
 from agent_runtime import ToolCall
@@ -31,7 +32,7 @@ from investigation_agent_test.framework.builders.configuration import (
 # The incident every tool test is about. The onset sits five minutes before
 # the alert, which is the ordinary shape: something started, and a rule
 # noticed it afterwards.
-AN_ONSET = "2026-08-29T22:15:00Z"
+AN_ONSET = datetime(2026, 8, 29, 22, 15, tzinfo=UTC)
 AN_ALERT_TIME = "2026-08-29T22:20:00Z"
 A_SERVICE = "io-shop"
 

@@ -10,11 +10,11 @@ read the absence of evidence as evidence of absence.
 from __future__ import annotations
 
 from collections.abc import Sequence
-from datetime import timedelta
+from datetime import datetime, timedelta
 from typing import Final, NamedTuple
 
 from agent_runtime import ToolCall, ToolDefinition
-from core import parse_iso, to_iso
+from core import parse_iso, the_second, to_iso
 from evidence_contract import READ_TIER_NOTICE, EvidenceWindows
 from incident_events import LogsRetrieved, Narrator, RetrievalRequested
 from investigation_contract import Reading, RetrievalChannel
@@ -71,7 +71,7 @@ def logs_tool() -> ToolDefinition:
 
 def read_logs(call: ToolCall,
               service: str,
-              onset: str,
+              onset: datetime,
               alert_time: str | None,
               fetch_logs: LogFetcher,
               already_read: Sequence[Reading],
@@ -99,12 +99,11 @@ def read_logs(call: ToolCall,
             f"Leave it out to read every line."
         ))
 
-    onset_at = parse_iso(onset)
     window = window_of(
         call,
-        default_start=onset_at - timedelta(minutes=windows.log_initial_lookback_minutes),
+        default_start=onset - timedelta(minutes=windows.log_initial_lookback_minutes),
         default_end=parse_iso(alert_time) if alert_time is not None
-        else onset_at + timedelta(minutes=windows.log_initial_lookahead_minutes)
+        else onset + timedelta(minutes=windows.log_initial_lookahead_minutes)
     )
 
     if isinstance(window, str):
@@ -115,7 +114,7 @@ def read_logs(call: ToolCall,
     was_clamped = start < earliest_affordable
     start = max(start, earliest_affordable)
 
-    reading = Reading(RetrievalChannel.LOGS, to_iso(start), to_iso(end), containing)
+    reading = Reading(RetrievalChannel.LOGS, the_second(start), the_second(end), containing)
     if was_already_read(reading, already_read):
         return could_not_serve(call, (
             f"you already read the log lines for {reading} in this investigation, and "

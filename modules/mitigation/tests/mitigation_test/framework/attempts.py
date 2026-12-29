@@ -17,7 +17,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Any, cast
 from unittest.mock import MagicMock, create_autospec
 
-from core import RunLost
+from core import RunLost, the_second
 from core.models import Alert
 from investigation_contract import (
     EstablishedOnset,
@@ -178,7 +178,7 @@ def a_resumed_attempt(began: datetime = SOME_RECENT_ONSET,
 def a_measured_onset(instant: datetime) -> EstablishedOnset:
     """`instant` as the investigation dates an incident whose metrics showed it
     begin."""
-    return EstablishedOnset(minute=instant.strftime("%Y-%m-%dT%H:%M:%SZ"),
+    return EstablishedOnset(minute=the_second(instant),
                             how_known=HowTheMinuteIsKnown.MEASURED)
 
 

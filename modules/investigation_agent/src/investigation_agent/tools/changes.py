@@ -17,12 +17,12 @@ from __future__ import annotations
 
 import json
 from collections.abc import Sequence
-from datetime import timedelta
+from datetime import datetime, timedelta
 from typing import Final
 
 from agent_runtime import ToolCall, ToolDefinition
 from anomaly import the_end_of_the_onset
-from core import parse_iso, to_iso
+from core import parse_iso, the_second, to_iso
 from evidence_contract import EvidenceWindows
 from incident_events import ChangesRetrieved, Narrator, RetrievalRequested
 from investigation_contract import Reading, RetrievalChannel
@@ -61,7 +61,7 @@ def changes_tool() -> ToolDefinition:
 
 def read_changes(call: ToolCall,
                  service: str,
-                 onset: str,
+                 onset: datetime,
                  alert_time: str | None,
                  *,
                  readings_cover_the_incident: bool,
@@ -100,18 +100,17 @@ def read_changes(call: ToolCall,
     rather than a week, and moving its end to the alert would ask what changed
     during the discovery instead of during the fault.
     """
-    onset_at = parse_iso(onset)
     # The alert is the ceiling only where there is one to use. An alert that
     # never said when it fired leaves the onset as the only instant there is,
     # and a window ending nowhere is not an improvement on one ending early.
     the_incident_could_have_begun_until = (
         parse_iso(alert_time)
         if not readings_cover_the_incident and alert_time is not None
-        else the_end_of_the_onset(onset_at)
+        else the_end_of_the_onset(onset)
     )
     window = window_of(
         call,
-        default_start=onset_at - timedelta(minutes=windows.change_lookback_minutes),
+        default_start=onset - timedelta(minutes=windows.change_lookback_minutes),
         default_end=the_incident_could_have_begun_until
     )
 
@@ -119,7 +118,7 @@ def read_changes(call: ToolCall,
         return could_not_serve(call, window)
 
     start, end = window
-    reading = Reading(RetrievalChannel.CHANGES, to_iso(start), to_iso(end))
+    reading = Reading(RetrievalChannel.CHANGES, the_second(start), the_second(end))
     if was_already_read(reading, already_read):
         return could_not_serve(call, (
             f"you already read the changes for {reading} in this investigation, and "

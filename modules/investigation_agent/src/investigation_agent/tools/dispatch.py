@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Callable, Collection, Sequence
+from datetime import datetime
 from typing import NamedTuple
 
 from agent_runtime import ToolCall, ToolResult, served_by_name
@@ -81,7 +82,7 @@ class Dispatcher:
 
     def __init__(self,
                  service: str,
-                 onset: str,
+                 onset: datetime,
                  alert_time: str | None,
                  settings: InvestigationSettings,
                  fetch_metrics: MetricsFetcher,

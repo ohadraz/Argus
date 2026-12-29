@@ -40,7 +40,6 @@ from core.timestamps import (
     the_minute,
     the_second,
     to_iso,
-    to_iso_minute,
     utc_now,
 )
 from pydantic import BaseModel, ValidationError
@@ -256,64 +255,7 @@ def test_parse_iso_rejects_text_that_is_not_a_timestamp() -> None:
 
 
 @pytest.mark.unit
-def test_to_iso_minute_truncates_an_instant_to_its_minute() -> None:
-    some_year = 2026
-    some_month = 8
-    some_day = 20
-    some_hour = 11
-    some_minute = 45
-
-    Scenario() \
-        .given(
-            some_instant_with_sub_second_precision := datetime(
-                some_year, some_month, some_day, some_hour, some_minute, 37, 123456, tzinfo=UTC
-            )
-        ) \
-        .when(
-            lambda: to_iso_minute(some_instant_with_sub_second_precision)
-        ) \
-        .then(
-            _it_was_written_as(
-                f"{some_year}-{some_month:02d}-{some_day:02d}"
-                f"T{some_hour:02d}:{some_minute:02d}:00Z"
-            )
-        )
-
-
-@pytest.mark.unit
-def test_to_iso_minute_normalizes_to_utc() -> None:
-    some_year = 2026
-    some_month = 8
-    some_day = 20
-    some_local_hour = 14
-    some_minute = 45
-    some_offset_hours = 3
-
-    Scenario() \
-        .given(
-            some_instant_on_the_minute := datetime(
-                some_year,
-                some_month,
-                some_day,
-                some_local_hour,
-                some_minute,
-                0,
-                tzinfo=timezone(timedelta(hours=some_offset_hours))
-            )
-        ) \
-        .when(
-            lambda: to_iso_minute(some_instant_on_the_minute)
-        ) \
-        .then(
-            _it_was_written_as(
-                f"{some_year}-{some_month:02d}-{some_day:02d}"
-                f"T{some_local_hour - some_offset_hours:02d}:{some_minute:02d}:00Z"
-            )
-        )
-
-
-@pytest.mark.unit
-def test_to_iso_minute_is_the_same_for_any_instant_within_that_minute() -> None:
+def test_the_minute_is_the_same_for_any_instant_within_that_minute() -> None:
     # What makes a minute usable as an id: every instant inside it has to name
     # the same one, or a log line and the bucket it belongs to would disagree
     # about which minute they were in.
@@ -323,8 +265,8 @@ def test_to_iso_minute_is_the_same_for_any_instant_within_that_minute() -> None:
         ) \
         .when(
             lambda: (
-                to_iso_minute(some_instant_on_the_minute),
-                to_iso_minute(some_instant_on_the_minute + timedelta(seconds=59))
+                the_minute(some_instant_on_the_minute),
+                the_minute(some_instant_on_the_minute + timedelta(seconds=59))
             )
         ) \
         .then(
@@ -468,13 +410,13 @@ def _the_instant_read_was(expected: datetime) -> Assertion[datetime]:
     return assertion
 
 
-def _both_named_the_same_minute() -> Assertion[tuple[str, str]]:
-    def assertion(named: tuple[str, str]) -> bool:
+def _both_named_the_same_minute() -> Assertion[tuple[datetime, datetime]]:
+    def assertion(named: tuple[datetime, datetime]) -> bool:
         on_the_minute, later_in_it = named
         if on_the_minute != later_in_it:
             raise AssertionError(
-                f"Expected both instants to name one minute, got [{on_the_minute}] "
-                f"and [{later_in_it}]."
+                f"Expected both instants to name one minute, got [{on_the_minute!r}] "
+                f"and [{later_in_it!r}]."
             )
 
         return True

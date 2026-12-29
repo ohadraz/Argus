@@ -6,7 +6,7 @@ from typing import cast
 from unittest.mock import MagicMock
 
 from conversation_contract import Meaning, ThreadMessage, Weighing
-from core import new_id
+from core import new_id, the_second
 from core.models import Alert, IncidentStatus, a_chat_message
 from evidence_contract import (
     ChangeEvent,
@@ -411,11 +411,6 @@ def mocked(port: object) -> MagicMock:
     return cast(MagicMock, port)
 
 
-def the_minute_stated(instant: datetime) -> str:
-    """`instant` as the investigation states a minute."""
-    return instant.strftime("%Y-%m-%dT%H:%M:%SZ")
-
-
 def a_mitigating_incident_dated_from(began: datetime,
                                      proposing: Action | None = None) -> IncidentState:
     """A mitigating incident the investigation dated from `began`, at
@@ -424,6 +419,6 @@ def a_mitigating_incident_dated_from(began: datetime,
     state = a_mitigating_incident(proposing=proposing or an_action_with_an_undo_descriptor())
 
     return state.model_copy(update={"history": state.history.model_copy(update={
-        "onset": EstablishedOnset(minute=the_minute_stated(began),
+        "onset": EstablishedOnset(minute=the_second(began),
                                   how_known=HowTheMinuteIsKnown.MEASURED)
     })})

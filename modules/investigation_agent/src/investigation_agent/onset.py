@@ -14,6 +14,7 @@ model is asked anything, and two runs of one incident have to decide it alike.
 
 from __future__ import annotations
 
+from datetime import datetime
 from typing import NamedTuple
 
 from anomaly import (
@@ -25,7 +26,7 @@ from anomaly import (
     where_the_level_was_left,
     where_the_rules_line_was_passed,
 )
-from core import parse_iso, the_minute, to_iso, to_iso_minute
+from core import the_minute, the_second, to_iso
 from core.models import AlarmClaim, Alert
 from evidence_contract import MetricBucket, WorseWhen
 from incident_events import AnchoredOnTheAlarm, Narrator, OnsetDetected
@@ -39,7 +40,7 @@ class TheOnset(NamedTuple):
     minute the alert states, which is what the incident's reading is asked of."""
 
     established: EstablishedOnset
-    stated: str | None
+    stated: datetime | None
 
 
 def the_onset_or_an_ending(alert: Alert,
@@ -142,9 +143,10 @@ def the_onset_or_an_ending(alert: Alert,
     # investigation looked from - and never as a start, which nothing dated.
     if established_onset is None:
         if how_the_minute_is_known is HowTheMinuteIsKnown.NOTHING_DATES_IT:
-            narrator.say(AnchoredOnTheAlarm, incident_id=narrator.incident_id, minute=onset)
+            narrator.say(AnchoredOnTheAlarm, incident_id=narrator.incident_id,
+                         minute=to_iso(onset))
         else:
-            narrator.say(OnsetDetected, incident_id=narrator.incident_id, onset=onset)
+            narrator.say(OnsetDetected, incident_id=narrator.incident_id, onset=to_iso(onset))
 
     return TheOnset(established, stated_onset)
 
@@ -235,8 +237,8 @@ def _a_flat_window_says_nothing_about(alert: Alert,
     )
 
 
-def _the_minute_the_alarm_fired_in(alert: Alert) -> str | None:
-    """The minute the alert went off, as a bucket id, where it says.
+def _the_minute_the_alarm_fired_in(alert: Alert) -> datetime | None:
+    """The minute the alert went off, where it says.
 
     An anchor rather than an onset, and the only thing standing in for one where
     nothing dates the incident at all. A minute is what every window here is
@@ -247,7 +249,7 @@ def _the_minute_the_alarm_fired_in(alert: Alert) -> str | None:
     investigation with nothing to work from and ends it where the ordinary
     undated incident ends.
     """
-    return to_iso_minute(alert.started_at) if alert.started_at is not None else None
+    return the_minute(alert.started_at) if alert.started_at is not None else None
 
 
 def _the_onset_the_metrics_show(alert: Alert,
@@ -266,20 +268,20 @@ def _the_onset_the_metrics_show(alert: Alert,
     """
     departed_at = find_onset(metric_buckets, thresholds)
     if departed_at is not None:
-        return EstablishedOnset(minute=to_iso(departed_at), how_known=HowTheMinuteIsKnown.MEASURED)
+        return EstablishedOnset(minute=departed_at, how_known=HowTheMinuteIsKnown.MEASURED)
 
     if alert.stated_onset is not None or _a_flat_window_says_nothing_about(alert, metric_buckets):
         return None
 
     left_at = where_the_level_was_left(metric_buckets, thresholds)
     if left_at is not None:
-        return EstablishedOnset(minute=to_iso(left_at), how_known=HowTheMinuteIsKnown.MEASURED)
+        return EstablishedOnset(minute=left_at, how_known=HowTheMinuteIsKnown.MEASURED)
 
     passed_at = where_the_rules_line_was_passed(metric_buckets, thresholds)
     if passed_at is None:
         return None
 
-    return EstablishedOnset(minute=to_iso(passed_at),
+    return EstablishedOnset(minute=passed_at,
                             how_known=HowTheMinuteIsKnown.MEASURED_BY_THE_RULES_LINE)
 
 
@@ -293,12 +295,12 @@ def the_window_opens_inside_the_incident(established: EstablishedOnset,
     departs in such a window for `earliest_bucket_is_anomalous` to find.
     """
     if established.how_known is HowTheMinuteIsKnown.MEASURED_BY_THE_RULES_LINE:
-        return bool(metric_buckets) and parse_iso(established.minute) <= metric_buckets[0].bucket_id
+        return bool(metric_buckets) and established.minute <= metric_buckets[0].bucket_id
 
     return earliest_bucket_is_anomalous(metric_buckets, thresholds)
 
 
-def _the_onset_the_alert_states(alert: Alert) -> str | None:
+def _the_onset_the_alert_states(alert: Alert) -> datetime | None:
     """When the alert says the incident began, where it says anything at all.
 
     Almost every alert says nothing, and that silence is the normal case rather
@@ -312,7 +314,7 @@ def _the_onset_the_alert_states(alert: Alert) -> str | None:
     nothing slowed. Read rather than derived from `started_at` for exactly that
     reason: that is when somebody noticed, and the two can differ by a week.
     """
-    return to_iso(alert.stated_onset) if alert.stated_onset is not None else None
+    return the_second(alert.stated_onset) if alert.stated_onset is not None else None
 
 
 def _nothing_to_say(alert: Alert,
@@ -359,8 +361,8 @@ def _the_alarm_was_disproven(alert: Alert,
     """
     disproof = Disproof(
         signals_judged=signals_judged_in(metric_buckets),
-        earliest_minute=to_iso(metric_buckets[0].bucket_id),
-        latest_minute=to_iso(metric_buckets[-1].bucket_id),
+        earliest_minute=metric_buckets[0].bucket_id,
+        latest_minute=metric_buckets[-1].bucket_id,
         minutes_judged=len(metric_buckets)
     )
     undetermined = undetermined_hypothesis(
@@ -369,7 +371,7 @@ def _the_alarm_was_disproven(alert: Alert,
         earlier_candidates,
         (
             f"the alarm reported a condition on a series, and in the minutes read "
-            f"from {disproof.earliest_minute} to {disproof.latest_minute} "
+            f"from {to_iso(disproof.earliest_minute)} to {to_iso(disproof.latest_minute)} "
             f"({disproof.minutes_judged} in all) no departure from the service's baseline "
             f"lasted long enough to be an onset in any of "
             f"{', '.join(disproof.signals_judged)} - so what fired is the rule rather "

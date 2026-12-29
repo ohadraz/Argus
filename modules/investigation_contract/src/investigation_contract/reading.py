@@ -22,6 +22,8 @@ from dataclasses import dataclass
 from enum import StrEnum
 from typing import override
 
+from core import Moment, to_iso
+
 
 class RetrievalChannel(StrEnum):
     """The three ways Argus learns anything about the service (spec §16).
@@ -77,8 +79,8 @@ class Reading:
     """
 
     channel: RetrievalChannel
-    window_start: str | None = None
-    window_end: str | None = None
+    window_start: Moment | None = None
+    window_end: Moment | None = None
     containing: str | None = None
 
     @override
@@ -94,7 +96,7 @@ class Reading:
         if self.window_start is None and self.window_end is None:
             return f"{self.channel}{narrowed}"
 
-        return (
-            f"{self.channel} from {self.window_start or 'the start'} "
-            f"to {self.window_end or 'the end'}{narrowed}"
-        )
+        start = to_iso(self.window_start) if self.window_start is not None else "the start"
+        end = to_iso(self.window_end) if self.window_end is not None else "the end"
+
+        return f"{self.channel} from {start} to {end}{narrowed}"

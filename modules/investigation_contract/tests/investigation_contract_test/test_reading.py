@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import pytest
 from argus_testkit import Assertion, Scenario
+from core import parse_iso
 from investigation_contract import Reading, RetrievalChannel
 
 
@@ -25,8 +26,8 @@ def test_a_narrowed_reading_of_a_window_is_said_as_the_window_and_then_the_text(
 
     Scenario() \
         .given(
-            a_reading := Reading(RetrievalChannel.LOGS, some_window_start, some_window_end,
-                                 some_text)
+            a_reading := Reading(RetrievalChannel.LOGS, parse_iso(some_window_start),
+                                 parse_iso(some_window_end), some_text)
         ) \
         .when(
             lambda: str(a_reading)
@@ -59,8 +60,8 @@ def test_a_narrowed_reading_of_no_window_is_said_as_the_channel_and_then_the_tex
 def test_a_narrowed_and_a_whole_reading_of_one_window_are_two_readings() -> None:
     # Were they one, a window read narrowed would be refused when asked for
     # whole, and the lines the narrowing left out could never be read.
-    dont_care_window_start = "2026-08-20T10:30:00Z"
-    dont_care_window_end = "2026-08-20T11:08:00Z"
+    dont_care_window_start = parse_iso("2026-08-20T10:30:00Z")
+    dont_care_window_end = parse_iso("2026-08-20T11:08:00Z")
     dont_care_text = "OutOfStockError"
 
     Scenario() \

@@ -120,7 +120,7 @@ def test_a_log_call_naming_no_window_reads_from_before_the_onset_to_the_alert() 
     # which is the one moment the service is known to have been unhealthy.
     some_fetch_logs = create_autospec(LogFetcher, instance=True, return_value=[])
     the_default_start = to_iso(
-        parse_iso(AN_ONSET)
+        AN_ONSET
         - timedelta(minutes=A_LOOKBACK_IN_MINUTES)
     )
 
@@ -144,11 +144,11 @@ def test_a_log_call_reads_past_the_onset_when_the_alert_says_no_time() -> None:
     # contains the cause and none of the symptoms.
     some_fetch_logs = create_autospec(LogFetcher, instance=True, return_value=[])
     the_default_start = to_iso(
-        parse_iso(AN_ONSET)
+        AN_ONSET
         - timedelta(minutes=A_LOOKBACK_IN_MINUTES)
     )
     the_default_end = to_iso(
-        parse_iso(AN_ONSET)
+        AN_ONSET
         + timedelta(minutes=A_LOOKAHEAD_IN_MINUTES)
     )
 

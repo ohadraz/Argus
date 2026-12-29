@@ -24,7 +24,7 @@ from agent_runtime import (
 from argus_testkit.assertions import Assertion, all_of, at_least
 from argus_testkit.scenario import Scenario
 from conversation_contract import Leads, Meaning, Standing, ThreadMessage
-from core import new_id, parse_iso, to_iso
+from core import new_id, parse_iso, the_minute, the_second, to_iso
 from core.models import AlarmClaim, Alert, a_chat_message
 from core.replay import Recorder
 from evidence_contract import (
@@ -2987,15 +2987,16 @@ def an_incident_where_reverting_the_feature_did_not_help() -> Incident:
                 refuted_because=WHY_THE_REVERT_DID_NOT_HELP
             )],
             read=[
-                Reading(RetrievalChannel.METRICS, window_start=to_iso(the_first_alert_fired)),
+                Reading(RetrievalChannel.METRICS, window_start=the_second(the_first_alert_fired)),
                 Reading(RetrievalChannel.CHANGES,
-                        _minute(ONSET_OFFSET_MINUTES - settings.change_lookback_minutes),
-                        _minute(ONSET_OFFSET_MINUTES + 1)),
+                        _the_instant(ONSET_OFFSET_MINUTES - settings.change_lookback_minutes),
+                        _the_instant(ONSET_OFFSET_MINUTES + 1)),
                 Reading(RetrievalChannel.LOGS,
-                        _minute(ONSET_OFFSET_MINUTES - settings.log_initial_lookback_minutes),
-                        to_iso(the_first_alert_fired))
+                        _the_instant(
+                            ONSET_OFFSET_MINUTES - settings.log_initial_lookback_minutes),
+                        the_second(the_first_alert_fired))
             ],
-            onset=EstablishedOnset(minute=_minute(ONSET_OFFSET_MINUTES),
+            onset=EstablishedOnset(minute=_the_instant(ONSET_OFFSET_MINUTES),
                                    how_known=HowTheMinuteIsKnown.MEASURED),
             candidates=1
         )
@@ -3556,8 +3557,13 @@ def _a_spike_nothing_explains() -> list[str]:
     ]
 
 
+def _the_instant(offset_minutes: int) -> datetime:
+    """The minute `offset_minutes` from the onset, as an instant."""
+    return the_minute(ONSET + timedelta(minutes=offset_minutes))
+
+
 def _minute(offset_minutes: int) -> str:
-    return (ONSET + timedelta(minutes=offset_minutes)).strftime("%Y-%m-%dT%H:%M:00Z")
+    return to_iso(_the_instant(offset_minutes))
 
 
 def _an_incident(alert: Alert,
@@ -4403,7 +4409,7 @@ def _the_logs_were_read_before(instant: str) -> Assertion[Run]:
             reading for reading in run.findings.already_read
             if reading.channel is RetrievalChannel.LOGS
             and reading.window_start is not None
-            and parse_iso(reading.window_start) < opened_at
+            and reading.window_start < opened_at
         ]
 
         if not reached_back:

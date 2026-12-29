@@ -23,6 +23,7 @@ import re
 import time
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
+from datetime import datetime
 from functools import partial
 from typing import Any, Final, NamedTuple, NoReturn
 
@@ -64,7 +65,7 @@ from conversation_contract import (
     labelled,
     not_yet_shown,
 )
-from core import parse_iso, said_in_its_words, to_iso
+from core import said_in_its_words, to_iso
 from core.models import Alert
 from core.replay import Recorder
 from core.still_wanted import StillWanted
@@ -122,6 +123,7 @@ from investigation_agent.tools import (
     ReadTierTools,
     investigator_tools,
 )
+from investigation_agent.tools.metrics import the_metrics_read_around
 from investigation_agent.tools.weighing import (
     LEAD_ARG,
     REASON_ARG,
@@ -438,9 +440,7 @@ class Investigator:
         # read. A measured onset cannot answer it - it is a minute of this very window,
         # so asked of that one the answer is yes whatever came after - and the gate
         # pairs this with the stated onset, so the two have to be about one minute.
-        the_incident_was_read = has_a_reading_since(
-            metric_buckets, parse_iso(stated_onset or onset)
-        )
+        the_incident_was_read = has_a_reading_since(metric_buckets, stated_onset or onset)
 
         dispatcher = Dispatcher(
             service=alert.service,
@@ -463,8 +463,7 @@ class Investigator:
             # for the same fixed span again would return what is already in front
             # of it. Not where that read went unanswered: nothing is in front of it,
             # and asking again is the one way it might be.
-            having_read=([Reading(RetrievalChannel.METRICS, window_start=alert_time)]
-                         if metrics_answered else []),
+            having_read=([the_metrics_read_around(alert_time)] if metrics_answered else []),
             fetch_metrics=self.fetch_metrics,
             fetch_logs=self.fetch_logs,
             fetch_change_events=self.fetch_change_events,
@@ -481,7 +480,7 @@ class Investigator:
         transcript: list[Exchange] = [
             Ask(text=self.open_with(
                 alert,
-                onset,
+                to_iso(onset),
                 metric_buckets,
                 already_refuted,
                 already_read,
@@ -879,7 +878,7 @@ class _Investigating:
 
 
 def _the_placement_recorded(service: str,
-                            onset: str,
+                            onset: datetime,
                             fetch_placements: PlacementFetcher,
                             narrator: Narrator,
                             *,
@@ -910,7 +909,7 @@ def _the_placement_recorded(service: str,
 
         return None
 
-    placement = RecordedPlacement(onset=parse_iso(onset), pods=tuple(pods),
+    placement = RecordedPlacement(onset=onset, pods=tuple(pods),
                                   against_the_alarm=against_the_alarm)
     narrator.say(PlacementRecorded, incident_id=narrator.incident_id, placement=placement)
 

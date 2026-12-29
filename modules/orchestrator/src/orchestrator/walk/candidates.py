@@ -19,7 +19,6 @@ from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
 
-from core import parse_iso
 from core.models import Alert
 from evidence_contract import ChangeEvent, DeploymentChanges, FlagChange, RecordedPlacement
 from investigation_contract import EstablishedOnset, Hypothesis
@@ -99,7 +98,7 @@ def the_circumstances(alert: Alert,
         deployments=deployments or (),
         placement=placement,
         deployment_changes=deployment_changes,
-        onset=parse_iso(onset.minute) if onset is not None else None
+        onset=onset.minute if onset is not None else None
     )
 
 

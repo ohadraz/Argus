@@ -66,12 +66,6 @@ def to_iso(moment: datetime) -> str:
     return utc.strftime(TIMESTAMP_FORMAT)
 
 
-def to_iso_minute(moment: datetime) -> str:
-    """The minute `moment` falls in, in wire format - the instant truncated.
-    """
-    return to_iso(moment.replace(second=0, microsecond=0))
-
-
 def the_second(moment: datetime) -> datetime:
     """`moment` as the value `to_iso` writes: in UTC, with nothing under the second."""
     return parse_iso(to_iso(moment))

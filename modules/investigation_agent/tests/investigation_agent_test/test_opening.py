@@ -23,7 +23,7 @@ from conversation_contract import (
     Weighing,
     cut_to_fit,
 )
-from core import parse_iso, to_iso, to_iso_minute
+from core import parse_iso, the_minute, to_iso
 from core.models import AlarmClaim
 from evidence_contract import MetricBucket, PodPlacement, RecordedPlacement, RuleReading
 from investigation_agent.opening import the_opening_message
@@ -241,7 +241,7 @@ def test_the_model_is_told_the_alerts_minute_had_not_been_reported_yet() -> None
         .given(a_window) \
         .when(
             lambda: the_opening_message(
-                an_alert(stated_onset=None), to_iso_minute(AN_ALERT_TIME), a_window,
+                an_alert(stated_onset=None), to_iso(the_minute(AN_ALERT_TIME)), a_window,
                 how_the_minute_is_known=HowTheMinuteIsKnown.NOTHING_DATES_IT,
                 **_told_with(rows_stop_at=to_iso(a_window[-1].bucket_id))
             )
@@ -268,7 +268,7 @@ def test_the_model_is_told_an_incident_could_be_in_rows_that_never_depart() -> N
         .given(a_window) \
         .when(
             lambda: the_opening_message(
-                an_alert(stated_onset=None), to_iso_minute(AN_ALERT_TIME), a_window,
+                an_alert(stated_onset=None), to_iso(the_minute(AN_ALERT_TIME)), a_window,
                 how_the_minute_is_known=HowTheMinuteIsKnown.NOTHING_DATES_IT,
                 **_told_with(could_hide_an_incident=True)
             )
@@ -293,7 +293,7 @@ def test_a_finding_no_series_carries_is_told_as_one_whatever_the_rows_could_hide
         .when(
             lambda: the_opening_message(
                 an_alert(stated_onset=None, claim=AlarmClaim.ITS_OWN_FINDING),
-                to_iso_minute(AN_ALERT_TIME), a_window,
+                to_iso(the_minute(AN_ALERT_TIME)), a_window,
                 how_the_minute_is_known=HowTheMinuteIsKnown.NOTHING_DATES_IT,
                 **_told_with(could_hide_an_incident=True)
             )
@@ -322,7 +322,8 @@ def test_the_model_is_told_the_rules_series_could_not_be_read() -> None:
         .given(a_window) \
         .when(
             lambda: the_opening_message(
-                an_alert(stated_onset=None, rule=some_rule), to_iso_minute(AN_ALERT_TIME), a_window,
+                an_alert(stated_onset=None, rule=some_rule),
+                to_iso(the_minute(AN_ALERT_TIME)), a_window,
                 how_the_minute_is_known=HowTheMinuteIsKnown.NOTHING_DATES_IT, **_told_with()
             )
         ) \
@@ -347,7 +348,7 @@ def test_an_undated_finding_is_not_told_its_rule_watches_a_series() -> None:
         .when(
             lambda: the_opening_message(
                 an_alert(stated_onset=None, claim=AlarmClaim.ITS_OWN_FINDING, rule=some_rule),
-                to_iso_minute(AN_ALERT_TIME), a_window,
+                to_iso(the_minute(AN_ALERT_TIME)), a_window,
                 how_the_minute_is_known=HowTheMinuteIsKnown.NOTHING_DATES_IT, **_told_with()
             )
         ) \
@@ -378,7 +379,7 @@ def test_a_model_with_no_minute_of_metrics_is_told_why_and_never_of_a_flat_windo
         .given(no_minutes) \
         .when(
             lambda: the_opening_message(
-                an_alert(stated_onset=None), to_iso_minute(AN_ALERT_TIME), no_minutes,
+                an_alert(stated_onset=None), to_iso(the_minute(AN_ALERT_TIME)), no_minutes,
                 how_the_minute_is_known=HowTheMinuteIsKnown.NOTHING_DATES_IT,
                 **_told_with(metrics_answered=metrics_answered)
             )
@@ -403,7 +404,7 @@ def test_a_window_with_no_minute_says_there_are_no_metrics() -> None:
         .given(no_minutes) \
         .when(
             lambda: the_opening_message(
-                an_alert(stated_onset=None), to_iso_minute(AN_ALERT_TIME), no_minutes,
+                an_alert(stated_onset=None), to_iso(the_minute(AN_ALERT_TIME)), no_minutes,
                 how_the_minute_is_known=HowTheMinuteIsKnown.NOTHING_DATES_IT, **_told_with()
             )
         ) \
@@ -444,7 +445,7 @@ def test_a_later_round_reading_no_minute_is_told_its_onset_was_measured_by_an_ea
     # an earlier round, to a round whose own read came back empty. "Measured from
     # the per-minute metrics below" would point at rows that are not there.
     earlier_onset = EstablishedOnset(
-        minute=to_iso(a_window_that_starts_calm()[0].bucket_id), how_known=how_known
+        minute=a_window_that_starts_calm()[0].bucket_id, how_known=how_known
     )
     no_minutes: list[MetricBucket] = []
 
@@ -452,7 +453,7 @@ def test_a_later_round_reading_no_minute_is_told_its_onset_was_measured_by_an_ea
         .given(earlier_onset) \
         .when(
             lambda: the_opening_message(
-                an_alert(), earlier_onset.minute, no_minutes,
+                an_alert(), to_iso(earlier_onset.minute), no_minutes,
                 how_the_minute_is_known=earlier_onset.how_known, **_told_with()
             )
         ) \
@@ -591,8 +592,8 @@ def test_a_later_round_is_shown_what_was_tried_and_what_was_read() -> None:
     )
     a_reading_already_made = Reading(
         channel=RetrievalChannel.LOGS,
-        window_start=some_window_start_already_read,
-        window_end=some_window_end_already_read
+        window_start=parse_iso(some_window_start_already_read),
+        window_end=parse_iso(some_window_end_already_read)
     )
 
     Scenario() \
@@ -980,7 +981,7 @@ def test_the_model_is_told_a_replica_placed_long_after_the_onset_started_after_i
     ("metrics", "the_minute", "how_the_minute_is_known", "against_the_alarm"), [
         (a_window_that_starts_calm(), the_onset_of(a_window_that_starts_calm()),
          HowTheMinuteIsKnown.MEASURED, False),
-        ([], to_iso_minute(AN_ALERT_TIME), HowTheMinuteIsKnown.NOTHING_DATES_IT, True)
+        ([], to_iso(the_minute(AN_ALERT_TIME)), HowTheMinuteIsKnown.NOTHING_DATES_IT, True)
     ], ids=["measured-onset", "the-alarms-minute"])
 def test_a_platform_that_reported_no_pods_is_said_to_have_and_no_pod_is_described(
     *,

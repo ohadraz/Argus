@@ -33,7 +33,7 @@ from anomaly import (
     persists_above_its_calm,
     rises_above_its_calm,
 )
-from core import parse_iso, said_in_its_words, the_minute, to_iso
+from core import said_in_its_words, the_minute, to_iso
 from core.still_wanted import StillWanted
 from evidence_contract import AlertRuleStanding, MetricBucket, ServiceUnderRule
 from incident_events import (
@@ -559,8 +559,7 @@ class _Wait:
     def began(self) -> datetime | None:
         """The minute the incident is dated from, however it is known - what
         its calm is read from before, and no recovery is dated before."""
-        return (parse_iso(self.incident_began.minute)
-                if self.incident_began is not None else None)
+        return self.incident_began.minute if self.incident_began is not None else None
 
     @property
     def acted_in(self) -> datetime:

@@ -22,7 +22,7 @@ from argus_testkit import (
     one_record_was_logged,
     the_answer_was,
 )
-from core import RunLost, new_id, to_iso_minute
+from core import RunLost, new_id, the_minute, to_iso
 from core.still_wanted import StillWanted
 from evidence_contract import AlertRuleStanding, MetricBucket, ServiceUnderRule
 from incident_events import IncidentEvent, Narrator, Publisher, RecoveryChecked
@@ -3765,7 +3765,7 @@ def _what_the_watch_says_is_published_for(
     def assertion(dont_care_answer: object) -> bool:
         narrator: Narrator = watch.call_args.kwargs["narrator"]
         narrator.say(RecoveryChecked, incident_id=narrator.incident_id,
-                     minute=to_iso_minute(ACTION_TIME), recovered=True)
+                     minute=to_iso(the_minute(ACTION_TIME)), recovered=True)
         told_of = [event.incident_id for event in published]
 
         if told_of != [incident_id]:

@@ -2,6 +2,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+from core import Moment
+
 
 @dataclass(frozen=True)
 class Disproof:
@@ -21,15 +23,15 @@ class Disproof:
     names the detector publishes them as - never a list restated here, which
     would let a disproof report having judged a signal nobody judged.
 
-    `earliest_minute` and `latest_minute` are the ends of the window, as bucket
-    ids, and `minutes_judged` is how many minutes it actually held. The count is
-    not the span: a window whose readings stop part way through has fewer minutes
-    in it than its ends suggest, and a disproof over such a window is weaker than
-    one over a window with every minute present. Both are carried so that a
-    reader can see which they were handed.
+    `earliest_minute` and `latest_minute` are the ends of the window, and
+    `minutes_judged` is how many minutes it actually held. The count is not the
+    span: a window whose readings stop part way through has fewer minutes in it
+    than its ends suggest, and a disproof over such a window is weaker than one
+    over a window with every minute present. Both are carried so that a reader
+    can see which they were handed.
     """
 
     signals_judged: tuple[str, ...]
-    earliest_minute: str
-    latest_minute: str
+    earliest_minute: Moment
+    latest_minute: Moment
     minutes_judged: int
