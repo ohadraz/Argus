@@ -135,11 +135,9 @@ class LiveIncident(BaseModel):
         """What this incident's page currently says, as one value.
 
         The page polls every two seconds and almost every poll returns exactly
-        what is already on screen; re-rendering it anyway destroys everything
-        the reader is doing inside it - a scrolled table jumps to its first
-        row, a minute they followed a link to scrolls away, and the status
-        badge's pulse restarts mid-breath. Comparing this says whether there is
-        anything to swap.
+        what is already on screen; going through it anyway, element by element,
+        would be work for nothing. Comparing this says whether there is anything
+        to swap.
 
         Of the whole model, so that nothing the page shows can be left out.
         """

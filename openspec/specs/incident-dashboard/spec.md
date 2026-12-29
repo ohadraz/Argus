@@ -124,6 +124,7 @@ While an incident is still running, the page SHALL keep itself current by pollin
 
 - **WHEN** a poll brings a new step of the incident the page is showing
 - **THEN** only what differs is redrawn, and each table stays scrolled as far down and across as the reader left it, or at its newest row where that is where they were
+- **AND** words selected in what is still there stay selected, a press under way still counts, and a note being typed stays as it was and can still be undone
 
 #### Scenario: Nothing has happened for a while
 

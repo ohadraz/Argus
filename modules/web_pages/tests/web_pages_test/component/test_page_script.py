@@ -22,7 +22,7 @@ from argus_testkit import Assertion, Scenario, all_of, calling
 from core import Clock, the_clock, to_iso, utc_now
 from core.models import Alert, IncidentStatus
 from fastapi.testclient import TestClient
-from incident_events import OnsetDetected
+from incident_events import LogsRetrieved, OnsetDetected
 from incident_record.repository import events, incidents
 from playwright.sync_api import (
     Browser,
@@ -36,7 +36,12 @@ from playwright.sync_api import (
 from postgres import connect_from_env
 
 from web_pages_test.framework.application import app
-from web_pages_test.framework.incidents import SOME_MINUTE, an_incident_with_every_table
+from web_pages_test.framework.incidents import (
+    DONT_CARE_WORDS,
+    SOME_MINUTE,
+    THE_MINUTE_AFTER,
+    an_incident_with_every_table,
+)
 
 DONT_CARE_ALERT: Final = Alert(service="dont-care-service", alert_name="DontCareAlert")
 
@@ -112,6 +117,9 @@ WITHDRAW: Final = "withdraw"
 THE_INCIDENT: Final = ".alert h1"
 THE_WORDS_FOR_ONE_IT_CANNOT_READ: Final = "h1[data-unreadable]"
 THE_NOTE: Final = ".resolve-note"
+WHAT_UNDOES_TYPING: Final = "ControlOrMeta+z"
+# What the one line read says, after the columns for its time and its level.
+THE_LINE_READ: Final = ".logs-table tr[id] .message"
 HALF_A_NOTE: Final = "somebody rolled"
 THE_STATUS: Final = ".status"
 THE_TIMER: Final = ".elapsed"
@@ -135,7 +143,7 @@ WHERE_THE_FOCUS_IS: Final = """() => {
     return {again, seen, said: stop.outerHTML.slice(0, 60)};
 }"""
 NOTHING_TAKEN_AWAY: Final = ""
-# Safari has none, and what htmx carries through a redraw goes another way there.
+# Safari has none, and an element moved on the page is taken off it there.
 WITHOUT_MOVE_BEFORE: Final = """
     for (const held of [Element, Document, DocumentFragment]) {
         delete held.prototype.moveBefore;
@@ -365,6 +373,77 @@ def test_a_poll_with_a_new_step_leaves_a_table_as_far_across_as_it_was(table: st
 
 
 @pytest.mark.component
+@pytest.mark.parametrize("prepared", [NOTHING_TAKEN_AWAY, WITHOUT_MOVE_BEFORE],
+                         ids=["chrome", "a-browser-without-move-before"])
+def test_a_poll_with_a_new_step_leaves_the_words_selected_in_a_log_line(prepared: str,
+                                                                        page: Page) -> None:
+    # Copying a line out of a running incident is what the table is for, and a
+    # step arrives every few seconds.
+    incident_id = an_incident_with_every_table()
+    lines_as_it_opened = 4
+
+    Scenario() \
+        .given(
+            calling(lambda: page.add_init_script(prepared)),
+            calling(lambda: page.goto(THE_FRONT_PAGE)),
+            calling(lambda: _having_selected(THE_LINE_READ, page)),
+            calling(lambda: _a_step_recorded_on(incident_id))
+        ) \
+        .when(
+            lambda: _after_one_poll(page)
+        ) \
+        .then(all_of(
+            _the_timeline_has_lines(lines_as_it_opened + 1),
+            _the_words_selected_are(DONT_CARE_WORDS)
+        ))
+
+
+@pytest.mark.component
+def test_a_poll_with_another_log_line_leaves_the_words_selected_in_the_one_before(
+    page: Page
+) -> None:
+    incident_id = an_incident_with_every_table()
+
+    Scenario() \
+        .given(
+            calling(lambda: page.goto(THE_FRONT_PAGE)),
+            calling(lambda: _having_selected(THE_LINE_READ, page)),
+            calling(lambda: _another_line_read_on(incident_id))
+        ) \
+        .when(
+            lambda: _after_one_poll(page)
+        ) \
+        .then(all_of(
+            _the_logs_have_lines(2),
+            _the_words_selected_are(DONT_CARE_WORDS)
+        ))
+
+
+@pytest.mark.component
+def test_a_control_held_down_as_a_new_step_arrives_is_pressed_when_it_is_let_go(
+    page: Page
+) -> None:
+    # A press is let go on what it began on, or it is no press: the button has to
+    # be the same one still.
+    incident_id = _a_running_incident()
+
+    Scenario() \
+        .given(
+            calling(lambda: page.goto(THE_FRONT_PAGE)),
+            calling(lambda: _a_step_recorded_on(incident_id)),
+            calling(lambda: _holding_down(WITHDRAW, page)),
+            calling(lambda: _after_one_poll(page))
+        ) \
+        .when(
+            lambda: _having_let_go(page)
+        ) \
+        .then(all_of(
+            _the_timeline_has_lines(1),
+            _it_says(THE_STATUS, IncidentStatus.WITHDRAWN)
+        ))
+
+
+@pytest.mark.component
 @pytest.mark.parametrize("link", [THE_LINK_OF_THE_ONSET, f"text={THE_LINK_TO_ITS_WALK}"],
                          ids=["a-link-of-the-timeline", "the-whole-walk"])
 def test_a_poll_with_a_new_step_leaves_the_keyboard_on_a_link(link: str, page: Page) -> None:
@@ -520,6 +599,26 @@ def test_a_poll_with_a_new_step_leaves_a_note_as_far_as_it_was_typed(prepared: s
 
 
 @pytest.mark.component
+def test_what_was_typed_in_a_note_can_be_undone_after_a_new_step(page: Page) -> None:
+    incident_id = _a_running_incident()
+
+    Scenario() \
+        .given(
+            calling(lambda: page.goto(THE_FRONT_PAGE)),
+            calling(lambda: page.locator(THE_NOTE).press_sequentially(HALF_A_NOTE)),
+            calling(lambda: _a_step_recorded_on(incident_id)),
+            calling(lambda: _after_one_poll(page))
+        ) \
+        .when(
+            lambda: _with_the_key(WHAT_UNDOES_TYPING, page)
+        ) \
+        .then(all_of(
+            _the_timeline_has_lines(1),
+            _the_note_says("")
+        ))
+
+
+@pytest.mark.component
 def test_withdrawing_with_the_keyboard_leaves_it_on_the_heading(page: Page) -> None:
     # The button goes with the incident it stopped. From nowhere, the next Tab
     # starts the page over.
@@ -600,6 +699,29 @@ def test_a_page_counts_an_incident_open_for_hours_in_hours(page: Page) -> None:
         .then(
             _it_says(THE_TIMER, "2:05:07")
         )
+
+
+@pytest.mark.component
+def test_the_timer_of_an_incident_that_is_over_stays_selected(page: Page) -> None:
+    # It says the same for good. Written again all the same, every second or
+    # after a redraw, it could be selected for no longer than that.
+    it_ended = utc_now()
+    incident_id = _a_running_incident(opened_at=it_ended - timedelta(minutes=1, seconds=5))
+    _it_ends(incident_id, at=it_ended)
+
+    Scenario() \
+        .given(
+            calling(lambda: page.goto(THE_FRONT_PAGE)),
+            calling(lambda: _having_selected(THE_TIMER, page)),
+            calling(lambda: _a_step_recorded_on(incident_id))
+        ) \
+        .when(
+            lambda: _after_one_poll(page)
+        ) \
+        .then(all_of(
+            _the_timeline_has_lines(1),
+            _the_words_selected_are("1:05")
+        ))
 
 
 @pytest.mark.component
@@ -1082,9 +1204,19 @@ def _a_step_recorded_on(incident_id: str,
                                           onset=onset))
 
 
-def _it_ends(incident_id: str) -> None:
+def _another_line_read_on(incident_id: str) -> None:
+    window = to_iso(THE_MINUTE_AFTER)
+
     with connect_from_env() as conn:
-        incidents.transition(conn, incident_id, IncidentStatus.MITIGATED, at=utc_now())
+        events.record(conn, LogsRetrieved(incident_id=incident_id, window_start=window,
+                                          window_end=window,
+                                          lines=[f"{window} ERROR some other line"]))
+
+
+def _it_ends(incident_id: str, *, at: datetime | None = None) -> None:
+    with connect_from_env() as conn:
+        incidents.transition(conn, incident_id, IncidentStatus.MITIGATED,
+                             at=at or utc_now())
 
 
 def _say_yes(question: Dialog) -> None:
@@ -1106,6 +1238,28 @@ def _scrolled_to(down: int, page: Page) -> Page:
 def _scrolled_across(table: str, across: int, page: Page) -> None:
     page.get_by_role("region", name=table).evaluate(
         "(frame, across) => { frame.scrollLeft = across; }", across)
+
+
+def _having_selected(element: str, page: Page) -> None:
+    page.locator(element).evaluate(
+        "element => { getSelection().selectAllChildren(element); }")
+
+
+def _holding_down(button: str, page: Page) -> None:
+    page.get_by_role("button", name=button).hover()
+    page.mouse.down()
+
+
+def _having_let_go(page: Page) -> Page:
+    page.mouse.up()
+
+    return page
+
+
+def _with_the_key(key: str, page: Page) -> Page:
+    page.keyboard.press(key)
+
+    return page
 
 
 def _after(how_long: timedelta, page: Page) -> Page:
@@ -1275,6 +1429,28 @@ def _the_timeline_has_lines(expected: int) -> Assertion[Page]:
     """So that a redraw that never came is not taken for one that kept the focus."""
     def assertion(page: Page) -> bool:
         expect(page.locator(".timeline-table .line")).to_have_count(expected)
+
+        return True
+
+    return assertion
+
+
+def _the_logs_have_lines(expected: int) -> Assertion[Page]:
+    """So that a redraw that never came is not taken for one that kept the words."""
+    def assertion(page: Page) -> bool:
+        expect(page.locator(".logs-table .log")).to_have_count(expected)
+
+        return True
+
+    return assertion
+
+
+def _the_words_selected_are(expected: str) -> Assertion[Page]:
+    def assertion(page: Page) -> bool:
+        selected = page.evaluate("() => getSelection().toString()")
+
+        if selected != expected:
+            raise AssertionError(f"Expected [{expected}] to be selected, got [{selected}].")
 
         return True
 

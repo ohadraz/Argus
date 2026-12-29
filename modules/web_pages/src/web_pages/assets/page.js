@@ -18,11 +18,24 @@
   htmx.defineExtension('morph', {
     handleSwap: function (style, target, arrived) {
       return style === 'morph:outerHTML' &&
-             Idiomorph.morph(target, arrived.children, {morphStyle: 'outerHTML'});
+             Idiomorph.morph(target, arrived.children, {
+               morphStyle: 'outerHTML',
+               callbacks: {beforeNodeMorphed: mayChange},
+             });
     },
   });
 
-  var scrolled = {};
+  // What carries `data-kept` is left alone, and all that is in it, while the
+  // answer carries the same: a note half typed, a button switched off while it
+  // is answered, a table with the same rows.
+  function mayChange(shown, arriving) {
+    var kept = shown.dataset && shown.dataset.kept;
+
+    return kept === undefined || kept !== arriving.dataset.kept;
+  }
+
+  // Whether the reader was following the newest row of each table, by its name.
+  var followed = {};
   var focused = null;
 
   function frames(fn) {
@@ -72,24 +85,12 @@
       return;
     }
 
-    // Carried over by a browser without `moveBefore`, a control is put into the
-    // answer first, and what differs from it would be drawn anew: the note being
-    // typed among it. So that browser replaces the part whole.
-    if (event.detail.requestConfig.verb === 'get' && !document.body.moveBefore) {
-      event.detail.swapOverride = 'outerHTML';
-    }
-
-    // A real change, so a table may be about to grow: remember where the reader
-    // was in each, and whether they were following the end of it.
+    // A real change, so a table may be about to grow: remember of each whether
+    // its reader was following the end of it.
     // Keyed by name rather than by position, because the evidence tables
     // appear as the first metrics and the first logs arrive, and an index
-    // would hand the logs the metrics' position.
-    frames(function (frame) {
-      scrolled[frame.dataset.scroll] = {
-        top: frame.scrollTop,
-        following: atTheEnd(frame),
-      };
-    });
+    // would take the logs for the metrics.
+    frames(function (frame) { followed[frame.dataset.scroll] = atTheEnd(frame); });
 
     focused = document.activeElement;
   });
@@ -101,7 +102,7 @@
     // What the redraw kept is taken back too: how far across a table was, and
     // the keyboard, on a link that now leads into the other incident.
     if (theIncidentChanged()) {
-      scrolled = {};
+      followed = {};
       frames(function (frame) { frame.scrollLeft = 0; });
       window.scrollTo(0, 0);
       say('refusal', '');
@@ -113,8 +114,7 @@
     elapse();
     announceTheStatus();
     dropWhatIsAnswered();
-    // A redraw may have taken away what had it, and a browser without
-    // `moveBefore` takes it from a control carried over as it was.
+    // A redraw may have taken away what had it.
     giveTheFocusBackTo(focused);
   });
 
@@ -283,11 +283,14 @@
     return typeof reason === 'string' ? reason : null;
   }
 
-  // Written only when it changes, or a screen reader repeats it on every poll.
   function say(id, words) {
-    var line = document.getElementById(id);
+    write(document.getElementById(id), words);
+  }
 
-    if (line.textContent !== words) { line.textContent = words; }
+  // Written only when it changes, or a screen reader repeats it on every poll and
+  // words selected in it are lost.
+  function write(element, words) {
+    if (element.textContent !== words) { element.textContent = words; }
   }
 
   // Somebody who cannot see the badge is told when it changes, and is told
@@ -347,14 +350,7 @@
   // being anywhere else means reading something, which nothing should
   // interrupt.
   function restore(frame) {
-    var was = scrolled[frame.dataset.scroll];
-
-    if (was === undefined || was.following) {
-      frame.scrollTop = frame.scrollHeight;
-      return;
-    }
-
-    frame.scrollTop = was.top;
+    if (followed[frame.dataset.scroll] !== false) { frame.scrollTop = frame.scrollHeight; }
   }
 
   document.addEventListener('DOMContentLoaded', function () { frames(restore); });
@@ -370,13 +366,11 @@
       var ended = shown.dataset.finished ? Date.parse(shown.dataset.finished) : now();
       var seconds = Math.max(0, Math.floor((ended - opened) / 1000));
 
-      shown.textContent = asATimer(seconds);
+      write(shown, asATimer(seconds));
     });
 
     document.querySelectorAll('.since[data-since]').forEach(function (shown) {
-      var said = howLongAgo(now() - Date.parse(shown.dataset.since));
-
-      if (shown.textContent !== said) { shown.textContent = said; }
+      write(shown, howLongAgo(now() - Date.parse(shown.dataset.since)));
     });
   }
 
@@ -489,7 +483,7 @@
   //
   // A redraw takes it off the timeline's table, along with everything else the
   // page was not sent, so it is measured again after each. A table of the
-  // evidence is carried over with it, or is a new one where its rows changed.
+  // evidence loses it only where its rows changed.
   function fitTheHeadings() {
     document.querySelectorAll('.scroll > table').forEach(function (table) {
       table.style.setProperty(

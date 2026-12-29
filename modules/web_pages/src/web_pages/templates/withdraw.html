@@ -11,15 +11,15 @@
    names the incident, because the front page moves to a newer one by itself:
    a press that lands just after it has is about an incident nobody meant.
 
-   `hx-preserve` carries the button through a redraw as it is, so one that is
-   being answered stays switched off, though the answer says nothing of that. It
-   is matched by its id, which names the incident, so a newer incident's button
-   is a new one. #}
+   A redraw leaves the button alone while its `data-kept` is the same, so one
+   that is being answered stays switched off, though the answer says nothing of
+   that. Both that and the button's id name the incident, so a newer incident's
+   button is a new one. #}
 <div class="withdraw-slot">
   {% if not incident.status.is_terminal() %}
   <button id="withdraw-{{ incident.id }}"
           class="withdraw"
-          hx-preserve
+          data-kept="{{ incident.id }}"
           data-withdraw="{{ incident.id }}"
           hx-post="/incidents/{{ incident.id }}/withdraw"
           hx-request='{"timeout": 15000}'

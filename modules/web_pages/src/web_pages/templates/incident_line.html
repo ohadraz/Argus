@@ -42,15 +42,17 @@
      at a time instead of in the steps a poll can supply - and so that the
      time passing is not itself a change that forces the page to re-render.
      A finished incident has an end, and stops. The script writes it in the
-     same shape, with the hours once there is one. #}
+     same shape, with the hours once there is one. Sent with no space round
+     it, as the script writes it, or the script would write it again after
+     each redraw. #}
   <span class="unseen">open for</span>
   <span class="elapsed"
         data-opened="{{ incident.created_at.isoformat() }}"
         {% if incident.finished_at %}data-finished="{{ incident.finished_at.isoformat() }}"{% endif %}
         data-elapsed="{{ incident.elapsed_seconds }}">
-    {% set seconds = incident.elapsed_seconds %}
-    {% if seconds >= 3600 %}{{ "%d:%02d:%02d"|format(seconds // 3600, seconds // 60 % 60, seconds % 60) }}
-    {% else %}{{ "%d:%02d"|format(seconds // 60, seconds % 60) }}{% endif %}
+    {%- set seconds = incident.elapsed_seconds -%}
+    {%- if seconds >= 3600 -%}{{ "%d:%02d:%02d"|format(seconds // 3600, seconds // 60 % 60, seconds % 60) }}
+    {%- else -%}{{ "%d:%02d"|format(seconds // 60, seconds % 60) }}{%- endif -%}
   </span>
   <div class="controls">
     {% include "resolve.html" %}

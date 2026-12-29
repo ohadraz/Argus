@@ -3,8 +3,8 @@
 A polled page carries a version of what it says, and the page's script skips a
 reply at the version already on screen. These hold the two halves of that: the
 version stands still while nothing happens, and moves when something does. A
-redraw that does come changes only what differs, and carries each table of the
-evidence over whole, which is told by its id.
+redraw that does come changes only what differs, and leaves alone what says it is
+to be kept: the two controls, and each table of the evidence with the same rows.
 """
 
 from __future__ import annotations
@@ -33,12 +33,14 @@ WHAT_THE_HISTORY_POLLS: Final = "/history/list"
 # The `data-` attribute a polled page carries its version in.
 THE_VERSION: Final = "version"
 
-# Each table of the evidence an incident read, by what its id begins with.
-THE_METRICS: Final = "metrics"
-THE_LOGS: Final = "logs"
-THE_FLAGS: Final = "flags"
-THE_CHANGES: Final = "changes"
-A_TABLE_THAT_IS_KEPT: Final = ".//table[@hx-preserve]"
+# Each table of the evidence an incident read, by its id.
+THE_METRICS: Final = "metrics-table"
+THE_LOGS: Final = "logs-table"
+THE_FLAGS: Final = "flags-table"
+THE_CHANGES: Final = "changes-table"
+# What a redraw goes by: it leaves alone what carries the same as the answer does.
+KEPT_AT: Final = "data-kept"
+A_TABLE_THAT_IS_KEPT: Final = f".//table[@{KEPT_AT}]"
 
 # Where on the page it is looked for.
 THE_BODY: Final = ".//body"
@@ -154,9 +156,9 @@ def test_a_history_whose_incident_changed_status_polls_back_a_new_version() -> N
 def test_a_redraw_keeps_both_controls_as_they_are_for_the_same_incident(asked_for: str) -> None:
     # A real change still redraws, and a new control in place of the old one
     # would lose the note half typed, and could be pressed again while the
-    # first press is being answered. Each is kept by its id, which names the
-    # incident, so a newer incident's controls are new ones. Asked of the poll
-    # too, because it is the arriving control that says the old one is kept.
+    # first press is being answered. Each is kept by the incident it names, so a
+    # newer incident's controls are new ones. Asked of the poll too, because the
+    # one shown is kept only where the arriving one carries the same.
     incident_id = a_running_incident()
 
     Scenario() \
@@ -167,8 +169,8 @@ def test_a_redraw_keeps_both_controls_as_they_are_for_the_same_incident(asked_fo
             lambda: page_at(asked_for.format(incident_id))
         ) \
         .then(all_of(
-            _the_page_has(f"form[@id='resolve-{incident_id}'][@hx-preserve]"),
-            _the_page_has(f"button[@id='withdraw-{incident_id}'][@hx-preserve]")
+            _the_page_has(f"form[@id='resolve-{incident_id}'][@{KEPT_AT}='{incident_id}']"),
+            _the_page_has(f"button[@id='withdraw-{incident_id}'][@{KEPT_AT}='{incident_id}']")
         ))
 
 
@@ -193,7 +195,7 @@ def test_a_redraw_keeps_each_table_whose_rows_are_the_same() -> None:
 
 
 @pytest.mark.component
-def test_a_redraw_replaces_the_table_that_has_a_new_row() -> None:
+def test_a_redraw_goes_through_the_table_that_has_a_new_row() -> None:
     incident_id = an_incident_with_every_table()
     the_page_opened = page_at(f"/incidents/{incident_id}")
 
@@ -280,10 +282,12 @@ def _the_version_of(page: str) -> str:
 def _the_tables_with_new_rows_since(earlier: str, *, are: set[str]) -> Assertion[str]:
     def assertion(page: str) -> bool:
         opened_with, now_with = _the_tables_kept_on(earlier), _the_tables_kept_on(page)
-        replaced = {table for table, its_id in now_with.items() if opened_with[table] != its_id}
+        gone_through = {table for table, rows in now_with.items() if opened_with[table] != rows}
 
-        if replaced != are:
-            raise AssertionError(f"Expected the redraw to replace {are}, it replaces {replaced}.")
+        if gone_through != are:
+            raise AssertionError(
+                f"Expected the redraw to go through {are}, it goes through {gone_through}."
+            )
 
         return True
 
@@ -291,13 +295,15 @@ def _the_tables_with_new_rows_since(earlier: str, *, are: set[str]) -> Assertion
 
 
 def _the_tables_kept_on(page: str) -> dict[str, str]:
-    """The id of each table of the evidence, insisting that each says it is to
-    be kept: htmx takes an element with no such word for a new one."""
-    ids = [table.attrib["id"] for table in as_a_browser_builds(page).findall(A_TABLE_THAT_IS_KEPT)]
-    kept = {each.partition("-")[0]: each for each in ids}
+    """What each table of the evidence is kept at, by its id, insisting that each
+    says so: one that does not is gone through on every redraw."""
+    tables = as_a_browser_builds(page).findall(A_TABLE_THAT_IS_KEPT)
+    kept = {table.attrib["id"]: table.attrib[KEPT_AT] for table in tables}
 
-    if len(ids) != len(kept) or kept.keys() != {THE_METRICS, THE_LOGS, THE_FLAGS, THE_CHANGES}:
-        raise AssertionError(f"Expected each table of the evidence kept by its id, got {ids}.")
+    if sorted(kept) != sorted([THE_METRICS, THE_LOGS, THE_FLAGS, THE_CHANGES]):
+        raise AssertionError(
+            f"Expected each table of the evidence to say what it is kept at, got {list(kept)}."
+        )
 
     return kept
 
