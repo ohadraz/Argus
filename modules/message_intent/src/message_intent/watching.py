@@ -19,10 +19,10 @@ A process of its own rather than a part of the worker or the web: the worker
 walks incidents for minutes at a time and a message is not a walk, and the web
 answers the chat platform within three seconds, which a model does not.
 
-The process - its pool, the model provider, the chat platform - is built by its
-root, `apps.intent_reader`, which hands them to `IntentReader` as ports and
-repeats its two looks. Two such processes share the work: each try is claimed on
-the record before a model is asked (`PutOff`).
+The process - the record over its pool, the model provider, the chat platform -
+is built by its root, `apps.intent_reader`, which hands them to `IntentReader` as
+roles and ports and repeats its two looks. Two such processes share the work:
+each try is claimed on the record before a model is asked (`PutOff`).
 """
 
 from __future__ import annotations
@@ -38,17 +38,11 @@ from agent_runtime import LLMClient
 from conversation_contract import FailedSoFar, ThreadMessage
 from core import utc_now
 from core.models import IncidentStatus, Reference
-from core.replay import Replay
+from core.replay import Recorder, Replay
 from core.telemetry import ARGUS_INCIDENT_ID
 from incident_events import IncidentEvent
-from incident_record import (
-    IncidentReads,
-    calls_into,
-    incident_conversation_over,
-    incident_reads_over,
-)
+from incident_record import IncidentConversation, IncidentReads
 from narration import build_narration
-from postgres import Connections
 
 from message_intent.answering import answer
 from message_intent.classifying import classify
@@ -246,27 +240,23 @@ def _kept_failing(owed: ThreadMessage,
     return True
 
 
-def _giving_up_understanding(connections: Connections) -> GiveUp:
+def _giving_up_understanding(conversation: IncidentConversation) -> GiveUp:
     """What giving up on a message is, wired to the record."""
-    return partial(give_up_understanding,
-                   record=incident_conversation_over(connections))
+    return partial(give_up_understanding, record=conversation)
 
 
-def _giving_up_answering(connections: Connections) -> GiveUp:
+def _giving_up_answering(conversation: IncidentConversation, reads: IncidentReads) -> GiveUp:
     """What giving up on a question is, wired to the record."""
-    return partial(give_up_answering,
-                   status_of=status_from(incident_reads_over(connections)),
-                   record=incident_conversation_over(connections))
+    return partial(give_up_answering, status_of=status_from(reads), record=conversation)
 
 
-def _understanding(connections: Connections,
+def _understanding(conversation: IncidentConversation,
+                   reads: IncidentReads,
+                   recorder: Recorder,
                    model_for: ModelFor,
                    person_named: Callable[[str], str | None]) -> Understand:
-    """What understanding one message is, wired to the database and the chat
+    """What understanding one message is, wired to the record and the chat
     platform this process holds, and the model it is handed."""
-    recorder = calls_into(connections)
-    record = incident_conversation_over(connections)
-    reads = incident_reads_over(connections)
 
     # Where a message was written is the platform its reference is filed under -
     # the name the chat platform's adapter gave it, which is the name a person
@@ -284,17 +274,17 @@ def _understanding(connections: Connections,
                    meaning_of=meaning_of(written.incident_id, written.message.source),
                    status_of=status_from(reads),
                    person_named=person_named,
-                   record=record)
+                   record=conversation)
 
     return understand_one
 
 
-def _answering(connections: Connections, model_for: ModelFor) -> Answer:
-    """What answering one question is, wired to the database this process
-    holds, and the model it is handed."""
-    recorder = calls_into(connections)
-    record = incident_conversation_over(connections)
-    reads = incident_reads_over(connections)
+def _answering(conversation: IncidentConversation,
+               reads: IncidentReads,
+               recorder: Recorder,
+               model_for: ModelFor) -> Answer:
+    """What answering one question is, wired to the record this process holds,
+    and the model it is handed."""
 
     def answer_of(question: ThreadMessage, account: Sequence[IncidentEvent]) -> str | None:
         # The account it is handed said as the timeline, and the question told
@@ -305,7 +295,7 @@ def _answering(connections: Connections, model_for: ModelFor) -> Answer:
 
     def answer_one(question: ThreadMessage) -> None:
         answer_awaiting(question, account_of=reads.account, answer_of=answer_of,
-                        status_of=status_from(reads), record=record)
+                        status_of=status_from(reads), record=conversation)
 
     return answer_one
 
@@ -326,8 +316,11 @@ def status_from(reads: IncidentReads) -> Callable[[str], IncidentStatus | None]:
 @dataclass(frozen=True, kw_only=True)
 class IntentReader:
     """What understands what people write in incidents' threads and answers what
-    they ask, over the connections, the models and the chat platform its root
-    holds.
+    they ask, over the record, the models and the chat platform its root holds.
+
+    `conversation` is what people wrote and what was made of it, `reads` the
+    incident a question is answered from, and `recorder` the replay log each call
+    to a model is kept in.
 
     `classifying_for` and `answering_for` are each a client per incident over
     the process's provider, under the model and effort of the call it makes -
@@ -339,28 +332,27 @@ class IntentReader:
     whether it was done with anything, which is whether to look again at once.
     """
 
-    connections: Connections
+    conversation: IncidentConversation
+    reads: IncidentReads
+    recorder: Recorder
     classifying_for: ModelFor
     answering_for: ModelFor
     person_named: Callable[[str], str | None]
 
     def understand(self) -> bool:
         """One look at the messages nobody has understood yet."""
-        record = incident_conversation_over(self.connections)
-
-        return watch_once(record.not_understood,
-                          record.understanding_put_off,
-                          _understanding(self.connections, self.classifying_for,
-                                         self.person_named),
-                          record.not_understood_yet,
-                          _giving_up_understanding(self.connections)) > 0
+        return watch_once(self.conversation.not_understood,
+                          self.conversation.understanding_put_off,
+                          _understanding(self.conversation, self.reads, self.recorder,
+                                         self.classifying_for, self.person_named),
+                          self.conversation.not_understood_yet,
+                          _giving_up_understanding(self.conversation)) > 0
 
     def answer(self) -> bool:
         """One look at the questions understood and not yet answered."""
-        record = incident_conversation_over(self.connections)
-
-        return answer_once(record.awaiting_an_answer,
-                           record.answer_put_off,
-                           _answering(self.connections, self.answering_for),
-                           record.not_answered_yet,
-                           _giving_up_answering(self.connections)) > 0
+        return answer_once(self.conversation.awaiting_an_answer,
+                           self.conversation.answer_put_off,
+                           _answering(self.conversation, self.reads, self.recorder,
+                                      self.answering_for),
+                           self.conversation.not_answered_yet,
+                           _giving_up_answering(self.conversation, self.reads)) > 0

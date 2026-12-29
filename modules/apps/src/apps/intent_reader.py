@@ -2,8 +2,8 @@
 thread (spec §7.5a).
 
 `python -m apps.intent_reader`. What a message means and what it calls for is
-`message_intent`'s; this hands it who answers its model calls and the chat
-platform it asks about people, and starts its two loops.
+`message_intent`'s; this hands it the incident record, who answers its model
+calls and the chat platform it asks about people, and starts its two loops.
 """
 
 from __future__ import annotations
@@ -16,6 +16,7 @@ from typing import Final, NoReturn
 from agent_runtime import ModelPolicy, ModelProvider, build_llm_client
 from background_loop import pass_forever, side_by_side
 from core import TelemetrySettings, the_clock
+from incident_record import calls_into, incident_conversation_over, incident_reads_over
 from message_intent import IntentReader, IntentSettings, ModelFor, answering_policy
 from postgres import DatabaseSettings, StoreUnavailable, open_pool
 from telemetry import start_telemetry
@@ -95,7 +96,9 @@ def main() -> None:
             logger.info("intent reader started")
 
             classifying_for, answering_for = the_models_for(settings, models, provider)
-            reader = IntentReader(connections=pool.connection,
+            reader = IntentReader(conversation=incident_conversation_over(pool.connection),
+                                  reads=incident_reads_over(pool.connection),
+                                  recorder=calls_into(pool.connection),
                                   classifying_for=classifying_for,
                                   answering_for=answering_for,
                                   person_named=platform.person_named)

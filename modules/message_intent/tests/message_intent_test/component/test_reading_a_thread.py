@@ -31,7 +31,12 @@ from argus_testkit import (
 from conversation_contract import Meaning, ThreadMessage
 from core import utc_now
 from core.models import Alert, Reference, a_chat_message
-from incident_record import incident_conversation_over, ingest_a_message
+from incident_record import (
+    calls_into,
+    incident_conversation_over,
+    incident_reads_over,
+    ingest_a_message,
+)
 from incident_record.repository import incidents
 from message_intent import SUBMIT_ANSWER, IntentReader
 from message_intent.answering import ANSWER_FIELD, RESTS_ON_FIELD, SILENT_FIELD
@@ -268,7 +273,9 @@ def _a_model_submitting(tool: str,
 def _a_reader(*, classifying: LLMClient, answering: LLMClient) -> IntentReader:
     """The reader over the suite's database, asking `classifying` what a message
     meant and `answering` what a question's answer is."""
-    return IntentReader(connections=connect_from_env,
+    return IntentReader(conversation=incident_conversation_over(connect_from_env),
+                        reads=incident_reads_over(connect_from_env),
+                        recorder=calls_into(connect_from_env),
                         classifying_for=lambda _: classifying,
                         answering_for=lambda _: answering,
                         person_named=lambda _: None)

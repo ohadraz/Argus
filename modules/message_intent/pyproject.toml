@@ -11,7 +11,6 @@ dependencies = [
     "argus-core",
     "argus-conversation_contract",
     "argus-incident_events",
-    "argus-postgres",
     "argus-incident_record",
     # The incident's timeline said in words, for one question: what a person
     # asking about it is answered from.
@@ -22,6 +21,8 @@ dependencies = [
 
 [dependency-groups]
 dev = [
+    # The suites' connections, and the failure a refused write is raised as.
+    "argus-postgres",
     "argus-postgres_testkit",
     "argus-argus_testkit",
 ]

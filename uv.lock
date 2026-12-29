@@ -380,6 +380,7 @@ intent-reader = [
     { name = "argus-agent-runtime" },
     { name = "argus-background-loop" },
     { name = "argus-chat-platform", extra = ["slack"] },
+    { name = "argus-incident-record" },
     { name = "argus-llm-anthropic" },
     { name = "argus-message-intent" },
 ]
@@ -518,6 +519,7 @@ requires-dist = [
     { name = "argus-incident-events", marker = "extra == 'worker'", editable = "modules/incident_events" },
     { name = "argus-incident-memory", marker = "extra == 'deliverer'", editable = "modules/incident_memory" },
     { name = "argus-incident-memory", marker = "extra == 'worker'", editable = "modules/incident_memory" },
+    { name = "argus-incident-record", marker = "extra == 'intent-reader'", editable = "modules/incident_record" },
     { name = "argus-incident-record", marker = "extra == 'relay'", editable = "modules/incident_record" },
     { name = "argus-incident-record", marker = "extra == 'worker'", editable = "modules/incident_record" },
     { name = "argus-investigation-agent", marker = "extra == 'worker'", editable = "modules/investigation_agent" },
@@ -1631,13 +1633,13 @@ dependencies = [
     { name = "argus-incident-events" },
     { name = "argus-incident-record" },
     { name = "argus-narration" },
-    { name = "argus-postgres" },
     { name = "argus-wording" },
 ]
 
 [package.dev-dependencies]
 dev = [
     { name = "argus-argus-testkit" },
+    { name = "argus-postgres" },
     { name = "argus-postgres-testkit" },
 ]
 
@@ -1649,13 +1651,13 @@ requires-dist = [
     { name = "argus-incident-events", editable = "modules/incident_events" },
     { name = "argus-incident-record", editable = "modules/incident_record" },
     { name = "argus-narration", editable = "modules/narration" },
-    { name = "argus-postgres", editable = "modules/postgres" },
     { name = "argus-wording", editable = "modules/wording" },
 ]
 
 [package.metadata.requires-dev]
 dev = [
     { name = "argus-argus-testkit", editable = "test_support/argus_testkit" },
+    { name = "argus-postgres", editable = "modules/postgres" },
     { name = "argus-postgres-testkit", editable = "test_support/postgres_testkit" },
 ]
 

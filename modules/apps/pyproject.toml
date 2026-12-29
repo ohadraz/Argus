@@ -133,6 +133,8 @@ intent_reader = [
     "argus-agent_runtime",
     "argus-llm_anthropic",
     "argus-message_intent",
+    # The record the reader is handed, by role, is built here.
+    "argus-incident_record",
     "argus-chat_platform[slack]",
 ]
 schema = [
