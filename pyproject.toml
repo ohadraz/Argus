@@ -498,11 +498,13 @@ source_modules = ["agent_runtime"]
 forbidden_modules = ["*"]
 # Every agent and the model vendor's adapter take this, so whatever it imports
 # each of them installs. The kernel, for the policy a client is built with, the
-# replay it records into and whether the incident is still wanted - and nothing
+# replay it records into, whether the incident is still wanted, how a failure is
+# said and the names its spans and counts go by (`core.telemetry`) - and nothing
 # else: an agent here would be an agent installed by all the others, and the
 # vendor would be installed by every process that only names the port.
 ignore_imports = [
     "agent_runtime.** -> core.**",
+    "agent_runtime.asking -> core",
 ]
 unmatched_ignore_imports_alerting = "warn"
 

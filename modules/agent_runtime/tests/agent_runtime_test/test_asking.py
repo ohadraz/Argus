@@ -15,6 +15,7 @@ no longer be the answer to what was asked.
 
 from __future__ import annotations
 
+import logging
 from collections.abc import Callable
 
 import pytest
@@ -40,6 +41,7 @@ from argus_testkit import (
     Scenario,
     all_of,
     attempting,
+    one_record_was_logged,
     the_answer_was,
     the_same_error_reached_the_caller,
     these_were_collected,
@@ -54,6 +56,9 @@ SOME_ATTEMPTS = 2
 SOME_LIMIT = 60.0
 SOME_ANSWER = "resolve"
 SOME_OTHER_ANSWER = "question"
+# What a model that did not answer said of it, and the provider's word for why.
+SOME_WORDS = "the model declined: cyber"
+SOME_CATEGORY = "cyber"
 # An answer the model holds for an ask beyond the attempts, which it must never
 # be given the chance to send.
 AN_ANSWER_NEVER_ASKED_FOR = "asked once too often"
@@ -97,6 +102,38 @@ def test_a_model_that_did_not_answer_is_not_asked_again(some_failure: ModelDidNo
         .when(lambda: ask_until_answered(a_model, SOME_QUESTION, [SOME_TOOL], _the_answer_in,
                                          attempts=SOME_ATTEMPTS, within=SOME_LIMIT)) \
         .then(the_answer_was(None))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("some_failure", "category"), [
+    pytest.param(ModelRefused(SOME_WORDS, category=SOME_CATEGORY), SOME_CATEGORY,
+                 id="the model declined"),
+    pytest.param(AnswerTruncated(SOME_WORDS), None, id="its answer was cut short")
+])
+def test_why_a_model_did_not_answer_is_logged(
+    some_failure: ModelDidNotAnswer, category: str | None, caplog: pytest.LogCaptureFixture
+) -> None:
+    # The caller is told only that there is no answer, so this is the one place that can.
+    Scenario() \
+        .given(a_model := _a_model_answering(some_failure)) \
+        .when(lambda: ask_until_answered(a_model, SOME_QUESTION, [SOME_TOOL], _the_answer_in,
+                                         attempts=SOME_ATTEMPTS, within=SOME_LIMIT)) \
+        .then(one_record_was_logged(caplog, "agent_runtime.asking", logging.WARNING,
+                                    "model did not answer",
+                                    values={"failure": SOME_WORDS, "category": category}))
+
+
+@pytest.mark.unit
+def test_an_answer_that_could_not_be_used_is_logged_with_the_tries_left(
+    caplog: pytest.LogCaptureFixture
+) -> None:
+    Scenario() \
+        .given(a_model := _a_model_answering(_a_reply_in_prose(), _an_answer(SOME_ANSWER))) \
+        .when(lambda: ask_until_answered(a_model, SOME_QUESTION, [SOME_TOOL], _the_answer_in,
+                                         attempts=SOME_ATTEMPTS, within=SOME_LIMIT)) \
+        .then(one_record_was_logged(caplog, "agent_runtime.asking", logging.WARNING,
+                                    "model answer could not be used",
+                                    values={"tries_left": SOME_ATTEMPTS - 1}))
 
 
 @pytest.mark.unit

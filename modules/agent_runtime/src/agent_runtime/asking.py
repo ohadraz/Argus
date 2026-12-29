@@ -8,19 +8,25 @@ be a different question; a turn whose answer cannot be used asked again; a model
 that did not answer (a refusal, a truncated answer, a paused turn) not asked
 again, since the same question is likely to end the same way; and a provider
 that could not be reached, a request it would not take, or time that ran out, let
-through, since none is an answer to anything.
+through, since none is an answer to anything. Why there is no answer is logged here,
+because the caller is told only that there is none.
 """
 
 from __future__ import annotations
 
+import logging
 import time
 from collections.abc import Callable
 from typing import Protocol
 
-from agent_runtime.client import LLMClient, ModelDidNotAnswer
+from core import said_in_its_words
+
+from agent_runtime.client import LLMClient, ModelDidNotAnswer, ModelRefused
 from agent_runtime.tool_definition import ToolDefinition
 from agent_runtime.transcript import Transcript
 from agent_runtime.turn import Turn
+
+logger = logging.getLogger(__name__)
 
 
 class AsksUntilAnswered[T](Protocol):
@@ -55,15 +61,22 @@ def ask_until_answered[T](llm: LLMClient,
     what those before it left. Raises `OutOfTime` once they are up."""
     deadline = now() + within
 
-    for _ in range(attempts):
+    for tries_left in reversed(range(attempts)):
         try:
             turn = llm.converse(transcript, tools, within=deadline - now())
-        except ModelDidNotAnswer:
+        except ModelDidNotAnswer as failure:
+            logger.warning("model did not answer", extra={
+                "failure": said_in_its_words(failure),
+                "category": failure.category if isinstance(failure, ModelRefused) else None
+            })
+
             return None
 
         answered = read(turn)
 
         if answered is not None:
             return answered
+
+        logger.warning("model answer could not be used", extra={"tries_left": tries_left})
 
     return None
