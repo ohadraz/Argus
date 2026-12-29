@@ -10,7 +10,6 @@ from dataclasses import dataclass
 
 import pytest
 from argus_testkit import Scenario, the_answer_was
-from deployment_platform import THE_MOST_REPLICAS_ARGUS_MAY_ASK_FOR
 from deployment_platform.policy import (
     ComparedWithItsPlan,
     WhatAPutBackDoes,
@@ -26,7 +25,8 @@ from deployment_platform.policy import (
     what_a_put_back_does,
 )
 
-THE_MOST = THE_MOST_REPLICAS_ARGUS_MAY_ASK_FOR
+# The most replicas Argus may ask for of the service.
+THE_MOST = 12
 
 SOME_REVISION = "544cef3"
 ANOTHER_REVISION = "0d8e826"
@@ -60,7 +60,7 @@ class _Deployed:
 def test_a_scale_out_asks_for_twice_the_count_and_never_past_the_most(running: int,
                                                                       asked_for: int) -> None:
     Scenario() \
-        .when(lambda: the_count_to_ask_for(running)) \
+        .when(lambda: the_count_to_ask_for(running, most=THE_MOST)) \
         .then(the_answer_was(asked_for))
 
 
@@ -72,7 +72,7 @@ def test_a_deployment_is_as_large_as_it_may_be_from_the_most_up(running: int,
                                                                 *,
                                                                 as_large: bool) -> None:
     Scenario() \
-        .when(lambda: is_as_large_as_it_may_be(running)) \
+        .when(lambda: is_as_large_as_it_may_be(running, most=THE_MOST)) \
         .then(the_answer_was(as_large))
 
 
@@ -83,7 +83,7 @@ def test_a_deployment_is_as_large_as_it_may_be_from_the_most_up(running: int,
 def test_a_floor_goes_as_high_as_the_ceiling_and_never_past_the_most(ceiling: int,
                                                                      floor: int) -> None:
     Scenario() \
-        .when(lambda: the_highest_floor_within(ceiling)) \
+        .when(lambda: the_highest_floor_within(ceiling, most=THE_MOST)) \
         .then(the_answer_was(floor))
 
 
@@ -102,7 +102,7 @@ def test_a_plan_may_ask_for_the_count_the_rule_gives_and_no_other(found: int,
                                                                   *,
                                                                   may: bool) -> None:
     Scenario() \
-        .when(lambda: may_ask_for_the_count(asked_for, found=found)) \
+        .when(lambda: may_ask_for_the_count(asked_for, found=found, most=THE_MOST)) \
         .then(the_answer_was(may))
 
 
@@ -125,7 +125,8 @@ def test_a_plan_may_raise_the_floor_as_high_as_the_rule_allows(found: int,
     # A plan made earlier is held to the ceiling read now, which somebody may have
     # lowered since.
     Scenario() \
-        .when(lambda: may_ask_for_the_floor(asked_for, found=found, ceiling=ceiling)) \
+        .when(lambda: may_ask_for_the_floor(asked_for, found=found, ceiling=ceiling,
+                                            most=THE_MOST)) \
         .then(the_answer_was(may))
 
 

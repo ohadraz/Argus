@@ -9,10 +9,20 @@ one intent takes.
 The adapter is not exported here. It is built where a server is wired, and
 everything else is handed it typed as a port - so the one module allowed to
 name it is the one that has to.
+
+What a deployment of Argus declares of each service it deploys is here too
+(`DeployedServiceSettings`): an adapter is handed how a service is deployed, and
+declares none of it.
 """
 
 from __future__ import annotations
 
+from deployment_platform.deployed import (
+    DeployedAs,
+    DeployedAsOf,
+    DeployedService,
+    DeployedServiceSettings,
+)
 from deployment_platform.failures import (
     DeploymentPlatformError,
     DeploymentPlatformRefused,
@@ -20,7 +30,6 @@ from deployment_platform.failures import (
 )
 from deployment_platform.policy import the_first_of_each_stretch
 from deployment_platform.port import (
-    THE_MOST_REPLICAS_ARGUS_MAY_ASK_FOR,
     Applied,
     ComparedRollout,
     DeploymentPlatformReads,
@@ -34,9 +43,12 @@ from deployment_platform.port import (
 from deployment_platform.refusing import a_platform_refusal
 
 __all__ = [
-    "THE_MOST_REPLICAS_ARGUS_MAY_ASK_FOR",
     "Applied",
     "ComparedRollout",
+    "DeployedAs",
+    "DeployedAsOf",
+    "DeployedService",
+    "DeployedServiceSettings",
     "DeploymentPlatformError",
     "DeploymentPlatformReads",
     "DeploymentPlatformRefused",

@@ -291,9 +291,10 @@ class MarkedChange[Record: (ReplicaUndo, AutoscalerUndo, AcceleratorPinUndo), An
         marks show part of it landed. The sync switch is held to the same rule
         (`sync_switch`).
 
-        The plan is held to Argus's own rule again here rather than trusted, against
-        what is read now, and refused plainly where it is not one the rule gives:
-        the plan is the caller's data, and the rule is Argus's (`policy`).
+        The plan of a change not made yet is held to Argus's own rule again here
+        rather than trusted, against what is read now, and refused plainly where it is
+        not one the rule gives: the plan is the caller's data, and the rule is Argus's
+        (`policy`).
 
         A change written here is answered dated by the platform's answer to it, on
         its own clock. One already made is answered undated: the platform keeps no
@@ -543,6 +544,10 @@ class MarkedChange[Record: (ReplicaUndo, AutoscalerUndo, AcceleratorPinUndo), An
         is out there. A read that fails is refused as the platform's failure says; a
         plan Argus's rule would not give, plainly; and somebody's change since, as
         changed since.
+
+        The rule is asked of a change still to be made and not of one already made:
+        what it gives turns on how the service is declared (`deployed`), and a
+        declaration changed since the write unmakes nothing.
         """
         kind = self._kind
         record = planned.descriptor
@@ -557,6 +562,10 @@ class MarkedChange[Record: (ReplicaUndo, AutoscalerUndo, AcceleratorPinUndo), An
             ) from error
 
         compared = self._compared(record, found, claim)
+
+        if compared.made:
+            return found, compared
+
         no_such_plan = kind.why_the_rule_gives_no_such_plan(record, found.reading)
 
         if no_such_plan is not None:

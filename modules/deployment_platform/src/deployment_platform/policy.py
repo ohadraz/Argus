@@ -6,7 +6,8 @@ The port promises them (`port.DeploymentPlatformWrites`) and an adapter applies
 them, whichever platform it asks: what a platform says is the adapter's to read,
 and what Argus does about it is decided here. Pure functions over the values read,
 naming no platform, no object and no words - what is refused is the adapter's to
-say, since only it knows what it read.
+say, since only it knows what it read. `most`, wherever a rule takes it, is the most
+replicas Argus may ask for of the service (`deployed.DeployedAs`).
 """
 
 from __future__ import annotations
@@ -16,43 +17,43 @@ from enum import Enum, auto
 from itertools import groupby
 from typing import Protocol
 
-from deployment_platform.port import THE_MOST_REPLICAS_ARGUS_MAY_ASK_FOR
 
-
-def the_count_to_ask_for(running: int) -> int:
+def the_count_to_ask_for(running: int, *, most: int) -> int:
     """How many replicas a scale-out asks for of a deployment running `running`:
-    twice that, up to the most Argus may ask for and never past it."""
-    return min(running * 2, THE_MOST_REPLICAS_ARGUS_MAY_ASK_FOR)
+    twice that, up to `most` and never past it."""
+    return min(running * 2, most)
 
 
-def may_ask_for_the_count(asked_for: int | None, *, found: int) -> bool:
+def may_ask_for_the_count(asked_for: int | None, *, found: int, most: int) -> bool:
     """Whether a plan to scale out from `found` may ask for `asked_for`: the count
     the rule gives, and more than what was found. Never a plan that does not say
     what it asks for."""
     return (asked_for is not None
-            and asked_for == the_count_to_ask_for(found) and asked_for > found)
+            and asked_for == the_count_to_ask_for(found, most=most) and asked_for > found)
 
 
-def is_as_large_as_it_may_be(running: int) -> bool:
-    """Whether a deployment running `running` replicas is at the most Argus may
-    ask for, or past it - and a scale-out of it exhausted."""
-    return running >= THE_MOST_REPLICAS_ARGUS_MAY_ASK_FOR
+def is_as_large_as_it_may_be(running: int, *, most: int) -> bool:
+    """Whether a deployment running `running` replicas is at `most`, or past it -
+    and a scale-out of it exhausted."""
+    return running >= most
 
 
-def the_highest_floor_within(ceiling: int) -> int:
+def the_highest_floor_within(ceiling: int, *, most: int) -> int:
     """How high a pin may raise the floor of an autoscaler whose ceiling is
-    `ceiling`: to the ceiling, or to the most Argus may ask for where that is
-    lower."""
-    return min(ceiling, THE_MOST_REPLICAS_ARGUS_MAY_ASK_FOR)
+    `ceiling`: to the ceiling, or to `most` where that is lower."""
+    return min(ceiling, most)
 
 
-def may_ask_for_the_floor(asked_for: int, *, found: int, ceiling: int | None) -> bool:
+def may_ask_for_the_floor(asked_for: int, *,
+                          found: int,
+                          ceiling: int | None,
+                          most: int) -> bool:
     """Whether a plan to raise a floor from `found` may ask for `asked_for`: higher
-    than what was found, and no higher than `ceiling` allows - `None` where there
-    is no autoscaler to read one off, and nothing to hold the plan to but what it
-    found."""
+    than what was found, and no higher than `ceiling` and `most` allow - a `ceiling`
+    of `None` where there is no autoscaler to read one off, and nothing to hold the
+    plan to but what it found."""
     return asked_for > found and (ceiling is None
-                                  or asked_for <= the_highest_floor_within(ceiling))
+                                  or asked_for <= the_highest_floor_within(ceiling, most=most))
 
 
 def may_ask_for_the_card(asked_for: str, *, found: str | None) -> bool:

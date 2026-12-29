@@ -29,7 +29,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import datetime
-from typing import Final, Protocol
+from typing import Protocol
 
 from evidence_contract import PodPlacement, RolloutProgress
 from mitigation_contract import (
@@ -50,20 +50,6 @@ from mitigation_contract import (
     PutBack,
     ReplicaUndo,
 )
-
-# How far one scale-out may take a deployment, and how high a pin may raise an
-# autoscaler's floor. Two doublings past the three replicas this estate's one
-# deployment is declared with, which is the bound on the *size* of an attempt
-# where the gate's cap bounds the *number* of them - and either alone leaves the
-# other's failure available: a cap of two with no ceiling permits an unbounded
-# second attempt, and a ceiling with no cap permits attempts without end below it.
-#
-# The port's rather than an adapter's, because it is Argus's bound on what it asks
-# for, whichever platform is asked. A constant rather than a setting because this
-# estate has one deployment, and a figure configured per environment would be a
-# knob nobody has a second value for. The day there are two deployments of
-# different sizes, this is the line that moves.
-THE_MOST_REPLICAS_ARGUS_MAY_ASK_FOR: Final = 12
 
 
 @dataclass(frozen=True)
@@ -280,7 +266,8 @@ class DeploymentPlatformWrites(DeploymentPlatformReads, Protocol):
     # A deployment given more replicas than it is running, and put back.
     #
     # How many is worked out and never asked for: twice the count the platform
-    # says is running, and never past `THE_MOST_REPLICAS_ARGUS_MAY_ASK_FOR`.
+    # says is running, and never past the most Argus may ask for of the service
+    # (`deployed.DeployedAs`).
     # There is no intent for the reverse: being wrong about adding capacity costs
     # money, and being wrong about removing it costs an outage. A count an
     # autoscaler owns is the controller's, and nobody's to put back.
@@ -296,8 +283,8 @@ class DeploymentPlatformWrites(DeploymentPlatformReads, Protocol):
     # Held by raising its floor to its ceiling and no further: the controller is
     # left running with nowhere to scale down to, nothing is removed, and the
     # ceiling - a bound a human declared - is never moved, since lowering it
-    # would take capacity away. Nor is the floor raised past
-    # `THE_MOST_REPLICAS_ARGUS_MAY_ASK_FOR`.
+    # would take capacity away. Nor is the floor raised past the most replicas
+    # Argus may ask for of the service.
     #
     # It mitigates and resolves nothing: whatever the controller was reacting to
     # is still there.

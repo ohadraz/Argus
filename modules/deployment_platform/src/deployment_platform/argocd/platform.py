@@ -29,6 +29,7 @@ from deployment_platform.argocd.client import ArgoCdClient, ArgoCdSettings
 from deployment_platform.argocd.pinning import AutoscalerPinsOnArgoCd
 from deployment_platform.argocd.rolling_back import RollbacksOnArgoCd
 from deployment_platform.argocd.scaling import ScaleOutsOnArgoCd
+from deployment_platform.deployed import DeployedAsOf
 from deployment_platform.port import (
     ComparedRollout,
     DeploymentRecord,
@@ -44,8 +45,9 @@ class ArgoCd:
     Built by the write tier's root alone; the read tier's is `ArgoCdReads`. It
     holds the account the server records Argus's own changes under
     (`argocd_actor`), since whose a rollback is the server says by who made each
-    history entry, and nothing in a call names it. `transport` is where a test
-    puts the server; left out, requests go over the network.
+    history entry, and nothing in a call names it. `deployed_as` says how each
+    service is deployed, and so how much Argus may ask for of it. `transport` is
+    where a test puts the server; left out, requests go over the network.
 
     Its four intents are annotated with the port's own types: left to be
     inferred, each would be the adapter's class, which a type checker refuses
@@ -60,11 +62,12 @@ class ArgoCd:
 
     def __init__(self,
                  settings: ArgoCdSettings,
+                 deployed_as: DeployedAsOf,
                  transport: httpx2.BaseTransport | None = None) -> None:
         self._server = ArgoCdClient(settings, transport)
         self.rollbacks = RollbacksOnArgoCd(self._server, settings.argocd_actor)
-        self.scale_outs = ScaleOutsOnArgoCd(self._server)
-        self.autoscaler_pins = AutoscalerPinsOnArgoCd(self._server)
+        self.scale_outs = ScaleOutsOnArgoCd(self._server, deployed_as)
+        self.autoscaler_pins = AutoscalerPinsOnArgoCd(self._server, deployed_as)
         self.accelerator_pins = AcceleratorPinsOnArgoCd(self._server)
 
     def deployments_of(self, application: str, /) -> list[DeploymentRecord]:

@@ -16,6 +16,7 @@ from typing import Final
 from cache_store.redis import RedisSettings, RedisStore
 from code_host.github import GitHub, GitHubSettings
 from core import TelemetrySettings, the_clock
+from deployment_platform import DeployedServiceSettings
 from deployment_platform.argocd import ArgoCd, ArgoCdSettings
 from flag_provider.unleash import Unleash, UnleashSettings
 from mcp_transport import WriteMcpEndpoint
@@ -88,8 +89,9 @@ def main(holds: OpensHolds = holds_once_the_database_answers) -> None:
             # deployment declares it.
             RepositorySettings().of,
             # The adapter is built here and nowhere else in this tier, and handed
-            # on as the writes port: no action names a route.
-            ArgoCd(ArgoCdSettings()),
+            # on as the writes port: no action names a route. How each service is
+            # deployed is this deployment's to declare.
+            ArgoCd(ArgoCdSettings(), DeployedServiceSettings().of),
             # The cache store's adapter, built here for the same reason and
             # handed on as its port: no action names a command or a client.
             RedisStore(RedisSettings()),

@@ -31,13 +31,16 @@ from argus_testkit import (
     Scenario,
     all_of,
     an_error_was_raised,
+    as_handed,
     attempting,
     the_answer_was,
 )
 from deployment_platform import (
-    THE_MOST_REPLICAS_ARGUS_MAY_ASK_FOR,
     Applied,
     ComparedRollout,
+    DeployedAsOf,
+    DeployedService,
+    DeployedServiceSettings,
     DeploymentPlatformError,
     DeploymentPlatformReads,
     DeploymentPlatformRefused,
@@ -176,10 +179,13 @@ A_LATER_START = datetime(2026, 11, 25, 9, 7, 41, tzinfo=UTC)
 AN_EARLIER_START_MID_SECOND = AN_EARLIER_START.replace(microsecond=652000)
 A_LATER_START_MID_SECOND = A_LATER_START.replace(microsecond=208000)
 
+# The most replicas Argus may ask for of a service nobody declared.
+THE_MOST = 12
+
 # The count the application runs, a quarter of the most replicas Argus may ask
 # for - so a scale-out doubles it, short of the cap, rather than stopping there or
 # being refused as exhausted.
-THE_COUNT_RUNNING = THE_MOST_REPLICAS_ARGUS_MAY_ASK_FOR // 4
+THE_COUNT_RUNNING = THE_MOST // 4
 SOME_OTHER_COUNT = 2 * THE_COUNT_RUNNING
 # How many of them a rollout part way through has yet to replace.
 SOME_COUNT_BEHIND = 2
@@ -189,8 +195,8 @@ SOME_COUNT_BEHIND = 2
 # to the ceiling itself, rather than stopping at the cap.
 SOME_AUTOSCALER = Autoscaler(name="io-shop-hpa", namespace="production")
 BOUNDS_WITH_ROOM_UNDER_THE_CAP = AutoscalerBounds(
-    floor=THE_MOST_REPLICAS_ARGUS_MAY_ASK_FOR // 6,
-    ceiling=THE_MOST_REPLICAS_ARGUS_MAY_ASK_FOR * 2 // 3
+    floor=THE_MOST // 6,
+    ceiling=THE_MOST * 2 // 3
 )
 
 # The mark an intent's change is made under, and the moment it says it was
@@ -235,12 +241,14 @@ class _StandsUpToRead(Protocol):
 
 def _argo_cd(state: PlatformState,
              *,
+             declaring: tuple[DeployedService, ...] = (),
              argus_account: str | None = THE_ACCOUNT_ARGUS_SIGNS_IN_AS,
              unreachable: bool = False) -> _Standing:
     argo_cd = argo_cd_holding(state, clock=lambda: SOME_MOMENT, unreachable=unreachable)
     settings = argo_cd_settings(argus_account)
 
-    return _Standing(platform=ArgoCd(settings, transport=argo_cd.transport),
+    return _Standing(platform=ArgoCd(settings, _deployed_as(declaring),
+                                     transport=argo_cd.transport),
                      server=ArgoCdClient(settings, transport=argo_cd.transport),
                      finished=argo_cd.finished)
 
@@ -885,7 +893,7 @@ def test_a_pin_to_a_card_put_back_holds_the_pods_to_none_and_syncs_itself_again(
 @pytest.mark.integration
 def test_a_scale_out_asks_for_no_more_than_the_most_argus_may_ask_for() -> None:
     # Twice this count is past the most, so the most is what is asked for.
-    a_count_twice_which_is_too_many = THE_MOST_REPLICAS_ARGUS_MAY_ASK_FOR * 2 // 3
+    a_count_twice_which_is_too_many = THE_MOST * 2 // 3
 
     def scaled_out() -> int:
         a_standing.platform.scale_outs.make(
@@ -899,13 +907,13 @@ def test_a_scale_out_asks_for_no_more_than_the_most_argus_may_ask_for() -> None:
             replicas=a_count_twice_which_is_too_many
         )))) \
         .when(scaled_out) \
-        .then(the_answer_was(THE_MOST_REPLICAS_ARGUS_MAY_ASK_FOR))
+        .then(the_answer_was(THE_MOST))
 
 
 @pytest.mark.integration
 @pytest.mark.parametrize("running", [
-    pytest.param(THE_MOST_REPLICAS_ARGUS_MAY_ASK_FOR, id="at the most"),
-    pytest.param(THE_MOST_REPLICAS_ARGUS_MAY_ASK_FOR + 1, id="past the most")
+    pytest.param(THE_MOST, id="at the most"),
+    pytest.param(THE_MOST + 1, id="past the most")
 ])
 def test_a_deployment_as_large_as_argus_may_make_it_is_not_scaled_out(running: int) -> None:
     Scenario() \
@@ -918,7 +926,7 @@ def test_a_deployment_as_large_as_argus_may_make_it_is_not_scaled_out(running: i
 def test_an_autoscaler_pin_raises_the_floor_no_higher_than_the_most_argus_may_ask_for() -> None:
     # The ceiling is past the most, so the most is where the floor stops - and
     # the ceiling, which a person declared, is left where it is.
-    a_ceiling_past_the_most = THE_MOST_REPLICAS_ARGUS_MAY_ASK_FOR * 2
+    a_ceiling_past_the_most = THE_MOST * 2
 
     def pinned() -> AutoscalerBounds:
         a_standing.platform.autoscaler_pins.make(
@@ -932,14 +940,14 @@ def test_an_autoscaler_pin_raises_the_floor_no_higher_than_the_most_argus_may_as
             autoscaler=_an_autoscaler_between(THE_COUNT_RUNNING, a_ceiling_past_the_most)
         )))) \
         .when(pinned) \
-        .then(the_answer_was(AutoscalerBounds(floor=THE_MOST_REPLICAS_ARGUS_MAY_ASK_FOR,
+        .then(the_answer_was(AutoscalerBounds(floor=THE_MOST,
                                               ceiling=a_ceiling_past_the_most)))
 
 
 @pytest.mark.integration
 @pytest.mark.parametrize(("floor", "ceiling"), [
     pytest.param(THE_COUNT_RUNNING, THE_COUNT_RUNNING, id="a floor at its ceiling"),
-    pytest.param(THE_MOST_REPLICAS_ARGUS_MAY_ASK_FOR, THE_MOST_REPLICAS_ARGUS_MAY_ASK_FOR * 2,
+    pytest.param(THE_MOST, THE_MOST * 2,
                  id="a floor at the most argus may ask for")
 ])
 def test_an_autoscaler_with_no_room_for_a_pin_is_not_pinned(floor: int, ceiling: int) -> None:
@@ -949,6 +957,51 @@ def test_an_autoscaler_with_no_room_for_a_pin_is_not_pinned(floor: int, ceiling:
         )))) \
         .when(attempting(lambda: a_standing.platform.autoscaler_pins.plan(FOR_THE_APPLICATION))) \
         .then(_refused_as(ChangeRefusalKind.EXHAUSTED))
+
+
+@pytest.mark.integration
+def test_each_service_is_scaled_out_as_far_as_it_is_declared_it_may_be() -> None:
+    # One declared to take fewer than its double and one declared to take more than a
+    # service nobody declared: either held to the other's limit asks for another count.
+    a_small_service, a_large_service = "checkout", "catalogue"
+    a_low_limit, a_high_limit = THE_COUNT_RUNNING + 1, THE_MOST * 2
+
+    def scaled_out() -> dict[str, int]:
+        return {service: a_standing.platform.scale_outs.plan(
+                    OnAnApplication(application=service)).descriptor.replicas_asked_for or 0
+                for service in (a_small_service, a_large_service)}
+
+    Scenario() \
+        .given(a_standing := _argo_cd(
+            _a_platform_holding(_an_application(name=a_small_service, replicas=THE_COUNT_RUNNING),
+                                _an_application(name=a_large_service, replicas=THE_MOST)),
+            declaring=(DeployedService(service=a_small_service, most_replicas=a_low_limit),
+                       DeployedService(service=a_large_service, most_replicas=a_high_limit))
+        )) \
+        .when(scaled_out) \
+        .then(the_answer_was({a_small_service: a_low_limit, a_large_service: a_high_limit}))
+
+
+@pytest.mark.integration
+def test_each_service_s_floor_is_raised_as_far_as_it_is_declared_it_may_be() -> None:
+    a_small_service, a_large_service = "checkout", "catalogue"
+    a_low_limit, a_high_limit = THE_COUNT_RUNNING + 1, THE_MOST * 2
+    an_autoscaler = _an_autoscaler_between(THE_COUNT_RUNNING, a_high_limit + 1)
+
+    def raised() -> dict[str, int]:
+        return {service: a_standing.platform.autoscaler_pins.plan(
+                    OnAnApplication(application=service)).descriptor.min_replicas_asked_for
+                for service in (a_small_service, a_large_service)}
+
+    Scenario() \
+        .given(a_standing := _argo_cd(
+            _a_platform_holding(_an_application(name=a_small_service, autoscaler=an_autoscaler),
+                                _an_application(name=a_large_service, autoscaler=an_autoscaler)),
+            declaring=(DeployedService(service=a_small_service, most_replicas=a_low_limit),
+                       DeployedService(service=a_large_service, most_replicas=a_high_limit))
+        )) \
+        .when(raised) \
+        .then(the_answer_was({a_small_service: a_low_limit, a_large_service: a_high_limit}))
 
 
 @pytest.mark.integration
@@ -1114,6 +1167,11 @@ def _an_application(**changed: Any) -> ApplicationState:
         "pods": (Pod(name="io-shop-1", node=SOME_NODE, started_at=AN_EARLIER_START),),
         **changed
     })
+
+
+def _deployed_as(declared: tuple[DeployedService, ...]) -> DeployedAsOf:
+    """How each service is deployed, as a deployment that declares `declared` says."""
+    return as_handed(DeployedServiceSettings)(deployed_services=declared).of
 
 
 def _an_autoscaler_between(floor: int, ceiling: int) -> AutoscalerState:
