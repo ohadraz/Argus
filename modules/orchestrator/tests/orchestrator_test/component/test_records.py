@@ -1110,6 +1110,29 @@ def test_a_candidate_formed_inside_a_step_is_written(a_clean_database: None) -> 
         )
 
 
+@pytest.mark.component
+def test_what_came_of_a_candidate_is_kept_on_it(a_clean_database: None) -> None:
+    some_result = "refuted: still at the incident's level"
+
+    with connect_from_env() as conn:
+        incident_id = incidents.create(conn, DONT_CARE_ALERT, at=utc_now())
+        a_candidate = a_determined_hypothesis(incident_id)
+        hypotheses.record(conn, a_candidate)
+
+    records = Records(connect_from_env, publisher_for=events_into_connection)
+
+    Scenario() \
+        .given(
+            a_candidate
+        ) \
+        .when(
+            lambda: records.outcome(a_candidate.id, tested=True, result=some_result)
+        ) \
+        .then(
+            _what_came_of_its_candidates_is(incident_id, [(True, some_result)])
+        )
+
+
 def _written_at_step(conn: Connection,
                      step: int,
                      candidate: Hypothesis,
@@ -1163,6 +1186,26 @@ def _the_candidates_are(incident_id: str, expected: list[str]) -> Assertion[obje
             raise AssertionError(
                 f"Expected incident [{incident_id}] to keep the candidates {expected}, "
                 f"it keeps {kept}."
+            )
+
+        return True
+
+    return assertion
+
+
+def _what_came_of_its_candidates_is(
+    incident_id: str, expected: list[tuple[bool, str | None]]
+) -> Assertion[object]:
+    """Of each candidate, whether it was tested and the result."""
+    def assertion(dont_care_result: object) -> bool:
+        with connect_from_env() as conn:
+            kept = [(candidate.tested, candidate.result)
+                    for candidate in hypotheses.get_all_by_incident(conn, incident_id)]
+
+        if kept != expected:
+            raise AssertionError(
+                f"Expected what came of the candidates of incident [{incident_id}] to be "
+                f"{expected}, it is {kept}."
             )
 
         return True

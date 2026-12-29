@@ -20,6 +20,7 @@ from argus_testkit import (
     calling,
     dont_care_sleep,
     one_record_was_logged,
+    the_answer_was,
 )
 from core import RunLost, new_id, to_iso_minute
 from core.still_wanted import StillWanted
@@ -57,6 +58,7 @@ from mitigation_contract import (
     FLAG_CHANGES,
     ROLLBACKS,
     SCALE_OUTS,
+    ChangeFound,
     ChangeKind,
     ChangeRefused,
     DeploymentRef,
@@ -1779,6 +1781,30 @@ def test_a_plan_that_failed_otherwise_escalates_knowing_it_left_nothing(
 
 
 @pytest.mark.unit
+def test_whether_a_change_is_still_argus_s_is_answered_as_the_write_tier_found_it() -> None:
+    # What a walk resumed after the worker that made the change died asks before it
+    # watches it. Asked about a flag, the one kind whose answer needs the plan as well as
+    # the way back. How each kind asks is its own suite's.
+    some_flag = "a-flag-somebody-may-have-set-since"
+    the_answer = ChangeFound(still_argus_s=False, found="somebody set it since")
+
+    Scenario() \
+        .given(
+            the_plan := a_plan_of(an_undo_descriptor_for(some_flag)),
+            asking := _a_flag_s_check_answering(the_answer)
+        ) \
+        .when(
+            lambda: _a_mitigator(writes=the_writes(flag_still_argus_s=asking)).still_argus_s(
+                the_plan, the_plan.descriptor
+            )
+        ) \
+        .then(all_of(
+            the_answer_was(the_answer),
+            _the_write_was_handed(asking, the_plan, the_plan.descriptor)
+        ))
+
+
+@pytest.mark.unit
 def test_a_resumed_watch_does_not_take_rows_restored_before_the_write_answered_as_the_sight(
 ) -> None:
     # The watch dates the action's minute by what it is handed, not by when it
@@ -1800,6 +1826,14 @@ def test_a_resumed_watch_does_not_take_rows_restored_before_the_write_answered_a
         .then(
             _the_watch_was_handed(watch, acted_from=_CLAIMED_AT, onset=THE_ONSET)
         )
+
+
+def _a_flag_s_check_answering(found: ChangeFound) -> MagicMock:
+    """The write tier's read of whether a flag is still as Argus left it."""
+    check: MagicMock = create_autospec(PerformingWrites, instance=True).flag_still_argus_s
+    check.return_value = found
+
+    return check
 
 
 def _a_restarter_bringing_up(service: str) -> MagicMock:
