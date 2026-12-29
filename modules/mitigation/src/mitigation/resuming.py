@@ -134,8 +134,7 @@ class Resumption(AttemptCollaborators):
             estate=collaborators.estate, ledger=collaborators.ledger,
             take=collaborators.take, still_wanted=collaborators.still_wanted,
             acting_for=collaborators.acting_for,
-            publisher=collaborators.publisher, now=collaborators.now,
-            replay=collaborators.replay
+            publisher=collaborators.publisher, now=collaborators.now
         )
 
 
@@ -290,8 +289,7 @@ def _the_claim_resumed(attempt: AttemptFor,
         answer = resumption.estate.whether_it_was_made(
             action, planned,
             change_made=partial(_the_change_was_found_made, resumption, claimed,
-                                attempt=attempt),
-            replay=resumption.replay
+                                attempt=attempt)
         )
 
         if isinstance(answer, NobodyCanSay):
@@ -467,7 +465,7 @@ def _whether_it_still_stands(attempt: AttemptFor,
     or, where the read itself failed, nobody can say, in its own words. A lost
     run raises: the incident is another claim's walk."""
     try:
-        return resumption.estate.still_argus_s(planned, descriptor, replay=resumption.replay)
+        return resumption.estate.still_argus_s(planned, descriptor)
     except Exception as error:
         logger.warning("whether a resumed change still stands could not be read",
                        exc_info=True, extra={"hypothesis_id": attempt.hypothesis.id})
@@ -507,8 +505,7 @@ def _the_change_watched(attempt: AttemptFor,
             resumption.ledger,
             incident_id=attempt.incident_id,
             hypothesis_id=attempt.hypothesis.id
-        ),
-        replay=resumption.replay
+        )
     )
 
     return the_attempt_recorded(attempt, result, acted_at, resumption.ledger,
@@ -537,8 +534,7 @@ def _the_put_back_resumed(attempt: AttemptFor,
             action.action_type,
             performed_as_recorded(action, descriptor),
             because,
-            still_wanted=resumption.still_wanted,
-            replay=resumption.replay
+            still_wanted=resumption.still_wanted
         )
 
     return the_attempt_recorded(attempt, result, _when_it_was_made(claimed),

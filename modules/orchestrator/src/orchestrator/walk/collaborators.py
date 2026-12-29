@@ -24,7 +24,6 @@ from __future__ import annotations
 from collections.abc import Callable
 from dataclasses import dataclass
 
-from core.replay import Recorder
 from incident_events import Publisher
 from incident_record import EndedByAPerson, StillHeld, WaitForPeople
 
@@ -130,8 +129,8 @@ class WalkPorts:
 
     What says where an incident stands, whether anybody still wants it, whether
     the run is still this process's and whether it is on its last try; and what
-    no one step owns: where events and receipts go, what people said, and how
-    many rounds there are.
+    no one step owns: where events go, what people said, and how many rounds
+    there are.
     """
 
     transition_incident: TransitionIncident
@@ -155,7 +154,6 @@ class WalkPorts:
     # the incident is over has yet to answer (D11). Asked before every node.
     wait_for_people: WaitForPeople
     publisher: Publisher
-    recorder: Recorder
     # What people told the incident in its thread, as leads. The one input to an
     # incident Argus did not produce, read as the walk goes because a person can
     # write while an agent is working.

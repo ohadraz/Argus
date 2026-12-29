@@ -12,7 +12,6 @@ import pytest
 from anomaly import AnomalyThresholds
 from argus_testkit import (
     Assertion,
-    Kept,
     Scenario,
     all_of,
     an_error_was_raised,
@@ -23,7 +22,6 @@ from argus_testkit import (
     one_record_was_logged,
 )
 from core import RunLost, new_id, to_iso_minute
-from core.replay import CallType, Replay, ReplayEntry
 from core.still_wanted import StillWanted
 from evidence_contract import AlertRuleStanding, MetricBucket, ServiceUnderRule
 from incident_events import IncidentEvent, Narrator, Publisher, RecoveryChecked
@@ -48,7 +46,6 @@ from mitigation.kinds import (
     UndoingKindOf,
     undo_change,
 )
-from mitigation.receipting import ALERT_RULE_TOOL, METRICS_SUMMARY_TOOL
 from mitigation.tools import (
     ArrivalFor,
     Clock,
@@ -58,7 +55,6 @@ from mitigation.tools import (
     PerformingWrites,
     RuleReader,
     Sleeper,
-    an_action_in_force_at_once,
 )
 from mitigation.trying import UndoChange, WatchTheService
 from mitigation.watching import Settled
@@ -116,7 +112,6 @@ from mitigation_test.framework.builders import (
     nobody_changed_it,
     nobody_wanted_it_before_it_was_taken,
     nobody_wants_it_any_more,
-    receipts_nobody_reads,
     somebody_changed_it,
     the_way_back,
     the_writes,
@@ -327,7 +322,6 @@ class _AskedWith(TypedDict):
     waiting_on: IncidentWaitedOn
     change_made: ChangeMade
     put_back_owed: PutBackOwed
-    replay: Replay
 
 
 class _Instead(TypedDict, total=False):
@@ -338,19 +332,17 @@ class _Instead(TypedDict, total=False):
     waiting_on: IncidentWaitedOn
     change_made: ChangeMade
     put_back_owed: PutBackOwed
-    replay: Replay
 
 
 def _asked_with(**instead: Unpack[_Instead]) -> _AskedWith:
     """What taking an action is asked with, as a case about something else needs
     it: a plan nothing reads, the claim's moment `_CLAIMED_AT`, an incident
-    wanted throughout, nobody listening for the change or its put-back, and
-    receipts nobody reads. A case names what it asks with instead."""
+    wanted throughout, and nobody listening for the change or its put-back. A
+    case names what it asks with instead."""
     built = _AskedWith(plan=DONT_CARE_PLAN, acted_from=_CLAIMED_AT,
                        waiting_on=_an_incident_waited_on(),
                        change_made=_dont_care_change_made,
-                       put_back_owed=_dont_care_put_back_owed,
-                       replay=receipts_nobody_reads())
+                       put_back_owed=_dont_care_put_back_owed)
     built.update(instead)
 
     return built
@@ -1656,8 +1648,7 @@ def test_an_undoable_action_is_planned_by_its_kind_through_the_write_tier() -> N
         ) \
         .when(
             lambda: _a_mitigator(writes=the_writes(plan=planning)).plan(
-                _a_scale_out_of(SOME_APPLICATION),
-                replay=receipts_nobody_reads()
+                _a_scale_out_of(SOME_APPLICATION)
             )
         ) \
         .then(all_of(
@@ -1682,8 +1673,7 @@ def test_an_action_that_leaves_nothing_to_put_back_has_no_plan(
         .given(action := an_action()) \
         .when(
             lambda: _a_mitigator().plan(
-                action,
-                replay=receipts_nobody_reads()
+                action
             )
         ) \
         .then(
@@ -1714,8 +1704,7 @@ def test_a_plan_refused_as_spent_is_not_attempted_as_a_spent_write_was(
         ) \
         .when(
             lambda: _a_mitigator(writes=the_writes(plan=nothing_left_to_do)).plan(
-                an_action(),
-                replay=receipts_nobody_reads()
+                an_action()
             )
         ) \
         .then(all_of(
@@ -1750,8 +1739,7 @@ def test_a_plan_whose_platform_was_not_there_narrows_the_walk_as_a_write_s_did()
             lambda: _a_mitigator(
                 writes=the_writes(plan=the_platform_was_not_answering)
             ).plan(
-                _a_rollback_of(SOME_APPLICATION),
-                replay=receipts_nobody_reads()
+                _a_rollback_of(SOME_APPLICATION)
             )
         ) \
         .then(all_of(
@@ -1783,8 +1771,7 @@ def test_a_plan_that_failed_otherwise_escalates_knowing_it_left_nothing(
         ) \
         .when(
             lambda: _a_mitigator(writes=the_writes(plan=the_plan_failed)).plan(
-                _a_rollback_of(SOME_APPLICATION),
-                replay=receipts_nobody_reads()
+                _a_rollback_of(SOME_APPLICATION)
             )
         ) \
         .then(all_of(
@@ -1815,8 +1802,7 @@ def test_a_resumed_watch_does_not_take_rows_restored_before_the_write_answered_a
                       undo_descriptor=an_undo_descriptor_for(DONT_CARE_FLAG)),
             acted_from=_CLAIMED_AT,
             waiting_on=_an_incident_waited_on(onset=THE_ONSET),
-            put_back_owed=_dont_care_put_back_owed,
-            replay=receipts_nobody_reads()
+            put_back_owed=_dont_care_put_back_owed
         )) \
         .then(
             _the_watch_was_handed(watch, acted_from=_CLAIMED_AT, onset=THE_ONSET)
@@ -2002,8 +1988,8 @@ def _the_kind_performed(kind: MagicMock,
                         plan: Planned[Any],
                         over: MagicMock) -> Assertion[Outcome]:
     """That the kind performed this action once, from this plan, over writes that
-    reach `over`, the Mitigator's own. What the kind is handed keeps a receipt
-    for each write, so it is known by where a write made through it arrives."""
+    reach `over`, the Mitigator's own: known by where a write made through what
+    the kind was handed arrives."""
     def assertion(dont_care_outcome: Outcome) -> bool:
         performed = kind.perform.call_args_list
 
@@ -2831,7 +2817,6 @@ def test_the_watch_waits_on_the_arrival_chosen_for_the_action() -> None:
     some_action = an_action_setting(DONT_CARE_FLAG, enabled=False)
     the_arrival: MagicMock = create_autospec(HasArrived, instance=True)
     arrivals: MagicMock = create_autospec(ArrivalFor, instance=True, return_value=the_arrival)
-    some_receipts = receipts_nobody_reads()
 
     Scenario() \
         .given(
@@ -2846,11 +2831,11 @@ def test_the_watch_waits_on_the_arrival_chosen_for_the_action() -> None:
                 watch_the_service=watch
             ).take(
                 an_admission_of(some_action),
-                **_asked_with(replay=some_receipts)
+                **_asked_with()
             )
         ) \
         .then(all_of(
-            _the_arrival_was_chosen_for(arrivals, some_action, some_receipts),
+            _the_arrival_was_chosen_for(arrivals, some_action),
             _the_watch_waited_on(watch, the_arrival)
         ))
 
@@ -2889,7 +2874,7 @@ def _a_rule_standing(*, service_is: ServiceUnderRule,
 
 
 # What the rule that paged answers where the watch is stood in: nothing reads
-# it, beyond its receipt.
+# it.
 DONT_CARE_STANDING = _a_rule_standing(service_is=ServiceUnderRule.NORMAL,
                                       evaluated_at=ACTION_TIME)
 
@@ -3207,8 +3192,7 @@ def test_a_change_already_made_is_watched_and_judged_as_one_just_made_is() -> No
             Performed(said=DONT_CARE_WHAT_IT_DID, undo_descriptor=the_change_made),
             acted_from=_CLAIMED_AT,
             waiting_on=_an_incident_waited_on(),
-            put_back_owed=_dont_care_put_back_owed,
-            replay=receipts_nobody_reads()
+            put_back_owed=_dont_care_put_back_owed
         )) \
         .then(
             the_verdict_is(Verdict.CONFIRMED)
@@ -3230,8 +3214,7 @@ def test_a_refutation_owed_back_is_settled_on_its_own_as_the_whole_attempt_settl
             an_action_setting(DONT_CARE_FLAG, enabled=True).action_type,
             Performed(said=DONT_CARE_WHAT_IT_DID, undo_descriptor=some_change),
             THE_SERVICE_WAS_STILL_FAILING,
-            still_wanted=wanted_all_along(),
-            replay=receipts_nobody_reads()
+            still_wanted=wanted_all_along()
         )) \
         .then(all_of(
             the_verdict_is(Verdict.REFUTED),
@@ -3255,8 +3238,7 @@ def test_a_refutation_settled_on_its_own_for_an_incident_somebody_ended_is_not_p
             an_action_setting(DONT_CARE_FLAG, enabled=True).action_type,
             Performed(said=some_words_for_the_change, undo_descriptor=some_change),
             THE_SERVICE_WAS_STILL_FAILING,
-            still_wanted=nobody_wanted_it_before_it_was_taken(),
-            replay=receipts_nobody_reads()
+            still_wanted=nobody_wanted_it_before_it_was_taken()
         )) \
         .then(all_of(
             the_verdict_is(Verdict.REFUTED),
@@ -3438,8 +3420,7 @@ def test_what_the_write_tier_found_of_a_claim_s_change_is_the_answer(
             ).whether_it_was_made(
                 _a_scale_out_of(SOME_APPLICATION),
                 the_plan,
-                change_made=_dont_care_change_made,
-                replay=receipts_nobody_reads()
+                change_made=_dont_care_change_made
             )
         ) \
         .then(
@@ -3468,8 +3449,7 @@ def test_what_the_write_tier_found_of_a_claim_s_change_tells_nobody_it_was_made(
             ).whether_it_was_made(
                 _a_scale_out_of(SOME_APPLICATION),
                 the_plan,
-                change_made=_each_change_kept_in(happened),
-                replay=receipts_nobody_reads()
+                change_made=_each_change_kept_in(happened)
             )
         ) \
         .then(
@@ -3519,8 +3499,7 @@ def test_a_claim_s_change_made_since_is_answered_as_the_live_write_s_refusal_is(
             ).whether_it_was_made(
                 _a_scale_out_of(SOME_APPLICATION),
                 the_plan,
-                change_made=_each_change_kept_in(happened),
-                replay=receipts_nobody_reads()
+                change_made=_each_change_kept_in(happened)
             )
         ) \
         .then(all_of(
@@ -3557,8 +3536,7 @@ def test_a_read_that_could_not_say_whether_a_claim_s_change_was_made_says_nobody
             ).whether_it_was_made(
                 _a_scale_out_of(SOME_APPLICATION),
                 a_plan_of(_a_resize_descriptor_for(SOME_APPLICATION)),
-                change_made=_each_change_kept_in(happened),
-                replay=receipts_nobody_reads()
+                change_made=_each_change_kept_in(happened)
             )
         ) \
         .then(all_of(
@@ -3587,8 +3565,7 @@ def test_a_read_refused_saying_what_it_left_says_nobody_can_and_carries_it() -> 
             ).whether_it_was_made(
                 _a_scale_out_of(SOME_APPLICATION),
                 a_plan_of(what_the_suspension_left),
-                change_made=_each_change_kept_in(happened),
-                replay=receipts_nobody_reads()
+                change_made=_each_change_kept_in(happened)
             )
         ) \
         .then(all_of(
@@ -3612,8 +3589,7 @@ def test_a_read_refused_because_the_run_was_lost_is_raised_rather_than_said() ->
             ).whether_it_was_made(
                 _a_scale_out_of(SOME_APPLICATION),
                 a_plan_of(_a_resize_descriptor_for(SOME_APPLICATION)),
-                change_made=_dont_care_change_made,
-                replay=receipts_nobody_reads()
+                change_made=_dont_care_change_made
             ),
             even=RunLost
         )) \
@@ -3648,8 +3624,7 @@ def test_asking_whether_a_claim_s_change_was_made_writes_nothing(
             lambda: _a_mitigator(writes=writes).whether_it_was_made(
                 _a_scale_out_of(SOME_APPLICATION),
                 a_plan_of(_a_resize_descriptor_for(SOME_APPLICATION)),
-                change_made=_dont_care_change_made,
-                replay=receipts_nobody_reads()
+                change_made=_dont_care_change_made
             )
         ) \
         .then(
@@ -3704,215 +3679,6 @@ def _nothing_was_written_by(writes: PerformingWrites) -> Assertion[object]:
 
         if written:
             raise AssertionError(f"Expected nothing written, and it wrote {written}")
-
-        return True
-
-    return assertion
-
-
-# ---- receipts (spec §4 principle 6) ----
-
-
-@pytest.mark.unit
-def test_an_action_taken_for_an_incident_leaves_a_receipt_for_its_write_and_its_reads(
-) -> None:
-    # Every call the Mitigator makes is one out of the process, and the write
-    # that changed production is the one a later reader most needs - beside the
-    # minutes it was judged on. Filed under the incident it was taken for.
-    receipts: Kept[ReplayEntry] = Kept()
-
-    Scenario() \
-        .when(
-            lambda: _a_mitigator(
-                writes=the_writes(
-                    make=_a_flag_setter_changing_from(DONT_CARE_FLAG, was_enabled=True)
-                ),
-                watch_the_service=_a_watch_reading_what_it_was_handed(Verdict.CONFIRMED)
-            ).take(
-                an_admission_of(an_action_setting(DONT_CARE_FLAG, enabled=False)),
-                **_asked_with(replay=Replay(_SOME_INCIDENT_ID, receipts.take))
-            )
-        ) \
-        .then(
-            _receipts_were_filed_for(receipts, [FLAG_CHANGES.make.name, METRICS_SUMMARY_TOOL])
-        )
-
-
-@pytest.mark.unit
-def test_the_rule_an_action_is_judged_by_leaves_a_receipt_for_each_read() -> None:
-    receipts: Kept[ReplayEntry] = Kept()
-
-    Scenario() \
-        .when(
-            lambda: _a_mitigator(
-                writes=the_writes(
-                    make=_a_flag_setter_changing_from(DONT_CARE_FLAG, was_enabled=True)
-                ),
-                read_rule=_a_rule_reader_answering(DONT_CARE_STANDING),
-                watch_the_service=_a_watch_reading_what_it_was_handed(Verdict.CONFIRMED)
-            ).take(
-                an_admission_of(an_action_setting(DONT_CARE_FLAG, enabled=False)),
-                **_asked_with(replay=Replay(_SOME_INCIDENT_ID, receipts.take),
-                              waiting_on=_an_incident_waited_on(rule=SOME_RULE))
-            )
-        ) \
-        .then(
-            _receipts_were_filed_for(receipts, [FLAG_CHANGES.make.name, METRICS_SUMMARY_TOOL,
-                                                ALERT_RULE_TOOL])
-        )
-
-
-@pytest.mark.unit
-def test_a_refuted_change_is_put_back_under_the_incident_s_receipts() -> None:
-    # The put-back is a write too, and whoever puts the change back files its
-    # receipt under the same incident - so it is handed the incident's receipts
-    # rather than left to make its own.
-    replay = receipts_nobody_reads()
-
-    Scenario() \
-        .given(
-            undo := an_undo_that_put_it_back(DONT_CARE_FLAG)
-        ) \
-        .when(
-            lambda: _a_mitigator(
-                undo=undo,
-                writes=the_writes(
-                    make=_a_flag_setter_changing_from(DONT_CARE_FLAG, was_enabled=True)
-                ),
-                watch_the_service=_a_watch_settling(Verdict.REFUTED)
-            ).take(
-                an_admission_of(an_action_setting(DONT_CARE_FLAG, enabled=False)),
-                **_asked_with(replay=replay)
-            )
-        ) \
-        .then(
-            _it_was_handed_the_receipts(undo, replay)
-        )
-
-
-@pytest.mark.unit
-def test_a_change_put_back_by_a_later_walk_is_put_back_under_its_incident_s_receipts(
-) -> None:
-    replay = receipts_nobody_reads()
-
-    Scenario() \
-        .given(
-            undo := an_undo_that_put_it_back(DONT_CARE_FLAG)
-        ) \
-        .when(
-            lambda: _a_mitigator(undo=undo).settle(
-                an_action_setting(DONT_CARE_FLAG, enabled=False).action_type,
-                Performed(said=DONT_CARE_WHAT_IT_DID,
-                          undo_descriptor=an_undo_descriptor_for(DONT_CARE_FLAG)),
-                THE_SERVICE_WAS_STILL_FAILING,
-                still_wanted=wanted_all_along(),
-                replay=replay
-            )
-        ) \
-        .then(
-            _it_was_handed_the_receipts(undo, replay)
-        )
-
-
-@pytest.mark.unit
-def test_the_change_s_arrival_is_waited_for_under_the_incident_s_receipts() -> None:
-    # A rollout's progress is read through the platform, and only whoever
-    # chooses that read knows it is one - so the choosing is handed the receipts.
-    replay = receipts_nobody_reads()
-    arrivals: MagicMock = create_autospec(ArrivalFor, instance=True)
-    arrivals.return_value = an_action_in_force_at_once
-
-    Scenario() \
-        .when(
-            lambda: _a_mitigator(
-                writes=the_writes(
-                    make=_a_flag_setter_changing_from(DONT_CARE_FLAG, was_enabled=True)
-                ),
-                arrivals=arrivals,
-                watch_the_service=_a_watch_settling(Verdict.CONFIRMED)
-            ).take(
-                an_admission_of(an_action_setting(DONT_CARE_FLAG, enabled=False)),
-                **_asked_with(replay=replay)
-            )
-        ) \
-        .then(
-            _it_was_handed_the_receipts(arrivals, replay)
-        )
-
-
-@pytest.mark.unit
-def test_a_plan_worked_out_for_an_incident_leaves_a_receipt() -> None:
-    receipts: Kept[ReplayEntry] = Kept()
-
-    Scenario() \
-        .when(
-            lambda: _a_mitigator(writes=the_writes(plan=_a_scale_out_planner_answering(
-                                     a_plan_of(_a_resize_descriptor_for(SOME_APPLICATION))
-                                 ))).plan(
-                _a_scale_out_of(SOME_APPLICATION),
-                replay=Replay(_SOME_INCIDENT_ID, receipts.take)
-            )
-        ) \
-        .then(
-            _receipts_were_filed_for(receipts, [SCALE_OUTS.plan.name])
-        )
-
-
-@pytest.mark.unit
-def test_whether_a_claim_s_change_was_made_asked_for_an_incident_leaves_a_receipt() -> None:
-    the_plan = a_plan_of(_a_resize_descriptor_for(SOME_APPLICATION))
-    receipts: Kept[ReplayEntry] = Kept()
-
-    Scenario() \
-        .when(
-            lambda: _a_mitigator(
-                writes=the_writes(was_made=_a_made_read_answering(
-                    NotMade(left_behind=None)
-                ))
-            ).whether_it_was_made(
-                _a_scale_out_of(SOME_APPLICATION),
-                the_plan,
-                change_made=_dont_care_change_made,
-                replay=Replay(_SOME_INCIDENT_ID, receipts.take)
-            )
-        ) \
-        .then(
-            _receipts_were_filed_for(receipts, [SCALE_OUTS.was_made.name])
-        )
-
-
-def _receipts_were_filed_for(receipts: Kept[ReplayEntry],
-                             tools: list[str]) -> Assertion[object]:
-    """That the calls made kept receipts under exactly these tools - a read made
-    on every look kept once per look - and every one under the incident they
-    were made for."""
-    def assertion(_: object) -> bool:
-        filed = [entry.target for entry in receipts.taken]
-        whose = {(entry.incident_id, entry.call_type) for entry in receipts.taken}
-
-        if sorted(set(filed)) != sorted(tools):
-            raise AssertionError(f"Expected receipts for {tools}, got {filed}.")
-
-        if whose != {(_SOME_INCIDENT_ID, CallType.MCP)}:
-            raise AssertionError(
-                f"Expected every receipt a tool call of [{_SOME_INCIDENT_ID}], got {whose}."
-            )
-
-        return True
-
-    return assertion
-
-
-def _it_was_handed_the_receipts(collaborator: MagicMock,
-                                replay: Replay) -> Assertion[object]:
-    """That every call to `collaborator` was handed the incident's receipts."""
-    def assertion(_: object) -> bool:
-        handed = [asked.kwargs.get("replay") for asked in collaborator.call_args_list]
-
-        if not handed or any(one is not replay for one in handed):
-            raise AssertionError(
-                f"Expected every call handed the incident's receipts, got {handed}."
-            )
 
         return True
 
@@ -4032,13 +3798,11 @@ def _the_watch_waited_on(watch: MagicMock, arrival: object) -> Assertion[object]
     return assertion
 
 
-def _the_arrival_was_chosen_for(arrivals: MagicMock, action: Action,
-                                replay: Replay) -> Assertion[object]:
+def _the_arrival_was_chosen_for(arrivals: MagicMock, action: Action) -> Assertion[object]:
     def assertion(dont_care_answer: object) -> bool:
-        if arrivals.call_args_list != [call(action, replay=replay)]:
+        if arrivals.call_args_list != [call(action)]:
             raise AssertionError(
-                f"Expected the arrival chosen once, for [{action}] and keeping its "
-                f"receipts in [{replay}], got "
+                f"Expected the arrival chosen once, for [{action}], got "
                 f"{arrivals.call_args_list}."
             )
 

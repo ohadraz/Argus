@@ -3,6 +3,7 @@ name = "argus-read_mcp_client"
 version = "0.1.0"
 requires-python = ">=3.14"
 dependencies = [
+    "argus-core",
     "argus-evidence_contract",
     "argus-fix_contract",
     "argus-mcp_transport",
@@ -23,7 +24,6 @@ dependencies = [
 dev = [
     "argus-postgres_testkit",
     "argus-argus_testkit",
-    "argus-core",
     # The deployment platform the server reads, and what serves it on a port.
     "argus-argocd_double",
     "argus-serving_testkit",

@@ -49,6 +49,9 @@ THE_WORKER = "argus-worker"
 # The service the incident a run is held for is about: any will do.
 DONT_CARE_SERVICE = "some-service"
 
+# The incident a held run walks, which no fence reads.
+DONT_CARE_INCIDENT_ID = "3cd00c42-6c21-4209-9d22-8f2f89455386"
+
 # The shape its alert is written in, which nothing here reads.
 DONT_CARE_SHAPE = FIRST_SHAPE
 
@@ -294,7 +297,7 @@ def _a_walk_saved_over(checkpoints: ConnectionPool[psycopg.Connection[DictRow]],
                        holding: Holding,
                        held: Fence) -> None:
     """A walk's first save, made by a process that still holds the run as `held`."""
-    with holding.of(held):
+    with holding.of(held, incident_id=DONT_CARE_INCIDENT_ID):
         PostgresSaver(checkpoints).put(
             {"configurable": {"thread_id": held.run_id, "checkpoint_ns": ""}},
             empty_checkpoint(), {}, {}

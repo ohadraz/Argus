@@ -10,7 +10,7 @@ from collections.abc import Sequence
 from contextlib import AbstractContextManager, nullcontext
 from datetime import UTC, datetime, timedelta
 from typing import Final, cast
-from unittest.mock import ANY, MagicMock, call, create_autospec
+from unittest.mock import MagicMock, call, create_autospec
 
 import pytest
 from argus_testkit import Assertion, Scenario, all_of, the_answer_was
@@ -47,7 +47,6 @@ from mitigation_test.framework.assertions import happened_in_order, was_asked
 from mitigation_test.framework.builders import (
     AClockSleptOn,
     an_arrival_answering,
-    receipts_nobody_reads,
 )
 
 NOW: Final = datetime(2026, 11, 25, 11, 45, tzinfo=UTC)
@@ -155,7 +154,7 @@ def test_a_walk_resumed_inside_the_wait_puts_nothing_back_again_and_waits_again(
         )) \
         .when(an_attempt.answered) \
         .then(all_of(_a_verdict_was_reached(Verdict.REFUTED, because=SOME_FINDING),
-                     was_asked(an_attempt.put_back_arrivals, [call(A_FLAG_PUT_BACK, replay=ANY)]),
+                     was_asked(an_attempt.put_back_arrivals, [call(A_FLAG_PUT_BACK)]),
                      was_asked(_a_mock(an_attempt.attempts.estate.settle), [])))
 
 
@@ -225,8 +224,7 @@ class _AnAttempt:
                 action=action, incident_began=None
             ),
             admit(action, alerting_service=SOME_APPLICATION, dependencies=[]),
-            still_wanted=lambda: self._still_wanted,
-            replay=receipts_nobody_reads()
+            still_wanted=lambda: self._still_wanted
         )
 
 

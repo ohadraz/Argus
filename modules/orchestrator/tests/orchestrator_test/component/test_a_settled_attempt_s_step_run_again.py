@@ -24,7 +24,6 @@ import pytest
 from argus_testkit import Assertion, Scenario, all_of, attempting, calling
 from core import utc_now
 from core.models import Alert, IncidentStatus
-from core.replay import Recorder
 from incident_events import (
     ActionTaken,
     AgentInvoked,
@@ -238,7 +237,7 @@ def _the_mitigation_step(take: MagicMock,
                 else cast(Resuming, create_autospec(Resuming, instance=True))),
         acting_for=lambda dont_care_action_id: nullcontext(),
         publisher=events_into(connect_from_env),
-        put_back_arrivals=lambda _, /, *, replay: (
+        put_back_arrivals=lambda _, /: (
             lambda: Arrival.ARRIVED
         ),
         put_back_waited_for=DONT_CARE_HOW_LONG
@@ -246,8 +245,7 @@ def _the_mitigation_step(take: MagicMock,
 
     return stepped(with_status(
         partial(mitigation_node, attempts=attempts,
-                still_wanted=lambda dont_care_incident_id, /: True,
-                recorder=create_autospec(Recorder, instance=True)),
+                still_wanted=lambda dont_care_incident_id, /: True),
         max_rounds=DONT_CARE_ROUND_BUDGET,
         transition_incident=records.transition,
         ended_by_a_person=lambda dont_care_incident_id, /: None,

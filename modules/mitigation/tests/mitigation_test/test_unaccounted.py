@@ -21,7 +21,6 @@ from unittest.mock import MagicMock, call
 import pytest
 from argus_testkit import (
     Assertion,
-    Kept,
     Scenario,
     all_of,
     an_error_was_raised,
@@ -30,7 +29,6 @@ from argus_testkit import (
     one_record_was_logged,
 )
 from core import RunLost
-from core.replay import Replay, ReplayEntry
 from mitigation import UndoAttempt, Undone, undo_unaccounted_change
 from mitigation_contract import (
     ACCELERATOR_PINS,
@@ -59,11 +57,9 @@ from mitigation_contract import (
 
 from mitigation_test.framework.builders import (
     ACTION_TIME,
-    DONT_CARE_INCIDENT_ID,
     a_call_answering,
     a_call_raising,
     a_plan_of,
-    receipts_nobody_reads,
     the_way_back,
     the_writes,
 )
@@ -139,8 +135,7 @@ def test_a_change_found_made_is_put_back_as_the_estate_says_it_was_made(
         .when(
             lambda: undo_unaccounted_change(
                 the_plan, None,
-                writes=the_writes(was_made=asked), putting_back=the_way_back(put_back=put_back),
-                replay=receipts_nobody_reads()
+                writes=the_writes(was_made=asked), putting_back=the_way_back(put_back=put_back)
             )
         ) \
         .then(all_of(
@@ -164,8 +159,7 @@ def test_a_flag_change_found_made_is_put_back_from_when_the_provider_says_it_was
         ) \
         .when(
             lambda: undo_unaccounted_change(
-                the_plan, None, writes=the_writes(was_made=asked), putting_back=way_back,
-                replay=receipts_nobody_reads()
+                the_plan, None, writes=the_writes(was_made=asked), putting_back=way_back
             )
         ) \
         .then(all_of(
@@ -197,8 +191,7 @@ def test_a_change_not_made_has_only_the_suspension_made_for_it_lifted(
                 a_plan_of(as_planned()), None,
                 writes=the_writes(
                     was_made=a_call_answering(its, NotMade(left_behind=what_stands))),
-                putting_back=the_way_back(put_back=put_back),
-                replay=receipts_nobody_reads()
+                putting_back=the_way_back(put_back=put_back)
             )
         ) \
         .then(all_of(
@@ -223,8 +216,7 @@ def test_a_suspension_lifted_under_an_autoscaler_is_not_said_as_a_count_left_to_
                 a_plan_of(a_scale_out()), None,
                 writes=the_writes(was_made=a_call_answering(
                     SCALE_OUTS, NotMade(left_behind=a_scale_out()))),
-                putting_back=the_way_back(put_back=put_back),
-                replay=receipts_nobody_reads()
+                putting_back=the_way_back(put_back=put_back)
             )
         ) \
         .then(all_of(
@@ -244,8 +236,7 @@ def test_a_suspension_that_could_not_be_lifted_says_what_stood_in_the_way() -> N
                 a_plan_of(a_scale_out()), None,
                 writes=the_writes(was_made=a_call_answering(
                     SCALE_OUTS, NotMade(left_behind=a_scale_out()))),
-                putting_back=the_way_back(put_back=put_back),
-                replay=receipts_nobody_reads()
+                putting_back=the_way_back(put_back=put_back)
             )
         ) \
         .then(all_of(
@@ -274,7 +265,7 @@ def test_a_change_not_made_with_nothing_standing_owes_nothing_back(
             lambda: undo_unaccounted_change(
                 a_plan_of(as_planned()), None,
                 writes=the_writes(was_made=a_call_answering(its, NotMade(left_behind=None))),
-                putting_back=way_back, replay=receipts_nobody_reads()
+                putting_back=way_back
             )
         ) \
         .then(all_of(
@@ -308,8 +299,7 @@ def test_a_change_somebody_overtook_is_put_back_on_what_the_refusal_says_landed(
             lambda: undo_unaccounted_change(
                 a_plan_of(a_scale_out()), None,
                 writes=the_writes(was_made=a_call_raising(SCALE_OUTS, refused)),
-                putting_back=the_way_back(put_back=put_back),
-                replay=receipts_nobody_reads()
+                putting_back=the_way_back(put_back=put_back)
             )
         ) \
         .then(all_of(
@@ -342,7 +332,7 @@ def test_a_change_somebody_overtook_with_nothing_of_argus_s_there_is_left_as_fou
             lambda: undo_unaccounted_change(
                 a_plan_of(as_planned()), as_planned(),
                 writes=the_writes(was_made=a_call_raising(its, refused)),
-                putting_back=way_back, replay=receipts_nobody_reads()
+                putting_back=way_back
             )
         ) \
         .then(all_of(
@@ -374,8 +364,7 @@ def test_what_the_answer_says_was_left_is_put_back_before_what_the_row_keeps() -
             lambda: undo_unaccounted_change(
                 a_plan_of(a_scale_out()), what_the_row_keeps,
                 writes=the_writes(was_made=a_call_raising(SCALE_OUTS, refused)),
-                putting_back=the_way_back(put_back=put_back),
-                replay=receipts_nobody_reads()
+                putting_back=the_way_back(put_back=put_back)
             )
         ) \
         .then(
@@ -401,8 +390,7 @@ def test_what_the_row_keeps_is_put_back_though_nobody_can_say_the_change_was_mad
                 a_plan_of(a_scale_out()), what_the_row_keeps,
                 writes=the_writes(was_made=a_call_raising(
                     SCALE_OUTS, RuntimeError(WHY_NOBODY_CAN_SAY))),
-                putting_back=the_way_back(put_back=put_back),
-                replay=receipts_nobody_reads()
+                putting_back=the_way_back(put_back=put_back)
             )
         ) \
         .then(all_of(
@@ -429,8 +417,7 @@ def test_what_the_row_keeps_left_as_somebody_set_it_is_said_in_the_put_back_s_wo
                 a_plan_of(a_scale_out()), a_scale_out(),
                 writes=the_writes(was_made=a_call_raising(
                     SCALE_OUTS, RuntimeError(WHY_NOBODY_CAN_SAY))),
-                putting_back=the_way_back(put_back=put_back),
-                replay=receipts_nobody_reads()
+                putting_back=the_way_back(put_back=put_back)
             )
         ) \
         .then(all_of(
@@ -465,7 +452,7 @@ def test_a_change_nobody_can_say_was_made_with_nothing_known_left_is_not_put_bac
                 a_plan_of(as_planned()), None,
                 writes=the_writes(was_made=a_call_raising(
                     its, RuntimeError(WHY_NOBODY_CAN_SAY))),
-                putting_back=way_back, replay=receipts_nobody_reads()
+                putting_back=way_back
             )
         ) \
         .then(all_of(
@@ -492,8 +479,7 @@ def test_a_question_refused_because_the_run_was_lost_is_raised_rather_than_answe
         .when(attempting(
             lambda: undo_unaccounted_change(
                 a_plan_of(a_scale_out()), a_scale_out(),
-                writes=the_writes(was_made=the_run_was_lost), putting_back=way_back,
-                replay=receipts_nobody_reads()
+                writes=the_writes(was_made=the_run_was_lost), putting_back=way_back
             ),
             even=RunLost
         )) \
@@ -501,32 +487,6 @@ def test_a_question_refused_because_the_run_was_lost_is_raised_rather_than_answe
             an_error_was_raised(RunLost),
             _nothing_was_put_back(way_back)
         ))
-
-
-@pytest.mark.unit
-def test_the_question_and_the_put_back_each_leave_a_receipt_under_the_incident() -> None:
-    receipts: Kept[ReplayEntry] = Kept()
-
-    Scenario() \
-        .given(
-            asked := a_call_answering(SCALE_OUTS, Made(descriptor=a_scale_out(),
-                                                       made_at=ACTION_TIME)),
-            put_back := a_call_answering(SCALE_OUTS, CapacityRestored(
-                count_put_back=True, reconciliation_put_back=True))
-        ) \
-        .when(
-            lambda: undo_unaccounted_change(
-                a_plan_of(a_scale_out()), None,
-                writes=the_writes(was_made=asked), putting_back=the_way_back(put_back=put_back),
-                replay=Replay(DONT_CARE_INCIDENT_ID, receipts.take)
-            )
-        ) \
-        .then(
-            _the_receipts_filed_are(receipts, [
-                (DONT_CARE_INCIDENT_ID, SCALE_OUTS.was_made.name),
-                (DONT_CARE_INCIDENT_ID, SCALE_OUTS.put_back.name)
-            ])
-        )
 
 
 def a_scale_out(*, was_replicas: int = THE_COUNT_IT_WAS_RUNNING,
@@ -664,20 +624,6 @@ def _nothing_was_put_back(way_back: MagicMock) -> Assertion[object]:
 
         if written:
             raise AssertionError(f"Expected nothing put back, got {written}.")
-
-        return True
-
-    return assertion
-
-
-def _the_receipts_filed_are(receipts: Kept[ReplayEntry],
-                            expected: list[tuple[str, str]]) -> Assertion[UndoAttempt]:
-    """Which incident each call was filed under and which tool it asked, in order."""
-    def assertion(dont_care_attempt: UndoAttempt) -> bool:
-        filed = [(entry.incident_id, entry.target) for entry in receipts.taken]
-
-        if filed != expected:
-            raise AssertionError(f"Expected the receipts {expected}, got {filed}.")
 
         return True
 

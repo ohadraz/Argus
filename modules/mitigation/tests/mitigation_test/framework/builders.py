@@ -8,7 +8,6 @@ from unittest.mock import MagicMock, create_autospec
 
 import pytest
 from core import to_iso_minute
-from core.replay import Recorder, Replay
 from evidence_contract import ChangeEvent, ChangeKind, FlagChange, MetricBucket
 from investigation_contract import FailureMode, Hypothesis
 from mitigation import Action, RevertFeatureFlag, StillWanted, UndoAttempt
@@ -440,12 +439,6 @@ def a_window_whose_readings_return_at(rate: float) -> list[MetricBucket]:
         {minute: CALM_RATE for minute in range(CALM_MINUTES)}
         | {returned: rate, returned + 1: rate}
     )
-
-
-def receipts_nobody_reads() -> Replay:
-    """An incident's receipts, in a case about something else: kept somewhere,
-    and read by nothing."""
-    return Replay(DONT_CARE_INCIDENT_ID, create_autospec(Recorder, instance=True))
 
 
 def wanted_all_along() -> StillWanted:

@@ -9,12 +9,14 @@ from contextlib import nullcontext
 from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any, NamedTuple
+from unittest.mock import create_autospec
 
 import pytest
 from argocd_double import HeldByArgoCd, Write, WriteTaken
 from argus_testkit.assertions import Assertion, all_of, an_error_was_raised, eventually
 from argus_testkit.scenario import Scenario, attempting, calling
 from core import Fence, Holding, RunLost, parse_iso
+from core.replay import Receipts
 from evidence_contract import FlagChange
 from mcp_transport import WriteMcpEndpoint
 from mitigation_contract import (
@@ -75,6 +77,8 @@ INSIDE_THE_WINDOW = parse_iso("2026-08-20T11:04:38.033Z")
 SOME_HUMAN = "admin"
 SOME_CARD = "Tesla-V100-SXM2-16GB"
 SOME_FLAG = "monthly-spend-feature"
+# The incident the run a call is made for walks, which no case here reads.
+DONT_CARE_INCIDENT_ID = "3cd00c42-6c21-4209-9d22-8f2f89455386"
 # The action row a walk's platform writes are made for.
 SOME_ACTION_ID = "6f1c1d2e-0000-4000-8000-0000000000a1"
 # Where the mark lands on what the platform was asked to write. Spelled out
@@ -1235,8 +1239,10 @@ def _asking_the_server_as[T](endpoint: WriteMcpEndpoint,
         holding = Holding()
 
         with (
-            write_mcp(endpoint, holding=holding) as tier,
-            holding.of(held) if held is not None else nullcontext(),
+            write_mcp(endpoint, holding=holding,
+                      receipts=create_autospec(Receipts, instance=True)) as tier,
+            (holding.of(held, incident_id=DONT_CARE_INCIDENT_ID) if held is not None
+             else nullcontext()),
             holding.acting_for(acting_for) if acting_for is not None else nullcontext()
         ):
             return ask(tier)

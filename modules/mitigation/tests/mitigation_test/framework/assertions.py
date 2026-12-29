@@ -4,8 +4,7 @@ from datetime import datetime
 from typing import Any, cast
 from unittest.mock import MagicMock
 
-from argus_testkit import Assertion, Kept
-from core.replay import CallType, Replay, ReplayEntry
+from argus_testkit import Assertion
 from incident_events import ActionTaken, Actor, AgentInvoked, IncidentEvent
 from investigation_contract import Hypothesis
 from mitigation import Action, AttemptAnswer, Course, HandedOver, Reached, Resuming
@@ -18,10 +17,6 @@ from mitigation_contract import (
     UndoDescriptor,
     Verdict,
 )
-
-# What a case files through the receipts a collaborator was handed, to see
-# where they lead: a tool, and nothing it asked or was told.
-A_PROBE = "a-probe"
 
 
 def the_verdict_is(verdict: Verdict) -> Assertion[Outcome]:
@@ -154,35 +149,6 @@ def no_moment_of_change_is_reported() -> Assertion[AttemptAnswer]:
         if answer.acted_at is not None:
             raise AssertionError(
                 f"Expected the walk told no change was made, it was told [{answer.acted_at}]."
-            )
-
-        return True
-
-    return assertion
-
-
-def it_was_handed_the_receipts_of(incident_id: str,
-                                  collaborator: MagicMock,
-                                  receipts: Kept[ReplayEntry]) -> Assertion[AttemptAnswer]:
-    """That `collaborator` was asked, and every time handed receipts filing
-    into the recorder the attempt was handed under this incident - seen by
-    filing one through each and reading where it went."""
-    def assertion(dont_care_answer: AttemptAnswer) -> bool:
-        handed = [asked.kwargs.get("replay") for asked in collaborator.call_args_list]
-
-        if not handed or not all(isinstance(one, Replay) for one in handed):
-            raise AssertionError(f"Expected every call handed receipts, got {handed}.")
-
-        already = len(receipts.taken)
-        for one in handed:
-            cast(Replay, one).record(call_type=CallType.MCP, target=A_PROBE,
-                                     request={}, response={})
-        filed = [entry.incident_id for entry in receipts.taken[already:]]
-
-        if filed != [incident_id] * len(handed):
-            raise AssertionError(
-                f"Expected the receipts handed to file under [{incident_id}] into the "
-                f"recorder the attempt was handed, they filed {filed}."
             )
 
         return True

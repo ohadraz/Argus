@@ -5,6 +5,7 @@ from types import TracebackType
 from typing import Final, Self
 
 from agent_runtime import ToolDefinition
+from core.replay import Receipts
 from evidence_contract import (
     AlertRuleStanding,
     ChangeEvent,
@@ -49,6 +50,8 @@ _MCP_PATH: Final = "/mcp"
 
 
 def read_mcp(endpoint: ReadMcpEndpoint,
+             *,
+             receipts: Receipts,
              builds_client: BuildsClient = McpClient) -> ReadTier:
     """The read tier, over one session held to `argus-read-mcp`.
 
@@ -62,13 +65,15 @@ def read_mcp(endpoint: ReadMcpEndpoint,
     (`get_code_outside_the_patch`) under a thirty-second timeout of its own.
     Every read may be asked again, so one that meets it is asked once more.
     The session is built holding no claim of a run: a read changes nothing, so
-    this tier asks of no call which claim it is made for. `builds_client` builds
-    it, and is a parameter so that what it was built with can be asserted
-    without building one.
+    this tier asks of no call which claim it is made for. `receipts` keeps each
+    answered read for the incident being walked, whoever asked it.
+    `builds_client` builds it, and is a parameter so that what it was built with
+    can be asserted without building one.
     """
     return ReadTier(builds_client(f"{endpoint.read_mcp_url}{_MCP_PATH}",
                                   answered_within=endpoint.read_mcp_answered_within_seconds,
-                                  holding=None))
+                                  holding=None,
+                                  receipts=receipts))
 
 
 class ReadTier:

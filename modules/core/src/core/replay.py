@@ -41,7 +41,7 @@ logger = logging.getLogger(__name__)
 # Whatever a tool call was handed or answered, as the JSON the log holds: a
 # model as its own JSON, and a list, a tuple or a mapping of them as theirs.
 # Asked of the value rather than of a declared type, because a receipt is kept
-# around calls of every shape and one adapter is what serves them all.
+# of calls of every shape and one adapter is what serves them all.
 _AS_JSON: Final[TypeAdapter[Any]] = TypeAdapter(Any)
 
 # Where a model call's request holds its conversation: whole, or as the call it
@@ -205,40 +205,44 @@ class Replay:
         return entry.id if record(entry, self._recorder) else None
 
 
-def receipted[**P, R](replay: Replay,
-                      tool: str,
-                      call: Callable[P, R],
-                      *names: str) -> Callable[P, R]:
-    """`call`, keeping a receipt in `replay` for each answer it returns.
+class Receipts:
+    """What keeps the receipt of every call to a tool server, for the incident
+    whose run is held as the call is answered.
 
-    Kept around the call rather than at each place that makes it: one place
-    every call through a port passes, where a dozen call sites would be a dozen
-    chances to forget one. Filed under the tier's name for it (`tool`), with
-    the arguments under the names the tier asks them by - `names`, in the order
-    `call` takes them positionally, and a keyword under its own - and the
-    answer as it came back. Both as JSON, since the log holds nothing else: a
-    write is handed the plan its claim carries, and a read answers with
-    minutes, and kept as themselves either is a row nothing can write.
+    One for the process, handed to both tiers' clients, which file here from the
+    one line every tool call passes: a caller that had to keep its own would be
+    one more that could forget to.
 
-    Written after the call returns, so a call that raised writes nothing -
-    nothing came back to keep a receipt for. And the receipt cannot fail the
-    call but for a lost run: a recorder that could not write costs the log a
-    row and nothing else (`record`).
+    `incident` says whose run is held now, by the incident's id, or `None`
+    between runs - `Holding.current_incident`. Asked at each call, because one
+    client serves every run its process walks.
     """
-    def receipting(*args: P.args, **kwargs: P.kwargs) -> R:
-        answer = call(*args, **kwargs)
-        replay.record(
+
+    def __init__(self, incident: Callable[[], str | None], recorder: Recorder) -> None:
+        self._incident = incident
+        self._recorder = recorder
+
+    def keep(self, tool: str, arguments: Mapping[str, object], answer: object) -> None:
+        """Files one answered call: the tool by its server's name for it, the
+        arguments by the names it was asked them by, and the answer as it came
+        back - the last two as JSON, since the log holds nothing else.
+
+        Files nothing where no run is held: the call was made for no incident,
+        and there is none to file it under. And the receipt cannot fail the call
+        but for a lost run: a recorder that could not write costs the log a row
+        and nothing else (`record`).
+        """
+        incident_id = self._incident()
+
+        if incident_id is None:
+            return
+
+        Replay(incident_id, self._recorder).record(
             call_type=CallType.MCP,
             target=tool,
-            request={"arguments": _as_recorded(
-                {**dict(zip(names, args, strict=False)), **kwargs}
-            )},
+            request={"arguments": _as_recorded(arguments)},
             response={"answer": _as_recorded(answer)}
         )
-
-        return answer
-
-    return receipting
 
 
 def the_transcript_of(request: Mapping[str, JsonValue],

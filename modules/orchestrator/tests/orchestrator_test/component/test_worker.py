@@ -2394,6 +2394,56 @@ def test_a_run_is_held_by_the_process_for_as_long_as_it_is_worked_and_no_longer(
 
 
 @pytest.mark.component
+@pytest.mark.parametrize("ended", ["walked", "withdrawn", "failed"])
+def test_a_run_s_incident_is_known_to_the_process_for_as_long_as_it_is_worked(
+    ended: str, a_clean_database: None
+) -> None:
+    # What every call made to a tool server is filed under: the walk's calls, a
+    # withdrawal's put-backs and those after a failed walk alike, and between
+    # runs none.
+    dont_care_alert = Alert(service="kuki-service", alert_name="HighErrorRate")
+    dont_care_worker = "a-worker"
+    holding = Holding()
+    known_during: list[str | None] = []
+
+    def walk_seeing_whose_run_it_is(dont_care_incident_id: str) -> None:
+        known_during.append(holding.current_incident())
+
+        if ended == "failed":
+            raise RuntimeError("dont care")
+
+    def unwind_seeing_whose_run_it_is(dont_care_incident_id: str) -> None:
+        known_during.append(holding.current_incident())
+
+    with connect_from_env() as conn:
+        incident_id = incidents.create(conn, dont_care_alert, at=utc_now())
+        runs.enqueue(conn, incident_id)
+
+        if ended == "withdrawn":
+            incidents.withdraw(conn, incident_id, at=utc_now())
+        conn.commit()  # the worker claims it on a connection of its own
+
+        Scenario() \
+            .given(
+                incident_id
+            ) \
+            .when(
+                lambda: worker.take_one_run(
+                    dont_care_worker,
+                    A_GENEROUS_LEASE,
+                    walk=walk_seeing_whose_run_it_is,
+                    unwind=unwind_seeing_whose_run_it_is,
+                    **_taken_with(holding=holding)
+                )
+            ) \
+            .then(
+                _its_incident_was_known_while_worked_and_not_after(
+                    known_during, holding,
+                    expected=[incident_id] * (2 if ended == "failed" else 1))
+            )
+
+
+@pytest.mark.component
 @pytest.mark.parametrize("ended", ["settled", "lost", "not-requeued"])
 def test_a_connection_a_run_s_end_was_written_on_is_given_back_writing_for_no_run(
     ended: str, a_clean_database: None
@@ -3049,6 +3099,26 @@ def _held_while_worked_and_not_after(conn: psycopg.Connection,
             raise AssertionError(
                 f"Expected the run held as {expected} while it was worked and nothing "
                 f"after; held {held_during} during and [{held_after}] after."
+            )
+
+        return True
+
+    return assertion
+
+
+def _its_incident_was_known_while_worked_and_not_after(known_during: list[str | None],
+                                                       holding: Holding,
+                                                       *,
+                                                       expected: list[str]) -> Assertion[bool]:
+    """The run's incident, each time the walk or the unwind asked, and none once
+    the run was over."""
+    def assertion(_took_work: object) -> bool:
+        known_after = holding.current_incident()
+
+        if known_during != expected or known_after is not None:
+            raise AssertionError(
+                f"Expected the incident known as {expected} while its run was worked and none "
+                f"after; known as {known_during} during and [{known_after}] after."
             )
 
         return True

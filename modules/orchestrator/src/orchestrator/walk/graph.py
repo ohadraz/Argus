@@ -208,7 +208,6 @@ def _the_steps(graph: StateGraph[IncidentState], collaborators: Collaborators) -
                 fetch_dependencies=investigation.fetch_dependencies,
                 fetch_deployments=investigation.fetch_deployments,
                 publisher=walk.publisher,
-                recorder=walk.recorder,
                 still_wanted=wanted_until_withdrawn,
                 leads_of=walk.leads_of,
                 record_weighing=investigation.record_weighing
@@ -240,8 +239,7 @@ def _the_steps(graph: StateGraph[IncidentState], collaborators: Collaborators) -
             lambda state: mitigation_node(
                 state,
                 attempts=mitigation.attempts,
-                still_wanted=still_wanted,
-                recorder=walk.recorder
+                still_wanted=still_wanted
             ),
             discard=discarding(MITIGATION_NODE)
         )

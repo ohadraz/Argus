@@ -13,7 +13,6 @@ from agent_runtime import ModelProvider
 from apps.worker.assembling import Models, Vendors, against
 from argus_testkit import Scenario, as_handed, the_answer_was
 from core import Holding
-from core.replay import Recorder, Replay
 from evidence_contract import RolloutProgress
 from mitigation import Arrival, Attempts, MitigationSettings
 from mitigation_contract import DeploymentRef, DeploymentRollbackUndo, FlagUndo
@@ -38,8 +37,7 @@ def test_a_flag_put_back_waits_as_long_as_the_deployment_says_a_flag_takes() -> 
 
     Scenario() \
         .given(attempts := _the_attempts_of(_a_worker_over(_a_read_tier()))) \
-        .when(lambda: attempts.put_back_arrivals(a_flag_put_back,
-                                                 replay=_receipts_nobody_reads())()) \
+        .when(lambda: attempts.put_back_arrivals(a_flag_put_back)()) \
         .then(the_answer_was(Arrival.STILL_ARRIVING))
 
 
@@ -52,8 +50,7 @@ def test_a_rollback_put_back_is_looked_for_on_the_read_tier() -> None:
 
     Scenario() \
         .given(attempts := _the_attempts_of(_a_worker_over(_a_read_tier()))) \
-        .when(lambda: attempts.put_back_arrivals(a_rollback_put_back,
-                                                 replay=_receipts_nobody_reads())()) \
+        .when(lambda: attempts.put_back_arrivals(a_rollback_put_back)()) \
         .then(the_answer_was(Arrival.ARRIVED))
 
 
@@ -91,7 +88,3 @@ def _a_read_tier() -> ReadTier:
 
 def _the_attempts_of(collaborators: Collaborators) -> Attempts:
     return cast(Attempts, collaborators.mitigation.attempts)
-
-
-def _receipts_nobody_reads() -> Replay:
-    return Replay("some-incident", create_autospec(Recorder, instance=True))

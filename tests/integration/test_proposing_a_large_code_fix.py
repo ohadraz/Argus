@@ -38,6 +38,7 @@ from __future__ import annotations
 import base64
 from datetime import timedelta
 from typing import Any, Final
+from unittest.mock import create_autospec
 
 import httpx2
 import pytest
@@ -47,6 +48,7 @@ from argus_testkit import Assertion, Scenario, all_of, calling
 from codefix_agent import SUBMIT_FIX, SubmittedFix
 from core import Fence, Holding, utc_now
 from core.models import Alert
+from core.replay import Receipts
 from fix_contract import FixAnswer, ProposedFix
 from github_double.server import DEFAULT_BASE_URL as GITHUB_DOUBLE_BASE_URL
 from incident_record import Run
@@ -92,8 +94,10 @@ def test_a_fix_that_rewrites_a_large_file_reaches_the_branch_whole(
     claimed = _a_claimed_run()
 
     with (
-        write_mcp(WriteMcpEndpoint(), holding=holding) as write,
-        holding.of(Fence(run_id=claimed.id, epoch=claimed.epoch))
+        write_mcp(WriteMcpEndpoint(), holding=holding,
+                  receipts=create_autospec(Receipts, instance=True)) as write,
+        holding.of(Fence(run_id=claimed.id, epoch=claimed.epoch),
+                   incident_id=claimed.incident_id)
     ):
         Scenario() \
             .given(

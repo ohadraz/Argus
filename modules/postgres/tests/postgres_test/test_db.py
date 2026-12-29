@@ -79,6 +79,9 @@ LONG_ENOUGH_TO_CONNECT = 5
 # The service the incident a run is held for is about: any will do.
 DONT_CARE_SERVICE = "some-service"
 
+# The incident a held run walks, which no fence reads.
+DONT_CARE_INCIDENT_ID = "3cd00c42-6c21-4209-9d22-8f2f89455386"
+
 # The shape its alert is written in, which nothing here reads.
 DONT_CARE_SHAPE = FIRST_SHAPE
 
@@ -607,7 +610,7 @@ def _written_for(pool: ConnectionPool,
                  held: Fence) -> Exception | None:
     """A write for `held`, on a connection handed out while it is the run held -
     and only the database's answer to say whose it was."""
-    with holding.of(held):
+    with holding.of(held, incident_id=DONT_CARE_INCIDENT_ID):
         try:
             if handed_out_by == "connection":
                 with pool.connection() as conn:

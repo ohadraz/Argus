@@ -10,7 +10,6 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 
 from core import sleep_on_the_clock, utc_now
-from core.replay import Replay
 from core.still_wanted import StillWanted
 from incident_events import (
     ActionRefused,
@@ -101,8 +100,7 @@ class Attempts:
                 admission: Admitted[Action] | Refusal,
                 /,
                 *,
-                still_wanted: StillWanted,
-                replay: Replay) -> AttemptAnswer:
+                still_wanted: StillWanted) -> AttemptAnswer:
         """Performs the action `admission` admitted, and records what came of it
         - or, where the claim on its candidate is an earlier attempt's, picks
         that attempt up where its row says it stopped.
@@ -130,12 +128,7 @@ class Attempts:
 
         `still_wanted` is the walk's question, bound to this incident: whether a
         person has ended it, asked before anything is taken and through the
-        wait. `replay` is where the incident's receipts go (spec §4 principle
-        6): every call the attempt makes - planning, taking, reading a resumed
-        claim's estate, watching and putting back - keeps one under this
-        incident, and the agent is built once for the process, so the attempt
-        hands each of them the incident's receipts rather than leaving the agent
-        to know which incident it acts for.
+        wait.
 
         A refuted change that was put back is waited for before this answers, and
         the last candidate's as any other's: whether another follows is the walk's
@@ -144,13 +137,13 @@ class Attempts:
         state. Its row is settled by then - refuted, and put back - so a walk
         resumed inside the wait puts nothing back again, and waits again.
         """
-        answer = self._answered(attempt, admission, still_wanted=still_wanted, replay=replay)
+        answer = self._answered(attempt, admission, still_wanted=still_wanted)
 
         if not isinstance(answer, Reached) or answer.put_back is None:
             return answer
 
         why_not = why_the_put_back_is_not_in_force(
-            self.put_back_arrivals(answer.put_back, replay=replay),
+            self.put_back_arrivals(answer.put_back),
             now=self.now, sleep=self.sleep, still_wanted=still_wanted,
             no_longer_than=self.put_back_waited_for
         )
@@ -161,13 +154,12 @@ class Attempts:
                   attempt: AttemptFor,
                   admission: Admitted[Action] | Refusal,
                   *,
-                  still_wanted: StillWanted,
-                  replay: Replay) -> AttemptAnswer:
+                  still_wanted: StillWanted) -> AttemptAnswer:
         """What came of the attempt, recorded, or of the earlier one picked up."""
         collaborators = AttemptCollaborators(
             estate=self.estate, ledger=self.ledger, take=self.take,
             still_wanted=still_wanted, acting_for=self.acting_for,
-            publisher=self.publisher, now=self.now, replay=replay
+            publisher=self.publisher, now=self.now
         )
 
         if isinstance(admission, Refusal):
@@ -189,7 +181,7 @@ class Attempts:
         # claim a resumed attempt has nothing to compare with, for exactly the
         # stretch it is likeliest to be resumed in. A plan changes nothing, so an
         # attempt that loses the claim below has changed nothing by planning.
-        planning = self.plan(attempt.action, replay=replay)
+        planning = self.plan(attempt.action)
         planned = planning if isinstance(planning, Planned) else None
         refused = planning if isinstance(planning, Outcome) else None
 

@@ -11,7 +11,6 @@ from __future__ import annotations
 from collections.abc import Callable
 from datetime import UTC, datetime
 from typing import Final
-from unittest.mock import create_autospec
 
 import httpx2
 import pytest
@@ -30,7 +29,6 @@ from argocd_double import (
     serving,
 )
 from argus_testkit import Scenario, as_handed, calling, the_answer_was
-from core.replay import Recorder, Replay
 from deployment_platform import DeployedServiceSettings, Mark
 from deployment_platform.argocd import ArgoCd, ArgoCdReads, ArgoCdReadSettings, ArgoCdSettings
 from fastapi.testclient import TestClient
@@ -213,8 +211,7 @@ def _how_it_is_arriving(platform: HeldByArgoCd,
     """What Mitigation's wait is told of `action`, over the read tier's adapter."""
     return arrival_of(
         action,
-        rollouts=_reads_of(platform, after_the_first_read=after_the_first_read).rollout_of,
-        replay=Replay("some-incident", create_autospec(Recorder, instance=True))
+        rollouts=_reads_of(platform, after_the_first_read=after_the_first_read).rollout_of
     )()
 
 

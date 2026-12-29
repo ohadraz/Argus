@@ -6,6 +6,7 @@ from types import TracebackType
 from typing import Any, Final, Self, cast
 
 from core import Holding, to_iso
+from core.replay import Receipts
 from evidence_contract import FlagChange
 from fix_contract import OpenedPullRequest
 from mcp_transport import (
@@ -73,6 +74,7 @@ _DESCRIPTOR: Final = "descriptor"
 def write_mcp(endpoint: WriteMcpEndpoint,
               *,
               holding: Holding,
+              receipts: Receipts,
               builds_client: BuildsClient = McpClient) -> WriteTier:
     """The write tier, over one session held to `argus-write-mcp`.
 
@@ -81,7 +83,8 @@ def write_mcp(endpoint: WriteMcpEndpoint,
 
     A process that walks runs hands over what it is `holding`, and each call
     says the claim held as it is made: the tier makes a change only for the
-    claim that holds its run.
+    claim that holds its run. `receipts` keeps each answered call for the
+    incident that run walks, whoever asked it.
 
     Each call waits as long as the endpoint says for its answer: above the
     slowest tool this tier serves, which is `restart_service` - two requests,
@@ -94,7 +97,8 @@ def write_mcp(endpoint: WriteMcpEndpoint,
     """
     return WriteTier(builds_client(f"{endpoint.write_mcp_url}{_MCP_PATH}",
                                    answered_within=endpoint.write_mcp_answered_within_seconds,
-                                   holding=holding))
+                                   holding=holding,
+                                   receipts=receipts))
 
 
 def _a_plan_of[Record: UndoDescriptor](record: type[Record]) -> TypeAdapter[Planned[Record]]:

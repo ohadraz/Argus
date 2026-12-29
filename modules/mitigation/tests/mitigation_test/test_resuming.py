@@ -25,7 +25,6 @@ from unittest.mock import MagicMock, create_autospec
 import pytest
 from argus_testkit import (
     Assertion,
-    Kept,
     Scenario,
     all_of,
     an_error_was_raised,
@@ -35,7 +34,6 @@ from argus_testkit import (
 )
 from core import RunLost, utc_now
 from core.models import AlarmClaim
-from core.replay import Recorder, Replay, ReplayEntry
 from core.still_wanted import StillWanted
 from incident_events import (
     ActionTaken,
@@ -92,7 +90,6 @@ from mitigation_contract import (
 from mitigation_test.framework.assertions import (
     happened_in_order,
     it_was_handed_over_because,
-    it_was_handed_the_receipts_of,
     it_was_taken_as_the_admission_of,
     no_action_was_announced,
     no_moment_of_change_is_reported,
@@ -693,16 +690,13 @@ def _collaborators_for(attempt: AttemptFor,
                        acting_for: ports.ActingFor,
                        still_wanted: StillWanted,
                        publisher: Publisher | None = None,
-                       now: Callable[[], datetime] = utc_now,
-                       recorder: Recorder | None = None) -> AttemptCollaborators:
+                       now: Callable[[], datetime] = utc_now) -> AttemptCollaborators:
     """Everything an attempt hands the resume of what it was built with and
-    handed, its receipts filing under `attempt`'s incident into `recorder` -
-    a publisher and a recorder nobody reads where a case names none."""
+    handed - a publisher nobody reads where a case names none."""
     return AttemptCollaborators(
         estate=estate, ledger=ledger, take=take, still_wanted=still_wanted,
         acting_for=acting_for, now=now,
-        publisher=publisher or create_autospec(Publisher, instance=True),
-        replay=Replay(attempt.incident_id, recorder or create_autospec(Recorder, instance=True))
+        publisher=publisher or create_autospec(Publisher, instance=True)
     )
 
 
@@ -3463,105 +3457,3 @@ def test_a_change_told_as_made_of_an_incident_nothing_dates_is_watched(
             an_action_with_an_undo_descriptor(),
             Performed(said=WHAT_THE_REVERT_SAID, undo_descriptor=THE_WAY_BACK_THE_ROW_KEPT),
             estate))
-
-
-# ---- receipts (spec §4 principle 6) ----
-
-
-@pytest.mark.unit
-def test_a_resumed_attempt_reads_and_watches_under_the_incident_s_receipts(
-    stand_ins: _StandInsWith,
-    estate: Resuming
-) -> None:
-    # An attempt resumed after its worker died asks the estate whether the
-    # claim's change was made, and watches it - calls out of the process like
-    # any other, and filed under the same incident.
-    its_plan = a_plan_for(A_ROLLBACK_NOBODY_LISTED)
-    receipts: Kept[ReplayEntry] = Kept()
-
-    Scenario() \
-        .given(
-            an_earlier_claim := an_earlier_attempt_s_claim(
-                nothing_recorded=None, planned=its_plan),
-            calling(lambda: _it_was_found_made(estate, Made(
-                descriptor=its_plan.descriptor,
-                made_at=SOME_MOMENT_THE_ESTATE_SAYS_IT_WAS_MADE))),
-            calling(lambda: _the_watch_came_back(estate, an_outcome(Verdict.CONFIRMED))),
-            an_attempt_resumed := a_resumed_attempt(proposing=A_ROLLBACK_NOBODY_LISTED)
-        ) \
-        .when(lambda: the_earlier_attempt_resumed(
-            an_attempt_resumed,
-            an_earlier_claim,
-            _collaborators_for(an_attempt_resumed, **stand_ins(), recorder=receipts.take),
-            admission=_the_admission_of(an_attempt_resumed),
-            planned=DONT_CARE_PLAN,
-            refused=None
-        )) \
-        .then(all_of(
-            it_was_handed_the_receipts_of(an_attempt_resumed.incident_id,
-                                          mocked(estate.whether_it_was_made), receipts),
-            it_was_handed_the_receipts_of(an_attempt_resumed.incident_id,
-                                          mocked(estate.watch), receipts)
-        ))
-
-
-@pytest.mark.unit
-def test_a_resumed_attempt_asks_whether_its_change_still_stands_under_the_incident_s_receipts(
-    stand_ins: _StandInsWith,
-    estate: Resuming
-) -> None:
-    its_plan = a_plan_for(A_ROLLBACK_NOBODY_LISTED)
-    receipts: Kept[ReplayEntry] = Kept()
-
-    Scenario() \
-        .given(
-            an_earlier_claim := an_earlier_attempt_s_claim(
-                nothing_recorded=None, planned=its_plan,
-                progress=ActionProgress.PERFORMED, undo_descriptor=its_plan.descriptor,
-                performed_at=SOME_MOMENT_IT_WAS_MADE),
-            calling(lambda: _it_was_found(estate, ChangeFound(still_argus_s=True))),
-            calling(lambda: _the_watch_came_back(estate, an_outcome(Verdict.CONFIRMED))),
-            an_attempt_resumed := a_resumed_attempt(proposing=A_ROLLBACK_NOBODY_LISTED)
-        ) \
-        .when(lambda: the_earlier_attempt_resumed(
-            an_attempt_resumed,
-            an_earlier_claim,
-            _collaborators_for(an_attempt_resumed, **stand_ins(), recorder=receipts.take),
-            admission=_the_admission_of(an_attempt_resumed),
-            planned=DONT_CARE_PLAN,
-            refused=None
-        )) \
-        .then(
-            it_was_handed_the_receipts_of(an_attempt_resumed.incident_id,
-                                          mocked(estate.still_argus_s), receipts)
-        )
-
-
-@pytest.mark.unit
-def test_a_change_owed_back_is_put_back_under_the_incident_s_receipts(
-    stand_ins: _StandInsWith,
-    estate: Resuming
-) -> None:
-    its_plan = a_plan_for(A_ROLLBACK_NOBODY_LISTED)
-    receipts: Kept[ReplayEntry] = Kept()
-
-    Scenario() \
-        .given(
-            an_earlier_claim := an_earlier_attempt_s_claim(
-                nothing_recorded=None,
-                progress=ActionProgress.PUTTING_BACK, undo_descriptor=its_plan.descriptor,
-                performed_at=SOME_MOMENT_IT_WAS_MADE, put_back_because=SOME_FINDING),
-            an_attempt_resumed := a_resumed_attempt(proposing=A_ROLLBACK_NOBODY_LISTED)
-        ) \
-        .when(lambda: the_earlier_attempt_resumed(
-            an_attempt_resumed,
-            an_earlier_claim,
-            _collaborators_for(an_attempt_resumed, **stand_ins(), recorder=receipts.take),
-            admission=_the_admission_of(an_attempt_resumed),
-            planned=DONT_CARE_PLAN,
-            refused=None
-        )) \
-        .then(
-            it_was_handed_the_receipts_of(an_attempt_resumed.incident_id,
-                                          mocked(estate.settle), receipts)
-        )

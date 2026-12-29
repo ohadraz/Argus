@@ -13,7 +13,6 @@ from typing import Protocol
 
 from conversation_contract import Leads, ThreadMessage
 from core.models import Alert, IncidentStatus
-from core.replay import Replay
 from core.still_wanted import StillWanted
 from evidence_contract import ChangeEvent, FlagHistory, ServiceDependency
 from fix_contract import ClaimedFix, ClaimFix, FixAnswer, FixClaimed
@@ -106,13 +105,9 @@ class FetchFlagChanges(Protocol):
     Keyword-only, because the binding that supplies it is a `partial` over the
     deployment's settings and the write tier's flag history: a positional
     argument would land on the parameter after those two, which is the clock.
-
-    `replay` is the incident's receipts, which the tier's call files under
-    (spec §4 principle 6). Required, so a walk that forgets to hand them is a
-    type error rather than a read the log never hears of.
     """
 
-    def __call__(self, *, onset: datetime | None, replay: Replay) -> FlagHistory: ...
+    def __call__(self, *, onset: datetime | None) -> FlagHistory: ...
 
 
 class FetchDeployments(Protocol):
@@ -124,15 +119,10 @@ class FetchDeployments(Protocol):
     platform is asked about one.
 
     Keyword-only for the flag history's reason: the binding is a `partial` over
-    Mitigation's settings and the read tier's deploy history. `replay` is
-    required for the flag history's reason too.
+    Mitigation's settings and the read tier's deploy history.
     """
 
-    def __call__(self,
-                 *,
-                 service: str,
-                 onset: datetime | None,
-                 replay: Replay) -> list[ChangeEvent]: ...
+    def __call__(self, *, service: str, onset: datetime | None) -> list[ChangeEvent]: ...
 
 
 class FetchDependencies(Protocol):
@@ -146,10 +136,6 @@ class FetchDependencies(Protocol):
     holds the connection. One register read two ways would be two registers as
     far as an incident is concerned: the model would defend touching a service
     the gate had never heard of.
-
-    The read tier's call itself, which is why it takes no receipts: whoever
-    asks keeps the receipt around it, as the Investigator's dispatcher and the
-    investigating node each do.
     """
 
     # Positional-only: the service is the whole question.
@@ -165,8 +151,7 @@ class MitigationAttempts(Protocol):
 
     Handed the autonomy policy's answer rather than asking it: the walk is what
     admits. `still_wanted` is the walk's question already bound to the
-    incident, and `replay` the incident's receipts, which every call the
-    attempt makes keeps one in.
+    incident.
     """
 
     def attempt(self,
@@ -174,8 +159,7 @@ class MitigationAttempts(Protocol):
                 admission: Admitted[Action] | Refusal,
                 /,
                 *,
-                still_wanted: StillWanted,
-                replay: Replay) -> AttemptAnswer: ...
+                still_wanted: StillWanted) -> AttemptAnswer: ...
 
 
 class Admit(Protocol):

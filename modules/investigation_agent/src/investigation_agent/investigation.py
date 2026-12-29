@@ -66,7 +66,7 @@ from conversation_contract import (
 )
 from core import parse_iso, said_in_its_words, to_iso
 from core.models import Alert
-from core.replay import CallType, Recorder, Replay
+from core.replay import Recorder
 from core.still_wanted import StillWanted
 from evidence_contract import EvidenceWindows, MetricBucket, RecordedPlacement
 from incident_events import (
@@ -117,7 +117,6 @@ from investigation_agent.retrieval import (
 from investigation_agent.tools import (
     ANSWER_TOOL,
     HYPOTHESES_ARG,
-    METRICS_TOOL,
     READ_TIER_HELD,
     Dispatcher,
     ReadTierTools,
@@ -225,11 +224,6 @@ Give every explanation the evidence supports, best first. The one you name \
 first is tried first, and the rest are tried in turn if it does not help.
 
 """ + RETRIEVED_TEXT_IS_DATA
-
-# The read tier's name for the placement tool, which is what the replay log
-# files the loop's own read under - the vocabulary a reader of the log counts
-# reads by, whichever caller asked.
-_PLACEMENTS_TOOL: Final = "get_placements"
 
 # One instant, as the tools write one: a date and a time to the minute or finer,
 # with its zone where one is given. What a cited `at` has to be to be kept.
@@ -395,10 +389,6 @@ class Investigator:
         """
         alert_time = to_iso(alert.started_at) if alert.started_at is not None else None
         narrator = Narrator(incident_id, self.publisher)
-        # Built here for the same reason the narrator beside it is: both bind this
-        # incident to a collaborator this was built with, and both would otherwise
-        # have to thread an incident id through every call that uses them.
-        replay = Replay(incident_id, self.recorder)
         speak = self.conversations(
             incident_id,
             self.recorder,
@@ -411,7 +401,7 @@ class Investigator:
 
         metric_buckets, metrics_answered = _the_metrics_read(
             alert, alert_time, self.fetch_metrics, self.settings, self.thresholds,
-            established_onset, narrator, replay, self.sleep
+            established_onset, narrator, self.sleep
         )
         the_onset = the_onset_or_an_ending(
             alert, incident_id, earlier_candidates, metric_buckets,
@@ -434,7 +424,7 @@ class Investigator:
         # all the minute is, since a pod placed then is not one placed as the
         # incident began.
         placement = _the_placement_recorded(
-            alert.service, onset, self.fetch_placements, narrator, replay,
+            alert.service, onset, self.fetch_placements, narrator,
             against_the_alarm=how_the_minute_is_known is HowTheMinuteIsKnown.NOTHING_DATES_IT
         )
 
@@ -466,10 +456,6 @@ class Investigator:
             # stopped it lies at or after it.
             readings_cover_the_incident=the_incident_was_read,
             narrator=narrator,
-            # The same `Replay` the metrics read above went through, so that every
-            # call one investigation made reaches one place: what the model was
-            # asked and what the tools answered are two halves of one run.
-            replay=replay,
             # The metrics are read above, before the model's first turn, and their
             # buckets go into the opening message - so they are read, and asking
             # for the same fixed span again would return what is already in front
@@ -894,17 +880,14 @@ def _the_placement_recorded(service: str,
                             onset: str,
                             fetch_placements: PlacementFetcher,
                             narrator: Narrator,
-                            replay: Replay,
                             *,
                             against_the_alarm: bool = False) -> RecordedPlacement | None:
     """Where the service's pods are running, recorded against the onset - or
     against the alarm's minute where nothing dated the incident - or `None`
     where the platform would not say.
 
-    Said either way, and written down where it answered. Published because it is
-    the basis of an action and the one reading nothing else in the record holds;
-    filed on the replay because it is a read the dispatcher never sees, as the
-    metrics read is.
+    Said either way, because it is the basis of an action and the one reading
+    nothing else in the record holds.
 
     `None` and never an empty placement where the read failed. An empty one says
     the service runs on no pod, and a strategy deciding from it finds no replica
@@ -928,12 +911,6 @@ def _the_placement_recorded(service: str,
     placement = RecordedPlacement(onset=parse_iso(onset), pods=tuple(pods),
                                   against_the_alarm=against_the_alarm)
     narrator.say(PlacementRecorded, incident_id=narrator.incident_id, placement=placement)
-    replay.record(
-        call_type=CallType.MCP,
-        target=_PLACEMENTS_TOOL,
-        request={"arguments": {"service": service}},
-        response={"pods": [pod.model_dump(mode="json") for pod in pods]}
-    )
 
     return placement
 
@@ -1548,11 +1525,10 @@ def _the_metrics_read(alert: Alert,
                       thresholds: AnomalyThresholds,
                       established_onset: EstablishedOnset | None,
                       narrator: Narrator,
-                      replay: Replay,
                       sleep: Callable[[float], None]) -> tuple[list[MetricBucket], bool]:
     """The service's metrics, read before the model is asked anything, and
-    whether the read answered - said, and recorded, as every read the
-    investigation makes is."""
+    whether the read answered - said, as every read the investigation makes
+    is."""
     # Read by the loop rather than offered as the first tool call, so that the
     # onset is a measurement instead of a decision. Anchored on the alert
     # rather than bounded, which is what the event says: the span is the
@@ -1616,30 +1592,6 @@ def _the_metrics_read(alert: Alert,
             # Measured here and said here, because the alert's firing time is not
             # in the event and the story is told from the event alone.
             stopped_before_the_alert=where_the_rows_stop(metric_buckets, alert) is not None
-        )
-        # One of the two retrievals the dispatcher never sees - the placement is
-        # the other - and so one it cannot write down. Recorded here and now
-        # rather than at the end of the investigation: where the window disproves
-        # the alarm, or nothing dates the incident and the alert gives no start,
-        # `the_onset_or_an_ending` ends it and `Investigator.investigate` returns
-        # that ending without a model ever being asked - and that is exactly the
-        # run someone later asks what it actually had in front of it.
-        #
-        # Filed under the model's own name for this channel, because it is the
-        # same channel read by a different caller - a reader counting what an
-        # investigation retrieved should not have to know which of the two asked.
-        replay.record(
-            call_type=CallType.MCP,
-            target=METRICS_TOOL,
-            # No window of its own: the span belongs to the metrics source, and
-            # what identifies this read is the alert it was anchored on (spec §16).
-            request={"arguments": {}, "window_start": alert_time, "window_end": None},
-            # The buckets as they came back, rather than as the opening message
-            # renders them. Nothing rendered them at this point, and the numbers
-            # are what a later reader wants - the prose around them is
-            # reconstructible and the measurements are not.
-            response={"buckets": [bucket.model_dump(mode="json")
-                                  for bucket in metric_buckets]}
         )
 
     return metric_buckets, metrics_answered

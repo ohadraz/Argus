@@ -38,7 +38,6 @@ from unittest.mock import MagicMock, call, create_autospec
 import pytest
 from argus_testkit import (
     Assertion,
-    Kept,
     Scenario,
     all_of,
     an_error_was_raised,
@@ -49,7 +48,6 @@ from argus_testkit import (
     the_same_error_reached_the_caller,
 )
 from core import RunLost
-from core.replay import CallType, Replay, ReplayEntry
 from evidence_contract import PlatformSync, RolloutProgress
 from mitigation import UndoAttempt, Undone
 from mitigation.kinds import (
@@ -73,7 +71,6 @@ from mitigation.kinds import (
     undo_change,
     undoing_kind_where_a_flag_takes,
 )
-from mitigation.receipting import FLAG_CHANGED_BY_OTHERS_TOOL, ROLLOUT_PROGRESS_TOOL
 from mitigation.tools import (
     Arrival,
     PerformingWrites,
@@ -134,7 +131,6 @@ from mitigation_test.framework.builders import (
     an_action_setting,
     an_undo_descriptor_for,
     nobody_can_say,
-    receipts_nobody_reads,
     somebody_changed_it,
     the_way_back,
     the_writes,
@@ -1300,11 +1296,11 @@ def test_an_action_arrives_as_its_own_kind_says() -> None:
         .when(lambda: {
             "a rollback": arrival_of(
                 RollBackDeployment(application=SOME_APPLICATION),
-                rollouts=a_split_fleet, replay=receipts_nobody_reads()
+                rollouts=a_split_fleet
             )(),
             "a flag": arrival_of(
                 an_action_setting(SOME_FLAG, enabled=True),
-                rollouts=a_split_fleet, replay=receipts_nobody_reads()
+                rollouts=a_split_fleet
             )()
         }) \
         .then(_each_kind_waits_for({
@@ -1375,8 +1371,7 @@ def test_a_flag_and_no_other_kind_waits_as_long_as_the_deployment_says() -> None
             kinds := kind_of_where_a_flag_takes(as_long_as_it_is_held, now=lambda: ACTION_TIME)
         ) \
         .when(lambda: {
-            name: arrival_of(action, rollouts=_a_rollout_nobody_reads(),
-                             replay=receipts_nobody_reads(), kinds=kinds)()
+            name: arrival_of(action, rollouts=_a_rollout_nobody_reads(), kinds=kinds)()
             for name, action in each_action.items()
         }) \
         .then(_each_kind_waits_for({
@@ -1453,8 +1448,7 @@ def test_a_put_back_a_deployment_carries_waits_for_its_own_count(
         put_back: UndoDescriptor, rollout: dict[str, Any], arrival: Arrival) -> None:
     Scenario() \
         .given(rollouts := _a_fleet_s_rollout(**rollout)) \
-        .when(lambda: put_back_arrival_of(put_back, rollouts=rollouts,
-                                          replay=receipts_nobody_reads())()) \
+        .when(lambda: put_back_arrival_of(put_back, rollouts=rollouts)()) \
         .then(all_of(the_answer_was(arrival),
                      was_asked(rollouts, [call(SOME_APPLICATION)])))
 
@@ -1467,8 +1461,7 @@ def test_a_put_back_a_deployment_carries_waits_for_its_own_count(
 def test_a_put_back_nothing_converges_on_is_in_force_at_once(put_back: UndoDescriptor) -> None:
     Scenario() \
         .given(rollouts := _a_fleet_s_rollout(awaiting=True)) \
-        .when(lambda: put_back_arrival_of(put_back, rollouts=rollouts,
-                                          replay=receipts_nobody_reads())()) \
+        .when(lambda: put_back_arrival_of(put_back, rollouts=rollouts)()) \
         .then(all_of(the_answer_was(Arrival.ARRIVED), was_asked(rollouts, [])))
 
 
@@ -1479,7 +1472,7 @@ def test_a_flag_put_back_on_a_service_that_holds_its_flags_takes_as_long_as_one_
 
     def looked_at_before_and_after() -> list[Arrival]:
         in_force = put_back_arrival_of(
-            A_FLAG_PUT_BACK, rollouts=_a_fleet_s_rollout(), replay=receipts_nobody_reads(),
+            A_FLAG_PUT_BACK, rollouts=_a_fleet_s_rollout(),
             undoing_kinds=undoing_kind_where_a_flag_takes(a_flag_takes, now=clock.now)
         )
         before = in_force()
@@ -1859,8 +1852,7 @@ def test_a_change_is_put_back_by_the_kind_that_made_it(
         .given(descriptor := a_descriptor()) \
         .when(
             lambda: undo_change(descriptor,
-                                the_way_back(**{write: restore}),
-                                replay=receipts_nobody_reads())
+                                the_way_back(**{write: restore}))
         ) \
         .then(all_of(
             _it_reports(Undone.RESTORED),
@@ -3758,8 +3750,7 @@ def test_whether_a_change_is_still_argus_s_is_asked_by_the_kind_that_made_it(
         .when(
             lambda: still_argus_s(the_plan,
                                   the_plan.descriptor,
-                                  writes=the_writes(**{check: asking}),
-                                  replay=receipts_nobody_reads())
+                                  writes=the_writes(**{check: asking}))
         ) \
         .then(all_of(
             _asked_as_its_read_needs(asking, asked(the_plan, the_plan.descriptor)),
@@ -3903,85 +3894,8 @@ def test_a_read_refused_reaches_whoever_asked_whether_it_was_made_as_the_tier_ra
         )
 
 
-# ---- receipts (spec §4 principle 6) ----
-
-# What each kind's put-back asks of the write tier, as its receipts are filed:
-# a flag's plan is read, then whether anybody changed it since is asked, then it
-# is set back; every other kind's restore asks and writes in one call of its own.
-THE_CALLS_EACH_PUT_BACK_MAKES: dict[type, list[str]] = {
-    RollBackDeploymentKind: [ROLLBACKS.put_back.name],
-    ScaleOutKind: [SCALE_OUTS.put_back.name],
-    PinAutoscalerKind: [AUTOSCALER_PINS.put_back.name],
-    PinToAcceleratorKind: [ACCELERATOR_PINS.put_back.name],
-    RevertFeatureFlagKind: [FLAG_CHANGES.plan.name, FLAG_CHANGED_BY_OTHERS_TOOL,
-                            FLAG_CHANGES.make.name]
-}
-SOME_INCIDENT_ID = "6c0e8f3a-2d41-4b7e-9a15-8f3c2d7e1b60"
 # What stopped the write tier planning a flag, in the failure's own words.
 WHY_THE_PLAN_FAILED = "the write tier is down"
-
-
-@pytest.mark.unit
-@pytest.mark.parametrize(("kind", "a_descriptor", "write", "a_whole_restore"),
-                         EVERY_WHOLE_RESTORE)
-def test_a_change_put_back_for_an_incident_leaves_a_receipt_for_each_call_it_makes(
-    kind: UndoableKind[Any], a_descriptor: Callable[[], UndoDescriptor], write: str,
-    a_whole_restore: Callable[[], MagicMock]
-) -> None:
-    # The put-back is a write, and a withdrawal's is the last thing that
-    # happens to an incident: the receipt is what says afterwards what was
-    # asked and what came back.
-    receipts: Kept[ReplayEntry] = Kept()
-
-    Scenario() \
-        .given(descriptor := a_descriptor()) \
-        .when(
-            lambda: undo_change(descriptor, the_way_back(**{write: a_whole_restore()}),
-                                replay=Replay(SOME_INCIDENT_ID, receipts.take))
-        ) \
-        .then(
-            _receipts_were_filed_for(receipts, THE_CALLS_EACH_PUT_BACK_MAKES[type(kind)])
-        )
-
-
-@pytest.mark.unit
-def test_whether_a_change_is_still_argus_s_asked_for_an_incident_leaves_a_receipt() -> None:
-    the_change = a_rollback_descriptor_for(SOME_APPLICATION)
-    receipts: Kept[ReplayEntry] = Kept()
-
-    Scenario() \
-        .when(
-            lambda: still_argus_s(
-                None, the_change,
-                writes=the_writes(
-                    still_argus_s=_a_check_answering(ChangeFound(still_argus_s=True))
-                ),
-                replay=Replay(SOME_INCIDENT_ID, receipts.take)
-            )
-        ) \
-        .then(
-            _receipts_were_filed_for(receipts, [ROLLBACKS.still_argus_s.name])
-        )
-
-
-@pytest.mark.unit
-def test_a_rollout_waited_on_for_an_incident_leaves_a_receipt_for_each_read() -> None:
-    receipts: Kept[ReplayEntry] = Kept()
-
-    Scenario() \
-        .given(
-            rollouts := _a_rollout_reporting(
-                wanted=SOME_FLEET_SIZE, serving=SOME_FLEET_SIZE, updated=SOME_FLEET_SIZE
-            )
-        ) \
-        .when(
-            lambda: arrival_of(RollBackDeployment(application=SOME_APPLICATION),
-                               rollouts=rollouts,
-                               replay=Replay(SOME_INCIDENT_ID, receipts.take))()
-        ) \
-        .then(
-            _receipts_were_filed_for(receipts, [ROLLOUT_PROGRESS_TOOL])
-        )
 
 
 @pytest.mark.unit
@@ -4116,34 +4030,6 @@ def test_a_flag_history_that_could_not_be_read_is_logged(
         )
 
 
-@pytest.mark.unit
-@pytest.mark.parametrize(("the_way_back_handed", "tools"), [
-    pytest.param(lambda: the_way_back(plan=_a_flag_plan_refused_as_already_as_asked()),
-                 [FLAG_CHANGED_BY_OTHERS_TOOL], id="plan-refused-as-spent"),
-    pytest.param(lambda: the_way_back(
-                     was_flag_changed_by_others_since=_a_flag_history_nobody_can_read()
-                 ),
-                 [FLAG_CHANGES.plan.name], id="history-unread")
-])
-def test_a_flag_s_call_that_raised_leaves_no_receipt(
-    the_way_back_handed: Callable[[], PuttingBack], tools: list[str]
-) -> None:
-    # A receipt is what came back, and a call that raised gave nothing back: a
-    # plan refused as spent is no put-back written, and a history that could
-    # not be read is no answer of nobody can say.
-    receipts: Kept[ReplayEntry] = Kept()
-
-    Scenario() \
-        .given(descriptor := an_undo_descriptor_for(SOME_FLAG, was_enabled=True)) \
-        .when(
-            lambda: undo_change(descriptor, the_way_back_handed(),
-                                replay=Replay(SOME_INCIDENT_ID, receipts.take))
-        ) \
-        .then(
-            _receipts_were_filed_for(receipts, tools)
-        )
-
-
 def _a_flag_plan_refused_as_already_as_asked() -> MagicMock:
     """The write tier refusing the plan as an action already spent - the flag
     already in the state asked for - in the words of the refusal the tier
@@ -4190,20 +4076,3 @@ def _a_flag_history_nobody_can_read() -> WhetherOthersChangedIt:
         raise ConnectionError("the write tier is down")
 
     return changed_from_outside
-
-
-def _receipts_were_filed_for(receipts: Kept[ReplayEntry],
-                             tools: list[str]) -> Assertion[object]:
-    """That the calls made kept one receipt each, under these tools in this
-    order, every one a tool call of the incident they were made for."""
-    def assertion(_: object) -> bool:
-        filed = [(entry.incident_id, entry.call_type, entry.target)
-                 for entry in receipts.taken]
-        wanted = [(SOME_INCIDENT_ID, CallType.MCP, tool) for tool in tools]
-
-        if filed != wanted:
-            raise AssertionError(f"Expected the receipts {wanted}, got {filed}.")
-
-        return True
-
-    return assertion

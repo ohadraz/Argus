@@ -10,6 +10,7 @@ from datetime import UTC, datetime, timedelta
 from functools import partial
 from pathlib import Path
 from typing import Any, NamedTuple
+from unittest.mock import create_autospec
 
 import pytest
 from alerting_platform.grafana import (
@@ -48,6 +49,7 @@ from argus_testkit.assertions import (
 )
 from argus_testkit.scenario import Scenario, attempting, calling
 from core import parse_iso
+from core.replay import Receipts
 from evidence_contract import (
     ChangeEvent,
     EvidenceWindows,
@@ -776,7 +778,7 @@ def _asking_the_server[T](endpoint: ReadMcpEndpoint,
     Closed on the way out, so a test leaves no session and no thread behind it.
     """
     def step() -> T:
-        with read_mcp(endpoint) as read:
+        with read_mcp(endpoint, receipts=create_autospec(Receipts, instance=True)) as read:
             return ask(read)
 
     return step

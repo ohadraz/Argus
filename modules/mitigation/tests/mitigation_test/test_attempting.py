@@ -36,7 +36,6 @@ from unittest.mock import MagicMock, create_autospec
 import pytest
 from argus_testkit import (
     Assertion,
-    Kept,
     Scenario,
     all_of,
     an_error_was_raised,
@@ -45,7 +44,6 @@ from argus_testkit import (
     one_record_was_logged,
 )
 from core import RunLost, utc_now
-from core.replay import CallType, Recorder, Replay, ReplayEntry
 from incident_events import (
     ActionRefused,
     ActionTaken,
@@ -100,10 +98,8 @@ from mitigation_contract import (
 )
 
 from mitigation_test.framework.assertions import (
-    A_PROBE,
     happened_in_order,
     it_was_handed_over_because,
-    it_was_handed_the_receipts_of,
     it_was_taken_as_the_admission_of,
     no_action_was_announced,
     no_moment_of_change_is_reported,
@@ -249,7 +245,7 @@ def test_a_confirmed_action_reaches_confirmed(
         ) \
         .when(lambda: Attempts(**stand_ins()).attempt(
             an_attempt, an_admission_of(an_attempt.action),
-            still_wanted=wanted_all_along(), replay=_receipts_nobody_keeps(an_attempt)
+            still_wanted=wanted_all_along()
         )) \
         .then(all_of(
             the_verdict_reached_is(Verdict.CONFIRMED),
@@ -276,7 +272,7 @@ def test_the_verdict_an_action_reached_is_logged(
         ) \
         .when(lambda: Attempts(**stand_ins()).attempt(
             an_attempt, an_admission_of(an_attempt.action),
-            still_wanted=wanted_all_along(), replay=_receipts_nobody_keeps(an_attempt)
+            still_wanted=wanted_all_along()
         )) \
         .then(
             one_record_was_logged(caplog, "mitigation.attempting", logging.INFO,
@@ -311,7 +307,7 @@ def test_what_is_recorded_is_what_the_action_acted_on_not_what_the_candidate_cal
         ) \
         .when(lambda: Attempts(**stand_ins(publisher=published.append)).attempt(
             an_attempt, an_admission_of(an_attempt.action),
-            still_wanted=wanted_all_along(), replay=_receipts_nobody_keeps(an_attempt)
+            still_wanted=wanted_all_along()
         )) \
         .then(_the_subject_recorded_is(some_restarted_service, ledger, published))
 
@@ -340,7 +336,7 @@ def test_the_claim_is_dated_on_the_attempt_s_clock_before_the_action_is_announce
         .when(lambda: Attempts(**stand_ins(publisher=published.append,
                                            now=a_clock_that_moves)).attempt(
             an_attempt, an_admission_of(an_attempt.action),
-            still_wanted=wanted_all_along(), replay=_receipts_nobody_keeps(an_attempt)
+            still_wanted=wanted_all_along()
         )) \
         .then(_the_claim_is_dated_before_the_announcement(ledger, published))
 
@@ -365,7 +361,7 @@ def test_a_refuted_action_carries_what_the_wait_judged_for_the_next_round(
         ) \
         .when(lambda: Attempts(**stand_ins()).attempt(
             an_attempt, an_admission_of(an_attempt.action),
-            still_wanted=wanted_all_along(), replay=_receipts_nobody_keeps(an_attempt)
+            still_wanted=wanted_all_along()
         )) \
         .then(_the_reason_reported_is(some_reason))
 
@@ -383,7 +379,7 @@ def test_a_refuted_action_reaches_refuted_with_the_verdict_on_its_row(
         ) \
         .when(lambda: Attempts(**stand_ins()).attempt(
             an_attempt, an_admission_of(an_attempt.action),
-            still_wanted=wanted_all_along(), replay=_receipts_nobody_keeps(an_attempt)
+            still_wanted=wanted_all_along()
         )) \
         .then(all_of(
             the_verdict_reached_is(Verdict.REFUTED),
@@ -403,7 +399,7 @@ def test_an_escalated_outcome_reaches_escalated(
         ) \
         .when(lambda: Attempts(**stand_ins()).attempt(
             an_attempt, an_admission_of(an_attempt.action),
-            still_wanted=wanted_all_along(), replay=_receipts_nobody_keeps(an_attempt)
+            still_wanted=wanted_all_along()
         )) \
         .then(the_verdict_reached_is(Verdict.ESCALATED))
 
@@ -431,7 +427,7 @@ def test_an_unavailable_platform_is_published_where_the_attempt_learnt_it(
         ) \
         .when(lambda: Attempts(**stand_ins(publisher=published.append)).attempt(
             a_rollback_attempt, an_admission_of(a_rollback_attempt.action),
-            still_wanted=wanted_all_along(), replay=_receipts_nobody_keeps(a_rollback_attempt)
+            still_wanted=wanted_all_along()
         )) \
         .then(_the_platform_was_published_as_unavailable(
             DEPLOYMENT_PLATFORM, the_actions_through(DEPLOYMENT_PLATFORM), published
@@ -456,7 +452,7 @@ def test_an_escalated_action_publishes_nothing_about_a_platform(
         ) \
         .when(lambda: Attempts(**stand_ins(publisher=published.append)).attempt(
             a_rollback_attempt, an_admission_of(a_rollback_attempt.action),
-            still_wanted=wanted_all_along(), replay=_receipts_nobody_keeps(a_rollback_attempt)
+            still_wanted=wanted_all_along()
         )) \
         .then(_no_platform_was_published_as_unavailable(published))
 
@@ -477,7 +473,7 @@ def test_an_unreachable_platform_is_answered_with_the_verdict(
         ) \
         .when(lambda: Attempts(**stand_ins()).attempt(
             a_rollback_attempt, an_admission_of(a_rollback_attempt.action),
-            still_wanted=wanted_all_along(), replay=_receipts_nobody_keeps(a_rollback_attempt)
+            still_wanted=wanted_all_along()
         )) \
         .then(all_of(
             the_verdict_reached_is(Verdict.PLATFORM_UNREACHABLE),
@@ -502,8 +498,7 @@ def test_the_platform_answered_is_the_one_the_action_acted_through(
         ) \
         .when(lambda: Attempts(**stand_ins()).attempt(
             a_flag_reverting_attempt, an_admission_of(a_flag_reverting_attempt.action),
-            still_wanted=wanted_all_along(),
-            replay=_receipts_nobody_keeps(a_flag_reverting_attempt)
+            still_wanted=wanted_all_along()
         )) \
         .then(_the_platform_answered_as_unreachable_is(FLAG_PROVIDER))
 
@@ -524,7 +519,7 @@ def test_an_escalated_action_says_nothing_about_any_platform(
         ) \
         .when(lambda: Attempts(**stand_ins()).attempt(
             a_rollback_attempt, an_admission_of(a_rollback_attempt.action),
-            still_wanted=wanted_all_along(), replay=_receipts_nobody_keeps(a_rollback_attempt)
+            still_wanted=wanted_all_along()
         )) \
         .then(_the_platform_answered_as_unreachable_is(None))
 
@@ -550,7 +545,7 @@ def test_the_action_row_records_the_undo_descriptor_the_write_returned(
         ) \
         .when(lambda: Attempts(**stand_ins()).attempt(
             an_attempt, an_admission_of(an_attempt.action),
-            still_wanted=wanted_all_along(), replay=_receipts_nobody_keeps(an_attempt)
+            still_wanted=wanted_all_along()
         )) \
         .then(the_action_row_records_the_way_back(some_undo_descriptor, ledger))
 
@@ -575,7 +570,7 @@ def test_the_action_row_records_whether_the_action_was_performed(
         ) \
         .when(lambda: Attempts(**stand_ins()).attempt(
             an_attempt, an_admission_of(an_attempt.action),
-            still_wanted=wanted_all_along(), replay=_receipts_nobody_keeps(an_attempt)
+            still_wanted=wanted_all_along()
         )) \
         .then(the_action_row_records_whether_it_was_performed(expected=performed,
                                                               ledger=ledger))
@@ -602,7 +597,7 @@ def test_the_action_row_records_whether_what_the_attempt_left_is_known(
         ) \
         .when(lambda: Attempts(**stand_ins()).attempt(
             an_attempt, an_admission_of(an_attempt.action),
-            still_wanted=wanted_all_along(), replay=_receipts_nobody_keeps(an_attempt)
+            still_wanted=wanted_all_along()
         )) \
         .then(the_action_row_records_whether_what_it_left_is_known(
             expected=left_behind_known, ledger=ledger
@@ -631,7 +626,7 @@ def test_a_candidate_passed_over_untested_keeps_why_on_its_row_and_its_line(
         ) \
         .when(lambda: Attempts(**stand_ins()).attempt(
             an_attempt, an_admission_of(an_attempt.action),
-            still_wanted=wanted_all_along(), replay=_receipts_nobody_keeps(an_attempt)
+            still_wanted=wanted_all_along()
         )) \
         .then(all_of(
             the_candidate_was_left_untested_because(some_candidate, some_reason,
@@ -663,7 +658,7 @@ def test_the_action_row_and_its_line_keep_what_putting_it_back_did(
         ) \
         .when(lambda: Attempts(**stand_ins()).attempt(
             an_attempt, an_admission_of(an_attempt.action),
-            still_wanted=wanted_all_along(), replay=_receipts_nobody_keeps(an_attempt)
+            still_wanted=wanted_all_along()
         )) \
         .then(_putting_it_back_was_kept_as(Undone.RESTORED, some_flag_put_back, ledger))
 
@@ -696,7 +691,7 @@ def test_the_action_row_keeps_whether_putting_it_back_restored_its_reconciliatio
         ) \
         .when(lambda: Attempts(**stand_ins()).attempt(
             an_attempt, an_admission_of(an_attempt.action),
-            still_wanted=wanted_all_along(), replay=_receipts_nobody_keeps(an_attempt)
+            still_wanted=wanted_all_along()
         )) \
         .then(
             _whether_its_reconciliation_came_back_was_kept_as(expected=reconciliation_put_back,
@@ -722,7 +717,7 @@ def test_a_candidate_abandoned_mid_verification_is_not_recorded_as_tested(
         ) \
         .when(lambda: Attempts(**stand_ins()).attempt(
             an_attempt, an_admission_of(an_attempt.action),
-            still_wanted=wanted_all_along(), replay=_receipts_nobody_keeps(an_attempt)
+            still_wanted=wanted_all_along()
         )) \
         .then(_the_candidate_learned_nothing(ledger))
 
@@ -751,7 +746,7 @@ def test_a_candidate_nothing_was_measured_for_is_not_recorded_as_tested(
         ) \
         .when(lambda: Attempts(**stand_ins()).attempt(
             an_attempt, an_admission_of(an_attempt.action),
-            still_wanted=wanted_all_along(), replay=_receipts_nobody_keeps(an_attempt)
+            still_wanted=wanted_all_along()
         )) \
         .then(_the_candidate_learned_nothing(ledger))
 
@@ -775,7 +770,7 @@ def test_an_abandoned_action_still_records_what_would_put_it_back(
         ) \
         .when(lambda: Attempts(**stand_ins()).attempt(
             an_attempt, an_admission_of(an_attempt.action),
-            still_wanted=wanted_all_along(), replay=_receipts_nobody_keeps(an_attempt)
+            still_wanted=wanted_all_along()
         )) \
         .then(all_of(the_action_row_records_the_outcome(str(Verdict.STOPPED), ledger),
                      the_action_row_records_the_way_back(some_undo_descriptor, ledger)))
@@ -801,7 +796,7 @@ def test_the_candidate_that_was_acted_on_records_what_the_attempt_settled(
         ) \
         .when(lambda: Attempts(**stand_ins()).attempt(
             an_attempt, an_admission_of(an_attempt.action),
-            still_wanted=wanted_all_along(), replay=_receipts_nobody_keeps(an_attempt)
+            still_wanted=wanted_all_along()
         )) \
         .then(the_candidate_was_tested_and_settled(some_candidate, str(Verdict.REFUTED),
                                                    ledger))
@@ -828,7 +823,7 @@ def test_the_moment_an_action_was_taken_is_answered_with_the_verdict(
         ) \
         .when(lambda: Attempts(**stand_ins(publisher=published.append)).attempt(
             an_attempt, an_admission_of(an_attempt.action),
-            still_wanted=wanted_all_along(), replay=_receipts_nobody_keeps(an_attempt)
+            still_wanted=wanted_all_along()
         )) \
         .then(_the_answer_carries_the_moment_the_action_was_announced(published))
 
@@ -851,7 +846,7 @@ def test_the_attempt_says_when_it_invokes_the_mitigator(
         ) \
         .when(lambda: Attempts(**stand_ins(publisher=published.append)).attempt(
             an_attempt, an_admission_of(an_attempt.action),
-            still_wanted=wanted_all_along(), replay=_receipts_nobody_keeps(an_attempt)
+            still_wanted=wanted_all_along()
         )) \
         .then(the_agents_invoked_were([Actor.MITIGATION], published))
 
@@ -881,7 +876,7 @@ def test_an_attempt_that_ended_before_its_write_announces_no_action(
         ) \
         .when(lambda: Attempts(**stand_ins(publisher=published.append)).attempt(
             an_attempt, an_admission_of(an_attempt.action),
-            still_wanted=wanted_all_along(), replay=_receipts_nobody_keeps(an_attempt)
+            still_wanted=wanted_all_along()
         )) \
         .then(all_of(
             no_action_was_announced(published),
@@ -906,7 +901,7 @@ def test_the_verdict_on_a_change_made_says_it_was_made(
         ) \
         .when(lambda: Attempts(**stand_ins()).attempt(
             an_attempt, an_admission_of(an_attempt.action),
-            still_wanted=wanted_all_along(), replay=_receipts_nobody_keeps(an_attempt)
+            still_wanted=wanted_all_along()
         )) \
         .then(_the_verdict_names_the_action_done(an_attempt, ledger))
 
@@ -930,7 +925,7 @@ def test_the_verdict_says_whether_the_action_was_judged(
         ) \
         .when(lambda: Attempts(**stand_ins()).attempt(
             an_attempt, an_admission_of(an_attempt.action),
-            still_wanted=wanted_all_along(), replay=_receipts_nobody_keeps(an_attempt)
+            still_wanted=wanted_all_along()
         )) \
         .then(_the_verdict_says_it_was_judged(expected=judged, ledger=ledger))
 
@@ -958,7 +953,7 @@ def test_the_plan_is_made_before_the_claim_and_written_on_it(
         ) \
         .when(lambda: Attempts(**stand_ins(plan=planning)).attempt(
             an_attempt, an_admission_of(an_attempt.action),
-            still_wanted=wanted_all_along(), replay=_receipts_nobody_keeps(an_attempt)
+            still_wanted=wanted_all_along()
         )) \
         .then(all_of(
             happened_in_order(happened, ["planned", "claimed"]),
@@ -985,7 +980,7 @@ def test_the_action_is_taken_on_the_plan_its_claim_carries(
         ) \
         .when(lambda: Attempts(**stand_ins(plan=_planning_answering(some_plan))).attempt(
             an_attempt, an_admission_of(an_attempt.action),
-            still_wanted=wanted_all_along(), replay=_receipts_nobody_keeps(an_attempt)
+            still_wanted=wanted_all_along()
         )) \
         .then(the_action_was_taken_on(some_plan, take))
 
@@ -1006,7 +1001,7 @@ def test_an_action_with_nothing_to_plan_is_claimed_and_taken_with_no_plan(
         ) \
         .when(lambda: Attempts(**stand_ins(plan=_planning_answering(None))).attempt(
             an_attempt, an_admission_of(an_attempt.action),
-            still_wanted=wanted_all_along(), replay=_receipts_nobody_keeps(an_attempt)
+            still_wanted=wanted_all_along()
         )) \
         .then(all_of(
             _the_claim_carries(None, ledger),
@@ -1040,7 +1035,7 @@ def test_an_action_on_a_plan_is_dated_from_its_claim_not_from_the_plan_s_read(
             now=a_clock_frozen_at(SOME_MOMENT_THE_CLAIM_WAS_WRITTEN)
         )).attempt(
             an_attempt, an_admission_of(an_attempt.action),
-            still_wanted=wanted_all_along(), replay=_receipts_nobody_keeps(an_attempt)
+            still_wanted=wanted_all_along()
         )) \
         .then(all_of(
             _the_claim_was_written_at(SOME_MOMENT_THE_CLAIM_WAS_WRITTEN, ledger),
@@ -1075,7 +1070,7 @@ def test_a_plan_refused_is_recorded_as_the_attempt_and_the_action_is_not_taken(
             publisher=published.append
         )).attempt(
             an_attempt, an_admission_of(an_attempt.action),
-            still_wanted=wanted_all_along(), replay=_receipts_nobody_keeps(an_attempt)
+            still_wanted=wanted_all_along()
         )) \
         .then(all_of(
             the_action_was_not_taken(take),
@@ -1108,7 +1103,7 @@ def test_a_plan_refused_as_spent_passes_the_candidate_over_untested_saying_why(
             plan=_planning_answering(a_plan_refused_as(Verdict.NOT_ATTEMPTED))
         )).attempt(
             an_attempt, an_admission_of(an_attempt.action),
-            still_wanted=wanted_all_along(), replay=_receipts_nobody_keeps(an_attempt)
+            still_wanted=wanted_all_along()
         )) \
         .then(all_of(
             the_candidate_was_left_untested_because(some_candidate, SOME_REFUSAL_AT_THE_PLAN,
@@ -1136,7 +1131,7 @@ def test_a_plan_whose_platform_was_not_there_answers_with_the_platform(
             publisher=published.append
         )).attempt(
             an_attempt, an_admission_of(an_attempt.action),
-            still_wanted=wanted_all_along(), replay=_receipts_nobody_keeps(an_attempt)
+            still_wanted=wanted_all_along()
         )) \
         .then(all_of(
             _the_platform_answered_as_unreachable_is(DEPLOYMENT_PLATFORM),
@@ -1167,7 +1162,7 @@ def test_a_plan_refused_after_a_person_ended_the_incident_is_recorded_as_the_sto
             plan=_planning_answering(a_plan_refused_as(Verdict.NOT_ATTEMPTED))
         )).attempt(
             an_attempt, an_admission_of(an_attempt.action),
-            still_wanted=still_wanted, replay=_receipts_nobody_keeps(an_attempt)
+            still_wanted=still_wanted
         )) \
         .then(all_of(
             the_action_was_not_taken(take),
@@ -1193,7 +1188,7 @@ def test_an_attempt_that_claimed_the_action_takes_it(
         ) \
         .when(lambda: Attempts(**stand_ins()).attempt(
             an_attempt, an_admission_of(an_attempt.action),
-            still_wanted=wanted_all_along(), replay=_receipts_nobody_keeps(an_attempt)
+            still_wanted=wanted_all_along()
         )) \
         .then(all_of(_the_action_was_taken(take),
                      _no_earlier_attempt_was_read(ledger)))
@@ -1222,7 +1217,7 @@ def test_the_action_is_taken_while_acting_for_the_row_this_attempt_claimed(
         ) \
         .when(lambda: Attempts(**stand_ins(acting_for=Acting(happened))).attempt(
             an_attempt, an_admission_of(an_attempt.action),
-            still_wanted=wanted_all_along(), replay=_receipts_nobody_keeps(an_attempt)
+            still_wanted=wanted_all_along()
         )) \
         .then(
             happened_in_order(happened, [
@@ -1254,7 +1249,7 @@ def test_a_change_that_could_not_be_put_on_the_claim_does_not_stop_the_attempt(
         ) \
         .when(lambda: Attempts(**stand_ins(take=take)).attempt(
             an_attempt, an_admission_of(an_attempt.action),
-            still_wanted=wanted_all_along(), replay=_receipts_nobody_keeps(an_attempt)
+            still_wanted=wanted_all_along()
         )) \
         .then(all_of(
             the_verdict_reached_is(Verdict.CONFIRMED),
@@ -1282,7 +1277,7 @@ def test_a_change_that_could_not_be_put_on_the_claim_of_a_lost_run_stops_the_att
         ) \
         .when(attempting(lambda: Attempts(**stand_ins(take=take)).attempt(
             an_attempt, an_admission_of(an_attempt.action),
-            still_wanted=wanted_all_along(), replay=_receipts_nobody_keeps(an_attempt)
+            still_wanted=wanted_all_along()
         ), even=RunLost)) \
         .then(all_of(
             an_error_was_raised(RunLost),
@@ -1333,7 +1328,7 @@ def test_an_action_whose_answer_was_lost_after_it_was_sent_is_kept_as_nobody_can
         .when(lambda: Attempts(**stand_ins(take=take, plan=_planning_answering(the_plan),
                                            publisher=published.append)).attempt(
             an_attempt, an_admission_of(an_attempt.action),
-            still_wanted=wanted_all_along(), replay=_receipts_nobody_keeps(an_attempt)
+            still_wanted=wanted_all_along()
         )) \
         .then(all_of(
             the_claim_was_advanced_to(
@@ -1369,7 +1364,7 @@ def test_the_verdict_on_a_change_made_says_the_number_of_the_candidate_it_was_fo
         ) \
         .when(lambda: Attempts(**stand_ins()).attempt(
             an_attempt, an_admission_of(an_attempt.action),
-            still_wanted=wanted_all_along(), replay=_receipts_nobody_keeps(an_attempt)
+            still_wanted=wanted_all_along()
         )) \
         .then(_the_verdict_was_for_candidate(SOME_LATER_CANDIDATE_S_NUMBER, ledger))
 
@@ -1394,7 +1389,7 @@ def test_an_attempt_that_ended_before_its_write_says_the_candidate_it_was_for(
         ) \
         .when(lambda: Attempts(**stand_ins()).attempt(
             an_attempt, an_admission_of(an_attempt.action),
-            still_wanted=wanted_all_along(), replay=_receipts_nobody_keeps(an_attempt)
+            still_wanted=wanted_all_along()
         )) \
         .then(_the_verdict_was_for_candidate(SOME_LATER_CANDIDATE_S_NUMBER, ledger))
 
@@ -1415,7 +1410,7 @@ def test_the_attempt_says_what_verdict_came_back(
         ) \
         .when(lambda: Attempts(**stand_ins()).attempt(
             an_attempt, an_admission_of(an_attempt.action),
-            still_wanted=wanted_all_along(), replay=_receipts_nobody_keeps(an_attempt)
+            still_wanted=wanted_all_along()
         )) \
         .then(_the_verdict_was_narrated(str(Verdict.REFUTED), ledger))
 
@@ -1477,7 +1472,7 @@ def test_a_claim_refused_for_an_open_subject_is_handed_over_saying_whose_the_cha
         ) \
         .when(lambda: Attempts(**stand_ins(publisher=published.append)).attempt(
             an_attempt, an_admission_of(an_attempt.action),
-            still_wanted=wanted_all_along(), replay=_receipts_nobody_keeps(an_attempt)
+            still_wanted=wanted_all_along()
         )) \
         .then(all_of(
             the_action_was_not_taken(take),
@@ -1512,7 +1507,7 @@ def test_a_resumed_attempt_whose_claim_is_refused_for_an_open_subject_is_handed_
         ) \
         .when(lambda: Attempts(**stand_ins(publisher=published.append)).attempt(
             an_attempt, an_admission_of(an_attempt.action),
-            still_wanted=wanted_all_along(), replay=_receipts_nobody_keeps(an_attempt)
+            still_wanted=wanted_all_along()
         )) \
         .then(all_of(
             the_action_was_not_taken(take),
@@ -1550,7 +1545,7 @@ def test_the_action_is_taken_as_the_admission_it_was_handed(
         ) \
         .when(lambda: Attempts(**stand_ins()).attempt(
             an_attempt, an_admission_of(an_attempt.action),
-            still_wanted=wanted_all_along(), replay=_receipts_nobody_keeps(an_attempt)
+            still_wanted=wanted_all_along()
         )) \
         .then(it_was_taken_as_the_admission_of(the_proposal, take))
 
@@ -1586,8 +1581,7 @@ def test_an_action_handed_a_refusal_with_no_earlier_claim_is_never_taken(
         ) \
         .when(lambda: Attempts(**stand_ins(plan=plan, publisher=published.append)).attempt(
             an_attempt_aimed_outside_the_estate, Refusal.OUTSIDE_WHAT_ARGUS_MAY_TOUCH,
-            still_wanted=wanted_all_along(),
-            replay=_receipts_nobody_keeps(an_attempt_aimed_outside_the_estate)
+            still_wanted=wanted_all_along()
         )) \
         .then(all_of(
             the_action_was_not_taken(take),
@@ -1622,7 +1616,7 @@ def test_a_put_back_that_could_not_be_put_on_the_claim_as_owed_does_not_stop_the
         ) \
         .when(lambda: Attempts(**stand_ins(take=take)).attempt(
             an_attempt, an_admission_of(an_attempt.action),
-            still_wanted=wanted_all_along(), replay=_receipts_nobody_keeps(an_attempt)
+            still_wanted=wanted_all_along()
         )) \
         .then(all_of(
             the_verdict_reached_is(Verdict.REFUTED),
@@ -1647,7 +1641,7 @@ def test_a_put_back_that_could_not_be_put_on_the_claim_of_a_lost_run_stops_the_a
         ) \
         .when(attempting(lambda: Attempts(**stand_ins(take=take)).attempt(
             an_attempt, an_admission_of(an_attempt.action),
-            still_wanted=wanted_all_along(), replay=_receipts_nobody_keeps(an_attempt)
+            still_wanted=wanted_all_along()
         ), even=RunLost)) \
         .then(all_of(
             an_error_was_raised(RunLost),
@@ -1678,7 +1672,7 @@ def test_an_attempt_refused_the_claim_hands_the_resume_the_claim_it_read(
         ) \
         .when(lambda: Attempts(**stand_ins(resume_with=resume)).attempt(
             an_attempt, an_admission_of(an_attempt.action),
-            still_wanted=wanted_all_along(), replay=_receipts_nobody_keeps(an_attempt)
+            still_wanted=wanted_all_along()
         )) \
         .then(_the_resume_was_handed_the_claim(an_attempt, an_earlier_claim, resume))
 
@@ -1694,11 +1688,9 @@ def test_an_attempt_refused_the_claim_hands_the_resume_what_it_was_handed_to_act
 ) -> None:
     # The resume carries the earlier attempt on with the live attempt's own
     # steps, so it is handed every collaborator the live attempt acts with -
-    # the clock, the listener, the walk's question and the incident's receipts
-    # included - and none it does not.
+    # the clock, the listener and the walk's question included.
     resume = _a_resume_nobody_checks()
     published: list[IncidentEvent] = []
-    receipts: Kept[ReplayEntry] = Kept()
     a_clock = a_clock_frozen_at(SOME_NOW)
 
     Scenario() \
@@ -1711,15 +1703,14 @@ def test_an_attempt_refused_the_claim_hands_the_resume_what_it_was_handed_to_act
         .when(lambda: Attempts(**stand_ins(resume_with=resume, publisher=published.append,
                                            now=a_clock)).attempt(
             an_attempt, an_admission_of(an_attempt.action),
-            still_wanted=still_wanted, replay=Replay(an_attempt.incident_id, receipts.take)
+            still_wanted=still_wanted
         )) \
         .then(all_of(
             _the_resume_was_handed_the_collaborators(
                 resume, estate=estate, ledger=ledger, take=take,
                 still_wanted=still_wanted, acting_for=acting_for,
                 publisher=published.append, now=a_clock
-            ),
-            _the_resume_was_handed_the_receipts_of(an_attempt, resume, receipts)
+            )
         ))
 
 
@@ -1755,7 +1746,7 @@ def test_an_attempt_refused_the_claim_hands_the_resume_the_admission_and_its_own
             resume_with=resume
         )).attempt(
             an_attempt, an_admission_of(an_attempt.action),
-            still_wanted=wanted_all_along(), replay=_receipts_nobody_keeps(an_attempt)
+            still_wanted=wanted_all_along()
         )) \
         .then(all_of(
             _the_resume_was_handed_the_admission_of(the_proposal, resume),
@@ -1785,8 +1776,7 @@ def test_an_attempt_handed_a_refusal_hands_an_earlier_claim_to_the_resume_unplan
         ) \
         .when(lambda: Attempts(**stand_ins(plan=plan, resume_with=resume)).attempt(
             an_attempt_aimed_outside_the_estate, Refusal.OUTSIDE_WHAT_ARGUS_MAY_TOUCH,
-            still_wanted=wanted_all_along(),
-            replay=_receipts_nobody_keeps(an_attempt_aimed_outside_the_estate)
+            still_wanted=wanted_all_along()
         )) \
         .then(all_of(
             _the_resume_was_handed_the_claim(an_attempt_aimed_outside_the_estate,
@@ -1826,7 +1816,7 @@ def test_an_attempt_with_no_earlier_attempt_to_pick_up_never_resumes(
         ) \
         .when(lambda: Attempts(**stand_ins(resume_with=resume)).attempt(
             an_attempt, admitting(an_attempt.action),
-            still_wanted=wanted_all_along(), replay=_receipts_nobody_keeps(an_attempt)
+            still_wanted=wanted_all_along()
         )) \
         .then(_nothing_was_resumed(resume))
 
@@ -1853,48 +1843,13 @@ def test_an_attempt_refused_the_claim_answers_with_what_the_resume_answered(
         ) \
         .when(lambda: Attempts(**stand_ins(resume_with=resume)).attempt(
             an_attempt, an_admission_of(an_attempt.action),
-            still_wanted=wanted_all_along(), replay=_receipts_nobody_keeps(an_attempt)
+            still_wanted=wanted_all_along()
         )) \
         .then(all_of(
             _the_answer_is(what_the_resume_answered),
             the_action_was_not_taken(take),
             nothing_was_settled(ledger)
         ))
-
-
-# ---- receipts (spec §4 principle 6) ----
-
-
-@pytest.mark.unit
-def test_the_action_is_planned_and_taken_under_the_incident_s_receipts(
-    take: MagicMock,
-    stand_ins: _StandInsWith
-) -> None:
-    # Every call the Mitigator makes is filed under the incident it was made
-    # for, and the agent is not told which incident that is any other way - so
-    # the attempt hands it the receipts it was handed, bound to the incident.
-    receipts: Kept[ReplayEntry] = Kept()
-    plan = _a_plan_nobody_checks()
-
-    Scenario() \
-        .given(
-            calling(lambda: the_action_came_back(take, Verdict.CONFIRMED)),
-            an_attempt := an_attempt_at(an_action_with_an_undo_descriptor())
-        ) \
-        .when(lambda: Attempts(**stand_ins(plan=plan)).attempt(
-            an_attempt, an_admission_of(an_attempt.action),
-            still_wanted=wanted_all_along(), replay=Replay(an_attempt.incident_id, receipts.take)
-        )) \
-        .then(all_of(
-            it_was_handed_the_receipts_of(an_attempt.incident_id, plan, receipts),
-            it_was_handed_the_receipts_of(an_attempt.incident_id, take, receipts)
-        ))
-
-
-def _receipts_nobody_keeps(attempt: AttemptFor) -> Replay:
-    """The incident's receipts, kept somewhere and read by nothing - for a case
-    about something else."""
-    return Replay(attempt.incident_id, create_autospec(Recorder, instance=True))
 
 
 def _no_earlier_attempt_holds_a_claim(ledger: MagicMock) -> None:
@@ -1928,9 +1883,7 @@ def _an_earlier_attempt_holds(claimed: ClaimedAction, ledger: MagicMock) -> None
 
 
 def _a_put_back_in_force_at_once(dont_care_descriptor: UndoDescriptor,
-                                 /,
-                                 *,
-                                 replay: Replay) -> HasArrived:
+                                 /) -> HasArrived:
     return an_action_in_force_at_once
 
 
@@ -2476,8 +2429,7 @@ def _the_resume_was_handed_the_claim(attempt: AttemptFor,
 def _the_resume_was_handed_the_collaborators(resume: MagicMock,
                                              **expected: object) -> Assertion[AttemptAnswer]:
     """The collaborators the resume was handed are the attempt's, each the one
-    named in `expected` - every one but the receipts, which a case reads by
-    filing through them."""
+    named in `expected`."""
     def assertion(dont_care_answer: AttemptAnswer) -> bool:
         collaborators = _the_resumed(resume).args[2]
 
@@ -2494,30 +2446,6 @@ def _the_resume_was_handed_the_collaborators(resume: MagicMock,
             raise AssertionError(
                 f"Expected the resume handed the collaborators the attempt was built and "
                 f"handed with, these differed: {differing}."
-            )
-
-        return True
-
-    return assertion
-
-
-def _the_resume_was_handed_the_receipts_of(attempt: AttemptFor,
-                                           resume: MagicMock,
-                                           receipts: Kept[ReplayEntry]
-                                           ) -> Assertion[AttemptAnswer]:
-    """The receipts the resume was handed file under this incident into the
-    recorder the attempt was handed - seen by filing one through them and
-    reading where it went."""
-    def assertion(dont_care_answer: AttemptAnswer) -> bool:
-        replay = cast(AttemptCollaborators, _the_resumed(resume).args[2]).replay
-        already = len(receipts.taken)
-        replay.record(call_type=CallType.MCP, target=A_PROBE, request={}, response={})
-        filed = [entry.incident_id for entry in receipts.taken[already:]]
-
-        if filed != [attempt.incident_id]:
-            raise AssertionError(
-                f"Expected the resume's receipts to file under [{attempt.incident_id}] into "
-                f"the recorder the attempt was handed, they filed {filed}."
             )
 
         return True

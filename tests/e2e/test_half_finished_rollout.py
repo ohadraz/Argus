@@ -6,7 +6,7 @@ page fails whenever an old replica draws an entry a new one wrote. Each revision
 alone works - the fixture's own tests are green at both - and what is wrong is
 that both are serving.
 
-Three things this case pins that no other one can.
+Four things this case pins that no other one can.
 
 **An error-rate incident that a deployment caused.** Every other incident here
 whose error rate steps was a flag's doing, and every other incident caused by a
@@ -25,14 +25,10 @@ split fleet back. What somebody is left with is not a patch but a migration
 nobody staged: a version able to read both shapes had to ship before one that
 wrote only the new one.
 
-One thing is deliberately not asserted.
-
-**That the rollout channel was read.** It records no reading, as the register and
-the deployment-diff channels do not, so it leaves no receipt in the incident's
-events or in the replay log. Nothing here can tell a walk that consulted it from
-one that guessed. Stated rather than worked around, because the fix is a reading
-for a channel with no window - which would put a windowed retrieval in the record
-for a question that has none.
+**That the rollout was read.** Two revisions serving at once is said by the
+platform's account of the rollout and by nothing else here, so a walk that never
+asked for it guessed. The Investigator alone asks by that tool: a mitigation waits
+on the rollout's progress, which is another.
 
 The second case asks no model anything: it restarts the shop itself and checks
 that Argus's own recovery rule refuses to read that as a recovery. It is what
@@ -50,16 +46,20 @@ from statistics import median
 from typing import Any
 
 import httpx2
+import psycopg
 import pytest
 from anomaly import find_onset, has_recovered_since
 from argus_testkit import Assertion, Scenario, all_of, calling, eventually
 from core import utc_now
 from core.models import IncidentStatus
+from core.replay import CallType
 from evidence_contract import MetricBucket
+from incident_record.repository import replay
 from investigation_contract import FailureMode
 from mitigation import MitigationSettings
 
 from tests.e2e.framework.argus import (
+    DATABASE_URL,
     RECORDED_HALF_FINISHED_ROLLOUT,
     REQUEST_TIMEOUT_SECONDS,
     TARGET_SERVICE_BASE_URL,
@@ -71,6 +71,7 @@ from tests.e2e.framework.argus import (
     argus_took_a_rollback_of,
     argus_wrote_a_postmortem,
     cause_identified_as,
+    incident_id_from,
     investigation_finds_a_deployment_change,
     the_model_answers_from,
 )
@@ -89,6 +90,9 @@ from tests.framework.investigating import the_configured_thresholds
 A_FAILURE_ALERT = "HighErrorRate"
 
 THE_SCENARIO = "half-finished-rollout"
+
+# The read tier's tool that says how far a rollout got.
+THE_ROLLOUT_TOOL = "get_rollout_state"
 
 # What the failing share is by construction: half the reads taken by the older
 # side, times half the writes made by the newer, times the nine lookups in ten a
@@ -153,6 +157,7 @@ def test_a_rollout_stopped_half_way_is_ended_by_converging_the_fleet() -> None:
                 all_of(
                     cause_identified_as(FailureMode.IN_FLIGHT_COMPATIBILITY_BREAK),
                     investigation_finds_a_deployment_change(),
+                    _argus_read_the_rollout(),
                     argus_ended_with_status(IncidentStatus.MITIGATED),
                     argus_took_a_rollback_of(THE_SERVICE_NAME),
                     _the_shop_failed_and_then_stopped_failing(),
@@ -189,6 +194,25 @@ def test_a_restart_of_a_split_fleet_is_not_read_as_a_recovery() -> None:
         .then(
             _recovery_is_refused_since_the_restart()
         )
+
+
+def _argus_read_the_rollout() -> Assertion[httpx2.Response]:
+    def assertion(response: httpx2.Response) -> bool:
+        incident_id = incident_id_from(response)
+
+        with psycopg.connect(DATABASE_URL) as conn:
+            asked = [entry.target for entry in replay.get_by_incident(conn, incident_id)
+                     if entry.call_type == CallType.MCP]
+
+        if THE_ROLLOUT_TOOL not in asked:
+            raise AssertionError(
+                f"Expected [{THE_ROLLOUT_TOOL}] among the tools incident [{incident_id}] "
+                f"asked, got {asked}."
+            )
+
+        return True
+
+    return assertion
 
 
 def _the_shop_failed_and_then_stopped_failing() -> Assertion[httpx2.Response]:

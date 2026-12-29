@@ -16,17 +16,18 @@ response are the durable fact; pricing them is the reader's job, at whatever
 the rate is when they ask.
 
 This file is the seam - that an entry is built, reaches a recorder, and cannot
-take the call down with it, but for a run that was lost - and the receipt kept
-around a tool call
-(`receipted`): each call that returns leaves one row under the tier's name for
-it, its arguments by the names the tier asks them by and its answer as it came
-back, all as JSON, and one that raised leaves none. What a wrapped model client
-actually puts in one is `llm/test_recorded_client.py`.
+take the call down with it, but for a run that was lost - and what keeps the
+receipt of a tool call (`Receipts`): one row for the incident whose run is held,
+under the tier's name for the tool, with its arguments and its answer as JSON,
+and none between runs. That every answered call is filed, and one that raised is
+not, is `mcp_transport`'s suite. What a wrapped model client actually puts in one
+is `llm/test_recorded_client.py`.
 """
 
 from __future__ import annotations
 
 import logging
+from collections.abc import Callable
 from typing import Any
 from unittest.mock import create_autospec
 
@@ -38,6 +39,7 @@ from argus_testkit import (
     all_of,
     an_error_was_raised,
     attempting,
+    calling,
     nothing_was_collected,
     one_record_was_logged,
     the_answer_was,
@@ -50,10 +52,10 @@ from core.replay import (
     CONTINUES_KEY,
     TRANSCRIPT_KEY,
     CallType,
+    Receipts,
     Recorder,
     Replay,
     ReplayEntry,
-    receipted,
     the_transcript_of,
 )
 from core.telemetry import ARGUS_INCIDENT_ID
@@ -65,6 +67,7 @@ from core_test.framework.replay import (
 )
 
 SOME_INCIDENT_ID = "3cd00c42-6c21-4209-9d22-8f2f89455386"
+SOME_OTHER_INCIDENT_ID = "8b1f0c77-3d5e-4a51-9a3c-5c1e7d2f9b60"
 SOME_MODEL = "claude-opus-5"
 SOME_TOOL = "read_repository_file"
 # What a call names its arguments by, as the tier asks them.
@@ -164,46 +167,20 @@ def test_a_recorder_that_fails_is_logged_as_a_warning(caplog: pytest.LogCaptureF
 
 
 @pytest.mark.unit
-def test_a_call_that_returns_leaves_one_receipt_naming_what_it_asked_and_what_came_back(
-) -> None:
-    receipts: Kept[ReplayEntry] = Kept()
+def test_a_tool_call_leaves_one_receipt_naming_what_it_asked_and_what_came_back() -> None:
+    kept: Kept[ReplayEntry] = Kept()
 
     Scenario() \
         .given(
-            a_reading := receipted(Replay(SOME_INCIDENT_ID, receipts.take), SOME_TOOL,
-                                   _answering(SOME_SOURCE), SOME_PATH_NAME, SOME_REF_NAME)
+            receipts := Receipts(_walking(SOME_INCIDENT_ID), kept.take)
         ) \
         .when(
-            lambda: a_reading(SOME_PATH, SOME_REF)
+            lambda: receipts.keep(SOME_TOOL,
+                                  {SOME_PATH_NAME: SOME_PATH, SOME_REF_NAME: SOME_REF},
+                                  SOME_SOURCE)
         ) \
         .then(
-            all_of(
-                the_answer_was(SOME_SOURCE),
-                _one_receipt(receipts, target=SOME_TOOL,
-                             request={"arguments": {SOME_PATH_NAME: SOME_PATH,
-                                                    SOME_REF_NAME: SOME_REF}},
-                             response={"answer": SOME_SOURCE})
-            )
-        )
-
-
-@pytest.mark.unit
-def test_a_call_made_by_keyword_files_that_argument_by_its_keyword() -> None:
-    # A call made by keyword would otherwise file the argument under no name at
-    # all. Named for the first argument alone, so the second's name can only
-    # come from its keyword.
-    receipts: Kept[ReplayEntry] = Kept()
-
-    Scenario() \
-        .given(
-            a_reading := receipted(Replay(SOME_INCIDENT_ID, receipts.take), SOME_TOOL,
-                                   _answering(SOME_SOURCE), SOME_PATH_NAME)
-        ) \
-        .when(
-            lambda: a_reading(SOME_PATH, ref=SOME_REF)
-        ) \
-        .then(
-            _one_receipt(receipts, target=SOME_TOOL,
+            _one_receipt(kept, target=SOME_TOOL,
                          request={"arguments": {SOME_PATH_NAME: SOME_PATH,
                                                 SOME_REF_NAME: SOME_REF}},
                          response={"answer": SOME_SOURCE})
@@ -211,45 +188,80 @@ def test_a_call_made_by_keyword_files_that_argument_by_its_keyword() -> None:
 
 
 @pytest.mark.unit
-def test_a_call_answering_with_a_model_is_kept_as_its_json() -> None:
-    # The log holds JSON: a model kept as itself is a row nothing can write.
-    some_answer = _AnAnswer(found={SOME_PATH: ["average_spend"]})
-    receipts: Kept[ReplayEntry] = Kept()
+def test_each_tool_call_is_filed_under_the_incident_walked_as_it_was_answered() -> None:
+    # One client serves every run its process walks, so an incident read once,
+    # when the receipts were built, would be every later incident's.
+    walked = iter([SOME_INCIDENT_ID, SOME_OTHER_INCIDENT_ID])
+    kept: Kept[ReplayEntry] = Kept()
+    receipts = Receipts(lambda: next(walked), kept.take)
 
     Scenario() \
         .given(
-            a_reading := receipted(Replay(SOME_INCIDENT_ID, receipts.take), SOME_TOOL,
-                                   _answering(some_answer), SOME_REF_NAME)
+            calling(lambda: receipts.keep(SOME_TOOL, {}, SOME_SOURCE))
         ) \
         .when(
-            lambda: a_reading(SOME_REF)
+            lambda: receipts.keep(SOME_TOOL, {}, SOME_SOURCE)
         ) \
         .then(
-            _one_receipt(receipts, target=SOME_TOOL,
+            _filed_for(kept, [SOME_INCIDENT_ID, SOME_OTHER_INCIDENT_ID])
+        )
+
+
+@pytest.mark.unit
+def test_a_tool_call_made_between_runs_is_filed_under_no_incident() -> None:
+    # There is no incident it was made for, and a row under a made-up one joins
+    # to nothing.
+    kept: Kept[ReplayEntry] = Kept()
+
+    Scenario() \
+        .given(
+            receipts := Receipts(_walking(None), kept.take)
+        ) \
+        .when(
+            lambda: receipts.keep(SOME_TOOL, {SOME_REF_NAME: SOME_REF}, SOME_SOURCE)
+        ) \
+        .then(
+            nothing_was_collected(kept)
+        )
+
+
+@pytest.mark.unit
+def test_a_tool_call_answered_with_a_model_is_kept_as_its_json() -> None:
+    # The log holds JSON: a model kept as itself is a row nothing can write.
+    some_answer = _AnAnswer(found={SOME_PATH: ["average_spend"]})
+    kept: Kept[ReplayEntry] = Kept()
+
+    Scenario() \
+        .given(
+            receipts := Receipts(_walking(SOME_INCIDENT_ID), kept.take)
+        ) \
+        .when(
+            lambda: receipts.keep(SOME_TOOL, {SOME_REF_NAME: SOME_REF}, some_answer)
+        ) \
+        .then(
+            _one_receipt(kept, target=SOME_TOOL,
                          request={"arguments": {SOME_REF_NAME: SOME_REF}},
                          response={"answer": some_answer.model_dump(mode="json")})
         )
 
 
 @pytest.mark.unit
-def test_a_call_answering_with_a_list_of_models_is_kept_as_their_json() -> None:
-    # A metrics read answers with minutes, each a model: kept as a list of
-    # models, the row is one the log cannot write, and the receipt is lost to
-    # a warning nobody reads.
+def test_a_tool_call_answered_with_a_list_of_models_is_kept_as_their_json() -> None:
+    # Kept as a list of models, the row is one the log cannot write, and the
+    # receipt is lost to a warning nobody reads.
     some_answer = [_AnAnswer(found={SOME_PATH: ["average_spend"]}),
                    _AnAnswer(found={SOME_PATH: ["spend_summary"]})]
-    receipts: Kept[ReplayEntry] = Kept()
+    kept: Kept[ReplayEntry] = Kept()
 
     Scenario() \
         .given(
-            a_reading := receipted(Replay(SOME_INCIDENT_ID, receipts.take), SOME_TOOL,
-                                   _answering(some_answer), SOME_REF_NAME)
+            receipts := Receipts(_walking(SOME_INCIDENT_ID), kept.take)
         ) \
         .when(
-            lambda: a_reading(SOME_REF)
+            lambda: receipts.keep(SOME_TOOL, {SOME_REF_NAME: SOME_REF}, some_answer)
         ) \
         .then(
-            _one_receipt(receipts, target=SOME_TOOL,
+            _one_receipt(kept, target=SOME_TOOL,
                          request={"arguments": {SOME_REF_NAME: SOME_REF}},
                          response={"answer": [one.model_dump(mode="json")
                                               for one in some_answer]})
@@ -257,22 +269,20 @@ def test_a_call_answering_with_a_list_of_models_is_kept_as_their_json() -> None:
 
 
 @pytest.mark.unit
-def test_a_call_handed_a_model_files_that_argument_as_its_json() -> None:
-    # A write is handed the plan its claim carries, which is a model: filed as
-    # itself, the request is one the log cannot write either.
+def test_a_tool_call_asked_with_a_model_files_that_argument_as_its_json() -> None:
+    # Filed as itself, the request is one the log cannot write either.
     some_argument = _AnAnswer(found={SOME_PATH: ["average_spend"]})
-    receipts: Kept[ReplayEntry] = Kept()
+    kept: Kept[ReplayEntry] = Kept()
 
     Scenario() \
         .given(
-            a_writing := receipted(Replay(SOME_INCIDENT_ID, receipts.take), SOME_TOOL,
-                                   _answering(SOME_SOURCE), SOME_PATH_NAME)
+            receipts := Receipts(_walking(SOME_INCIDENT_ID), kept.take)
         ) \
         .when(
-            lambda: a_writing(some_argument)
+            lambda: receipts.keep(SOME_TOOL, {SOME_PATH_NAME: some_argument}, SOME_SOURCE)
         ) \
         .then(
-            _one_receipt(receipts, target=SOME_TOOL,
+            _one_receipt(kept, target=SOME_TOOL,
                          request={"arguments": {
                              SOME_PATH_NAME: some_argument.model_dump(mode="json")
                          }},
@@ -281,42 +291,18 @@ def test_a_call_handed_a_model_files_that_argument_as_its_json() -> None:
 
 
 @pytest.mark.unit
-def test_a_call_that_raised_leaves_no_receipt_and_its_error_reaches_the_caller() -> None:
-    # Nothing was answered, so there is nothing to keep a receipt for - and the
-    # caller decides what a failed call comes to, as it did before.
-    some_failure = RuntimeError(DONT_CARE_REASON)
-    receipts: Kept[ReplayEntry] = Kept()
-
-    Scenario() \
-        .given(
-            a_reading := receipted(Replay(SOME_INCIDENT_ID, receipts.take), SOME_TOOL,
-                                   _raising(some_failure), SOME_REF_NAME)
-        ) \
-        .when(
-            attempting(lambda: a_reading(SOME_REF))
-        ) \
-        .then(
-            all_of(
-                the_same_error_reached_the_caller(some_failure),
-                nothing_was_collected(receipts)
-            )
-        )
-
-
-@pytest.mark.unit
-def test_a_recorder_that_cannot_write_costs_the_call_nothing() -> None:
-    # A receipt is never part of the work: a call that returned is answered
+def test_a_recorder_that_cannot_write_costs_the_tool_call_nothing() -> None:
+    # A receipt is never part of the work: a call that was answered is answered
     # whether or not the log could keep it.
     Scenario() \
         .given(
-            a_reading := receipted(Replay(SOME_INCIDENT_ID, _a_recorder_that_fails),
-                                   SOME_TOOL, _answering(SOME_SOURCE), SOME_REF_NAME)
+            receipts := Receipts(_walking(SOME_INCIDENT_ID), _a_recorder_that_fails)
         ) \
         .when(
-            lambda: a_reading(SOME_REF)
+            lambda: receipts.keep(SOME_TOOL, {SOME_REF_NAME: SOME_REF}, SOME_SOURCE)
         ) \
         .then(
-            the_answer_was(SOME_SOURCE)
+            _nothing_was_raised()
         )
 
 
@@ -328,11 +314,12 @@ def test_a_receipt_refused_because_the_run_was_lost_stops_the_call() -> None:
 
     Scenario() \
         .given(
-            a_reading := receipted(Replay(SOME_INCIDENT_ID, _a_recorder_refused_for(the_run_lost)),
-                                   SOME_TOOL, _answering(SOME_SOURCE), SOME_REF_NAME)
+            receipts := Receipts(_walking(SOME_INCIDENT_ID),
+                                 _a_recorder_refused_for(the_run_lost))
         ) \
         .when(
-            attempting(lambda: a_reading(SOME_REF), even=RunLost)
+            attempting(lambda: receipts.keep(SOME_TOOL, {SOME_REF_NAME: SOME_REF}, SOME_SOURCE),
+                       even=RunLost)
         ) \
         .then(
             the_same_error_reached_the_caller(the_run_lost)
@@ -578,26 +565,21 @@ def _nothing_was_raised() -> Assertion[Any]:
     return assertion
 
 
-def _answering[T](answer: T) -> _Call[T]:
-    return _Call(answer=answer, failure=None)
+def _walking(incident_id: str | None) -> Callable[[], str | None]:
+    """What a process walking `incident_id` answers when asked whose run it holds."""
+    return lambda: incident_id
 
 
-def _raising(failure: Exception) -> _Call[str]:
-    return _Call(answer="", failure=failure)
+def _filed_for(kept: Kept[ReplayEntry], incident_ids: list[str]) -> Assertion[object]:
+    def assertion(_: object) -> bool:
+        filed = [entry.incident_id for entry in kept.taken]
+        if filed != incident_ids:
+            raise AssertionError(f"Expected the receipts to be filed for {incident_ids}, "
+                                 f"got {filed}.")
 
+        return True
 
-class _Call[T]:
-    """A call answering with `answer`, or raising `failure` where there is one."""
-
-    def __init__(self, *, answer: T, failure: Exception | None) -> None:
-        self._answer = answer
-        self._failure = failure
-
-    def __call__(self, *dont_care_arguments: object, **dont_care_keywords: object) -> T:
-        if self._failure is not None:
-            raise self._failure
-
-        return self._answer
+    return assertion
 
 
 def _one_receipt(receipts: Kept[ReplayEntry], *, target: str, request: dict[str, object],

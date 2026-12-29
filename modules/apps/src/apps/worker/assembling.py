@@ -445,7 +445,7 @@ def against(connections: Connections,
                      settings=settings, vendors=vendors, models=models),
         closing=_the_closing(connections, read, holding, thresholds, records, recorder,
                              settings=settings, vendors=vendors, models=models),
-        walk=_the_walk(connections, holding, records, recorder, publisher, settings=settings)
+        walk=_the_walk(connections, holding, records, publisher, settings=settings)
     )
 
 
@@ -484,9 +484,9 @@ def _the_investigation(read: ReadTier,
         # The model, over the process's provider. The agent builds its
         # conversation from it per incident, under its own policy.
         conversations=conversations_through(models.agents),
-        # The walk's own two, so the Investigator's account of what it read and
-        # the walk's of what it did are one narration, and their receipts are
-        # filed in one place.
+        # The walk's own publisher, so the Investigator's account of what it read
+        # and the walk's of what it did are one narration, and the recorder every
+        # agent has, so their model calls are filed in one place.
         publisher=publisher,
         recorder=recorder,
         # What the read tier serves, as that tier declares it. Which three of its
@@ -520,13 +520,13 @@ def _the_investigation(read: ReadTier,
         # Investigator, bound to the configuration this deployment holds: how
         # far back to look is read once, here, rather than every time the
         # question is asked.
-        fetch_flag_changes=lambda *, onset, replay: fetch_recent_flag_changes(
-            mitigation, write.get_recent_flag_changes, onset=onset, replay=replay
+        fetch_flag_changes=lambda *, onset: fetch_recent_flag_changes(
+            mitigation, write.get_recent_flag_changes, onset=onset
         ),
         # The other change a service has, over the same lookback and read over
         # the read tier the Investigator's change channel uses.
-        fetch_deployments=lambda *, service, onset, replay: fetch_recent_deployments(
-            mitigation, read.get_change_events, service, onset=onset, replay=replay
+        fetch_deployments=lambda *, service, onset: fetch_recent_deployments(
+            mitigation, read.get_change_events, service, onset=onset
         ),
         recall_similar=_recalling(memory, store),
         record_weighing=records.weighing
@@ -565,9 +565,8 @@ def _the_mitigation(connections: Connections,
         # describe the code it was meant to replace, and a verdict read off them
         # is a verdict about the wrong deployment. Over the read tier, since it
         # is a read.
-        arrivals=lambda action, /, *, replay: arrival_of(
-            action, rollouts=read.get_rollout_progress, replay=replay,
-            kinds=kinds_waited_for
+        arrivals=lambda action, /: arrival_of(
+            action, rollouts=read.get_rollout_progress, kinds=kinds_waited_for
         ),
         # The tier itself, which every write that performs a mitigation, the plans
         # they are written from and the reads a resumed walk asks are all calls
@@ -577,9 +576,7 @@ def _the_mitigation(connections: Connections,
         # Over the whole tier too, as the worker's undo for a withdrawal is: every
         # kind of change is put back through it, on paths a green suite does not
         # exercise. A lambda, whose call mypy checks whole.
-        undo=lambda descriptor, /, *, replay: undo_change(
-            descriptor, putting_back=write, replay=replay
-        ),
+        undo=lambda descriptor, /: undo_change(descriptor, putting_back=write),
         publisher=publisher
     )
 
@@ -614,9 +611,8 @@ def _the_mitigation(connections: Connections,
             publisher=publisher,
             # A refuted change is put back and waited for as the change itself was,
             # over the same read and for as long at most.
-            put_back_arrivals=lambda descriptor, /, *, replay: put_back_arrival_of(
-                descriptor, rollouts=read.get_rollout_progress, replay=replay,
-                undoing_kinds=kinds_put_back
+            put_back_arrivals=lambda descriptor, /: put_back_arrival_of(
+                descriptor, rollouts=read.get_rollout_progress, undoing_kinds=kinds_put_back
             ),
             put_back_waited_for=timedelta(
                 seconds=mitigation.mitigation_verification_timeout_seconds
@@ -742,7 +738,6 @@ def _the_closing(connections: Connections,
 def _the_walk(connections: Connections,
               holding: Holding,
               records: Records,
-              recorder: Recorder,
               publisher: Publisher,
               *,
               settings: Configuration) -> WalkPorts:
@@ -751,7 +746,6 @@ def _the_walk(connections: Connections,
         transition_incident=records.transition,
         discard_the_interrupted_step=records.discard_the_interrupted_step,
         publisher=publisher,
-        recorder=recorder,
         ended_by_a_person=ended_by_a_person_via(connections),
         still_held=still_held_via(connections, holding),
         last_try=holding.on_its_last_try,

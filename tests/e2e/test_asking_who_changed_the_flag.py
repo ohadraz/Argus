@@ -18,11 +18,13 @@ from __future__ import annotations
 from collections.abc import Callable, Iterator
 from datetime import timedelta
 from typing import Any, Final
+from unittest.mock import create_autospec
 
 import pytest
 from argus_testkit import Assertion, Scenario, all_of
 from core import Fence, Holding, utc_now
 from core.models import Alert
+from core.replay import Receipts
 from incident_record import Run
 from incident_record.repository import incidents, runs
 from mcp_transport import WriteMcpEndpoint
@@ -81,8 +83,10 @@ def write_tier(claimed_run: Run) -> Iterator[WriteTier]:
     holding = Holding()
 
     with (
-        write_mcp(WriteMcpEndpoint(), holding=holding) as tier,
-        holding.of(Fence(run_id=claimed_run.id, epoch=claimed_run.epoch))
+        write_mcp(WriteMcpEndpoint(), holding=holding,
+                  receipts=create_autospec(Receipts, instance=True)) as tier,
+        holding.of(Fence(run_id=claimed_run.id, epoch=claimed_run.epoch),
+                   incident_id=claimed_run.incident_id)
     ):
         yield tier
 

@@ -26,6 +26,10 @@ the session is held: its headers were fixed when it opened, and `_meta` travels
 with each call. The SDK traces each request too, on the client's loop:
 each call runs there in a copy of its caller's context, so the SDK's span is
 this one's child and the trace runs unbroken to the server.
+
+And every call that was answered is in the replay log (spec §4 principle 6),
+because `call` files it: every tool of either tier passes there, so no caller
+keeps a receipt of its own and none can leave one out.
 """
 
 from __future__ import annotations
@@ -43,6 +47,7 @@ from urllib.parse import urlsplit
 
 import httpx2
 from core import Holding, RunLost, said_in_its_words
+from core.replay import Receipts
 from core.telemetry import (
     ERROR_TYPE,
     GEN_AI_EXECUTE_TOOL_OPERATION,
@@ -212,7 +217,8 @@ class BuildsClient(Protocol):
                  /,
                  *,
                  answered_within: float,
-                 holding: Holding | None) -> McpClient: ...
+                 holding: Holding | None,
+                 receipts: Receipts) -> McpClient: ...
 
 
 class McpClient:
@@ -240,6 +246,10 @@ class McpClient:
     that holds the run. Read as the call is made rather than when the client is
     built, because one client serves every run its process walks. It has no
     default, and `None` is a client whose calls are made for no claim.
+
+    `receipts` keeps each call that was answered. Beside `holding` rather than
+    read off it, because a client whose calls are made for no claim is asked by
+    a walk all the same, and its reads are the walk's to log.
 
     `answered_within` is how many seconds a call waits for its answer before it
     is taken to be lost, and it has no default here: how long the slowest tool
@@ -278,6 +288,7 @@ class McpClient:
                  answered_within: float,
                  *,
                  holding: Holding | None,
+                 receipts: Receipts,
                  tracer: Tracer | None = None,
                  meter: Meter | None = None,
                  clock: Clock = time.monotonic,
@@ -296,6 +307,7 @@ class McpClient:
                                     pinged_within=pinged_within,
                                     http_client_waiting=http_client_waiting)
         self._holding = holding
+        self._receipts = receipts
         self._tracer = tracer if tracer is not None else trace.get_tracer(_SCOPE)
         measured_by = meter if meter is not None else metrics.get_meter(_SCOPE)
         self._duration = measured_by.create_histogram(
@@ -336,9 +348,16 @@ class McpClient:
         pinged before it is sent, so a session found gone is replaced before
         anything leaves this process. Every other keyword is the tool's own
         argument.
+
+        A call that was answered is filed once, as it was answered: one asked
+        again over a new session is still one call, and one that raised brought
+        nothing back to keep. An answer `returns` then cannot read is filed too,
+        since the tool gave it.
         """
         with self._a_tool_call(name) as meta:
             answer = self._submitted(name, kwargs, meta, asking).result()
+
+        self._receipts.keep(name, kwargs, answer)
 
         return returns(answer)
 

@@ -14,7 +14,6 @@ from collections.abc import Callable, Collection, Sequence
 from typing import NamedTuple
 
 from agent_runtime import ToolCall, ToolResult, served_by_name
-from core.replay import CallType, Replay
 from evidence_contract import DeploymentChanges, EvidenceWindows
 from incident_events import Narrator, ResultWithheld, RetrievalUnanswered
 from investigation_contract import Reading, RetrievalChannel
@@ -71,14 +70,8 @@ class Dispatcher:
     Nothing here is defaulted. Each fetcher is a channel asked over a connection
     somebody opened, so a default would be this class deciding where a
     deployment's servers are. A fact about the incident left out would be
-    another read than the one meant, and a narrator or a `replay` left out a
-    read nobody hears of and nothing records.
-
-    `replay` is where a served retrieval leaves its receipt (spec §4 principle
-    6). Kept here rather than in each channel because this is the one place
-    every call passes through: three channels each keeping their own receipt
-    would be three chances to forget, and a fourth added later would arrive
-    silent.
+    another read than the one meant, and a narrator left out a read nobody hears
+    of.
 
     `final_answer` never arrives here. It is the loop's exit and produces no
     evidence, so a call to it that reached this far would be a mistake in the
@@ -106,7 +99,6 @@ class Dispatcher:
                  # read for the five alone.
                  rule: str | None,
                  narrator: Narrator,
-                 replay: Replay,
                  having_read: Sequence[Reading]) -> None:
         self._service = service
         self._onset = onset
@@ -116,7 +108,6 @@ class Dispatcher:
         self._rule = rule
         self._readings_cover_the_incident = readings_cover_the_incident
         self._narrator = narrator
-        self._replay = replay
         self._fetch_metrics = fetch_metrics
         self._fetch_logs = fetch_logs
         self._fetch_change_events = fetch_change_events
@@ -169,22 +160,16 @@ class Dispatcher:
         silently ignoring the call would leave it waiting on a result that
         never comes.
 
-        A receipt is kept for what was served and for nothing else, and kept
-        here, whether or not the model is shown the answer: it records a call
-        Argus made (spec §4 principle 6), and a read withheld was still made. A
-        reading is exactly the evidence that a channel was actually read - a
+        A reading is exactly the evidence that a channel was actually read: a
         tool name that is no channel, a window that ends before it starts, a
-        window already read, all come back without one - and a row for those
-        would be a receipt for a call nobody made, in a table something later
-        counts retrievals in.
+        window already read, all come back without one.
 
         A channel that would not answer is said here, at the one point every
-        call passes through, rather than at each channel that could discover it.
-        Which is a different question from the receipt above: a failed call is
-        not a retrieval and gets no row, and it is still a gap in the evidence
-        that a person reading the incident has to be able to see. What is said
-        is only that the channel did not answer - the loop goes on, because the
-        model has been told and may read something else instead.
+        call passes through, rather than at each channel that could discover it:
+        a failed call is a gap in the evidence that a person reading the
+        incident has to be able to see. What is said is only that the channel
+        did not answer - the loop goes on, because the model has been told and
+        may read something else instead.
 
         The reading is kept at once rather than at `settle`, so a second call in
         the same turn for the same window is refused as a repeat; one withheld
@@ -207,7 +192,6 @@ class Dispatcher:
 
         if answer.reading is not None:
             self._readings.append(answer.reading)
-            self._record(call, answer.reading, answer.result)
 
         self._held.append(_Held(call, answer, release))
 
@@ -221,8 +205,7 @@ class Dispatcher:
         published, its reading and any deployment it read. A call in `withheld`
         keeps none of them - every reader of a read's account takes its lines as
         what the model saw - and leaves one line saying its answer was not
-        shown, so the read is neither lost nor taken as read. Its receipt stays,
-        written as it was served (`hold`).
+        shown, so the read is neither lost nor taken as read.
         """
         for held in self._held:
             if held.call.id in withheld:
@@ -242,35 +225,6 @@ class Dispatcher:
                                                     held.answer.deployment_read.changes)
 
         self._held.clear()
-
-    def _record(self,
-                call: ToolCall,
-                reading: Reading,
-                result: ToolResult) -> None:
-        """Writes down one retrieval.
-
-        The window recorded is the one that was read, not the one that was
-        asked for. They differ whenever a default was supplied or a ceiling
-        applied, and an entry naming the arguments alone stands in for a call
-        that was never made. What the model asked for is kept beside it, since
-        the gap between the two is the whole account of what a channel did with
-        a request.
-
-        The reading is taken as an argument rather than read back off the
-        result, because it is what says the call was served at all - a
-        signature that could be handed a retrieval which never happened would
-        need a guard here, and the caller has already made that decision.
-        """
-        self._replay.record(
-            call_type=CallType.MCP,
-            target=call.name,
-            request={
-                "arguments": dict(call.arguments),
-                "window_start": reading.window_start,
-                "window_end": reading.window_end
-            },
-            response={"content": result.content}
-        )
 
     def _serve(self, call: ToolCall, narrator: Narrator) -> Served:
         return served_by_name(call, {

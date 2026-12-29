@@ -29,7 +29,6 @@ from functools import partial
 from typing import Any, NamedTuple, Protocol, assert_never
 
 from core import said_in_its_words, utc_now
-from core.replay import Replay, receipted
 from evidence_contract import PlatformSync, RolloutProgress, flag_state_name
 from mitigation_contract import (
     ACCELERATOR_PINS,
@@ -72,12 +71,6 @@ from mitigation_contract import (
 from pydantic import BaseModel
 
 from mitigation.actions import Action, UndoAttempt, Undone
-from mitigation.receipting import (
-    ROLLOUT_PROGRESS_TOOL,
-    SERVICE_ARGUMENT,
-    receipted_putting_back,
-    receipted_writes,
-)
 from mitigation.tools import (
     Arrival,
     Clock,
@@ -1114,10 +1107,7 @@ def kind_undoing(descriptor: UndoDescriptor) -> UndoableKind[Any]:
             assert_never(descriptor)
 
 
-def undo_change(undo_descriptor: UndoDescriptor,
-                putting_back: PuttingBack,
-                *,
-                replay: Replay) -> UndoAttempt:
+def undo_change(undo_descriptor: UndoDescriptor, putting_back: PuttingBack) -> UndoAttempt:
     """Puts one recorded change back, where it is still Argus's to put back.
 
     The capability, on its own: one change, one answer. Which changes to undo,
@@ -1143,21 +1133,15 @@ def undo_change(undo_descriptor: UndoDescriptor,
     tag is what decides it - see `kind_undoing`. Every kind is handed the same
     `PuttingBack` and asks it through its own row, so a further kind of change is
     a kind here and nothing more on whoever puts one back.
-
-    `replay` is the receipts of the incident the change is put back for: every
-    call the put-back makes keeps one there.
     """
-    return kind_undoing(undo_descriptor).undo(
-        undo_descriptor, receipted_putting_back(putting_back, replay)
-    )
+    return kind_undoing(undo_descriptor).undo(undo_descriptor, putting_back)
 
 
 def still_argus_s(planned: Planned[Any] | None,
                   descriptor: UndoDescriptor,
                   *,
                   writes: PerformingWrites,
-                  undoing_kinds: UndoingKindOf = kind_undoing,
-                  replay: Replay) -> ChangeFound:
+                  undoing_kinds: UndoingKindOf = kind_undoing) -> ChangeFound:
     """Whether the change `descriptor` records, made from `planned`, is still as
     Argus left it - asked of the write tier by the kind that made it.
 
@@ -1167,12 +1151,8 @@ def still_argus_s(planned: Planned[Any] | None,
     itself - so the change finds its kind, as it does to be put back. A claim
     that kept no plan is still asked of by every kind that reads the change
     alone; only a flag's read needs the plan. Writes nothing.
-
-    `replay` is the incident's receipts: the read keeps one there.
     """
-    return undoing_kinds(descriptor).still_argus_s(
-        planned, descriptor, receipted_writes(writes, replay)
-    )
+    return undoing_kinds(descriptor).still_argus_s(planned, descriptor, writes)
 
 
 def performed_as_recorded(action: Action,
@@ -1194,7 +1174,6 @@ def performed_as_recorded(action: Action,
 def arrival_of(action: Action,
                *,
                rollouts: RolloutReader,
-               replay: Replay,
                kinds: KindOf = kind_of) -> HasArrived:
     """Which arrival this action has to wait for, chosen by what it changes.
 
@@ -1212,28 +1191,20 @@ def arrival_of(action: Action,
     builds the Mitigator and holds no action - the kind is only known at the
     moment one is taken. `kind_of` is exhaustive, so a further kind of action is a
     type error rather than an action silently judged as though it had arrived.
-
-    `replay` is the incident's receipts: each read of the rollout keeps one
-    there.
     """
-    return kinds(action).arrival(
-        action, receipted(replay, ROLLOUT_PROGRESS_TOOL, rollouts, SERVICE_ARGUMENT)
-    )
+    return kinds(action).arrival(action, rollouts)
 
 
 def put_back_arrival_of(descriptor: UndoDescriptor,
                         *,
                         rollouts: RolloutReader,
-                        replay: Replay,
                         undoing_kinds: UndoingKindOf = kind_undoing) -> HasArrived:
     """Which arrival the put-back of the change `descriptor` records has to wait for.
 
     `arrival_of`, found by the change rather than by the action, and told of a service
     that holds its flags by `undoing_kinds` (`undoing_kind_where_a_flag_takes`).
     """
-    return undoing_kinds(descriptor).put_back_arrival(
-        descriptor, receipted(replay, ROLLOUT_PROGRESS_TOOL, rollouts, SERVICE_ARGUMENT)
-    )
+    return undoing_kinds(descriptor).put_back_arrival(descriptor, rollouts)
 
 
 def _how_the_pods_are_arriving(progress: RolloutProgress) -> Arrival:

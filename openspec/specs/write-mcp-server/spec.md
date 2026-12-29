@@ -136,9 +136,8 @@ strings and pass untyped payloads. The package SHALL be installed into the
 process whose root binds its methods to the agents' ports, and into no agent. A
 question asked of every kind of change that leaves something to put back SHALL
 be one method, handed the kind's row of `THE_CHANGE_KINDS`, which SHALL be the
-one place the client and the incident's receipts read the kind's tools from, so
-that a mistyped argument, and a plan or a record of another kind, is a static
-type error. The server SHALL register the tools of a change to the deployment
+one place the client reads the kind's tools from, so that a mistyped argument,
+and a plan or a record of another kind, is a static type error. The server SHALL register the tools of a change to the deployment
 platform from the same row, and SHALL refuse to start where a change the table
 names is not served, or is marked otherwise than its row says.
 

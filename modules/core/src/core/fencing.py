@@ -76,8 +76,9 @@ class Fence:
 
 class Holding:
     """The run this process is walking, as the claim it holds - or none, between
-    runs - with what sits beside the claim for as long as it is held: whether
-    it is the run's last try, and the action a change is being made for.
+    runs - with what sits beside the claim for as long as it is held: the
+    incident the run walks, whether it is the run's last try, and the action a
+    change is being made for.
 
     One per process rather than per thread: a walk is one run at a time, and its
     writes are made from threads it never sees - a checkpoint LangGraph saves in
@@ -86,12 +87,18 @@ class Holding:
 
     def __init__(self) -> None:
         self._held: Fence | None = None
+        self._incident_id: str | None = None
         self._last_try = False
         self._acting_for: str | None = None
 
     def current(self) -> Fence | None:
         """The claim held now, or `None`."""
         return self._held
+
+    def current_incident(self) -> str | None:
+        """The incident the run held now walks, by its id, or `None` between
+        runs."""
+        return self._incident_id
 
     def on_its_last_try(self) -> bool:
         """Whether the claim held now is its run's last try - `False` between
@@ -104,16 +111,28 @@ class Holding:
         return self._held is not None and self._last_try
 
     @contextmanager
-    def of(self, held: Fence, *, last_try: bool = False) -> Generator[None]:
+    def of(self,
+           held: Fence,
+           *,
+           incident_id: str,
+           last_try: bool = False) -> Generator[None]:
         """`held` for as long as the block runs, and nothing after - however it
-        ends; and whether it is its run's last try (`last_try`), the same way."""
+        ends; and the incident its run walks, and whether it is that run's last
+        try (`last_try`), the same way.
+
+        `incident_id` has no default: a run held without it would be walked with
+        none of its calls to a tool server logged (`core.replay.Receipts`), and
+        nothing would say so.
+        """
         self._held = held
+        self._incident_id = incident_id
         self._last_try = last_try
 
         try:
             yield
         finally:
             self._held = None
+            self._incident_id = None
             self._last_try = False
 
     def current_action(self) -> str | None:

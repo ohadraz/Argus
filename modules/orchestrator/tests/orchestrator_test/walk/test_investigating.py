@@ -28,7 +28,7 @@ from __future__ import annotations
 import logging
 from datetime import UTC, datetime, timedelta
 from typing import TypedDict, Unpack, cast
-from unittest.mock import ANY, MagicMock, create_autospec
+from unittest.mock import MagicMock, create_autospec
 
 import investigation_agent
 import pytest
@@ -38,13 +38,11 @@ from argus_testkit import (
     Scenario,
     all_of,
     calling,
-    nothing_was_collected,
     one_record_was_logged,
 )
 from conversation_contract import Standing, ThreadMessage, Weighing
 from core import parse_iso, to_iso
 from core.models import Alert, IncidentStatus
-from core.replay import CallType, Recorder, ReplayEntry
 from evidence_contract import (
     DeploymentChanges,
     FileRead,
@@ -93,7 +91,6 @@ from orchestrator.walk.state import (
 
 from orchestrator_test.framework.assertions import (
     assert_that,
-    it_was_handed_the_receipts_of,
     the_agents_invoked_were,
     the_result_at,
     the_result_is,
@@ -316,7 +313,7 @@ def test_the_flag_history_is_asked_at_an_onset_the_alert_stated(
                                       **_run_with(fetch_flag_changes=fetch_flag_changes))
         ) \
         .then(
-            assert_that(fetch_flag_changes).was_called_with(onset=a_stated_onset, replay=ANY)
+            assert_that(fetch_flag_changes).was_called_with(onset=a_stated_onset)
         )
 
 
@@ -340,7 +337,7 @@ def test_an_alert_that_states_no_onset_asks_the_flag_history_for_the_present(
                                       **_run_with(fetch_flag_changes=fetch_flag_changes))
         ) \
         .then(
-            assert_that(fetch_flag_changes).was_called_with(onset=None, replay=ANY)
+            assert_that(fetch_flag_changes).was_called_with(onset=None)
         )
 
 
@@ -378,7 +375,7 @@ def test_an_incident_whose_minutes_nothing_read_asks_the_flag_history_for_the_pr
                                       **_run_with(fetch_flag_changes=fetch_flag_changes))
         ) \
         .then(
-            assert_that(fetch_flag_changes).was_called_with(onset=None, replay=ANY)
+            assert_that(fetch_flag_changes).was_called_with(onset=None)
         )
 
 
@@ -1476,7 +1473,7 @@ def test_the_deploy_history_is_asked_at_an_onset_the_alert_stated(
         ) \
         .then(
             assert_that(fetch_deployments).was_called_with(
-                service=SOME_SERVICE, onset=a_stated_onset, replay=ANY
+                service=SOME_SERVICE, onset=a_stated_onset
             )
         )
 
@@ -1860,95 +1857,6 @@ def test_the_graph_says_when_it_invokes_the_investigator(investigate: MagicMock)
         .then(the_agents_invoked_were([Actor.INVESTIGATOR], published))
 
 
-# ---- receipts (spec §4 principle 6) ----
-
-# The read tier's name for the register, which the round reads for itself
-# beside the Investigator's own read of it.
-REGISTER_TOOL = "get_service_dependencies"
-
-
-@pytest.mark.unit
-def test_the_change_histories_are_read_under_the_incident_s_receipts(
-    investigate: MagicMock, fetch_flag_changes: MagicMock, fetch_deployments: MagicMock
-) -> None:
-    # The round's own reads of what changed are calls out of the process, and
-    # each history files its receipt where its tier is called - so the node
-    # hands them the incident's receipts, bound to the walk's recorder, as the
-    # mitigation node hands the Mitigator its.
-    receipts: Kept[ReplayEntry] = Kept()
-    an_investigating_incident = _an_investigating_incident()
-
-    Scenario() \
-        .given(
-            calling(lambda: _the_investigation_returned(
-                investigate,
-                a_determined_hypothesis(an_investigating_incident.incident_id)))
-        ) \
-        .when(
-            lambda: investigator_node(an_investigating_incident, investigate=investigate,
-                                      **_run_with(fetch_flag_changes=fetch_flag_changes,
-                                                  fetch_deployments=fetch_deployments,
-                                                  recorder=receipts.take))
-        ) \
-        .then(all_of(
-            it_was_handed_the_receipts_of(an_investigating_incident, fetch_flag_changes,
-                                          receipts),
-            it_was_handed_the_receipts_of(an_investigating_incident, fetch_deployments,
-                                          receipts)
-        ))
-
-
-@pytest.mark.unit
-def test_the_register_read_leaves_a_receipt_under_the_read_tier_s_name(
-    investigate: MagicMock
-) -> None:
-    # The register is the read tier's call itself, handed to the round as it is
-    # handed to the Investigator - so the round keeps the receipt around it, for
-    # the service it asked about and what the register listed.
-    receipts: Kept[ReplayEntry] = Kept()
-    an_investigating_incident = _an_investigating_incident()
-
-    Scenario() \
-        .given(
-            calling(lambda: _the_investigation_returned(
-                investigate,
-                a_determined_hypothesis(an_investigating_incident.incident_id)))
-        ) \
-        .when(
-            lambda: investigator_node(an_investigating_incident, investigate=investigate,
-                                      **_run_with(recorder=receipts.take))
-        ) \
-        .then(
-            _the_register_read_was_receipted(an_investigating_incident, receipts)
-        )
-
-
-@pytest.mark.unit
-def test_a_register_that_could_not_be_read_leaves_no_receipt(
-    investigate: MagicMock, fetch_dependencies: MagicMock
-) -> None:
-    # Nothing came back, so there is nothing to keep: a receipt of an answer
-    # nobody gave would read as one in the log.
-    receipts: Kept[ReplayEntry] = Kept()
-    an_investigating_incident = _an_investigating_incident()
-
-    Scenario() \
-        .given(
-            calling(lambda: _the_register_cannot_be_reached(fetch_dependencies)),
-            calling(lambda: _the_investigation_returned(
-                investigate,
-                a_determined_hypothesis(an_investigating_incident.incident_id)))
-        ) \
-        .when(
-            lambda: investigator_node(an_investigating_incident, investigate=investigate,
-                                      **_run_with(fetch_dependencies=fetch_dependencies,
-                                                  recorder=receipts.take))
-        ) \
-        .then(
-            nothing_was_collected(receipts)
-        )
-
-
 class _RunWith(TypedDict):
     """What the node is run with, beside the incident and its investigation."""
 
@@ -1958,7 +1866,6 @@ class _RunWith(TypedDict):
     fetch_dependencies: ports.FetchDependencies
     fetch_deployments: ports.FetchDeployments
     publisher: Publisher
-    recorder: Recorder
     still_wanted: IsStillWanted
     leads_of: ports.LeadsOf
     record_weighing: ports.RecordWeighing
@@ -1973,7 +1880,6 @@ class _Instead(TypedDict, total=False):
     fetch_dependencies: ports.FetchDependencies
     fetch_deployments: ports.FetchDeployments
     publisher: Publisher
-    recorder: Recorder
     still_wanted: IsStillWanted
     leads_of: ports.LeadsOf
     record_weighing: ports.RecordWeighing
@@ -1981,8 +1887,8 @@ class _Instead(TypedDict, total=False):
 
 def _run_with(**instead: Unpack[_Instead]) -> _RunWith:
     """What the node is run with, as a case about something else needs it: a
-    record that takes what it is given, sources that answer, an account and
-    receipts nobody reads, and an incident still wanted that nobody wrote about.
+    record that takes what it is given, sources that answer, an account nobody
+    reads, and an incident still wanted that nobody wrote about.
     A case names what it runs the node with instead.
 
     Memory holds nothing. What an earlier incident was done about is a different
@@ -1996,7 +1902,6 @@ def _run_with(**instead: Unpack[_Instead]) -> _RunWith:
                      fetch_dependencies=_a_register_that_answers(),
                      fetch_deployments=_a_platform_that_answers(),
                      publisher=create_autospec(Publisher, instance=True),
-                     recorder=create_autospec(Recorder, instance=True),
                      still_wanted=create_autospec(IsStillWanted, instance=True,
                                                   return_value=True),
                      leads_of=create_autospec(ports.LeadsOf, instance=True, return_value=[]),
@@ -2027,27 +1932,6 @@ def _a_platform_that_answers() -> MagicMock:
     fetch.return_value = list(WHAT_THE_PLATFORM_RECORDED)
 
     return fetch
-
-
-def _the_register_read_was_receipted(state: IncidentState,
-                                     receipts: Kept[ReplayEntry]) -> Assertion[StateDelta]:
-    """That exactly one receipt was kept: a tool call against this incident,
-    filed under the register's name for the alerting service, carrying what the
-    register listed."""
-    def assertion(dont_care_result: StateDelta) -> bool:
-        kept = receipts.only()
-        wanted = (state.incident_id, CallType.MCP, REGISTER_TOOL,
-                  {"arguments": {"service": state.alert.service}},
-                  {"answer": [listed.model_dump(mode="json")
-                              for listed in WHAT_THE_REGISTER_LISTS]})
-        got = (kept.incident_id, kept.call_type, kept.target, kept.request, kept.response)
-
-        if got != wanted:
-            raise AssertionError(f"Expected the receipt {wanted}, got {got}.")
-
-        return True
-
-    return assertion
 
 
 def _the_provider_cannot_be_reached(fetch_flag_changes: MagicMock) -> None:

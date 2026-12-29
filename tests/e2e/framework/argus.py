@@ -13,7 +13,7 @@ from __future__ import annotations
 
 import os
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from datetime import datetime, timedelta
 from http import HTTPStatus as HttpStatus
 from pathlib import Path
@@ -234,6 +234,12 @@ THE_RECORDINGS_THAT_MUST_CARRY_A_FIX = frozenset({
 
 # Not arbitrary! the Target Service names itself in its own log
 THE_SERVICE_NAME = "io-shop"
+
+# The read tier's names for the two reads the write-up makes: a call is filed by
+# the name its server serves it under, which for the metrics is not the name a
+# model asks for them by (`METRICS_TOOL`).
+_METRICS_SUMMARY_TOOL: Final = "get_metrics_summary"
+_ALERT_RULE_TOOL: Final = "get_alert_rule"
 
 # The reads that take a window, whose bounds a replay can move by how late
 # their question arrived. Named rather than every tool but the answers, so an
@@ -815,6 +821,9 @@ def argus_wrote_a_postmortem() -> Assertion[httpx2.Response]:
 
     And the executive synopsis's overview after it, the walk's last word, for
     the same reason: one insert, and the absent row is what deserves the wait.
+
+    And what the write-up read of the service is in the replay log
+    (`_what_the_write_up_read_was_logged`), there before the row is.
     """
     def assertion(response: httpx2.Response) -> bool:
         incident_id = incident_id_from(response)
@@ -826,11 +835,59 @@ def argus_wrote_a_postmortem() -> Assertion[httpx2.Response]:
         if postmortem is None:
             raise AssertionError(f"No postmortem exists for incident [{incident_id}].")
 
+        _what_the_write_up_read_was_logged(incident_id)
         _its_overview_was_written(incident_id)
 
         return True
 
     return assertion
+
+
+def _what_the_write_up_read_was_logged(incident_id: str) -> None:
+    """Raises unless the metrics and the alert rule the postmortem was written
+    from are in the incident's replay log.
+
+    Asked of the stack because no suite runs the worker's `main`, where what
+    keeps the receipts is built, and a row that could not be written costs a
+    warning and nothing else.
+
+    The write-up's own reads, told from everybody else's: it alone asks for the
+    metrics between two times it names, where an investigation anchors its read
+    on the alert and a mitigation takes the window the tier serves. The rule is
+    read after them, where the alert named one.
+    """
+    with psycopg.connect(DATABASE_URL) as conn:
+        incident = incidents.get(conn, incident_id)
+        asked = [entry for entry in replay.get_by_incident(conn, incident_id)
+                 if entry.call_type == CallType.MCP]
+
+    if incident is None:
+        raise AssertionError(f"No incident found with id [{incident_id}].")
+
+    over_a_window = [position for position, entry in enumerate(asked)
+                     if entry.target == _METRICS_SUMMARY_TOOL and _names_a_window(entry.request)]
+
+    if not over_a_window:
+        raise AssertionError(
+            f"Expected the metrics the postmortem for [{incident_id}] was written from to be "
+            f"in the replay log, got {[entry.target for entry in asked]} and no "
+            f"[{_METRICS_SUMMARY_TOOL}] over a window it named."
+        )
+
+    read_after = [entry.target for entry in asked[over_a_window[-1] + 1:]]
+
+    if incident.alert.rule is not None and _ALERT_RULE_TOOL not in read_after:
+        raise AssertionError(
+            f"Expected the alert rule the postmortem for [{incident_id}] was written from to "
+            f"be in the replay log after its metrics, got {read_after}."
+        )
+
+
+def _names_a_window(request: Mapping[str, JsonValue]) -> bool:
+    """Whether a recorded call was asked with the time its window begins."""
+    arguments = request.get("arguments")
+
+    return isinstance(arguments, dict) and arguments.get("window_start") is not None
 
 
 def _its_overview_was_written(incident_id: str) -> None:

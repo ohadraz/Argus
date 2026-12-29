@@ -18,7 +18,6 @@ from typing import Any, Protocol, TypeIs, assert_never
 
 from anomaly import AnomalyThresholds
 from core import said_in_its_words, sleep_on_the_clock, utc_now
-from core.replay import Replay, receipted
 from core.still_wanted import StillWanted
 from evidence_contract import AlertRuleStanding, MetricBucket
 from incident_events import Narrator, Publisher
@@ -52,12 +51,6 @@ from mitigation.kinds import (
     kind_planning,
     kind_undoing,
     still_argus_s,
-)
-from mitigation.receipting import (
-    ALERT_RULE_TOOL,
-    METRICS_SUMMARY_TOOL,
-    RULE_ARGUMENT,
-    receipted_writes,
 )
 from mitigation.tools import (
     ArrivalFor,
@@ -105,19 +98,13 @@ class UndoChange(Protocol):
     thing that does. A test supplying its own gets to say so in a type.
     """
 
-    def __call__(self,
-                 undo_descriptor: UndoDescriptor,
-                 /,
-                 *,
-                 replay: Replay) -> UndoAttempt:
+    def __call__(self, undo_descriptor: UndoDescriptor, /) -> UndoAttempt:
         ...
 
-    # The descriptor and the incident's receipts - which are the incident's, so
-    # no binding made once for the process can carry them. Nothing else. Whoever
-    # supplies the undo hands it the tier it puts back through, whole
-    # (`PuttingBack`): this module has no business holding what puts a change
-    # back, and an undo over part of the tier would work for one kind of change
-    # and raise on another.
+    # The descriptor and nothing else. Whoever supplies the undo hands it the
+    # tier it puts back through, whole (`PuttingBack`): this module has no
+    # business holding what puts a change back, and an undo over part of the
+    # tier would work for one kind of change and raise on another.
     #
     # It is also what lets one binding serve both callers. A withdrawal puts
     # back every change an incident made and holds no setter of its own, so a
@@ -223,7 +210,7 @@ class Mitigator:
     worker made both need is bound in one place, and required so that a binding
     left out is a type error at the root's own line rather than a collaborator
     that does nothing. What is known of the incident is no field here: it comes
-    with each call, as `IncidentWaitedOn` and the incident's receipts.
+    with each call, as `IncidentWaitedOn`.
 
     `read_rule` is how the standing of the rule that paged is read. An incident
     that names one is judged by it: the rule defines what is acceptable for the
@@ -254,12 +241,6 @@ class Mitigator:
 
     `watch_the_service` is the verification wait, handed everything of the above
     that it reads. It decides the verdict; this decides what follows from one.
-
-    Every method takes `replay`, the receipts of the incident it is asked for
-    (spec §4 principle 6): every call it makes out of the process keeps one
-    there. The ports are bound once for the process, and only whoever asks
-    knows which incident it is for, so the receipts are handed in with the call
-    rather than bound with them.
     """
 
     settings: MitigationSettings
@@ -285,8 +266,7 @@ class Mitigator:
              acted_from: datetime,
              waiting_on: IncidentWaitedOn,
              change_made: ChangeMade,
-             put_back_owed: PutBackOwed,
-             replay: Replay) -> Outcome:
+             put_back_owed: PutBackOwed) -> Outcome:
         """Performs the admitted action and answers with what the service then
         did (spec §7.3).
 
@@ -380,7 +360,6 @@ class Mitigator:
         if not isinstance(admitted, Admitted):
             raise TypeError("only an admitted action is taken - ask mitigation.autonomy.admit")
 
-        writes = receipted_writes(self.writes, replay)
         action = admitted.action
 
         if not waiting_on.still_wanted():
@@ -391,7 +370,7 @@ class Mitigator:
         kind = self.kinds(action)
 
         try:
-            performed = kind.perform(action, plan, writes)
+            performed = kind.perform(action, plan, self.writes)
         except OutcomeUnknown:
             # Before the broad case, which would read it as a write that failed and
             # so as nothing performed. Nothing can say whether the change was made,
@@ -420,13 +399,9 @@ class Mitigator:
         change_made(performed.undo_descriptor)
 
         return self.watch(action, performed, acted_from=acted_from, waiting_on=waiting_on,
-                          put_back_owed=put_back_owed, replay=replay)
+                          put_back_owed=put_back_owed)
 
-    def plan(self,
-             action: Action,
-             /,
-             *,
-             replay: Replay) -> Planned[Any] | Outcome | None:
+    def plan(self, action: Action, /) -> Planned[Any] | Outcome | None:
         """The change `action` will make, worked out by the write tier before the
         action is claimed - or, where the tier refused to work it out, the outcome
         the attempt comes to - or `None` for an action with nothing to plan.
@@ -449,10 +424,8 @@ class Mitigator:
         if kind is None:
             return None
 
-        writes = receipted_writes(self.writes, replay)
-
         try:
-            return kind.plan(action, writes)
+            return kind.plan(action, self.writes)
         except Exception as error:
             return _not_performed(error, self.kinds(action).intent(action),
                                   action.action_type, could_have_written=False)
@@ -464,8 +437,7 @@ class Mitigator:
               *,
               acted_from: datetime,
               waiting_on: IncidentWaitedOn,
-              put_back_owed: PutBackOwed,
-              replay: Replay) -> Outcome:
+              put_back_owed: PutBackOwed) -> Outcome:
         """Watches a change already made, judges it, and puts it back where the
         watch refutes it - `take` from the moment its write has landed.
 
@@ -487,14 +459,12 @@ class Mitigator:
         The wait is handed a narrator rather than the incident and the publisher,
         since it is told the incident only to say what it saw.
         """
-        fetch_metrics = receipted(replay, METRICS_SUMMARY_TOOL, self.fetch_metrics)
-        read_rule = receipted(replay, ALERT_RULE_TOOL, self.read_rule, RULE_ARGUMENT)
         rule = waiting_on.rule
 
         settled = self.watch_the_service(
             # Read for the rule that paged, so the recovery is dated on its series.
-            partial(fetch_metrics, service=waiting_on.service, rule=rule),
-            self.arrivals(action, replay=replay),
+            partial(self.fetch_metrics, service=waiting_on.service, rule=rule),
+            self.arrivals(action),
             now=self.now, sleep=self.sleep, still_wanted=waiting_on.still_wanted,
             settings=self.settings,
             reporting_lag_minutes=self.metrics_reporting_lag_minutes,
@@ -502,7 +472,7 @@ class Mitigator:
             action_type=action.action_type, acted_from=acted_from,
             narrator=Narrator(waiting_on.incident_id, self.publisher),
             onset=waiting_on.onset,
-            read_the_rule=(partial(read_rule, rule, service=waiting_on.service)
+            read_the_rule=(partial(self.read_rule, rule, service=waiting_on.service)
                            if rule is not None else None),
             incident_began=waiting_on.incident_began
         )
@@ -580,7 +550,7 @@ class Mitigator:
                     put_back_owed(settled.because)
 
                 return self.settle(action.action_type, performed, settled.because,
-                                   still_wanted=waiting_on.still_wanted, replay=replay)
+                                   still_wanted=waiting_on.still_wanted)
 
             case _:
                 assert_never(verdict)
@@ -591,8 +561,7 @@ class Mitigator:
                because: str,
                /,
                *,
-               still_wanted: StillWanted,
-               replay: Replay) -> Outcome:
+               still_wanted: StillWanted) -> Outcome:
         """Puts back a change the watch refuted, and says what came of it - the
         attempt from the moment its refutation was recorded as owed back.
 
@@ -625,15 +594,14 @@ class Mitigator:
                 undone_detail=_NOT_PUT_BACK
             )
 
-        return _undone(performed, self.undo, self.undoing_kinds, action_type, because, replay)
+        return _undone(performed, self.undo, self.undoing_kinds, action_type, because)
 
     def whether_it_was_made(self,
                             action: Action,
                             planned: Planned[Any],
                             /,
                             *,
-                            change_made: ChangeMade,
-                            replay: Replay
+                            change_made: ChangeMade
                             ) -> Made[Any] | NotMade[Any] | Outcome | NobodyCanSay:
         """Whether the claim's change on `planned` was made, for a walk resumed
         after the worker that claimed it died - the first question it asks of a
@@ -656,10 +624,9 @@ class Mitigator:
         the whole of it is not read: a read that could not tell whether the change
         was made has not said it was not. A lost run raises. Writes nothing.
         """
-        writes = receipted_writes(self.writes, replay)
-
         try:
-            return self.undoing_kinds(planned.descriptor).whether_it_was_made(planned, writes)
+            return self.undoing_kinds(planned.descriptor).whether_it_was_made(planned,
+                                                                              self.writes)
         except Exception as error:
             if _overtaken(error):
                 if error.performed:
@@ -682,15 +649,13 @@ class Mitigator:
     def still_argus_s(self,
                       planned: Planned[Any] | None,
                       descriptor: UndoDescriptor,
-                      /,
-                      *,
-                      replay: Replay) -> ChangeFound:
+                      /) -> ChangeFound:
         """Whether the change `descriptor` records, made from `planned`, is still
         as Argus left it (`mitigation.kinds.still_argus_s`) - what a walk resumed
         after the worker that made the change died asks before it watches it.
         Writes nothing."""
         return still_argus_s(planned, descriptor, writes=self.writes,
-                             undoing_kinds=self.undoing_kinds, replay=replay)
+                             undoing_kinds=self.undoing_kinds)
 
 
 def stopped_before_it_was_taken() -> Outcome:
@@ -899,8 +864,7 @@ def _undone(performed: Performed,
             undo: UndoChange,
             undoing_kinds: UndoingKindOf,
             action_type: ActionType,
-            because: str,
-            replay: Replay) -> Outcome:
+            because: str) -> Outcome:
     """Puts a refuted action back, and says so as a verdict.
 
     A refuted action was taken on a hypothesis the evidence has not borne out,
@@ -951,7 +915,7 @@ def _undone(performed: Performed,
             )
         )
 
-    attempt = undo(undo_descriptor, replay=replay)
+    attempt = undo(undo_descriptor)
 
     # Matched exhaustively rather than tested two at a time with a fallthrough,
     # and the difference is what the unnamed case meant. "Anything else" here

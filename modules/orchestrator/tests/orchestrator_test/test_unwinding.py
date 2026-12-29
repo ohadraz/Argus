@@ -34,7 +34,6 @@ from unittest.mock import MagicMock, create_autospec
 import pytest
 from argus_testkit import (
     Assertion,
-    Kept,
     Scenario,
     all_of,
     an_error_was_raised,
@@ -44,7 +43,6 @@ from argus_testkit import (
     the_error_mentioned,
 )
 from core import new_id
-from core.replay import CallType, Recorder, Replay, ReplayEntry
 from core.stored import NewerShape, Unreadable
 from incident_events import ChangeUndone, IncidentEvent
 from mitigation import UndoAttempt
@@ -1033,34 +1031,6 @@ def test_each_change_is_put_back_while_acting_for_the_row_that_made_it(
         )
 
 
-@pytest.mark.unit
-def test_each_change_is_put_back_under_the_incident_s_receipts(undo: MagicMock) -> None:
-    # A withdrawal's put-backs are writes like any other, and the last calls an
-    # incident makes: each is filed under the incident it puts back, into the
-    # recorder the unwind is given.
-    undo.return_value = _restored("dont care")
-    receipts: Kept[ReplayEntry] = Kept()
-
-    Scenario() \
-        .given(
-            an_incident_that_changed := _an_incident_that_changed(
-                _an_undo_descriptor_for("monthly-spend-feature"),
-                _an_undo_descriptor_for("checkout-kill-switch"))
-        ) \
-        .when(
-            lambda: unwind_incident(
-                _SOME_INCIDENT_ID,
-                taken_actions_of=_reading(an_incident_that_changed),
-                undo=undo,
-                record_undone=_kept_nowhere,
-                **_unwound_with(recorder=receipts.take)
-            )
-        ) \
-        .then(
-            _each_put_back_was_handed_the_receipts_of(_SOME_INCIDENT_ID, undo, receipts)
-        )
-
-
 # How far a row got where nobody can say what became of its change - the last of
 # them with what its attempt left on the way not known either.
 _NOBODY_CAN_ACCOUNT_FOR_IT = [
@@ -1211,34 +1181,6 @@ def test_a_change_is_asked_after_while_acting_for_the_row_that_planned_it(
 
 
 @pytest.mark.unit
-def test_a_change_is_asked_after_under_the_incident_s_receipts(
-    undo_unaccounted: MagicMock
-) -> None:
-    undo_unaccounted.return_value = _restored("dont care")
-    receipts: Kept[ReplayEntry] = Kept()
-
-    Scenario() \
-        .given(
-            an_incident := [_a_taken_action_carrying(
-                None, progress=ActionProgress.CLAIMED,
-                planned=_a_plan_to_change("monthly-spend-feature"))]
-        ) \
-        .when(
-            lambda: unwind_incident(
-                _SOME_INCIDENT_ID,
-                taken_actions_of=_reading(an_incident),
-                undo=_an_undo_never_asked(),
-                record_undone=_kept_nowhere,
-                **_unwound_with(undo_unaccounted=undo_unaccounted, recorder=receipts.take)
-            )
-        ) \
-        .then(
-            _each_put_back_was_handed_the_receipts_of(_SOME_INCIDENT_ID, undo_unaccounted,
-                                                      receipts)
-        )
-
-
-@pytest.mark.unit
 def test_a_change_found_never_made_is_kept_as_owing_nothing_and_not_logged_as_put_back(
     undo_unaccounted: MagicMock, caplog: pytest.LogCaptureFixture
 ) -> None:
@@ -1275,40 +1217,6 @@ def test_a_change_found_never_made_is_kept_as_owing_nothing_and_not_logged_as_pu
         ))
 
 
-# What a case files through the receipts the undo was handed, to see where they
-# lead: a tool, and nothing it asked or was told.
-_A_PROBE = "a-probe"
-_SOME_INCIDENT_ID = "2b9d4f1e-7c3a-4e8b-a6d5-0f1e2c3b4a59"
-
-
-def _each_put_back_was_handed_the_receipts_of(incident_id: str,
-                                              undo: MagicMock,
-                                              receipts: Kept[ReplayEntry]) -> Assertion[None]:
-    """That every put-back was handed receipts filing into the unwind's recorder
-    under this incident - seen by filing one through each and reading where it
-    went."""
-    def assertion(_unwound: None) -> bool:
-        handed = [asked.kwargs.get("replay") for asked in undo.call_args_list]
-
-        if not handed or not all(isinstance(one, Replay) for one in handed):
-            raise AssertionError(f"Expected every put-back handed receipts, got {handed}.")
-
-        for one in handed:
-            cast(Replay, one).record(call_type=CallType.MCP, target=_A_PROBE,
-                                     request={}, response={})
-        filed = [entry.incident_id for entry in receipts.taken]
-
-        if filed != [incident_id] * len(handed):
-            raise AssertionError(
-                f"Expected the receipts handed to file under [{incident_id}] into the "
-                f"unwind's recorder, they filed {filed}."
-            )
-
-        return True
-
-    return assertion
-
-
 @pytest.mark.unit
 def test_a_row_no_undo_is_asked_of_is_acted_for_by_nobody() -> None:
     # Nothing is written for it, so nothing is marked - and an action acted for
@@ -1343,7 +1251,6 @@ class _UnwoundWith(TypedDict):
 
     undo_unaccounted: unwinding.UndoUnaccountedChange
     acting_for: unwinding.ActingFor
-    recorder: Recorder
 
 
 class _Instead(TypedDict, total=False):
@@ -1351,17 +1258,15 @@ class _Instead(TypedDict, total=False):
 
     undo_unaccounted: unwinding.UndoUnaccountedChange
     acting_for: unwinding.ActingFor
-    recorder: Recorder
 
 
 def _unwound_with(**instead: Unpack[_Instead]) -> _UnwoundWith:
     """What an incident is unwound with, as a case about something else needs it:
-    no change that has to be asked after, so one that is fails the case; acting
-    for whichever change is put back; and a recorder whose receipts nobody reads.
-    A case names what it unwinds with instead."""
+    no change that has to be asked after, so one that is fails the case; and
+    acting for whichever change is put back. A case names what it unwinds with
+    instead."""
     built = _UnwoundWith(undo_unaccounted=_asking_after_no_change(),
-                         acting_for=_acting_for_whichever,
-                         recorder=create_autospec(Recorder, instance=True))
+                         acting_for=_acting_for_whichever)
     built.update(instead)
 
     return built
@@ -1439,8 +1344,7 @@ def _keeping_whether_its_reconciliation_came_back(
 def _an_undo_never_asked() -> unwinding.UndoChange:
     """For the rows no undo is asked of: a call is a question about a change
     there is nothing to act on."""
-    def undo(undo_descriptor: UndoDescriptor, /, *,
-             replay: Replay | None = None) -> UndoAttempt:
+    def undo(undo_descriptor: UndoDescriptor, /) -> UndoAttempt:
         raise AssertionError(f"Expected no undo to be asked, got [{undo_descriptor}].")
 
     return undo
@@ -1450,7 +1354,7 @@ def _asking_after_no_change() -> unwinding.UndoUnaccountedChange:
     """For an incident whose every change is accounted for: a call is a question
     about one whose row already says what became of it."""
     def undo_unaccounted(planned: Planned[UndoDescriptor], dont_care_kept: UndoDescriptor | None,
-                         /, *, replay: Replay) -> UndoAttempt:
+                         /) -> UndoAttempt:
         raise AssertionError(f"Expected no change to be asked after, got [{planned}].")
 
     return undo_unaccounted

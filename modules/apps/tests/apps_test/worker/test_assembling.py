@@ -295,10 +295,10 @@ def test_code_fix_s_explanation_is_judged_through_the_agents_provider_under_its_
 
 
 @pytest.mark.unit
-def test_the_agents_leave_their_receipts_where_the_walk_does() -> None:
-    # What an agent read and what its model was asked are read back beside what
-    # the walk read, as one incident's receipts. An agent built with a recorder
-    # of its own has the type this one has, and its receipts are found by nobody.
+def test_every_agent_files_its_model_s_calls_in_one_log() -> None:
+    # What each agent's model was asked is read back together, as one incident's.
+    # An agent built with a recorder of its own has the type this one has, and
+    # what it files is found by nobody.
     Scenario() \
         .given(no_connections := connections_that_must_not_be_opened()) \
         .when(lambda: against(no_connections,
@@ -310,7 +310,7 @@ def test_the_agents_leave_their_receipts_where_the_walk_does() -> None:
                               vendors=Vendors.read(as_handed),
                               models=_models_that_must_not_be_asked())) \
         .then(
-            _every_agent_s_recorder_is_the_walk_s()
+            _every_agent_s_recorder_is_the_same()
         )
 
 
@@ -591,7 +591,7 @@ def test_a_flag_the_walk_reverts_is_waited_for_as_long_as_the_deployment_says() 
         ) \
         .when(
             lambda: _the_mitigator_asked_by(_the_attempts_of(collaborators).take).arrivals(
-                _a_flag_reverted(), replay=_receipts_nobody_reads()
+                _a_flag_reverted()
             )()
         ) \
         .then(the_answer_was(Arrival.STILL_ARRIVING))
@@ -771,7 +771,7 @@ def _what_each_is_told_while_holding(collaborators: Collaborators,
     postmortem = _the_postmortem_writer_asked_by(collaborators.closing.write_postmortem)
     synopsis = _the_synopsis_writer_asked_by(collaborators.closing.write_synopsis)
 
-    with holding.of(SOME_FENCE, last_try=last_try):
+    with holding.of(SOME_FENCE, incident_id=SOME_INCIDENT_ID, last_try=last_try):
         return {"the walk's own steps": collaborators.walk.last_try(),
                 "the postmortem's writer": postmortem.last_try(),
                 "the synopsis's writer": synopsis.last_try()}
@@ -1029,29 +1029,24 @@ def _every_part_publishes_where_the_walk_does() -> Assertion[Collaborators]:
     return assertion
 
 
-def _every_agent_s_recorder_is_the_walk_s() -> Assertion[Collaborators]:
+def _every_agent_s_recorder_is_the_same() -> Assertion[Collaborators]:
     """The recorder each agent was built with, by identity: two recorders built
     alike are still two."""
     def assertion(collaborators: Collaborators) -> bool:
-        walks_recorder = collaborators.walk.recorder
-        elsewhere = {
-            who: recorder
-            for who, recorder in {
-                "the Investigator": _the_investigator_asked_by(
-                    collaborators.investigation.investigate).recorder,
-                "Code-Fix": _the_code_fix_asked_by(collaborators.fix.propose_fix).recorder,
-                "the postmortem's writer": _the_postmortem_writer_asked_by(
-                    collaborators.closing.write_postmortem).recorder,
-                "the synopsis's writer": _the_synopsis_writer_asked_by(
-                    collaborators.closing.write_synopsis).recorder
-            }.items()
-            if recorder is not walks_recorder
+        recorders = {
+            "the Investigator": _the_investigator_asked_by(
+                collaborators.investigation.investigate).recorder,
+            "Code-Fix": _the_code_fix_asked_by(collaborators.fix.propose_fix).recorder,
+            "the postmortem's writer": _the_postmortem_writer_asked_by(
+                collaborators.closing.write_postmortem).recorder,
+            "the synopsis's writer": _the_synopsis_writer_asked_by(
+                collaborators.closing.write_synopsis).recorder
         }
 
-        if elsewhere:
+        if len({id(recorder) for recorder in recorders.values()}) != 1:
             raise AssertionError(
-                f"Expected every agent to leave its receipts with the walk's own recorder "
-                f"[{walks_recorder}], and these leave them elsewhere: {elsewhere}.")
+                f"Expected every agent built with the one recorder, and they were built with "
+                f"{recorders}.")
 
         return True
 

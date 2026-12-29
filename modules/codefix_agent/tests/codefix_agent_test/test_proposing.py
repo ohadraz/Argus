@@ -43,7 +43,7 @@ from agent_runtime import (
     Turn,
     fenced,
 )
-from argus_testkit import Kept, as_handed
+from argus_testkit import as_handed
 from argus_testkit.assertions import (
     Assertion,
     all_of,
@@ -72,17 +72,6 @@ from codefix_agent.proposing import (
     CodeFix,
     PullRequestOpener,
 )
-from codefix_agent.receipts import (
-    BRANCH_ARGUMENT,
-    BRANCH_HEAD_TOOL,
-    CODE_OUTSIDE_TOOL,
-    CONTAINS_TOOL,
-    FILES_ARGUMENT,
-    INDEX_FRESHNESS_TOOL,
-    OPEN_PULL_REQUEST_TOOL,
-    REVISION_ARGUMENT,
-    WRITE_BRANCH_TOOL,
-)
 from codefix_agent.retrieval import (
     BranchHead,
     BranchMembership,
@@ -95,16 +84,11 @@ from codefix_agent.retrieval import (
     SourceSearcher,
 )
 from codefix_agent.tools import (
-    DESCRIPTION_ARGUMENT,
-    LIST_FILES_TOOL,
     PATH_ARGUMENT,
-    QUERY_ARGUMENT,
     READ_FILE_TOOL,
     READ_TIER_HELD,
-    REF_ARGUMENT,
     SEARCH_BY_MEANING_TOOL,
     SEARCH_TOOL,
-    SERVICE_ARGUMENT,
 )
 from conversation_contract import (
     Leads,
@@ -113,7 +97,7 @@ from conversation_contract import (
     Weighing,
 )
 from core import new_id, to_iso
-from core.replay import CallType, Recorder, ReplayEntry
+from core.replay import Recorder
 from core.still_wanted import StillWanted
 from core.stored import NewerShape
 from fix_contract import (
@@ -4439,194 +4423,64 @@ def _everything_asked_was_of(repository: _Repository,
 
 
 @pytest.mark.unit
-def test_every_read_the_fix_makes_leaves_a_receipt_whoever_asked_for_it() -> None:
+def test_every_read_the_fix_makes_is_at_the_commit_read_or_the_revision_that_ran() -> None:
     # The model's reads and the loop's own alike - the head every read is made
     # at, the listing and the history for the opening, the index's freshness,
     # the code outside a submission and the listing beside it, the listing at
     # the revision that ran, for what is said of a file read and again for the
-    # files the answer names, and the file read there to compare - each is a
-    # call to the read tier, filed with what it was asked, and a run is
-    # examined later from what it read.
+    # files the answer names, and the file read there to compare.
     some_query = "monthly_spend"
     some_description = "divides by the purchases this month"
-    branch = SOME_DEPLOYED_BRANCH
     read_at = SOME_HEAD_OF_THE_BRANCH
-    of_the_service = {SERVICE_ARGUMENT: SOME_SERVICE}
-    receipts: Kept[ReplayEntry] = Kept()
+    repository = a_repository()
 
     Scenario() \
         .when(
             lambda: _a_code_fix(
-                recorder=receipts.take,
                 conversations=a_model_that(
                     asks_to_search_for(some_query),
                     asks_to_search_by_meaning_for(some_description),
                     asks_to_read(SOME_PATH),
                     submits_a_fix_touching(SOME_PATH), answers_it_works_on_its_own()
-                ).conversations
+                ).conversations,
+                **repository.ports()
             ).propose_fix(
                 DONT_CARE_HYPOTHESIS, DONT_CARE_INCIDENT,
-                **_asked_with(deployed=SOME_REVISION_THAT_RAN)
+                **_asked_with(service=SOME_SERVICE, deployed=SOME_REVISION_THAT_RAN)
             )
         ) \
         .then(
-            _receipts_were_kept_for(receipts, [
-                (BRANCH_HEAD_TOOL, {BRANCH_ARGUMENT: branch, **of_the_service}),
-                (LIST_FILES_TOOL, {REF_ARGUMENT: read_at, **of_the_service}),
-                (CONTAINS_TOOL, {REF_ARGUMENT: read_at,
-                                 REVISION_ARGUMENT: SOME_REVISION_THAT_RAN,
-                                 **of_the_service}),
-                (INDEX_FRESHNESS_TOOL, {REF_ARGUMENT: read_at, **of_the_service}),
-                (SEARCH_TOOL, {QUERY_ARGUMENT: some_query, REF_ARGUMENT: read_at,
-                               **of_the_service}),
-                (SEARCH_BY_MEANING_TOOL, {DESCRIPTION_ARGUMENT: some_description,
-                                          REF_ARGUMENT: read_at, **of_the_service}),
-                (READ_FILE_TOOL, {PATH_ARGUMENT: SOME_PATH, REF_ARGUMENT: read_at,
-                                  **of_the_service}),
-                (READ_FILE_TOOL, {PATH_ARGUMENT: SOME_PATH,
-                                  REF_ARGUMENT: SOME_REVISION_THAT_RAN, **of_the_service}),
-                (LIST_FILES_TOOL, {REF_ARGUMENT: SOME_REVISION_THAT_RAN, **of_the_service}),
-                (CODE_OUTSIDE_TOOL, {FILES_ARGUMENT: {SOME_PATH: SOME_FIXED_SOURCE,
-                                                      SOME_TEST_PATH: SOME_TEST_SOURCE},
-                                     REF_ARGUMENT: read_at, **of_the_service}),
-                (LIST_FILES_TOOL, {REF_ARGUMENT: read_at, **of_the_service}),
-                (LIST_FILES_TOOL, {REF_ARGUMENT: SOME_REVISION_THAT_RAN, **of_the_service})
-            ])
+            _the_reads_made_were(repository, {
+                "branch_head": [(SOME_DEPLOYED_BRANCH,)],
+                "contains": [(read_at, SOME_REVISION_THAT_RAN)],
+                "index_notice": [(read_at,)],
+                "search": [(some_query, read_at)],
+                "search_by_meaning": [(some_description, read_at)],
+                "read_file": [(SOME_PATH, read_at), (SOME_PATH, SOME_REVISION_THAT_RAN)],
+                "code_outside": [({SOME_PATH: SOME_FIXED_SOURCE,
+                                   SOME_TEST_PATH: SOME_TEST_SOURCE}, read_at)],
+                "list_files": [(read_at,), (read_at,), (SOME_REVISION_THAT_RAN,),
+                               (SOME_REVISION_THAT_RAN,)]
+            })
         )
 
 
-def _receipts_were_kept_for(receipts: Kept[ReplayEntry],
-                            expected: list[tuple[str, dict[str, object]]]
-                            ) -> Assertion[ProposedFix]:
-    """That the tool calls kept a receipt for each of these reads - the tool,
-    and the arguments it was asked by - and for no other read, in any order.
-    The writes' receipts are their own cases'."""
-    def assertion(_: ProposedFix) -> bool:
-        kept = sorted((repr(entry.target), repr(entry.request["arguments"]))
-                      for entry in receipts.taken
-                      if entry.call_type is CallType.MCP and entry.target not in THE_WRITES)
-        wanted = sorted((repr(tool), repr(arguments)) for tool, arguments in expected)
-        if kept != wanted:
-            raise AssertionError(f"Expected receipts for {wanted}, got {kept}.")
-
-        return True
-
-    return assertion
-
-
-# The write tier's names for the two writes a fix makes.
-THE_WRITES = (WRITE_BRANCH_TOOL, OPEN_PULL_REQUEST_TOOL)
-
-
-@pytest.mark.unit
-def test_both_writes_a_fix_makes_leave_a_receipt_of_what_was_written_and_what_came_back(
-) -> None:
-    # Principle 6 is every call out of the process, and the two that change the
-    # repository are the two a later reader most needs: which branch was
-    # written with which files on which commit, and which pull request came of
-    # it. Filed as the write tier asks them, each after its write returned.
-    repository = a_repository()
-    receipts: Kept[ReplayEntry] = Kept()
-
-    Scenario() \
-        .when(
-            lambda: _a_code_fix(
-                recorder=receipts.take,
-                conversations=a_model_that(
-                    submits_a_fix_touching(SOME_PATH), answers_it_works_on_its_own()
-                ).conversations,
-                **repository.ports()
-            ).propose_fix(
-                DONT_CARE_HYPOTHESIS, DONT_CARE_INCIDENT, **_asked_with()
-            )
-        ) \
-        .then(
-            _the_writes_were_receipted_as_they_were_made(receipts, repository, THE_WRITES)
-        )
-
-
-@pytest.mark.unit
-def test_a_fix_an_earlier_attempt_claimed_leaves_a_receipt_for_each_write_too() -> None:
-    # Written again on the claim's commit rather than asked of the model, and
-    # written all the same: a write is a call out of the process whichever path
-    # reached it.
-    repository = a_repository()
-    receipts: Kept[ReplayEntry] = Kept()
-
-    Scenario() \
-        .when(
-            lambda: _a_code_fix(recorder=receipts.take, **repository.ports()).propose_fix(
-                DONT_CARE_HYPOTHESIS, DONT_CARE_INCIDENT, **_asked_with(claimed=_a_claim)
-            )
-        ) \
-        .then(
-            _the_writes_were_receipted_as_they_were_made(receipts, repository, THE_WRITES)
-        )
-
-
-@pytest.mark.unit
-@pytest.mark.parametrize(("refusing", "receipted"), [
-    ("write_branch", ()),
-    ("open_pull_request", (WRITE_BRANCH_TOOL,))
-], ids=["the-branch", "the-pull-request"])
-def test_a_write_the_repository_refused_leaves_no_receipt_for_it(
-        refusing: str, receipted: tuple[str, ...]) -> None:
-    # A receipt is what came back, and a refused write gave nothing back. The
-    # branch written before a refused pull request did come back, so it keeps
-    # its own.
-    repository = a_repository()
-    getattr(repository, refusing).side_effect = RuntimeError("the repository refused the work")
-    receipts: Kept[ReplayEntry] = Kept()
-
-    Scenario() \
-        .when(
-            lambda: _a_code_fix(
-                recorder=receipts.take,
-                conversations=a_model_that(
-                    submits_a_fix_touching(SOME_PATH), answers_it_works_on_its_own()
-                ).conversations,
-                **repository.ports()
-            ).propose_fix(
-                DONT_CARE_HYPOTHESIS, DONT_CARE_INCIDENT, **_asked_with()
-            )
-        ) \
-        .then(
-            all_of(
-                _the_answer_was(NotTaken),
-                _the_writes_were_receipted_as_they_were_made(receipts, repository, receipted)
-            )
-        )
-
-
-def _the_writes_were_receipted_as_they_were_made(receipts: Kept[ReplayEntry],
-                                                 repository: _Repository,
-                                                 tools: tuple[str, ...]) -> Assertion[Any]:
-    """One receipt for each of these writes and for no other write, under this
-    incident - each carrying the arguments the write was called with and the
-    answer it came back with, as JSON."""
-    ports = {WRITE_BRANCH_TOOL: repository.write_branch,
-             OPEN_PULL_REQUEST_TOOL: repository.open_pull_request}
-
+def _the_reads_made_were(repository: _Repository,
+                         expected: dict[str, list[tuple[object, ...]]]) -> Assertion[Any]:
+    """Every read of the repository, by port: what each was asked beside the
+    service, in any order, and nothing else asked of any of them."""
     def assertion(_: Any) -> bool:
-        kept = [(entry.incident_id, entry.call_type, entry.target, entry.request,
-                 entry.response)
-                for entry in receipts.taken if entry.target in THE_WRITES]
-        wanted = [(DONT_CARE_INCIDENT, CallType.MCP, tool,
-                   {"arguments": ports[tool].call_args.kwargs},
-                   {"answer": _as_json(ports[tool].return_value)})
-                  for tool in tools]
+        made = {port: sorted((asked.args for asked in getattr(repository, port).call_args_list),
+                             key=repr)
+                for port in READS_OF_THE_SOURCE}
+        wanted = {port: sorted(expected[port], key=repr) for port in READS_OF_THE_SOURCE}
 
-        if kept != wanted:
-            raise AssertionError(f"Expected the writes' receipts {wanted}, got {kept}.")
+        if made != wanted:
+            raise AssertionError(f"Expected the reads {wanted}, got {made}.")
 
         return True
 
     return assertion
-
-
-def _as_json(answer: object) -> object:
-    """An answer as the log holds it: a model as its JSON, anything else as it is."""
-    return answer.model_dump(mode="json") if isinstance(answer, OpenedPullRequest) else answer
 
 
 @pytest.mark.unit

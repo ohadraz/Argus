@@ -6,7 +6,9 @@ Each part is pinned somewhere smaller: which rows are asked after in
 estate answers in each adapter's suite. What only this file can say is that they
 are wired together: a claim read back from postgres, with nothing on it but its
 plan, is asked after through the real write tier under the claim's own action,
-and what the platform holds afterwards is what the answer called for.
+and what the platform holds afterwards is what the answer called for. And what
+each of those calls leaves behind: a row of the replay log, under the incident
+whose run was held, filed by the client that made it.
 
 The platform and the flag provider are their doubles, behind a write tier of
 this file's own: the session's is pointed at neither.
@@ -53,9 +55,10 @@ from argus_testkit import (
 )
 from core import Fence, Holding, utc_now
 from core.models import Alert
+from core.replay import CallType, Receipts
 from incident_events import ChangeUndone
 from incident_record import calls_into, ended_by_a_person_via
-from incident_record.repository import events, hypotheses, incidents, runs, taken_actions
+from incident_record.repository import events, hypotheses, incidents, replay, runs, taken_actions
 from investigation_contract import FailureMode, Hypothesis
 from mcp_transport import WriteMcpEndpoint
 from mitigation import undo_change, undo_unaccounted_change
@@ -160,7 +163,9 @@ def estate(write_tier: _AWriteTierOfItsOwn) -> Iterator[_Estate]:
     holding = Holding()
 
     try:
-        with write_mcp(write_tier.endpoint, holding=holding) as write:
+        with write_mcp(write_tier.endpoint, holding=holding,
+                       receipts=Receipts(holding.current_incident,
+                                         calls_into(connect_from_env))) as write:
             yield _Estate(provider=provider, platform=platform, write=write, holding=holding)
     finally:
         write_tier.provider.stand_for(serving_a_provider(_a_provider()))
@@ -191,6 +196,29 @@ def test_a_scale_out_that_landed_unanswered_is_put_back_with_the_sync_it_stopped
                 f"was put back to [{SOME_COUNT}] replicas, and its automated sync was restored"
             )
         ))
+
+
+@pytest.mark.component
+def test_every_call_that_made_and_put_back_a_change_is_in_the_log_once(estate: _Estate) -> None:
+    # Two runs of one incident, by two workers: what the first asked before it
+    # went, and what the next asked and did. No caller files any of them, so a
+    # client built filing nowhere would leave none, and say nothing.
+    Scenario() \
+        .given(
+            incident_id := _a_withdrawn_incident_whose_worker_went(
+                estate, SCALE_OUT, SOME_APPLICATION,
+                plans=lambda: estate.write.plan(SCALE_OUTS,
+                                                OnAnApplication(application=SOME_APPLICATION)),
+                before_it_went=lambda planned: estate.write.make(SCALE_OUTS, planned)
+            )
+        ) \
+        .when(lambda: _the_next_worker_takes_a_run(estate)) \
+        .then(
+            _the_calls_in_the_log_are(incident_id, [
+                SCALE_OUTS.plan.name, SCALE_OUTS.make.name,
+                SCALE_OUTS.was_made.name, SCALE_OUTS.put_back.name
+            ])
+        )
 
 
 @pytest.mark.component
@@ -264,7 +292,7 @@ def _a_withdrawn_incident_whose_worker_went(estate: _Estate,
         run = runs.claim(conn, "worker-that-went", A_LEASE_ALREADY_OVER)
         assert run is not None
 
-    with estate.holding.of(Fence(run_id=run.id, epoch=run.epoch)):
+    with estate.holding.of(Fence(run_id=run.id, epoch=run.epoch), incident_id=incident_id):
         planned = plans()
 
         with connect_from_env() as conn:
@@ -320,16 +348,13 @@ def _the_next_worker_takes_a_run(estate: _Estate) -> bool:
             walk=_no_walk,
             unwind=lambda incident_id: unwind_incident(
                 incident_id,
-                undo=lambda descriptor, /, *, replay: undo_change(
-                    descriptor, putting_back=estate.write, replay=replay
-                ),
-                undo_unaccounted=lambda planned, kept, /, *, replay: undo_unaccounted_change(
-                    planned, kept, writes=estate.write, putting_back=estate.write, replay=replay
+                undo=lambda descriptor, /: undo_change(descriptor, putting_back=estate.write),
+                undo_unaccounted=lambda planned, kept, /: undo_unaccounted_change(
+                    planned, kept, writes=estate.write, putting_back=estate.write
                 ),
                 taken_actions_of=taken_actions_from(connections),
                 record_undone=undone_recorded_through(connections),
-                acting_for=estate.holding.acting_for,
-                recorder=calls_into(connections)
+                acting_for=estate.holding.acting_for
             ),
             ended_by_a_person=ended_by_a_person_via(connections),
             holding=estate.holding,
@@ -434,6 +459,25 @@ def _the_row_and_the_account_say(incident_id: str,
             raise AssertionError(
                 f"Expected the account to say once that [{subject}] {in_words!r}, as "
                 f"[{outcome}], got {told}."
+            )
+
+        return True
+
+    return assertion
+
+
+def _the_calls_in_the_log_are(incident_id: str, expected: list[str]) -> Assertion[object]:
+    """The incident's calls to the tier in the replay log, by the tools asked, in
+    the order they were answered."""
+    def assertion(_: object) -> bool:
+        with connect_from_env() as conn:
+            asked = [entry.target for entry in replay.get_by_incident(conn, incident_id)
+                     if entry.call_type is CallType.MCP]
+
+        if asked != expected:
+            raise AssertionError(
+                f"Expected incident [{incident_id}] to have {expected} in the replay log, "
+                f"each once, got {asked}."
             )
 
         return True

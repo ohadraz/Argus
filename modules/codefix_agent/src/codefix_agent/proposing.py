@@ -60,7 +60,7 @@ from agent_runtime import (
     within_room,
 )
 from conversation_contract import Leads, ThreadMessage, not_yet_shown
-from core.replay import Recorder, Replay, receipted
+from core.replay import Recorder
 from core.still_wanted import StillWanted
 from fix_contract import (
     ClaimedFix,
@@ -119,17 +119,6 @@ from codefix_agent.prompting import (
     the_paths_whose_content_is_a_placeholder,
     the_paths_whose_content_is_not_source,
 )
-from codefix_agent.receipts import (
-    BRANCH_ARGUMENT,
-    BRANCH_HEAD_TOOL,
-    CODE_OUTSIDE_TOOL,
-    CONTAINS_TOOL,
-    FILES_ARGUMENT,
-    INDEX_FRESHNESS_TOOL,
-    OPEN_PULL_REQUEST_TOOL,
-    REVISION_ARGUMENT,
-    WRITE_BRANCH_TOOL,
-)
 from codefix_agent.retrieval import (
     BranchHead,
     BranchMembership,
@@ -144,14 +133,9 @@ from codefix_agent.retrieval import (
 )
 from codefix_agent.tools import (
     DESCRIPTION_ARGUMENT,
-    LIST_FILES_TOOL,
     PATH_ARGUMENT,
     QUERY_ARGUMENT,
-    READ_FILE_TOOL,
     READ_TIER_HELD,
-    REF_ARGUMENT,
-    SEARCH_BY_MEANING_TOOL,
-    SEARCH_TOOL,
     the_answer_to,
     tools_for,
 )
@@ -279,13 +263,11 @@ class CodeFix:
     named by - which says which of a patch's files are tests, and what a patch that
     brought none is told to name one: a patch to code is not proposed without.
 
-    `recorder` is the process's, one for every incident. It changes nothing
-    about the answer and everything about what can be said afterwards. Code-Fix
-    spends more than any other agent here and is the hardest to second-guess
-    from outside: a patch it declined to write leaves nothing behind at all.
-    Every read of the repository leaves a receipt there, whoever asked for it,
-    and so does each of the two writes, on whichever path reached it
-    (`receipts`): a run is examined later from what it read and wrote.
+    `recorder` is the process's, one for every incident, and where the model's
+    calls are filed. It changes nothing about the answer and everything about
+    what can be said afterwards. Code-Fix spends more than any other agent here
+    and is the hardest to second-guess from outside: a patch it declined to
+    write leaves nothing behind at all.
 
     `judge` builds the explanation judge for an incident and `recorder`, so its
     calls are that incident's spend. It is asked at most once a walk, of the
@@ -414,13 +396,6 @@ class CodeFix:
         the interrupted step wrote would refuse; written again on the same commit,
         the claim finds that branch, and the pull request it opened.
         """
-        # Before the claim is asked about, because a fix claimed by the interrupted
-        # step is still written - and a write is a call out of the process
-        # whichever path reached it.
-        replay = Replay(incident_id, self.recorder)
-        write_branch = receipted(replay, WRITE_BRANCH_TOOL, self.write_branch)
-        open_pull_request = receipted(replay, OPEN_PULL_REQUEST_TOOL, self.open_pull_request)
-
         earlier = claimed()
 
         if earlier is not None:
@@ -431,8 +406,8 @@ class CodeFix:
             logger.info("fix claimed by the interrupted step, proposed again")
             return _the_claim_proposed(earlier, incident_id,
                                        service=service,
-                                       write_branch=write_branch,
-                                       open_pull_request=open_pull_request)
+                                       write_branch=self.write_branch,
+                                       open_pull_request=self.open_pull_request)
 
         repository = self.repository_of(service)
 
@@ -442,22 +417,17 @@ class CodeFix:
             return NoRepository(f"Argus was given no repository for {service}")
 
         readers = _RepositoryReaders(
-            search=receipted(replay, SEARCH_TOOL, self.search, QUERY_ARGUMENT, REF_ARGUMENT),
-            search_by_meaning=receipted(replay, SEARCH_BY_MEANING_TOOL, self.search_by_meaning,
-                                        DESCRIPTION_ARGUMENT, REF_ARGUMENT),
-            list_files=receipted(replay, LIST_FILES_TOOL, self.list_files, REF_ARGUMENT),
-            read_file=receipted(replay, READ_FILE_TOOL, self.read_file, PATH_ARGUMENT,
-                                REF_ARGUMENT),
-            code_outside=receipted(replay, CODE_OUTSIDE_TOOL, self.code_outside, FILES_ARGUMENT,
-                                   REF_ARGUMENT)
+            search=self.search,
+            search_by_meaning=self.search_by_meaning,
+            list_files=self.list_files,
+            read_file=self.read_file,
+            code_outside=self.code_outside
         )
-        index_notice = receipted(replay, INDEX_FRESHNESS_TOOL, self.index_notice, REF_ARGUMENT)
-        contains = receipted(replay, CONTAINS_TOOL, self.contains, REF_ARGUMENT, REVISION_ARGUMENT)
-        branch_head = receipted(replay, BRANCH_HEAD_TOOL, self.branch_head, BRANCH_ARGUMENT)
 
         # The one commit every read is made at, and the fix is cut from.
-        read_at = branch_head(repository.deployed_branch, service=service)
-        holds_what_ran = whether_it_holds_what_ran(read_at, deployed, contains, service=service)
+        read_at = self.branch_head(repository.deployed_branch, service=service)
+        holds_what_ran = whether_it_holds_what_ran(read_at, deployed, self.contains,
+                                                   service=service)
         ending = _what_the_model_submitted(
             hypothesis,
             service=service,
@@ -466,7 +436,7 @@ class CodeFix:
             code_search=self.code_search,
             read_tier_tools=self.read_tier_tools,
             readers=readers,
-            index_notice=index_notice,
+            index_notice=self.index_notice,
             read_at=read_at,
             holds_what_ran=holds_what_ran,
             deployed=deployed,
@@ -559,8 +529,8 @@ class CodeFix:
 
         return _the_claim_proposed(standing, incident_id,
                                    service=service,
-                                   write_branch=write_branch,
-                                   open_pull_request=open_pull_request)
+                                   write_branch=self.write_branch,
+                                   open_pull_request=self.open_pull_request)
 
 
 def _the_claim_proposed(fix: ClaimedFix,
@@ -1114,8 +1084,8 @@ class _Writing:
 
         # Only the reads are weighed: a submission sent back, a question and the
         # warning are the loop's own words and the news is people's, each sent
-        # whatever its size, so their room is taken first. Nothing to settle: a read's receipt is
-        # kept as it is made, and Code-Fix publishes nothing of its reads.
+        # whatever its size, so their room is taken first. Nothing to settle: Code-Fix
+        # publishes nothing of its reads.
         #
         # The warning rides on the last result with the news, as it always has,
         # rather than following as a notice: Code-Fix has no live eval to say

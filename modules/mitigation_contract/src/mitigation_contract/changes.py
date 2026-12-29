@@ -13,9 +13,9 @@ A row is handed over with each question, and its type is what holds the question
 together: a plan asked for through a scale-out's row is a plan of a scale-out's
 record, and a type checker refuses that plan handed to another kind's write.
 
-The tools' names are here because two processes and the incident's receipts have
-to say the same ones, and none of the three may import another. They are a table
-in code and never a word on a stored record: `FlagUndo.kind` says why.
+The tools' names are here because two processes have to say the same ones, the
+client that asks and the server that answers, and neither may import the other.
+They are a table in code and never a word on a stored record: `FlagUndo.kind` says why.
 
 **Being in the table admits nothing.** Which kinds Argus may take on its own is
 the set written by hand in `mitigation.autonomy`, and a row here is no argument

@@ -16,7 +16,6 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Any, Protocol
 
-from core.replay import Replay
 from core.still_wanted import StillWanted
 from mitigation_contract import (
     Action,
@@ -67,11 +66,6 @@ class TakeAction(Protocol):
     # ever watched in. The agent cannot know it: the moment its write answers
     # can be a minute after the service acted, and the service restores its rows
     # from its own minute.
-    #
-    # `replay` is the incident's receipts, which every call the attempt makes
-    # keeps one in (spec §4 principle 6). The walk binds the recorder and the
-    # incident into it, because the agent below is built once for the process
-    # and knows neither.
     def __call__(
         self,
         admitted: Admitted[Action],
@@ -81,8 +75,7 @@ class TakeAction(Protocol):
         acted_from: datetime,
         waiting_on: IncidentWaitedOn,
         change_made: ChangeMade,
-        put_back_owed: PutBackOwed,
-        replay: Replay
+        put_back_owed: PutBackOwed
     ) -> Outcome: ...
 
 
@@ -92,15 +85,10 @@ class PlanAction(Protocol):
     refused to work it out, or `None` for an action with nothing to plan.
 
     Positional-only: the action is the whole question. The writes it is asked
-    through are the Mitigator's own; the incident's receipts, which the plan's
-    read keeps one in, are handed in by the attempt, as `TakeAction`'s are.
+    through are the Mitigator's own.
     """
 
-    def __call__(self,
-                 action: Action,
-                 /,
-                 *,
-                 replay: Replay) -> Planned[Any] | Outcome | None: ...
+    def __call__(self, action: Action, /) -> Planned[Any] | Outcome | None: ...
 
 
 # Makes the action named, by its claim's id, the one every change made inside the
@@ -116,8 +104,7 @@ class WhetherItWasMade(Protocol):
     Made, with when; not made, with what of the claim's is out there all the
     same; somebody's change since, answered as the outcome the live write's
     refusal comes to; or nobody can say. A change the refusal says landed is
-    told to `change_made`, as the live write tells it. `replay` is the
-    incident's receipts, as `TakeAction`'s.
+    told to `change_made`, as the live write tells it.
     """
 
     def __call__(self,
@@ -125,8 +112,7 @@ class WhetherItWasMade(Protocol):
                  planned: Planned[Any],
                  /,
                  *,
-                 change_made: ChangeMade,
-                 replay: Replay
+                 change_made: ChangeMade
                  ) -> Made[Any] | NotMade[Any] | Outcome | NobodyCanSay: ...
 
 
@@ -138,15 +124,13 @@ class StillArgusS(Protocol):
     The plan is `None` for a claim that kept none. Every kind but a flag asks
     of the change alone, and so asks all the same; a flag's history is read
     from the plan's own read, so a flag with no plan is a question nobody can
-    answer. `replay` is the incident's receipts, as `TakeAction`'s.
+    answer.
     """
 
     def __call__(self,
                  planned: Planned[Any] | None,
                  descriptor: UndoDescriptor,
-                 /,
-                 *,
-                 replay: Replay) -> ChangeFound: ...
+                 /) -> ChangeFound: ...
 
 
 class WatchWhatWasPerformed(Protocol):
@@ -166,8 +150,7 @@ class WatchWhatWasPerformed(Protocol):
                  *,
                  acted_from: datetime,
                  waiting_on: IncidentWaitedOn,
-                 put_back_owed: PutBackOwed,
-                 replay: Replay) -> Outcome: ...
+                 put_back_owed: PutBackOwed) -> Outcome: ...
 
 
 class SettleTheRefutation(Protocol):
@@ -181,8 +164,7 @@ class SettleTheRefutation(Protocol):
                  because: str,
                  /,
                  *,
-                 still_wanted: StillWanted,
-                 replay: Replay) -> Outcome: ...
+                 still_wanted: StillWanted) -> Outcome: ...
 
 
 @dataclass(frozen=True)

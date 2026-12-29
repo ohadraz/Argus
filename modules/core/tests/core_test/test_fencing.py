@@ -18,6 +18,9 @@ from argus_testkit import (
 )
 from core import Fence, Holding, RunLost
 
+# The incident a held run walks, where a case says nothing of it.
+DONT_CARE_INCIDENT_ID = "3cd00c42-6c21-4209-9d22-8f2f89455386"
+
 
 @pytest.mark.unit
 def test_what_survives_a_failure_lets_a_lost_run_by() -> None:
@@ -42,7 +45,7 @@ def test_a_run_is_held_only_for_as_long_as_it_is_walked() -> None:
     seen: list[Fence | None] = []
 
     def walked_until_it_fails() -> None:
-        with holding.of(some_fence):
+        with holding.of(some_fence, incident_id=DONT_CARE_INCIDENT_ID):
             seen.append(holding.current())
 
             raise RuntimeError("dont care")
@@ -58,6 +61,32 @@ def test_a_run_is_held_only_for_as_long_as_it_is_walked() -> None:
 
 
 @pytest.mark.unit
+def test_the_incident_a_run_walks_is_known_only_for_as_long_as_it_is_walked() -> None:
+    # What a call to a tool server is logged under: said after the run, a call
+    # made for no incident would be filed under the last one.
+    some_fence = Fence(run_id="6f1c1d2e-0000-4000-8000-000000000001", epoch=3)
+    some_incident_id = "3cd00c42-6c21-4209-9d22-8f2f89455386"
+    holding = Holding()
+    seen: list[str | None] = []
+
+    def walked_until_it_fails() -> None:
+        with holding.of(some_fence, incident_id=some_incident_id):
+            seen.append(holding.current_incident())
+
+            raise RuntimeError("dont care")
+
+    Scenario() \
+        .given(
+            calling(lambda: seen.append(holding.current_incident()))
+        ) \
+        .when(attempting(walked_until_it_fails)) \
+        .then(
+            lambda _: _walked_in_turn(seen + [holding.current_incident()],
+                                      [None, some_incident_id, None])
+        )
+
+
+@pytest.mark.unit
 def test_a_run_s_last_try_is_known_only_for_as_long_as_it_is_walked() -> None:
     # What the walk writes on a run's last try has no later try to wait for;
     # said after it, the next run would be taken for its last.
@@ -66,7 +95,7 @@ def test_a_run_s_last_try_is_known_only_for_as_long_as_it_is_walked() -> None:
     seen: list[bool] = []
 
     def walked_on_its_last_try_until_it_fails() -> None:
-        with holding.of(some_fence, last_try=True):
+        with holding.of(some_fence, incident_id=DONT_CARE_INCIDENT_ID, last_try=True):
             seen.append(holding.on_its_last_try())
 
             raise RuntimeError("dont care")
@@ -118,7 +147,7 @@ def test_an_action_is_acted_for_inside_the_run_holding_it_and_leaves_the_run_hel
     seen: list[tuple[Fence | None, str | None]] = []
 
     def walked_and_acting() -> None:
-        with holding.of(some_fence):
+        with holding.of(some_fence, incident_id=DONT_CARE_INCIDENT_ID):
             with holding.acting_for(some_action_id):
                 seen.append((holding.current(), holding.current_action()))
 
@@ -196,6 +225,13 @@ def _held_in_turn(seen: list[Fence | None], expected: list[Fence | None]) -> boo
             f"Expected nothing held before the walk, its run during it and nothing "
             f"after, {expected}; got {seen}."
         )
+
+    return True
+
+
+def _walked_in_turn(seen: list[str | None], expected: list[str | None]) -> bool:
+    if seen != expected:
+        raise AssertionError(f"Expected the incidents walked in turn to be {expected}, got {seen}.")
 
     return True
 

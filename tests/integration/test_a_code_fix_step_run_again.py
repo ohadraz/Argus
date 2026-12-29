@@ -22,12 +22,14 @@ from __future__ import annotations
 
 from datetime import timedelta
 from typing import Any, Final
+from unittest.mock import create_autospec
 
 import httpx2
 import pytest
 from argus_testkit import Assertion, Scenario, all_of, calling
 from core import Fence, Holding, utc_now
 from core.models import Alert
+from core.replay import Receipts
 from fix_contract import ProposedFix
 from incident_record import Run, events_into_connection
 from incident_record.repository import incidents, runs
@@ -70,8 +72,10 @@ def test_a_code_fix_step_run_again_proposes_the_fix_its_first_attempt_claimed(
     first: list[ProposedFix] = []
 
     with (
-        write_mcp(WriteMcpEndpoint(), holding=holding) as write,
-        holding.of(Fence(run_id=the_run.id, epoch=the_run.epoch))
+        write_mcp(WriteMcpEndpoint(), holding=holding,
+                  receipts=create_autospec(Receipts, instance=True)) as write,
+        holding.of(Fence(run_id=the_run.id, epoch=the_run.epoch),
+                   incident_id=the_run.incident_id)
     ):
         def an_attempt() -> ProposedFix:
             return _code_fix_for(the_run.incident_id, records, write)

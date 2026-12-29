@@ -17,7 +17,6 @@ import logging
 from typing import Any, NamedTuple, assert_never
 
 from core import said_in_its_words
-from core.replay import Replay
 from mitigation_contract import (
     AcceleratorPinUndo,
     AutoscalerUndo,
@@ -36,7 +35,6 @@ from mitigation_contract import (
 
 from mitigation.actions import UndoAttempt
 from mitigation.kinds import kind_undoing, undo_change
-from mitigation.receipting import receipted_writes
 from mitigation.tools import PerformingWrites, PuttingBack
 
 __all__ = ["undo_unaccounted_change"]
@@ -58,8 +56,7 @@ def undo_unaccounted_change(planned: Planned[UndoDescriptor],
                             /,
                             *,
                             writes: PerformingWrites,
-                            putting_back: PuttingBack,
-                            replay: Replay) -> UndoAttempt:
+                            putting_back: PuttingBack) -> UndoAttempt:
     """Asks the estate whether the change `planned` describes was made, and puts
     back what it says is out there.
 
@@ -77,21 +74,20 @@ def undo_unaccounted_change(planned: Planned[UndoDescriptor],
     it is the newer - and with neither, nothing is, and that is what is said.
 
     Nothing raises but a lost run, for `undo_change`'s reason: one change nobody
-    can read must not stop the others being put back. `replay` is the incident's
-    receipts: the question keeps one there, as each call of the put-back does.
+    can read must not stop the others being put back.
     """
     subject = _what_was_to_be_changed(planned.descriptor)
 
     try:
         answer: Made[Any] | NotMade[Any] = kind_undoing(
             planned.descriptor
-        ).whether_it_was_made(planned, receipted_writes(writes, replay))
+        ).whether_it_was_made(planned, writes)
     except Exception as error:
         carried = error.undo_descriptor if isinstance(error, ChangeRefused) else None
 
         if isinstance(error, ChangeRefused) and error.kind is ChangeRefusalKind.CHANGED_SINCE:
             if carried is not None:
-                return undo_change(carried, putting_back, replay=replay)
+                return undo_change(carried, putting_back)
 
             logger.info("unaccounted change left as found", extra={"subject": subject.name})
 
@@ -107,22 +103,21 @@ def undo_unaccounted_change(planned: Planned[UndoDescriptor],
 
         return _where_nobody_can_say(
             subject, planned.descriptor, said_in_its_words(error),
-            carried if carried is not None else kept, putting_back, replay
+            carried if carried is not None else kept, putting_back
         )
 
     match answer:
         case Made():
-            return undo_change(answer.descriptor, putting_back, replay=replay)
+            return undo_change(answer.descriptor, putting_back)
         case NotMade():
-            return _where_it_was_not_made(subject, answer.left_behind, putting_back, replay)
+            return _where_it_was_not_made(subject, answer.left_behind, putting_back)
         case _:
             assert_never(answer)
 
 
 def _where_it_was_not_made(subject: _Subject,
                            left_behind: UndoDescriptor | None,
-                           putting_back: PuttingBack,
-                           replay: Replay) -> UndoAttempt:
+                           putting_back: PuttingBack) -> UndoAttempt:
     """The suspension made for the change lifted, where it still stands, and
     nothing put back where nothing does.
 
@@ -139,7 +134,7 @@ def _where_it_was_not_made(subject: _Subject,
             reconciliation_put_back=subject.reconciliation_put_back
         )
 
-    attempt = undo_change(left_behind, putting_back, replay=replay)
+    attempt = undo_change(left_behind, putting_back)
 
     if attempt.outcome is not Undone.RESTORED:
         return attempt
@@ -155,8 +150,7 @@ def _where_nobody_can_say(subject: _Subject,
                           change: UndoDescriptor,
                           because: str,
                           left_behind: UndoDescriptor | None,
-                          putting_back: PuttingBack,
-                          replay: Replay) -> UndoAttempt:
+                          putting_back: PuttingBack) -> UndoAttempt:
     """What is known to have been left put back, though whether the change was
     made could not be read - `because`, in the tier's own words - and nothing
     written where nothing is known to have been.
@@ -173,7 +167,7 @@ def _where_nobody_can_say(subject: _Subject,
                    f"{said_of_its_sync(change)}"
         )
 
-    attempt = undo_change(left_behind, putting_back, replay=replay)
+    attempt = undo_change(left_behind, putting_back)
 
     if attempt.outcome is not Undone.RESTORED:
         return attempt

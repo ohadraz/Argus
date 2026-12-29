@@ -13,6 +13,7 @@ from typing import Final, NoReturn
 
 from background_loop import pass_forever
 from core import Holding, TelemetrySettings, the_clock
+from core.replay import Receipts
 from incident_record import calls_into, ended_by_a_person_via
 from langgraph.checkpoint.postgres import PostgresSaver
 from mcp_transport import ReadMcpEndpoint, WriteMcpEndpoint
@@ -115,65 +116,65 @@ def main() -> None:
         the_models_for(vendors.model_settings) as models,
         # Before anything is claimed: each refuses a database with no schema, and
         # waits for one that is out of reach.
-        the_pools_for(database, holding, pause=runs.run_poll_interval_seconds) as pools,
-        read_mcp(ReadMcpEndpoint()) as read,
-        # Only the write tier is told what is held: it makes changes, and a
-        # change is made only for the claim that holds its run.
-        write_mcp(WriteMcpEndpoint(), holding=holding) as write,
-        the_store_for(settings.memory) as store
+        the_pools_for(database, holding, pause=runs.run_poll_interval_seconds) as pools
     ):
         connections = pools.record.connection
+        # Every call to either tier is kept here, for the incident whose run is
+        # held as it is answered (spec §4 principle 6), through the fenced pool
+        # as the walk's other writes are.
+        receipts = Receipts(holding.current_incident, calls_into(connections))
 
-        graph_of = graph_for(
-            PostgresSaver(pools.checkpoints),
-            against(connections, read, write, store, holding,
-                    settings=settings, vendors=vendors, models=models)
-        )
+        with (
+            read_mcp(ReadMcpEndpoint(), receipts=receipts) as read,
+            # Only the write tier is told what is held: it makes changes, and a
+            # change is made only for the claim that holds its run.
+            write_mcp(WriteMcpEndpoint(), holding=holding, receipts=receipts) as write,
+            the_store_for(settings.memory) as store
+        ):
+            graph_of = graph_for(
+                PostgresSaver(pools.checkpoints),
+                against(connections, read, write, store, holding,
+                        settings=settings, vendors=vendors, models=models)
+            )
 
-        # What the unwind is handed, built once for the process as the graph is
-        # and not for each incident it puts back.
-        taken_actions_of = taken_actions_from(connections)
-        record_undone = undone_recorded_through(connections)
-        # Where each put-back's receipts go, through the fenced pool as the walk's
-        # own do (spec §4 principle 6).
-        recorder = calls_into(connections)
+            # What the unwind is handed, built once for the process as the graph is
+            # and not for each incident it puts back.
+            taken_actions_of = taken_actions_from(connections)
+            record_undone = undone_recorded_through(connections)
 
-        # Each a lambda rather than a `partial`: mypy checks the call a lambda
-        # makes, and says nothing of a `partial` that leaves an argument out.
-        worker = Worker(
-            connections=connections,
-            walk=lambda incident_id: run_incident(
-                incident_id,
+            # Each a lambda rather than a `partial`: mypy checks the call a lambda
+            # makes, and says nothing of a `partial` that leaves an argument out.
+            worker = Worker(
                 connections=connections,
-                graph_of=graph_of,
-                max_rounds=settings.investigation.investigation_max_rounds,
-                max_candidates=settings.investigation.investigation_max_candidates
-            ),
-            unwind=lambda incident_id: unwind_incident(
-                incident_id,
-                # The tier whole, as the walk's own undo has it: a withdrawal puts
-                # back every kind of change an incident could have made.
-                undo=lambda descriptor, /, *, replay: undo_change(
-                    descriptor, putting_back=write, replay=replay
+                walk=lambda incident_id: run_incident(
+                    incident_id,
+                    connections=connections,
+                    graph_of=graph_of,
+                    max_rounds=settings.investigation.investigation_max_rounds,
+                    max_candidates=settings.investigation.investigation_max_candidates
                 ),
-                # The same tier twice over: one half asks whether the change was
-                # made, and the other puts back what is found.
-                undo_unaccounted=lambda planned, kept, /, *, replay: undo_unaccounted_change(
-                    planned, kept, writes=write, putting_back=write, replay=replay
+                unwind=lambda incident_id: unwind_incident(
+                    incident_id,
+                    # The tier whole, as the walk's own undo has it: a withdrawal puts
+                    # back every kind of change an incident could have made.
+                    undo=lambda descriptor, /: undo_change(descriptor, putting_back=write),
+                    # The same tier twice over: one half asks whether the change was
+                    # made, and the other puts back what is found.
+                    undo_unaccounted=lambda planned, kept, /: undo_unaccounted_change(
+                        planned, kept, writes=write, putting_back=write
+                    ),
+                    taken_actions_of=taken_actions_of,
+                    record_undone=record_undone,
+                    # The holding the write client reads, so each put-back is marked
+                    # with the action it puts back.
+                    acting_for=holding.acting_for
                 ),
-                taken_actions_of=taken_actions_of,
-                record_undone=record_undone,
-                # The holding the write client reads, so each put-back is marked
-                # with the action it puts back.
-                acting_for=holding.acting_for,
-                recorder=recorder
-            ),
-            ended_by_a_person=ended_by_a_person_via(connections),
-            holding=holding,
-            settings=runs
-        )
+                ended_by_a_person=ended_by_a_person_via(connections),
+                holding=holding,
+                settings=runs
+            )
 
-        keep_taking_runs(worker.take_a_run, pause=runs.run_poll_interval_seconds)
+            keep_taking_runs(worker.take_a_run, pause=runs.run_poll_interval_seconds)
 
 
 def keep_taking_runs(pass_once: Callable[[], bool],

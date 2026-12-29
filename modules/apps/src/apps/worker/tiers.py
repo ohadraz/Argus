@@ -44,11 +44,11 @@ def fixes_over(read: ReadTier,
     the process chose, and `model` the one it asks, named in that provider's
     catalogue. `repository_of` answers which repository holds a service, or that
     Argus was given none, and `code_search` is the ways code is searched.
-    `recorder` is where what Code-Fix asked
-    and wrote is kept, and `judge` builds the explanation judge. Nothing here
-    has a default: a binding that dropped the judge would send every fix out
-    unjudged, one that dropped the recorder would leave nothing to examine a fix
-    from, and nothing would notice.
+    `recorder` is where the model's calls are kept, and `judge` builds the
+    explanation judge. Nothing here has a default: a binding that dropped the
+    judge would send every fix out unjudged, one that dropped the recorder
+    would leave nothing to say why a fix was written so, and nothing would
+    notice.
 
     Built where a process starts, so the walk is handed something it can call
     with an incident rather than the means to build one.

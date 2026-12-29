@@ -7,7 +7,6 @@ from typing import Final, Protocol, Self
 
 from anomaly import the_end_of_the_onset
 from core import DeclaredSettings, parse_iso, to_iso, utc_now
-from core.replay import Replay, receipted
 from evidence_contract import (
     AlertRuleStanding,
     ChangeEvent,
@@ -32,14 +31,6 @@ from mitigation_contract import (
     UndoDescriptor,
 )
 from pydantic import BaseModel, Field, model_validator
-
-# The tiers' names for the two histories a round reads its window from: the
-# write tier's flag history and the read tier's deploy history. Here beside the
-# two functions that call them rather than in `receipting`, which imports this
-# module - and what each receipt is filed under is the tier's call, not this
-# side's window over its answer.
-GET_RECENT_FLAG_CHANGES_TOOL: Final = "get_recent_flag_changes"
-GET_CHANGE_EVENTS_TOOL: Final = "get_change_events"
 
 
 class Arrival(StrEnum):
@@ -308,9 +299,8 @@ class PuttingBack(PlansAndMakes, Protocol):
     prior state and a platform that refuses one order of them, so the tier
     performs it as one operation. A flag is put back by being planned and set, as
     an action sets one, once nobody else is known to have changed it - three
-    calls, which the flag's kind composes, each with a receipt of its own. All of
-    it is the write tier's, because the provider serves its audit log to write
-    credentials alone.
+    calls, which the flag's kind composes. All of it is the write tier's, because
+    the provider serves its audit log to write credentials alone.
     """
 
     def put_back[Asked: BaseModel, Record: PlatformUndo, Answer: PutBack](
@@ -422,12 +412,10 @@ class ArrivalFor(Protocol):
 
     A seam of its own because the choice depends on the action and the binding
     does not: a walk binds this once over its read tier, and the kind is only
-    known when an action is taken. Handed the incident's receipts, because the
-    arrival it chooses may read the platform - a rollout's progress - and only
-    the choosing knows it is a read.
+    known when an action is taken.
     """
 
-    def __call__(self, action: Action, /, *, replay: Replay) -> HasArrived: ...
+    def __call__(self, action: Action, /) -> HasArrived: ...
 
 
 class PutBackArrivalFor(Protocol):
@@ -437,7 +425,7 @@ class PutBackArrivalFor(Protocol):
     that made it: that is what a walk resumed on a settled claim still holds.
     """
 
-    def __call__(self, descriptor: UndoDescriptor, /, *, replay: Replay) -> HasArrived: ...
+    def __call__(self, descriptor: UndoDescriptor, /) -> HasArrived: ...
 
 
 class RolloutReader(Protocol):
@@ -456,8 +444,7 @@ def fetch_recent_flag_changes(
     fetch: FlagChangesSince,
     now: Clock = utc_now,
     *,
-    onset: datetime | None,
-    replay: Replay
+    onset: datetime | None
 ) -> FlagHistory:
     """The flag toggles recorded over the configured lookback, oldest first -
     excluding the ones Argus itself made - and the window they were read over.
@@ -502,14 +489,7 @@ def fetch_recent_flag_changes(
     and that is the rule the Investigator's own default window already applies:
     it ends with the onset (`the_end_of_the_onset`), so a flag switched on a
     few seconds into the minute it broke is read by both.
-
-    `replay` is the incident's receipts: the tier's call files one under its own
-    name for each answer it returns (spec §4 principle 6). The receipt is of the
-    tier's answer, before this side's window is cut from it, and a read that
-    raised files nothing.
     """
-    fetch = receipted(replay, GET_RECENT_FLAG_CHANGES_TOOL, fetch)
-
     lookback = timedelta(minutes=settings.mitigation_change_lookback_minutes)
     anchored_at = onset if onset is not None else now()
     window_starts_at = anchored_at - lookback
@@ -532,8 +512,7 @@ def fetch_recent_deployments(
     service: str,
     now: Clock = utc_now,
     *,
-    onset: datetime | None,
-    replay: Replay
+    onset: datetime | None
 ) -> list[ChangeEvent]:
     """The deployments of `service` recorded over the configured lookback,
     oldest first.
@@ -552,12 +531,7 @@ def fetch_recent_deployments(
     propose rolling that back. Which deployments are Argus's is the platform's
     adapter's to say - it knows the account Argus signs in as - so the read tier
     is asked to leave them out rather than told what Argus is called.
-
-    `replay` keeps the incident's receipt of the tier's call, as the flag
-    history's does.
     """
-    fetch = receipted(replay, GET_CHANGE_EVENTS_TOOL, fetch)
-
     lookback = timedelta(minutes=settings.mitigation_change_lookback_minutes)
     anchored_at = onset if onset is not None else now()
     window_ends_at = the_end_of_the_onset(onset) if onset is not None else anchored_at

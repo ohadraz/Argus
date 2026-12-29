@@ -1,10 +1,10 @@
 """The write tier's client, over a session standing in for the tier.
 
 How each call is asked, and what its caller is told of each way it can fail. The
-five calls every kind of change shares take the kind's row, which the server and
-the incident's receipts read as well - so which tool each asks, and by which
-argument names, is written out here and never read off that row: a name crossed
-in it would be wrong in all three alike. A further kind fails by name until its
+five calls every kind of change shares take the kind's row, which the server
+reads as well - so which tool each asks, and by which argument names, is written
+out here and never read off that row: a name crossed in it would be wrong in
+both alike. A further kind fails by name until its
 tools are written here.
 """
 
@@ -27,6 +27,7 @@ from argus_testkit.assertions import (
 )
 from argus_testkit.scenario import Scenario, attempting
 from core import Holding, RunLost, to_iso
+from core.replay import Receipts
 from mcp_transport import (
     Asking,
     LostAfterSending,
@@ -707,7 +708,7 @@ def test_a_write_client_waits_for_an_answer_as_long_as_its_endpoint_says() -> No
         ) \
         .when(
             lambda: write_mcp(AN_ENDPOINT_WAITING_SOME_BOUND, holding=Holding(),
-                              builds_client=builds)
+                              receipts=_dont_care_receipts(), builds_client=builds)
         ) \
         .then(
             _it_was_built_waiting(builds, SOME_ANSWER_BOUND)
@@ -727,10 +728,29 @@ def test_a_write_client_makes_its_calls_for_the_run_its_process_holds() -> None:
         ) \
         .when(
             lambda: write_mcp(AN_ENDPOINT_WAITING_SOME_BOUND, holding=the_process_holding,
-                              builds_client=builds)
+                              receipts=_dont_care_receipts(), builds_client=builds)
         ) \
         .then(
             _it_was_built_holding(builds, the_process_holding)
+        )
+
+
+@pytest.mark.unit
+def test_a_write_client_hands_its_answered_calls_to_the_receipts_its_process_keeps() -> None:
+    # The very ones the process built over the run it holds: a client filing
+    # anywhere else leaves every change in no log, and nothing says so.
+    the_process_s_receipts = _dont_care_receipts()
+
+    Scenario() \
+        .given(
+            builds := create_autospec(McpClient)
+        ) \
+        .when(
+            lambda: write_mcp(AN_ENDPOINT_WAITING_SOME_BOUND, holding=Holding(),
+                              receipts=the_process_s_receipts, builds_client=builds)
+        ) \
+        .then(
+            _it_was_built_filing_with(builds, the_process_s_receipts)
         )
 
 
@@ -935,6 +955,29 @@ def _the_tier_was_asked(session: Any, tool: str, asking: Asking,
 
         if asked != wanted:
             raise AssertionError(f"Expected the tier asked {wanted}, got {asked}.")
+
+        return True
+
+    return assertion
+
+
+def _dont_care_receipts() -> Any:
+    """What keeps the calls' receipts, asked nothing by the client a case builds."""
+    return create_autospec(Receipts, instance=True)
+
+
+def _it_was_built_filing_with(builds: Any, receipts: Any) -> Assertion[object]:
+    """The one client built was handed `receipts`, and not ones like them."""
+    def assertion(dont_care_client: object) -> bool:
+        if builds.call_args is None:
+            raise AssertionError("Expected a client built filing with the process's receipts, "
+                                 "and none was built.")
+
+        files_with = builds.call_args.kwargs.get("receipts")
+
+        if files_with is not receipts:
+            raise AssertionError(f"Expected the client built filing with [{receipts!r}], and it "
+                                 f"was built filing with [{files_with!r}].")
 
         return True
 

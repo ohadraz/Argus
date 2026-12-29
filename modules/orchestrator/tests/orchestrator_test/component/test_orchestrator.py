@@ -27,7 +27,6 @@ from argus_testkit import Assertion, Kept, Scenario, all_of, an_error_was_raised
 from conversation_contract import Leads, Standing, ThreadMessage, Weighing
 from core import RunLost
 from core.models import Alert, IncidentStatus
-from core.replay import CallType, Recorder, Replay, ReplayEntry
 from core.still_wanted import StillWanted
 from core.stored import NewerShape
 from evidence_contract import FlagChange, FlagHistory
@@ -171,7 +170,7 @@ def collaborators(transition_incident: MagicMock) -> Collaborators:
                 estate=_a_resumption_nothing_reaches(),
                 acting_for=lambda dont_care_action_id: nullcontext(),
                 publisher=create_autospec(Publisher, instance=True),
-                put_back_arrivals=lambda _, /, *, replay: (
+                put_back_arrivals=lambda _, /: (
                     lambda: Arrival.ARRIVED
                 ),
                 put_back_waited_for=DONT_CARE_HOW_LONG
@@ -201,7 +200,6 @@ def collaborators(transition_incident: MagicMock) -> Collaborators:
             last_try=lambda: False,
             wait_for_people=lambda dont_care_incident_id, /: False,
             publisher=create_autospec(Publisher, instance=True),
-            recorder=create_autospec(Recorder, instance=True),
             leads_of=lambda dont_care_incident_id, /: [],
             max_rounds=SOME_ROUND_BUDGET
         )
@@ -279,30 +277,6 @@ def test_the_action_is_taken_acting_for_the_row_its_claim_wrote(
         .when(lambda: _the_walk_of(_an_incident_just_alerted(), a_walk_acting_for_its_claims)) \
         .then(
             _it_acted_for(acted_for, [some_action_id])
-        )
-
-
-@pytest.mark.component
-def test_what_the_action_files_reaches_the_walk_s_recorder_under_the_incident(
-    collaborators: Collaborators
-) -> None:
-    # The wiring, whole: the graph hands its mitigation node the deployment's
-    # recorder, so what the agent files through the receipts it is handed is a
-    # row of the incident rather than one kept nowhere.
-    receipts: Kept[ReplayEntry] = Kept()
-    the_incident = _an_incident_just_alerted()
-
-    Scenario() \
-        .given(
-            a_walk_keeping_receipts := _with(
-                collaborators,
-                attempts=_attempts_with(collaborators, take=_an_action_filing_a_receipt()),
-                recorder=receipts.take
-            )
-        ) \
-        .when(lambda: _the_walk_of(the_incident, a_walk_keeping_receipts)) \
-        .then(
-            _a_receipt_was_filed_under(receipts, the_incident.incident_id)
         )
 
 
@@ -1536,13 +1510,11 @@ def _a_provider_reporting(*changes: FlagChange) -> ports.FetchFlagChanges:
 
     The onset is taken and ignored: which window these changes would fall in is
     settled where the window is built, and a double that filtered on it would be
-    a second implementation of that rule agreeing with itself. So are the
-    receipts, which the history files where its tier is called - and this calls
-    none. Named rather than starred, so that a caller passing either
-    positionally stops here instead of landing on a parameter this does not
-    have.
+    a second implementation of that rule agreeing with itself. Named rather than
+    starred, so that a caller passing it positionally stops here instead of
+    landing on a parameter this does not have.
     """
-    def fetch_flag_changes(*, onset: datetime | None, replay: Replay) -> FlagHistory:
+    def fetch_flag_changes(*, onset: datetime | None) -> FlagHistory:
         return FlagHistory(changes=list(changes), since=DONT_CARE_HISTORY_START,
                            until=DONT_CARE_HISTORY_END)
 
@@ -1567,8 +1539,7 @@ def _actions_that(*verdicts: Verdict) -> TakeAction:
              acted_from: datetime,
              waiting_on: IncidentWaitedOn,
              change_made: ChangeMade,
-             put_back_owed: PutBackOwed,
-             replay: Replay) -> Outcome:
+             put_back_owed: PutBackOwed) -> Outcome:
         # Only one kind of action leaves anything behind, and the stand-in
         # hands back exactly what the real one would - and tells of it as the
         # change is made, as the real one does.
@@ -1923,49 +1894,6 @@ def _a_postmortem_noting(happened: list[str]) -> ports.WritePostmortem:
         return _a_document()
 
     return write
-
-
-def _an_action_filing_a_receipt() -> TakeAction:
-    """A confirmed action that files one receipt through the receipts it is
-    handed, as the real one files one for each call it makes."""
-    take = _an_action_that(Verdict.CONFIRMED)
-
-    def taken(admitted: Admitted[Action], /, **keywords: Any) -> Outcome:
-        handed = keywords.get("replay")
-
-        if isinstance(handed, Replay):
-            handed.record(call_type=CallType.MCP, target=A_TOOL_THE_ACTION_CALLED,
-                          request={}, response={})
-
-        return take(admitted, **keywords)
-
-    return taken
-
-
-# What the stand-in above files its receipt under: a tool, and nothing it asked
-# or was told.
-A_TOOL_THE_ACTION_CALLED = "a-tool-the-action-called"
-
-
-def _a_receipt_was_filed_under(receipts: Kept[ReplayEntry],
-                               incident_id: str) -> Assertion[Walked]:
-    """That the action's receipt reached the walk's recorder once, and that
-    everything there was filed under this incident. The walk's own reads file
-    theirs into the same recorder, which is their suite's to say."""
-    def assertion(_walked: Walked) -> bool:
-        filed = [(entry.incident_id, entry.target) for entry in receipts.taken]
-        the_action_s = [one for one in filed if one[1] == A_TOOL_THE_ACTION_CALLED]
-        elsewhere = [one for one in filed if one[0] != incident_id]
-
-        if the_action_s != [(incident_id, A_TOOL_THE_ACTION_CALLED)] or elsewhere:
-            raise AssertionError(
-                f"Expected the action's receipt once, and every receipt under "
-                f"[{incident_id}], got {filed}."
-            )
-
-        return True
-
-    return assertion
 
 
 def _an_action_noting_it_landed(acted: list[bool], verdict: Verdict) -> TakeAction:

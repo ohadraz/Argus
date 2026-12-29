@@ -13,7 +13,6 @@ from functools import partial
 from typing import Any, Final
 
 from core.models import AlarmClaim, Alert
-from core.replay import Replay
 from core.still_wanted import StillWanted
 from incident_events import (
     ActionTaken,
@@ -124,8 +123,7 @@ def taken(attempt: AttemptFor,
           acted_from: datetime,
           announced: list[ActionTaken]) -> Outcome:
     """Takes the admitted action on its plan, for whichever claim its caller
-    acts for, and answers with what came of it - every call it makes keeping a
-    receipt in the incident's `replay`."""
+    acts for, and answers with what came of it."""
     hypothesis = attempt.hypothesis
 
     return collaborators.take(
@@ -135,7 +133,6 @@ def taken(attempt: AttemptFor,
         # compares the estate with what the claim recorded.
         plan=planned,
         acted_from=acted_from,
-        replay=collaborators.replay,
         waiting_on=what_the_wait_is_handed(attempt, collaborators.still_wanted),
         change_made=partial(
             the_change_was_made,
@@ -510,10 +507,6 @@ class AttemptCollaborators:
     acting_for: ActingFor
     publisher: Publisher
     now: Callable[[], datetime]
-    # The incident's receipts, handed to each call the attempt makes out of the
-    # process - the plan, the take, the reads of the estate, the watch and the
-    # put-back.
-    replay: Replay
 
 
 def the_claim_is_told_made(attempt: AttemptFor,

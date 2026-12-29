@@ -27,7 +27,6 @@ import pytest
 from argus_testkit import Assertion, Scenario, all_of, calling
 from core import utc_now
 from core.models import Alert, IncidentStatus
-from core.replay import Recorder
 from incident_events import ActionRefused, Publisher
 from incident_record import AttemptsOnRecord, IsStillWanted, events_into_connection
 from incident_record.repository import events, hypotheses, incidents, taken_actions
@@ -199,12 +198,11 @@ def _mitigating(state: IncidentState,
                                                                          instance=True)),
                                              acting_for=_acting_for_whichever,
                                              publisher=create_autospec(Publisher, instance=True),
-                                             put_back_arrivals=lambda _, /, *, replay: (
+                                             put_back_arrivals=lambda _, /: (
                                                  lambda: Arrival.ARRIVED
                                              ),
                                              put_back_waited_for=DONT_CARE_HOW_LONG),
-                           still_wanted=still_wanted,
-                           recorder=create_autospec(Recorder, instance=True))
+                           still_wanted=still_wanted)
 
 
 def _put_back(action_id: str) -> None:

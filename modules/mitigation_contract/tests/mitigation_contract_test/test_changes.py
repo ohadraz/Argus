@@ -1,8 +1,8 @@
 """The table of the kinds of change that leave something to put back.
 
 Every name, mark and argument here is written out and none is read off the
-table: two processes and the incident's receipts say them, so a row that crossed
-two of them would be wrong in all three alike, and agree with itself.
+table: two processes say them, so a row that crossed two of them would be wrong
+in both alike, and agree with itself.
 
 Each case runs over every kind of action that leaves something to put back, read
 off the kinds and not off the table. A kind with nothing written for it here

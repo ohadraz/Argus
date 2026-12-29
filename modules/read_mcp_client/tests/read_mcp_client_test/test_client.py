@@ -8,6 +8,7 @@ import pytest
 from argus_testkit import as_handed
 from argus_testkit.assertions import Assertion
 from argus_testkit.scenario import Scenario, attempting
+from core.replay import Receipts
 from mcp.types import Tool
 from mcp_transport import Asking, McpClient, ReadMcpEndpoint
 from read_mcp_client import ReadTier, read_mcp
@@ -110,7 +111,8 @@ def test_a_read_client_waits_for_an_answer_as_long_as_its_endpoint_says() -> Non
             builds := create_autospec(McpClient)
         ) \
         .when(
-            lambda: read_mcp(AN_ENDPOINT_WAITING_SOME_BOUND, builds_client=builds)
+            lambda: read_mcp(AN_ENDPOINT_WAITING_SOME_BOUND, receipts=_dont_care_receipts(),
+                             builds_client=builds)
         ) \
         .then(
             _it_was_built_waiting(builds, SOME_ANSWER_BOUND)
@@ -126,10 +128,30 @@ def test_a_read_client_makes_its_calls_for_no_run() -> None:
             builds := create_autospec(McpClient)
         ) \
         .when(
-            lambda: read_mcp(AN_ENDPOINT_WAITING_SOME_BOUND, builds_client=builds)
+            lambda: read_mcp(AN_ENDPOINT_WAITING_SOME_BOUND, receipts=_dont_care_receipts(),
+                             builds_client=builds)
         ) \
         .then(
             _it_was_built_holding_nothing(builds)
+        )
+
+
+@pytest.mark.unit
+def test_a_read_client_hands_its_answered_calls_to_the_receipts_its_process_keeps() -> None:
+    # The very ones the process built over the run it holds: a client filing
+    # anywhere else leaves the reads in no log, and nothing says so.
+    the_process_s_receipts = _dont_care_receipts()
+
+    Scenario() \
+        .given(
+            builds := create_autospec(McpClient)
+        ) \
+        .when(
+            lambda: read_mcp(AN_ENDPOINT_WAITING_SOME_BOUND,
+                             receipts=the_process_s_receipts, builds_client=builds)
+        ) \
+        .then(
+            _it_was_built_filing_with(builds, the_process_s_receipts)
         )
 
 
@@ -260,6 +282,29 @@ def _it_was_asked_about(client: Any, service: str) -> Assertion[object]:
                 f"Expected one call asked about the service [{service}], and those made "
                 f"were about {asked}."
             )
+
+        return True
+
+    return assertion
+
+
+def _dont_care_receipts() -> Any:
+    """What keeps the calls' receipts, asked nothing by the client a case builds."""
+    return create_autospec(Receipts, instance=True)
+
+
+def _it_was_built_filing_with(builds: Any, receipts: Any) -> Assertion[object]:
+    """The one client built was handed `receipts`, and not ones like them."""
+    def assertion(dont_care_client: object) -> bool:
+        if builds.call_args is None:
+            raise AssertionError("Expected a client built filing with the process's receipts, "
+                                 "and none was built.")
+
+        files_with = builds.call_args.kwargs.get("receipts")
+
+        if files_with is not receipts:
+            raise AssertionError(f"Expected the client built filing with [{receipts!r}], and it "
+                                 f"was built filing with [{files_with!r}].")
 
         return True
 

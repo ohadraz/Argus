@@ -2338,6 +2338,7 @@ version = "0.1.0"
 source = { editable = "modules/read_mcp_client" }
 dependencies = [
     { name = "argus-agent-runtime" },
+    { name = "argus-core" },
     { name = "argus-evidence-contract" },
     { name = "argus-fix-contract" },
     { name = "argus-mcp-transport" },
@@ -2348,7 +2349,6 @@ dev = [
     { name = "argus-apps", extra = ["read-mcp"] },
     { name = "argus-argocd-double" },
     { name = "argus-argus-testkit" },
-    { name = "argus-core" },
     { name = "argus-postgres-testkit" },
     { name = "argus-serving-testkit" },
     { name = "mcp-types" },
@@ -2357,6 +2357,7 @@ dev = [
 [package.metadata]
 requires-dist = [
     { name = "argus-agent-runtime", editable = "modules/agent_runtime" },
+    { name = "argus-core", editable = "modules/core" },
     { name = "argus-evidence-contract", editable = "modules/evidence_contract" },
     { name = "argus-fix-contract", editable = "modules/fix_contract" },
     { name = "argus-mcp-transport", editable = "modules/mcp_transport" },
@@ -2367,7 +2368,6 @@ dev = [
     { name = "argus-apps", extras = ["read-mcp"], editable = "modules/apps" },
     { name = "argus-argocd-double", editable = "test_support/argocd_double" },
     { name = "argus-argus-testkit", editable = "test_support/argus_testkit" },
-    { name = "argus-core", editable = "modules/core" },
     { name = "argus-postgres-testkit", editable = "test_support/postgres_testkit" },
     { name = "argus-serving-testkit", editable = "test_support/serving_testkit" },
     { name = "mcp-types", specifier = ">=2.3.0" },

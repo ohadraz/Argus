@@ -1,5 +1,4 @@
-"""That an investigation's calls - to the model and to the read tier - actually
-reach the replay log.
+"""That an investigation's calls to the model actually reach the replay log.
 
 The unit tests either side of this one hold the halves: `core` proves an
 entry is built and written, `investigation_agent` proves a conversation is bound
@@ -12,7 +11,9 @@ So this drives a real investigation: the real adapter, the real recorder, a
 real database. Only two things are stood in for, and neither is on the path
 under test - the model answers from a committed recording, and retrieval
 answers from memory, because what is being checked is that a call was written
-down rather than what the model made of it.
+down rather than what the model made of it. What the tier's calls leave in the
+log is filed by the client that makes them, and is joined to the database in
+`test_a_change_nobody_can_account_for`.
 """
 
 from __future__ import annotations
@@ -72,7 +73,7 @@ def test_an_investigations_calls_reach_the_replay_log(
             .then(
                 all_of(
                     the_replay_log_holds(conn, incident_id, at_least=1),
-                    _the_log_holds_both_kinds_of_call(conn, incident_id),
+                    _the_log_holds_model_calls_alone(conn, incident_id),
                     _every_entry_carries_both_payloads(conn, incident_id)
                 )
             )
@@ -102,22 +103,16 @@ def _the_replay_log_holds(conn: psycopg.Connection,
     return assertion
 
 
-def _the_log_holds_both_kinds_of_call(conn: psycopg.Connection,
-                                      incident_id: str) -> Assertion[object]:
-    """Both, because either alone leaves a run unreplayable.
-
-    The model calls without the retrievals say what was asked and not what the
-    answers were about; the retrievals without the model calls say what was
-    read and not what was made of it. Asserted as presence rather than as a
-    count: how many turns a model takes is its own business, and pinning it
-    here would make this test fail the day a recording is re-taken.
-    """
+def _the_log_holds_model_calls_alone(conn: psycopg.Connection,
+                                     incident_id: str) -> Assertion[object]:
+    """That the agent files what it asked the model and nothing it read: a read
+    is filed by the client that asks the tier, and one the agent filed too would
+    be in the log twice."""
     def assertion(_result: object) -> bool:
         kinds = {entry.call_type for entry in _recorded_calls(conn, incident_id)}
-        missing = {CallType.LLM, CallType.MCP} - kinds
 
-        if missing:
-            raise AssertionError(f"Expected both kinds of call recorded, {missing} was not.")
+        if kinds != {CallType.LLM}:
+            raise AssertionError(f"Expected model calls alone recorded, got {kinds}.")
 
         return True
 

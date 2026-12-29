@@ -248,7 +248,7 @@ def _the_run_taken_back(held: Fence) -> None:
 
 
 def _asked_while_holding(holding: Holding, held: Fence, still_held: StillHeld) -> bool:
-    with holding.of(held):
+    with holding.of(held, incident_id=DONT_CARE_INCIDENT_ID):
         return still_held()
 
 

@@ -25,7 +25,6 @@ from collections.abc import Callable, Sequence
 from contextlib import AbstractContextManager
 from typing import Protocol
 
-from core.replay import Recorder, Replay
 from core.stored import NewerShape
 from incident_events import ChangeUndone
 from incident_record import (
@@ -88,15 +87,10 @@ _SETTLED = frozenset({
 
 
 class UndoChange(Protocol):
-    """One recorded change, put back where it is still Argus's to put back -
-    each call it makes keeping a receipt in `replay`. Required, so an unwind
-    that forgot the incident's receipts is a type error."""
+    """One recorded change, put back where it is still Argus's to put back."""
 
-    def __call__(self,
-                 undo_descriptor: UndoDescriptor,
-                 /,
-                 *,
-                 replay: Replay) -> UndoAttempt: ...
+    # Positional-only: the descriptor is the whole of it.
+    def __call__(self, undo_descriptor: UndoDescriptor, /) -> UndoAttempt: ...
 
 
 class UndoUnaccountedChange(Protocol):
@@ -112,9 +106,7 @@ class UndoUnaccountedChange(Protocol):
     def __call__(self,
                  planned: Planned[UndoDescriptor],
                  kept: UndoDescriptor | None,
-                 /,
-                 *,
-                 replay: Replay) -> UndoAttempt: ...
+                 /) -> UndoAttempt: ...
 
 
 def _changed_something_and_owed_nothing_back(taken_action: TakenAction) -> bool:
@@ -285,8 +277,7 @@ def unwind_incident(incident_id: str,
                     undo: UndoChange,
                     undo_unaccounted: UndoUnaccountedChange,
                     record_undone: RecordUndone,
-                    acting_for: ActingFor,
-                    recorder: Recorder) -> None:
+                    acting_for: ActingFor) -> None:
     """Puts back every change the incident made, and says what became of each.
 
     Each put back while acting for the row that made it, so the write tier marks
@@ -354,27 +345,18 @@ def unwind_incident(incident_id: str,
     its own line - and the row is left to that release, which can tell whether
     the change still stands.
 
-    Every call a put-back makes keeps a receipt with `recorder`, under this
-    incident (spec §4 principle 6): the undo is bound once for the process, so
-    the incident's receipts are handed to it here, with each change. A
-    recorder over the process's pool writes under its fence, as the unwind's
-    other writes do.
-
     Whatever is said about a change is kept on its row as well, as the walk's
     own undo keeps it, and in the same write. The row is what the walk page
     shows a change by, and said only on the timeline, a change a withdrawal put
     back read on the list of candidates as the step that stopped. It is also
     what a second pass asks: a change kept as settled here is passed over there.
     """
-    replay = Replay(incident_id, recorder)
-
     def put_back(taken_action: TakenAction, way_back: _WayBack) -> UndoAttempt:
         with acting_for(taken_action.id):
             if isinstance(way_back, Planned):
-                attempt = undo_unaccounted(way_back, taken_action.undo_descriptor,
-                                           replay=replay)
+                attempt = undo_unaccounted(way_back, taken_action.undo_descriptor)
             else:
-                attempt = undo(way_back, replay=replay)
+                attempt = undo(way_back)
 
         _said_in_the_log(attempt)
 

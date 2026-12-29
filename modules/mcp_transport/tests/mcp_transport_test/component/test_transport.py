@@ -12,6 +12,10 @@ measured, and carrying its context to the far side in the request's `_meta`;
 the server answers inside it. The client's half is watched through an SDK's
 in-memory tracer and meter handed to it; the server's half is reported by the
 double itself, which is the only party that knows which trace it answered in.
+
+And every call that was answered is handed to what keeps its receipt, once, and
+no other call is: this is the one line every tool call of either tier passes, so
+it is held here and in no caller's suite.
 """
 
 from __future__ import annotations
@@ -27,14 +31,22 @@ from collections.abc import Callable, Iterator
 from contextlib import suppress
 from queue import Empty
 from typing import Any, NamedTuple
+from unittest.mock import call, create_autospec
 
 import httpx2
 import pytest
 from argus_testkit import a_clock_reading
-from argus_testkit.assertions import Assertion, all_of, an_error_was_raised, the_answer_was
+from argus_testkit.assertions import (
+    Assertion,
+    all_of,
+    an_error_was_raised,
+    the_answer_was,
+    the_same_error_reached_the_caller,
+)
 from argus_testkit.logs import one_record_was_logged
 from argus_testkit.scenario import Scenario, attempting, calling
 from core import Fence, Holding, RunLost
+from core.replay import Receipts
 from core.telemetry import (
     ERROR_TYPE,
     GEN_AI_TOOL_NAME,
@@ -64,7 +76,7 @@ from mitigation_contract import (
 )
 from opentelemetry.sdk.trace import ReadableSpan
 from opentelemetry.trace import SpanKind, StatusCode
-from pydantic import TypeAdapter
+from pydantic import TypeAdapter, ValidationError
 
 from mcp_transport_test.framework.observing import (
     Observed,
@@ -151,6 +163,7 @@ AN_ACTION_HEARD = TypeAdapter(dict[str, object])
 
 NOTHING_IS_LISTENING_HERE = "http://0.0.0.0:8199/mcp"
 DONT_CARE_TOOL = "say_something"
+DONT_CARE_INCIDENT_ID = "3cd00c42-6c21-4209-9d22-8f2f89455386"
 
 
 # The double's tools a case names in what it asserts, as well as asks: one that
@@ -171,6 +184,12 @@ FORGETTING_AFTER_A_PING_TOOL = "forget_a_session_after_the_next_ping"
 
 # What `STALLING_THEN_ANSWERING_TOOL` answers its later askings with.
 WHAT_THE_SECOND_ASKING_ANSWERED = ["something"]
+
+
+# A tool of the double's asked with an argument, `seconds`, and what it answers
+# once they have passed.
+A_TOOL_ASKED_WITH_AN_ARGUMENT = "dawdle"
+WHAT_THAT_TOOL_ANSWERS = ["eventually"]
 
 
 # The platform the double's refusal names. A value the test owns rather than the
@@ -1739,6 +1758,175 @@ def test_a_call_asked_again_over_a_new_session_is_logged_as_a_warning(
         )
 
 
+@pytest.mark.component
+def test_an_answered_call_is_filed_once_by_its_tool_its_arguments_and_its_answer(
+    running_double: RunningDouble
+) -> None:
+    # Filed as the tool answered, in the names it was asked by: whoever reads
+    # the log later has the call itself, and not one caller's reading of it.
+    receipts = _receipts_nobody_reads()
+    no_time_at_all = 0.0
+
+    Scenario() \
+        .given(running_double) \
+        .when(
+            _asking_filing_with(running_double, receipts, lambda client: client.call(
+                A_TOOL_ASKED_WITH_AN_ARGUMENT, SOMETHING.validate_python, asking=Asking.READ,
+                seconds=no_time_at_all
+            ))
+        ) \
+        .then(
+            _the_calls_filed_were(receipts, [
+                call(A_TOOL_ASKED_WITH_AN_ARGUMENT, {"seconds": no_time_at_all},
+                     WHAT_THAT_TOOL_ANSWERS)
+            ])
+        )
+
+
+@pytest.mark.component
+def test_an_answer_its_caller_cannot_read_is_filed_as_it_was_answered(
+    running_double: RunningDouble
+) -> None:
+    # The tool answered, and what it said is the whole account of why the caller
+    # then failed.
+    receipts = _receipts_nobody_reads()
+
+    Scenario() \
+        .given(running_double) \
+        .when(
+            attempting(_asking_filing_with(running_double, receipts, lambda client: client.call(
+                DONT_CARE_TOOL, A_COUNT.validate_python, asking=Asking.READ
+            )))
+        ) \
+        .then(all_of(
+            an_error_was_raised(ValidationError),
+            _the_calls_filed_were(receipts, [call(DONT_CARE_TOOL, {}, ["something"])])
+        ))
+
+
+@pytest.mark.component
+def test_a_call_answered_over_a_new_session_is_filed_once(
+    a_double_of_its_own: RunningDouble
+) -> None:
+    # The second call is asked twice, the first asking over a session the restart
+    # ended, and is one call all the same: a row for each asking would say the
+    # tool was asked a third question.
+    receipts = _receipts_nobody_reads()
+
+    Scenario() \
+        .given(a_double_of_its_own) \
+        .when(
+            _asking_filing_with(a_double_of_its_own, receipts,
+                                _asking_either_side_of_a_restart(a_double_of_its_own))
+        ) \
+        .then(
+            _the_calls_filed_were(receipts, [call(DONT_CARE_TOOL, {}, ["something"]),
+                                             call(DONT_CARE_TOOL, {}, ["something"])])
+        )
+
+
+@pytest.mark.component
+def test_a_call_the_tool_refused_is_not_filed(running_double: RunningDouble) -> None:
+    receipts = _receipts_nobody_reads()
+
+    Scenario() \
+        .given(running_double) \
+        .when(
+            _asking_filing_with(running_double, receipts, _failing_at("refuse"))
+        ) \
+        .then(all_of(
+            _what_was_raised_was(McpToolError),
+            _the_calls_filed_were(receipts, [])
+        ))
+
+
+@pytest.mark.component
+def test_a_call_to_a_server_out_of_reach_is_not_filed() -> None:
+    receipts = _receipts_nobody_reads()
+
+    Scenario() \
+        .given(NOTHING_IS_LISTENING_HERE) \
+        .when(
+            attempting(_asking_a_client_at(NOTHING_IS_LISTENING_HERE, receipts))
+        ) \
+        .then(all_of(
+            an_error_was_raised(McpUnreachable),
+            _the_calls_filed_were(receipts, [])
+        ))
+
+
+@pytest.mark.component
+def test_a_call_lost_after_it_was_sent_is_not_filed(running_double: RunningDouble) -> None:
+    # Nothing came back to keep. That it may have been carried out is said on
+    # the action's row, which holds the plan it was sent with.
+    receipts = _receipts_nobody_reads()
+
+    Scenario() \
+        .given(running_double) \
+        .when(
+            _asking_with_no_patience(running_double, STALLING_TOOL, ITS_FIRST_ASKING,
+                                     _stalling_once_only_and_counting(running_double),
+                                     receipts=receipts)
+        ) \
+        .then(all_of(
+            _what_was_raised_was(LostAfterSending),
+            _the_calls_filed_were(receipts, [])
+        ))
+
+
+@pytest.mark.component
+def test_a_list_of_the_tools_is_not_filed(running_double: RunningDouble) -> None:
+    # What a server serves is asked as an agent is built its offer, and is in
+    # the model's own request: no question about the incident was asked.
+    receipts = _receipts_nobody_reads()
+
+    Scenario() \
+        .given(running_double) \
+        .when(
+            _asking_filing_with(running_double, receipts, lambda client: client.list_tools())
+        ) \
+        .then(
+            _the_calls_filed_were(receipts, [])
+        )
+
+
+@pytest.mark.component
+def test_a_receipt_refused_because_the_run_was_lost_stops_the_call(
+    running_double: RunningDouble
+) -> None:
+    # The tool answered and another claim walks the incident now: whoever asked
+    # is to stop, and an answer handed back would have it carry on.
+    the_run_lost = RunLost("dont care why")
+    receipts = _receipts_nobody_reads()
+    receipts.keep.side_effect = the_run_lost
+
+    Scenario() \
+        .given(running_double) \
+        .when(
+            attempting(_asking_filing_with(running_double, receipts, _asking_once), even=RunLost)
+        ) \
+        .then(
+            the_same_error_reached_the_caller(the_run_lost)
+        )
+
+
+def _receipts_nobody_reads() -> Any:
+    """What keeps the calls' receipts, for a client whose case does not read
+    them - and for the cases that do, what was asked of it."""
+    return create_autospec(Receipts, instance=True)
+
+
+def _the_calls_filed_were(receipts: Any, expected: list[Any]) -> Assertion[object]:
+    def assertion(_: object) -> bool:
+        if receipts.keep.call_args_list != expected:
+            raise AssertionError(f"Expected the calls filed to be {expected}, got "
+                                 f"{receipts.keep.call_args_list}.")
+
+        return True
+
+    return assertion
+
+
 def _the_tools_listed_are(expected: list[str]) -> Assertion[list[Tool]]:
     def assertion(listed: list[Tool]) -> bool:
         names = [tool.name for tool in listed]
@@ -1880,7 +2068,7 @@ def _the_fence_sent(client: McpClient) -> object:
 
 
 def _the_fence_sent_while_holding(holding: Holding, held: Fence, client: McpClient) -> object:
-    with holding.of(held):
+    with holding.of(held, incident_id=DONT_CARE_INCIDENT_ID):
         return _the_fence_sent(client)
 
 
@@ -1903,8 +2091,9 @@ def _asking_while_holding[T](double: RunningDouble,
     def step() -> T:
         with (
             McpClient(double.url, answered_within=PATIENT_PAST_ANY_CALL_HERE,
-                      holding=holding) as client,
-            holding.of(held)
+                      holding=holding,
+                      receipts=_receipts_nobody_reads()) as client,
+            holding.of(held, incident_id=DONT_CARE_INCIDENT_ID)
         ):
             return ask(client)
 
@@ -1917,7 +2106,8 @@ def _asking_holding[T](double: RunningDouble,
     """`_asking`, by a client handed `holding` - or handed none."""
     def step() -> T:
         with McpClient(double.url, answered_within=PATIENT_PAST_ANY_CALL_HERE,
-                       holding=holding) as client:
+                       holding=holding,
+                       receipts=_receipts_nobody_reads()) as client:
             return ask(client)
 
     return step
@@ -1968,7 +2158,20 @@ def _asking[T](double: RunningDouble,
     """One client to the double, held for one `when` and closed after it."""
     def step() -> T:
         with McpClient(double.url, answered_within=PATIENT_PAST_ANY_CALL_HERE,
-                       holding=None) as client:
+                       holding=None,
+                       receipts=_receipts_nobody_reads()) as client:
+            return ask(client)
+
+    return step
+
+
+def _asking_filing_with[T](double: RunningDouble,
+                           receipts: Receipts,
+                           ask: Callable[[McpClient], T]) -> Callable[[], T]:
+    """`_asking`, by a client handing what was answered to `receipts`."""
+    def step() -> T:
+        with McpClient(double.url, answered_within=PATIENT_PAST_ANY_CALL_HERE,
+                       holding=None, receipts=receipts) as client:
             return ask(client)
 
     return step
@@ -1985,7 +2188,8 @@ def _asking_a_closed_client(double: RunningDouble,
                             asked: Callable[[McpClient], object]
                             ) -> Callable[[], _AskedOnceClosed]:
     def step() -> _AskedOnceClosed:
-        client = McpClient(double.url, answered_within=PATIENT_PAST_ANY_CALL_HERE, holding=None)
+        client = McpClient(double.url, answered_within=PATIENT_PAST_ANY_CALL_HERE, holding=None,
+                           receipts=_receipts_nobody_reads())
         client.close()
         gc.collect()  # what earlier cases left is warned of here, and not below
 
@@ -2020,9 +2224,11 @@ def _no_coroutine_was_left_unawaited() -> Assertion[_AskedOnceClosed]:
     return assertion
 
 
-def _asking_a_client_at(url: str) -> Callable[[], object]:
+def _asking_a_client_at(url: str,
+                        receipts: Receipts | None = None) -> Callable[[], object]:
     def step() -> object:
-        with McpClient(url, answered_within=PATIENT_PAST_ANY_CALL_HERE, holding=None) as client:
+        with McpClient(url, answered_within=PATIENT_PAST_ANY_CALL_HERE, holding=None,
+                       receipts=receipts or _receipts_nobody_reads()) as client:
             return client.call(DONT_CARE_TOOL, SOMETHING.validate_python, asking=Asking.READ)
 
     return step
@@ -2030,7 +2236,8 @@ def _asking_a_client_at(url: str) -> Callable[[], object]:
 
 def _asking_once_only_a_client_at(url: str) -> Callable[[], object]:
     def step() -> object:
-        with McpClient(url, answered_within=PATIENT_PAST_ANY_CALL_HERE, holding=None) as client:
+        with McpClient(url, answered_within=PATIENT_PAST_ANY_CALL_HERE, holding=None,
+                       receipts=_receipts_nobody_reads()) as client:
             return client.call(DONT_CARE_TOOL, SOMETHING.validate_python,
                                asking=Asking.CHANGE_ASKED_ONCE)
 
@@ -2040,13 +2247,16 @@ def _asking_once_only_a_client_at(url: str) -> Callable[[], object]:
 def _asking_with_no_patience[T](double: RunningDouble,
                                 tool: str,
                                 askings: frozenset[WhichAsking],
-                                ask: Callable[[McpClient], T]) -> Callable[[], T]:
+                                ask: Callable[[McpClient], T],
+                                *,
+                                receipts: Receipts | None = None) -> Callable[[], T]:
     """`_asking`, by a client that takes the askings in `askings` of a call to
     `tool` to be lost once each has waited `SOON_ENOUGH_TO_GIVE_UP` for its
     answer - and waits as `_asking`'s does for everything else, so the asking a
     case stalls on is the only one that can meet the short bound."""
     def step() -> T:
         with McpClient(double.url, answered_within=PATIENT_PAST_ANY_CALL_HERE, holding=None,
+                       receipts=receipts or _receipts_nobody_reads(),
                        answered_within_for=_giving_up_soon_on(tool, askings)) as client:
             return ask(client)
 
@@ -2073,6 +2283,7 @@ def _asking_bounded_by_and_told_to_wait_longer[T](
     and told every asking may wait `PATIENT_PAST_ANY_CALL_HERE`."""
     def step() -> T:
         with McpClient(double.url, answered_within=SOON_ENOUGH_TO_GIVE_UP, holding=None,
+                       receipts=_receipts_nobody_reads(),
                        answered_within_for=lambda _, __: PATIENT_PAST_ANY_CALL_HERE) as client:
             return ask(client)
 
@@ -2086,6 +2297,7 @@ def _asking_with_no_patience_for_a_ping[T](double: RunningDouble,
     a session whose server has gone is never answered, refused or not."""
     def step() -> T:
         with McpClient(double.url, answered_within=PATIENT_PAST_ANY_CALL_HERE, holding=None,
+                       receipts=_receipts_nobody_reads(),
                        pinged_within=SOON_ENOUGH_TO_GIVE_UP) as client:
             return ask(client)
 
@@ -2102,6 +2314,7 @@ def _asking_with_no_patience_for_what_is_not_a_call(
     anything here."""
     def step() -> _Attempt:
         with McpClient(double.url, answered_within=PATIENT_PAST_ANY_CALL_HERE, holding=None,
+                       receipts=_receipts_nobody_reads(),
                        not_a_call_within=SOON_ENOUGH_TO_GIVE_UP) as client:
             return _on_a_daemon_thread(lambda: ask(client))
 
@@ -2142,7 +2355,8 @@ def _asking_bounded_only_by[T](double: RunningDouble,
     """`_asking`, by a client given `seconds` as its bound and nothing else - as
     every tier builds its own."""
     def step() -> T:
-        with McpClient(double.url, answered_within=seconds, holding=None) as client:
+        with McpClient(double.url, answered_within=seconds, holding=None,
+                       receipts=_receipts_nobody_reads()) as client:
             return ask(client)
 
     return step
@@ -2184,7 +2398,8 @@ def _times_stalled_on(double: RunningDouble) -> int:
     of its own that waits past any answer here - so a slow count is an answer,
     never a failure of the case it is counted for."""
     with McpClient(double.url, answered_within=PATIENT_PAST_ANY_CALL_HERE,
-                   holding=None) as counting:
+                   holding=None,
+                   receipts=_receipts_nobody_reads()) as counting:
         return counting.call("times_stalled", A_COUNT.validate_python, asking=Asking.READ)
 
 
@@ -2253,7 +2468,8 @@ def _times_asked_stalling_first_on(double: RunningDouble) -> int:
     """How many askings the double's tools that stall at the first counted,
     asked as `_times_stalled_on` asks."""
     with McpClient(double.url, answered_within=PATIENT_PAST_ANY_CALL_HERE,
-                   holding=None) as counting:
+                   holding=None,
+                   receipts=_receipts_nobody_reads()) as counting:
         return counting.call("times_asked_stalling_first", A_COUNT.validate_python,
                              asking=Asking.READ)
 
@@ -2368,6 +2584,7 @@ def _asking_over(double: RunningDouble,
     builds, closed once it is answered."""
     def step() -> object:
         with McpClient(double.url, answered_within=PATIENT_PAST_ANY_CALL_HERE, holding=None,
+                       receipts=_receipts_nobody_reads(),
                        http_client_waiting=opened) as client:
             return client.call(tool, SOMETHING.validate_python, asking=Asking.READ)
 
@@ -2383,6 +2600,7 @@ def _asking_over_with_more_patience_for_what_is_not_a_call(
     call, `MORE_PATIENT_THAN_ANY_CALL_HERE`, is longer than its call bound."""
     def step() -> object:
         with McpClient(double.url, answered_within=PATIENT_PAST_ANY_CALL_HERE, holding=None,
+                       receipts=_receipts_nobody_reads(),
                        not_a_call_within=MORE_PATIENT_THAN_ANY_CALL_HERE,
                        http_client_waiting=opened) as client:
             return client.call(tool, SOMETHING.validate_python, asking=Asking.READ)
@@ -2455,7 +2673,8 @@ def _asking_from_inside_a_loop(double: RunningDouble, tool: str) -> Callable[[],
 
     def step() -> _Attempt:
         with McpClient(double.url, answered_within=PATIENT_PAST_ANY_CALL_HERE,
-                       holding=None) as client:
+                       holding=None,
+                       receipts=_receipts_nobody_reads()) as client:
             return asyncio.run(from_inside_a_loop(client))
 
     return step
@@ -2680,7 +2899,8 @@ def _closing_while_a_call_is_in_flight(
     suite open at interpreter exit.
     """
     def step() -> _Attempt:
-        client = McpClient(double.url, answered_within=PATIENT_PAST_ANY_CALL_HERE, holding=None)
+        client = McpClient(double.url, answered_within=PATIENT_PAST_ANY_CALL_HERE, holding=None,
+                           receipts=_receipts_nobody_reads())
         # Opened before the thread starts, so what the close races is a call
         # over a session rather than the opening of one.
         client.call(DONT_CARE_TOOL, SOMETHING.validate_python, asking=Asking.READ)
@@ -2919,9 +3139,11 @@ def _a_client_reporting_to(double: RunningDouble,
                            clock: Any) -> McpClient:
     if clock is None:
         return McpClient(double.url, answered_within=PATIENT_PAST_ANY_CALL_HERE, holding=None,
+                         receipts=_receipts_nobody_reads(),
                          tracer=observed.tracer, meter=observed.meter)
 
     return McpClient(double.url, answered_within=PATIENT_PAST_ANY_CALL_HERE, holding=None,
+                     receipts=_receipts_nobody_reads(),
                      tracer=observed.tracer, meter=observed.meter, clock=clock)
 
 

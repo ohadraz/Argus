@@ -343,7 +343,7 @@ def take_one_run(claimed_by: str,
                                    kept if kept is not None else NO_TRACE_CONTEXT,
                                    RUN_SPAN, tracer=tracer) as span,
         _the_run_in_the_baggage(claimed.id),
-        holding.of(_the_claim_of(claimed), last_try=last_try)
+        holding.of(_the_claim_of(claimed), incident_id=claimed.incident_id, last_try=last_try)
     ):
         span.set_attribute(ARGUS_RUN_ID, claimed.id)
         logger.info("run claimed", extra={"worker": claimed_by})

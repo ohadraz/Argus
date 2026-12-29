@@ -16,12 +16,14 @@ from __future__ import annotations
 
 from datetime import timedelta
 from typing import Any, Final
+from unittest.mock import create_autospec
 
 import httpx2
 import pytest
 from argus_testkit import Assertion, Scenario, all_of, an_error_was_raised, attempting
 from core import Fence, Holding, RunLost, utc_now
 from core.models import Alert
+from core.replay import Receipts
 from incident_record.repository import incidents, runs
 from mcp_transport import WriteMcpEndpoint
 from postgres import connect_from_env
@@ -33,6 +35,8 @@ A_LEASE_ALREADY_OVER: Final = timedelta(seconds=-1)
 A_GENEROUS_LEASE: Final = timedelta(minutes=5)
 
 SOME_SERVICE: Final = "io-shop"
+# What the call would be logged under, had it been answered.
+DONT_CARE_INCIDENT_ID: Final = "3cd00c42-6c21-4209-9d22-8f2f89455386"
 SOME_BRANCH: Final = "argus/fix-for-a-lost-run"
 # The commit the branch would be cut from. Never read: the change is refused
 # before anything reaches the code host.
@@ -45,7 +49,8 @@ def test_a_change_for_a_claim_the_run_moved_past_is_refused_as_a_lost_run(
 ) -> None:
     holding = Holding()
 
-    with write_mcp(WriteMcpEndpoint(), holding=holding) as write:
+    with write_mcp(WriteMcpEndpoint(), holding=holding,
+                   receipts=create_autospec(Receipts, instance=True)) as write:
         Scenario() \
             .given(
                 stale := _a_claim_the_run_was_taken_back_from()
@@ -75,7 +80,7 @@ def _a_claim_the_run_was_taken_back_from() -> Fence:
 
 
 def _writing_a_branch_holding(holding: Holding, held: Fence, write: WriteTier) -> str:
-    with holding.of(held):
+    with holding.of(held, incident_id=DONT_CARE_INCIDENT_ID):
         return write.commit_to_new_branch(
             branch=SOME_BRANCH,
             base_commit=DONT_CARE_BASE_COMMIT,
