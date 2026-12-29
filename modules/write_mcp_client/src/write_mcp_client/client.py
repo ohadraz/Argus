@@ -330,8 +330,9 @@ class WriteTier:
             **_on_the_wire({_DESCRIPTOR: record})
         )
 
-    def discard_cache_entries(self, keys: Sequence[str]) -> CacheEntriesDiscarded:
-        """Discards the named cache entries, returning how many of them were there.
+    def discard_cache_entries(self, service: str, keys: Sequence[str]) -> CacheEntriesDiscarded:
+        """Discards the named entries of `service`'s cache, returning how many of them
+        were there.
 
         A generic mitigation of spec §7.3: Mitigation's response to a store holding
         copies that have stopped agreeing with the records they came from. Taken
@@ -364,6 +365,7 @@ class WriteTier:
             "discard_cache_entries",
             _CACHE_ENTRIES_DISCARDED.validate_python,
             asking=Asking.CHANGE_ASKED_ONCE,
+            service=service,
             keys=list(keys)
         )
 

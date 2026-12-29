@@ -167,7 +167,7 @@ AN_ENDPOINT_WAITING_SOME_BOUND = as_handed(WriteMcpEndpoint)(
 EVERY_WRITE_NOT_TO_BE_ASKED_TWICE = [
     pytest.param(lambda tier: tier.restart_service(DONT_CARE_SERVICE),
                  id="restart"),
-    pytest.param(lambda tier: tier.discard_cache_entries([DONT_CARE_CACHE_KEY]),
+    pytest.param(lambda tier: tier.discard_cache_entries(DONT_CARE_SERVICE, [DONT_CARE_CACHE_KEY]),
                  id="discard")
 ]
 
@@ -388,9 +388,9 @@ SOME_BODY = "The spend is divided by a count that can be zero."
 # it asks and what it asks it with. Whether anybody changed a flag is asked in a
 # case of its own, beside what is answered.
 EVERY_CALL_OF_NO_KIND = [
-    pytest.param(lambda tier: tier.discard_cache_entries([DONT_CARE_CACHE_KEY]),
+    pytest.param(lambda tier: tier.discard_cache_entries(DONT_CARE_SERVICE, [DONT_CARE_CACHE_KEY]),
                  "discard_cache_entries", Asking.CHANGE_ASKED_ONCE,
-                 {"keys": [DONT_CARE_CACHE_KEY]},
+                 {"service": DONT_CARE_SERVICE, "keys": [DONT_CARE_CACHE_KEY]},
                  id="discard"),
     pytest.param(lambda tier: tier.restart_service(DONT_CARE_SERVICE),
                  "restart_service", Asking.CHANGE_ASKED_ONCE,

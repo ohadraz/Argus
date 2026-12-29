@@ -37,6 +37,7 @@ from argus_testkit import (
     attempting,
     calling,
     one_record_was_logged,
+    the_error_mentioned,
 )
 from cache_store import CacheStore, CacheStoreUnavailable, DiscardUnaccounted
 from mitigation_contract import CACHE, CacheEntriesDiscarded, ChangeRefusalKind, ChangeRefused
@@ -51,6 +52,7 @@ from write_mcp_server_test.framework.refusals import (
     what_it_left_is_known,
 )
 
+SOME_SERVICE = "io-shop"
 SOME_ENDPOINT = "redis://cache.invalid:6379"
 # Spelled as the store spells them. A placeholder would hide the one mistake
 # these tests exist to catch - a seam that reordered or dropped an address.
@@ -72,7 +74,7 @@ def test_every_key_goes_in_one_call_and_in_the_order_it_was_given() -> None:
             store := _a_store_reporting(len(SOME_KEYS))
         ) \
         .when(
-            lambda: discard_cache_entries(SOME_KEYS, store)
+            lambda: discard_cache_entries(SOME_SERVICE, SOME_KEYS, store)
         ) \
         .then(
             _it_asked_once_for(SOME_KEYS, store)
@@ -90,7 +92,7 @@ def test_the_count_the_store_reported_is_what_comes_back() -> None:
             store := _a_store_reporting(len(SOME_KEYS))
         ) \
         .when(
-            lambda: discard_cache_entries(SOME_KEYS, store)
+            lambda: discard_cache_entries(SOME_SERVICE, SOME_KEYS, store)
         ) \
         .then(
             _it_reported(len(SOME_KEYS))
@@ -109,7 +111,7 @@ def test_keys_that_were_already_gone_are_reported_as_not_removed() -> None:
             store := _a_store_reporting(len(SOME_KEYS) - 1)
         ) \
         .when(
-            lambda: discard_cache_entries(SOME_KEYS, store)
+            lambda: discard_cache_entries(SOME_SERVICE, SOME_KEYS, store)
         ) \
         .then(
             _it_reported(len(SOME_KEYS) - 1)
@@ -142,7 +144,7 @@ def test_a_store_that_held_none_of_them_refuses_rather_than_reporting_nothing() 
         ) \
         .when(
             attempting(
-                lambda: discard_cache_entries(SOME_KEYS, store)
+                lambda: discard_cache_entries(SOME_SERVICE, SOME_KEYS, store)
             )
         ) \
         .then(all_of(
@@ -169,12 +171,29 @@ def test_a_cache_that_could_not_be_reached_raises_and_says_which_one() -> None:
         ) \
         .when(
             attempting(
-                lambda: discard_cache_entries(DONT_CARE_KEYS, store)
+                lambda: discard_cache_entries(SOME_SERVICE, DONT_CARE_KEYS, store)
             )
         ) \
         .then(all_of(
             an_error_was_raised(EntriesNotDiscarded),
             _it_named(SOME_ENDPOINT),
+            _it_was_refused_as_the_platform_unreachable(),
+            what_it_left_is_known(expected=True)
+        ))
+
+
+@pytest.mark.unit
+def test_a_service_whose_cache_is_nowhere_known_is_refused_as_a_store_out_of_reach() -> None:
+    # Every action through the store is as far away for this service as if the store
+    # were down, so the walk narrows the same way - and there is no address to name,
+    # so the service is.
+    Scenario() \
+        .given(store := _a_store_told_of_other_services_alone()) \
+        .when(attempting(lambda: discard_cache_entries(SOME_SERVICE, DONT_CARE_KEYS, store))) \
+        .then(all_of(
+            an_error_was_raised(EntriesNotDiscarded),
+            the_error_mentioned(f"[{SOME_SERVICE}]"),
+            _it_never_asked(store),
             _it_was_refused_as_the_platform_unreachable(),
             what_it_left_is_known(expected=True)
         ))
@@ -191,7 +210,7 @@ def test_a_cache_lost_once_the_discard_was_asked_for_is_not_said_to_have_changed
         ) \
         .when(
             attempting(
-                lambda: discard_cache_entries(DONT_CARE_KEYS, store)
+                lambda: discard_cache_entries(SOME_SERVICE, DONT_CARE_KEYS, store)
             )
         ) \
         .then(all_of(
@@ -220,7 +239,7 @@ def test_a_discard_naming_no_keys_never_reaches_the_store() -> None:
         ) \
         .when(
             attempting(
-                lambda: discard_cache_entries((), store)
+                lambda: discard_cache_entries(SOME_SERVICE, (), store)
             )
         ) \
         .then(all_of(
@@ -242,12 +261,13 @@ def test_a_discard_is_logged(caplog: pytest.LogCaptureFixture) -> None:
             store := _a_store_reporting(len(SOME_KEYS) - 1)
         ) \
         .when(
-            lambda: discard_cache_entries(SOME_KEYS, store)
+            lambda: discard_cache_entries(SOME_SERVICE, SOME_KEYS, store)
         ) \
         .then(
             one_record_was_logged(caplog, "write_mcp_server.discarding", logging.INFO,
                                   "cache entries discarded",
-                                  values={"named": len(SOME_KEYS),
+                                  values={"service": SOME_SERVICE,
+                                          "named": len(SOME_KEYS),
                                           "discarded": len(SOME_KEYS) - 1})
         )
 
@@ -265,7 +285,7 @@ def test_a_discard_naming_no_keys_is_logged_as_a_warning(
         ) \
         .when(
             attempting(
-                lambda: discard_cache_entries((), store)
+                lambda: discard_cache_entries(SOME_SERVICE, (), store)
             )
         ) \
         .then(
@@ -284,7 +304,7 @@ def _a_store(endpoint: str = SOME_ENDPOINT) -> Any:
     only the first.
     """
     store = create_autospec(CacheStore, instance=True)
-    store.endpoint = endpoint
+    store.endpoint_of.return_value = endpoint
 
     return store
 
@@ -302,6 +322,13 @@ def _a_store_that_cannot_be_reached() -> Any:
     own word for a connection that was never had."""
     store = _a_store()
     store.discard.side_effect = CacheStoreUnavailable("connection refused")
+
+    return store
+
+
+def _a_store_told_of_other_services_alone() -> Any:
+    store = _a_store()
+    store.endpoint_of.side_effect = CacheStoreUnavailable("no cache is declared for it")
 
     return store
 
@@ -332,10 +359,10 @@ def _it_asked_once_for(keys: Sequence[str], store: Any) -> Assertion[object]:
 
         asked_for = store.discard.call_args.args
 
-        if asked_for != (tuple(keys),):
+        if asked_for != (SOME_SERVICE, tuple(keys)):
             raise AssertionError(
-                f"Expected the store to be asked for {tuple(keys)}, and it was "
-                f"asked {asked_for} - these are addresses, so a set that arrived "
+                f"Expected the store to be asked for {tuple(keys)} of [{SOME_SERVICE}], and "
+                f"it was asked {asked_for} - these are addresses, so a set that arrived "
                 f"reordered or short is a different set of entries."
             )
 

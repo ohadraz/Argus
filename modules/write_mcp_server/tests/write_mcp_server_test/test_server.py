@@ -213,6 +213,7 @@ EVERY_PLATFORM_WRITE = {".".join(THE_PORT_S_QUESTION_BEHIND[tool]) for tool in E
 }
 
 SOME_SERVICE = "monthly-spend"
+SOME_CACHE_KEYS = ("io-shop:summary:shopper-7", "io-shop:summary:shopper-2")
 SOME_FLAG = "monthly-spend-feature"
 SOME_MOMENT = datetime(2026, 9, 4, 22, 15, tzinfo=UTC)
 # Who the provider says made a change to a flag: somebody, and Argus.
@@ -491,6 +492,18 @@ def test_a_flag_is_set_from_its_plan_to_the_state_asked_for(*, enabled: bool) ->
 
 
 @pytest.mark.unit
+def test_entries_are_discarded_from_the_cache_of_the_service_named() -> None:
+    a_store = create_autospec(CacheStore, instance=True)
+    a_store.discard.return_value = len(SOME_CACHE_KEYS)
+
+    Scenario() \
+        .given(a_server := _a_server(store=a_store, hold=_a_hold_answering_held)) \
+        .when(lambda: _asked(a_server, "discard_cache_entries", _acting_for(SOME_ACTION_ID),
+                             service=SOME_SERVICE, keys=list(SOME_CACHE_KEYS))) \
+        .then(lambda _: _the_store_was_asked_once(a_store, SOME_SERVICE, SOME_CACHE_KEYS))
+
+
+@pytest.mark.unit
 def test_a_fix_is_put_on_its_branch_by_the_code_host_as_the_call_named_it() -> None:
     # Positional on the port, so the order is the whole of which is the branch
     # written and which the commit it is cut from: swapped, a fix would be cut
@@ -713,7 +726,8 @@ def _a_server(flags: Mock | None = None,
               platform: Mock | None = None,
               hold: HoldForAChange | None = None,
               code: Mock | None = None,
-              repository_of: Mock | None = None) -> FencedMCPServer:
+              repository_of: Mock | None = None,
+              store: Mock | None = None) -> FencedMCPServer:
     return build_server(
         as_handed(WriteMcpEndpoint)(write_mcp_host="127.0.0.1", write_mcp_port=8199),
         flags if flags is not None else _a_provider(),
@@ -722,7 +736,7 @@ def _a_server(flags: Mock | None = None,
             RepositoryOf, instance=True, return_value=_a_repository()
         ),
         platform if platform is not None else _a_platform(),
-        create_autospec(CacheStore, instance=True),
+        store if store is not None else create_autospec(CacheStore, instance=True),
         hold if hold is not None else _a_hold_never_asked
     )
 
@@ -747,6 +761,16 @@ def _held_in_none() -> Mock:
     repository_of: Mock = create_autospec(RepositoryOf, instance=True, return_value=None)
 
     return repository_of
+
+
+def _the_store_was_asked_once(store: Mock, service: str, keys: tuple[str, ...]) -> bool:
+    asked = [each.args for each in store.discard.call_args_list]
+
+    if asked != [(service, keys)]:
+        raise AssertionError(f"Expected the store asked once for {keys} of [{service}], and it "
+                             f"was asked {asked}.")
+
+    return True
 
 
 def _the_code_host_wrote_nothing(code: Mock) -> bool:

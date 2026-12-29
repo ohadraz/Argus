@@ -165,14 +165,16 @@ class PerformingWrites(PlansAndMakes, Protocol):
         """
         ...
 
-    def discard_cache_entries(self, keys: Sequence[str], /) -> CacheEntriesDiscarded:
+    def discard_cache_entries(self,
+                              service: str,
+                              keys: Sequence[str], /) -> CacheEntriesDiscarded:
         """Throws away the copies a check found disagreeing with their records.
 
-        The keys and nothing else. They are addresses rather than descriptions,
-        and they come from the evidence that named them: a key's format belongs
-        to whoever wrote the store, so nothing above this composes one, and a
-        parameter that could match a key it was not given - a pattern, a prefix,
-        a service - would be a blast radius its caller could not state.
+        Whose cache they are in, the keys, and nothing else. The keys are addresses
+        rather than descriptions, and they come from the evidence that named them: a
+        key's format belongs to whoever wrote the store, so nothing above this
+        composes one, and a parameter that could match a key it was not given - a
+        pattern, a prefix - would be a blast radius its caller could not state.
 
         It answers with how many of those keys existed and are now gone, which
         makes this the one write here whose own answer is evidence rather than an

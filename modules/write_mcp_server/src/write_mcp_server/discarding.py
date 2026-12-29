@@ -80,9 +80,11 @@ class EntriesNotDiscarded(ChangeRefused):
     """
 
 
-def discard_cache_entries(keys: Sequence[str], store: CacheStore) -> CacheEntriesDiscarded:
-    """Discards the entries `keys` names from `store`, and answers with how many
-    went.
+def discard_cache_entries(service: str,
+                          keys: Sequence[str],
+                          store: CacheStore) -> CacheEntriesDiscarded:
+    """Discards the entries `keys` names from `service`'s cache in `store`, and
+    answers with how many went.
 
     One call carrying all of them rather than one call each. The store takes them
     together, and a loop would be a partial discard whenever anything failed part
@@ -97,7 +99,9 @@ def discard_cache_entries(keys: Sequence[str], store: CacheStore) -> CacheEntrie
     unreachable says nothing changed.
     The message names the endpoint that was dialled, which is the whole diagnosis
     of this particular failure - a reader setting it against the address the
-    deployment configured is doing the one comparison that explains it.
+    deployment configured is doing the one comparison that explains it. A service
+    whose cache the store was never told of is refused the same way, naming the
+    service: no action through the store can reach it.
 
     Raises the same thing, and never asks the store, where no keys were named.
     The tool above takes a bare list, and a schema is a request rather than a
@@ -112,19 +116,30 @@ def discard_cache_entries(keys: Sequence[str], store: CacheStore) -> CacheEntrie
     if not keys:
         logger.warning("no cache entries named")
         raise EntriesNotDiscarded(a_refusal_saying_what_it_left(
-            f"no cache entries were named to discard at [{store.endpoint}], "
-            f"so nothing was asked of it",
+            f"no cache entries of [{service}] were named to discard, so nothing was asked "
+            f"of its cache",
             left_behind=None
         ))
 
     try:
-        discarded = store.discard(tuple(keys))
+        endpoint = store.endpoint_of(service)
+    except CacheStoreUnavailable as error:
+        raise EntriesNotDiscarded(
+            an_unreachable_platform(
+                platform=CACHE,
+                said=f"could not discard {len(keys)} cache entries of [{service}]: {error}",
+                undo_descriptor=None
+            )
+        ) from error
+
+    try:
+        discarded = store.discard(service, tuple(keys))
     except CacheStoreUnavailable as error:
         raise EntriesNotDiscarded(
             an_unreachable_platform(
                 platform=CACHE,
                 said=f"could not discard {len(keys)} cache entries at "
-                     f"[{store.endpoint}]: {error}",
+                     f"[{endpoint}]: {error}",
                 undo_descriptor=None
             )
         ) from error
@@ -135,7 +150,7 @@ def discard_cache_entries(keys: Sequence[str], store: CacheStore) -> CacheEntrie
         # from one that may well have answered.
         raise EntriesNotDiscarded(with_what_it_left(
             f"could not discard {len(keys)} cache entries at "
-            f"[{store.endpoint}]: {error}",
+            f"[{endpoint}]: {error}",
             None
         )) from error
 
@@ -143,11 +158,12 @@ def discard_cache_entries(keys: Sequence[str], store: CacheStore) -> CacheEntrie
         raise NothingLeftToDiscard(
             an_exhausted_action(
                 f"none of the {len(keys)} entries named at "
-                f"[{store.endpoint}] are in the store, so there is nothing "
+                f"[{endpoint}] are in the store, so there is nothing "
                 f"here for a discard to remove"
             )
         )
 
-    logger.info("cache entries discarded", extra={"named": len(keys), "discarded": discarded})
+    logger.info("cache entries discarded", extra={"service": service, "named": len(keys),
+                                                  "discarded": discarded})
 
     return CacheEntriesDiscarded(discarded=discarded)

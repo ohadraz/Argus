@@ -35,21 +35,26 @@ class DiscardUnaccounted(Exception):
 
 
 class CacheStore(Protocol):
-    """A service's cache, for the one thing the write tier asks of it.
+    """Each service's cache, for the one thing the write tier asks of it.
+
+    Asked by the service, by the name its alerts call it: one key can be in two
+    services' caches, and stale in one of them. A service whose cache is nowhere
+    known, where another's is, is `CacheStoreUnavailable` and never looked for in
+    another's.
 
     Nothing held open between actions: a walk takes at most a handful of
     these, minutes apart, and a pooled client would be a connection kept alive
     for an incident's duration to save a handshake.
     """
 
-    @property
-    def endpoint(self) -> str:
-        """Where the store is dialled - the address a failure to reach it is
+    def endpoint_of(self, service: str, /) -> str:
+        """Where `service`'s cache is dialled - the address a failure to reach it is
         explained by."""
         ...
 
-    def discard(self, keys: Sequence[str], /) -> int:
-        """Removes `keys`, answering how many of them existed and are gone.
+    def discard(self, service: str, keys: Sequence[str], /) -> int:
+        """Removes `keys` from `service`'s cache, answering how many of them existed
+        and are gone.
 
         A key named twice is one key, and counted once; a key the store does
         not hold is not counted; a key not named is left where it is. Naming

@@ -15,6 +15,7 @@ built from, are the wire suite's (`test_redis.py`).
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from typing import Final, Protocol
 
 import pytest
@@ -27,9 +28,13 @@ from argus_testkit import (
     the_answer_was,
 )
 from cache_store import CacheStore, CacheStoreUnavailable
-from cache_store.redis import RedisSettings, RedisStore
-from cache_store_double import CacheState, InMemoryCache
+from cache_store.redis import RedisSettings, RedisStore, ServiceCache
+from cache_store_double import AServicesCache, CacheState, InMemoryCache
 from redis import Redis
+
+SOME_SERVICE: Final = "io-shop"
+SOME_OTHER_SERVICE: Final = "buki-service"
+A_SERVICE_WITH_NO_CACHE_DECLARED: Final = "kuki-service"
 
 SOME_KEY: Final = "io-shop:summary:shopper-7"
 SOME_OTHER_KEY: Final = "io-shop:summary:shopper-2"
@@ -62,7 +67,16 @@ def _redis(state: CacheState, redis: Redis) -> CacheStore:
     for key in state.keys:
         redis.set(key, DONT_CARE_VALUE)
 
-    return RedisStore(as_handed(RedisSettings)(cache_url=state.endpoint))
+    for cache in state.of_services:
+        with Redis.from_url(cache.endpoint) as its:
+            for key in cache.keys:
+                its.set(key, DONT_CARE_VALUE)
+
+    return RedisStore(as_handed(RedisSettings)(
+        cache_url=state.endpoint,
+        cache_urls=tuple(ServiceCache(service=cache.service, url=cache.endpoint)
+                         for cache in state.of_services)
+    ))
 
 
 EVERY_ADAPTER = pytest.mark.parametrize("stand_up", [
@@ -77,6 +91,69 @@ def the_store(redis_url: str) -> str:
     return redis_url
 
 
+@pytest.fixture
+def each_with_its_own(the_store: str) -> CacheState:
+    """One key in each of two services' caches: two databases of the suite's store,
+    which a Redis keeps as apart as two stores. And in the one it is dialled at by
+    default, where nobody's cache is."""
+    return CacheState(
+        endpoint=the_store,
+        keys=(SOME_KEY,),
+        of_services=(
+            AServicesCache(SOME_SERVICE, f"{the_store}/1", keys=(SOME_KEY,)),
+            AServicesCache(SOME_OTHER_SERVICE, f"{the_store}/2", keys=(SOME_KEY,))
+        )
+    )
+
+
+@pytest.mark.integration
+@EVERY_ADAPTER
+def test_a_key_in_two_services_caches_goes_from_the_one_asked_about(
+    stand_up: _StandsUp, redis: Redis, each_with_its_own: CacheState
+) -> None:
+    # Counted once for each: gone from the first, still in the second, and gone from
+    # there only once it is asked about.
+    def discarded_from_each() -> list[int]:
+        return [store.discard(service, (SOME_KEY,))
+                for service in (SOME_SERVICE, SOME_SERVICE, SOME_OTHER_SERVICE)]
+
+    Scenario() \
+        .given(store := stand_up(each_with_its_own, redis)) \
+        .when(discarded_from_each) \
+        .then(the_answer_was([1, 0, 1]))
+
+
+@pytest.mark.integration
+@EVERY_ADAPTER
+def test_each_service_s_endpoint_is_its_own(stand_up: _StandsUp, redis: Redis,
+                                            each_with_its_own: CacheState) -> None:
+    Scenario() \
+        .given(store := stand_up(each_with_its_own, redis)) \
+        .when(lambda: [store.endpoint_of(service)
+                       for service in (SOME_SERVICE, SOME_OTHER_SERVICE)]) \
+        .then(the_answer_was([cache.endpoint for cache in each_with_its_own.of_services]))
+
+
+@pytest.mark.integration
+@EVERY_ADAPTER
+@pytest.mark.parametrize("asked", [
+    pytest.param(lambda store: store.discard(A_SERVICE_WITH_NO_CACHE_DECLARED, (SOME_KEY,)),
+                 id="a-discard"),
+    pytest.param(lambda store: store.endpoint_of(A_SERVICE_WITH_NO_CACHE_DECLARED),
+                 id="its-address")
+])
+def test_a_service_no_cache_is_declared_for_is_not_looked_for_in_another_s(
+    stand_up: _StandsUp, redis: Redis, each_with_its_own: CacheState,
+    asked: Callable[[CacheStore], object]
+) -> None:
+    # Looked for in the default's, a key there under the same name would go, and the
+    # discard be counted as this service's.
+    Scenario() \
+        .given(store := stand_up(each_with_its_own, redis)) \
+        .when(attempting(lambda: asked(store))) \
+        .then(an_error_was_raised(CacheStoreUnavailable))
+
+
 @pytest.mark.integration
 @EVERY_ADAPTER
 def test_the_endpoint_is_the_address_the_store_is_dialled_at(stand_up: _StandsUp,
@@ -84,7 +161,7 @@ def test_the_endpoint_is_the_address_the_store_is_dialled_at(stand_up: _StandsUp
                                                              the_store: str) -> None:
     Scenario() \
         .given(store := stand_up(CacheState(endpoint=the_store), redis)) \
-        .when(lambda: store.endpoint) \
+        .when(lambda: store.endpoint_of(SOME_SERVICE)) \
         .then(the_answer_was(the_store))
 
 
@@ -98,7 +175,8 @@ def test_the_count_is_of_the_named_keys_the_store_held_each_once(stand_up: _Stan
     Scenario() \
         .given(store := stand_up(CacheState(endpoint=the_store,
                                             keys=(SOME_KEY, SOME_OTHER_KEY, A_THIRD_KEY)), redis)) \
-        .when(lambda: store.discard((SOME_KEY, A_KEY_NOBODY_HOLDS, SOME_OTHER_KEY, SOME_KEY))) \
+        .when(lambda: store.discard(SOME_SERVICE, (SOME_KEY, A_KEY_NOBODY_HOLDS,
+                                                   SOME_OTHER_KEY, SOME_KEY))) \
         .then(the_answer_was(len((SOME_KEY, SOME_OTHER_KEY))))
 
 
@@ -110,8 +188,8 @@ def test_the_named_keys_go_and_every_other_stays(stand_up: _StandsUp, redis: Red
     Scenario() \
         .given(store := stand_up(CacheState(endpoint=the_store,
                                             keys=(SOME_KEY, SOME_OTHER_KEY, A_THIRD_KEY)), redis)) \
-        .given(calling(lambda: store.discard((SOME_KEY, SOME_OTHER_KEY)))) \
-        .when(lambda: store.discard((SOME_KEY, SOME_OTHER_KEY, A_THIRD_KEY))) \
+        .given(calling(lambda: store.discard(SOME_SERVICE, (SOME_KEY, SOME_OTHER_KEY)))) \
+        .when(lambda: store.discard(SOME_SERVICE, (SOME_KEY, SOME_OTHER_KEY, A_THIRD_KEY))) \
         .then(the_answer_was(len((A_THIRD_KEY,))))
 
 
@@ -127,7 +205,7 @@ def test_naming_nothing_asks_the_store_nothing_and_none_go(stand_up: _StandsUp, 
     Scenario() \
         .given(store := stand_up(CacheState(endpoint=an_endpoint or the_store,
                                             keys=(SOME_KEY,)), redis)) \
-        .when(lambda: store.discard(())) \
+        .when(lambda: store.discard(SOME_SERVICE, ())) \
         .then(the_answer_was(0))
 
 
@@ -139,7 +217,7 @@ def test_a_store_nothing_reaches_is_not_reached(stand_up: _StandsUp, redis: Redi
     Scenario() \
         .given(store := stand_up(CacheState(endpoint=AN_ADDRESS_NOTHING_LISTENS_AT,
                                             keys=(SOME_KEY,)), redis)) \
-        .when(attempting(lambda: store.discard((SOME_KEY,)))) \
+        .when(attempting(lambda: store.discard(SOME_SERVICE, (SOME_KEY,)))) \
         .then(an_error_was_raised(CacheStoreUnavailable))
 
 
@@ -148,8 +226,8 @@ def test_the_double_holds_what_is_left_for_a_suite_to_read() -> None:
     Scenario() \
         .given(store := InMemoryCache(CacheState(endpoint=DONT_CARE_ENDPOINT,
                                                  keys=(SOME_KEY, SOME_OTHER_KEY)))) \
-        .given(calling(lambda: store.discard((SOME_KEY,)))) \
-        .when(lambda: store.held) \
+        .given(calling(lambda: store.discard(SOME_SERVICE, (SOME_KEY,)))) \
+        .when(lambda: store.held_for(SOME_SERVICE)) \
         .then(the_answer_was((SOME_OTHER_KEY,)))
 
 

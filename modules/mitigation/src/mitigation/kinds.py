@@ -901,7 +901,7 @@ class DiscardCacheEntriesKind:
                 action: DiscardCacheEntries,
                 planned: None,
                 writes: PerformingWrites, /) -> Performed:
-        discarded = writes.discard_cache_entries(action.keys)
+        discarded = writes.discard_cache_entries(action.service, action.keys)
 
         return Performed(
             said=(

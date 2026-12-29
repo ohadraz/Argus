@@ -7,6 +7,7 @@ and tested there; what is waited for is `apps.starting`'s.
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from contextlib import AbstractContextManager
 from unittest.mock import Mock
 
@@ -28,7 +29,7 @@ from argus_testkit import (
     the_error_mentioned,
     these_were_collected,
 )
-from cache_store.redis import RedisSettings
+from cache_store.redis import RedisSettings, ServiceCache
 from flag_provider.unleash import ServiceProject, UnleashSettings
 from postgres import DatabaseSettings, SchemaNotApplied
 
@@ -83,11 +84,41 @@ def test_the_tier_is_refused_a_service_its_flags_projects_leave_out(
 
 
 @pytest.mark.unit
-def test_what_the_tier_may_start_on_is_handed_back() -> None:
+@pytest.mark.parametrize("services", [
+    pytest.param((SOME_SERVICE,), id="the-only-service"),
+    pytest.param((SOME_SERVICE, SOME_OTHER_SERVICE), id="one-of-several")
+])
+def test_the_tier_is_refused_a_service_its_caches_leave_out(services: tuple[str, ...]) -> None:
+    a_cache_of_another = (ServiceCache(service="buki-service", url="redis://dont-care:6379"),)
+
     Scenario() \
-        .given(a_deployment := _declared_for(SOME_SERVICE)) \
-        .when(lambda: fit_to_start_on(a_deployment)) \
-        .then(the_answer_was(a_deployment))
+        .given(a_deployment := _declared_for(*services, caches=a_cache_of_another)) \
+        .when(attempting(lambda: fit_to_start_on(a_deployment))) \
+        .then(all_of(
+            an_error_was_raised(ValueError),
+            the_error_mentioned("CACHE_URLS"),
+            the_error_mentioned(f"[{SOME_SERVICE}]")
+        ))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("a_deployment", [
+    pytest.param(lambda: _declared_for(SOME_SERVICE), id="one-service"),
+    pytest.param(lambda: _declared_for(
+        SOME_SERVICE, SOME_OTHER_SERVICE,
+        projects=tuple(ServiceProject(service=service, project=f"{service}-project")
+                       for service in (SOME_SERVICE, SOME_OTHER_SERVICE)),
+        caches=tuple(ServiceCache(service=service, url=f"redis://{service}:6379")
+                     for service in (SOME_SERVICE, SOME_OTHER_SERVICE))
+    ), id="several-told-apart")
+])
+def test_what_the_tier_may_start_on_is_handed_back(
+    a_deployment: Callable[[], DeclaredForTheTier]
+) -> None:
+    Scenario() \
+        .given(declared := a_deployment()) \
+        .when(lambda: fit_to_start_on(declared)) \
+        .then(the_answer_was(declared))
 
 
 @pytest.mark.unit
@@ -125,16 +156,17 @@ def test_a_database_with_no_schema_ends_the_tier_as_it_starts() -> None:
 
 
 def _declared_for(*services: str,
-                  projects: tuple[ServiceProject, ...] = ()) -> DeclaredForTheTier:
-    """A deployment that declares these services and these projects for their flags,
-    and everything else as it is by default."""
+                  projects: tuple[ServiceProject, ...] = (),
+                  caches: tuple[ServiceCache, ...] = ()) -> DeclaredForTheTier:
+    """A deployment that declares these services, these projects for their flags and
+    these caches, and everything else as it is by default."""
     return DeclaredForTheTier(repository=declaring(*services),
                               flags=as_handed(UnleashSettings)(
                                   base_url=DONT_CARE_FLAGS_URL,
                                   frontend_token=DONT_CARE_FLAGS_TOKEN,
                                   projects=projects
                               ),
-                              cache=as_handed(RedisSettings)())
+                              cache=as_handed(RedisSettings)(cache_urls=caches))
 
 
 def _opened(holds: AbstractContextManager[object]) -> None:

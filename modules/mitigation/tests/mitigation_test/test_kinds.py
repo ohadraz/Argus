@@ -1062,6 +1062,20 @@ def test_a_discard_reports_the_count_the_store_gave_back() -> None:
 
 
 @pytest.mark.unit
+def test_a_discard_is_made_in_the_cache_of_the_service_the_action_names() -> None:
+    dont_care_count = 1
+
+    Scenario() \
+        .given(discarding := a_discard_removing(dont_care_count)) \
+        .when(
+            lambda: DiscardCacheEntriesKind().perform(
+                a_discard_of(SOME_CACHE_KEY), None, the_writes(discard_cache_entries=discarding)
+            )
+        ) \
+        .then(_the_write_was_asked(discarding, SOME_APPLICATION, (SOME_CACHE_KEY,)))
+
+
+@pytest.mark.unit
 def test_a_discard_leaves_no_way_back() -> None:
     # The only action that changes something persistent and still owes no undo.
     # A restart records no descriptor because it changed nothing to record; this

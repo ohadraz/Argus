@@ -11,9 +11,11 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Callable, Sequence
-from typing import Any, Final, Protocol
+from typing import Annotated, Any, Final, Protocol, Self
 
 from core import AdapterSettings, said_in_its_words, said_with_its_type
+from pydantic import BaseModel, ConfigDict, StringConstraints, model_validator
+from redis.connection import ConnectionPool
 from redis.exceptions import RedisError
 
 from cache_store.port import CacheStoreUnavailable, DiscardUnaccounted
@@ -27,9 +29,39 @@ logger = logging.getLogger(__name__)
 # while the walk still has time to try something else.
 CONNECT_TIMEOUT_SECONDS: Final = 0.25
 
+# Where the client dials what an address leaves out.
+DEFAULT_HOST: Final = "localhost"
+DEFAULT_PORT: Final = 6379
+DEFAULT_DATABASE: Final = 0
+
+
+# A name or an address somebody has to have written: never blank, and with no space at
+# either end, which would make it another one.
+_Written = Annotated[str, StringConstraints(min_length=1, pattern=r"^\S(.*\S)?$")]
+
+
+class ServiceCache(BaseModel):
+    """The address one service's cache answers at.
+
+    No other key is accepted. One misspelled would be ignored, and what it said lost.
+    """
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    # The service, by the name its alerts call it.
+    service: _Written
+    url: _Written
+
 
 class RedisSettings(AdapterSettings):
-    """Where the cache is, and nothing else.
+    """Where each service's cache is, and nothing else.
+
+    `cache_urls` is where each one's is, for a deployment that watches several.
+    Empty, `cache_url` is where every service's is. Not empty, nothing is looked for
+    at `cache_url`, and a service left out has no cache Argus can ask. Refused as it
+    is read: a service declared twice, and one database for two services, however its
+    address is written, where a key of one could not be told from the other's. Two host
+    names of one server are not seen to be one.
 
     No credential, for the reason the service register has none: what is in
     here is a figure the account page would have worked out for itself, and a
@@ -49,12 +81,71 @@ class RedisSettings(AdapterSettings):
     # on. Two addresses for one cache, because the two parties are in different
     # places.
     cache_url: str = "redis://localhost:6379"
+    cache_urls: tuple[ServiceCache, ...] = ()
 
-    def why_it_tells_no_services_apart(self, services: Sequence[str]) -> str:
-        """Why this source takes several services for one, as whoever is refused a
-        start by it is told. Said whatever the address and whichever `services`
-        there are: a key names no service."""
-        return "the cache at CACHE_URL is one for every service"
+    @model_validator(mode="after")
+    def _each_service_has_a_cache_of_its_own(self) -> Self:
+        declared: set[str] = set()
+        whose: dict[tuple[str, ...], str] = {}
+
+        for entry in self.cache_urls:
+            if entry.service in declared:
+                raise ValueError(f"[{entry.service}] is declared twice, and a service's cache "
+                                 f"is at one address")
+
+            database = _the_database_at(entry.url)
+
+            # The address is left unsaid: one may carry a password.
+            if database in whose:
+                raise ValueError(f"one address is declared for [{whose[database]}] and "
+                                 f"[{entry.service}], and nothing would say whose a key in it is")
+
+            declared.add(entry.service)
+            whose[database] = entry.service
+
+        return self
+
+    def why_it_tells_no_services_apart(self, services: Sequence[str]) -> str | None:
+        """Why this source takes several of `services` for one, as whoever is refused
+        a start by it is told, or `None` where each has a cache of its own. A key
+        names no service."""
+        if not self.cache_urls:
+            return "the cache at CACHE_URL is one for every service"
+
+        return self.why_it_leaves_a_service_out(services)
+
+    def why_it_leaves_a_service_out(self, services: Sequence[str]) -> str | None:
+        """Which of `services` have no cache Argus can ask, as whoever is refused a
+        start by it is told: the ones left out of a list that names others. `None`
+        where none is, and where there is no list."""
+        declared = [entry.service for entry in self.cache_urls]
+        left_out = [service for service in services if service not in declared]
+
+        if not declared or not left_out:
+            return None
+
+        named = ", ".join(f"[{service}]" for service in left_out)
+
+        return f"CACHE_URLS declares no cache for {named}"
+
+
+def _the_database_at(url: str) -> tuple[str, ...]:
+    """Which database `url` leads the client to, the same for every way of writing it:
+    the socket or the host and port, and the database's number. Who signs in, and
+    whether over TLS, make it no other database.
+
+    An address the client cannot read is only ever itself. It is refused when it is
+    dialled."""
+    try:
+        read = ConnectionPool.from_url(url).connection_kwargs
+        port = int(read.get("port", DEFAULT_PORT))
+    except (RedisError, ValueError):
+        return (url,)
+
+    return (read.get("path", ""),
+            read.get("host", DEFAULT_HOST).casefold(),
+            str(port),
+            str(read.get("db", DEFAULT_DATABASE)))
 
 
 class StoreClient(Protocol):
@@ -70,7 +161,7 @@ class StoreClient(Protocol):
 
 def a_redis_at(cache_url: str) -> StoreClient:
     """A client for the Redis at `cache_url`, and the only code in Argus that
-    imports a store's client.
+    makes one.
 
     `decode_responses` is not asked for, because nothing here reads a value - the
     command answers with an integer and the keys go out as the text they arrived
@@ -89,7 +180,7 @@ def a_redis_at(cache_url: str) -> StoreClient:
 class RedisStore:
     """A Redis, behind the port.
 
-    Holds where the store is and how a client is made for it, and no
+    Holds where each service's store is and how a client is made for it, and no
     connection: one is made per call, for the reason the port gives. Built
     where the write server is wired, and handed on typed as `CacheStore`.
     `connect` is where a test puts the store.
@@ -98,16 +189,28 @@ class RedisStore:
     def __init__(self,
                  settings: RedisSettings,
                  connect: Callable[[str], StoreClient] = a_redis_at) -> None:
-        self._cache_url = settings.cache_url
+        self._settings = settings
         self._connect = connect
 
-    @property
-    def endpoint(self) -> str:
-        """The address the store is dialled at, as the deployment configured it."""
-        return self._cache_url
+    def endpoint_of(self, service: str, /) -> str:
+        """The address `service`'s store is dialled at, as the deployment configured
+        it: its own where addresses are declared, and the one there is where none
+        is.
 
-    def discard(self, keys: Sequence[str], /) -> int:
-        """Removes `keys` from the Redis at `endpoint`, answering how many went.
+        Raises `CacheStoreUnavailable` for a service left out of the ones declared:
+        its keys looked for in another's store would be found gone, or be another's."""
+        if not self._settings.cache_urls:
+            return self._settings.cache_url
+
+        for entry in self._settings.cache_urls:
+            if entry.service == service:
+                return entry.url
+
+        raise CacheStoreUnavailable(f"CACHE_URLS declares no cache for [{service}]")
+
+    def discard(self, service: str, keys: Sequence[str], /) -> int:
+        """Removes `keys` from the Redis `service`'s cache is in, answering how many
+        went.
 
         Naming nothing dials nothing: Redis refuses an `UNLINK` of no keys, and
         that refusal, arriving after the store was asked, would read as a store
@@ -116,10 +219,12 @@ class RedisStore:
         if not keys:
             return 0
 
+        endpoint = self.endpoint_of(service)
+
         # An address the client cannot be built from was never dialled, so nothing
         # was asked of the store.
         try:
-            client = self._connect(self._cache_url)
+            client = self._connect(endpoint)
         except (RedisError, ValueError) as error:
             raise CacheStoreUnavailable(said_in_its_words(error)) from error
 

@@ -30,12 +30,21 @@ from argus_testkit import (
     the_error_mentioned,
 )
 from cache_store import CacheStoreUnavailable, DiscardUnaccounted
-from cache_store.redis import RedisSettings, RedisStore, StoreClient, a_redis_at
+from cache_store.redis import (
+    RedisSettings,
+    RedisStore,
+    ServiceCache,
+    StoreClient,
+    a_redis_at,
+)
 from pydantic_settings import BaseSettings, PydanticBaseSettingsSource, SettingsConfigDict
 from redis.exceptions import RedisError
 
 SOME_CACHE_URL = "redis://cache.invalid:6379"
+SOME_SERVICE = "io-shop"
+SOME_OTHER_SERVICE = "buki-service"
 DONT_CARE_SERVICE = "dont-care-service"
+DONT_CARE_URL = "redis://dont-care.invalid:6379"
 # Spelled as the store spells them. A placeholder would hide the one mistake
 # these tests exist to catch - a seam that reordered or dropped an address.
 SOME_KEYS = ("io-shop:summary:shopper-7", "io-shop:summary:shopper-2")
@@ -58,7 +67,7 @@ def test_a_store_that_does_not_answer_before_the_discard_is_not_reached() -> Non
 
     Scenario() \
         .given(store := _a_redis_reached_through(client)) \
-        .when(attempting(lambda: store.discard(SOME_KEYS))) \
+        .when(attempting(lambda: store.discard(SOME_SERVICE, SOME_KEYS))) \
         .then(all_of(
             an_error_was_raised(CacheStoreUnavailable),
             _nothing_was_unlinked(client),
@@ -73,7 +82,7 @@ def test_a_store_whose_client_cannot_be_built_is_not_reached() -> None:
     Scenario() \
         .given(store := RedisStore(_some_settings(),
                                    connect=_a_client_that_cannot_be_built)) \
-        .when(attempting(lambda: store.discard(SOME_KEYS))) \
+        .when(attempting(lambda: store.discard(SOME_SERVICE, SOME_KEYS))) \
         .then(an_error_was_raised(CacheStoreUnavailable))
 
 
@@ -87,7 +96,7 @@ def test_a_store_at_a_host_no_name_can_spell_is_not_reached(an_address: str) -> 
     # dials: nothing was asked of the store, and nothing of any network.
     Scenario() \
         .given(store := RedisStore(_some_settings(an_address))) \
-        .when(attempting(lambda: store.discard(SOME_KEYS))) \
+        .when(attempting(lambda: store.discard(SOME_SERVICE, SOME_KEYS))) \
         .then(an_error_was_raised(CacheStoreUnavailable))
 
 
@@ -106,7 +115,7 @@ def test_a_store_lost_once_the_discard_was_asked_for_is_unaccounted(
 
     Scenario() \
         .given(store := _a_redis_reached_through(client)) \
-        .when(attempting(lambda: store.discard(SOME_KEYS))) \
+        .when(attempting(lambda: store.discard(SOME_SERVICE, SOME_KEYS))) \
         .then(all_of(
             an_error_was_raised(DiscardUnaccounted),
             _it_was_closed(client)
@@ -122,7 +131,7 @@ def test_a_reply_to_the_discard_that_is_no_count_is_unaccounted() -> None:
 
     Scenario() \
         .given(store := _a_redis_reached_through(client)) \
-        .when(attempting(lambda: store.discard(SOME_KEYS))) \
+        .when(attempting(lambda: store.discard(SOME_SERVICE, SOME_KEYS))) \
         .then(an_error_was_raised(DiscardUnaccounted))
 
 
@@ -134,7 +143,7 @@ def test_a_reply_that_is_no_count_is_said_with_the_type_of_what_failed() -> None
 
     Scenario() \
         .given(store := _a_redis_reached_through(client)) \
-        .when(attempting(lambda: store.discard(SOME_KEYS))) \
+        .when(attempting(lambda: store.discard(SOME_SERVICE, SOME_KEYS))) \
         .then(the_error_mentioned("ValueError: "))
 
 
@@ -152,7 +161,7 @@ def test_a_store_lost_with_no_words_is_said_by_the_type_of_what_failed(
 
     Scenario() \
         .given(store := _a_redis_reached_through(client)) \
-        .when(attempting(lambda: store.discard(SOME_KEYS))) \
+        .when(attempting(lambda: store.discard(SOME_SERVICE, SOME_KEYS))) \
         .then(all_of(
             an_error_was_raised(raised),
             the_error_mentioned(TimeoutError.__name__)
@@ -169,7 +178,7 @@ def test_a_client_that_cannot_be_let_go_after_a_count_keeps_the_count() -> None:
 
     Scenario() \
         .given(store := _a_redis_reached_through(client)) \
-        .when(lambda: store.discard(SOME_KEYS)) \
+        .when(lambda: store.discard(SOME_SERVICE, SOME_KEYS)) \
         .then(the_answer_was(len(SOME_KEYS)))
 
 
@@ -181,7 +190,7 @@ def test_a_client_that_cannot_be_let_go_before_the_discard_leaves_it_not_reached
 
     Scenario() \
         .given(store := _a_redis_reached_through(client)) \
-        .when(attempting(lambda: store.discard(SOME_KEYS))) \
+        .when(attempting(lambda: store.discard(SOME_SERVICE, SOME_KEYS))) \
         .then(an_error_was_raised(CacheStoreUnavailable))
 
 
@@ -193,7 +202,7 @@ def test_naming_nothing_never_dials_the_store() -> None:
 
     Scenario() \
         .given(store := RedisStore(_some_settings(), connect=connect)) \
-        .when(lambda: store.discard(())) \
+        .when(lambda: store.discard(SOME_SERVICE, ())) \
         .then(all_of(
             the_answer_was(0),
             _it_was_never_dialled(connect)
@@ -207,7 +216,7 @@ def test_a_store_that_answered_says_how_many_went_and_is_let_go() -> None:
 
     Scenario() \
         .given(store := _a_redis_reached_through(client)) \
-        .when(lambda: store.discard(SOME_KEYS)) \
+        .when(lambda: store.discard(SOME_SERVICE, SOME_KEYS)) \
         .then(all_of(
             the_answer_was(len(SOME_KEYS) - 1),
             _it_was_closed(client)
@@ -223,7 +232,7 @@ def test_every_key_is_unlinked_in_one_call_and_in_the_order_it_was_given() -> No
 
     Scenario() \
         .given(store := _a_redis_reached_through(client)) \
-        .when(lambda: store.discard(SOME_KEYS)) \
+        .when(lambda: store.discard(SOME_SERVICE, SOME_KEYS)) \
         .then(_it_unlinked_once(client, SOME_KEYS))
 
 
@@ -237,7 +246,7 @@ def test_the_store_is_dialled_at_the_address_the_deployment_configured() -> None
 
     Scenario() \
         .given(store := RedisStore(_some_settings(SOME_CACHE_URL), connect=connect)) \
-        .when(lambda: store.discard(SOME_KEYS)) \
+        .when(lambda: store.discard(SOME_SERVICE, SOME_KEYS)) \
         .then(all_of(
             _it_was_dialled_at(connect, SOME_CACHE_URL),
             _its_endpoint_is(store, SOME_CACHE_URL)
@@ -255,7 +264,7 @@ def test_the_settings_carry_the_endpoint_and_no_credential() -> None:
             settings := _some_settings()
         ) \
         .when(lambda: set(settings.model_dump())) \
-        .then(_it_carries_exactly({"cache_url"}))
+        .then(_it_carries_exactly({"cache_url", "cache_urls"}))
 
 
 @pytest.mark.unit
@@ -283,6 +292,145 @@ def test_the_one_store_is_said_to_tell_no_services_apart() -> None:
 
 
 @pytest.mark.unit
+def test_a_cache_for_each_service_is_said_to_tell_them_apart() -> None:
+    Scenario() \
+        .given(settings := _declaring(SOME_SERVICE, SOME_OTHER_SERVICE)) \
+        .when(lambda: settings.why_it_tells_no_services_apart((SOME_SERVICE,
+                                                               SOME_OTHER_SERVICE))) \
+        .then(the_answer_was(None))
+
+
+@pytest.mark.unit
+def test_a_service_left_out_of_the_caches_is_said_by_name_and_by_the_setting() -> None:
+    Scenario() \
+        .given(settings := _declaring(SOME_SERVICE)) \
+        .when(lambda: [
+            why((SOME_SERVICE, SOME_OTHER_SERVICE))
+            for why in (settings.why_it_leaves_a_service_out,
+                        settings.why_it_tells_no_services_apart)
+        ]) \
+        .then(the_answer_was(
+            [f"CACHE_URLS declares no cache for [{SOME_OTHER_SERVICE}]"] * 2
+        ))
+
+
+@pytest.mark.unit
+def test_no_caches_declared_leaves_no_service_out() -> None:
+    Scenario() \
+        .given(settings := _some_settings()) \
+        .when(lambda: settings.why_it_leaves_a_service_out((DONT_CARE_SERVICE,))) \
+        .then(the_answer_was(None))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("cache_urls", [
+    pytest.param((ServiceCache(service=SOME_SERVICE, url=SOME_CACHE_URL),
+                  ServiceCache(service=SOME_SERVICE, url=DONT_CARE_URL)), id="one-service-twice"),
+    pytest.param((ServiceCache(service=SOME_SERVICE, url=SOME_CACHE_URL),
+                  ServiceCache(service=SOME_OTHER_SERVICE, url=SOME_CACHE_URL)),
+                 id="one-address-for-two-services"),
+    pytest.param((ServiceCache(service=SOME_SERVICE, url=SOME_CACHE_URL),
+                  ServiceCache(service=SOME_OTHER_SERVICE, url="redis://cache.invalid:6379/")),
+                 id="a-slash-after-it"),
+    pytest.param((ServiceCache(service=SOME_SERVICE, url=SOME_CACHE_URL),
+                  ServiceCache(service=SOME_OTHER_SERVICE, url="redis://CACHE.invalid:6379")),
+                 id="its-host-in-capitals"),
+    pytest.param((ServiceCache(service=SOME_SERVICE, url=SOME_CACHE_URL),
+                  ServiceCache(service=SOME_OTHER_SERVICE, url="redis://cache.invalid")),
+                 id="its-port-left-out"),
+    pytest.param((ServiceCache(service=SOME_SERVICE, url=SOME_CACHE_URL),
+                  ServiceCache(service=SOME_OTHER_SERVICE, url="redis://?host=CACHE.invalid")),
+                 id="its-host-in-the-query-in-capitals"),
+    pytest.param((ServiceCache(service=SOME_SERVICE, url=SOME_CACHE_URL),
+                  ServiceCache(service=SOME_OTHER_SERVICE, url="redis://cache.invalid:6379/0")),
+                 id="its-database-in-the-path"),
+    pytest.param((ServiceCache(service=SOME_SERVICE, url=SOME_CACHE_URL),
+                  ServiceCache(service=SOME_OTHER_SERVICE, url="redis://cache.invalid:6379?db=0")),
+                 id="its-database-in-the-query"),
+    pytest.param((ServiceCache(service=SOME_SERVICE, url=SOME_CACHE_URL),
+                  ServiceCache(service=SOME_OTHER_SERVICE, url="redis://kuki:buki@cache.invalid:6379")),
+                 id="another-user-of-it"),
+    pytest.param((ServiceCache(service=SOME_SERVICE, url=SOME_CACHE_URL),
+                  ServiceCache(service=SOME_OTHER_SERVICE, url="rediss://cache.invalid:6379")),
+                 id="over-tls")
+])
+def test_caches_that_tell_no_key_s_service_are_refused(
+    cache_urls: tuple[ServiceCache, ...]
+) -> None:
+    Scenario() \
+        .given(cache_urls) \
+        .when(attempting(lambda: as_handed(RedisSettings)(cache_urls=cache_urls))) \
+        .then(all_of(
+            an_error_was_raised(ValueError),
+            the_error_mentioned(f"[{SOME_SERVICE}]")
+        ))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("another_address", [
+    pytest.param("redis://other-cache.invalid:6379", id="another-host"),
+    pytest.param("redis://cache.invalid:6380", id="another-port"),
+    pytest.param("redis://cache.invalid:6379/1", id="another-database-in-the-path"),
+    pytest.param("redis://cache.invalid:6379?db=1", id="another-database-in-the-query"),
+    pytest.param("unix:///run/cache.sock", id="a-socket"),
+    pytest.param("redis://cache.invalid:kuki", id="one-the-client-cannot-read")
+])
+def test_a_database_of_its_own_for_each_service_is_accepted(another_address: str) -> None:
+    Scenario() \
+        .given(cache_urls := (
+            ServiceCache(service=SOME_SERVICE, url=SOME_CACHE_URL),
+            ServiceCache(service=SOME_OTHER_SERVICE, url=another_address)
+        )) \
+        .when(lambda: as_handed(RedisSettings)(cache_urls=cache_urls).cache_urls) \
+        .then(the_answer_was(cache_urls))
+
+
+@pytest.mark.unit
+def test_an_address_naming_no_host_is_the_local_one() -> None:
+    Scenario() \
+        .given(cache_urls := (
+            ServiceCache(service=SOME_SERVICE, url="redis://localhost:6379"),
+            ServiceCache(service=SOME_OTHER_SERVICE, url="redis://")
+        )) \
+        .when(attempting(lambda: as_handed(RedisSettings)(cache_urls=cache_urls))) \
+        .then(an_error_was_raised(ValueError))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("one_address", "another_address"), [
+    pytest.param("unix:///run/cache.sock", "unix:///run/other-cache.sock", id="sockets"),
+    pytest.param("redis://cache.invalid:kuki", "redis://cache.invalid:buki",
+                 id="ones-the-client-cannot-read")
+])
+def test_two_addresses_at_no_port_are_two_databases(one_address: str,
+                                                    another_address: str) -> None:
+    Scenario() \
+        .given(cache_urls := (
+            ServiceCache(service=SOME_SERVICE, url=one_address),
+            ServiceCache(service=SOME_OTHER_SERVICE, url=another_address)
+        )) \
+        .when(lambda: as_handed(RedisSettings)(cache_urls=cache_urls).cache_urls) \
+        .then(the_answer_was(cache_urls))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("a_place", [
+    pytest.param("cache.invalid:6379", id="one-the-client-reads"),
+    pytest.param("cache.invalid:kuki", id="one-the-client-cannot-read")
+])
+def test_an_address_two_services_share_is_refused_without_being_said(a_place: str) -> None:
+    # An address may carry its password, and what refuses a start is printed.
+    some_password = "kuki-password"
+    one_address = f"redis://:{some_password}@{a_place}"
+
+    Scenario() \
+        .given(cache_urls := tuple(ServiceCache(service=service, url=one_address)
+                                   for service in (SOME_SERVICE, SOME_OTHER_SERVICE))) \
+        .when(attempting(lambda: as_handed(RedisSettings)(cache_urls=cache_urls))) \
+        .then(_it_never_says(some_password))
+
+
+@pytest.mark.unit
 def test_an_unconfigured_store_is_the_demos() -> None:
     # Spelled out, because a default derived from the declaration would agree
     # with it whatever it said. Read off the declared default rather than off
@@ -293,11 +441,19 @@ def test_an_unconfigured_store_is_the_demos() -> None:
 
     Scenario() \
         .when(lambda: RedisSettings.model_construct().model_dump()) \
-        .then(the_answer_was({"cache_url": the_demos_cache}))
+        .then(the_answer_was({"cache_url": the_demos_cache, "cache_urls": ()}))
 
 
 def _some_settings(cache_url: str = SOME_CACHE_URL) -> RedisSettings:
     return as_handed(RedisSettings)(cache_url=cache_url)
+
+
+def _declaring(*services: str) -> RedisSettings:
+    """Settings with a cache of its own for each of `services`."""
+    return as_handed(RedisSettings)(cache_urls=tuple(
+        ServiceCache(service=service, url=f"redis://{service}.invalid:6379")
+        for service in services
+    ))
 
 
 def _a_redis_reached_through(client: StoreClient) -> RedisStore:
@@ -388,10 +544,12 @@ def _it_was_dialled_at(connect: Any, expected: str) -> Assertion[object]:
 
 def _its_endpoint_is(store: RedisStore, expected: str) -> Assertion[object]:
     def assertion(dont_care: object) -> bool:
-        if store.endpoint != expected:
+        endpoint = store.endpoint_of(SOME_SERVICE)
+
+        if endpoint != expected:
             raise AssertionError(
                 f"Expected the store's endpoint to be [{expected}], the address it "
-                f"dials, and it says [{store.endpoint}]."
+                f"dials, and it says [{endpoint}]."
             )
 
         return True
@@ -434,9 +592,20 @@ def _settings_read_from(env_file: Path) -> RedisSettings:
     return ReadFromThatFile()
 
 
-def _it_says(expected: str) -> Assertion[str]:
-    def assertion(said: str) -> bool:
-        if expected not in said:
+def _it_never_says(secret: str) -> Assertion[Exception | None]:
+    def assertion(error: Exception | None) -> bool:
+        if error is None or secret in str(error):
+            raise AssertionError(f"Expected a refusal that keeps the address to itself, got "
+                                 f"[{error}].")
+
+        return True
+
+    return assertion
+
+
+def _it_says(expected: str) -> Assertion[str | None]:
+    def assertion(said: str | None) -> bool:
+        if said is None or expected not in said:
             raise AssertionError(f"Expected [{expected}] said, got [{said}].")
 
         return True

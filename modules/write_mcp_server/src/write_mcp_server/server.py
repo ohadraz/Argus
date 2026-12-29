@@ -202,7 +202,7 @@ def build_server(endpoint: WriteMcpEndpoint,
         return restarting.restart_service(service, platform)
 
     @mcp.change(marked=False)
-    def discard_cache_entries(keys: list[str]) -> CacheEntriesDiscarded:
+    def discard_cache_entries(service: str, keys: list[str]) -> CacheEntriesDiscarded:
         """Removes the named entries from the service's cache and reports how
         many of them were there.
 
@@ -211,8 +211,8 @@ def build_server(endpoint: WriteMcpEndpoint,
         platform's own actions reach a workload's lifecycle and its size and
         none of them reaches what a cache holds.
 
-        Takes the keys and nothing that could match a key it was not given - no
-        pattern, no prefix, no service. The entries to remove are the ones an
+        Takes whose cache it is, the keys, and nothing that could match a key it was
+        not given - no pattern, no prefix. The entries to remove are the ones an
         incident's evidence named; a pattern would be a blast radius its caller
         could not state, and emptying the cache would discard entries nothing
         proved wrong.
@@ -232,7 +232,7 @@ def build_server(endpoint: WriteMcpEndpoint,
         and a store that never answered is a mitigation that did not happen.
         The behavior lives in `discarding.discard_cache_entries`; this is
         registration only."""
-        return discarding.discard_cache_entries(keys, store)
+        return discarding.discard_cache_entries(service, keys, store)
 
     @mcp.tool()
     def get_recent_flag_changes(service: str, since: str) -> list[FlagChange]:
