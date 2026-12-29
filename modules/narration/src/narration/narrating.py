@@ -52,10 +52,8 @@ def build_narration(events: Sequence[IncidentEvent]) -> list[NarrationLine]:
     re-imposed: the account is a sequence, and a view that sorted it again
     would be telling a different story from the one that happened.
 
-    Every event becomes exactly one line. Nothing here decides what an event
-    meant, groups two of them into a conclusion, or drops one it finds
-    uninteresting - the moment this function had an opinion about the
-    investigation, the page would be a second investigator.
+    What becomes a line, and what is counted onto the line before it, is as the module
+    says above.
     """
     narration: list[NarrationLine] = []
 

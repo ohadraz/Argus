@@ -112,20 +112,16 @@ class DeploymentRollbackUndo(BaseModel):
 class ReplicaUndo(BaseModel):
     """The record of a deployment made larger, in the shape that puts it back.
 
-    Two pieces of prior state, as the rollback's descriptor has and for the same
-    reason: a platform that reconciles the application itself sets the replica
-    count back to whatever the repository holds at its next pass, so the action
-    suspended that first and an undo restoring only the count would leave the
-    deployment silently receiving nothing anybody ships to it.
+    Two pieces of prior state, for the reason `DeploymentRollbackUndo` has two: the
+    platform sets the replica count back to the repository's at its next pass.
 
     `was_replicas` is the count that was running, read from the platform's live
     resource rather than from the repository. The two are the same number until
     somebody scales and different afterwards, and it is the running one a
     withdrawal has to put back.
 
-    `was_reconciling_itself` is the setting as it was found, never a default - an
-    application somebody had already stopped reconciling must be left stopped, for
-    the reason the rollback's is left as found.
+    `was_reconciling_itself` is the setting as it was found, never a default, as
+    `DeploymentRollbackUndo`'s is.
 
     `replicas_asked_for` is the count this scale-out asked for, which a
     withdrawal compares with the live count to find out whether anybody has
@@ -146,20 +142,16 @@ class ReplicaUndo(BaseModel):
 class AutoscalerUndo(BaseModel):
     """The record of an autoscaler held still, in the shape that lets it move again.
 
-    Two pieces of prior state, as the scale-out's descriptor and the rollback's
-    have, and for their reason: a platform that reconciles the application itself
-    re-applies the autoscaler's manifest at its next pass, floor included, so the
-    action suspended that first and an undo restoring only the floor would leave
-    the deployment silently receiving nothing anybody ships to it.
+    Two pieces of prior state, for the reason `DeploymentRollbackUndo` has two: the
+    platform re-applies the autoscaler's manifest at its next pass, floor included.
 
     `was_min_replicas` is the floor the controller had, read from the platform's
     live resource rather than from the repository. The two are the same number
     until somebody pins and different afterwards, and it is the running one a
     withdrawal has to put back.
 
-    `was_reconciling_itself` is the setting as it was found, never a default - an
-    application somebody had already stopped reconciling must be left stopped, for
-    the reason the other two leave it as found.
+    `was_reconciling_itself` is the setting as it was found, never a default, as
+    `DeploymentRollbackUndo`'s is.
 
     A descriptor of its own rather than `ReplicaUndo` reused, because the field is
     a different claim. A replica count put back and an autoscaler's floor put back
@@ -196,11 +188,8 @@ class AutoscalerUndo(BaseModel):
 class AcceleratorPinUndo(BaseModel):
     """The record of a deployment held to one card, in the shape that lets it go.
 
-    Two pieces of prior state, as the autoscaler's pin has and for its reason: a
-    platform reconciling the application re-applies the declared pod template at
-    its next pass, selector included, so the action suspended that first, and an
-    undo putting back only the selector would leave the deployment silently
-    receiving nothing anybody ships to it.
+    Two pieces of prior state, for the reason `DeploymentRollbackUndo` has two: the
+    platform re-applies the declared pod template at its next pass, selector included.
 
     `was_pinned_to` is the card the live deployment was already held to, or
     `None` where it was held to none - and it is required, with no default.

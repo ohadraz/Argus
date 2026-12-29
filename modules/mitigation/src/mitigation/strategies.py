@@ -205,11 +205,10 @@ class RollBackDeploymentStrategy:
     different fixes afterwards - a values file, or the service's source - and
     the same thing to do about it now.
 
-    Like a restart and unlike a flag revert, the subject comes from the alert
-    and from nowhere else. Not from Argus's configuration, which would
-    hardcode one deployment's answer into the Mitigator - and not from the
-    hypothesis, whose subject is never an address: it describes what went
-    wrong, or names a revision only for the record to be compared against.
+    Like a restart and unlike a flag revert, the subject comes from the alert and from
+    nowhere else, for the reason `RestartServiceStrategy` gives: the hypothesis's
+    describes what went wrong, or names a revision only for the record to be compared
+    against.
 
     Which revision to return to is named nowhere here, because nothing at this
     layer could name it honestly: a deployment history lives with the platform,
@@ -308,11 +307,9 @@ class ScaleOutStrategy:
     to where it was. Two modes, because what dispatches on a mode is the choice
     of mitigation.
 
-    Like a restart and a rollback, the deployment comes from the alert and from
-    nowhere else. Not from Argus's configuration, which would hardcode one
-    estate's answer into the Mitigator - and not from the hypothesis, whose subject
-    is the model's description of what ran out of room rather than the name of
-    anything a platform can be asked about.
+    The deployment comes from the alert and from nowhere else, for the reason
+    `RestartServiceStrategy` gives: the hypothesis's subject describes what ran out of
+    room.
 
     How many replicas to ask for is named nowhere here, for a stronger version
     of the reason a rollback names no revision. A target count is meaningless
@@ -361,11 +358,9 @@ class PinAutoscalerStrategy:
     while calling itself a scale-out would leave a reader of the record unable to
     say which of the two owns the number.
 
-    Like a restart, a rollback and a scale-out, the deployment comes from the alert
-    and from nowhere else. Not from Argus's configuration, which would hardcode one
-    estate's answer into the Mitigator - and not from the hypothesis, whose subject is
-    never an address: here it describes what would not settle, rather than naming
-    anything a platform can be asked about.
+    The deployment comes from the alert and from nowhere else, for the reason
+    `RestartServiceStrategy` gives: the hypothesis's subject describes what would not
+    settle.
 
     How high to raise the floor is named nowhere here, for the scale-out's reason
     and one more. A floor is meaningless without the ceiling it is raised to meet,

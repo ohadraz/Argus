@@ -378,18 +378,11 @@ def route_after_gate(state: IncidentState) -> str:
     two - the status is `mitigating` either way, because a rejection at the gate
     is not the end of the incident, only the end of this attempt.
 
-    Unless the refusal was one of the three that end the mitigation phase instead
-    of moving on to the next explanation. The other refusals reject a particular
-    action and leave the rest of the list worth trying. Nothing could confirm it
-    rejects the possibility of confirming any action on this incident, so the
-    next candidate would be refused for the same reason and would overwrite the
-    recommendation with its own on the way past. The two that say Argus takes
-    nothing for the mode are the diagnosis saying no mitigation applies, and the
-    next candidate is a less likely reading of the same evidence - in a
-    deliberate change the monitoring did not follow, reliably the rollback that
-    would undo it.
+    Unless the refusal was one that ends the mitigation phase instead of moving on to
+    the next explanation: `tier_gate_node` says which those are, and why the next
+    candidate is then not tried.
 
-    Third, and on to Code-Fix rather than out of the graph, for the reason a
+    Such an incident goes on to Code-Fix rather than out of the graph, for the reason a
     mitigation that *worked* goes there: nobody is going to take an action, so
     the fault is still where it was and still worth a patch. Here it is the
     only thing anybody gets.

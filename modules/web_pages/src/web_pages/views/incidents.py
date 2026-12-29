@@ -162,16 +162,10 @@ def build_incident_detail(
 ) -> IncidentDetail:
     """Arranges an incident's rows into the walk a reader follows.
 
-    Every argument is already ordered by the repository that returned it, and
-    that order is kept rather than re-imposed: ranking candidates and sequencing
-    actions are decisions the investigation made, and a view that sorted them
-    again would be a second opinion about them.
-
-    Attempts are attached to the candidate they name, because "what did we try
-    for this explanation?" is the question a reader has while looking at one.
-    Each is dated as the postmortem dates it, by `account` - the incident's
-    events - through `when_it_was_taken`: dated by its row, the page put a
-    roll-back a second before the postmortem did.
+    In the order the arguments arrive in, with each attempt under the candidate it
+    names, for the reasons the module gives above. An attempt is dated as the postmortem
+    dates it, by `account` - the incident's events - through `when_it_was_taken`: dated
+    by its row, the page put a roll-back a second before the postmortem did.
 
     `minutes` and `logged` are the rows the page holds - the minutes read and
     the minutes logged - so a finding naming one of them leads to it, as the

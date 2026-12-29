@@ -122,7 +122,10 @@ def up_to_date(kind: str, shape: int, raw: Stored, shapes: Shapes) -> Stored:
 
     Raises `NewerShape` where `shape` is newer than `shapes` knows,
     `ValueError` where it is no shape at all, and `KindNotDeclared` where
-    `shapes` does not name `kind`.
+    `shapes` does not name `kind` - and whatever a step raises, which is not known in
+    advance: each was written for what an older release stored, and may be run over a
+    row it was not written for. So a reader that says what stopped it catches any
+    failure, not a list of them.
     """
     current = shapes.current(kind)
 

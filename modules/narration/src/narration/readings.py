@@ -42,9 +42,8 @@ def changes_not_listed(deploys: ChannelReading,
     kind holds, because a list of flag toggles says nothing of the deploys, and
     its reader takes them as read and ruled out when nobody asked for them.
 
-    Here rather than with whoever shows it, because the page and the brief the
-    model writes from both say it, and two spellings of one fact read as two
-    facts.
+    Here rather than with whoever shows it: the page and the brief the model writes from
+    both say it (`wording`).
     """
     unlisted = [f"{name} {_HOW_A_KIND_WAS_READ[reading]}"
                 for kind, name, reading in ((ChangeKind.DEPLOY, "deploys", deploys),

@@ -414,9 +414,8 @@ class HypothesisConsidered(BaseModel):
         """What became of one of the candidates the row stands for: the row's
         result, and whose test it was where that was another's.
 
-        Here rather than with whoever shows it, because the page and the brief
-        the model writes from both say it, and two spellings of one fact read
-        as two facts.
+        Here rather than with whoever shows it: the page and the brief the model writes
+        from both say it (`wording`).
         """
         if self.decided_by and self.decided_by != member.label:
             return f"{self.result}, as tested for {self.decided_by}"

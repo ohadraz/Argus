@@ -149,17 +149,8 @@ class LiveIncident(BaseModel):
 def build_story(events: Sequence[IncidentEvent]) -> Story:
     """One incident's whole account: what happened, and what it read.
 
-    The evidence is gathered here rather than left under the retrievals that
-    returned it, because an investigation that widens reads the same minutes
-    several times - and a reader scanning for the minute the errors started
-    should find one table with that minute in it, not the fourth of six
-    fragments that each contain a copy.
-
-    Deduplicated by the identity the evidence already has: a bucket is its
-    minute, a log line is its text, and a change - a flag's move among them -
-    is what was changed, which way and at which instant. Where a minute comes
-    back twice the later read wins, because it is the later read that Argus
-    acted on.
+    Each kind of evidence is gathered into one table, and kept once by the identity it
+    has, for the reason the module gives above.
 
     A line is kept as many times as any one read holds it. Two reads of the
     same minutes return one line twice, and that is one thing the service said;

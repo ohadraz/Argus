@@ -66,11 +66,7 @@ def read_what_a_deployment_changed(
     its own diff shows - and only what came back: a refusal, a comparison
     nobody could make and an answer of nothing are none of them a diff.
 
-    Anything at all going wrong is reported as the same fact, which is why this
-    catches broadly. Across the tier boundary the repository's own failure has
-    already become a transport error, so there is no useful class left to
-    distinguish - and every one of them means one thing to a model: it does not
-    get to find out what this deployment changed.
+    Any failure is answered as the same fact, for the reason `could_not_be_read` gives.
     """
     revision = _the_revision_named_in(call)
 

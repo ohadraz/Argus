@@ -46,11 +46,8 @@ def withdraw_incident(incident_id: str,
     The change is built before the row is written, so the row ends at the
     moment the account says it ended.
 
-    The account is written beside the change, on its connection and inside its
-    transaction: the two commit together, so no crash leaves an incident
-    withdrawn that nothing watching it is told of. And beside it rather than
-    within it - in a savepoint of its own - so an account that cannot be written
-    fails alone, and the person's withdrawal stands.
+    The account commits with the change, and one that cannot be written fails alone
+    (`publish_beside`): the person's withdrawal stands.
     """
     narrating = StatusChanged(incident_id=incident_id,
                               to_status=IncidentStatus.WITHDRAWN,

@@ -262,9 +262,7 @@ def _recorded(seq: int,
               shapes: Shapes) -> RecordedEvent | UnreadableEvent:
     """The event at `seq`, or what stopped it being read.
 
-    Any failure, not a list of them: bringing a row up runs steps written for
-    whatever an older release stored, and what one of them raises over a row
-    it was not written for is not known in advance.
+    Any failure, not a list of them, for the reason `core.stored.up_to_date` gives.
     """
     try:
         return RecordedEvent(seq=seq, event=parse_stored_event(kind, shape, payload, shapes))

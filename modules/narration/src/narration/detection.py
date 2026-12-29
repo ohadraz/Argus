@@ -88,9 +88,8 @@ def shorter_than_the_rules_wait(waits_said: str, *, held_before_the_onset: bool 
     past its line in every minute the wait reaches back to before the onset -
     `None` where that was not read, which says nothing of it.
 
-    Here rather than with whoever shows it, because the page and the brief the
-    model writes from both say it, and two spellings of one fact read as two
-    facts.
+    Here rather than with whoever shows it: the page and the brief the model writes from
+    both say it (`wording`).
     """
     shorter = f"shorter than the {waits_said} its rule's condition must hold before it fires"
 

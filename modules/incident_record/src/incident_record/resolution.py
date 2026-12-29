@@ -55,11 +55,8 @@ def resolve_incident(incident_id: str,
     so nothing of its could undo another incident's, and what it left standing
     is the person's now. Another incident may then act on those subjects.
 
-    The account is written beside the change, on its connection and inside its
-    transaction: the two commit together, so no crash leaves an incident
-    resolved that no reader is told of. And beside it rather than within it - in
-    a savepoint of its own - so an account that cannot be written fails alone,
-    and the person's resolution stands.
+    The account commits with the change, and one that cannot be written fails alone
+    (`publish_beside`): the person's resolution stands.
     """
     narrating = StatusChanged(incident_id=incident_id,
                               to_status=IncidentStatus.RESOLVED,

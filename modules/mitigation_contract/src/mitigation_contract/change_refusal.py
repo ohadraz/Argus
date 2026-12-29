@@ -167,11 +167,16 @@ class OutcomeUnknown(Exception):
 def an_exhausted_action(said: str) -> ChangeRefusal:
     """A refusal that is an answer: the action is spent.
 
-    For a tool to refuse with *before changing anything*, when what it is
-    reporting is that the action is spent. Only then: a failure that arrives
-    after something was written has left the estate changed, and a caller told
-    the action was merely unavailable would be told nothing about the state it
-    is now in.
+    Refused, and not answered with a no-op: a caller told "done" would record a
+    mitigation that never happened, and then judge the service against it. And refused
+    as this kind, because the walk then moves on to another candidate: the tool worked,
+    the estate was read correctly and nothing was changed, and a caller that could not
+    tell that from a platform it failed to reach would wake a human over an answer.
+
+    For a tool to refuse with *before changing anything*. Only then: a failure that
+    arrives after something was written has left the estate changed, and a caller told
+    the action was merely unavailable would be told nothing about the state it is now
+    in.
     """
     return ChangeRefusal(kind=ChangeRefusalKind.EXHAUSTED, said=said, left_behind=None,
                          performed=False)

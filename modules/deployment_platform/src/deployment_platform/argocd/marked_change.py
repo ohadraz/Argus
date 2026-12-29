@@ -20,8 +20,14 @@ What is the same for all of them, and is here because it must be:
   sets a value straight back at its next sync.
 - **A put-back writes the value first and resumes the sync second.** The other order
   has the platform set the value back on its own, unverifiably, at a moment nothing
-  here chose. And it resumes nothing where the value is somebody's since, since
-  resuming would have the platform re-apply git over them.
+  here chose.
+- **A put-back touches only what is still Argus's**, and reads the platform before it
+  writes to find out. A value still the one Argus asked for, under the mark of the
+  action that asked for it, is put back; one already back where Argus found it needs no
+  write; any other - the very value Argus asked for without that mark among them - is
+  somebody's change since. It is left as they set it, and the sync Argus suspended is
+  left suspended too, because resuming it would have the platform re-apply git over
+  them.
 """
 
 from __future__ import annotations

@@ -207,9 +207,7 @@ def _filed(incident_id: str,
            shapes: Shapes) -> Filed | UnreadableRecord:
     """The record a row holds, brought up to date, or what stopped it.
 
-    Any failure, not a list of them: bringing a row up runs steps written for
-    whatever an older release stored, and what one of them raises over a row
-    it was not written for is not known in advance.
+    Any failure, not a list of them, for the reason `core.stored.up_to_date` gives.
     """
     try:
         brought_up = up_to_date(REMEMBERED_INCIDENT, shape, record, shapes)

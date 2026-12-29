@@ -891,12 +891,7 @@ class DeploymentRestored(BaseModel):
 class CapacityRestored(BaseModel):
     """Which of the two things a scale-out changed were put back.
 
-    `DeploymentRestored`'s shape for the other action that changes live state
-    under a GitOps controller, and two flags rather than one answer for the same
-    reason: a restore can half-succeed and the half that fails is the quiet one. A
-    deployment back at its declared size looks right from every angle a reader
-    has, and is silently receiving nothing anybody ships to it, because the
-    reconciliation Argus suspended is still suspended.
+    Two flags for the reason `DeploymentRestored` has two.
 
     A type of its own rather than that one reused, because the first field is a
     different claim: a revision put back and a replica count put back are not the
@@ -929,11 +924,7 @@ class CapacityRestored(BaseModel):
 class AcceleratorPinRestored(BaseModel):
     """Which of the two things a pin to an accelerator changed were put back.
 
-    `AutoscalingRestored`'s shape for another action that changes live state
-    under a GitOps controller, and two flags for that one's reason: a deployment
-    back on the selector it had looks right from every angle a reader has, and is
-    silently receiving nothing anybody ships to it while the reconciliation Argus
-    suspended is still suspended.
+    Two flags for the reason `DeploymentRestored` has two.
 
     `left_because` and `reconciliation_still_suspended` say what they say on the
     rollback's: the selector held neither the card Argus asked for under this
@@ -956,16 +947,11 @@ class AcceleratorPinRestored(BaseModel):
 class AutoscalingRestored(BaseModel):
     """Which of the two things an autoscaler pin changed were put back.
 
-    `CapacityRestored`'s shape for the next action that changes live state under
-    a GitOps controller, and two flags rather than one for the reason that one has
-    two: a restore can half-succeed and the half that fails is the quiet one. An
-    autoscaler back at the floor it was declared with looks right from every angle
-    a reader has, and is silently receiving nothing anybody ships to it, because
-    the reconciliation Argus suspended is still suspended.
+    Two flags for the reason `DeploymentRestored` has two.
 
-    A type of its own rather than that one reused, because the first field is a
-    different claim - a replica count put back and an autoscaler's floor put back
-    are not the same fact, for the reason their descriptors are two descriptors.
+    A type of its own rather than `CapacityRestored` reused, because the first field is
+    a different claim - a replica count put back and an autoscaler's floor put back are
+    not the same fact, for the reason their descriptors are two descriptors.
 
     `left_because` and `reconciliation_still_suspended` say what they say on the
     rollback's: the floor was neither what Argus asked for under this action's

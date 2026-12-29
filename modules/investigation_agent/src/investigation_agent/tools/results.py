@@ -156,6 +156,11 @@ def could_not_be_read(call: ToolCall,
     be looked at, and a single constructor covering both would publish the
     model's own mistakes as gaps in the evidence.
 
+    Whoever reads a channel answers any failure at all with this. Across the tier
+    boundary the channel's own has already become a transport error, so there is no
+    useful class left to distinguish - and every one of them means one thing to a model:
+    it does not get to find out.
+
     `why` is the model's text and says what it now does not know, at whatever
     length that takes; the model is told the failure's words after it, fenced,
     since a channel's failure can carry the words of whatever answered it - a

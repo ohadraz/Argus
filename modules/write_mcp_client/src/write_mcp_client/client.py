@@ -301,7 +301,7 @@ class WriteTier:
 
         What a walk resumed after its worker died asks before it watches a change
         an earlier worker made: the put-back's own check, asked on its own. A read.
-        Of the platform's four alone: a flag's is asked with its plan beside the
+        Of the platform's kinds alone: a flag's is asked with its plan beside the
         record (`flag_still_argus_s`), so its row handed here is a type error.
         """
         return self._call(
@@ -421,15 +421,11 @@ class WriteTier:
 
     def flag_still_argus_s(self, planned: Planned[FlagUndo], descriptor: FlagUndo) -> ChangeFound:
         """Whether a flag change Argus made from `planned` is still as Argus left
-        it - or somebody changed it since, saying what was found, or nobody can say,
-        saying why.
+        it, asked when `still_argus_s` is and answered as it is.
 
-        What a walk resumed after its worker died asks before it watches a change
-        an earlier worker made. A read; the plan and the descriptor go over the wire
-        whole, as the claim stored them - the history is read from the plan's.
-
-        The plan is why this is no `still_argus_s`: the other four kinds are asked
-        after by the record alone.
+        A read; the plan and the descriptor go over the wire whole, as the claim
+        stored them - the history is read from the plan's. The plan is why this is no
+        `still_argus_s`: every other kind is asked after by the record alone.
         """
         return self._call(
             FLAG_CHANGES.still_argus_s.name,

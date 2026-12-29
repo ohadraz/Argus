@@ -27,13 +27,9 @@ the pods land on any card, and reconciliation is off so that nothing re-applies
 it. Both have to be put back by a withdrawal, and only this module ever knew
 either.
 
-A withdrawal lets go only of what is still Argus's, and reads the platform before
-it writes to find out. Pods still held to the card Argus asked for, under the mark
-of the action that asked for it, are let go; pods already back where Argus found
-them need no write; any other selector - another card, none at all, or the very
-card Argus asked for without that mark - is somebody's change since, and is left as
-they set it, with the reconciliation Argus suspended left suspended too, because
-resuming it would have the platform re-apply git over them.
+A withdrawal puts back only what is still Argus's: `marked_change` says how that is
+told, and why the sync is left suspended where it is not. Pods held to no card at all,
+where Argus asked for one, are somebody's change like any other.
 
 How Argo CD is asked any of this is the client's (`client.ArgoCdClient`).
 """
@@ -69,14 +65,8 @@ logger = logging.getLogger(__name__)
 class AlreadyPinned(ChangeRefused):
     """The deployment is already held to the card it was to be pinned to.
 
-    Raised rather than answered with a no-op, and raised *before* anything is
-    changed. Nothing would move, so a caller told "done" would record a
-    mitigation that never happened and then judge the service against it - and
-    the honest account is the one a refusal gives: the action Argus has for this
-    cause is exhausted, so the walk moves on to another candidate.
-
-    Marked as an exhausted action on the way out, which is what lets the walk do
-    that rather than wake a human over a platform that answered correctly.
+    Nothing would move. Refused as an exhausted action, before anything is changed
+    (`an_exhausted_action`).
     """
 
 

@@ -7,11 +7,8 @@ calm before it, to tell the model what happened. No figure rests on any of
 them: what the incident cost is money, measured by the party that took it, and
 is `incident_cost`'s.
 
-Every window here is bounded by the signal and never by the workflow. The
-caller supplies both ends, and both are read off the metrics: an incident's
-length is its onset to its recovery, not to the moment the walk closed it -
-those differ by the whole of the verification wait, the code-fix attempt and
-the write-up, and a window running to the close is mostly healthy minutes.
+Every window here is bounded by the signal and never by the workflow, for the reason
+`incident_cost.loss` gives: the caller supplies both ends, read off the metrics.
 """
 
 from __future__ import annotations

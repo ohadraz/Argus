@@ -32,20 +32,18 @@ stays that way. Both have to be put back by a withdrawal, and only this module
 ever knew either. It records the deployment it rolled back to beside them, which
 is what that withdrawal compares the platform against.
 
-A withdrawal puts back only what is still Argus's, and reads the platform before
-it writes to find out. Still Argus's is the newest entry in the history being
-Argus's own rollback - by the account Argus signs in as, of the revision it went
-to, straight after the entry it found running - and the Deployment running the
-images the platform renders for that revision. The images because a `kubectl set
-image` or a `rollout undo` leaves no entry in the history and changes exactly
-them; images alone because the live template carries defaulted fields git never
-states. A deployment already back on what Argus found - that revision from that
-whole source, as the platform itself tells one sync from another - running what
-that renders, needs no rollback. Anything
-else is somebody's change since, and is left as they set it - with the
-reconciliation Argus suspended left suspended too, because resuming it would
-have the platform re-apply git over them. What is read decides it; the marks on
-the platform's objects are not read.
+A withdrawal puts back only what is still Argus's, and reads the platform before it
+writes to find out. Still Argus's is the newest entry in the history being Argus's own
+rollback - by the account Argus signs in as, of the revision it went to, straight after
+the entry it found running - and the Deployment running the images the platform renders
+for that revision. The images because a `kubectl set image` or a `rollout undo` leaves
+no entry in the history and changes exactly them; images alone because the live template
+carries defaulted fields git never states. A deployment already back on what Argus
+found - that revision from that whole source, as the platform itself tells one sync from
+another - running what that renders, needs no rollback. Anything else is somebody's
+change since, and is left as they set it, with the sync left suspended for the reason
+`marked_change` gives. What is read decides it; the marks on the platform's objects are
+not read.
 
 What this cannot see is a hand edit that leaves every image alone - an
 environment variable changed with `kubectl edit` - which reads as Argus's. An
@@ -146,15 +144,8 @@ class RollbackStanding(Enum):
 class NoEarlierRevision(ChangeRefused):
     """The application has nothing to roll back to.
 
-    Raised rather than answered with a no-op, and raised *before* anything is
-    changed. An application on its first deployment has no earlier entry, and
-    a caller told "done" would record a mitigation that never happened and
-    then judge the service against it.
-
-    Marked as an exhausted action, as a scale-out past the ceiling is: the
-    action has nowhere to go and nothing was touched, so the walk tries its
-    next explanation rather than reaching a human, and what it records says
-    nothing was changed.
+    An application on its first deployment has no earlier entry. Refused as an exhausted
+    action, before anything is changed (`an_exhausted_action`).
     """
 
 
@@ -1421,10 +1412,8 @@ def _listed(images: dict[str, str]) -> str:
 def _left_as_somebody_set_it(because: str,
                              descriptor: DeploymentRollbackUndo,
                              platform: ArgoCdServer) -> DeploymentRestored:
-    """The answer for a rollback somebody changed since: nothing written, sync
-    not resumed, `because` said - and whether the reconciliation Argus
-    suspended still stands (`suspension_still_stands`). Where that cannot be
-    read, the answer claims nothing.
+    """The answer for a rollback somebody changed since, `because` said, with what
+    `marked_change` answers of a value somebody changed.
     """
     application = descriptor.application
     still_suspended = suspension_still_stands(

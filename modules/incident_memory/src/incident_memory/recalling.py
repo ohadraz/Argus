@@ -129,9 +129,7 @@ def recalled(store: VectorSearch,
 def _read(payload: Mapping[str, Any], shapes: Shapes) -> RememberedIncident | Unreadable:
     """The record a point holds, brought up to date, or what stopped it.
 
-    Any failure, not a list of them: bringing a record up runs steps written
-    for whatever an older release kept, and what one of them raises over a
-    record it was not written for is not known in advance.
+    Any failure, not a list of them, for the reason `core.stored.up_to_date` gives.
     """
     try:
         shape = payload.get(SHAPE_FIELD, FIRST_SHAPE)

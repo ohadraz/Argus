@@ -3,6 +3,9 @@
 Every collaborator a node takes as a parameter has its shape here. The node then
 names a `Protocol`, not a function: the real thing goes in where the graph is
 assembled, and a test puts in whatever answers the same call.
+
+No port here gives a parameter a default: what a port defaults is what a caller can
+leave out with nothing saying so.
 """
 
 from __future__ import annotations
@@ -33,10 +36,8 @@ from postmortem_contract import ExecutiveSynopsisDocument, PostmortemDocument
 class Investigate(Protocol):
     """One round of investigating an incident, answered with what it found.
 
-    All but the alert and the incident are keyword-only, and none is defaulted:
-    what a port defaults is what a caller can leave out with nothing saying so.
-    `still_wanted` and `leads` are the walk's own questions, bound to the
-    incident.
+    All but the alert and the incident are keyword-only. `still_wanted` and `leads` are
+    the walk's own questions, bound to the incident.
 
     `already_read`, `already_refuted`, `established_onset` and
     `earlier_candidates` are what earlier rounds left: nothing read, nothing
@@ -243,9 +244,8 @@ class ProposeFix(Protocol):
     apart. What is raised is a failure that came before anything was said of the
     code.
 
-    The rest are keyword-only, and none is defaulted: what a port defaults is
-    what a caller can leave out with nothing saying so. `still_wanted` and
-    `leads` are the walk's own questions, bound to the incident.
+    The rest are keyword-only. `still_wanted` and `leads` are the walk's own questions,
+    bound to the incident.
 
     `service` is the one that alerted. The fix belongs in the repository that
     holds it, and which one that is the walk neither knows nor asks.

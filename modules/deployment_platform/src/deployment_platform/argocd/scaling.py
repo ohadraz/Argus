@@ -57,15 +57,10 @@ back by a withdrawal, and only this module ever knew either. It records the coun
 it asked for beside them, which is what that withdrawal compares the live count
 with.
 
-A withdrawal puts back only what is still Argus's, and reads the platform before
-it writes to find out. A count still the one Argus asked for, under the mark of
-the action that asked for it, is put back; one already back where Argus found it
-needs no write; any other - the very count Argus asked for without that mark among
-them - is somebody's since, and is left as they set it - with the reconciliation
-Argus suspended left suspended too, because resuming it would have the platform
-re-apply git over them.
-Where an autoscaler owns the count, the count is the controller's whatever it
-reads, and nobody's to put back: only the sync is.
+A withdrawal puts back only what is still Argus's: `marked_change` says how that is
+told, and why the sync is left suspended where it is not. Where an autoscaler owns the
+count, the count is the controller's whatever it reads, and nobody's to put back: only
+the sync is.
 """
 
 from __future__ import annotations
@@ -105,16 +100,8 @@ logger = logging.getLogger(__name__)
 class AlreadyAtItsLargest(ChangeRefused):
     """The deployment is already as large as Argus may make it.
 
-    Raised rather than answered with a no-op, and raised *before* anything is
-    changed. A caller told "done" would record a mitigation that never happened
-    and then judge the service against it - and the honest account is the one a
-    refusal gives: the action Argus has for this cause is exhausted, so the walk
-    moves on to another candidate.
-
-    Marked as an exhausted action on the way out, which is what lets the walk do
-    that. The tool worked, the estate was read correctly, and nothing was
-    changed; a caller that could not tell this from a platform it failed to reach
-    would wake a human over an answer.
+    Refused as an exhausted action, before anything is changed
+    (`an_exhausted_action`).
     """
 
 

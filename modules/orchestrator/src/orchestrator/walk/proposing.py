@@ -25,10 +25,8 @@ def mitigation_proposal_node(state: IncidentState) -> StateDelta:
     would let the node that proposes an action and the node that chose the
     candidate reason about two different accounts of the same provider.
 
-    A provider that could not be read leaves no circumstances, and proposes
-    nothing. "I could not find out what changed" and "nothing changed" lead to
-    the same place - no action, and a human - and neither is a reason to fail
-    the graph.
+    A provider that could not be read leaves no circumstances, and proposes nothing:
+    `investigating` answers such a history with `None`, and says why it fails no graph.
     """
     # Built the way the node that chose this candidate built them, so the two
     # cannot reason about different accounts of the same round.

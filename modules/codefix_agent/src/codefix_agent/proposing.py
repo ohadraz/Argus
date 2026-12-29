@@ -1249,23 +1249,17 @@ def _the_postscript(*, one_call_left: bool, news: str = "") -> str:
     """What rides on the reply to one turn's requests: the news, and the warning
     if it is due.
 
-    The warning rides on the last result rather than travelling as a message
-    of its own, because it is not a separate thing to weigh - it is the
-    condition under which everything else in this reply should be read. The
-    investigator's loop says it the same way, for the same reason. `news` -
-    what people wrote in the thread since the last turn - rides the same way,
-    for the reason it arrives at all: between two turns, never inside one.
+    The warning rides on the last result, and what its absence costs is why it is there
+    at all: `_ONE_CALL_LEFT` says both. The investigator's loop says it the same way,
+    for the same reason. `news` - what people wrote in the thread since the last turn -
+    rides the same way, for the reason it arrives at all: between two turns, never
+    inside one.
 
     A turn that asked for nothing has no result to ride on, so it is answered
     in words of its own and both ride on those instead (`told_next`) - the
     question again while one is open, since what is wanted then is the answer,
     not another read or patch. Dropped there, the news would be counted as
     shown and never sent, and the thread would not be asked about it again.
-
-    Without the warning a model spends its last call asking for one more file
-    and everything it read is thrown away as no fix proposed - which reads as a
-    verdict on code nobody finished looking at. That costs more here than
-    anywhere else: the turns being discarded are whole files.
     """
     return news + (_ONE_CALL_LEFT if one_call_left else "")
 

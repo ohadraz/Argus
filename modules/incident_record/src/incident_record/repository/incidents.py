@@ -508,9 +508,7 @@ def _an_incident(row: dict[str, Any], shapes: Shapes) -> Incident:
 def _read(row: dict[str, Any], shapes: Shapes) -> Incident | Unreadable:
     """The incident a row holds, or what stopped it being read.
 
-    Any failure, not a list of them: bringing a row up runs steps written for
-    whatever an older release stored, and what one of them raises over a row
-    it was not written for is not known in advance.
+    Any failure, not a list of them, for the reason `core.stored.up_to_date` gives.
     """
     try:
         return _an_incident(row, shapes)

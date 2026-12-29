@@ -10,12 +10,10 @@ converted them. Measured separately they could disagree with each other, and a
 document whose duration and whose loss describe different incidents is worse
 than one carrying neither.
 
-Which is why recovery is found here, once, and every window below is bounded
-by what it says. It is a property of the incident like the onset beside it,
-and it is a fact about the service rather than about Argus: the walk stays
-open through the verification wait, the code-fix attempt and the write-up, so
-a figure measured to the close describes a service that was mostly fine. A
-duration measured to recovery beside a rise measured to the close would be the
+Which is why recovery is found here, once, and every window below is bounded by what it
+says, never by the close, for the reason `incident_cost.loss` gives. It is a property of
+the incident like the onset beside it, and a fact about the service rather than about
+Argus. A duration measured to recovery beside a rise measured to the close would be the
 two-incidents-on-one-page failure this function exists to prevent.
 
 Two clocks leave here, named as two. How long the service was broken is a fact
@@ -26,10 +24,8 @@ One cost in money: what the outage cost customers. What the response cost is
 measured here in people and minutes, and priced only by the executive synopsis,
 since the postmortem's readers are the people it would price.
 
-Every source is asked once and what it answered is kept, because the sentences
-the document discloses are written from the same reads that produced the
-figures. A disclosure that went back to the rate table for the rate it is about
-could name a rate the figure was not converted at.
+Every source is asked once and what it answered is kept, for the reason
+`incident_cost.loss` gives.
 
 `None` is never zero here. A source that could not be read leaves its figure
 absent, and the absence carries as far as the page - an unreadable payment
@@ -124,9 +120,7 @@ class Measurements(BaseModel):
     """
 
     # How long the service was broken - onset to back to normal, both read off
-    # the metrics. Not how long the walk stayed open: that clock runs through the
-    # verification wait, the code-fix attempt and the write-up, and an impact
-    # figure measured over it describes a service that was mostly fine.
+    # the metrics. Not how long the walk stayed open.
     duration_in_hours: float
     # Where the service was back inside the range it keeps when nothing is
     # wrong - which is not where Mitigation saw it fall off the incident's
@@ -150,20 +144,12 @@ class Measurements(BaseModel):
     # Nothing rests on it: it is what the
     # model is told about what happened, and no figure is computed from it.
     error_rates: ErrorRates | None
+    # The loss and what it was worked out from, each as `incident_cost.LossEstimate`
+    # says it: what it is, and where it is `None`.
     loss: Decimal | None
-    # What the loss is stated in, and `None` wherever there is no loss to
-    # state. A currency beside an absent figure is a label for nothing.
     currency: str | None
-    # What the shop took over the incident's own hours whole weeks earlier -
-    # what the incident is compared with.
     baseline_revenue: Decimal | None
-    # How far those hours and the same hours as far back again differ, in the
-    # reporting currency: how much the shop varies on its own over them.
-    # A shortfall no larger is no loss. `None` where either went unread.
     variation: Decimal | None = None
-    # How far the incident's takings fell short of that stretch's, whether or
-    # not it was beyond the variation - negative where the shop took more.
-    # `None` where either went unread.
     shortfall: Decimal | None = None
     rates: RateTable | None
     # Every currency converted into the loss at one of those rates, each once and

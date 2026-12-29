@@ -64,11 +64,7 @@ def read_the_rollout(call: ToolCall,
     and there are no minutes here. What came back is narrated all the same, as
     the value it is, so the account of the incident can say it in its own words.
 
-    Anything at all going wrong is reported as the same fact, which is why this
-    catches broadly. Across the tier boundary the platform's own failure has
-    already become a transport error, so there is no useful class left to
-    distinguish - and every one of them means one thing to a model: it does not
-    get to find out whether the deployment converged.
+    Any failure is answered as the same fact, for the reason `could_not_be_read` gives.
     """
     try:
         account = fetch_rollout(service)
