@@ -18,7 +18,7 @@ from core.models import Alert, IncidentStatus, Reference
 from incident_events import OfferExpired
 from incident_record.publishing import events_into
 from incident_record.repository import conversation, events, incidents
-from incident_record.waiting import waiting_for_people_via
+from incident_record.waiting import HOW_LONG_A_PERSON_IS_WAITED_FOR, waiting_for_people_via
 from postgres import connect_from_env
 
 from incident_record_test.framework.assertions import the_walk_is_told_to_ask_again
@@ -37,8 +37,10 @@ def test_an_expiry_is_kept_on_the_incident_and_told_among_its_events() -> None:
     # The real record and the real publisher: what the walk waited on is read
     # from the incident's record of what people wrote, the expiry is kept
     # there, and it is told among the incident's events, where the page, the
-    # relay and the postmortem read it.
-    a_clock = AClock(SOME_MOMENT)
+    # relay and the postmortem read it. The wait is over as it is asked: what it
+    # does while it lasts is `test_waiting`'s, and here each look at the record is
+    # one more question to the database.
+    a_clock = AClock(SOME_MOMENT + HOW_LONG_A_PERSON_IS_WAITED_FOR)
 
     with connect_from_env() as conn:
         incident_id = incidents.create(conn, Alert(service="io-shop",
