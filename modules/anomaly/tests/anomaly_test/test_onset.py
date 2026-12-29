@@ -13,6 +13,7 @@ from anomaly import (
     where_the_rules_line_was_passed,
 )
 from argus_testkit import Assertion, Scenario, the_answer_was
+from core import to_iso
 from evidence_contract import MetricBucket, RuleLine
 
 from anomaly_test.framework.anomaly import (
@@ -1167,12 +1168,12 @@ def _memory_raised_after(calm_minutes: int) -> list[int]:
         + [SOME_RAISED_MEMORY_BYTES] * (MINUTES_OF_A_WINDOW_MOSTLY_SLOW - calm_minutes)
 
 
-def _the_onset_is(expected: str) -> Assertion[str | None]:
+def _the_onset_is(expected: datetime) -> Assertion[datetime | None]:
     """That the incident was measured as beginning at this minute."""
-    def the_onset_is(onset: str | None) -> bool:
+    def the_onset_is(onset: datetime | None) -> bool:
         if onset != expected:
             raise AssertionError(
-                f"Expected the onset at [{expected}], and it was [{onset}]."
+                f"Expected the onset at [{_said(expected)}], and it was [{_said(onset)}]."
             )
 
         return True
@@ -1180,9 +1181,9 @@ def _the_onset_is(expected: str) -> Assertion[str | None]:
     return the_onset_is
 
 
-def _no_more_were_dated_than(at_most: int) -> Assertion[list[str | None]]:
+def _no_more_were_dated_than(at_most: int) -> Assertion[list[datetime | None]]:
     """That few enough of these healthy windows were read as an incident."""
-    def no_more_were_dated(onsets: list[str | None]) -> bool:
+    def no_more_were_dated(onsets: list[datetime | None]) -> bool:
         dated = [onset for onset in onsets if onset is not None]
 
         if len(dated) > at_most:
@@ -1196,16 +1197,16 @@ def _no_more_were_dated_than(at_most: int) -> Assertion[list[str | None]]:
     return no_more_were_dated
 
 
-def _all_but_a_few_were_dated_in(minutes: list[str]) -> Assertion[list[str | None]]:
+def _all_but_a_few_were_dated_in(minutes: list[datetime]) -> Assertion[list[datetime | None]]:
     """That nearly every window was dated from one of these minutes."""
-    def all_but_a_few_were_dated(onsets: list[str | None]) -> bool:
+    def all_but_a_few_were_dated(onsets: list[datetime | None]) -> bool:
         elsewhere = [onset for onset in onsets if onset not in minutes]
 
         if len(elsewhere) > A_FEW_OF_THEM:
             raise AssertionError(
                 f"Expected all but [{A_FEW_OF_THEM}] of [{len(onsets)}] windows to be "
-                f"dated from one of [{minutes}], and [{len(elsewhere)}] were not: "
-                f"[{elsewhere}]."
+                f"dated from one of [{[_said(minute) for minute in minutes]}], and "
+                f"[{len(elsewhere)}] were not: [{[_said(onset) for onset in elsewhere]}]."
             )
 
         return True
@@ -1213,19 +1214,23 @@ def _all_but_a_few_were_dated_in(minutes: list[str]) -> Assertion[list[str | Non
     return all_but_a_few_were_dated
 
 
-def _no_onset_was_found() -> Assertion[str | None]:
+def _no_onset_was_found() -> Assertion[datetime | None]:
     """That nothing in the window reads as the incident starting.
 
     Separate from `_the_onset_is`, because "no minute departed" and "it
     departed somewhere else" are different answers, and a reader of a failure
     wants to be told which.
     """
-    def no_onset_was_found(onset: str | None) -> bool:
+    def no_onset_was_found(onset: datetime | None) -> bool:
         if onset is not None:
             raise AssertionError(
-                f"Expected no onset in this window, and [{onset}] was reported."
+                f"Expected no onset in this window, and [{_said(onset)}] was reported."
             )
 
         return True
 
     return no_onset_was_found
+
+
+def _said(onset: datetime | None) -> str | None:
+    return to_iso(onset) if onset is not None else None

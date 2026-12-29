@@ -11,6 +11,7 @@ from __future__ import annotations
 from collections.abc import Sequence
 from datetime import UTC, datetime, timedelta
 
+from core import to_iso
 from core.models import AlarmClaim, Alert
 from evidence_contract import MetricBucket, RuleReading
 
@@ -200,8 +201,8 @@ def the_onset_of(buckets: list[MetricBucket]) -> str:
     """
     calm = [bucket for bucket in buckets if bucket.error_rate <= CALM_ERROR_RATE]
 
-    return buckets[len(calm)].bucket_id
+    return to_iso(buckets[len(calm)].bucket_id)
 
 
-def _the_minute_at(offset: int) -> str:
-    return (_WINDOW_START + timedelta(minutes=offset)).strftime("%Y-%m-%dT%H:%M:%SZ")
+def _the_minute_at(offset: int) -> datetime:
+    return _WINDOW_START + timedelta(minutes=offset)

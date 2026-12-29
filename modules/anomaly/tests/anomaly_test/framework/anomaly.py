@@ -14,7 +14,6 @@ from collections.abc import Sequence
 from datetime import UTC, datetime, timedelta
 
 from anomaly import AnomalySettings, AnomalyThresholds
-from core import to_iso_minute
 from evidence_contract import MetricBucket, RuleLine, RuleReading, WorseWhen
 
 # Where these suites draw the algorithm's lines: the numbers the environment
@@ -72,7 +71,7 @@ def a_window_of(error_rates: list[float],
 
     return [
         MetricBucket(
-            bucket_id=to_iso_minute(_WINDOW_OPENS_AT + timedelta(minutes=offset)),
+            bucket_id=_WINDOW_OPENS_AT + timedelta(minutes=offset),
             error_rate=error_rate,
             p50_ms=p50_ms,
             p95_ms=p95_ms,

@@ -50,7 +50,7 @@ import psycopg
 import pytest
 from anomaly import find_onset, has_recovered_since
 from argus_testkit import Assertion, Scenario, all_of, calling, eventually
-from core import utc_now
+from core import the_minute, utc_now
 from core.models import IncidentStatus
 from core.replay import CallType
 from evidence_contract import MetricBucket
@@ -386,7 +386,7 @@ def _recovery_is_refused_since_the_restart() -> Assertion[datetime]:
 
         while utc_now() < deadline:
             if has_recovered_since(
-                _the_window(), _to_minute(restarted_at), the_configured_thresholds(),
+                _the_window(), restarted_at, the_configured_thresholds(),
                 onset=None
             ):
                 raise AssertionError(
@@ -470,10 +470,6 @@ def _the_departed_minutes() -> list[MetricBucket]:
 
 
 def _the_minutes_since(moment: datetime) -> list[MetricBucket]:
-    since = _to_minute(moment)
+    since = the_minute(moment)
 
     return [bucket for bucket in _the_window() if bucket.bucket_id >= since]
-
-
-def _to_minute(moment: datetime) -> str:
-    return moment.strftime("%Y-%m-%dT%H:%M:00Z")

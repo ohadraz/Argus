@@ -27,7 +27,6 @@ from argus_testkit import (
     the_answer_was,
     the_error_mentioned,
 )
-from core import to_iso
 from evidence_contract import MetricBucket, RuleLine, RuleReading, RuleSeries, SeriesQuery
 from metrics_source import (
     Measure,
@@ -65,7 +64,7 @@ def _a_minute(at: int) -> MetricBucket:
     from it. The odd minutes keep no cache and set no limit: absent stays
     absent."""
     return MetricBucket(
-        bucket_id=to_iso(MINUTES[at]),
+        bucket_id=MINUTES[at],
         error_rate=0.0125 * (at + 1),
         p50_ms=40 + at,
         p95_ms=120 + at,
@@ -208,7 +207,7 @@ def test_a_minute_of_a_window_longer_than_the_day_is_read_however_early_in_it(
         .given(source := stand_up(_a_source_last_heard_from_at(two_days_before))) \
         .when(lambda: source(SOME_SERVICE, two_days_before, MINUTES[4], rule_series=None)) \
         .then(the_answer_was([
-            _a_minute(0).model_copy(update={"bucket_id": to_iso(two_days_before)})
+            _a_minute(0).model_copy(update={"bucket_id": two_days_before})
         ]))
 
 
@@ -358,5 +357,5 @@ def _a_source_holding(*minutes: int) -> MetricsState:
 def _a_source_last_heard_from_at(minute: datetime) -> MetricsState:
     """A source whose one minute began at `minute`."""
     return MetricsState(SOME_SERVICE, minutes=(
-        _a_minute(0).model_copy(update={"bucket_id": to_iso(minute)}),
+        _a_minute(0).model_copy(update={"bucket_id": minute}),
     ))

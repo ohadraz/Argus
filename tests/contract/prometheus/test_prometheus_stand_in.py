@@ -39,6 +39,7 @@ from datetime import UTC, datetime, timedelta
 import httpx2
 import pytest
 from argus_testkit import Assertion, Scenario, all_of, as_handed
+from core import to_iso
 from evidence_contract import MetricBucket, RuleSeries, SeriesQuery, WorseWhen
 from log_source.target_service import TargetServiceLogSettings
 from metrics_source.prometheus_adapter import buckets_between
@@ -233,7 +234,7 @@ def _the_rules_series_came_back() -> Assertion[list[MetricBucket]]:
         if not any(bucket.rule_reading is not None for bucket in buckets):
             raise AssertionError(
                 f"Expected Prometheus to answer the rule's query for some minute, it "
-                f"answered for none of {[bucket.bucket_id for bucket in buckets]}: the "
+                f"answered for none of {[to_iso(bucket.bucket_id) for bucket in buckets]}: the "
                 f"query is not one it will run, or names a series the shop does not "
                 f"expose."
             )
@@ -258,8 +259,8 @@ def _it_reads_as(at_the_stand_in: list[MetricBucket]) -> Assertion[list[MetricBu
         if not both_answered:
             raise AssertionError(
                 f"Expected the stand-in to answer for a minute Prometheus answered for "
-                f"{[bucket.bucket_id for bucket in from_prometheus]}, "
-                f"it answered for {sorted(stood_in)}."
+                f"{[to_iso(bucket.bucket_id) for bucket in from_prometheus]}, "
+                f"it answered for {sorted(to_iso(minute) for minute in stood_in)}."
             )
 
         for bucket in both_answered:
@@ -268,8 +269,8 @@ def _it_reads_as(at_the_stand_in: list[MetricBucket]) -> Assertion[list[MetricBu
 
             if real != stand_in:
                 raise AssertionError(
-                    f"Expected minute [{bucket.bucket_id}] filled as the stand-in fills it, "
-                    f"Prometheus left {sorted(stand_in - real)} empty "
+                    f"Expected minute [{to_iso(bucket.bucket_id)}] filled as the stand-in "
+                    f"fills it, Prometheus left {sorted(stand_in - real)} empty "
                     f"and filled {sorted(real - stand_in)} the stand-in did not."
                 )
 
@@ -296,7 +297,7 @@ def _its_still_figures_are_the_stand_ins(
 
                 if real != stand_in:
                     raise AssertionError(
-                        f"Expected [{field}] in minute [{bucket.bucket_id}] to be the "
+                        f"Expected [{field}] in minute [{to_iso(bucket.bucket_id)}] to be the "
                         f"stand-in's [{stand_in}], Prometheus answered [{real}]."
                     )
 

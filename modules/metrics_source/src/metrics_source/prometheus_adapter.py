@@ -363,7 +363,7 @@ def buckets_between(service: str,
     return [
         MetricBucket.model_validate(
             {
-                "bucket_id": to_iso(minute),
+                "bucket_id": minute,
                 **_as_fields(readings[minute]),
                 RULE_READING_FIELD: rule_readings.get(minute)
             }

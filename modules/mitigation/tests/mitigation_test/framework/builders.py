@@ -7,7 +7,6 @@ from typing import Any
 from unittest.mock import MagicMock, create_autospec
 
 import pytest
-from core import to_iso_minute
 from evidence_contract import ChangeEvent, ChangeKind, FlagChange, MetricBucket
 from investigation_contract import FailureMode, Hypothesis
 from mitigation import Action, RevertFeatureFlag, StillWanted, UndoAttempt
@@ -391,7 +390,7 @@ def a_window_of(error_rates: list[float],
 
     return [
         MetricBucket(
-            bucket_id=to_iso_minute(WINDOW_START + timedelta(minutes=offset)),
+            bucket_id=WINDOW_START + timedelta(minutes=offset),
             error_rate=error_rate,
             p50_ms=CALM_P50_MS,
             p95_ms=CALM_P95_MS,

@@ -121,12 +121,12 @@ def test_the_model_is_told_the_rows_stop_and_when_they_stopped() -> None:
                 an_alert(stated_onset=A_STATED_ONSET_OF_AN_ABSENCE),
                 to_iso(A_STATED_ONSET_OF_AN_ABSENCE), the_window_that_stops,
                 how_the_minute_is_known=HowTheMinuteIsKnown.STATED_BY_THE_ALERT,
-                **_told_with(rows_stop_at=the_window_that_stops[-1].bucket_id)
+                **_told_with(rows_stop_at=to_iso(the_window_that_stops[-1].bucket_id))
             )
         ) \
         .then(
             _the_message_mentions(
-                the_window_that_stops[-1].bucket_id,
+                to_iso(the_window_that_stops[-1].bucket_id),
                 to_iso(AN_ALERT_TIME),
                 "stop"
             )
@@ -149,7 +149,7 @@ def test_the_model_is_not_told_a_window_that_stops_is_all_there_is_to_ask_for() 
                 an_alert(stated_onset=A_STATED_ONSET_OF_AN_ABSENCE),
                 to_iso(A_STATED_ONSET_OF_AN_ABSENCE), the_window_that_stops,
                 how_the_minute_is_known=HowTheMinuteIsKnown.STATED_BY_THE_ALERT,
-                **_told_with(rows_stop_at=the_window_that_stops[-1].bucket_id)
+                **_told_with(rows_stop_at=to_iso(the_window_that_stops[-1].bucket_id))
             )
         ) \
         .then(
@@ -243,7 +243,7 @@ def test_the_model_is_told_the_alerts_minute_had_not_been_reported_yet() -> None
             lambda: the_opening_message(
                 an_alert(stated_onset=None), to_iso_minute(AN_ALERT_TIME), a_window,
                 how_the_minute_is_known=HowTheMinuteIsKnown.NOTHING_DATES_IT,
-                **_told_with(rows_stop_at=a_window[-1].bucket_id)
+                **_told_with(rows_stop_at=to_iso(a_window[-1].bucket_id))
             )
         ) \
         .then(
@@ -444,7 +444,7 @@ def test_a_later_round_reading_no_minute_is_told_its_onset_was_measured_by_an_ea
     # an earlier round, to a round whose own read came back empty. "Measured from
     # the per-minute metrics below" would point at rows that are not there.
     earlier_onset = EstablishedOnset(
-        minute=a_window_that_starts_calm()[0].bucket_id, how_known=how_known
+        minute=to_iso(a_window_that_starts_calm()[0].bucket_id), how_known=how_known
     )
     no_minutes: list[MetricBucket] = []
 
@@ -475,7 +475,7 @@ def test_an_onset_dated_by_the_rules_line_is_never_said_to_depart_from_a_baselin
         .given(a_window) \
         .when(
             lambda: the_opening_message(
-                an_alert(), a_window[0].bucket_id, a_window,
+                an_alert(), to_iso(a_window[0].bucket_id), a_window,
                 how_the_minute_is_known=HowTheMinuteIsKnown.MEASURED_BY_THE_RULES_LINE,
                 **_told_with()
             )
@@ -483,7 +483,7 @@ def test_an_onset_dated_by_the_rules_line_is_never_said_to_depart_from_a_baselin
         .then(
             all_of(
                 _the_message_mentions(
-                    f"The incident began at {a_window[0].bucket_id}, measured",
+                    f"The incident began at {to_iso(a_window[0].bucket_id)}, measured",
                     "where the condition of the rule that fired began to hold",
                     "These are the minutes the onset was measured from"
                 ),
@@ -512,7 +512,7 @@ def test_the_minutes_are_carried_as_rows_rather_than_as_an_object_each() -> None
         .then(
             all_of(
                 _the_message_names_each_metric_once(),
-                _the_message_mentions(*(bucket.bucket_id for bucket in a_window))
+                _the_message_mentions(*(to_iso(bucket.bucket_id) for bucket in a_window))
             )
         )
 

@@ -20,7 +20,6 @@ from statistics import median, quantiles
 from typing import Final, NamedTuple
 
 from anomaly import failures_are_within_their_noise, is_within_its_own_noise
-from core import parse_iso
 from evidence_contract import MetricBucket, Quantile, WorseWhen
 from pydantic import BaseModel
 
@@ -329,15 +328,15 @@ def _either_side_of(buckets: list[MetricBucket],
                     began: datetime,
                     until: datetime | None) -> _Sides:
     """Every minute read, on its side of `began` and `until`."""
-    calm = [bucket for bucket in buckets if parse_iso(bucket.bucket_id) < began]
+    calm = [bucket for bucket in buckets if bucket.bucket_id < began]
 
     return _Sides(
         the_hour=[bucket for bucket in calm
-                  if parse_iso(bucket.bucket_id) >= began - BASELINE_WINDOW],
+                  if bucket.bucket_id >= began - BASELINE_WINDOW],
         calm=calm,
         broken=[bucket for bucket in buckets
-                if began <= parse_iso(bucket.bucket_id)
-                and (until is None or parse_iso(bucket.bucket_id) < until)]
+                if began <= bucket.bucket_id
+                and (until is None or bucket.bucket_id < until)]
     )
 
 
@@ -582,10 +581,10 @@ def rule_series_before(buckets: list[MetricBucket],
     `None` where no minute there carries a reading.
     """
     began = (alerted_at - looked_over).replace(second=0, microsecond=0)
-    read = sorted(((parse_iso(bucket.bucket_id), bucket.rule_reading)
+    read = sorted(((bucket.bucket_id, bucket.rule_reading)
                    for bucket in buckets
                    if bucket.rule_reading is not None
-                   and began <= parse_iso(bucket.bucket_id) < alerted_at),
+                   and began <= bucket.bucket_id < alerted_at),
                   key=lambda minute: minute[0])
 
     if not read:
@@ -618,7 +617,7 @@ def rule_held_before_the_onset(buckets: list[MetricBucket],
     began = (alerted_at - waits).replace(second=0, microsecond=0)
     readings = [bucket.rule_reading for bucket in buckets
                 if bucket.rule_reading is not None
-                and began <= parse_iso(bucket.bucket_id) < onset_at]
+                and began <= bucket.bucket_id < onset_at]
 
     if not readings or any(reading.line is None for reading in readings):
         return None
@@ -634,11 +633,11 @@ def first_minute_past_its_line(buckets: list[MetricBucket],
     fault that grows reaches the rule's line minutes after the onset, and the
     rule could not fire sooner. `None` where no minute there was past it.
     """
-    return next((parse_iso(bucket.bucket_id)
-                 for bucket in sorted(buckets, key=lambda each: parse_iso(each.bucket_id))
+    return next((bucket.bucket_id
+                 for bucket in sorted(buckets, key=lambda each: each.bucket_id)
                  if bucket.rule_reading is not None
                  and bucket.rule_reading.line is not None
-                 and onset_at <= parse_iso(bucket.bucket_id) < alerted_at
+                 and onset_at <= bucket.bucket_id < alerted_at
                  and bucket.rule_reading.is_past_its_line()),
                 None)
 
@@ -651,7 +650,7 @@ def a_line_was_read(buckets: list[MetricBucket],
     """
     return any(bucket.rule_reading is not None
                and bucket.rule_reading.line is not None
-               and onset_at <= parse_iso(bucket.bucket_id) < alerted_at
+               and onset_at <= bucket.bucket_id < alerted_at
                for bucket in buckets)
 
 

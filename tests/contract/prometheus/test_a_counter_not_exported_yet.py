@@ -399,7 +399,7 @@ def _it_is_ready(base_url: str) -> bool:
 def _the_minutes_read_were(expected: list[datetime]) -> Assertion[list[MetricBucket]]:
     def assertion(buckets: list[MetricBucket]) -> bool:
         missing = {to_iso(minute) for minute in expected} - {
-            bucket.bucket_id for bucket in buckets
+            to_iso(bucket.bucket_id) for bucket in buckets
         }
 
         if missing:
@@ -418,7 +418,7 @@ def _the_error_rate_was_nought_in_exactly(
 ) -> Assertion[list[MetricBucket]]:
     def assertion(buckets: list[MetricBucket]) -> bool:
         expected = [to_iso(minute) for minute in minutes]
-        nought = [bucket.bucket_id for bucket in buckets if bucket.error_rate == 0]
+        nought = [to_iso(bucket.bucket_id) for bucket in buckets if bucket.error_rate == 0]
 
         if nought != expected:
             raise AssertionError(

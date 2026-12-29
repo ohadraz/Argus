@@ -26,7 +26,7 @@ import random
 from collections.abc import Sequence
 from datetime import UTC, datetime, timedelta
 
-from core import to_iso_minute
+from core import to_iso
 from evidence_contract import MetricBucket, RuleLine, RuleReading
 
 # How many requests a minute's figures are measured over, and so how coarse the
@@ -69,7 +69,7 @@ def a_quiet_window_of(minutes: int, seed: int) -> list[MetricBucket]:
 
     return [
         a_quiet_minute_at(
-            to_iso_minute(_WINDOW_STARTS_AT + timedelta(minutes=offset)), entropy
+            _WINDOW_STARTS_AT + timedelta(minutes=offset), entropy
         )
         for offset in range(minutes)
     ]
@@ -106,7 +106,7 @@ def a_window_failing_at(rates: Sequence[float],
 
     return [
         MetricBucket(
-            bucket_id=to_iso_minute(_WINDOW_STARTS_AT + timedelta(minutes=minute)),
+            bucket_id=_WINDOW_STARTS_AT + timedelta(minutes=minute),
             error_rate=failures[minute] / requests[minute],
             p50_ms=A_CACHED_PAGE_MS,
             p95_ms=A_RECOMPUTED_PAGE_MS,
@@ -127,7 +127,7 @@ def a_window_failing_at(rates: Sequence[float],
     ]
 
 
-def a_quiet_minute_at(bucket_id: str, entropy: random.Random) -> MetricBucket:
+def a_quiet_minute_at(bucket_id: datetime, entropy: random.Random) -> MetricBucket:
     """One minute of ordinary traffic, measured the way the service measures it.
 
     The error rate is counted rather than chosen - a request either failed or it
@@ -227,7 +227,7 @@ def _every_core_of(bucket: MetricBucket) -> float:
     """
     if bucket.cpu_limit_cores is None:
         raise ValueError(
-            f"The minute [{bucket.bucket_id}] has no CPU limit, so it cannot be "
+            f"The minute [{to_iso(bucket.bucket_id)}] has no CPU limit, so it cannot be "
             f"saturated."
         )
 

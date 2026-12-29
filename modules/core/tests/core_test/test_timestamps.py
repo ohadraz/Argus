@@ -6,6 +6,9 @@ worth asking are the two a caller can get wrong without noticing: what happens
 to an instant that is not already in UTC, and what happens to precision finer
 than the format keeps.
 
+A contract carries a moment as `Moment`: an instant in the code, and today's text
+wherever it is written down.
+
 Both answers are "converted, never rejected", which is why they are tested
 rather than assumed. A function that quietly wrote a host's local hour would
 raise nothing and be wrong everywhere downstream, in a field nobody reads twice.
@@ -21,10 +24,30 @@ The clock every instant is read from, as a process meets it, is
 from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta, timezone
+from typing import Final
 
 import pytest
-from argus_testkit import Assertion, Scenario, an_error_was_raised, attempting
-from core.timestamps import parse_iso, to_iso, to_iso_minute, utc_now
+from argus_testkit import (
+    Assertion,
+    Scenario,
+    an_error_was_raised,
+    attempting,
+    the_answer_was,
+)
+from core.timestamps import (
+    Moment,
+    parse_iso,
+    the_minute,
+    the_second,
+    to_iso,
+    to_iso_minute,
+    utc_now,
+)
+from pydantic import BaseModel, ValidationError
+from pydantic.json_schema import JsonSchemaMode
+
+# What a client is told a tool takes, and what it answers with.
+EVERY_SCHEMA: Final[tuple[JsonSchemaMode, ...]] = ("validation", "serialization")
 
 
 @pytest.mark.unit
@@ -307,6 +330,96 @@ def test_to_iso_minute_is_the_same_for_any_instant_within_that_minute() -> None:
         .then(
             _both_named_the_same_minute()
         )
+
+
+# One moment, as a writer may spell it or hold it, and as Argus writes it.
+SOME_MOMENT = datetime(2026, 8, 20, 11, 45, 37, tzinfo=UTC)
+SOME_MOMENT_WRITTEN = "2026-08-20T11:45:37Z"
+EVERY_WAY_IT_ARRIVES = pytest.mark.parametrize("arriving", [
+    pytest.param(SOME_MOMENT_WRITTEN, id="as-argus-writes-it"),
+    pytest.param("2026-08-20T11:45:37+00:00", id="with-its-offset"),
+    pytest.param("2026-08-20T14:45:37+03:00", id="in-another-zone"),
+    pytest.param("2026-08-20T11:45:37", id="in-no-zone"),
+    pytest.param("2026-08-20T11:45:37.654321Z", id="with-a-fraction"),
+    pytest.param(SOME_MOMENT, id="an-instant"),
+    pytest.param(SOME_MOMENT.replace(microsecond=654321), id="an-instant-with-a-fraction"),
+    pytest.param(SOME_MOMENT.replace(tzinfo=None), id="an-instant-in-no-zone")
+])
+
+
+class _SomeContract(BaseModel):
+    """A contract that carries a moment."""
+
+    happened_at: Moment
+
+
+@pytest.mark.unit
+@EVERY_WAY_IT_ARRIVES
+def test_a_contracts_moment_is_one_instant_to_the_second_however_it_arrives(
+    arriving: str | datetime
+) -> None:
+    # A fraction kept until it is written would leave the value unequal to itself
+    # read back.
+    Scenario() \
+        .given(handed := {"happened_at": arriving}) \
+        .when(lambda: _SomeContract.model_validate(handed).happened_at) \
+        .then(the_answer_was(SOME_MOMENT))
+
+
+@pytest.mark.unit
+@EVERY_WAY_IT_ARRIVES
+def test_a_contracts_moment_is_written_as_every_timestamp_is(arriving: str | datetime) -> None:
+    # As JSON, and as the plain values a saved walk and a tool's answer are made of.
+    Scenario() \
+        .given(a_contract := _SomeContract.model_validate({"happened_at": arriving})) \
+        .when(lambda: (a_contract.model_dump(), a_contract.model_dump(mode="json"),
+                       a_contract.model_dump_json())) \
+        .then(the_answer_was((
+            {"happened_at": SOME_MOMENT_WRITTEN},
+            {"happened_at": SOME_MOMENT_WRITTEN},
+            f'{{"happened_at":"{SOME_MOMENT_WRITTEN}"}}'
+        )))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("no_moment", ["", "ERROR", None, 1787226337])
+def test_a_contracts_moment_that_is_no_timestamp_is_refused(no_moment: object) -> None:
+    # A number too, which pydantic would read as seconds since the epoch.
+    Scenario() \
+        .given(handed := {"happened_at": no_moment}) \
+        .when(attempting(lambda: _SomeContract.model_validate(handed))) \
+        .then(an_error_was_raised(ValidationError))
+
+
+@pytest.mark.unit
+def test_a_contracts_moment_is_text_in_its_schema_and_nothing_more() -> None:
+    # As it was before it was an instant: a tool's schema is what a client is told.
+    Scenario() \
+        .when(lambda: [_SomeContract.model_json_schema(mode=mode)["properties"]["happened_at"]
+                       for mode in EVERY_SCHEMA]) \
+        .then(the_answer_was([{"title": "Happened At", "type": "string"} for _ in EVERY_SCHEMA]))
+
+
+@pytest.mark.unit
+@EVERY_WAY_IT_ARRIVES
+def test_the_second_is_the_value_a_moment_is_written_as(arriving: str | datetime) -> None:
+    Scenario() \
+        .given(
+            an_instant := parse_iso(arriving) if isinstance(arriving, str) else arriving
+        ) \
+        .when(lambda: the_second(an_instant)) \
+        .then(the_answer_was(SOME_MOMENT))
+
+
+@pytest.mark.unit
+def test_the_minute_is_the_start_of_the_minute_an_instant_falls_in() -> None:
+    a_moment_in_another_zone = datetime(2026, 8, 20, 14, 45, 37, 654321,
+                                        tzinfo=timezone(timedelta(hours=3)))
+
+    Scenario() \
+        .given(a_moment_in_another_zone) \
+        .when(lambda: the_minute(a_moment_in_another_zone)) \
+        .then(the_answer_was(datetime(2026, 8, 20, 11, 45, tzinfo=UTC)))
 
 
 @pytest.mark.unit

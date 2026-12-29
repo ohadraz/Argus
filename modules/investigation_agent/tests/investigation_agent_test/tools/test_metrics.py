@@ -14,6 +14,7 @@ from unittest.mock import Mock, call, create_autospec
 import pytest
 from agent_runtime import RETRIEVED_TAG, ToolDefinition, ToolResult
 from argus_testkit import Assertion, Scenario, all_of
+from core import parse_iso, to_iso
 from evidence_contract import MetricBucket, RuleReading
 from investigation_agent.minutes import (
     HOW_THE_ROWS_ARE_LAID_OUT,
@@ -84,7 +85,7 @@ def test_the_buckets_that_came_back_are_what_the_model_is_shown() -> None:
     # A channel that reads correctly and reports nothing is the failure this
     # catches: the model would see an empty result and conclude the minutes
     # were unremarkable, which is not what was retrieved.
-    a_bucket_that_came_back = _a_bucket(bucket_id="2026-08-29T22:16:00Z", error_rate=0.42)
+    a_bucket_that_came_back = _a_bucket(minute="2026-08-29T22:16:00Z", error_rate=0.42)
     some_fetch_metrics = create_autospec(
         MetricsFetcher, instance=True, return_value=[a_bucket_that_came_back]
     )
@@ -108,8 +109,8 @@ def test_the_minutes_are_shown_as_the_opening_shows_them_with_what_the_rows_leav
     # asked for any narrower. What Argus says of the rows is Argus's own, so it
     # stands before what was retrieved and never inside it.
     some_minutes = [
-        _a_bucket(bucket_id="2026-08-29T22:16:00Z", error_rate=0.02),
-        _a_bucket(bucket_id="2026-08-29T22:17:00Z", error_rate=0.42)
+        _a_bucket(minute="2026-08-29T22:16:00Z", error_rate=0.02),
+        _a_bucket(minute="2026-08-29T22:17:00Z", error_rate=0.42)
     ]
     some_fetch_metrics = create_autospec(MetricsFetcher, instance=True,
                                          return_value=some_minutes)
@@ -134,7 +135,7 @@ def test_the_minutes_are_shown_as_the_opening_shows_them_with_what_the_rows_leav
 def test_the_rules_column_is_explained_before_the_rows_that_carry_it() -> None:
     some_rule = "kuki-rule"
     some_fetch_metrics = create_autospec(MetricsFetcher, instance=True, return_value=[
-        _a_bucket(bucket_id="2026-08-29T22:16:00Z", error_rate=0.02).model_copy(
+        _a_bucket(minute="2026-08-29T22:16:00Z", error_rate=0.02).model_copy(
             update={THE_RULES_COLUMN: RuleReading(value=0.4, worse_when="below")})
     ])
 
@@ -312,8 +313,8 @@ def _the_result_shows(bucket: MetricBucket) -> Assertion[ToolResult]:
     """The minute, and what it looked like, both legible to the model."""
     def assertion(result: ToolResult) -> bool:
         missing = [
-            str(value) for value in (bucket.bucket_id, bucket.error_rate)
-            if str(value) not in result.content
+            said for said in (to_iso(bucket.bucket_id), str(bucket.error_rate))
+            if said not in result.content
         ]
         if missing:
             raise AssertionError(
@@ -398,14 +399,14 @@ def _the_tool_takes_no_arguments() -> Assertion[ToolDefinition]:
     return assertion
 
 
-def _a_bucket(bucket_id: str, error_rate: float) -> MetricBucket:
+def _a_bucket(minute: str, error_rate: float) -> MetricBucket:
     """One minute of metrics, with only the two numbers a test names.
 
     The rest are required by the model and irrelevant to every test here, so
     they are fixed rather than parameterised.
     """
     return MetricBucket(
-        bucket_id=bucket_id,
+        bucket_id=parse_iso(minute),
         error_rate=error_rate,
         p50_ms=40,
         p95_ms=120,

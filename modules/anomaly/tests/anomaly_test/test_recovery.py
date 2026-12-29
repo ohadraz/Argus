@@ -21,7 +21,7 @@ from anomaly import (
     rises_above_its_calm,
 )
 from argus_testkit import Assertion, Scenario, the_answer_was
-from core import parse_iso, to_iso, to_iso_minute
+from core import to_iso
 from evidence_contract import MetricBucket, RuleLine
 
 from anomaly_test.framework.anomaly import (
@@ -450,7 +450,7 @@ def test_a_service_clear_one_minute_in_three_has_recovered_from_none_of_them() -
     Scenario() \
         .given(a_window) \
         .when(lambda: {
-            bucket.bucket_id: has_recovered_since(
+            to_iso(bucket.bucket_id): has_recovered_since(
                 a_window, bucket.bucket_id, DEFAULT_THRESHOLDS, onset=None
             )
             for bucket in a_window[CALM_MINUTES:]
@@ -1324,9 +1324,7 @@ def test_a_window_whose_last_minute_holds_the_moment_has_a_reading_since_it() ->
     # the incident's, so an onset at 10:05:30 in a window whose last reading is
     # 10:05 was read.
     a_window = a_window_of([CALM_ERROR_RATE] * CALM_MINUTES)
-    half_way_through_the_last_minute = to_iso(
-        parse_iso(a_window[-1].bucket_id) + timedelta(seconds=30)
-    )
+    half_way_through_the_last_minute = a_window[-1].bucket_id + timedelta(seconds=30)
 
     Scenario() \
         .given(
@@ -1344,7 +1342,7 @@ def test_a_window_whose_last_minute_holds_the_moment_has_a_reading_since_it() ->
 def test_a_window_with_no_minutes_in_it_has_no_reading_since_anything() -> None:
     # The degenerate case, and the one a monitoring blind spot reaches: nothing
     # was published, so there is no minute to be before or after anything.
-    dont_care_minute = to_iso_minute(datetime(2026, 1, 1, tzinfo=UTC))
+    dont_care_minute = datetime(2026, 1, 1, tzinfo=UTC)
     no_window: list[MetricBucket] = []
 
     Scenario() \
@@ -1651,7 +1649,7 @@ def test_a_window_has_lost_the_calm_where_little_is_left_and_the_incident_is_hal
     )
     # An onset an alert stated is dated to its second, and the minute holding it
     # is the incident's.
-    the_onset = to_iso(parse_iso(a_window[calm_minutes].bucket_id) + timedelta(seconds=30))
+    the_onset = a_window[calm_minutes].bucket_id + timedelta(seconds=30)
     the_action = a_window[calm_minutes + the_incidents].bucket_id
 
     Scenario() \
@@ -1864,7 +1862,7 @@ def test_a_heap_a_new_process_emptied_is_no_part_of_the_incident_that_came_back(
     )
     a_window = as_read[:-since] + [
         bucket.model_copy(update={
-            "process_start_time_seconds": parse_iso(bucket.bucket_id).timestamp()
+            "process_start_time_seconds": bucket.bucket_id.timestamp()
         })
         for bucket in as_read[-since:]
     ]
@@ -1973,18 +1971,18 @@ def _every_poll_agreed_it_had_recovered() -> Assertion[dict[int, bool]]:
     return every_poll_agreed_it_had_recovered
 
 
-def _the_minute_after(bucket_id: str) -> str:
-    return to_iso_minute(parse_iso(bucket_id) + timedelta(minutes=1))
+def _the_minute_after(bucket_id: datetime) -> datetime:
+    return bucket_id + timedelta(minutes=1)
 
 
-def _back_to_normal_at(expected: str | None) -> Assertion[str | None]:
+def _back_to_normal_at(expected: datetime | None) -> Assertion[datetime | None]:
     """That the service was back inside the range it keeps when nothing is
     wrong from this minute - or, for `None`, at no minute the window holds."""
-    def back_to_normal_at(minute: str | None) -> bool:
+    def back_to_normal_at(minute: datetime | None) -> bool:
         if minute != expected:
             raise AssertionError(
-                f"Expected the service back to normal from [{expected}], and it was "
-                f"[{minute}]."
+                f"Expected the service back to normal from [{_said(expected)}], and it was "
+                f"[{_said(minute)}]."
             )
 
         return True
@@ -2487,12 +2485,12 @@ def _it_holds_for_and_is_waited_for(must_hold: int,
     return it_holds_for_and_is_waited_for
 
 
-def _the_recovery_is(expected: str) -> Assertion[str | None]:
+def _the_recovery_is(expected: datetime) -> Assertion[datetime | None]:
     """That the incident was measured as ending at this minute."""
-    def the_recovery_is(recovery: str | None) -> bool:
+    def the_recovery_is(recovery: datetime | None) -> bool:
         if recovery != expected:
             raise AssertionError(
-                f"Expected recovery at [{expected}], and it was [{recovery}]."
+                f"Expected recovery at [{_said(expected)}], and it was [{_said(recovery)}]."
             )
 
         return True
@@ -2500,7 +2498,7 @@ def _the_recovery_is(expected: str) -> Assertion[str | None]:
     return the_recovery_is
 
 
-def _it_never_recovered() -> Assertion[str | None]:
+def _it_never_recovered() -> Assertion[datetime | None]:
     """That no minute in the window reads as the incident ending.
 
     Separate from `_the_recovery_is`, for the reason `_no_onset_was_found` is
@@ -2508,16 +2506,20 @@ def _it_never_recovered() -> Assertion[str | None]:
     a measurement bounded by it is a lower bound rather than a figure. A page
     that printed the two the same way is the defect this rule exists to end.
     """
-    def it_never_recovered(recovery: str | None) -> bool:
+    def it_never_recovered(recovery: datetime | None) -> bool:
         if recovery is not None:
             raise AssertionError(
                 f"Expected the window to end still broken, and recovery was "
-                f"reported at [{recovery}]."
+                f"reported at [{_said(recovery)}]."
             )
 
         return True
 
     return it_never_recovered
+
+
+def _said(minute: datetime | None) -> str | None:
+    return to_iso(minute) if minute is not None else None
 
 
 def _the_waits_are(expected: dict[str, int]) -> Assertion[dict[str, int]]:
@@ -2657,9 +2659,7 @@ def test_a_new_process_seen_only_in_the_minute_holding_the_moment_serves_since_i
     as_read = [
         *before, the_last.model_copy(update={"process_start_time_seconds": started_again})
     ]
-    half_way_through_the_last_minute = to_iso(
-        parse_iso(the_last.bucket_id) + timedelta(seconds=30)
-    )
+    half_way_through_the_last_minute = the_last.bucket_id + timedelta(seconds=30)
 
     Scenario() \
         .given(as_read) \
@@ -2693,12 +2693,12 @@ class _AnAction(NamedTuple):
 
     window: list[MetricBucket]
     taken_after: int
-    onset: str | None
+    onset: datetime | None
 
-    def the_first_minute_since(self) -> str:
+    def the_first_minute_since(self) -> datetime:
         return self.window[self.taken_after].bucket_id
 
-    def the_minute_it_was_taken_in(self) -> str:
+    def the_minute_it_was_taken_in(self) -> datetime:
         return self.window[self.taken_after - 1].bucket_id
 
     def the_window_as_it_was_taken(self) -> list[MetricBucket]:

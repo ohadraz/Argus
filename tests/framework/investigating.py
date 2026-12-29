@@ -26,6 +26,7 @@ from unittest.mock import create_autospec
 from agent_runtime import Budget, ToolDefinition, conversations_through
 from anomaly import AnomalySettings, AnomalyThresholds
 from conversation_contract import Leads
+from core import parse_iso
 from core.replay import Recorder
 from core.still_wanted import StillWanted
 from evidence_contract import (
@@ -141,7 +142,7 @@ def metrics_that_show_an_onset(*,
     """
     return [
         MetricBucket(
-            bucket_id=A_CALM_MINUTE,
+            bucket_id=parse_iso(A_CALM_MINUTE),
             error_rate=0.01,
             p50_ms=40,
             p95_ms=120,
@@ -153,7 +154,7 @@ def metrics_that_show_an_onset(*,
             cpu_limit_cores=3.0
         ),
         MetricBucket(
-            bucket_id=SOME_ONSET,
+            bucket_id=parse_iso(SOME_ONSET),
             error_rate=0.31,
             p50_ms=60,
             p95_ms=900,

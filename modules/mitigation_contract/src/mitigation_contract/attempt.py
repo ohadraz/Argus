@@ -48,9 +48,9 @@ class Attempt(BaseModel):
     different attempt from the one that was made, and a worse lie than saying
     nothing, because the model would reason about the switch.
 
-    `occurred_at` is an ISO-8601 wire-format string, matching
-    `FlagChange.occurred_at` and `MetricBucket.bucket_id`: it is read beside
-    them, and a second time format would be one more thing to get wrong.
+    `occurred_at` is the text `core.to_iso` writes, and stays text by decision
+    where evidence carries an instant (`core.Moment`): one place writes it, and
+    the one that reads it prints it as it is.
     """
 
     identity: ActionIdentity

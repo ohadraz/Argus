@@ -24,9 +24,7 @@ class FlagChange(BaseModel):
     in before. Undoing the change is therefore setting it to `not enabled`,
     and that is the one direction-agnostic statement of what mitigation does.
 
-    `occurred_at` is an ISO-8601 wire-format string, matching
-    `MetricBucket.bucket_id` and `ChangeEvent.occurred_at` - it gets compared
-    against an onset, and wants the string the rest of the system speaks.
+    `occurred_at` is the text `core.to_iso` writes, as `ChangeEvent.occurred_at` is.
     """
 
     flag: str

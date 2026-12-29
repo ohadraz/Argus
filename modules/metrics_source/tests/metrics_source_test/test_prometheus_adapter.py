@@ -363,7 +363,7 @@ def test_a_minutes_samples_become_that_minutes_bucket() -> None:
         .then(
             the_answer_was([
                 MetricBucket(
-                    bucket_id=to_iso(some_minute),
+                    bucket_id=some_minute,
                     error_rate=0.015,
                     p50_ms=120,
                     p95_ms=340,
@@ -1972,7 +1972,7 @@ def _no_error_rate_in(a_minute: datetime,
 
 def _the_error_rates_were(expected: Mapping[str, float]) -> Assertion[list[MetricBucket]]:
     def assertion(buckets: list[MetricBucket]) -> bool:
-        reported = {bucket.bucket_id: bucket.error_rate for bucket in buckets}
+        reported = {to_iso(bucket.bucket_id): bucket.error_rate for bucket in buckets}
 
         if reported != expected:
             raise AssertionError(
@@ -2156,7 +2156,7 @@ def _the_end_of(minute: datetime) -> float:
 
 def _the_buckets_were_for(minutes: list[str]) -> Assertion[list[MetricBucket]]:
     def assertion(buckets: list[MetricBucket]) -> bool:
-        reported = [bucket.bucket_id for bucket in buckets]
+        reported = [to_iso(bucket.bucket_id) for bucket in buckets]
 
         if reported != minutes:
             raise AssertionError(

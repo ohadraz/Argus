@@ -48,7 +48,7 @@ from argus_testkit.assertions import (
     the_error_mentioned,
 )
 from argus_testkit.scenario import Scenario, attempting, calling
-from core import parse_iso
+from core import to_iso
 from core.replay import Receipts
 from evidence_contract import (
     ChangeEvent,
@@ -799,7 +799,7 @@ def _drilling_down_from_metrics_to_logs(endpoint: ReadMcpEndpoint,
         window_start, window_end = _a_window_anchored_on(onset)
 
         return _DrillDown(
-            onset=onset,
+            onset=to_iso(onset),
             lines=read.get_log_lines(
                 service=SOME_SERVICE,
                 window_start=window_start,
@@ -810,18 +810,17 @@ def _drilling_down_from_metrics_to_logs(endpoint: ReadMcpEndpoint,
     return _asking_the_server(endpoint, both_phases)
 
 
-def _a_window_anchored_on(onset: str) -> tuple[str, str]:
+def _a_window_anchored_on(onset: datetime) -> tuple[str, str]:
     """The log window §16 anchors on onset rather than on the alert time.
 
     Back by the configured lookback, which is what has to contain the cause;
     forward by the lookahead, which contains the symptoms already seen.
     """
     settings = EvidenceWindows()
-    onset_minute = parse_iso(onset)
 
     return (
-        an_iso_minute(onset_minute - timedelta(minutes=settings.log_initial_lookback_minutes)),
-        an_iso_minute(onset_minute + timedelta(minutes=settings.log_initial_lookahead_minutes))
+        an_iso_minute(onset - timedelta(minutes=settings.log_initial_lookback_minutes)),
+        an_iso_minute(onset + timedelta(minutes=settings.log_initial_lookahead_minutes))
     )
 
 

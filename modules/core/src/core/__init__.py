@@ -36,10 +36,13 @@ from core.fencing import Fence, Holding, RunLost
 from core.http_credentials import AUTHORIZATION_HEADER, BASIC_SCHEME, BEARER_SCHEME
 from core.ids import UuidStr, new_id
 from core.timestamps import (
+    Moment,
     in_real_time,
     parse_iso,
     sleep_on_the_clock,
     the_clock,
+    the_minute,
+    the_second,
     to_iso,
     to_iso_minute,
     utc_now,
@@ -54,6 +57,7 @@ __all__ = [
     "DeclaredSettings",
     "Fence",
     "Holding",
+    "Moment",
     "RunLost",
     "TelemetrySettings",
     "UNREADABLE",
@@ -67,6 +71,8 @@ __all__ = [
     "text_under",
     "the_clock",
     "the_clock_named_by",
+    "the_minute",
+    "the_second",
     "to_iso",
     "to_iso_minute",
     "utc_now",

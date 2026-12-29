@@ -3810,7 +3810,7 @@ def _metrics_showing(incident_id: str, minute: datetime) -> MetricsRetrieved:
         window_start=to_iso(minute),
         window_end=to_iso(minute),
         buckets=[MetricBucket(
-            bucket_id=to_iso(minute),
+            bucket_id=minute,
             error_rate=0.2,
             p50_ms=120,
             p95_ms=240,

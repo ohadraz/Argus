@@ -7,8 +7,10 @@ that reads them again where the opening had none to show.
 
 from __future__ import annotations
 
+from datetime import datetime
 from typing import Final
 
+from core import to_iso
 from evidence_contract import RULE_READING_FIELD, MetricBucket, RuleReading
 
 from investigation_agent.onset import which_way_the_rules_series_is_worse
@@ -107,12 +109,16 @@ def the_minutes_as_rows(metric_buckets: list[MetricBucket]) -> str:
 
 
 def _the_cell(reading: object) -> str:
-    """One reading as a row writes it: empty where there is none, and a rule's
-    reading as the number its rule compares."""
+    """One reading as a row writes it: empty where there is none, a rule's
+    reading as the number its rule compares, and the minute as every moment is
+    written - which `str` of one is not."""
     if reading is None:
         return ""
 
     if isinstance(reading, RuleReading):
         return str(reading.value)
+
+    if isinstance(reading, datetime):
+        return to_iso(reading)
 
     return str(reading)

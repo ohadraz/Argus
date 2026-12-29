@@ -955,7 +955,7 @@ def test_the_opening_message_is_written_from_what_the_loop_measured_and_was_hand
                 [a_reading_already_made],
                 opened_already_elevated=True,
                 how_the_minute_is_known=HowTheMinuteIsKnown.MEASURED,
-                rows_stop_at=a_window[-1].bucket_id,
+                rows_stop_at=to_iso(a_window[-1].bucket_id),
                 could_hide_an_incident=True,
                 placement=RecordedPlacement(onset=parse_iso(the_onset_of(a_window)),
                                             pods=tuple(a_pair_of_pods)),
@@ -1114,7 +1114,7 @@ def test_an_onset_measured_before_a_stated_absence_leaves_the_incident_unread() 
     # were never seen - and only the minute it states can put it.
     investigation = an_investigation(a_model_that_says(a_turn_answering(an_explanation())))
     window = a_window_that_starts_calm()
-    the_first_unread_minute = parse_iso(window[-1].bucket_id) + timedelta(minutes=1)
+    the_first_unread_minute = window[-1].bucket_id + timedelta(minutes=1)
 
     Scenario() \
         .given(
@@ -4028,7 +4028,7 @@ def test_a_later_round_works_from_the_onset_an_earlier_round_established() -> No
     # after a revert - rather than a better reading of when the incident began.
     some_metrics = a_window_that_starts_calm()
     earlier_onset = EstablishedOnset(
-        minute=some_metrics[0].bucket_id, how_known=HowTheMinuteIsKnown.MEASURED
+        minute=to_iso(some_metrics[0].bucket_id), how_known=HowTheMinuteIsKnown.MEASURED
     )
     a_pair_of_pods = a_pair_of_pods_either_side_of(earlier_onset.minute)
     published: list[IncidentEvent] = []
@@ -4058,7 +4058,7 @@ def test_a_later_round_is_told_how_the_earlier_round_knew_its_onset() -> None:
     # stated minute would be graded by a departure that followed the action.
     some_metrics = a_window_that_starts_calm()
     earlier_onset = EstablishedOnset(
-        minute=some_metrics[0].bucket_id, how_known=HowTheMinuteIsKnown.STATED_BY_THE_ALERT
+        minute=to_iso(some_metrics[0].bucket_id), how_known=HowTheMinuteIsKnown.STATED_BY_THE_ALERT
     )
     investigation = an_investigation(a_model_that_says(a_turn_answering(an_explanation())))
 
@@ -4104,7 +4104,7 @@ def test_a_departure_only_the_rules_series_shows_is_measured_and_investigated() 
         ) \
         .then(
             all_of(
-                the_onset_published_was(published, some_metrics[CALM_MINUTES].bucket_id),
+                the_onset_published_was(published, to_iso(some_metrics[CALM_MINUTES].bucket_id)),
                 _nothing_was_disproven(),
                 _the_model_was_asked(investigation.model, times=1)
             )

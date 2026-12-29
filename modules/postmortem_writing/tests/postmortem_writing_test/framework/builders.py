@@ -31,7 +31,7 @@ from agent_runtime import (
 from anomaly import AnomalyThresholds
 from argus_testkit import Kept
 from conversation_contract import Meaning, ThreadMessage, Weighing
-from core import to_iso
+from core import the_minute, to_iso
 from core.models import Alert, IncidentStatus, RecordedReference, a_chat_message
 from evidence_contract import (
     AlertRuleStanding,
@@ -993,7 +993,7 @@ def a_bucket(at: datetime,
              request_volume: int = 1_000,
              cpu_used_cores: float = 0.77) -> MetricBucket:
     return MetricBucket(
-        bucket_id=at.strftime("%Y-%m-%dT%H:%M"),
+        bucket_id=the_minute(at),
         error_rate=error_rate,
         p50_ms=20,
         p95_ms=p95_ms,

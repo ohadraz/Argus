@@ -438,7 +438,9 @@ class Investigator:
         # read. A measured onset cannot answer it - it is a minute of this very window,
         # so asked of that one the answer is yes whatever came after - and the gate
         # pairs this with the stated onset, so the two have to be about one minute.
-        the_incident_was_read = has_a_reading_since(metric_buckets, stated_onset or onset)
+        the_incident_was_read = has_a_reading_since(
+            metric_buckets, parse_iso(stated_onset or onset)
+        )
 
         dispatcher = Dispatcher(
             service=alert.service,
@@ -1585,8 +1587,8 @@ def _the_metrics_read(alert: Alert,
         narrator.say(
             MetricsRetrieved,
             incident_id=narrator.incident_id,
-            window_start=metric_buckets[0].bucket_id if metric_buckets else None,
-            window_end=metric_buckets[-1].bucket_id if metric_buckets else None,
+            window_start=to_iso(metric_buckets[0].bucket_id) if metric_buckets else None,
+            window_end=to_iso(metric_buckets[-1].bucket_id) if metric_buckets else None,
             buckets=metric_buckets,
             # Measured here and said here, because the alert's firing time is not
             # in the event and the story is told from the event alone.

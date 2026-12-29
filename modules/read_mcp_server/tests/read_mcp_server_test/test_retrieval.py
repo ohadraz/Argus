@@ -827,8 +827,8 @@ def _the_buckets_are(expected: list[MetricBucket]) -> Assertion[list[MetricBucke
     def assertion(served: list[MetricBucket]) -> bool:
         if served != expected:
             raise AssertionError(
-                f"Expected the buckets {[bucket.bucket_id for bucket in expected]}, "
-                f"got {[bucket.bucket_id for bucket in served]}."
+                f"Expected the buckets {[to_iso(bucket.bucket_id) for bucket in expected]}, "
+                f"got {[to_iso(bucket.bucket_id) for bucket in served]}."
             )
 
         return True
@@ -869,7 +869,7 @@ def _an_error_with_a_traceback(at: datetime) -> LogEntry:
 
 def _a_bucket(minute: datetime, error_rate: float = 0.01) -> MetricBucket:
     return MetricBucket(
-        bucket_id=an_iso_minute(minute),
+        bucket_id=minute,
         error_rate=error_rate,
         p50_ms=40,
         p95_ms=200,

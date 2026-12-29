@@ -30,6 +30,7 @@ from typing import Final
 
 import pytest
 from argus_testkit import Assertion, Scenario, all_of
+from core import parse_iso
 from evidence_contract import MetricBucket, RuleReading
 from narration.metrics import BucketRow, a_bucket_row, in_minute_order
 
@@ -127,7 +128,7 @@ def test_a_minute_keeps_its_own_identity_and_gains_a_clock_time() -> None:
     the_clock_time_it_reads_as = datetime.fromisoformat(SOME_MINUTE).strftime("%H:%M")
 
     Scenario() \
-        .given(a_minute := _a_bucket(bucket_id=SOME_MINUTE)) \
+        .given(a_minute := _a_bucket(minute=SOME_MINUTE)) \
         .when(lambda: a_bucket_row(a_minute)) \
         .then(all_of(_it_is_keyed_by(SOME_MINUTE), _it_reads_as(the_clock_time_it_reads_as)))
 
@@ -345,11 +346,11 @@ def test_the_minute_a_new_process_served_is_marked_restarted() -> None:
     Scenario() \
         .given(
             a_window_across_a_restart := [
-                a_bucket_row(_a_bucket(bucket_id=AN_EARLIER_MINUTE,
+                a_bucket_row(_a_bucket(minute=AN_EARLIER_MINUTE,
                                        process_start_time_seconds=SOME_PROCESS_STARTED_AT)),
-                a_bucket_row(_a_bucket(bucket_id=SOME_MINUTE,
+                a_bucket_row(_a_bucket(minute=SOME_MINUTE,
                                        process_start_time_seconds=A_REPLACEMENT_STARTED_AT)),
-                a_bucket_row(_a_bucket(bucket_id=A_LATER_MINUTE,
+                a_bucket_row(_a_bucket(minute=A_LATER_MINUTE,
                                        process_start_time_seconds=A_REPLACEMENT_STARTED_AT))
             ]
         ) \
@@ -368,9 +369,9 @@ def test_a_minute_whose_process_began_earlier_than_the_one_above_is_not_marked()
     Scenario() \
         .given(
             a_window_across_a_scale_in := [
-                a_bucket_row(_a_bucket(bucket_id=AN_EARLIER_MINUTE,
+                a_bucket_row(_a_bucket(minute=AN_EARLIER_MINUTE,
                                        process_start_time_seconds=SOME_PROCESS_STARTED_AT)),
-                a_bucket_row(_a_bucket(bucket_id=SOME_MINUTE,
+                a_bucket_row(_a_bucket(minute=SOME_MINUTE,
                                        process_start_time_seconds=AN_OLDER_PROCESS_STARTED_AT))
             ]
         ) \
@@ -386,11 +387,11 @@ def test_a_restart_is_looked_for_once_the_minutes_are_in_order() -> None:
     Scenario() \
         .given(
             a_replaced_process_read_first := [
-                a_bucket_row(_a_bucket(bucket_id=A_LATER_MINUTE,
+                a_bucket_row(_a_bucket(minute=A_LATER_MINUTE,
                                        process_start_time_seconds=A_REPLACEMENT_STARTED_AT)),
-                a_bucket_row(_a_bucket(bucket_id=AN_EARLIER_MINUTE,
+                a_bucket_row(_a_bucket(minute=AN_EARLIER_MINUTE,
                                        process_start_time_seconds=SOME_PROCESS_STARTED_AT)),
-                a_bucket_row(_a_bucket(bucket_id=SOME_MINUTE,
+                a_bucket_row(_a_bucket(minute=SOME_MINUTE,
                                        process_start_time_seconds=SOME_PROCESS_STARTED_AT))
             ]
         ) \
@@ -408,7 +409,7 @@ def test_the_first_minute_shown_is_never_marked_restarted() -> None:
     Scenario() \
         .given(
             a_lone_minute := [
-                a_bucket_row(_a_bucket(bucket_id=SOME_MINUTE,
+                a_bucket_row(_a_bucket(minute=SOME_MINUTE,
                                        process_start_time_seconds=A_REPLACEMENT_STARTED_AT))
             ]
         ) \
@@ -417,7 +418,7 @@ def test_the_first_minute_shown_is_never_marked_restarted() -> None:
 
 
 def _a_bucket(error_rate: float = DONT_CARE_ERROR_RATE,
-              bucket_id: str = SOME_MINUTE,
+              minute: str = SOME_MINUTE,
               memory_used_bytes: int = SOME_MEMORY_USED,
               memory_limit_bytes: int | None = SOME_MEMORY_LIMIT,
               cpu_used_cores: float = SOME_CPU_USED,
@@ -427,7 +428,7 @@ def _a_bucket(error_rate: float = DONT_CARE_ERROR_RATE,
               rule_reading: RuleReading | None = None) -> MetricBucket:
     """One minute of metrics, with latencies and a volume no test here sets."""
     return MetricBucket(
-        bucket_id=bucket_id,
+        bucket_id=parse_iso(minute),
         error_rate=error_rate,
         p50_ms=DONT_CARE_P50_MS,
         p95_ms=DONT_CARE_P95_MS,

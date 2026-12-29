@@ -39,7 +39,7 @@ from decimal import Decimal
 from typing import NamedTuple
 
 from anomaly import AnomalyThresholds, find_back_to_normal, find_recovery
-from core import parse_iso, to_iso
+from core import the_second
 from evidence_contract import AlertRuleStanding, MetricBucket, SeriesQuery, Unit
 from incident_cost import RateTable, estimate_loss
 from pydantic import BaseModel, Field
@@ -266,7 +266,7 @@ def measure(evidence: IncidentEvidence, sources: Sources) -> Measurements:
     # rule is handed, and a noisier stretch hours earlier would move the bar a
     # minute is told apart by.
     recent = [bucket for bucket in metrics
-              if parse_iso(bucket.bucket_id) >= began - BASELINE_WINDOW]
+              if bucket.bucket_id >= began - BASELINE_WINDOW]
     resumed = sight.resumed if sight is not None else None
     if resumed is not None:
         # A stretch the metrics did not cover ends where they resume, whatever
@@ -438,7 +438,7 @@ def _the_sight_lost(metrics: list[MetricBucket],
         return None
 
     after = sorted(minute for bucket in metrics
-                   if (minute := parse_iso(bucket.bucket_id)) >= began)
+                   if (minute := bucket.bucket_id) >= began)
     if not after:
         return _Sight(stopped_at=began)
 
@@ -510,9 +510,6 @@ def _when_the_service_came_back(recorded: datetime | None,
     verdict was reached. Those say when Argus acted and when it concluded, and a
     service does not recover because somebody acted on it.
 
-    As an instant rather than the `bucket_id` the detector answers with, because
-    everything here subtracts it from another instant.
-
     From `began` on, the instant the incident is dated from, for the reason
     Mitigation dates its own from the onset: a window re-read for where the
     incident started can open on an earlier episode and end that one instead.
@@ -528,9 +525,9 @@ def _when_the_service_came_back(recorded: datetime | None,
     if watched_and_never_recovered:
         return None
 
-    recovered = find_recovery(metrics, thresholds, since=to_iso(began))
+    recovered = find_recovery(metrics, thresholds, since=the_second(began))
 
-    return (_back_to_normal_from(parse_iso(recovered), metrics, thresholds, began)
+    return (_back_to_normal_from(recovered, metrics, thresholds, began)
             if recovered is not None else None)
 
 
@@ -555,13 +552,10 @@ def _back_to_normal_from(recovered: datetime,
     read then says otherwise.
     """
     looking_from = recovered.replace(second=0, microsecond=0)
-    if not any(parse_iso(bucket.bucket_id) >= looking_from for bucket in metrics):
+    if not any(bucket.bucket_id >= looking_from for bucket in metrics):
         return recovered
 
-    back = find_back_to_normal(metrics, thresholds, since=to_iso(looking_from),
-                               onset=to_iso(began))
-
-    return parse_iso(back) if back is not None else None
+    return find_back_to_normal(metrics, thresholds, since=looking_from, onset=began)
 
 
 def _found_back_before(back: datetime | None,

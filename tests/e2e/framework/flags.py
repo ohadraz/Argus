@@ -19,7 +19,7 @@ import httpx2
 import psycopg
 from anomaly import has_recovered_since
 from argus_testkit import Assertion, eventually
-from core import AUTHORIZATION_HEADER
+from core import AUTHORIZATION_HEADER, to_iso
 from evidence_contract import MetricBucket
 from flag_provider.unleash import UnleashSettings
 
@@ -110,7 +110,7 @@ def the_service_returned_to_baseline() -> Assertion[Any]:
             buckets, the_latest_minute, the_configured_thresholds(), onset=None
         ):
             raise AssertionError(
-                f"The Target Service's minute [{the_latest_minute}] still departs "
+                f"The Target Service's minute [{to_iso(the_latest_minute)}] still departs "
                 f"from its baseline: error rate [{buckets[-1].error_rate}], "
                 f"p95 [{buckets[-1].p95_ms}ms]."
             )

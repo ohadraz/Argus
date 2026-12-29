@@ -38,7 +38,7 @@ from argus_testkit import (
     the_answer_was,
     the_error_mentioned,
 )
-from core import to_iso
+from core import the_minute, to_iso
 from evidence_contract import AlertRuleStanding, MetricBucket, SeriesQuery, ServiceUnderRule
 from pay_band_source import PayBandsByTitle, PayBandSourceUnavailable
 from postgres import Connections
@@ -496,7 +496,7 @@ def _a_rule_nobody_can_read() -> Mock:
 def _a_minute(at: datetime) -> MetricBucket:
     """One minute of metrics, every reading in it arbitrary but its minute."""
     return MetricBucket(
-        bucket_id=at.strftime("%Y-%m-%dT%H:%MZ"),
+        bucket_id=the_minute(at),
         error_rate=0.02,
         p50_ms=20,
         p95_ms=40,

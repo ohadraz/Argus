@@ -8,12 +8,13 @@ uses.
 from __future__ import annotations
 
 from collections.abc import Sequence
+from datetime import datetime
 from itertools import dropwhile, pairwise
 from math import ceil, inf, log
 from statistics import median
 from typing import Final, NamedTuple
 
-from core import parse_iso, to_iso_minute
+from core import the_minute
 from evidence_contract import MetricBucket
 
 from anomaly.chance import A_ROUNDING, chance_of_at_most
@@ -65,9 +66,9 @@ class _AgainstItsCalm(NamedTuple):
 
 
 def has_recovered_since(buckets: Sequence[MetricBucket],
-                        moment: str,
+                        moment: datetime,
                         thresholds: AnomalyThresholds,
-                        onset: str | None) -> bool:
+                        onset: datetime | None) -> bool:
     """Whether the incident has subsided over the minutes from `moment` onwards
     (spec §7.3).
 
@@ -133,10 +134,10 @@ def has_recovered_since(buckets: Sequence[MetricBucket],
 
 
 def has_recovered_in_part_since(buckets: Sequence[MetricBucket],
-                                moment: str,
+                                moment: datetime,
                                 thresholds: AnomalyThresholds,
-                                onset: str | None,
-                                acted_in: str) -> bool:
+                                onset: datetime | None,
+                                acted_in: datetime) -> bool:
     """Whether part of what was wrong when the change was made, in the minute
     `acted_in`, has come back from `moment` on.
 
@@ -174,7 +175,7 @@ def has_recovered_in_part_since(buckets: Sequence[MetricBucket],
 def _something_of_it_came_back(buckets: Sequence[MetricBucket],
                                from_index: int,
                                thresholds: AnomalyThresholds,
-                               onset: str | None,
+                               onset: datetime | None,
                                acted_at: int,
                                remaining: frozenset[str]) -> bool:
     """Whether the errors, the slowness, the paging rule's own series or the heap was
@@ -252,7 +253,7 @@ def _its_own_pauses_ask_for(judged: _AgainstItsCalm,
 
 
 def _the_rise_over_the_quietest_half_came_back(buckets: Sequence[MetricBucket],
-                                               moment: str,
+                                               moment: datetime,
                                                thresholds: AnomalyThresholds,
                                                acted_at: int) -> bool:
     """Whether what the window's own quietest half shows as the incident was up as the
@@ -281,10 +282,10 @@ def _the_rise_over_the_quietest_half_came_back(buckets: Sequence[MetricBucket],
 
 
 def minutes_failing_more_since(buckets: Sequence[MetricBucket],
-                               moment: str,
+                               moment: datetime,
                                thresholds: AnomalyThresholds,
-                               onset: str | None,
-                               acted_in: str) -> int:
+                               onset: datetime | None,
+                               acted_in: datetime) -> int:
     """How many of the last minutes read, side by side and all from `moment` on,
     failed more of their requests than the service did before the change made in the
     minute `acted_in` - nought where the last did not, or none was read.
@@ -313,8 +314,8 @@ def minutes_failing_more_since(buckets: Sequence[MetricBucket],
 
 
 def a_new_process_serves_since(buckets: Sequence[MetricBucket],
-                               moment: str,
-                               acted_in: str) -> bool:
+                               moment: datetime,
+                               acted_in: datetime) -> bool:
     """Whether a minute from `moment` on was served by another process than the last
     minute before the one the change was made in, `acted_in` - `True` where none was
     read before it, since nothing says the process is the same."""
@@ -326,8 +327,8 @@ def a_new_process_serves_since(buckets: Sequence[MetricBucket],
 
 
 def has_too_little_calm_before(buckets: Sequence[MetricBucket],
-                               onset: str,
-                               moment: str) -> bool:
+                               onset: datetime,
+                               moment: datetime) -> bool:
     """Whether the window has lost the calm an incident that began at `onset`
     is judged against: too few of its minutes come before the onset, and the
     incident's own, up to `moment`, are half of it or more.
@@ -344,7 +345,7 @@ def has_too_little_calm_before(buckets: Sequence[MetricBucket],
 
 def persists_above_its_calm(buckets: Sequence[MetricBucket],
                             thresholds: AnomalyThresholds,
-                            onset: str | None) -> bool:
+                            onset: datetime | None) -> bool:
     """Whether a run of minutes long enough to be a state is above the calm a
     recovery is measured from.
 
@@ -356,7 +357,7 @@ def persists_above_its_calm(buckets: Sequence[MetricBucket],
 
 def rises_above_its_calm(buckets: Sequence[MetricBucket],
                          thresholds: AnomalyThresholds,
-                         onset: str | None) -> bool:
+                         onset: datetime | None) -> bool:
     """Whether any minute at all is above the calm a recovery is measured from.
 
     Where none is, `has_recovered_since` has no level to judge against and
@@ -366,7 +367,7 @@ def rises_above_its_calm(buckets: Sequence[MetricBucket],
     return any(_minutes_above_the_calm(buckets, thresholds, onset))
 
 
-def has_a_reading_since(buckets: Sequence[MetricBucket], moment: str) -> bool:
+def has_a_reading_since(buckets: Sequence[MetricBucket], moment: datetime) -> bool:
     """Whether the minute `moment` falls in, or any after it, was read at all.
 
     The other half of the question above, and the half it cannot answer. A `False`
@@ -390,7 +391,7 @@ def has_a_reading_since(buckets: Sequence[MetricBucket], moment: str) -> bool:
 
 
 def _first_index_at_or_after(buckets: Sequence[MetricBucket],
-                             moment: str) -> int | None:
+                             moment: datetime) -> int | None:
     """Where in the window the minute `moment` falls in is, or the first read
     after it, or `None` if the window ends first.
 
@@ -407,7 +408,7 @@ def _first_index_at_or_after(buckets: Sequence[MetricBucket],
 
 def minutes_a_recovery_must_hold(buckets: Sequence[MetricBucket],
                                  thresholds: AnomalyThresholds,
-                                 onset: str | None) -> int:
+                                 onset: datetime | None) -> int:
     """How many clear minutes in a row this window's recovery has to show, so a
     caller can decide how long to watch for them.
 
@@ -446,7 +447,7 @@ def minutes_a_recovery_must_hold(buckets: Sequence[MetricBucket],
 def _minutes_to_hold_from(the_action: int,
                           buckets: Sequence[MetricBucket],
                           thresholds: AnomalyThresholds,
-                          onset: str | None) -> int:
+                          onset: datetime | None) -> int:
     """`minutes_a_recovery_must_hold`, of a recovery that would begin at
     `the_action` rather than as the window ends."""
     return max(_minutes_its_rhythm_asks_for(buckets, thresholds, onset),
@@ -455,7 +456,7 @@ def _minutes_to_hold_from(the_action: int,
 
 def minutes_to_wait_for_a_recovery(buckets: Sequence[MetricBucket],
                                    thresholds: AnomalyThresholds,
-                                   onset: str | None) -> int:
+                                   onset: datetime | None) -> int:
     """How many minutes it is worth watching for a recovery: what one must hold
     for, and no more than ten of them where it is luck that is being ruled out.
 
@@ -478,9 +479,9 @@ def minutes_to_wait_for_a_recovery(buckets: Sequence[MetricBucket],
 
 
 def has_been_clear_since(buckets: Sequence[MetricBucket],
-                         moment: str,
+                         moment: datetime,
                          thresholds: AnomalyThresholds,
-                         onset: str | None) -> bool:
+                         onset: datetime | None) -> bool:
     """Whether every minute read from `moment` on is clear of the incident, for
     however few of them there are - `False` where none was read.
 
@@ -510,7 +511,7 @@ def has_been_clear_since(buckets: Sequence[MetricBucket],
 
 def _minutes_its_rhythm_asks_for(buckets: Sequence[MetricBucket],
                                  thresholds: AnomalyThresholds,
-                                 onset: str | None) -> int:
+                                 onset: datetime | None) -> int:
     return clear_minutes_a_recovery_has_to_show(
         _minutes_above_the_calm(buckets, thresholds, onset), thresholds,
         began=_the_minutes_before(buckets, onset)
@@ -519,7 +520,7 @@ def _minutes_its_rhythm_asks_for(buckets: Sequence[MetricBucket],
 
 def _minutes_that_rule_out_luck(buckets: Sequence[MetricBucket],
                                 thresholds: AnomalyThresholds,
-                                onset: str | None,
+                                onset: datetime | None,
                                 the_action: int) -> int:
     """How many clear minutes in a row this incident, still going at
     `the_action`, would show fewer than one time in a hundred.
@@ -602,7 +603,7 @@ class _ASmallRise(NamedTuple):
 
 def _the_small_rise(buckets: Sequence[MetricBucket],
                     thresholds: AnomalyThresholds,
-                    onset: str | None,
+                    onset: datetime | None,
                     the_action: int) -> _ASmallRise | None:
     """The incident going on at `the_action` where its clear minutes say nothing, since
     it is about as high as the line they are clear under - `None` of any other.
@@ -642,7 +643,7 @@ def _a_small_rise_over(its_minutes: Sequence[int],
                        departed: Sequence[bool],
                        buckets: Sequence[MetricBucket],
                        thresholds: AnomalyThresholds,
-                       onset: str | None,
+                       onset: datetime | None,
                        the_action: int) -> _ASmallRise | None:
     """The small rise an incident is, taken to be `its_minutes`: where most of the clear
     ones among them are still up in one series it is in - `None` where they are in none.
@@ -676,7 +677,7 @@ def _a_small_rise_over(its_minutes: Sequence[int],
 
 def _the_series_it_is_in(buckets: Sequence[MetricBucket],
                          thresholds: AnomalyThresholds,
-                         onset: str | None,
+                         onset: datetime | None,
                          its_minutes: Sequence[int]) -> dict[str, _AgainstItsCalm]:
     """The series that departed in one of `its_minutes`, and all three places the
     slowness is read at where one of them did: a service whose tail is over its bar is
@@ -754,7 +755,7 @@ def _where_it_was_failing(departed: Sequence[bool],
 
 def find_recovery(buckets: Sequence[MetricBucket],
                   thresholds: AnomalyThresholds,
-                  since: str | None) -> str | None:
+                  since: datetime | None) -> datetime | None:
     """The `bucket_id` of the minute the incident ended, or `None` when the
     window ends with the service still in it (spec §16).
 
@@ -841,11 +842,10 @@ def find_recovery(buckets: Sequence[MetricBucket],
         return None
 
     if since is not None:
-        onset = parse_iso(since)
         began = max(
             began,
             next((index for index, bucket in enumerate(buckets)
-                  if parse_iso(bucket.bucket_id) >= onset), len(buckets))
+                  if bucket.bucket_id >= since), len(buckets))
         )
 
     for index in range(began + 1, len(buckets)):
@@ -881,8 +881,8 @@ def find_recovery(buckets: Sequence[MetricBucket],
 
 def find_back_to_normal(buckets: Sequence[MetricBucket],
                         thresholds: AnomalyThresholds,
-                        since: str,
-                        onset: str | None) -> str | None:
+                        since: datetime,
+                        onset: datetime | None) -> datetime | None:
     """The `bucket_id` of the first minute, from `since` on, at which every
     series the incident moved is back inside the range it keeps when nothing is
     wrong - and stays there for as long as a recovery has to hold - or `None`
@@ -920,11 +920,8 @@ def find_back_to_normal(buckets: Sequence[MetricBucket],
     to be. Both, rather than the line alone: a rule drawn well clear of where a
     service runs would otherwise read a minute still far off as back.
     """
-    # As instants, as `find_recovery` reads its own `since`: a minute's id and an
-    # instant at that minute are spelled differently and do not order as text.
-    looking_from = parse_iso(since)
     start = next((index for index, bucket in enumerate(buckets)
-                  if parse_iso(bucket.bucket_id) >= looking_from), None)
+                  if bucket.bucket_id >= since), None)
     if start is None:
         return None
 
@@ -945,11 +942,11 @@ def find_back_to_normal(buckets: Sequence[MetricBucket],
                  if run_length_from(inside, index) >= hold), None)
 
 
-def _how_many_come_before(buckets: Sequence[MetricBucket], moment: str) -> int:
+def _how_many_come_before(buckets: Sequence[MetricBucket], moment: datetime) -> int:
     """How many of the window's minutes were over before the minute `moment`
-    falls in - `moment` an instant in any spelling, since an onset an alert
-    stated carries its seconds and the minute holding it is the incident's."""
-    its_minute = to_iso_minute(parse_iso(moment))
+    falls in - its minute rather than itself, since an onset an alert stated carries
+    its seconds and the minute holding it is the incident's."""
+    its_minute = the_minute(moment)
 
     return sum(bucket.bucket_id < its_minute for bucket in buckets)
 
@@ -985,7 +982,7 @@ def _against_its_calm(series: JudgedSeries,
 
 def _each_series(buckets: Sequence[MetricBucket],
                  thresholds: AnomalyThresholds,
-                 onset: str | None) -> list[_AgainstItsCalm]:
+                 onset: datetime | None) -> list[_AgainstItsCalm]:
     """Each judged series beside the bar its minutes depart above, in an
     incident that began at `onset`."""
     before_the_onset = _the_minutes_before(buckets, onset)
@@ -994,7 +991,7 @@ def _each_series(buckets: Sequence[MetricBucket],
             for series in the_judged_series(buckets)]
 
 
-def _the_minutes_before(buckets: Sequence[MetricBucket], onset: str | None) -> int | None:
+def _the_minutes_before(buckets: Sequence[MetricBucket], onset: datetime | None) -> int | None:
     """How many of the window's minutes come before `onset`, or `None` from a
     caller that holds none."""
     return _how_many_come_before(buckets, onset) if onset is not None else None
@@ -1002,7 +999,7 @@ def _the_minutes_before(buckets: Sequence[MetricBucket], onset: str | None) -> i
 
 def _minutes_above_the_calm(buckets: Sequence[MetricBucket],
                             thresholds: AnomalyThresholds,
-                            onset: str | None) -> list[bool]:
+                            onset: datetime | None) -> list[bool]:
     """Whether each minute, in window order, is above any judged series' bar."""
     if not buckets:
         return []
@@ -1014,7 +1011,7 @@ def _minutes_above_the_calm(buckets: Sequence[MetricBucket],
 
 def _where_the_incident_persisted_from(buckets: Sequence[MetricBucket],
                                        thresholds: AnomalyThresholds,
-                                       onset: str | None) -> int | None:
+                                       onset: datetime | None) -> int | None:
     """Where in the window the first departure run long enough to be a state
     begins, or `None` where the window holds no such run.
 
@@ -1048,7 +1045,7 @@ def _stays_clear_of_the_incident(buckets: Sequence[MetricBucket],
                                  still_the_incident: Sequence[bool],
                                  from_index: int,
                                  thresholds: AnomalyThresholds,
-                                 onset: str | None) -> bool:
+                                 onset: datetime | None) -> bool:
     """Whether the window's minutes from `from_index` on are the incident being
     over rather than pausing.
 
@@ -1128,7 +1125,7 @@ def _stays_clear_of_the_incident(buckets: Sequence[MetricBucket],
 def _the_unwell_minutes(buckets: Sequence[MetricBucket],
                         still_the_incident: Sequence[bool],
                         thresholds: AnomalyThresholds,
-                        onset: str | None) -> list[bool]:
+                        onset: datetime | None) -> list[bool]:
     """Which minutes count as unwell for a recovery: those at the incident's
     level, or those that departed at all where nothing in the window persisted -
     see `_stays_clear_of_the_incident`, which says why the two are one question.
@@ -1254,7 +1251,7 @@ def _stays_clear_for_long_enough_to_be_a_recovery(
 def _minutes_still_at_the_incidents_level(
     buckets: Sequence[MetricBucket],
     thresholds: AnomalyThresholds,
-    onset: str | None,
+    onset: datetime | None,
     the_action: int
 ) -> list[bool]:
     """Whether each minute is still up at the incident's level, rather than

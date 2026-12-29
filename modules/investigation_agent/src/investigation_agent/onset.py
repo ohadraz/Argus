@@ -25,7 +25,7 @@ from anomaly import (
     where_the_level_was_left,
     where_the_rules_line_was_passed,
 )
-from core import to_iso, to_iso_minute
+from core import parse_iso, the_minute, to_iso, to_iso_minute
 from core.models import AlarmClaim, Alert
 from evidence_contract import MetricBucket, WorseWhen
 from incident_events import AnchoredOnTheAlarm, Narrator, OnsetDetected
@@ -189,7 +189,7 @@ def where_the_rows_stop(metric_buckets: list[MetricBucket],
 
     last_minute = metric_buckets[-1].bucket_id
 
-    return last_minute if last_minute < to_iso_minute(alert.started_at) else None
+    return to_iso(last_minute) if last_minute < the_minute(alert.started_at) else None
 
 
 def which_way_the_rules_series_is_worse(metric_buckets: list[MetricBucket]
@@ -266,20 +266,20 @@ def _the_onset_the_metrics_show(alert: Alert,
     """
     departed_at = find_onset(metric_buckets, thresholds)
     if departed_at is not None:
-        return EstablishedOnset(minute=departed_at, how_known=HowTheMinuteIsKnown.MEASURED)
+        return EstablishedOnset(minute=to_iso(departed_at), how_known=HowTheMinuteIsKnown.MEASURED)
 
     if alert.stated_onset is not None or _a_flat_window_says_nothing_about(alert, metric_buckets):
         return None
 
     left_at = where_the_level_was_left(metric_buckets, thresholds)
     if left_at is not None:
-        return EstablishedOnset(minute=left_at, how_known=HowTheMinuteIsKnown.MEASURED)
+        return EstablishedOnset(minute=to_iso(left_at), how_known=HowTheMinuteIsKnown.MEASURED)
 
     passed_at = where_the_rules_line_was_passed(metric_buckets, thresholds)
     if passed_at is None:
         return None
 
-    return EstablishedOnset(minute=passed_at,
+    return EstablishedOnset(minute=to_iso(passed_at),
                             how_known=HowTheMinuteIsKnown.MEASURED_BY_THE_RULES_LINE)
 
 
@@ -293,7 +293,7 @@ def the_window_opens_inside_the_incident(established: EstablishedOnset,
     departs in such a window for `earliest_bucket_is_anomalous` to find.
     """
     if established.how_known is HowTheMinuteIsKnown.MEASURED_BY_THE_RULES_LINE:
-        return bool(metric_buckets) and established.minute <= metric_buckets[0].bucket_id
+        return bool(metric_buckets) and parse_iso(established.minute) <= metric_buckets[0].bucket_id
 
     return earliest_bucket_is_anomalous(metric_buckets, thresholds)
 
@@ -359,8 +359,8 @@ def _the_alarm_was_disproven(alert: Alert,
     """
     disproof = Disproof(
         signals_judged=signals_judged_in(metric_buckets),
-        earliest_minute=metric_buckets[0].bucket_id,
-        latest_minute=metric_buckets[-1].bucket_id,
+        earliest_minute=to_iso(metric_buckets[0].bucket_id),
+        latest_minute=to_iso(metric_buckets[-1].bucket_id),
         minutes_judged=len(metric_buckets)
     )
     undetermined = undetermined_hypothesis(

@@ -45,15 +45,14 @@ _OPENINGS_BEFORE_A_START_IS_VISIBLE = 2
 
 
 def find_onset(buckets: Sequence[MetricBucket],
-               thresholds: AnomalyThresholds) -> str | None:
+               thresholds: AnomalyThresholds) -> datetime | None:
     """The `bucket_id` of the minute the incident started, or `None` when no
     minute in the window departs from the rest (spec §16).
 
     The window's own calm stretch is the baseline, so a service that idles at
     0.5% errors and one that idles at 8% are both judged against themselves.
-    Returns a `bucket_id` because that is the wire-format minute a
-    `get_log_lines` window is anchored on - no separate onset scheme to keep
-    in sync.
+    Answers a `bucket_id` because that is the minute a `get_log_lines` window is
+    anchored on - no separate onset scheme to keep in sync.
 
     A single departed minute is not an onset. An incident is a state the
     service stays in - it is still broken the minute after it broke - where a
@@ -100,7 +99,7 @@ def find_onset(buckets: Sequence[MetricBucket],
 
 
 def where_the_level_was_left(buckets: Sequence[MetricBucket],
-                             thresholds: AnomalyThresholds) -> str | None:
+                             thresholds: AnomalyThresholds) -> datetime | None:
     """The `bucket_id` of the minute a series left the level it had kept, still away from
     it in the window's last twenty minutes, or `None`.
 
@@ -123,7 +122,7 @@ def where_the_level_was_left(buckets: Sequence[MetricBucket],
 
 
 def where_the_rules_line_was_passed(buckets: Sequence[MetricBucket],
-                                    thresholds: AnomalyThresholds) -> str | None:
+                                    thresholds: AnomalyThresholds) -> datetime | None:
     """The `bucket_id` where the latest lasting run of minutes the paging rule's
     condition holds in began, or `None` where most of the minutes its series was
     read in are not past its line.

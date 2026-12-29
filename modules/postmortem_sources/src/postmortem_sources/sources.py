@@ -384,7 +384,7 @@ def _the_metrics_over(service: str,
     are what a metrics outage looks like, and the document would say the
     service's metrics stopped where only the read did.
     """
-    kept: dict[str, MetricBucket] = {}
+    kept: dict[datetime, MetricBucket] = {}
     start = window_start
 
     try:

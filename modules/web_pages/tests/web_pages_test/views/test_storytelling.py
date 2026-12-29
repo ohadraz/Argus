@@ -25,7 +25,7 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 from argus_testkit import Assertion, Scenario, all_of
-from core import new_id, to_iso
+from core import new_id, parse_iso, to_iso
 from core.models import Alert, IncidentStatus, Reference
 from evidence_contract import (
     ChangeEvent,
@@ -749,16 +749,16 @@ def _a_person_writing_at(moment: datetime) -> IncidentEvent:
                        person_id=DONT_CARE_PERSON_ID, text=DONT_CARE_WORDS)
 
 
-def _a_metrics_read_showing(bucket_id: str,
+def _a_metrics_read_showing(minute: str,
                             error_rate: float,
                             process_started_at: float = DONT_CARE_STARTED_AT) -> MetricsRetrieved:
     """One metrics read that came back with a single minute in it."""
     return MetricsRetrieved(
         incident_id=new_id(),
-        window_start=bucket_id,
-        window_end=bucket_id,
+        window_start=minute,
+        window_end=minute,
         buckets=[MetricBucket(
-            bucket_id=bucket_id,
+            bucket_id=parse_iso(minute),
             error_rate=error_rate,
             p50_ms=DONT_CARE_P50_MS,
             p95_ms=DONT_CARE_P95_MS,

@@ -27,7 +27,6 @@ from typing import Any, Final
 
 import httpx2
 from argus_testkit import as_handed
-from core import parse_iso
 from metrics_source.prometheus_adapter import (
     A_MINUTE_STEP,
     DATA,
@@ -91,7 +90,7 @@ class PrometheusWorld:
 
         self._series: dict[str, list[tuple[datetime, float]]] = {
             query: [
-                (parse_iso(bucket.bucket_id), value)
+                (bucket.bucket_id, value)
                 for bucket in state.minutes
                 if (value := getattr(bucket, field)) is not None
             ]

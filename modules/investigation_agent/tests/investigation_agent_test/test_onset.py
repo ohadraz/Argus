@@ -125,8 +125,8 @@ def test_a_disproof_spans_the_window_from_its_first_minute_to_its_last() -> None
     # departure" by how long it was looked for, and a disproof naming the wrong
     # ends - a minute in, or the window backwards - claims a span nobody read.
     a_window = a_steady_window()
-    the_window_s_first_minute = a_window[0].bucket_id
-    the_window_s_last_minute = a_window[-1].bucket_id
+    the_window_s_first_minute = to_iso(a_window[0].bucket_id)
+    the_window_s_last_minute = to_iso(a_window[-1].bucket_id)
 
     Scenario() \
         .given(
@@ -328,7 +328,7 @@ def test_an_incident_that_fills_its_window_is_dated_and_said_to_be_by_the_rules_
         ) \
         .then(
             _the_onset_established_is(EstablishedOnset(
-                minute=a_window[0].bucket_id,
+                minute=to_iso(a_window[0].bucket_id),
                 how_known=HowTheMinuteIsKnown.MEASURED_BY_THE_RULES_LINE
             ))
         )
@@ -395,7 +395,7 @@ def test_an_alarm_hours_into_its_incident_is_dated_from_where_the_level_was_left
         ) \
         .then(
             _the_onset_established_is(EstablishedOnset(
-                minute=a_window[CALM_MINUTES_BEFORE_THE_SLOWDOWN].bucket_id,
+                minute=to_iso(a_window[CALM_MINUTES_BEFORE_THE_SLOWDOWN].bucket_id),
                 how_known=HowTheMinuteIsKnown.MEASURED
             ))
         )
@@ -483,7 +483,7 @@ def test_a_window_past_its_line_opens_inside_the_incident_only_where_the_line_da
 
     Scenario() \
         .given(
-            established := EstablishedOnset(minute=a_window[the_minute].bucket_id,
+            established := EstablishedOnset(minute=to_iso(a_window[the_minute].bucket_id),
                                             how_known=how_known)
         ) \
         .when(

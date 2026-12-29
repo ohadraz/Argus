@@ -3,6 +3,9 @@ from __future__ import annotations
 import os
 from datetime import UTC, datetime
 from functools import cache
+from typing import Annotated
+
+from pydantic import BeforeValidator, PlainSerializer, WithJsonSchema
 
 from core.clock import Clock, the_clock_named_by
 
@@ -69,6 +72,16 @@ def to_iso_minute(moment: datetime) -> str:
     return to_iso(moment.replace(second=0, microsecond=0))
 
 
+def the_second(moment: datetime) -> datetime:
+    """`moment` as the value `to_iso` writes: in UTC, with nothing under the second."""
+    return parse_iso(to_iso(moment))
+
+
+def the_minute(moment: datetime) -> datetime:
+    """The start of the minute `moment` falls in, in UTC."""
+    return the_second(moment).replace(second=0)
+
+
 def parse_iso(value: str) -> datetime:
     """Reads an ISO-8601 instant, treating a naive one as UTC.
 
@@ -77,3 +90,44 @@ def parse_iso(value: str) -> datetime:
     parsed = datetime.fromisoformat(value)
 
     return parsed if parsed.tzinfo is not None else parsed.replace(tzinfo=UTC)
+
+
+def _read(value: object) -> datetime:
+    """A moment as it arrives: the text of one, or an instant. Raises `ValueError`
+    for anything else - a number among it, which pydantic would take for seconds
+    since the epoch."""
+    if isinstance(value, str):
+        return the_second(parse_iso(value))
+
+    if isinstance(value, datetime):
+        return the_second(value)
+
+    raise ValueError(f"no moment is said as a {type(value).__name__}")
+
+
+# A moment as a contract carries it: an instant in the code, so that two are compared
+# and not their spellings, and `to_iso`'s text wherever it is written - in JSON, in a
+# row, and in the plain values `model_dump` answers with.
+#
+# To the second as it is read, since that is all that is written: a fraction kept in
+# between would leave a value unequal to itself read back. So it is no type for a
+# moment stored with its fraction, as an event's own `at` is.
+#
+# `model_copy(update=...)` and a dataclass check nothing they are handed, so whoever
+# builds one hands it `the_second(...)`. An instant put into text is said by
+# `to_iso` and never by itself, which Python spells with a space and an offset.
+#
+# Its schema is text's and no more: a tool's client was never told a format.
+#
+# The moments an incident's events carry (`incident_events`) are text, by decision.
+# Each is written once, with `to_iso`, by whoever saw it happen, and is read back from
+# the log by a story that says it and a write-up that parses the few it measures from.
+# None is put in order as text, which is what this type is for, and every event would
+# have to be built and read another way for it. The page does find a row of metrics by
+# one: both sides of that match are written by `to_iso`.
+Moment = Annotated[
+    datetime,
+    BeforeValidator(_read),
+    PlainSerializer(to_iso, return_type=str),
+    WithJsonSchema({"type": "string"})
+]

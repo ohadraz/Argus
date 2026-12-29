@@ -97,7 +97,7 @@ def an_incident_with_every_table(*,
 
 
 def _a_bucket(minute: datetime, process_started_at: float) -> MetricBucket:
-    return MetricBucket(bucket_id=to_iso(minute), error_rate=0.2, p50_ms=120, p95_ms=240,
+    return MetricBucket(bucket_id=minute, error_rate=0.2, p50_ms=120, p95_ms=240,
                         p99_ms=420, request_volume=200, memory_used_bytes=440 * 1024**2,
                         process_start_time_seconds=process_started_at, cpu_used_cores=0.77,
                         cpu_limit_cores=3.0)

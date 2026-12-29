@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import datetime
 
 from conversation_contract import Meaning, Standing
-from core import new_id
+from core import new_id, parse_iso
 from core.models import Alert
 from evidence_contract import ChangeEvent, ChangeKind, MetricBucket, PodPlacement
 from fix_contract import FixOutcome, OpenedPullRequest
@@ -80,10 +80,10 @@ def an_alert() -> Alert:
     return Alert(service=SOME_SERVICE, alert_name=SOME_ALERT_NAME)
 
 
-def a_bucket(bucket_id: str) -> MetricBucket:
+def a_bucket(minute: str) -> MetricBucket:
     """One minute of metrics, with figures nothing here reads."""
     return MetricBucket(
-        bucket_id=bucket_id,
+        bucket_id=parse_iso(minute),
         error_rate=0.31,
         p50_ms=120,
         p95_ms=240,

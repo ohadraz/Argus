@@ -3174,7 +3174,7 @@ def _when_the_window_ends(buckets: list[MetricBucket]) -> datetime:
     a source answers up to the minute it is asked in. A rule firing there leaves
     no gap between the rows and the alert, as a service still reporting never
     does."""
-    return parse_iso(buckets[-1].bucket_id)
+    return buckets[-1].bucket_id
 
 
 def _at(offset_minutes: int) -> datetime:
@@ -3210,7 +3210,7 @@ def a_bucket_at(offset_minutes: int,
     the fraud rule, and worse above for the same reason.
     """
     return MetricBucket(
-        bucket_id=_minute(offset_minutes),
+        bucket_id=_at(offset_minutes),
         error_rate=error_rate,
         p50_ms=p50_ms,
         p95_ms=p95_ms,

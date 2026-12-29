@@ -63,10 +63,8 @@ class ChangeEvent(BaseModel):
     knows which system reported what. That mapping is deterministic code, never
     a model: a hallucinated deploy is a fabricated cause.
 
-    `occurred_at` is an ISO-8601 wire-format string rather than a `datetime`,
-    matching `MetricBucket.bucket_id` - it gets compared against the onset and
-    quoted into a prompt, and both want the string the rest of the system
-    already speaks.
+    `occurred_at` is the text `core.to_iso` writes, which is quoted into a prompt
+    as it is.
     """
 
     kind: ChangeKind

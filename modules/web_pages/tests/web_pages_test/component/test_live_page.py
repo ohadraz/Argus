@@ -15,7 +15,7 @@ import httpx2
 import psycopg
 import pytest
 from argus_testkit import Assertion, Scenario, all_of, calling
-from core import utc_now
+from core import parse_iso, to_iso, utc_now
 from core.models import Alert, IncidentStatus
 from evidence_contract import MetricBucket, RuleReading
 from fastapi.testclient import TestClient
@@ -52,9 +52,9 @@ DONT_CARE_DETAIL = "dont care what the node said"
 
 # The first and last minutes of a read, and one between them: the window it
 # asked about runs from the first to the last.
-SOME_FIRST_MINUTE = "2026-08-30T10:12Z"
-A_MINUTE_BETWEEN = "2026-08-30T10:13Z"
-SOME_LAST_MINUTE = "2026-08-30T10:14Z"
+SOME_FIRST_MINUTE = "2026-08-30T10:12:00Z"
+A_MINUTE_BETWEEN = "2026-08-30T10:13:00Z"
+SOME_LAST_MINUTE = "2026-08-30T10:14:00Z"
 # The minute the walk found the departure began: any minute would do.
 DONT_CARE_ONSET = SOME_LAST_MINUTE
 
@@ -756,8 +756,8 @@ def _a_metrics_read_back(incident_id: str, *buckets: MetricBucket) -> MetricsRet
     first of their minutes to the last."""
     return MetricsRetrieved(
         incident_id=incident_id,
-        window_start=buckets[0].bucket_id,
-        window_end=buckets[-1].bucket_id,
+        window_start=to_iso(buckets[0].bucket_id),
+        window_end=to_iso(buckets[-1].bucket_id),
         buckets=list(buckets)
     )
 
@@ -777,7 +777,7 @@ def _the_minute_of(line: str) -> str:
     return line.split(" ", 1)[0]
 
 
-def _a_bucket(bucket_id: str,
+def _a_bucket(minute: str,
               error_rate: float,
               rule_reading: RuleReading | None = None,
               cpu_used_cores: float = SOME_CPU_USED,
@@ -785,7 +785,7 @@ def _a_bucket(bucket_id: str,
               cache_hit_ratio: float | None = None,
               process_started_at: float = DONT_CARE_STARTED_AT) -> MetricBucket:
     return MetricBucket(
-        bucket_id=bucket_id,
+        bucket_id=parse_iso(minute),
         error_rate=error_rate,
         p50_ms=DONT_CARE_P50_MS,
         p95_ms=DONT_CARE_P95_MS,

@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import pytest
 from argus_testkit import Assertion, Scenario, all_of, the_answer_was
+from core import to_iso
 from evidence_contract import MetricBucket, RuleReading, WorseWhen
 from investigation_agent.minutes import (
     the_minutes_as_rows,
@@ -33,8 +34,29 @@ def test_every_minute_is_a_row_under_one_header() -> None:
         .given(a_window) \
         .when(lambda: the_minutes_as_rows(a_window)) \
         .then(all_of(
-            _the_column_reads(THE_MINUTE, [bucket.bucket_id for bucket in a_window]),
+            _the_column_reads(THE_MINUTE, [to_iso(bucket.bucket_id) for bucket in a_window]),
             _each_reading_is_named_once()
+        ))
+
+
+@pytest.mark.unit
+def test_a_minute_is_the_row_a_model_has_always_been_shown() -> None:
+    # Letter for letter, the minute above all: it is what the model writes back when it
+    # asks for that minute's logs, and a moment written any other way is another request.
+    a_minute = MetricBucket.model_validate({
+        "bucket_id": "2026-12-14T20:24:00Z", "error_rate": 0.18, "p50_ms": 40, "p95_ms": 120,
+        "p99_ms": 300, "request_volume": 900, "memory_used_bytes": 1000,
+        "process_start_time_seconds": 1.5, "cpu_used_cores": 0.25
+    })
+
+    Scenario() \
+        .given(a_minute) \
+        .when(lambda: the_minutes_as_rows([a_minute])) \
+        .then(the_answer_was(
+            "bucket_id,error_rate,p50_ms,p95_ms,p99_ms,request_volume,memory_used_bytes,"
+            "memory_limit_bytes,process_start_time_seconds,cpu_used_cores,cpu_limit_cores,"
+            "cache_hit_ratio\n"
+            "2026-12-14T20:24:00Z,0.18,40,120,300,900,1000,,1.5,0.25,,"
         ))
 
 

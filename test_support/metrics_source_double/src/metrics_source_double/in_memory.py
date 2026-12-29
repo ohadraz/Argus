@@ -23,7 +23,7 @@ import math
 from datetime import datetime, timedelta
 from typing import Final
 
-from core import parse_iso
+from core import to_iso
 from evidence_contract import MetricBucket, RuleReading, RuleSeries, SeriesQuery
 from metrics_source import Measure, MetricsSourceUnavailable, SeriesKind
 
@@ -43,7 +43,7 @@ class InMemoryMetrics:
     def __init__(self, state: MetricsState, *, unreachable: bool = False) -> None:
         _refuse_what_no_source_holds(state)
         self._service = state.service
-        self._minutes = sorted(state.minutes, key=lambda bucket: parse_iso(bucket.bucket_id))
+        self._minutes = sorted(state.minutes, key=lambda bucket: bucket.bucket_id)
         self._series = {held.query: dict(held.readings) for held in state.series}
         self._unreachable = unreachable
 
@@ -67,7 +67,7 @@ class InMemoryMetrics:
         return [
             _with_its_reading(bucket, rule_series, readings)
             for bucket in self._minutes
-            if first <= parse_iso(bucket.bucket_id) <= last
+            if first <= bucket.bucket_id <= last
         ]
 
     def classify(self, service: str, query: SeriesQuery, /) -> SeriesKind:
@@ -78,13 +78,14 @@ class InMemoryMetrics:
 def _refuse_what_no_source_holds(state: MetricsState) -> None:
     for bucket in state.minutes:
         if bucket.rule_reading is not None:
-            raise ValueError(f"minute [{bucket.bucket_id}] carries a rule's reading: "
+            raise ValueError(f"minute [{to_iso(bucket.bucket_id)}] carries a rule's reading: "
                              f"the caller's series says which")
 
         figures = bucket.model_dump(exclude={"bucket_id", "rule_reading"}).values()
 
         if any(isinstance(figure, float) and not math.isfinite(figure) for figure in figures):
-            raise ValueError(f"minute [{bucket.bucket_id}] holds a figure that is no number")
+            raise ValueError(f"minute [{to_iso(bucket.bucket_id)}] holds a figure that is "
+                             f"no number")
 
     for held in state.series:
         if any(not math.isfinite(value) for _, value in held.readings):
@@ -96,7 +97,7 @@ def _with_its_reading(bucket: MetricBucket,
                       readings: dict[datetime, float]) -> MetricBucket:
     """The minute, carrying the rule's reading on it where the series answers
     for it."""
-    value = readings.get(parse_iso(bucket.bucket_id))
+    value = readings.get(bucket.bucket_id)
 
     if rule_series is None or value is None:
         return bucket

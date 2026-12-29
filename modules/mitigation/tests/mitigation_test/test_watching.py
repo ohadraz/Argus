@@ -20,7 +20,7 @@ from argus_testkit import (
     one_record_was_logged,
     the_answer_was,
 )
-from core import new_id, to_iso_minute
+from core import new_id, to_iso, to_iso_minute
 from core.still_wanted import StillWanted
 from evidence_contract import AlertRuleStanding, MetricBucket, ServiceUnderRule
 from incident_events import (
@@ -1121,7 +1121,9 @@ def test_a_recovery_is_recorded_after_the_minute_the_incident_began() -> None:
     # recovery is looked for after it.
     window = _a_window_that_flapped_before_the_incident()
     the_incident_began = _dated_from(window[_THE_INCIDENTS_FIRST_MINUTE])
-    the_minute_it_came_back = window[_THE_INCIDENTS_FIRST_MINUTE + 3].bucket_id
+    the_minute_it_came_back = to_iso(
+        window[_THE_INCIDENTS_FIRST_MINUTE + 3].bucket_id
+    )
 
     Scenario() \
         .given(
@@ -1148,7 +1150,9 @@ def test_a_recovery_the_rule_confirmed_is_recorded_after_the_minute_the_incident
     # recorded is still read off the metrics, and still after the incident began.
     window = _a_window_that_flapped_before_the_incident()
     the_incident_began = _dated_from(window[_THE_INCIDENTS_FIRST_MINUTE])
-    the_minute_it_came_back = window[_THE_INCIDENTS_FIRST_MINUTE + 3].bucket_id
+    the_minute_it_came_back = to_iso(
+        window[_THE_INCIDENTS_FIRST_MINUTE + 3].bucket_id
+    )
     # Any span long enough for a one-minute evaluation to follow the change.
     some_time_later = 3 * _A_MINUTE
     the_rule_was_normal_at = _ACTED_IN_THE_INCIDENTS_LAST_MINUTE + some_time_later
@@ -1183,7 +1187,7 @@ def _dated_from(minute: MetricBucket,
                 ) -> EstablishedOnset:
     """An incident dated from `minute`, by its metrics unless a case says how
     else."""
-    return EstablishedOnset(minute=minute.bucket_id, how_known=how_known)
+    return EstablishedOnset(minute=to_iso(minute.bucket_id), how_known=how_known)
 
 
 def _the_first_calm_minute_after_the_failure(window: list[MetricBucket]) -> str:
@@ -1193,9 +1197,9 @@ def _the_first_calm_minute_after_the_failure(window: list[MetricBucket]) -> str:
         offset for offset, bucket in enumerate(window) if bucket.error_rate != CALM_RATE
     )
 
-    return next(
+    return to_iso(next(
         bucket.bucket_id for bucket in window[failing_from:] if bucket.error_rate == CALM_RATE
-    )
+    ))
 
 
 def _a_window_that_flapped_before_the_incident() -> list[MetricBucket]:
@@ -2509,7 +2513,7 @@ class _AServiceAsItRuns:
         started = {"process_start_time_seconds": _ANOTHER_PROCESS_STARTED_AT}
 
         return bucket.model_copy(update={
-            "bucket_id": to_iso_minute(self.first_whole_minute + minute * _A_MINUTE),
+            "bucket_id": self.first_whole_minute + minute * _A_MINUTE,
             **self._reads_in(minute)._asdict(),
             **(started if self._a_new_process else {})
         })

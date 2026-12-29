@@ -16,6 +16,7 @@ from __future__ import annotations
 from collections.abc import Iterable
 from itertools import pairwise
 
+from core import to_iso
 from evidence_contract import MetricBucket
 from pydantic import BaseModel
 from wording import said_as_a_level
@@ -105,9 +106,11 @@ class BucketRow(BaseModel):
 
 def a_bucket_row(bucket: MetricBucket) -> BucketRow:
     """One minute of metrics, with the mark the reader's eye lands on."""
+    minute = to_iso(bucket.bucket_id)
+
     return BucketRow(
-        bucket_id=bucket.bucket_id,
-        when=a_minute(bucket.bucket_id),
+        bucket_id=minute,
+        when=a_minute(minute),
         error_rate=bucket.error_rate,
         p50_ms=bucket.p50_ms,
         p95_ms=bucket.p95_ms,

@@ -12,6 +12,7 @@ from collections.abc import Sequence
 from typing import Final
 
 from agent_runtime import ToolCall, ToolDefinition
+from core import to_iso
 from incident_events import MetricsRetrieved, Narrator, RetrievalRequested
 from investigation_contract import Reading, RetrievalChannel
 
@@ -110,8 +111,8 @@ def read_metrics(call: ToolCall,
     narrator.say(
         MetricsRetrieved,
         incident_id=narrator.incident_id,
-        window_start=buckets[0].bucket_id if buckets else None,
-        window_end=buckets[-1].bucket_id if buckets else None,
+        window_start=to_iso(buckets[0].bucket_id) if buckets else None,
+        window_end=to_iso(buckets[-1].bucket_id) if buckets else None,
         buckets=list(buckets)
     )
 

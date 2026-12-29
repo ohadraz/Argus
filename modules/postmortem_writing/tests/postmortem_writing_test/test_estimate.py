@@ -16,6 +16,7 @@ from typing import NamedTuple
 
 import pytest
 from argus_testkit import Assertion, Scenario, the_answer_was
+from core import the_minute
 from evidence_contract import MetricBucket, RuleLine, RuleReading, WorseWhen
 from postmortem_writing.estimate import (
     DemandLevels,
@@ -1558,7 +1559,7 @@ def _a_bucket(at: datetime,
               cpu_used_cores: float = 0.77,
               cpu_limit_cores: float | None = 3.0) -> MetricBucket:
     return MetricBucket(
-        bucket_id=at.strftime("%Y-%m-%dT%H:%M"),
+        bucket_id=the_minute(at),
         error_rate=error_rate,
         p50_ms=p50_ms,
         p95_ms=p95_ms,

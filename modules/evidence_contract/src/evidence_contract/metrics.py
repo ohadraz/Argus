@@ -3,6 +3,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Final, Literal, NewType
 
+from core import Moment
 from pydantic import BaseModel, ConfigDict
 
 # Which side of its threshold a rule calls worse: `above` for a rule that fires
@@ -94,11 +95,11 @@ class RuleReading(BaseModel):
 class MetricBucket(BaseModel):
     """One minute of pre-aggregated service metrics (spec §16, phase one).
 
-    `bucket_id` is the bucket's minute in wire format, per
-    `core.timestamps.to_iso_minute` - the same string a log line of that
-    minute yields, so the earliest anomalous bucket's id is directly usable as
-    the onset a `get_log_lines` window is anchored on, with no separate id
-    scheme to keep in sync.
+    `bucket_id` is the bucket's minute, the one a log line of that minute falls
+    in - so the earliest anomalous bucket's id is directly usable as the onset a
+    `get_log_lines` window is anchored on, with no separate id scheme to keep in
+    sync. An instant to whoever compares it, and in every answer and table the
+    text `core.to_iso` writes.
 
     The resource fields are gauges where the rest of the bucket is rates and
     quantiles, so each says how its minute's single value is taken from the
@@ -165,7 +166,7 @@ class MetricBucket(BaseModel):
     needs both.
     """
 
-    bucket_id: str
+    bucket_id: Moment
     error_rate: float
     p50_ms: int
     p95_ms: int
