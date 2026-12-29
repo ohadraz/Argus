@@ -268,6 +268,34 @@ class PostmortemDocument(BaseModel):
             case ImpactExtent.METRICS_MISSING | ImpactExtent.METRICS_RESUMED:
                 return marked
 
+    def duration_is_a_floor(self) -> bool:
+        """Whether it lasted at least as long as measured, rather than that long: the
+        stretch was cut short, still broken or with the metrics gone, and nothing
+        ended it. Metrics that resumed end the stretch they were missing for. No
+        impact measured has no duration to be a floor."""
+        if self.impact is None:
+            return False
+
+        match self.impact.extent:
+            case ImpactExtent.AT_LEAST:
+                return True
+            case ImpactExtent.METRICS_MISSING:
+                return not self.the_impact_ended()
+            case (ImpactExtent.MEASURED | ImpactExtent.REPORTED
+                  | ImpactExtent.METRICS_RESUMED | ImpactExtent.DISPROVEN):
+                return False
+
+    def loss_is_a_floor(self) -> bool:
+        """Whether customers lost at least what was estimated, rather than that much:
+        nothing ended the impact, so the takings were counted up to where the read
+        stopped with the incident still going there - whether the metrics showed it
+        still broken, stopped, or resumed without showing it back. A disproven alarm,
+        and an impact nobody measured, lost nothing for more to be added to."""
+        if self.impact is None or self.impact.extent is ImpactExtent.DISPROVEN:
+            return False
+
+        return not self.the_impact_ended()
+
 
 class Postmortem(PostmortemDocument):
     """The same document, once it is a row: identified, and dated.

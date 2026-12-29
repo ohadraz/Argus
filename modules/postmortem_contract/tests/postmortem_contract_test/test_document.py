@@ -1,12 +1,13 @@
 """What a stored postmortem says of its own impact: whether the metrics stopped,
-and whether anything ended it - the two facts every page that shows a floor or
-a gap reads, so each is read one way.
+whether anything ended it, and which of its figures are floors - the facts every
+page that shows a floor or a gap reads, so each is read one way.
 
 Each case is one document and the answer.
 """
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 
 import pytest
@@ -65,6 +66,80 @@ def test_a_document_that_measured_no_impact_ended_where_its_timeline_marks_an_en
         ) \
         .then(
             the_answer_was(marked)
+        )
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("extent", "marked", "expected"), [
+    pytest.param(ImpactExtent.AT_LEAST, False, True, id="never-seen-back"),
+    pytest.param(ImpactExtent.METRICS_MISSING, False, True, id="missing-to-the-close"),
+    pytest.param(ImpactExtent.METRICS_MISSING, True, False, id="missing-reported-over"),
+    pytest.param(ImpactExtent.METRICS_RESUMED, False, False, id="resumed-not-showing-it-back"),
+    pytest.param(ImpactExtent.METRICS_RESUMED, True, False, id="resumed-showing-it-back"),
+    pytest.param(ImpactExtent.MEASURED, False, False, id="back-to-normal"),
+    pytest.param(ImpactExtent.REPORTED, False, False, id="reported"),
+    pytest.param(ImpactExtent.DISPROVEN, False, False, id="disproven")
+])
+def test_the_duration_is_a_floor_where_the_stretch_was_cut_short_and_nothing_ended_it(
+        extent: ImpactExtent, *, marked: bool, expected: bool) -> None:
+    # Metrics that resumed end the stretch they were missing for, so it was measured
+    # whole whether or not they showed the service back.
+    Scenario() \
+        .given(
+            a_document := _a_document(impact=_an_impact(extent), marked=marked)
+        ) \
+        .when(
+            lambda: a_document.duration_is_a_floor()
+        ) \
+        .then(
+            the_answer_was(expected)
+        )
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("extent", "marked", "expected"), [
+    pytest.param(ImpactExtent.AT_LEAST, False, True, id="never-seen-back"),
+    pytest.param(ImpactExtent.METRICS_MISSING, False, True, id="missing-to-the-close"),
+    pytest.param(ImpactExtent.METRICS_MISSING, True, False, id="missing-reported-over"),
+    pytest.param(ImpactExtent.METRICS_RESUMED, False, True, id="resumed-not-showing-it-back"),
+    pytest.param(ImpactExtent.METRICS_RESUMED, True, False, id="resumed-showing-it-back"),
+    pytest.param(ImpactExtent.MEASURED, False, False, id="back-to-normal"),
+    pytest.param(ImpactExtent.REPORTED, False, False, id="reported"),
+    pytest.param(ImpactExtent.DISPROVEN, False, False, id="disproven")
+])
+def test_the_loss_is_a_floor_wherever_nothing_ended_the_impact(
+        extent: ImpactExtent, *, marked: bool, expected: bool) -> None:
+    # The takings were counted up to where the read stopped, with the incident still
+    # going there - which metrics that resumed without showing the service back are
+    # too. A disproven alarm lost nothing for more to be added to.
+    Scenario() \
+        .given(
+            a_document := _a_document(impact=_an_impact(extent), marked=marked)
+        ) \
+        .when(
+            lambda: a_document.loss_is_a_floor()
+        ) \
+        .then(
+            the_answer_was(expected)
+        )
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("is_a_floor", [
+    pytest.param(PostmortemDocument.duration_is_a_floor, id="the-duration"),
+    pytest.param(PostmortemDocument.loss_is_a_floor, id="the-loss")
+])
+def test_a_document_that_measured_no_impact_has_no_floor(
+        is_a_floor: Callable[[PostmortemDocument], bool]) -> None:
+    Scenario() \
+        .given(
+            a_document := _a_document(impact=None, marked=False)
+        ) \
+        .when(
+            lambda: is_a_floor(a_document)
+        ) \
+        .then(
+            the_answer_was(expected=False)
         )
 
 

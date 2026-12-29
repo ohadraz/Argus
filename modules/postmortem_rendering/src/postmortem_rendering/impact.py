@@ -94,10 +94,8 @@ def the_impact(postmortem: PostmortemDocument, alert: Alert) -> ImpactSection:
     reads as a measurement of this incident: what it found is the series' own
     card, and its words are Detection's row of what the alert said.
 
-    "At least" on the loss where the incident never ended: the takings were
-    counted up to where the read stopped, with the incident still going there -
-    whether the metrics showed it still broken, stopped, or resumed without
-    showing it back. The duration's own floor is its card's.
+    "At least" where the document says a figure is a floor
+    (`duration_is_a_floor`, `loss_is_a_floor`).
 
     Every stretch from the alert where no onset was measured, since that is
     where it was measured from.
@@ -105,17 +103,16 @@ def the_impact(postmortem: PostmortemDocument, alert: Alert) -> ImpactSection:
     impact = postmortem.impact
     start = _THE_ALERT if _no_onset_was_measured(postmortem) else _THE_ONSET
     ended = postmortem.the_impact_ended()
-    a_lower_bound = impact is not None and not ended
     found = the_alert_s_own_finding(alert)
     said = postmortem.detection.said if postmortem.detection else None
     # Of a disproven alarm, that there was none, and the minutes its claim was
     # judged on: a failure rate, a count and a loss of an incident that never
     # happened read as figures nobody measured.
     disproven = impact is not None and impact.extent is ImpactExtent.DISPROVEN
-    duration = _the_duration(impact, start, ended=ended)
+    duration = _the_duration(impact, start, a_floor=postmortem.duration_is_a_floor())
     no_rise = _no_rise_measured(impact, start)
     peak, failed = _the_peak_and_count(impact)
-    loss = _the_loss(postmortem, a_lower_bound=a_lower_bound)
+    loss = _the_loss(postmortem)
 
     return ImpactSection(
         cards=((duration, *_the_rules_series_before_the_alert(impact))
@@ -175,35 +172,35 @@ def _before_and_while_broken(start: str) -> str:
     return f"before {start} and while broken on average"
 
 
-def _the_duration(impact: Impact | None, start: str, *, ended: bool) -> Card:
+def _the_duration(impact: Impact | None, start: str, *, a_floor: bool) -> Card:
     """How long, said by where it ends. Back to normal only where it got back:
     a failure still going when the metrics ran out, and metrics still missing
     when the incident closed, are each a floor - labelled as ending back
     to normal, they name an end the incident never had. And an end a person
     reported is said as their report: back to normal is what the metrics
     showing it means, and they showed nothing of this end - which holds for
-    metrics still missing when a person reported it over, an end that
-    `ended` says the stretch had. Metrics that resumed end the stretch they
-    were missing for, which is no floor. Each from `start`."""
+    metrics still missing when a person reported it over, a stretch that is no
+    floor (`a_floor`, as the document says it). Each from `start`."""
     until_back_to_normal = f"{start} until back to normal"
 
     if impact is None:
         return Card(value="not measured", label=until_back_to_normal)
 
     span = as_span(impact.duration)
+    how_long = f"at least {span}" if a_floor else span
     match impact.extent:
         case ImpactExtent.MEASURED:
-            return Card(value=span, label=until_back_to_normal)
+            return Card(value=how_long, label=until_back_to_normal)
         case ImpactExtent.REPORTED:
-            return Card(value=span, label=f"{start} until reported resolved")
+            return Card(value=how_long, label=f"{start} until reported resolved")
         case ImpactExtent.AT_LEAST:
-            return Card(value=f"at least {span}", label=f"since {start}, still not back to normal")
-        case ImpactExtent.METRICS_MISSING if ended:
-            return Card(value=span, label=f"{start} until reported resolved, metrics missing")
+            return Card(value=how_long, label=f"since {start}, still not back to normal")
+        case ImpactExtent.METRICS_MISSING if a_floor:
+            return Card(value=how_long, label=f"since {start}, metrics missing")
         case ImpactExtent.METRICS_MISSING:
-            return Card(value=f"at least {span}", label=f"since {start}, metrics missing")
+            return Card(value=how_long, label=f"{start} until reported resolved, metrics missing")
         case ImpactExtent.METRICS_RESUMED:
-            return Card(value=span, label=f"{start} until the metrics resumed")
+            return Card(value=how_long, label=f"{start} until the metrics resumed")
         case ImpactExtent.DISPROVEN:
             return Card(value="none", label="the alarm was disproven")
 
@@ -421,7 +418,7 @@ def _the_rules_series_before_the_alert(impact: Impact | None) -> tuple[Card, ...
                  note=f"the rule's line is {said(read.line)}" if read.line is not None else None),)
 
 
-def _the_loss(postmortem: PostmortemDocument, *, a_lower_bound: bool) -> Card:
+def _the_loss(postmortem: PostmortemDocument) -> Card:
     """What customers' failures cost, to the cent, in its currency.
 
     No loss is said as none rather than as an amount: "at least 0.00" is true
@@ -430,6 +427,7 @@ def _the_loss(postmortem: PostmortemDocument, *, a_lower_bound: bool) -> Card:
     """
     label = "customer loss (estimated)"
     loss = postmortem.customer_loss_estimate
+    a_lower_bound = postmortem.loss_is_a_floor()
 
     if loss is None:
         return Card(value="not estimated", label=label)

@@ -25,10 +25,6 @@ from wording import said_as_a_span
 from postmortem_rendering.formatting import as_minutes
 from postmortem_rendering.impact import the_impact
 
-# The stretches whose duration tile says "at least" where nothing ended them:
-# still going, or with metrics missing, when the incident closed.
-_FLOORS: Final = frozenset({ImpactExtent.AT_LEAST, ImpactExtent.METRICS_MISSING})
-
 # What the responders' minutes count, as the postmortem measures them: each
 # acknowledgement to the end of the on-call incident it acknowledged.
 _WHAT_THE_MINUTES_COUNT: Final = "from each responder taking the page until the page was closed"
@@ -81,23 +77,19 @@ def the_synopsis_figures_said(postmortem: PostmortemDocument,
     rest read in prose as on their tiles."""
     said = the_synopsis_figures(postmortem, alert, cost)
 
-    # Two floors, as the tiles have: the duration's where the stretch was cut
-    # short with nothing ending it, the loss's wherever nothing ended it - which
-    # includes metrics that resumed without showing the service back, a stretch
-    # measured whole whose takings were still counting.
+    # Two floors, as the tiles have, and each the document's to say.
     impact = postmortem.impact
-    ended = postmortem.the_impact_ended()
-    the_duration_a_floor = impact is not None and impact.extent in _FLOORS and not ended
-    the_loss_a_floor = impact is not None and not ended
     if SynopsisFigure.DURATION in said and impact is not None:
         span = said_as_a_span(impact.duration)
-        said[SynopsisFigure.DURATION] = f"at least {span}" if the_duration_a_floor else span
+        said[SynopsisFigure.DURATION] = (f"at least {span}" if postmortem.duration_is_a_floor()
+                                         else span)
 
     # No loss is the amount in prose: the tile's "none so far" in an amount's
     # slot read "the cost to the shop's takings at none so far".
     if SynopsisFigure.CUSTOMER_LOSS in said and postmortem.customer_loss_estimate == 0:
         amount = said_as_money(Decimal(0), postmortem.estimate_currency)
-        said[SynopsisFigure.CUSTOMER_LOSS] = f"{amount} so far" if the_loss_a_floor else amount
+        said[SynopsisFigure.CUSTOMER_LOSS] = (f"{amount} so far" if postmortem.loss_is_a_floor()
+                                              else amount)
 
     minutes = postmortem.engineer_minutes
     if minutes and SynopsisFigure.ENGINEER_MINUTES in said:
