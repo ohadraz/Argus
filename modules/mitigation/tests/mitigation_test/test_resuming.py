@@ -70,6 +70,7 @@ from mitigation_contract import (
     Made,
     NotMade,
     Outcome,
+    OutcomeUnknown,
     PinAutoscaler,
     PinToAccelerator,
     Planned,
@@ -639,6 +640,7 @@ def test_a_resumed_claim_taken_again_whose_answer_was_lost_keeps_what_was_found_
     ledger: MagicMock,
     stand_ins: _StandInsWith,
     estate: Resuming,
+    caplog: pytest.LogCaptureFixture,
     *,
     its_suspension_stood: bool
 ) -> None:
@@ -677,6 +679,11 @@ def test_a_resumed_claim_taken_again_whose_answer_was_lost_keeps_what_was_found_
                                       undo_descriptor=what_stood),
             the_incident_was_escalated(),
             the_answer_says(A_CHANGE_LOST_AFTER_IT_WAS_ASKED_FOR),
+            one_record_was_logged(caplog, "mitigation.resuming", logging.ERROR,
+                                  "the action was asked for and its answer was lost",
+                                  values={"action_type": a_rollback.action_type,
+                                          "subject": a_rollback.subject},
+                                  failure=OutcomeUnknown),
             no_verdict_was_written(ledger),
             no_action_was_announced(published)
         ))

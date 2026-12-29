@@ -82,6 +82,7 @@ from mitigation_contract import (
     DiscardCacheEntries,
     FlagUndo,
     Outcome,
+    OutcomeUnknown,
     Planned,
     Platform,
     Refusal,
@@ -1303,7 +1304,8 @@ def test_an_action_whose_answer_was_lost_after_it_was_sent_is_kept_as_nobody_can
     some_action: Action,
     its_plan: Callable[[Action], Planned[Any] | None],
     ledger: MagicMock,
-    stand_ins: _StandInsWith
+    stand_ins: _StandInsWith,
+    caplog: pytest.LogCaptureFixture
 ) -> None:
     # Asked for and never answered: a restart or a discard the transport would
     # not ask again, or a rollback asked again that got no answer either. The
@@ -1315,7 +1317,8 @@ def test_an_action_whose_answer_was_lost_after_it_was_sent_is_kept_as_nobody_can
     # anybody asking whether the change was made. The incident goes to a
     # person. No verdict is written: there is no outcome to write, and a
     # settled row would say the attempt ended in one. Nothing is announced,
-    # since nothing is known to have been done.
+    # since nothing is known to have been done. The log says it as an error, and of
+    # which change: somebody has to go and look.
     published: list[IncidentEvent] = []
     the_plan = its_plan(some_action)
 
@@ -1336,6 +1339,11 @@ def test_an_action_whose_answer_was_lost_after_it_was_sent_is_kept_as_nobody_can
                 undo_descriptor=None
             ),
             it_was_handed_over_because(A_CHANGE_LOST_AFTER_IT_WAS_ASKED_FOR),
+            one_record_was_logged(caplog, "mitigation.attempting", logging.ERROR,
+                                  "the action was asked for and its answer was lost",
+                                  values={"action_type": some_action.action_type,
+                                          "subject": some_action.subject},
+                                  failure=OutcomeUnknown),
             the_course_taken_was(Course.ATTEMPTED),
             no_verdict_was_written(ledger),
             no_action_was_announced(published)

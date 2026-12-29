@@ -372,8 +372,9 @@ def _the_claim_taken(attempt: AttemptFor,
         # As the live attempt handles it: nobody can say whether it was carried
         # out. What the read before it said still stands of the claim's is kept,
         # since that much is known.
-        logger.warning("the action was asked for and its answer was lost",
-                       exc_info=True)
+        logger.exception("the action was asked for and its answer was lost",
+                         extra={"action_type": attempt.action.action_type,
+                                "subject": attempt.action.subject})
 
         return nobody_can_say_whether_it_was_carried_out(attempt, resumption.ledger,
                                                          left_behind=left_behind)
