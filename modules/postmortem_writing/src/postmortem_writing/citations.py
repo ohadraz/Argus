@@ -23,7 +23,7 @@ from grounded_writing import Figure
 from investigation_contract import FailureMode
 from mitigation_contract import Verdict, for_the_candidate, whether_it_can_be_put_back
 from narration import level_said_in, said_as_a_share
-from postmortem_contract import CitedChange, CitedEvidence, TimelineEntry
+from postmortem_contract import CANDIDATE_PREFIX, CitedChange, CitedEvidence, TimelineEntry
 from wording import short_form
 
 from postmortem_writing.evidence import ActionRecord, DeploymentChangesRecord, IncidentEvidence
@@ -31,7 +31,6 @@ from postmortem_writing.figures import the_day_it_began, the_levels_figures, the
 from postmortem_writing.labels import (
     ACTION_PREFIX,
     AS_IT_RAN_PREFIX,
-    CANDIDATE_PREFIX,
     CAUSE_MEASURED_PREFIX,
     CODE_READING_PREFIX,
     DEPLOYMENT_CHANGES_PREFIX,

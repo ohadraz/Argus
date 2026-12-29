@@ -21,8 +21,9 @@ from evidence_contract import Quantile, Unit
 from fix_contract import OpenedPullRequest
 from mitigation_contract import ActionProgress, Verdict
 from narration import level_said_in, said_as_money
+from postmortem_contract import said_off_the_page
 from postmortem_writing.estimate import ErrorRates, LatencyLevels, RuleSeriesLevels
-from postmortem_writing.summary import said_off_the_page, the_executive_summary
+from postmortem_writing.summary import the_executive_summary
 
 from postmortem_writing_test.framework.builders import (
     ONSET,

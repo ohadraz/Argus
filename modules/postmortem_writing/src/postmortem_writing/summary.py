@@ -14,14 +14,13 @@ what was done, and what is left.
 
 from __future__ import annotations
 
-import re
 from collections import Counter
 from collections.abc import Callable, Sequence
 from typing import Final
 
 from mitigation_contract import whether_it_can_be_put_back
 from narration import what_narrowed_reads_leave_out
-from postmortem_contract import ImpactExtent, ResolutionStep
+from postmortem_contract import CANDIDATE_PREFIX, ImpactExtent, ResolutionStep
 
 from postmortem_writing.estimate import LatencyLevels
 from postmortem_writing.evidence import ActionRecord, IncidentEvidence
@@ -52,12 +51,7 @@ from postmortem_writing.figures import (
     the_latency_told,
     with_every_day_said,
 )
-from postmortem_writing.labels import (
-    ACTION_ITEM_PREFIX,
-    ACTION_PREFIX,
-    CANDIDATE_PREFIX,
-    label_of,
-)
+from postmortem_writing.labels import ACTION_PREFIX, label_of
 from postmortem_writing.measuring import Measurements
 from postmortem_writing.sections import (
     SEE_WHETHER_SYNC_IS_OFF,
@@ -83,15 +77,6 @@ _PLACES: Final = ("first", "second", "third", "fourth", "fifth", "sixth", "seven
 # the teens that take "th" whatever they end in.
 _ENDINGS: Final = {1: "st", 2: "nd", 3: "rd"}
 _TAKING_TH_WHATEVER_THEY_END_IN: Final = range(11, 14)
-
-# A candidate's label as the summary writes it after the candidate's place, and
-# an action item's after what it is about.
-_A_ROW_S_LABEL: Final = re.compile(rf" \((?:{CANDIDATE_PREFIX}\d+|{ACTION_ITEM_PREFIX}\d+)\)")
-# An action item named as what is left to do - "writing it again is AI-3" - and
-# what it says where there is no such row: every item the summary names so is
-# open, and nobody's.
-_IS_AN_ITEM: Final = re.compile(rf" is {ACTION_ITEM_PREFIX}\d+")
-_IS_LEFT_TO_A_PERSON: Final = " is left to a person"
 
 
 def the_executive_summary(evidence: IncidentEvidence,
@@ -143,15 +128,6 @@ def the_executive_summary(evidence: IncidentEvidence,
         *_what_it_left_to_a_person(evidence, measured),
         *([still_at_risk] if still_at_risk else [])
     ])
-
-
-def said_off_the_page(summary: str) -> str:
-    """The summary as said where the document's rows are not: without the
-    label after each candidate's place or an action item's subject, which leads
-    to its row on the page and to nothing anywhere else. What comes before it
-    still says which it was. Where an item's label is what the sentence ends on,
-    it says what the item is instead: left to a person."""
-    return _IS_AN_ITEM.sub(_IS_LEFT_TO_A_PERSON, _A_ROW_S_LABEL.sub("", summary))
 
 
 def _when_and_for_how_long(measured: Measurements,

@@ -68,8 +68,11 @@ from mitigation_contract import (
 )
 from orchestrator.records import Records
 from postgres import connect_from_env
-from postmortem_contract import ExecutiveSynopsisDocument, PostmortemDocument
-from postmortem_writing import said_off_the_page
+from postmortem_contract import (
+    ExecutiveSynopsisDocument,
+    PostmortemDocument,
+    said_off_the_page,
+)
 from psycopg import Connection
 
 from orchestrator_test.framework.builders import a_determined_hypothesis, a_lead, reverting

@@ -74,7 +74,6 @@ from postmortem_writing.sources import (
     NotPaged,
     Sources,
 )
-from postmortem_writing.summary import said_off_the_page
 from postmortem_writing.writing import write_postmortem
 from postmortem_writing.writing_up import PostmortemWriter
 
@@ -117,6 +116,5 @@ __all__ = [
     "ordering_asked",
     "postmortem_policy",
     "put_in_order",
-    "said_off_the_page",
     "write_postmortem"
 ]

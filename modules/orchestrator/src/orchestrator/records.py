@@ -49,8 +49,11 @@ from mitigation_contract import (
     what_became_of,
 )
 from postgres import Connections, unit_of_work
-from postmortem_contract import ExecutiveSynopsisDocument, PostmortemDocument
-from postmortem_writing import said_off_the_page
+from postmortem_contract import (
+    ExecutiveSynopsisDocument,
+    PostmortemDocument,
+    said_off_the_page,
+)
 
 logger = logging.getLogger(__name__)
 

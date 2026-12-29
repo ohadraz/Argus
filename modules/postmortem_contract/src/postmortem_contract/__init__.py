@@ -8,7 +8,9 @@ parts carry values of: the document, its sections, and the executive synopsis,
 whose minutes by title are the document's. And what each is written from, for the
 same reason: the incident read whole (`IncidentSnapshot`), which the record builds
 and the writer reads, and the incident written up (`WrittenUpIncident`), which the
-synopsis reads. A caller names this package and nothing under it.
+synopsis reads. And the labels the executive summary leads to a row by, with the
+summary said where there are no rows (`said_off_the_page`). A caller names this
+package and nothing under it.
 """
 
 from postmortem_contract.document import (
@@ -17,6 +19,11 @@ from postmortem_contract.document import (
     PostmortemDocument,
     PostmortemLead,
     TitleMinutes,
+)
+from postmortem_contract.labels import (
+    ACTION_ITEM_PREFIX,
+    CANDIDATE_PREFIX,
+    said_off_the_page,
 )
 from postmortem_contract.sections import (
     NOT_JUDGED,
@@ -68,6 +75,8 @@ from postmortem_contract.synopsis import (
 from postmortem_contract.written_up import WrittenUpIncident
 
 __all__ = [
+    "ACTION_ITEM_PREFIX",
+    "CANDIDATE_PREFIX",
     "NOT_JUDGED",
     "SHARED_PAGE_ASSUMPTION_LABEL",
     "ActionItem",
@@ -116,5 +125,6 @@ __all__ = [
     "WhyNoTrigger",
     "WrittenUpIncident",
     "accounted_for",
+    "said_off_the_page",
     "within_what_was_accounted_for",
 ]

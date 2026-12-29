@@ -662,9 +662,7 @@ type = "forbidden"
 # second place deciding how a reader is told, and one that named the synopsis
 # would hand it values the synopsis has to read off the stored postmortem. What
 # the walk has to say it says in the events it publishes (`incident_events`),
-# the words of an ending among them. Direct imports alone: the Postmortem Writer
-# the walk installs narrates the timeline, and is the one whose words those are.
-allow_indirect_imports = "true"
+# the words of an ending among them.
 source_modules = ["orchestrator"]
 forbidden_modules = ["executive_synopsis", "narration", "postmortem_rendering"]
 

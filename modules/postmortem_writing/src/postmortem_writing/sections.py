@@ -38,6 +38,7 @@ from narration import (
     said_as_the_document_shows,
 )
 from postmortem_contract import (
+    CANDIDATE_PREFIX,
     NOT_JUDGED,
     ActionItem,
     ActionItemStatus,
@@ -69,7 +70,6 @@ from postmortem_writing.extent import the_extent
 from postmortem_writing.labels import (
     ACTION_PREFIX,
     ALERT_PREFIX,
-    CANDIDATE_PREFIX,
     NARRATION_PREFIX,
     OUTSIDE_THE_WALK_PREFIX,
     PRODUCTION_CHANGE_PREFIX,

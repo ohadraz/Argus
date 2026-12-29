@@ -2,15 +2,16 @@
 
 Beneath everything else in the package: the prompt gives the labels, the
 document's rows carry them, and the model's answer cites them, so each of those
-reads them from here rather than from one another.
+reads them from here rather than from one another. An action item's and a
+candidate's are `postmortem_contract`'s, since the summary the walk publishes is
+said without them.
 """
 
 from __future__ import annotations
 
 from typing import Final
 
-# How an action item is named in conversation: `AI-1`, `AI-2`.
-ACTION_ITEM_PREFIX = "AI-"
+from postmortem_contract import ACTION_ITEM_PREFIX
 
 # How a contributing factor is labelled in the model's answer, for the items it
 # proposes to name: `CF-1`, `CF-2`. Never shown to a reader.
@@ -41,7 +42,6 @@ CODE_READING_PREFIX: Final = "F"
 AS_IT_RAN_PREFIX: Final = "S"
 # How the code outside Code-Fix's patch uses what it changes, read off the code.
 USES_OUTSIDE_PREFIX: Final = "U"
-CANDIDATE_PREFIX: Final = "C"
 ACTION_PREFIX: Final = "M"
 # What the metrics show of a cause confirmed to be the load, measured by Argus:
 # `R1`, R for its rows - not "reading", which is already a retrieval
