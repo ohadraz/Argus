@@ -1,11 +1,12 @@
-"""The one second chance, and the two things that earn it.
+"""The second chance and the third, and what earns them.
 
-A field the model left out, and a figure it made up. They are answered
-together: one further call naming what was wrong with the first, and then
-whatever comes back is what the document is written from. There is no third
-attempt - an incident that is over is not improved by an agent that will not
-stop, and the faults are handed back so the caller can mark the document
-partial.
+A field the model left out, say, or a figure it made up. What is wrong with an
+answer is named together in one further call, and each kind of fault is sent
+back once: a third answer is asked for only where the second is wrong in a way
+the model was not told of. Whatever comes back then is what the document is
+written from. There is no fourth attempt - an incident that is over is not
+improved by an agent that will not stop, and the faults are handed back so the
+caller can mark the document partial.
 
 The invented figure is the subtler of the two. Columns are safe from the model
 by construction, but the model's prose is published as written, so a
@@ -152,10 +153,11 @@ A_FLAG_ON_THE_CLAIM = FlaggedClaim(quote=SOME_UNGROUNDED_CLAIM, rows=(),
                                    why=SOME_REASON_IT_IS_NOT, fields=(ROOT_CAUSE_FIELD,))
 THE_CONVERSATION_S_LOGGER = "postmortem_writing.conversation"
 
-# What a refused write-up is counted as, and three of the checks it is counted
+# What a refused write-up is counted as, and four of the checks it is counted
 # under: names a chart is drawn by, so restated here rather than imported.
 THE_POSTMORTEM = "postmortem"
 MISSING_FIELDS = "missing_fields"
+NUMBERS_IN_DIGITS = "numbers_in_digits"
 GIVEN_MORE_THAN_ONCE = "given_more_than_once"
 GROUNDING = "grounding"
 
@@ -303,26 +305,34 @@ def test_a_second_answer_wrong_in_a_way_it_was_not_told_of_is_asked_for_once_mor
 
 @pytest.mark.unit
 def test_a_third_answer_is_handed_back_whatever_is_wrong_with_it() -> None:
+    # Wrong each time in a way the model was not told of, or the asking would end
+    # for having told it, and not for having asked three times. The third is kept,
+    # so it is not counted among the rejected.
+    some_revision_nobody_read = "9999abcd"
     asks: Kept[Transcript] = Kept()
+    rejected = _a_count_of_rejections()
 
     Scenario() \
         .given(
-            a_model_wrong_three_times := a_model_answering_in_turn(
+            a_model_wrong_anew_each_time := a_model_answering_in_turn(
                 an_answer_without(ROOT_CAUSE_FIELD),
                 an_answer(cause_in_plain_words=f"the outage cost {SOME_INVENTED_FIGURE}"),
-                an_answer_without(ROOT_CAUSE_FIELD),
+                an_answer(root_cause=f"revision {some_revision_nobody_read} broke it"),
+                an_answer(),
                 recording_into=asks)
         ) \
         .when(
-            lambda: answer_worth_writing(a_model_wrong_three_times,
+            lambda: answer_worth_writing(a_model_wrong_anew_each_time,
                                          an_evidence_bundle(),
                                          a_measured_incident(loss=SOME_COMPUTED_LOSS),
+                                         rejected=rejected,
                                          **asked_as_usual())
         ) \
         .then(
             all_of(
                 _was_asked(asks, times=3),
-                _found_a_fault()
+                _found_a_fault(),
+                _the_rejections_counted_were(rejected, [[MISSING_FIELDS], [NUMBERS_IN_DIGITS]])
             )
         )
 
