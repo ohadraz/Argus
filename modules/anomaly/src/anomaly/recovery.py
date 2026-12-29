@@ -304,7 +304,8 @@ def minutes_failing_more_since(buckets: Sequence[MetricBucket],
 
     rate = _against_its_calm(the_error_rate_in(buckets), thresholds,
                              _the_minutes_before(buckets, onset))
-    before_the_change = [bucket.error_rate for bucket in buckets if bucket.bucket_id < acted_in]
+    before_the_change = [bucket.error_rate
+                         for bucket in buckets[:_how_many_come_before(buckets, acted_in)]]
     line = max(rate.bar, *before_the_change[-FEWEST_CALM_MINUTES:], 0.0) + WHAT_MOST_RULES_PAGE_ON
     the_latest_first = minutes_above(rate.series.values, line)[from_index:][::-1]
 
@@ -318,10 +319,10 @@ def a_new_process_serves_since(buckets: Sequence[MetricBucket],
     minute before the one the change was made in, `acted_in` - `True` where none was
     read before it, since nothing says the process is the same."""
     before = [bucket.process_start_time_seconds
-              for bucket in buckets if bucket.bucket_id < acted_in]
+              for bucket in buckets[:_how_many_come_before(buckets, acted_in)]]
 
     return not before or any(bucket.process_start_time_seconds != before[-1]
-                             for bucket in buckets if bucket.bucket_id >= moment)
+                             for bucket in buckets[_how_many_come_before(buckets, moment):])
 
 
 def has_too_little_calm_before(buckets: Sequence[MetricBucket],
@@ -366,7 +367,7 @@ def rises_above_its_calm(buckets: Sequence[MetricBucket],
 
 
 def has_a_reading_since(buckets: Sequence[MetricBucket], moment: str) -> bool:
-    """Whether any minute at or after `moment` was read at all.
+    """Whether the minute `moment` falls in, or any after it, was read at all.
 
     The other half of the question above, and the half it cannot answer. A `False`
     from `has_recovered_since` covers two states that mean opposite things: the
@@ -377,9 +378,9 @@ def has_a_reading_since(buckets: Sequence[MetricBucket], moment: str) -> bool:
 
     So this is asked first wherever the difference matters, and what it reports is
     about the window rather than about the service: not whether the minutes are
-    well, but whether they exist. Inclusive of `moment` itself, matching the
-    recovery question asked of the same window, because a reading taken at the
-    minute asked about is a reading of it.
+    well, but whether they exist. Inclusive of the minute `moment` falls in,
+    matching the recovery question asked of the same window, because a reading
+    taken at the minute asked about is a reading of it.
 
     No thresholds, and the absence is the point: nothing here judges a level, so
     there is nothing for a bar to be drawn against. A window either covers those
@@ -390,17 +391,18 @@ def has_a_reading_since(buckets: Sequence[MetricBucket], moment: str) -> bool:
 
 def _first_index_at_or_after(buckets: Sequence[MetricBucket],
                              moment: str) -> int | None:
-    """Where in the window `moment` falls, or `None` if the window ends first.
+    """Where in the window the minute `moment` falls in is, or the first read
+    after it, or `None` if the window ends first.
 
     Shared by the two questions above so that they cannot come to disagree about
     which minutes count as *since* - the whole value of asking them together is
     that one narrows the other's answer, which it cannot do if each does its own
-    arithmetic.
+    arithmetic. And the other side of `_how_many_come_before`, so no minute is
+    both before a moment and since it, or neither.
     """
-    return next(
-        (index for index, bucket in enumerate(buckets) if bucket.bucket_id >= moment),
-        None
-    )
+    before = _how_many_come_before(buckets, moment)
+
+    return before if before < len(buckets) else None
 
 
 def minutes_a_recovery_must_hold(buckets: Sequence[MetricBucket],

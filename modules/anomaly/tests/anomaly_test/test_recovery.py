@@ -1319,6 +1319,28 @@ def test_a_window_reaching_the_moment_has_a_reading_since_it() -> None:
 
 
 @pytest.mark.unit
+def test_a_window_whose_last_minute_holds_the_moment_has_a_reading_since_it() -> None:
+    # An alert dates its onset to the second. The minute that second falls in is
+    # the incident's, so an onset at 10:05:30 in a window whose last reading is
+    # 10:05 was read.
+    a_window = a_window_of([CALM_ERROR_RATE] * CALM_MINUTES)
+    half_way_through_the_last_minute = to_iso(
+        parse_iso(a_window[-1].bucket_id) + timedelta(seconds=30)
+    )
+
+    Scenario() \
+        .given(
+            a_window
+        ) \
+        .when(
+            lambda: has_a_reading_since(a_window, half_way_through_the_last_minute)
+        ) \
+        .then(
+            the_answer_was(expected=True)
+        )
+
+
+@pytest.mark.unit
 def test_a_window_with_no_minutes_in_it_has_no_reading_since_anything() -> None:
     # The degenerate case, and the one a monitoring blind spot reaches: nothing
     # was published, so there is no minute to be before or after anything.
@@ -2621,6 +2643,30 @@ def test_a_new_process_serves_where_the_start_time_is_not_the_one_from_before(
             as_read, _the_minute_after(the_change.bucket_id), acted_in=the_change.bucket_id
         )) \
         .then(the_answer_was(expected=serves))
+
+
+@pytest.mark.unit
+def test_a_new_process_seen_only_in_the_minute_holding_the_moment_serves_since_it() -> None:
+    # An instant half way through the window's last minute, whose reading is the first
+    # under the new process. That minute counts as read since the instant, so it counts
+    # as served since it.
+    a_window = a_window_of([CALM_ERROR_RATE] * CALM_MINUTES)
+    *before, the_last = a_window
+    the_change = before[-1]
+    started_again = the_change.process_start_time_seconds + 60 * 60
+    as_read = [
+        *before, the_last.model_copy(update={"process_start_time_seconds": started_again})
+    ]
+    half_way_through_the_last_minute = to_iso(
+        parse_iso(the_last.bucket_id) + timedelta(seconds=30)
+    )
+
+    Scenario() \
+        .given(as_read) \
+        .when(lambda: a_new_process_serves_since(
+            as_read, half_way_through_the_last_minute, acted_in=the_change.bucket_id
+        )) \
+        .then(the_answer_was(expected=True))
 
 
 # Where p95 usually is: it is judged slow above 260 ms, and nine in ten of these minutes
