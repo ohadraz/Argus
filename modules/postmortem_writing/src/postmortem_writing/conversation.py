@@ -119,6 +119,10 @@ _GIVEN_MORE_THAN_ONCE: Final = "given_more_than_once"
 # Which answer a refusal here is counted as one of.
 _THE_ANSWER: Final = "postmortem"
 
+# How many answers the model is asked for: one, one that puts right what it was told is
+# wrong with that, and one for what the second got wrong that the first had right.
+_ANSWERS: Final = 3
+
 # What the grounding judge is told not to judge in a write-up: what code fills
 # in, and what is a proposal or a verdict rather than a claim. What supports a
 # claim is the judge's own brief, said once there for every answer.
@@ -241,62 +245,36 @@ def answer_worth_writing(llm: LLMClient,
     # The answer read last, its faults and what the judge flagged in it, kept if
     # the asking stops: none before the first turn comes back.
     so_far = Answered(SubmittedPostmortem(), [])
+    # Every fault the model was sent back with, by the check that found it.
+    told: dict[str, list[str]] = {}
+    asking = asked
 
     try:
-        submitted = llm.converse(asked, [submit])
-        first = _reading_of(submitted, evidence.leads, given, figures, off_the_page,
-                            evidence.pull_request)
-        flags = [] if first.faults else grounding.flags_on(first.shown)
-        so_far = Answered(first.answer, _every_one_of(first.faults),
-                          doubts=_as_the_page_says(flags, figures, off_the_page))
-        told = first.faults or _as_faults(flags)
-        if not told:
-            # No flags, or no answer from the judge: which of the two is the
-            # review's to say.
-            return _finished(llm, so_far, cause_asked=cause_asked)
+        for attempt in range(1, _ANSWERS + 1):
+            submitted = llm.converse(asking, [submit])
+            read = _reading_of(submitted, evidence.leads, given, figures, off_the_page,
+                               evidence.pull_request)
+            flags, found = _judged(
+                read, grounding,
+                may_be_sent_back=attempt < _ANSWERS and _GROUNDING not in told
+            )
+            so_far = Answered(read.answer, _every_one_of(read.faults),
+                              doubts=_as_the_page_says(flags, figures, off_the_page))
+            # Each kind of fault is sent back once. By the check that found it, since a
+            # fault quotes the answer: one the model was told of in other words is new
+            # text and the same fault.
+            untold = {check: said for check, said in found.items() if check not in told}
 
-        faults = _every_one_of(told)
-        logger.warning("postmortem answer rejected",
-                       extra={"checks": the_checks_of(told), "faults": faults})
-        rejected(_THE_ANSWER, the_checks_of(told))
+            if not untold or attempt == _ANSWERS:
+                break
 
-        asked_again = _asking_again(asked, submitted, faults)
-        resubmitted = llm.converse(asked_again, [submit])
-        second = _reading_of(resubmitted, evidence.leads, given, figures, off_the_page,
-                             evidence.pull_request)
-        # Judged only where the checks passed, and its flags sent back only
-        # where they never were: a claim told once and written again is kept,
-        # and doubted for the review.
-        if second.faults:
-            flags, found = [], second.faults
-        elif _GROUNDING not in told:
-            flags = grounding.flags_on(second.shown)
-            found = _as_faults(flags)
-        else:
-            flags, found = grounding.doubts_on(second.shown), {}
-        so_far = Answered(second.answer, _every_one_of(second.faults),
-                          doubts=_as_the_page_says(flags, figures, off_the_page))
-        # Untold is what a check found that found nothing in the first answer:
-        # a fault quotes the answer, so one it was told of in other words is
-        # new text and the same fault.
-        found_since = {check: said for check, said in found.items() if check not in told}
-        untold = _every_one_of(found_since)
-        if not untold:
-            return _finished(llm, so_far, cause_asked=cause_asked)
-
-        logger.warning("postmortem answer rejected",
-                       extra={"checks": the_checks_of(found_since), "faults": untold})
-        rejected(_THE_ANSWER, the_checks_of(found_since))
-
-        # From the opening where the rewrite made no call: there is nothing in
-        # its turn to refuse, and following the first refusal would ask about
-        # an answer the model can no longer see. Starting over, it is told the
-        # first refusal's faults again, or it can write them again and have
-        # them kept.
-        asked_last = (rejecting(asked_again, resubmitted, untold) if resubmitted.tool_calls
-                      else opening_ask_again(asked, faults + untold))
-        third = _reading_of(llm.converse(asked_last, [submit]), evidence.leads, given,
-                            figures, off_the_page, evidence.pull_request)
+            faults = _every_one_of(untold)
+            logger.warning("postmortem answer rejected",
+                           extra={"checks": the_checks_of(untold), "faults": faults})
+            rejected(_THE_ANSWER, the_checks_of(untold))
+            told |= untold
+            asking = _asking_again(asked, asking, submitted,
+                                   untold=faults, told=_every_one_of(told))
     except (ModelDidNotAnswer, RequestRejected) as stopped:
         return _stopped(so_far, stopped, cause_asked=cause_asked)
     except ModelUnavailable as unreachable:
@@ -305,12 +283,28 @@ def answer_worth_writing(llm: LLMClient,
 
         return _stopped(so_far, unreachable, cause_asked=cause_asked)
 
-    flags = [] if third.faults else grounding.doubts_on(third.shown)
+    return _finished(llm, so_far, cause_asked=cause_asked)
 
-    return _finished(llm,
-                     Answered(third.answer, _every_one_of(third.faults),
-                              doubts=_as_the_page_says(flags, figures, off_the_page)),
-                     cause_asked=cause_asked)
+
+def _judged(read: _Reading,
+            grounding: Flagging,
+            *,
+            may_be_sent_back: bool) -> tuple[list[FlaggedClaim] | None, dict[str, list[str]]]:
+    """What the grounding judge flags in an answer, and every fault the answer is
+    found with, by the check that found it.
+
+    Asked only of an answer the checks pass. What it flags is a fault while it may
+    still be sent back, and after that a doubt, for the review. The flags are `None`
+    where it did not answer, which is for the review to say."""
+    if read.faults:
+        return [], read.faults
+
+    if not may_be_sent_back:
+        return grounding.doubts_on(read.shown), {}
+
+    flags = grounding.flags_on(read.shown)
+
+    return flags, _as_faults(flags)
 
 
 def _as_the_page_says(doubts: list[FlaggedClaim] | None,
@@ -499,19 +493,27 @@ def _the_deploy_s_revision(change: CitedChange | None) -> str | None:
     return change.change.reference if A_REVISION.fullmatch(change.change.reference) else None
 
 
-def _asking_again(asked: Transcript, submitted: Turn, faults: list[str]) -> Transcript:
-    """How the second attempt is put, which depends on what the first was.
+def _asking_again(asked: Transcript,
+                  asking: Transcript,
+                  submitted: Turn,
+                  *,
+                  untold: list[str],
+                  told: list[str]) -> Transcript:
+    """How the model is asked again after `submitted`, its answer to `asking`, which
+    depends on what that was.
 
     A submission is refused through the result of the call that made it, so
-    the model sees its own answer and what was wrong with it. A model that
-    made no call submitted nothing there is anything to refuse - so it is
-    asked again from the start, which is the only shape left and the reason
-    the choice lives here rather than in the prompt module.
+    the model sees its own answer and what was wrong with it: `untold`, since what it
+    was told before is above it in what it is following. A model that
+    made no call submitted nothing there is anything to refuse, and following an
+    earlier refusal would ask about an answer it can no longer see - so it is
+    asked again from the start (`asked`), and `told` everything it ever was, or it
+    could write an old fault again and have it kept.
     """
     if not submitted.tool_calls:
-        return opening_ask_again(asked, faults)
+        return opening_ask_again(asked, told)
 
-    return rejecting(asked, submitted, faults)
+    return rejecting(asking, submitted, untold)
 
 
 def _reading_of(turn: Turn,
