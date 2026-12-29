@@ -37,14 +37,14 @@ from argus_testkit import (
 from core import RunLost
 from core.models import Alert, IncidentStatus
 from incident_events import IncidentEvent, Publisher
-from incident_memory import RememberedIncident
+from incident_memory import RememberedIncident, what_it_looked_like
 from mitigation_contract import REVERT_FEATURE_FLAG, TakenAction, Verdict
 from orchestrator.walk.ports import ActionsTaken, RememberIncident
 from orchestrator.walk.remembering import remembering_node
-from orchestrator.walk.state import IncidentState
+from orchestrator.walk.state import CandidateCursor, IncidentState
 from postgres import StoreError, StoreUnavailable
 
-from orchestrator_test.framework.builders import an_incident_state
+from orchestrator_test.framework.builders import a_determined_hypothesis, an_incident_state
 
 DONT_CARE_INCIDENT_ID = "e6e6e6e6-0000-4000-8000-000000000007"
 DONT_CARE_HYPOTHESIS_ID = "e6e6e6e6-0000-4000-8000-000000000008"
@@ -77,6 +77,35 @@ def test_what_was_tried_is_filed_against_the_incident() -> None:
                 _filed_one_record_for(filed, DONT_CARE_INCIDENT_ID),
                 _filed_a_record_naming(filed, the_flag_that_did_not_help)
             )
+        )
+
+
+@pytest.mark.unit
+def test_an_incident_is_filed_by_its_alert_s_words_and_the_cause_it_ended_on() -> None:
+    # A later round searches by the same words, so whatever is left out of them
+    # here is never found.
+    the_cause = a_determined_hypothesis(DONT_CARE_INCIDENT_ID)
+    filed: Kept[RememberedIncident] = Kept()
+
+    Scenario() \
+        .given(
+            an_incident_that_is_over := _an_incident_in(IncidentStatus.MITIGATED).model_copy(
+                update={"cursor": CandidateCursor(hypothesis=the_cause)}
+            )
+        ) \
+        .when(
+            lambda: remembering_node(
+                an_incident_that_is_over,
+                actions_taken=_actions(
+                    _an_action("dont-care-flag", Verdict.CONFIRMED)
+                ),
+                remember=_a_filing_keeping(filed),
+                publisher=create_autospec(Publisher, instance=True),
+                last_try=_a_later_try_is_coming)
+        ) \
+        .then(
+            _it_was_filed_by(filed, what_it_looked_like(an_incident_that_is_over.alert,
+                                                        the_cause))
         )
 
 
@@ -464,6 +493,20 @@ def _filed_a_record_naming(filed: Kept[RememberedIncident],
 
         if subject not in subjects:
             raise AssertionError(f"Expected [{subject}] among {subjects}")
+
+        return True
+
+    return assertion
+
+
+def _it_was_filed_by(filed: Kept[RememberedIncident], description: str) -> Assertion[object]:
+    def assertion(dont_care_result: object) -> bool:
+        described_as = filed.only().described_as
+
+        if described_as != description:
+            raise AssertionError(
+                f"Expected the incident filed by [{description}], got [{described_as}]."
+            )
 
         return True
 

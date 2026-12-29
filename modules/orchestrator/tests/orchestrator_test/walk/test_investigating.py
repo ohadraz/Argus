@@ -64,7 +64,7 @@ from incident_events import (
     RetrievalUnanswered,
     SimilarIncidentsRecalled,
 )
-from incident_memory import RememberedIncident
+from incident_memory import RememberedIncident, what_it_looked_like
 from incident_record import IsStillWanted
 from investigation_contract import (
     Disproof,
@@ -943,6 +943,35 @@ def test_a_later_round_does_not_act_on_an_explanation_already_refuted(
 
 
 @pytest.mark.unit
+def test_a_round_whose_every_cause_was_tried_hands_on_the_best_of_them(
+    investigate: MagicMock
+) -> None:
+    # The cause Code-Fix is asked to fix, and what the incident is remembered by.
+    a_round_after_both_were_tried = _an_investigating_incident().model_copy(
+        update={"history": WhatWasLearnt(attempts=[_an_attempt_to(reverting(SOME_FLAG)),
+                                                   _an_attempt_to(reverting(ANOTHER_FLAG))])}
+    )
+    the_best_answer = a_candidate_blaming(a_round_after_both_were_tried.incident_id, SOME_FLAG)
+    the_one_behind_it = a_candidate_blaming(a_round_after_both_were_tried.incident_id,
+                                            ANOTHER_FLAG)
+
+    Scenario() \
+        .given(
+            calling(lambda: _the_investigation_returned(
+                investigate, the_best_answer, the_one_behind_it
+            ))
+        ) \
+        .when(
+            lambda: investigator_node(a_round_after_both_were_tried, investigate=investigate,
+                                      **_run_with())
+        ) \
+        .then(all_of(
+            _the_round_spent_the_list(),
+            the_result_at("hypothesis", the_best_answer)
+        ))
+
+
+@pytest.mark.unit
 def test_a_later_round_does_not_restart_a_service_it_already_restarted(
     investigate: MagicMock
 ) -> None:
@@ -1272,6 +1301,35 @@ def test_an_order_memory_left_alone_is_not_said(investigate: MagicMock) -> None:
                                       **_run_with(publisher=published.take))
         ) \
         .then(_no_reordering_was_said(published))
+
+
+@pytest.mark.unit
+def test_memory_is_searched_for_this_service_by_what_the_best_answer_says(
+    investigate: MagicMock
+) -> None:
+    # An incident is filed by the same words, so asked in any others memory finds
+    # the wrong ones, or none.
+    an_investigating_incident = _an_investigating_incident()
+    the_best_answer = a_candidate_blaming(an_investigating_incident.incident_id, SOME_FLAG)
+    the_one_behind_it = the_best_answer.model_copy(
+        update={"summary": "another flag is to blame", "subject": ANOTHER_FLAG}
+    )
+    recall_similar = create_autospec(ports.RecallSimilar, instance=True, return_value=[])
+
+    Scenario() \
+        .given(
+            calling(lambda: _the_investigation_returned(
+                investigate, the_best_answer, the_one_behind_it
+            ))
+        ) \
+        .when(
+            lambda: investigator_node(an_investigating_incident, investigate=investigate,
+                                      **_run_with(recall_similar=recall_similar))
+        ) \
+        .then(assert_that(recall_similar).was_called_with(
+            what_it_looked_like(an_investigating_incident.alert, the_best_answer),
+            an_investigating_incident.alert.service
+        ))
 
 
 @pytest.mark.unit
