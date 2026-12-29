@@ -115,6 +115,12 @@ def read_live_incident(work: UnitOfWork) -> LiveIncident | None:
     return build_live_incident(incident, account, still_at_work=still_at_work)
 
 
+def read_open_besides(work: UnitOfWork, incident_id: str) -> list[IncidentSummary]:
+    """Every incident still running but the one the front page shows."""
+    return [build_incident_summary(incident)
+            for incident in incidents_on_show_on(work).open_besides(incident_id)]
+
+
 def read_postmortem(work: UnitOfWork,
                     incident: IncidentDetail,
                     account: Sequence[IncidentEvent],

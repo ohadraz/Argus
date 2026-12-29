@@ -200,6 +200,81 @@ def test_get_current_is_none_when_there_has_never_been_an_incident() -> None:
 
 
 @pytest.mark.integration
+def test_the_incidents_open_besides_one_are_the_unfinished_ones_newest_first() -> None:
+    some_alert = Alert(service="kuki-service", alert_name="HighErrorRate")
+
+    with connect_from_env() as conn:
+        _no_incidents_at_all(conn)
+        an_older, a_newer, finished, the_one_shown = (
+            an_incident_created_for(conn, some_alert) for _each in range(4))
+        incidents.transition(conn, finished, IncidentStatus.RESOLVED, at=utc_now())
+
+        Scenario() \
+            .given(
+                the_one_shown
+            ) \
+            .when(
+                lambda: incidents.get_open_besides(conn, the_one_shown)
+            ) \
+            .then(
+                _the_incidents_are_in_order([a_newer, an_older])
+            )
+
+
+@pytest.mark.integration
+def test_an_open_incident_that_cannot_be_read_is_passed_over_beside_the_one_shown(
+    caplog: pytest.LogCaptureFixture
+) -> None:
+    some_alert = Alert(service="kuki-service", alert_name="HighErrorRate")
+
+    with connect_from_env() as conn:
+        _no_incidents_at_all(conn)
+        readable = an_incident_created_for(conn, some_alert)
+        unreadable = an_incident_whose_alert_cannot_be_read(conn, some_alert)
+        the_one_shown = an_incident_created_for(conn, some_alert)
+
+        Scenario() \
+            .given(
+                calling(lambda: caplog.set_level(logging.WARNING, logger=THE_REPOSITORY))
+            ) \
+            .when(
+                lambda: incidents.get_open_besides(conn, the_one_shown)
+            ) \
+            .then(all_of(
+                _the_incidents_are_in_order([readable]),
+                one_record_was_logged(caplog, THE_REPOSITORY, logging.WARNING, PASSED_OVER,
+                                      {ARGUS_INCIDENT_ID: unreadable, "newer": False})
+            ))
+
+
+@pytest.mark.integration
+def test_an_incident_at_a_status_only_a_newer_argus_knows_is_not_left_out_without_a_word(
+    caplog: pytest.LogCaptureFixture
+) -> None:
+    some_alert = Alert(service="kuki-service", alert_name="HighErrorRate")
+
+    with connect_from_env() as conn:
+        _no_incidents_at_all(conn)
+        one_moved_on = an_incident_created_for(conn, some_alert)
+        conn.execute("UPDATE incident SET status = 'a-word-yet-to-come' WHERE id = %s",
+                     (one_moved_on,))
+        the_one_shown = an_incident_created_for(conn, some_alert)
+
+        Scenario() \
+            .given(
+                calling(lambda: caplog.set_level(logging.WARNING, logger=THE_REPOSITORY))
+            ) \
+            .when(
+                lambda: incidents.get_open_besides(conn, the_one_shown)
+            ) \
+            .then(all_of(
+                _the_incidents_are_in_order([]),
+                one_record_was_logged(caplog, THE_REPOSITORY, logging.WARNING, PASSED_OVER,
+                                      {ARGUS_INCIDENT_ID: one_moved_on, "newer": True})
+            ))
+
+
+@pytest.mark.integration
 def test_an_incident_that_resolved_records_when_it_ended() -> None:
     # How long an incident lasted is a figure the postmortem reports, so it is
     # recorded when it happens rather than inferred later from whichever row
@@ -1388,6 +1463,20 @@ def _its_alert_is(expected: Alert) -> Assertion[Incident | None]:
         if incident.alert != expected:
             raise AssertionError(
                 f"Expected the incident's alert to be {expected}, got {incident.alert}."
+            )
+
+        return True
+
+    return assertion
+
+
+def _the_incidents_are_in_order(expected: list[str]) -> Assertion[list[Incident]]:
+    def assertion(listed: list[Incident]) -> bool:
+        listed_ids = [incident.id for incident in listed]
+
+        if listed_ids != expected:
+            raise AssertionError(
+                f"Expected the incidents {expected}, in that order, got {listed_ids}."
             )
 
         return True

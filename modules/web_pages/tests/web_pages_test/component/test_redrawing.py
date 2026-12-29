@@ -29,6 +29,8 @@ A_LINE_NOBODY_READ_YET: Final = "2026-08-30T10:14:00Z ERROR some new line"
 
 THE_HISTORY: Final = "/history"
 WHAT_THE_HISTORY_POLLS: Final = "/history/list"
+THE_FRONT_PAGE: Final = "/"
+WHAT_THE_FRONT_PAGE_POLLS: Final = "/now"
 
 # The `data-` attribute a polled page carries its version in.
 THE_VERSION: Final = "version"
@@ -94,6 +96,43 @@ def test_an_incident_whose_status_moved_polls_back_a_new_version() -> None:
         ) \
         .when(
             lambda: page_at(f"/incidents/{incident_id}/walk")
+        ) \
+        .then(
+            _it_has_moved_on_from(the_page_opened)
+        )
+
+
+@pytest.mark.component
+def test_a_front_page_nothing_happened_on_polls_back_the_version_it_opened_at() -> None:
+    a_running_incident()
+    a_running_incident()
+
+    Scenario() \
+        .given(
+            the_page_opened := page_at(THE_FRONT_PAGE)
+        ) \
+        .when(
+            lambda: page_at(WHAT_THE_FRONT_PAGE_POLLS)
+        ) \
+        .then(
+            _it_is_at_the_version_of(the_page_opened)
+        )
+
+
+@pytest.mark.component
+def test_a_front_page_whose_other_open_incident_moved_on_polls_back_a_new_version() -> None:
+    # Nothing happened on the incident it shows, and what it says of the other
+    # one is out of date.
+    another_incident = a_running_incident()
+    a_running_incident()
+    the_page_opened = page_at(THE_FRONT_PAGE)
+
+    Scenario() \
+        .given(
+            _the_status_moved_on(another_incident)
+        ) \
+        .when(
+            lambda: page_at(WHAT_THE_FRONT_PAGE_POLLS)
         ) \
         .then(
             _it_has_moved_on_from(the_page_opened)

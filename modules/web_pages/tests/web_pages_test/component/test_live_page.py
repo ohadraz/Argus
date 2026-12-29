@@ -41,7 +41,7 @@ from web_pages_test.framework.assertions import (
     the_page_says,
     the_page_shows,
 )
-from web_pages_test.framework.incidents import a_running_incident
+from web_pages_test.framework.incidents import a_running_incident, with_no_readable_alert
 from web_pages_test.framework.reading import page_at
 
 DONT_CARE_SERVICE = "dont-care-service"
@@ -184,6 +184,72 @@ def test_the_front_page_shows_the_incident_that_has_not_finished() -> None:
         .then(
             the_page_shows("live-incident", still_running)
         )
+
+
+@pytest.mark.component
+def test_the_front_page_links_to_every_other_incident_that_is_open() -> None:
+    # One notification about several services opens an incident for each, and the
+    # page shows the newest alone.
+    with connect_from_env() as conn:
+        _no_incidents_at_all(conn)
+        the_oldest, the_second, finished, the_newest = (
+            incidents.create(conn, _an_alert(DONT_CARE_SERVICE), at=utc_now())
+            for _each in range(4))
+        _finished(conn, finished)
+
+    Scenario() \
+        .given(
+            the_newest
+        ) \
+        .when(
+            lambda: page_at("/")
+        ) \
+        .then(all_of(
+            the_page_shows("live-incident", the_newest),
+            the_page_shows("also-open", the_second, the_oldest),
+            the_page_links_to(f"/incidents/{the_second}"),
+            the_page_links_to(f"/incidents/{the_oldest}")
+        ))
+
+
+@pytest.mark.component
+def test_the_front_page_says_nothing_of_others_where_one_incident_is_open() -> None:
+    with connect_from_env() as conn:
+        _no_incidents_at_all(conn)
+        incident_id = incidents.create(conn, _an_alert(DONT_CARE_SERVICE), at=utc_now())
+
+    Scenario() \
+        .given(
+            incident_id
+        ) \
+        .when(
+            lambda: page_at("/")
+        ) \
+        .then(all_of(
+            the_page_shows("live-incident", incident_id),
+            the_page_does_not_say("also open")
+        ))
+
+
+@pytest.mark.component
+def test_the_front_page_links_to_the_others_where_the_newest_cannot_be_read() -> None:
+    with connect_from_env() as conn:
+        _no_incidents_at_all(conn)
+        readable = incidents.create(conn, _an_alert(DONT_CARE_SERVICE), at=utc_now())
+        unreadable = incidents.create(conn, _an_alert(DONT_CARE_SERVICE), at=utc_now())
+        with_no_readable_alert(conn, unreadable)
+
+    Scenario() \
+        .given(
+            unreadable
+        ) \
+        .when(
+            lambda: page_at("/")
+        ) \
+        .then(all_of(
+            the_page_shows("unreadable", unreadable),
+            the_page_shows("also-open", readable)
+        ))
 
 
 @pytest.mark.component

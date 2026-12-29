@@ -1,5 +1,5 @@
-"""Which incidents a page shows: every one, for the history, and the one
-somebody opening Argus is looking for.
+"""Which incidents a page shows: every one, for the history, the one somebody
+opening Argus is looking for, and the others open beside it.
 
 The rows decide both - which incidents there are, and which counts as current -
 so the role answers them, on the connection the page reads on.
@@ -54,6 +54,18 @@ def test_the_current_incident_is_the_newest_still_running() -> None:
 
 
 @pytest.mark.integration
+def test_the_others_still_running_are_shown_beside_the_current_one() -> None:
+    with connect_from_env() as conn:
+        some_others = {an_incident_created_for(conn, DONT_CARE_ALERT),
+                       an_incident_created_for(conn, DONT_CARE_ALERT)}
+        the_newest = an_incident_created_for(conn, DONT_CARE_ALERT)
+
+        Scenario() \
+            .when(lambda: incidents_on_show_on(conn).open_besides(the_newest)) \
+            .then(_the_incidents_are(some_others))
+
+
+@pytest.mark.integration
 def test_an_older_incident_is_not_current_where_the_newest_cannot_be_read() -> None:
     # Answering with the older one would say that nothing newer is wrong.
     with connect_from_env() as conn:
@@ -70,7 +82,7 @@ def _the_incidents_are(expected: set[str]) -> Assertion[list[Incident]]:
         ids = {incident.id for incident in shown}
 
         if ids != expected:
-            raise AssertionError(f"Expected the history to show {expected}, and it showed {ids}.")
+            raise AssertionError(f"Expected the incidents shown to be {expected}, got {ids}.")
 
         return True
 

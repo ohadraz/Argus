@@ -105,6 +105,7 @@ THE_LINK_TO_ITS_WALK: Final = "the whole walk"
 THE_LINK_TO_THE_HISTORY: Final = "every incident"
 THE_LINK_OF_THE_ONSET: Final = ".timeline-table a.jump"
 THE_LINK_TO_AN_INCIDENT: Final = "[data-incident='{}'] a[title]"
+THE_LINK_TO_ANOTHER_OPEN_ONE: Final = "[data-also-open='{}']"
 THE_TIMELINE: Final = "What Argus did"
 THE_METRICS: Final = "Metrics it read"
 THE_LOGS: Final = "Logs it read"
@@ -157,6 +158,7 @@ WITHOUT_MOVE_BEFORE: Final = """
     for (const held of [Element, Document, DocumentFragment]) {
         delete held.prototype.moveBefore;
     }"""
+THE_ANNOUNCEMENT: Final = "#announcement"
 THE_CONNECTION_LINE: Final = "#connection"
 THE_REFUSAL_LINE: Final = "#refusal"
 NOT_CONFIRMED: Final = ("Argus did not confirm this. The status on this page will say whether it "
@@ -555,6 +557,31 @@ def test_an_incident_arriving_on_an_idle_page_leaves_the_keyboard_on_the_link_it
         .then(all_of(
             _it_says(THE_STATUS, IncidentStatus.ACKNOWLEDGED),
             _the_focus_is_on(THE_LINK_TO_THE_HISTORY)
+        ))
+
+
+@pytest.mark.component
+def test_another_open_incident_ending_leaves_the_keyboard_on_the_link_it_was_on(
+    page: Page
+) -> None:
+    # The link before it is gone, and by its place it would be that one. What the
+    # page says of the others' statuses is not announced as the status of its own.
+    the_oldest, one_that_ends, the_newest = (_a_running_incident() for _each in range(3))
+
+    Scenario() \
+        .given(
+            calling(lambda: page.goto(THE_FRONT_PAGE)),
+            calling(lambda: page.locator(
+                THE_LINK_TO_ANOTHER_OPEN_ONE.format(the_oldest)).focus()),
+            calling(lambda: _it_ends(one_that_ends))
+        ) \
+        .when(
+            lambda: _after_one_poll(page)
+        ) \
+        .then(all_of(
+            _there_is_none_of(THE_LINK_TO_ANOTHER_OPEN_ONE.format(one_that_ends)),
+            _the_keyboard_is_on(THE_LINK_TO_ANOTHER_OPEN_ONE.format(the_oldest)),
+            _it_says(THE_ANNOUNCEMENT, "")
         ))
 
 
@@ -1547,6 +1574,15 @@ def _the_button_is_on(name: str) -> Assertion[Page]:
 def _there_is_no_button(name: str) -> Assertion[Page]:
     def assertion(page: Page) -> bool:
         expect(page.get_by_role("button", name=name)).to_have_count(0)
+
+        return True
+
+    return assertion
+
+
+def _there_is_none_of(element: str) -> Assertion[Page]:
+    def assertion(page: Page) -> bool:
+        expect(page.locator(element)).to_have_count(0)
 
         return True
 

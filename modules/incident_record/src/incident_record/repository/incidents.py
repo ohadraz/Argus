@@ -313,19 +313,7 @@ def get_recent(conn: psycopg.Connection, shapes: Shapes = RECORD_SHAPES) -> list
         )
         rows = cursor.fetchall()
 
-    recent = []
-
-    for row in rows:
-        read = _read(row, shapes)
-
-        if isinstance(read, Unreadable):
-            logger.warning("incident passed over: its row cannot be read", extra={
-                ARGUS_INCIDENT_ID: str(row["id"]), "why": read.why, "newer": read.newer
-            })
-        else:
-            recent.append(read)
-
-    return recent
+    return _those_that_can_be_read(rows, shapes)
 
 
 def get_current(conn: psycopg.Connection, shapes: Shapes = RECORD_SHAPES) -> Incident | None:
@@ -334,9 +322,8 @@ def get_current(conn: psycopg.Connection, shapes: Shapes = RECORD_SHAPES) -> Inc
 
     No stored pointer to a "current" incident, because a pointer is a second
     thing that can be wrong about which incident is running. The rule is a
-    question the rows already answer, and it is right whenever one incident
-    runs at a time - which is what the demo does, and what it degrades from
-    sensibly rather than by showing nothing.
+    question the rows already answer. Where several are running it is the newest
+    of them, and `get_open_besides` has the others.
 
     The fallback matters as much as the rule. An incident that vanished from
     the front page the moment it resolved would leave the screen exactly when
@@ -370,6 +357,34 @@ def get_current(conn: psycopg.Connection, shapes: Shapes = RECORD_SHAPES) -> Inc
         return _an_incident(row, shapes)
     except Exception as failure:
         raise CurrentIncidentUnreadable(str(row["id"])) from failure
+
+
+def get_open_besides(conn: psycopg.Connection,
+                     incident_id: str,
+                     shapes: Shapes = RECORD_SHAPES) -> list[Incident]:
+    """Every unfinished incident but this one, newest first.
+
+    What a live view showing one incident leaves out: one notification about
+    several services opens an incident for each.
+
+    One whose row cannot be read is passed over with a warning, as `get_recent`
+    does. One at a status that only a newer Argus knows is among them: it is not
+    known to be over.
+    """
+    terminal = [status for status in IncidentStatus if status.is_terminal()]
+
+    with conn.cursor(row_factory=dict_row) as cursor:
+        cursor.execute(
+            f"SELECT {_INCIDENT_COLUMNS} "
+            "  FROM incident "
+            " WHERE NOT status = ANY(%s) "
+            "   AND id <> %s "
+            "ORDER BY created_at DESC",
+            (terminal, incident_id)
+        )
+        rows = cursor.fetchall()
+
+    return _those_that_can_be_read(rows, shapes)
 
 
 def get_open_by_rule_and_service(conn: psycopg.Connection,
@@ -503,6 +518,24 @@ def _an_incident(row: dict[str, Any], shapes: Shapes) -> Incident:
                     ended_at=row["ended_at"],
                     alert=Alert.model_validate(alert),
                     trace_context=row["trace_context"])
+
+
+def _those_that_can_be_read(rows: Iterable[dict[str, Any]], shapes: Shapes) -> list[Incident]:
+    """The incidents these rows hold, in their order, each that cannot be read
+    passed over with a warning."""
+    readable = []
+
+    for row in rows:
+        read = _read(row, shapes)
+
+        if isinstance(read, Unreadable):
+            logger.warning("incident passed over: its row cannot be read", extra={
+                ARGUS_INCIDENT_ID: str(row["id"]), "why": read.why, "newer": read.newer
+            })
+        else:
+            readable.append(read)
+
+    return readable
 
 
 def _read(row: dict[str, Any], shapes: Shapes) -> Incident | Unreadable:

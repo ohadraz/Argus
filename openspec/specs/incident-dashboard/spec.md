@@ -73,6 +73,20 @@ A request for an incident the database does not hold SHALL be answered as not fo
 - **THEN** it is shown a page that says Argus could not show it, and names no cause, with the navigation on it, under status 500
 - **AND** a poll, a press or a webhook that fails so is answered 500 in plain text, and the failure is logged whoever asked
 
+### Requirement: Every open incident can be reached from the front page
+
+The front page shows one incident, the newest still open. It SHALL name every other that is open and that Argus can read, say where each stands, and link to its page, and SHALL do so where the incident it would show cannot be read as well.
+
+#### Scenario: One notification opened several incidents
+
+- **WHEN** the front page is open and more than one incident is
+- **THEN** it shows the newest of them, and names and links to each of the others
+
+#### Scenario: Another incident ends
+
+- **WHEN** an incident the front page names beside the one it shows ends
+- **THEN** the page no longer names it, without a manual refresh
+
 ### Requirement: An incident that cannot be read does not take the front page down
 
 Where the row of the incident the front page would show, any event of its account, or the state of its run cannot be read, the page SHALL say that there is an incident Argus cannot read, and which, link to the history, and go on polling. It SHALL NOT show another incident in its place, or say that nothing is happening. The failure is logged. Any other failure to read SHALL stay a failure.

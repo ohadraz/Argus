@@ -1,5 +1,5 @@
-"""Which incidents there are to show: the history, and the one somebody
-opening Argus is looking for.
+"""Which incidents there are to show: the history, the one somebody opening
+Argus is looking for, and the others open beside it.
 
 A role of its own rather than part of `IncidentReads`, because these choose
 among incidents rather than reading one: which incidents the history lists and
@@ -35,6 +35,10 @@ class IncidentsOnShow(Protocol):
         cannot be read. Its account is not read here."""
         ...
 
+    def open_besides(self, incident_id: str) -> list[Incident]:
+        """Every other incident still running, newest first."""
+        ...
+
 
 class _OnAConnection:
     """The incidents on show, read on a connection somebody else holds."""
@@ -47,6 +51,9 @@ class _OnAConnection:
 
     def current(self) -> Incident | None:
         return incidents.get_current(self._conn)
+
+    def open_besides(self, incident_id: str) -> list[Incident]:
+        return incidents.get_open_besides(self._conn, incident_id)
 
 
 def incidents_on_show_on(work: UnitOfWork) -> IncidentsOnShow:

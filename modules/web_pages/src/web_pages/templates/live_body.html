@@ -17,7 +17,7 @@
    the page to count from. Beside the version and no part of it, so that time
    passing is not a change. #}
 <section id="now"
-         data-version="{{ incident.version if incident else unreadable or 'nothing-is-happening' }}"
+         data-version="{{ incident.version if incident else unreadable or 'nothing-is-happening' }}-{{ also_open | version }}"
          data-now="{{ the_clock.now().isoformat() }}"
          data-speed="{{ the_clock.speed }}"
          hx-get="/now"
@@ -27,6 +27,7 @@
 
 {% if incident %}
   {% with story = incident.story %}{% include "incident_line.html" %}{% endwith %}
+  {% include "also_open.html" %}
 
   {# What fired, in a table of its own: the alert's own words are the one thing
      on this page Argus did not write, and a sentence set loose in the prose
@@ -69,6 +70,7 @@
   <p>This page cannot show incident
      <span class="incident-id" title="{{ unreadable }}">#{{ unreadable[:8] }}</span>.
      The history lists every incident Argus can read.</p>
+  {% include "also_open.html" %}
   <p class="links"><a href="/history" id="every-incident">every incident</a></p>
 {% else %}
   {# Argus is idle most of the time. A screen left open through a demo has to

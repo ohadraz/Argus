@@ -56,6 +56,7 @@ from web_pages.assets_served import FreshAssets
 from web_pages.formatting import from_markdown, marked_up, with_references
 from web_pages.views import (
     IncidentDetail,
+    IncidentSummary,
     LiveIncident,
     Story,
     a_version_of,
@@ -335,22 +336,30 @@ def live_body(request: Request,
     )
 
 
-def _what_is_happening(connections: Connections) -> dict[str, LiveIncident | str | None]:
+def _what_is_happening(
+    connections: Connections
+) -> dict[str, LiveIncident | str | list[IncidentSummary] | None]:
     """What the front page shows: the current incident, or which one it is where
-    its record cannot be read.
+    its record cannot be read, and every other that is open.
 
     That failure alone is caught. One bad row would otherwise take the page down
     for as long as its incident is the current one, and any other failure - a
     database that does not answer - is not something the page can say it knows.
     """
-    try:
-        with connections() as work:
-            return {"incident": reads.read_live_incident(work), "unreadable": None}
-    except CurrentIncidentUnreadable as failure:
-        logger.warning("current incident cannot be shown: its record cannot be read",
-                       exc_info=True, extra={ARGUS_INCIDENT_ID: failure.incident_id})
+    incident, unreadable = None, None
 
-        return {"incident": None, "unreadable": failure.incident_id}
+    with connections() as work:
+        try:
+            incident = reads.read_live_incident(work)
+        except CurrentIncidentUnreadable as failure:
+            logger.warning("current incident cannot be shown: its record cannot be read",
+                           exc_info=True, extra={ARGUS_INCIDENT_ID: failure.incident_id})
+            unreadable = failure.incident_id
+
+        shown = incident.id if incident is not None else unreadable
+        also_open = reads.read_open_besides(work, shown) if shown is not None else []
+
+    return {"incident": incident, "unreadable": unreadable, "also_open": also_open}
 
 
 @page_router.get("/history", response_class=HTMLResponse)
