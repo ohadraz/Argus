@@ -25,7 +25,7 @@ from unittest.mock import MagicMock, create_autospec
 import pytest
 from argus_testkit import Assertion, Kept, Scenario, all_of, an_error_was_raised, attempting
 from conversation_contract import Leads, Standing, ThreadMessage, Weighing
-from core import RunLost
+from core import RunLost, parse_iso
 from core.models import Alert, IncidentStatus
 from core.still_wanted import StillWanted
 from core.stored import NewerShape
@@ -1459,7 +1459,7 @@ SOME_ENABLING_AT = "2026-08-20T11:05:00Z"
 
 
 def _an_enabling_of(flag: str) -> FlagChange:
-    return FlagChange(flag=flag, enabled=True, occurred_at=SOME_ENABLING_AT)
+    return FlagChange(flag=flag, enabled=True, occurred_at=parse_iso(SOME_ENABLING_AT))
 
 
 def _an_investigation_asking_between_its_turns() -> ports.Investigate:

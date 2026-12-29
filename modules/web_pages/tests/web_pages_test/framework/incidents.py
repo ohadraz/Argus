@@ -87,7 +87,7 @@ def an_incident_with_every_table(*,
                              changes=[]),
             FlagChangesRetrieved(incident_id=incident_id,
                                  changes=[FlagChange(flag="dont-care-flag", enabled=True,
-                                                     occurred_at=to_iso(SOME_MINUTE))])
+                                                     occurred_at=SOME_MINUTE)])
         ):
             events.record(conn, read)
         postmortems.record(conn, incident_id, _a_postmortem_with_every_table(alerted_at, broken),
@@ -152,7 +152,7 @@ def _evidence(label: str) -> CitedEvidence:
 def _a_change(label: str) -> CitedChange:
     return CitedChange(label=label,
                        change=ChangeEvent(kind=ChangeKind.FLAG_TOGGLE,
-                                          occurred_at=to_iso(SOME_MINUTE),
+                                          occurred_at=SOME_MINUTE,
                                           reference=DONT_CARE_WORDS, summary=DONT_CARE_WORDS),
                        short_reference=DONT_CARE_WORDS)
 

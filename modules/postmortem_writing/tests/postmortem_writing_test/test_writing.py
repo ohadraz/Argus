@@ -698,7 +698,7 @@ def test_the_sections_the_record_holds_are_the_sections_published() -> None:
                                         tested=True, result=Verdict.CONFIRMED)],
                 actions=[an_action(some_reversion, verdict=Verdict.CONFIRMED)],
                 changes=[ChangeEvent(kind=ChangeKind.FLAG_TOGGLE,
-                                     occurred_at=to_iso(some_moment_before_the_onset),
+                                     occurred_at=some_moment_before_the_onset,
                                      reference=SOME_FLAG,
                                      summary=DONT_CARE_SUMMARY)])
         ) \
@@ -2115,7 +2115,7 @@ def test_a_document_written_incomplete_is_logged_as_a_warning(
 
 def _a_change(reference: str) -> ChangeEvent:
     return ChangeEvent(kind=ChangeKind.DEPLOY,
-                       occurred_at=to_iso(ONSET - timedelta(minutes=1)),
+                       occurred_at=ONSET - timedelta(minutes=1),
                        reference=reference,
                        summary=DONT_CARE_SUMMARY)
 

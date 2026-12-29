@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from datetime import datetime
 
+from core import Moment
 from pydantic import BaseModel
 
 
@@ -24,12 +25,12 @@ class FlagChange(BaseModel):
     in before. Undoing the change is therefore setting it to `not enabled`,
     and that is the one direction-agnostic statement of what mitigation does.
 
-    `occurred_at` is the text `core.to_iso` writes, as `ChangeEvent.occurred_at` is.
+    `occurred_at` is an instant written as text, as `ChangeEvent.occurred_at` is.
     """
 
     flag: str
     enabled: bool
-    occurred_at: str
+    occurred_at: Moment
     # Who the provider attributes the change to. Absent when it does not say.
     # Evidence, carried to a model as a change's author; whether that author is
     # Argus is the field below.

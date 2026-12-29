@@ -2983,7 +2983,7 @@ def an_incident_where_reverting_the_feature_did_not_help() -> Incident:
                 identity=ActionIdentity(action_type=REVERT_FEATURE_FLAG,
                                         subject=THE_FEATURE_FLAG),
                 enabled=False,
-                occurred_at=switched_off.occurred_at,
+                occurred_at=to_iso(switched_off.occurred_at),
                 refuted_because=WHY_THE_REVERT_DID_NOT_HELP
             )],
             read=[
@@ -3266,7 +3266,7 @@ def a_deploy_at(offset_minutes: int, revision: str) -> ChangeEvent:
     tier's deploy history summarises one, by whoever the platform names."""
     return ChangeEvent(
         kind=ChangeKind.DEPLOY,
-        occurred_at=_minute(offset_minutes),
+        occurred_at=_the_instant(offset_minutes),
         reference=revision,
         summary=_as_the_read_tier_summarises_a_deploy(revision),
         actor=WHOEVER_DEPLOYED_IT
@@ -3323,7 +3323,7 @@ def a_flag_switched_at(offset_minutes: int,
     with (`as_a_change`), so the wording here cannot drift from the wording the
     model is shown."""
     return as_a_change(FlagChange(
-        flag=flag, enabled=enabled, occurred_at=_minute(offset_minutes), actor=actor
+        flag=flag, enabled=enabled, occurred_at=_the_instant(offset_minutes), actor=actor
     ))
 
 
@@ -3969,7 +3969,7 @@ def _the_changes_of(incident: Incident) -> Callable[[str, str, str], list[Change
 
         return [
             change for change in incident.changes
-            if start <= parse_iso(change.occurred_at) <= end
+            if start <= change.occurred_at <= end
         ]
 
     return fetch

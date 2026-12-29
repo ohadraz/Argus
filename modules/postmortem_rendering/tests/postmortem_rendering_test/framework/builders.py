@@ -12,7 +12,7 @@ from decimal import Decimal
 from typing import TypedDict, Unpack
 
 from conversation_contract import Report, ReportChannel, Standing, Weighing
-from core import new_id
+from core import new_id, parse_iso
 from core.models import AlarmClaim, Alert, IncidentStatus
 from evidence_contract import ChangeEvent, ChangeKind, RevisionSource
 from fix_contract import OpenedPullRequest
@@ -150,7 +150,7 @@ def a_change_read(label: str = "P1", summary: str = "dont care") -> CitedChange:
     can be opened and nobody named for it."""
     return CitedChange(label=label,
                        change=ChangeEvent(kind=ChangeKind.FLAG_TOGGLE,
-                                          occurred_at="2026-10-11T14:00:00Z",
+                                          occurred_at=parse_iso("2026-10-11T14:00:00Z"),
                                           reference="dont-care",
                                           summary=summary),
                        short_reference="dont-care")
@@ -165,7 +165,7 @@ def a_deploy_read(label: str = "P1", revision: str = SOME_DEPLOYED_REVISION) -> 
         label=label,
         change=ChangeEvent(
             kind=ChangeKind.DEPLOY,
-            occurred_at="2026-10-11T14:00:00Z",
+            occurred_at=parse_iso("2026-10-11T14:00:00Z"),
             reference=revision,
             summary=(f"deployed revision {revision} from the acme/shop "
                      f"repository's deploy/ directory"),

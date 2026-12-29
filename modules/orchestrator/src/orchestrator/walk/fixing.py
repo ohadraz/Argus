@@ -9,7 +9,7 @@ from datetime import datetime
 from functools import partial
 from typing import Final, assert_never
 
-from core import parse_iso, said_in_its_words, utc_now
+from core import said_in_its_words, utc_now
 from evidence_contract import ChangeKind
 from fix_contract import (
     Declined,
@@ -320,12 +320,12 @@ def _what_was_running(state: IncidentState) -> str | None:
         return None
 
     before = [deploy for deploy in state.evidence.deployments
-              if deploy.kind is ChangeKind.DEPLOY and parse_iso(deploy.occurred_at) <= fired_at]
+              if deploy.kind is ChangeKind.DEPLOY and deploy.occurred_at <= fired_at]
 
     if not before:
         return None
 
-    return max(before, key=lambda deploy: parse_iso(deploy.occurred_at)).reference
+    return max(before, key=lambda deploy: deploy.occurred_at).reference
 
 
 def _said(narrator: Narrator, account: _Account) -> StateDelta:

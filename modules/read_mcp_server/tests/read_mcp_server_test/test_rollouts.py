@@ -36,7 +36,7 @@ from argus_testkit import (
     the_answer_was,
 )
 from code_host import CodeHostReads
-from core import parse_iso
+from core import parse_iso, to_iso
 from deployment_platform import (
     Applied,
     ComparedRollout,
@@ -373,7 +373,7 @@ def _it_counts(expected: RolloutProgress) -> Assertion[RolloutAccount]:
 
 def _the_one_going_out_is(revision: str, *, deployed_at: str) -> Assertion[RolloutAccount]:
     def assertion(account: RolloutAccount) -> bool:
-        named = ((account.going_out.reference, account.going_out.occurred_at)
+        named = ((account.going_out.reference, to_iso(account.going_out.occurred_at))
                  if account.going_out is not None else None)
 
         if named != (revision, deployed_at):
@@ -389,7 +389,7 @@ def _the_one_going_out_is(revision: str, *, deployed_at: str) -> Assertion[Rollo
 
 def _the_one_before_it_is(revision: str, *, deployed_at: str) -> Assertion[RolloutAccount]:
     def assertion(account: RolloutAccount) -> bool:
-        named = ((account.before_it.reference, account.before_it.occurred_at)
+        named = ((account.before_it.reference, to_iso(account.before_it.occurred_at))
                  if account.before_it is not None else None)
 
         if named != (revision, deployed_at):

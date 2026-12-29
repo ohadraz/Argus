@@ -11,7 +11,7 @@ from datetime import timedelta
 
 import pytest
 from argus_testkit import Scenario, all_of
-from core import to_iso
+from core import parse_iso, to_iso
 from evidence_contract import ChangeEvent, ChangeKind
 from mitigation_contract import Verdict
 from postmortem_writing.figures import (
@@ -52,7 +52,7 @@ def test_a_change_inside_the_onset_s_minute_is_told_the_onset_is_dated_to_that_m
         .given(
             evidence := an_evidence_bundle(
                 changes=[ChangeEvent(kind=ChangeKind.FLAG_TOGGLE,
-                                     occurred_at="2026-09-02T12:00:05Z",
+                                     occurred_at=parse_iso("2026-09-02T12:00:05Z"),
                                      reference="checkout-v2", summary="dont care")])
         ) \
         .when(
@@ -75,7 +75,7 @@ def test_a_change_outside_the_onset_s_minute_leaves_the_onset_told_as_it_was(
         .given(
             evidence := an_evidence_bundle(
                 changes=[ChangeEvent(kind=ChangeKind.FLAG_TOGGLE,
-                                     occurred_at=occurred_at,
+                                     occurred_at=parse_iso(occurred_at),
                                      reference="checkout-v2", summary="dont care")])
         ) \
         .when(

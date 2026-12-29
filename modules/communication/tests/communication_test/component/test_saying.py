@@ -473,7 +473,7 @@ def _a_deploy_read_on(incident_id: str, revision: str) -> IncidentEvent:
         incident_id=incident_id,
         window_start=to_iso(DONT_CARE_MOMENT),
         window_end=to_iso(DONT_CARE_MOMENT + timedelta(minutes=5)),
-        changes=[ChangeEvent(kind=ChangeKind.DEPLOY, occurred_at=to_iso(DONT_CARE_MOMENT),
+        changes=[ChangeEvent(kind=ChangeKind.DEPLOY, occurred_at=DONT_CARE_MOMENT,
                              reference=revision, summary=DONT_CARE_PROSE,
                              revision_source=RevisionSource(
                                  repository=SOME_REPOSITORY,

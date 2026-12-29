@@ -13,7 +13,6 @@ from collections.abc import Mapping, Sequence
 from datetime import datetime
 from typing import Final, Protocol
 
-from core import parse_iso
 from evidence_contract import (
     WHAT_ENDS_A_FILE,
     ChangeEvent,
@@ -84,7 +83,7 @@ def the_deploys_that_carried(blamed: Blamed,
     path, key = the_file_and_key(subject, changed)
 
     return [deploy for deploy in deploys
-            if (by is None or parse_iso(deploy.occurred_at) <= by)
+            if (by is None or deploy.occurred_at <= by)
             and it_carries(changed.get(deploy.reference, ()), path, key, from_state, to_state)]
 
 

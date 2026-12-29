@@ -13,6 +13,7 @@ import pytest
 from argus_testkit import Assertion, Scenario
 from argus_testkit.assertions import the_answer_was
 from change_attribution import names_the_change, the_deploys_that_carried, the_file_and_key
+from core import parse_iso
 from evidence_contract import ChangeEvent, ChangeKind, FileRead
 
 SOME_FILE = "deploy/values-production.yaml"
@@ -175,7 +176,7 @@ def test_a_subject_is_read_as_the_file_it_names_and_the_key_in_it(
 
 
 def _a_deploy_of(revision: str, at: str = BEFORE_IT) -> ChangeEvent:
-    return ChangeEvent(kind=ChangeKind.DEPLOY, occurred_at=at, reference=revision,
+    return ChangeEvent(kind=ChangeKind.DEPLOY, occurred_at=parse_iso(at), reference=revision,
                        summary="dont-care-summary")
 
 

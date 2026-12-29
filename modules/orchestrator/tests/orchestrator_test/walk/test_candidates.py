@@ -31,6 +31,7 @@ from datetime import UTC, datetime
 
 import pytest
 from argus_testkit import Assertion, Scenario, all_of
+from core import parse_iso
 from core.models import Alert
 from evidence_contract import (
     ChangeEvent,
@@ -912,7 +913,7 @@ def _the_circumstances_hold_the_placement(
 
 def _a_change_to(flag: str) -> FlagChange:
     """One change the provider recorded, switching a flag on."""
-    return FlagChange(flag=flag, enabled=True, occurred_at=DONT_CARE_MOMENT)
+    return FlagChange(flag=flag, enabled=True, occurred_at=parse_iso(DONT_CARE_MOMENT))
 
 
 def _a_candidate_answered_by(candidate: Hypothesis,

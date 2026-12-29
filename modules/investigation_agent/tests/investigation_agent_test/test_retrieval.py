@@ -24,6 +24,7 @@ from unittest.mock import Mock, call, create_autospec
 
 import pytest
 from argus_testkit import Assertion, Scenario, all_of, the_same_error_reached_the_caller
+from core import parse_iso
 from evidence_contract import ChangeEvent, ChangeKind, FlagChange
 from investigation_agent.retrieval import DeployHistory, FlagHistory, changes_from
 
@@ -254,13 +255,13 @@ def _a_flag_change(flag: str = DONT_CARE_FLAG,
                    *, enabled: bool = True,
                    at: str = "2026-08-29T21:00:00Z",
                    actor: str | None = "a-human") -> FlagChange:
-    return FlagChange(flag=flag, enabled=enabled, occurred_at=at, actor=actor)
+    return FlagChange(flag=flag, enabled=enabled, occurred_at=parse_iso(at), actor=actor)
 
 
 def _a_deploy_at(occurred_at: str) -> ChangeEvent:
     return ChangeEvent(
         kind=ChangeKind.DEPLOY,
-        occurred_at=occurred_at,
+        occurred_at=parse_iso(occurred_at),
         reference="dont-care-revision",
         summary="dont care what was deployed"
     )

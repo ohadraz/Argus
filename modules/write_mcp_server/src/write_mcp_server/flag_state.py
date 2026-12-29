@@ -26,7 +26,6 @@ import logging
 from collections.abc import Iterable
 from datetime import datetime
 
-from core import parse_iso
 from evidence_contract import FlagChange, flag_state_name
 from flag_provider import FlagProviderUnavailable, FlagProviderWrites, FlagWriteFailed
 from mitigation_contract import (
@@ -308,7 +307,7 @@ def _made_since_the_plan(planned: Planned[FlagUndo],
     put_back = [index for index, change in enumerate(changes) if change.enabled == found]
     standing = changes[put_back[-1] + 1 if put_back else 0]
 
-    return _dated(planned, parse_iso(standing.occurred_at))
+    return _dated(planned, standing.occurred_at)
 
 
 def _after_the_read(history: Iterable[FlagChange], plan: FlagUndo) -> list[FlagChange]:

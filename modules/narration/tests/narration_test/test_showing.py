@@ -27,7 +27,7 @@ from datetime import UTC, datetime
 
 import pytest
 from argus_testkit import Scenario, the_answer_was
-from core import new_id
+from core import new_id, parse_iso
 from evidence_contract import ChangeEvent, ChangeKind, RevisionSource
 from fix_contract import FixOutcome, OpenedPullRequest
 from incident_events import ChangesRetrieved, FixAttempted
@@ -579,7 +579,7 @@ def _changes_read(*changes: ChangeEvent) -> ChangesRetrieved:
 
 def _a_deploy(revision: str) -> ChangeEvent:
     """A deploy of `revision`, which can be opened where its repository is."""
-    return ChangeEvent(kind=ChangeKind.DEPLOY, occurred_at="2026-10-11T12:00:00Z",
+    return ChangeEvent(kind=ChangeKind.DEPLOY, occurred_at=parse_iso("2026-10-11T12:00:00Z"),
                        reference=revision, summary="dont care",
                        revision_source=RevisionSource(
                            repository="acme/shop",
@@ -595,5 +595,5 @@ def _a_fix_proposed_as(number: int, url: str) -> FixAttempted:
 
 
 def _a_flag_toggle(flag: str) -> ChangeEvent:
-    return ChangeEvent(kind=ChangeKind.FLAG_TOGGLE, occurred_at="2026-10-11T12:00:00Z",
+    return ChangeEvent(kind=ChangeKind.FLAG_TOGGLE, occurred_at=parse_iso("2026-10-11T12:00:00Z"),
                        reference=flag, summary="dont care")

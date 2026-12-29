@@ -30,7 +30,7 @@ from argus_testkit import (
     attempting,
     the_error_mentioned,
 )
-from core import to_iso
+from core import parse_iso, to_iso
 from evidence_contract import (
     ChangeEvent,
     ChangeIdentity,
@@ -49,12 +49,12 @@ SOME_REVISION = "9f4c1e7b2a"
 ANOTHER_REVISION = "3b8d0a51c6"
 # A second on: a flag's move is read to the second, so two moves inside one
 # second come back at one instant, and two a second apart do not.
-A_SECOND_LATER = to_iso(SOME_MOMENT + timedelta(seconds=1))
+A_SECOND_LATER = SOME_MOMENT + timedelta(seconds=1)
 
 
 @pytest.mark.unit
 def test_a_deploy_event_carries_what_changed_and_when() -> None:
-    some_moment = to_iso(datetime(2026, 8, 20, 11, 5, tzinfo=UTC))
+    some_moment = to_iso(SOME_MOMENT)
     some_revision = "9f4c1e7b2a"
 
     Scenario() \
@@ -66,7 +66,7 @@ def test_a_deploy_event_carries_what_changed_and_when() -> None:
         ) \
         .then(
             _it_recorded(
-                kind=ChangeKind.DEPLOY, occurred_at=some_moment, reference=some_revision
+                kind=ChangeKind.DEPLOY, occurred_at=SOME_MOMENT, reference=some_revision
             )
         )
 
@@ -82,7 +82,7 @@ def test_a_change_event_needs_no_actor() -> None:
         .when(
             lambda: ChangeEvent(
                 kind=ChangeKind.DEPLOY,
-                occurred_at=dont_care_moment,
+                occurred_at=parse_iso(dont_care_moment),
                 reference=DONT_CARE_REFERENCE,
                 summary=DONT_CARE_SUMMARY
             )
@@ -186,7 +186,7 @@ def test_a_flag_toggle_offered_as_a_change_never_says_whether_argus_made_it(
             some_toggle := FlagChange(
                 flag=DONT_CARE_REFERENCE,
                 enabled=True,
-                occurred_at=an_iso_minute(),
+                occurred_at=parse_iso(an_iso_minute()),
                 actor="some-actor",
                 made_by_argus=made_by_argus
             )
@@ -257,20 +257,21 @@ def an_iso_minute() -> str:
 
 
 def a_deploy_at(occurred_at: str, reference: str) -> ChangeEvent:
+    """A deploy as it is read off the wire, its moment spelled as `occurred_at` is."""
     some_summary = f"deployed {reference}"
     some_actor = "kuki"
 
-    return ChangeEvent(
-        kind=ChangeKind.DEPLOY,
-        occurred_at=occurred_at,
-        reference=reference,
-        summary=some_summary,
-        actor=some_actor
-    )
+    return ChangeEvent.model_validate({
+        "kind": ChangeKind.DEPLOY,
+        "occurred_at": occurred_at,
+        "reference": reference,
+        "summary": some_summary,
+        "actor": some_actor
+    })
 
 
 def _it_recorded(kind: ChangeKind,
-                 occurred_at: str,
+                 occurred_at: datetime,
                  reference: str) -> Assertion[ChangeEvent]:
     """The three fields that make a change usable as evidence, together.
 

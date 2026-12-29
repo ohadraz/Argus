@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import pytest
 from argus_testkit import Scenario
+from core import parse_iso
 from evidence_contract import ChangeEvent, ChangeKind, Ownership, ServiceDependency
 from fix_contract import OpenedPullRequest
 from mitigation_contract import Verdict
@@ -248,7 +249,7 @@ def test_a_trigger_nothing_tested_is_named_as_suspected() -> None:
                 candidates=[a_candidate("dont care", subject="checkout-v2",
                                         from_state="off", to_state="on")],
                 changes=[ChangeEvent(kind=ChangeKind.FLAG_TOGGLE,
-                                     occurred_at="2026-09-02T11:59:52Z",
+                                     occurred_at=parse_iso("2026-09-02T11:59:52Z"),
                                      reference="checkout-v2", summary="dont care")])
         ) \
         .when(
@@ -265,7 +266,7 @@ def test_the_brief_names_the_trigger_s_own_change_where_another_shares_its_insta
     # The decoy's row is listed first. Matched by instant, the brief told the
     # model the document's trigger was the decoy - in the one case built to
     # test that confusion.
-    the_instant = "2026-09-02T11:59:52Z"
+    the_instant = parse_iso("2026-09-02T11:59:52Z")
 
     Scenario() \
         .given(

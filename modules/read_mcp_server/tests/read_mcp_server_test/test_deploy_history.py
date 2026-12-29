@@ -553,10 +553,10 @@ def _every_deploy_is_of_kind(expected_kind: ChangeKind) -> Assertion[list[Change
 
 def _the_first_deploy_took_effect_at(expected_moment: str) -> Assertion[list[ChangeEvent]]:
     def assertion(deploys: list[ChangeEvent]) -> bool:
-        if deploys[0].occurred_at != expected_moment:
+        if to_iso(deploys[0].occurred_at) != expected_moment:
             raise AssertionError(
                 f"Expected the deploy at [{expected_moment}], got "
-                f"[{deploys[0].occurred_at}]."
+                f"[{to_iso(deploys[0].occurred_at)}]."
             )
 
         return True

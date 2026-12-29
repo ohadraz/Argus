@@ -32,7 +32,7 @@ from argus_testkit import (
     one_record_was_logged,
 )
 from conversation_contract import Leads, ThreadMessage
-from core import RunLost
+from core import RunLost, parse_iso
 from core.models import Alert, IncidentStatus
 from core.still_wanted import StillWanted
 from core.stored import NewerShape
@@ -1511,7 +1511,7 @@ def _an_incident_in(status: IncidentStatus,
 
 def _a_deploy(revision: str, at: str) -> ChangeEvent:
     return ChangeEvent(kind=ChangeKind.DEPLOY,
-                       occurred_at=at,
+                       occurred_at=parse_iso(at),
                        reference=revision,
                        summary="dont-care-summary")
 

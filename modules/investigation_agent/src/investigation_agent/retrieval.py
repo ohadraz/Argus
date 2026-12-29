@@ -191,9 +191,7 @@ def fetch_change_events(service: str,
 
     Merged here rather than by either server, so neither has to learn that the
     other exists. What comes back is one history in time order, because that is
-    what it is: the things that happened to this service, whoever recorded them. In
-    the order of the instants and not of their text, since each source spells its
-    moments its own way.
+    what it is: the things that happened to this service, whoever recorded them.
 
     Neither source is defaulted. Both are asked over a tier somebody opened, and
     a default would be this module deciding where a deployment's servers are -
@@ -214,7 +212,7 @@ def fetch_change_events(service: str,
     toggles = [
         as_a_change(toggle)
         for toggle in get_recent_flag_changes(service, window_start)
-        if parse_iso(toggle.occurred_at) <= window_closed
+        if toggle.occurred_at <= window_closed
     ]
 
-    return sorted([*deploys, *toggles], key=lambda change: parse_iso(change.occurred_at))
+    return sorted([*deploys, *toggles], key=lambda change: change.occurred_at)

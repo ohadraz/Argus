@@ -1002,7 +1002,7 @@ def _a_deploy_of(revision: str, at: str) -> ChangeEvent:
 
     return ChangeEvent(
         kind=ChangeKind.DEPLOY,
-        occurred_at=at,
+        occurred_at=parse_iso(at),
         reference=revision,
         summary=some_summary,
         actor=some_actor

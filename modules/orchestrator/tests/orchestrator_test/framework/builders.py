@@ -6,7 +6,7 @@ from typing import cast
 from unittest.mock import MagicMock
 
 from conversation_contract import Meaning, ThreadMessage, Weighing
-from core import new_id, the_second
+from core import new_id, parse_iso, the_second
 from core.models import Alert, IncidentStatus, a_chat_message
 from evidence_contract import (
     ChangeEvent,
@@ -258,7 +258,7 @@ def a_deployment() -> ChangeEvent:
     """
     return ChangeEvent(
         kind=ChangeKind.DEPLOY,
-        occurred_at="2026-09-27T09:14:00Z",
+        occurred_at=parse_iso("2026-09-27T09:14:00Z"),
         reference="26f1d7e2c82ce2abff8f9b6424dc226f4f37fed2",
         summary="dont-care-summary"
     )

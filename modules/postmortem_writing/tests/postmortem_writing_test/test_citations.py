@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import pytest
 from argus_testkit import Assertion, Scenario, the_answer_was
+from core import parse_iso
 from evidence_contract import ChangeEvent, ChangeKind, DeploymentComparison, RevisionSource
 from fix_contract import CodeUse, FileAsItRan
 from postmortem_contract import CitedChange, CitedEvidence
@@ -104,7 +105,7 @@ def test_the_changes_are_shown_under_the_same_labels_with_each_revision_written_
     # a row and the sentence citing it name the change alike.
     some_revision = "7c3ca00c7528df68d533f6e87acd4f23a55ab342"
     some_deploy = ChangeEvent(kind=ChangeKind.DEPLOY,
-                              occurred_at=A_MINUTE_BEFORE_THE_ONSET,
+                              occurred_at=parse_iso(A_MINUTE_BEFORE_THE_ONSET),
                               reference=some_revision,
                               summary="dont care")
     some_toggle = a_change(reference="a flag")
@@ -130,7 +131,7 @@ def test_two_revisions_alike_for_seven_characters_are_each_written_as_long_as_te
     # As the prose writes them, which is what git does: a short form the two
     # share would name neither.
     some_deploys = [ChangeEvent(kind=ChangeKind.DEPLOY,
-                                occurred_at=A_MINUTE_BEFORE_THE_ONSET,
+                                occurred_at=parse_iso(A_MINUTE_BEFORE_THE_ONSET),
                                 reference=revision,
                                 summary="dont care")
                     for revision in ("abcdef12" + "0" * 32, "abcdef13" + "0" * 32)]
@@ -454,7 +455,7 @@ def _a_deploy_of(revision: str, files_address: str | None) -> ChangeEvent:
     """A deploy of `revision`, whose files open at `files_address` - nowhere,
     where it is `None`."""
     return ChangeEvent(kind=ChangeKind.DEPLOY,
-                       occurred_at="2026-09-02T11:58:00Z",
+                       occurred_at=parse_iso("2026-09-02T11:58:00Z"),
                        reference=revision,
                        summary="dont care",
                        revision_source=RevisionSource(

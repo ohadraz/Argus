@@ -8,7 +8,7 @@ from datetime import datetime, timedelta
 from typing import NamedTuple, Protocol
 
 from anomaly import the_end_of_the_onset
-from core import parse_iso, to_iso, utc_now
+from core import to_iso, utc_now
 from evidence_contract import ChangeEvent, FlagChange, FlagHistory
 
 from mitigation.arriving import Clock
@@ -122,7 +122,7 @@ def fetch_recent_flag_changes(
     return FlagHistory(
         changes=[change for change in changes
                  if change.made_by_argus is not True
-                 and parse_iso(change.occurred_at) <= looked_at.until],
+                 and change.occurred_at <= looked_at.until],
         since=looked_at.since,
         until=looked_at.until
     )

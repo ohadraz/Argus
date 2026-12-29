@@ -31,7 +31,6 @@ from typing import Protocol
 
 from anomaly import the_end_of_the_onset
 from change_attribution import names_the_change, the_deploys_that_carried
-from core import parse_iso
 from evidence_contract import ChangeEvent, FlagChange, the_changed_file_it_names
 from investigation_contract import FailureMode, Hypothesis
 from mitigation_contract import (
@@ -762,7 +761,7 @@ def _names_a_revision_to_roll_back(hypothesis: Hypothesis, circumstances: Circum
 
     return any(deployment.reference == hypothesis.subject
                or (names_the_change(hypothesis, deployment.reference)
-                   and (end is None or parse_iso(deployment.occurred_at) <= end))
+                   and (end is None or deployment.occurred_at <= end))
                for deployment in circumstances.deployments)
 
 
@@ -814,6 +813,6 @@ def _has_been_put_back(changes: Sequence[FlagChange], onset: datetime | None) ->
         return False
 
     end = the_end_of_the_onset(onset)
-    by_the_onset = [change for change in changes if parse_iso(change.occurred_at) <= end]
+    by_the_onset = [change for change in changes if change.occurred_at <= end]
 
     return bool(by_the_onset) and changes[-1].enabled is not by_the_onset[-1].enabled

@@ -407,7 +407,7 @@ def _a_change(*, made_by_argus: bool | None) -> FlagChange:
 
     return FlagChange(
         flag=SOME_FLAG, enabled=True,
-        occurred_at=to_iso(THE_MOMENT_IT_WAS_CLAIMED), actor=dont_care_actor,
+        occurred_at=THE_MOMENT_IT_WAS_CLAIMED, actor=dont_care_actor,
         made_by_argus=made_by_argus
     )
 
@@ -421,7 +421,7 @@ def _a_change_at(moment: datetime) -> FlagChange:
     fact it does not care about.
     """
     return FlagChange(
-        flag=SOME_FLAG, enabled=True, occurred_at=to_iso(moment), actor="some-human",
+        flag=SOME_FLAG, enabled=True, occurred_at=moment, actor="some-human",
         made_by_argus=False
     )
 

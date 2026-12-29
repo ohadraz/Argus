@@ -261,7 +261,7 @@ def _a_row(change: ChangeEvent, revisions: Mapping[str, ShownRevision],
     return ChangeRow(change=change,
                      reference=a_reference(change, short),
                      summary=what_a_change_did(change, short),
-                     when=a_moment(change.occurred_at, beside=to_iso(read_at)))
+                     when=a_moment(to_iso(change.occurred_at), beside=to_iso(read_at)))
 
 
 def the_rows_held(metrics: Iterable[BucketRow],

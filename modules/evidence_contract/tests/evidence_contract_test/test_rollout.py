@@ -27,6 +27,7 @@ from argus_testkit import (
     attempting,
     the_answer_was,
 )
+from core import parse_iso
 from evidence_contract import (
     ChangeEvent,
     ChangeKind,
@@ -585,7 +586,7 @@ def _a_deploy_of(revision: str | None) -> ChangeEvent | None:
     if revision is None:
         return None
 
-    return ChangeEvent(kind=ChangeKind.DEPLOY, occurred_at="2026-08-20T11:05:00Z",
+    return ChangeEvent(kind=ChangeKind.DEPLOY, occurred_at=parse_iso("2026-08-20T11:05:00Z"),
                        reference=revision, summary="dont care")
 
 

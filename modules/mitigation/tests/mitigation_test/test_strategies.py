@@ -14,6 +14,7 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 from argus_testkit import Assertion, Scenario
+from core import parse_iso
 from evidence_contract import (
     ChangeEvent,
     ChangeKind,
@@ -1602,7 +1603,7 @@ class _StandInStrategy:
 
 
 def _a_deploy_of(revision: str, at: str) -> ChangeEvent:
-    return ChangeEvent(kind=ChangeKind.DEPLOY, occurred_at=at, reference=revision,
+    return ChangeEvent(kind=ChangeKind.DEPLOY, occurred_at=parse_iso(at), reference=revision,
                        summary="dont-care-summary")
 
 

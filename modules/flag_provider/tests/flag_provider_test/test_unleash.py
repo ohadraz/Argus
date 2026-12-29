@@ -50,7 +50,7 @@ from argus_testkit import (
     the_answer_was,
     the_error_mentioned,
 )
-from core import AUTHORIZATION_HEADER, to_iso
+from core import AUTHORIZATION_HEADER
 from evidence_contract import FlagChange, flag_state_name
 from flag_provider import FlagProviderUnavailable, FlagWriteFailed
 from flag_provider.unleash import ServiceProject, Unleash, UnleashSettings
@@ -982,7 +982,7 @@ def test_a_change_is_read_as_the_provider_recorded_it() -> None:
         .then(the_answer_was([FlagChange(
             flag=SOME_FLAG,
             enabled=True,
-            occurred_at=to_iso(INSIDE_THE_WINDOW),
+            occurred_at=INSIDE_THE_WINDOW,
             actor=SOME_HUMAN,
             made_by_argus=False
         )]))

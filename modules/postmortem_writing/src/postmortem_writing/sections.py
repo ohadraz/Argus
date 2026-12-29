@@ -17,7 +17,6 @@ from typing import Final
 
 from anomaly import the_end_of_the_onset
 from change_attribution import names_the_change, the_deploys_that_carried, the_file_and_key
-from core import parse_iso
 from evidence_contract import ChangeEvent, ChangeKind, FileRead, ServiceDependency
 from fix_contract import OpenedPullRequest
 from investigation_contract import ChannelReading
@@ -320,7 +319,7 @@ def trigger_of(evidence: IncidentEvidence) -> Trigger | None:
                       for position, change in enumerate(evidence.changes, start=1)
                       if names_the_change(blamed, change.reference)]
     found = max(_by_the_onset(to_the_subject, evidence) or to_the_subject,
-                key=lambda each: parse_iso(each[1].occurred_at), default=None)
+                key=lambda each: each[1].occurred_at, default=None)
     latest = found[1] if found is not None else None
 
     carrier = _the_deploy_that_carried(blamed, evidence) if latest is None else None
@@ -337,7 +336,7 @@ def trigger_of(evidence: IncidentEvidence) -> Trigger | None:
     return Trigger(subject=blamed.subject,
                    from_state=from_state,
                    to_state=to_state,
-                   changed_at=parse_iso(dated.occurred_at) if dated else None,
+                   changed_at=dated.occurred_at if dated else None,
                    kind=latest.kind if latest else None,
                    actor=dated.actor if dated else None,
                    suspected=suspect is not None,
@@ -452,11 +451,11 @@ def _the_revision_deployed_before(deploy: ChangeEvent, evidence: IncidentEvidenc
     deploy before it was read, since a revision nobody read is not guessed.
     Never itself: deployed again with nothing changed, it replaced what came
     before that."""
-    at = parse_iso(deploy.occurred_at)
+    at = deploy.occurred_at
     before = [change for change in evidence.changes
-              if change.kind is ChangeKind.DEPLOY and parse_iso(change.occurred_at) < at
+              if change.kind is ChangeKind.DEPLOY and change.occurred_at < at
               and change.reference != deploy.reference]
-    latest = max(before, key=lambda change: parse_iso(change.occurred_at), default=None)
+    latest = max(before, key=lambda change: change.occurred_at, default=None)
 
     return latest.reference if latest is not None else None
 
@@ -504,7 +503,7 @@ def _by_the_onset(changes: list[tuple[int, ChangeEvent]],
     dated to one: a deploy a few seconds into the minute it broke began it."""
     return [(position, change) for position, change in changes
             if evidence.onset_at is None
-            or parse_iso(change.occurred_at) <= the_end_of_the_onset(evidence.onset_at)]
+            or change.occurred_at <= the_end_of_the_onset(evidence.onset_at)]
 
 
 def what_it_came_to(verdict: str | None, progress: ActionProgress) -> str:

@@ -7,6 +7,7 @@ from typing import Any
 from unittest.mock import MagicMock, create_autospec
 
 import pytest
+from core import parse_iso
 from evidence_contract import ChangeEvent, ChangeKind, FlagChange, MetricBucket
 from investigation_contract import FailureMode, Hypothesis
 from mitigation import Action, RevertFeatureFlag, StillWanted, UndoAttempt
@@ -117,11 +118,11 @@ def an_undetermined_hypothesis() -> Hypothesis:
 
 
 def an_enabling_of(flag: str, at: str = LATER_IN_THE_WINDOW) -> FlagChange:
-    return FlagChange(flag=flag, enabled=True, occurred_at=at, actor=DONT_CARE_ACTOR)
+    return FlagChange(flag=flag, enabled=True, occurred_at=parse_iso(at), actor=DONT_CARE_ACTOR)
 
 
 def a_disabling_of(flag: str, at: str = LATER_IN_THE_WINDOW) -> FlagChange:
-    return FlagChange(flag=flag, enabled=False, occurred_at=at, actor=DONT_CARE_ACTOR)
+    return FlagChange(flag=flag, enabled=False, occurred_at=parse_iso(at), actor=DONT_CARE_ACTOR)
 
 
 def a_deployment() -> ChangeEvent:
@@ -132,7 +133,7 @@ def a_deployment() -> ChangeEvent:
     """
     return ChangeEvent(
         kind=ChangeKind.DEPLOY,
-        occurred_at=LATER_IN_THE_WINDOW,
+        occurred_at=parse_iso(LATER_IN_THE_WINDOW),
         reference="26f1d7e2c82ce2abff8f9b6424dc226f4f37fed2",
         summary="dont-care-summary"
     )

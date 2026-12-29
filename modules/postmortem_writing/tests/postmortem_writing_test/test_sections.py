@@ -383,7 +383,7 @@ def test_the_trigger_names_who_made_the_change() -> None:
                 candidates=[a_candidate("dont care", subject=SOME_FLAG,
                                         tested=True, result=Verdict.CONFIRMED)],
                 changes=[ChangeEvent(kind=ChangeKind.FLAG_TOGGLE,
-                                     occurred_at="2026-09-02T11:59:52Z",
+                                     occurred_at=parse_iso("2026-09-02T11:59:52Z"),
                                      reference=SOME_FLAG,
                                      summary="dont care",
                                      actor="kuki")])
@@ -3970,7 +3970,7 @@ def test_impact_carries_how_long_requests_took_at_each_quantile_it_is_told() -> 
 
 def _a_deploy_of(revision: str, at: str, actor: str | None = None) -> ChangeEvent:
     return ChangeEvent(kind=ChangeKind.DEPLOY,
-                       occurred_at=at,
+                       occurred_at=parse_iso(at),
                        reference=revision,
                        summary="dont care",
                        actor=actor)
@@ -3982,7 +3982,7 @@ def _the_move(trigger: Trigger | None) -> tuple[str | None, str | None] | None:
 
 def _a_change_to(subject: str, at: str) -> ChangeEvent:
     return ChangeEvent(kind=ChangeKind.FLAG_TOGGLE,
-                       occurred_at=at,
+                       occurred_at=parse_iso(at),
                        reference=subject,
                        summary="dont care")
 

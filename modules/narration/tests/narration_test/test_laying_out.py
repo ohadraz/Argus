@@ -14,7 +14,7 @@ from collections.abc import Callable
 import pytest
 from argus_testkit import Assertion, Scenario, the_answer_was
 from conversation_contract import Meaning, Report, ReportChannel, Standing
-from core import new_id
+from core import new_id, parse_iso
 from core.models import IncidentStatus
 from evidence_contract import ChangeEvent, FlagChange
 from fix_contract import FixOutcome
@@ -134,7 +134,8 @@ def test_a_flag_history_is_carried_as_the_changes_it_reported() -> None:
     # chosen from, and the ones an audience checks it against.
     dont_care_who_moved_it = "a-human"
     some_toggle = FlagChange(
-        flag=SOME_FLAG, enabled=True, occurred_at=SOME_MINUTE, actor=dont_care_who_moved_it
+        flag=SOME_FLAG, enabled=True, occurred_at=parse_iso(SOME_MINUTE),
+        actor=dont_care_who_moved_it
     )
     some_read = FlagChangesRetrieved(incident_id=new_id(), changes=[some_toggle])
 

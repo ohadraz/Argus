@@ -34,7 +34,7 @@ import pytest
 from agent_runtime import ToolCall, ToolResults, Transcript, Turn, fenced
 from argus_testkit import Assertion, Scenario, all_of, the_answer_was
 from conversation_contract import Standing, Weighing
-from core import to_iso
+from core import parse_iso, to_iso
 from evidence_contract import ChangeEvent, ChangeKind
 from grounded_writing import Figure, names_in
 from investigation_contract import ChannelReading
@@ -438,7 +438,7 @@ def test_the_model_is_told_which_change_the_document_states_set_it_off() -> None
                                         from_state="off", to_state="on",
                                         tested=True, result=Verdict.CONFIRMED)],
                 changes=[ChangeEvent(kind=ChangeKind.FLAG_TOGGLE,
-                                     occurred_at="2026-09-02T11:59:52Z",
+                                     occurred_at=parse_iso("2026-09-02T11:59:52Z"),
                                      reference="checkout-v2", summary="dont care")])
         ) \
         .when(

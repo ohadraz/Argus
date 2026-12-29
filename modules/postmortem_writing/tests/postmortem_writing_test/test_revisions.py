@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import pytest
 from argus_testkit import Scenario, the_answer_was
+from core import parse_iso
 from evidence_contract import ChangeEvent, ChangeKind
 from postmortem_contract import ActionItemType, Lessons
 from postmortem_writing.answer import (
@@ -238,7 +239,7 @@ def test_every_sentence_the_answer_publishes_is_corrected() -> None:
 
 def _a_change(kind: ChangeKind, reference: str) -> ChangeEvent:
     return ChangeEvent(kind=kind,
-                       occurred_at="2026-09-02T11:59:00Z",
+                       occurred_at=parse_iso("2026-09-02T11:59:00Z"),
                        reference=reference,
                        summary="dont care")
 

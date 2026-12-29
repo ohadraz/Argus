@@ -370,8 +370,8 @@ def test_a_flag_that_moved_twice_keeps_both_of_its_moves() -> None:
     Scenario() \
         .given(
             a_flag_tried_and_put_back := [_a_flag_history([
-                FlagChange(flag=SOME_FLAG, enabled=True, occurred_at=AN_EARLIER_MINUTE),
-                FlagChange(flag=SOME_FLAG, enabled=False, occurred_at=SOME_MINUTE)
+                FlagChange(flag=SOME_FLAG, enabled=True, occurred_at=parse_iso(AN_EARLIER_MINUTE)),
+                FlagChange(flag=SOME_FLAG, enabled=False, occurred_at=parse_iso(SOME_MINUTE))
             ])]
         ) \
         .when(lambda: build_story(a_flag_tried_and_put_back)) \
@@ -390,7 +390,7 @@ def test_when_a_flag_was_moved_is_said_as_a_change_read_is(read_at: datetime,
     Scenario() \
         .given(
             a_flag_move_read := [_a_flag_history([
-                FlagChange(flag=SOME_FLAG, enabled=True, occurred_at=AN_EARLIER_MINUTE)
+                FlagChange(flag=SOME_FLAG, enabled=True, occurred_at=parse_iso(AN_EARLIER_MINUTE))
             ]).model_copy(update={"at": read_at})]
         ) \
         .when(lambda: build_story(a_flag_move_read)) \
@@ -418,7 +418,8 @@ def test_an_action_leads_to_its_flag_where_the_flag_history_holds_it() -> None:
         .given(
             an_action_on_a_flag_in_the_history := list[IncidentEvent]([
                 _a_flag_history([
-                    FlagChange(flag=SOME_FLAG, enabled=True, occurred_at=AN_EARLIER_MINUTE)
+                    FlagChange(flag=SOME_FLAG, enabled=True,
+                               occurred_at=parse_iso(AN_EARLIER_MINUTE))
                 ]),
                 ActionTaken(incident_id=new_id(), hypothesis_id=new_id(),
                             action_type=REVERT_FEATURE_FLAG, subject=SOME_FLAG,
@@ -579,8 +580,8 @@ def test_a_flag_switched_on_and_off_at_one_instant_keeps_both_moves() -> None:
     # one second comes back as two moves at one instant: two changes to the
     # postmortem, told apart only by which way each went, and so two rows in
     # the changes table and two in the flag history.
-    a_switch_on = FlagChange(flag=SOME_FLAG, enabled=True, occurred_at=SOME_MINUTE)
-    a_switch_off = FlagChange(flag=SOME_FLAG, enabled=False, occurred_at=SOME_MINUTE)
+    a_switch_on = FlagChange(flag=SOME_FLAG, enabled=True, occurred_at=parse_iso(SOME_MINUTE))
+    a_switch_off = FlagChange(flag=SOME_FLAG, enabled=False, occurred_at=parse_iso(SOME_MINUTE))
 
     Scenario() \
         .given(
@@ -802,7 +803,7 @@ def _a_changes_read_showing_a_deploy_of(revision: str,
         incident_id=new_id(),
         window_start=AN_EARLIER_MINUTE,
         window_end=SOME_MINUTE,
-        changes=[ChangeEvent(kind=ChangeKind.DEPLOY, occurred_at=AN_EARLIER_MINUTE,
+        changes=[ChangeEvent(kind=ChangeKind.DEPLOY, occurred_at=parse_iso(AN_EARLIER_MINUTE),
                              reference=revision, summary=summary,
                              revision_source=RevisionSource(
                                  repository=SOME_REPOSITORY_NAME,
@@ -821,8 +822,8 @@ def _a_changes_read_showing(*changes: ChangeEvent) -> IncidentEvent:
     `changes` to the last, returning them."""
     return ChangesRetrieved(
         incident_id=new_id(),
-        window_start=changes[0].occurred_at,
-        window_end=changes[-1].occurred_at,
+        window_start=to_iso(changes[0].occurred_at),
+        window_end=to_iso(changes[-1].occurred_at),
         changes=list(changes)
     )
 
@@ -830,7 +831,7 @@ def _a_changes_read_showing(*changes: ChangeEvent) -> IncidentEvent:
 def _a_flag_toggle_of(flag: str, occurred_at: str, *, enabled: bool = True) -> ChangeEvent:
     """`flag` switched on - or off, where `enabled` is false - at
     `occurred_at`, as the change channel reports a move."""
-    return as_a_change(FlagChange(flag=flag, enabled=enabled, occurred_at=occurred_at))
+    return as_a_change(FlagChange(flag=flag, enabled=enabled, occurred_at=parse_iso(occurred_at)))
 
 
 def _the_commit_of(revision: str) -> str:

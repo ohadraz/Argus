@@ -31,7 +31,7 @@ from unittest.mock import create_autospec
 import pytest
 from agent_runtime import ToolCall
 from argus_testkit import Assertion, Scenario, all_of
-from core import new_id
+from core import new_id, parse_iso
 from evidence_contract import ChangeEvent, ChangeKind, RolloutAccount, RolloutProgress
 from incident_events import IncidentEvent, Narrator, Publisher, RolloutRead
 from investigation_agent.retrieval import RolloutFetcher
@@ -93,7 +93,7 @@ def test_a_split_between_two_deployments_of_one_revision_says_what_changed_betwe
             progress=a_half_updated_progress(),
             going_out=a_deploy_being_rolled_out(),
             before_it=a_deploy_being_rolled_out().model_copy(
-                update={"occurred_at": WHEN_THE_ONE_BEFORE_IT_LANDED})))) \
+                update={"occurred_at": parse_iso(WHEN_THE_ONE_BEFORE_IT_LANDED)})))) \
         .when(lambda: read_the_rollout(SOME_CALL, SOME_SERVICE, platform, DONT_CARE_NARRATOR)) \
         .then(the_answer_mentions(
             "Both deployments are of the same revision: what changed between them is the "
@@ -268,8 +268,9 @@ def test_a_change_the_platform_has_not_looked_at_is_said_to_be_not_known_yet() -
                 f"How far the latest change to the deployment of {SOME_SERVICE} has got "
                 f"is not known yet"),
             the_answer_mentions("paused"),
-            the_answer_mentions(THE_REVISION_BEING_ROLLED_OUT),
-            the_answer_mentions(WHEN_IT_LANDED),
+            the_answer_mentions(
+                f"The latest deployment in the history is of revision "
+                f"[{THE_REVISION_BEING_ROLLED_OUT}], deployed at {WHEN_IT_LANDED}."),
             _the_answer_does_not_mention("converged:"),
             _the_answer_does_not_mention(f"{SOME_FLEET_SIZE} replicas"),
             _the_answer_reaches_no_verdict(),
@@ -317,8 +318,9 @@ def test_a_fleet_on_one_revision_with_replicas_not_available_is_not_said_to_have
             the_answer_mentions(f"No replica of the deployment of {SOME_SERVICE} is still "
                                 f"running an earlier revision"),
             the_answer_mentions(said_as),
-            the_answer_mentions(THE_REVISION_BEING_ROLLED_OUT if on_record
-                                else "holds no deployment at all"),
+            the_answer_mentions(
+                f"The revision it is on is [{THE_REVISION_BEING_ROLLED_OUT}], deployed at "
+                f"{WHEN_IT_LANDED}." if on_record else "holds no deployment at all"),
             _the_answer_does_not_mention("converged"),
             _the_answer_does_not_mention(f"all {SOME_FLEET_SIZE}"),
             _the_answer_reaches_no_verdict(),
@@ -565,12 +567,12 @@ def a_converged_progress() -> RolloutProgress:
 
 
 def a_deploy_being_rolled_out() -> ChangeEvent:
-    return ChangeEvent(kind=ChangeKind.DEPLOY, occurred_at=WHEN_IT_LANDED,
+    return ChangeEvent(kind=ChangeKind.DEPLOY, occurred_at=parse_iso(WHEN_IT_LANDED),
                        reference=THE_REVISION_BEING_ROLLED_OUT, summary="dont care")
 
 
 def a_deploy_still_serving() -> ChangeEvent:
-    return ChangeEvent(kind=ChangeKind.DEPLOY, occurred_at=WHEN_THE_ONE_BEFORE_IT_LANDED,
+    return ChangeEvent(kind=ChangeKind.DEPLOY, occurred_at=parse_iso(WHEN_THE_ONE_BEFORE_IT_LANDED),
                        reference=THE_REVISION_STILL_SERVING, summary="dont care")
 
 

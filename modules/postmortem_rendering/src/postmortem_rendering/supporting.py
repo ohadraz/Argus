@@ -11,7 +11,6 @@ import re
 from enum import StrEnum
 from typing import Final
 
-from core import parse_iso
 from evidence_contract import PATCH_LINE_INDENT, ChangeEvent, ChangeKind, RevisionSource
 from fix_contract import NOTHING_RECORDED_AFTER_IT_WAS_OPENED, OpenedPullRequest
 from investigation_contract import ChannelReading
@@ -261,7 +260,7 @@ def _a_change(cited: CitedChange) -> Line:
     """
     change = cited.change
 
-    return Line(runs=(Run.a_moment(parse_iso(change.occurred_at)),
+    return Line(runs=(Run.a_moment(change.occurred_at),
                       Run(text=f" {_A_KIND_IN_WORDS[change.kind]} "),
                       a_reference(change, cited.short_reference),
                       Run(text=f" by {change.actor or _NOBODY_NAMED}: "),

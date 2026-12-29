@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import pytest
 from argus_testkit import Assertion, Scenario, all_of, the_answer_was
+from core import parse_iso
 from evidence_contract import FlagChange, flag_state_name
 from narration.flags import FlagToggleRow, a_flag_history, said_as_a_state
 
@@ -187,7 +188,8 @@ def _a_change(*, enabled: bool,
     on: it is the state the flag arrived in, and the state it left is read back
     out of it.
     """
-    return FlagChange(flag=flag, enabled=enabled, occurred_at=occurred_at, actor=actor), read_at
+    return (FlagChange(flag=flag, enabled=enabled, occurred_at=parse_iso(occurred_at), actor=actor),
+            read_at)
 
 
 def _the_only_row_was_made(expected: str) -> Assertion[list[FlagToggleRow]]:

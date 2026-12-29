@@ -79,7 +79,7 @@ def test_the_model_is_shown_each_change_the_investigation_read() -> None:
             lambda: the_evidence_told(evidence, a_measured_incident())
         ) \
         .then(
-            says_on_one_line("[P1]", some_change.occurred_at, some_change.kind.value,
+            says_on_one_line("[P1]", to_iso(some_change.occurred_at), some_change.kind.value,
                              some_reference, some_summary, some_actor)
         )
 

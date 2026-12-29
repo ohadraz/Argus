@@ -13,7 +13,7 @@ existed.
 from __future__ import annotations
 
 from code_host import CodeHostReads, owner_and_name
-from core import parse_iso, to_iso
+from core import parse_iso
 from deployment_platform import (
     DeploymentPlatformError,
     DeploymentPlatformReads,
@@ -122,7 +122,7 @@ def _a_deploy_from(record: DeploymentRecord, code: CodeHostReads) -> ChangeEvent
     every moment a model is sent is."""
     return ChangeEvent(
         kind=ChangeKind.DEPLOY,
-        occurred_at=to_iso(record.deployed_at),
+        occurred_at=record.deployed_at,
         reference=record.revision,
         summary=_what_it_shipped(record.revision, record.repo_url, record.path),
         actor=record.initiated_by,

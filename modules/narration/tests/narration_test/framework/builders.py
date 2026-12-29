@@ -98,8 +98,8 @@ def a_bucket(minute: str) -> MetricBucket:
 
 def a_deploy(revision: str, occurred_at: str) -> ChangeEvent:
     """A deploy of one revision, with a summary nothing here reads."""
-    return ChangeEvent(kind=ChangeKind.DEPLOY, occurred_at=occurred_at, reference=revision,
-                       summary="dont care")
+    return ChangeEvent(kind=ChangeKind.DEPLOY, occurred_at=parse_iso(occurred_at),
+                       reference=revision, summary="dont care")
 
 
 def a_pull_request() -> OpenedPullRequest:

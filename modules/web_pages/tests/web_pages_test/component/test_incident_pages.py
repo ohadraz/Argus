@@ -20,7 +20,7 @@ import psycopg
 import pytest
 from argus_testkit import Assertion, Scenario, all_of, calling
 from conversation_contract import Report, ReportChannel, Standing, Weighing
-from core import new_id, to_iso, utc_now
+from core import new_id, parse_iso, to_iso, utc_now
 from core.models import AlarmClaim, Alert, IncidentStatus, Reference
 from evidence_contract import ChangeEvent, ChangeKind, MetricBucket, RevisionSource
 from fastapi.testclient import TestClient
@@ -3064,7 +3064,7 @@ def test_a_change_read_links_out_to_its_commit_its_repository_and_its_directory(
                 label=SOME_CHANGE_LABEL,
                 change=ChangeEvent(
                     kind=ChangeKind.DEPLOY,
-                    occurred_at=DONT_CARE_CHANGED_AT,
+                    occurred_at=parse_iso(DONT_CARE_CHANGED_AT),
                     reference=SOME_REVISION,
                     summary=(f"deployed revision {SOME_REVISION} from the "
                              f"{SOME_REPOSITORY_NAME} repository's {some_directory}/ directory"),
@@ -3643,7 +3643,7 @@ def _a_change_read(label: str) -> CitedChange:
     """A flag toggled, read under `label`."""
     return CitedChange(label=label,
                        change=ChangeEvent(kind=ChangeKind.FLAG_TOGGLE,
-                                          occurred_at=DONT_CARE_CHANGED_AT,
+                                          occurred_at=parse_iso(DONT_CARE_CHANGED_AT),
                                           reference=DONT_CARE_SUBJECT,
                                           summary=DONT_CARE_WORDS),
                        short_reference=DONT_CARE_SUBJECT)
@@ -3778,7 +3778,7 @@ def _a_deploy_cited(revision: str, repository: str) -> CitedChange:
 def _a_deploy_of(revision: str, repository: str, summary: str) -> ChangeEvent:
     """A deploy of `revision`, which can be opened at its commit in `repository`."""
     return ChangeEvent(kind=ChangeKind.DEPLOY,
-                       occurred_at=DONT_CARE_CHANGED_AT,
+                       occurred_at=parse_iso(DONT_CARE_CHANGED_AT),
                        reference=revision,
                        summary=summary,
                        revision_source=RevisionSource(

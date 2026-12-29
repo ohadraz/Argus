@@ -12,6 +12,7 @@ from __future__ import annotations
 from collections.abc import Sequence
 from typing import Final
 
+from core import to_iso
 from evidence_contract import FlagChange, flag_state_name
 from pydantic import BaseModel
 
@@ -57,7 +58,7 @@ def a_flag_history(toggles: Sequence[tuple[FlagChange, str]]) -> list[FlagToggle
     return _with_the_latest_marked([
         FlagToggleRow(
             flag=toggle.flag,
-            when=a_moment(toggle.occurred_at, beside=read_at),
+            when=a_moment(to_iso(toggle.occurred_at), beside=read_at),
             # The state before a change is the other one. Not an assumption
             # about production but the meaning of the record: the provider
             # writes one of these when a flag's state changes, so a flag that

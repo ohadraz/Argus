@@ -29,7 +29,7 @@ from unittest.mock import create_autospec
 
 import pytest
 from argus_testkit import Assertion, Scenario, all_of, calling, one_record_was_logged
-from core import to_iso
+from core import parse_iso, to_iso
 from core.models import Alert, IncidentStatus
 from evidence_contract import FlagChange
 from incident_events import CandidateSelected, IncidentEvent, Publisher
@@ -685,7 +685,7 @@ def _a_walk_at(incident_id: str,
         # answered by no action at all, and a case about which candidate comes
         # next would quietly become a case about none of them being answerable.
         evidence=RoundEvidence(flag_changes=[
-            FlagChange(flag=flag, enabled=True, occurred_at=DONT_CARE_MOMENT)
+            FlagChange(flag=flag, enabled=True, occurred_at=parse_iso(DONT_CARE_MOMENT))
             for flag in dict.fromkeys(
                 candidate.subject
                 for candidate in candidates if candidate.subject is not None
@@ -771,7 +771,7 @@ def _a_walk_that_rolled_back(incident_id: str,
             "evidence": RoundEvidence(
                 flag_changes=[
                     FlagChange(flag=candidate.subject, enabled=True,
-                               occurred_at=DONT_CARE_MOMENT)
+                               occurred_at=parse_iso(DONT_CARE_MOMENT))
                     for candidate in candidates
                     if candidate.failure_mode is FailureMode.FEATURE_FLAG_TOGGLE
                     and candidate.subject is not None
@@ -804,7 +804,7 @@ def _a_walk_that_held_the_fleet_to_its_card(incident_id: str,
             "evidence": RoundEvidence(
                 flag_changes=[
                     FlagChange(flag=candidate.subject, enabled=True,
-                               occurred_at=DONT_CARE_MOMENT)
+                               occurred_at=parse_iso(DONT_CARE_MOMENT))
                     for candidate in candidates
                     if candidate.failure_mode is FailureMode.FEATURE_FLAG_TOGGLE
                     and candidate.subject is not None

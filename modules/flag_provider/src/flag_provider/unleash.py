@@ -47,7 +47,6 @@ from core import (
     said_in_its_words,
     said_with_its_type,
     text_under,
-    to_iso,
 )
 from evidence_contract import FlagChange, flag_state_name
 from http_applying import DATE_HEADER, known_not_applied, the_date_on, the_status_said
@@ -589,7 +588,7 @@ class Unleash:
         return FlagChange(
             flag=text_under(event, EVENT_FLAG),
             enabled=event[EVENT_TYPE] == ENABLED_EVENT,
-            occurred_at=to_iso(parse_iso(event[EVENT_CREATED_AT])),
+            occurred_at=parse_iso(event[EVENT_CREATED_AT]),
             actor=actor,
             made_by_argus=self._was_argus(actor)
         )

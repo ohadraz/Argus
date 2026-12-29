@@ -126,8 +126,8 @@ DONT_CARE_MOMENT = "2026-08-20T11:05:00Z"
 # answered by no action at all, and a case about the order of two candidates
 # would quietly become a case about neither of them being answerable.
 WHAT_THE_PROVIDER_RECORDED = [
-    FlagChange(flag=SOME_FLAG, enabled=True, occurred_at=DONT_CARE_MOMENT),
-    FlagChange(flag=ANOTHER_FLAG, enabled=True, occurred_at=DONT_CARE_MOMENT)
+    FlagChange(flag=SOME_FLAG, enabled=True, occurred_at=parse_iso(DONT_CARE_MOMENT)),
+    FlagChange(flag=ANOTHER_FLAG, enabled=True, occurred_at=parse_iso(DONT_CARE_MOMENT))
 ]
 
 # The window the provider was read over, as the read says it.
@@ -834,7 +834,7 @@ def test_a_round_blames_no_deploy_made_after_the_onset_it_found(
         sides=[Side(files=[FileRead(path=some_changed_file, status="modified")])],
         lists_every_file=True)
     an_onset_before_the_deploy = EstablishedOnset(
-        minute=parse_iso(the_deploy.occurred_at) - timedelta(minutes=10),
+        minute=the_deploy.occurred_at - timedelta(minutes=10),
         how_known=HowTheMinuteIsKnown.MEASURED)
     an_investigating_incident = _an_investigating_incident()
 

@@ -23,7 +23,6 @@ from __future__ import annotations
 from collections.abc import Callable
 from datetime import UTC, datetime
 
-from core import to_iso
 from evidence_contract import FlagChange
 from flag_provider import FlagProviderUnavailable, FlagWriteFailed
 from mitigation_contract import FlagState, FlagUndo
@@ -118,7 +117,7 @@ class InMemoryFlagProvider:
         return [
             FlagChange(flag=toggle.flag,
                        enabled=toggle.enabled,
-                       occurred_at=to_iso(toggle.occurred_at),
+                       occurred_at=toggle.occurred_at,
                        actor=toggle.actor,
                        made_by_argus=self._was_argus(toggle.actor))
             for toggle in self._history

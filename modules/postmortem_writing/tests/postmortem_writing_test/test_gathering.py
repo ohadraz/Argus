@@ -803,7 +803,7 @@ def test_the_evidence_carries_the_changes_the_investigation_read() -> None:
     # of these, and the moment it was made is the one the record holds - not a
     # moment the document estimates.
     some_change = ChangeEvent(kind=ChangeKind.FLAG_TOGGLE,
-                              occurred_at="2026-09-02T11:49:52Z",
+                              occurred_at=parse_iso("2026-09-02T11:49:52Z"),
                               reference=SOME_FLAG,
                               summary="enabled at 40%")
 
@@ -832,11 +832,11 @@ def test_a_change_two_reads_both_held_is_carried_once_where_it_was_first_read() 
     # first, and a change carried once per read gets a label per read - so the
     # numbering would depend on whether the first read happened to reach it.
     the_flip = ChangeEvent(kind=ChangeKind.FLAG_TOGGLE,
-                           occurred_at="2026-09-02T11:49:52Z",
+                           occurred_at=parse_iso("2026-09-02T11:49:52Z"),
                            reference=SOME_FLAG,
                            summary="switched on")
     the_revert = ChangeEvent(kind=ChangeKind.FLAG_TOGGLE,
-                             occurred_at="2026-09-02T11:51:10Z",
+                             occurred_at=parse_iso("2026-09-02T11:51:10Z"),
                              reference=SOME_FLAG,
                              summary="switched off")
 
@@ -871,11 +871,11 @@ def test_changes_made_at_one_instant_are_carried_in_the_order_they_were_read() -
     # among the changes: placed any other way, a label would name another.
     the_instant = "2026-09-02T11:49:52Z"
     the_change_read_first = ChangeEvent(kind=ChangeKind.FLAG_TOGGLE,
-                                        occurred_at=the_instant,
+                                        occurred_at=parse_iso(the_instant),
                                         reference=SOME_FLAG,
                                         summary="switched on")
     the_change_read_second = ChangeEvent(kind=ChangeKind.FLAG_TOGGLE,
-                                         occurred_at=the_instant,
+                                         occurred_at=parse_iso(the_instant),
                                          reference=SOME_OTHER_FLAG,
                                          summary="switched on")
 
@@ -902,10 +902,11 @@ def test_a_flag_change_only_the_walk_read_is_carried_once_in_its_place_in_time()
     # write-up has to be able to cite the change Argus acted on - so a flag
     # switched outside the investigation's window is carried too, where it falls
     # in time among the rest; and a change both of them read is still one change.
-    the_flip = FlagChange(flag=SOME_FLAG, enabled=True, occurred_at="2026-09-02T11:49:52Z")
+    the_flip = FlagChange(flag=SOME_FLAG, enabled=True,
+                          occurred_at=parse_iso("2026-09-02T11:49:52Z"))
     the_flip_only_the_walk_read = FlagChange(flag=SOME_OTHER_FLAG,
                                              enabled=True,
-                                             occurred_at="2026-09-02T11:20:00Z")
+                                             occurred_at=parse_iso("2026-09-02T11:20:00Z"))
 
     Scenario() \
         .given(
@@ -936,10 +937,11 @@ def test_a_flag_change_only_the_walk_read_is_carried_as_the_walk_s_alone() -> No
     # The Investigator never saw it, and listed among its reads with nothing to
     # tell them apart, a write-up credited the Investigator with ruling it out.
     # A change both of them read is the investigation's.
-    the_flip = FlagChange(flag=SOME_FLAG, enabled=True, occurred_at="2026-09-02T11:49:52Z")
+    the_flip = FlagChange(flag=SOME_FLAG, enabled=True,
+                          occurred_at=parse_iso("2026-09-02T11:49:52Z"))
     the_flip_only_the_walk_read = FlagChange(flag=SOME_OTHER_FLAG,
                                              enabled=True,
-                                             occurred_at="2026-09-02T11:20:00Z")
+                                             occurred_at=parse_iso("2026-09-02T11:20:00Z"))
 
     Scenario() \
         .given(
@@ -968,7 +970,8 @@ def test_a_flag_change_only_the_walk_read_is_carried_as_the_walk_s_alone() -> No
 def test_a_flag_change_two_of_the_walk_s_reads_held_is_carried_once() -> None:
     # The walk reads the flag history again each round, and one change is one
     # change however many of its own reads held it.
-    the_flip = FlagChange(flag=SOME_FLAG, enabled=True, occurred_at="2026-09-02T11:49:52Z")
+    the_flip = FlagChange(flag=SOME_FLAG, enabled=True,
+                          occurred_at=parse_iso("2026-09-02T11:49:52Z"))
 
     Scenario() \
         .given(
@@ -991,9 +994,9 @@ def test_the_changes_only_the_walk_read_are_carried_in_time_order() -> None:
     # In the order they were made, as every change is, whichever the flag
     # history gave first.
     the_earlier_flip = FlagChange(flag=SOME_FLAG, enabled=True,
-                                  occurred_at="2026-09-02T11:20:00Z")
+                                  occurred_at=parse_iso("2026-09-02T11:20:00Z"))
     the_later_flip = FlagChange(flag=SOME_OTHER_FLAG, enabled=True,
-                                occurred_at="2026-09-02T11:49:52Z")
+                                occurred_at=parse_iso("2026-09-02T11:49:52Z"))
 
     Scenario() \
         .given(
@@ -1019,11 +1022,11 @@ def test_changes_a_later_read_reached_further_back_for_are_carried_in_time_order
     # place only until something earlier turned up - and a write-up citing it by
     # its label would then be naming another.
     the_flip = ChangeEvent(kind=ChangeKind.FLAG_TOGGLE,
-                           occurred_at="2026-09-02T11:49:52Z",
+                           occurred_at=parse_iso("2026-09-02T11:49:52Z"),
                            reference=SOME_FLAG,
                            summary="switched on")
     an_earlier_flip = ChangeEvent(kind=ChangeKind.FLAG_TOGGLE,
-                                  occurred_at="2026-09-02T10:20:00Z",
+                                  occurred_at=parse_iso("2026-09-02T10:20:00Z"),
                                   reference=SOME_OTHER_FLAG,
                                   summary="switched on")
 
@@ -1057,11 +1060,12 @@ def test_a_flag_change_from_once_the_walk_had_acted_is_not_carried() -> None:
     # A later round reads the flag history again with its far end open, and from
     # the first action on what it finds is the walk's own doing - told already
     # as an action, and no cause of the incident it was acting on.
-    the_flip = FlagChange(flag=SOME_FLAG, enabled=True, occurred_at="2026-09-02T11:49:52Z")
+    the_flip = FlagChange(flag=SOME_FLAG, enabled=True,
+                          occurred_at=parse_iso("2026-09-02T11:49:52Z"))
     first_acted_at = parse_iso("2026-09-02T11:52:00Z")
     the_walks_own_revert = FlagChange(flag=SOME_FLAG,
                                       enabled=False,
-                                      occurred_at="2026-09-02T11:52:00Z")
+                                      occurred_at=parse_iso("2026-09-02T11:52:00Z"))
 
     Scenario() \
         .given(
@@ -1193,7 +1197,7 @@ def test_a_flag_history_read_says_whether_anything_but_the_walks_own_came_back(
                 followed_by=[
                     FlagChangesRetrieved(
                         incident_id=DONT_CARE_INCIDENT_ID,
-                        changes=[FlagChange(flag=SOME_FLAG, enabled=True, occurred_at=at)
+                        changes=[FlagChange(flag=SOME_FLAG, enabled=True, occurred_at=parse_iso(at))
                                  for at in toggled_at])
                 ]
             )

@@ -10,7 +10,6 @@ from datetime import datetime
 from typing import Final
 
 from anomaly import the_end_of_the_onset
-from core import parse_iso
 from evidence_contract import ChangeEvent
 from grounded_writing import Figure
 from narration import what_narrowed_reads_leave_out
@@ -203,7 +202,7 @@ def _a_change_came_inside_the_minute_of(onset_at: datetime,
     A flag switched on a few seconds into a minute that it broke is after the
     onset's instant and before the end of its minute (`the_end_of_the_onset`).
     An onset dated to its second ends at itself, so no change is inside it."""
-    return any(onset_at < parse_iso(change.occurred_at) < the_end_of_the_onset(onset_at)
+    return any(onset_at < change.occurred_at < the_end_of_the_onset(onset_at)
                for change in changes)
 
 

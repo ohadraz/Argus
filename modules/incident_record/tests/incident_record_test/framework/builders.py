@@ -224,7 +224,7 @@ def every_section_of_the_template() -> _WhatADocumentHolds:
         label="P1",
         change=ChangeEvent(
             kind=ChangeKind.DEPLOY,
-            occurred_at=(onset - timedelta(minutes=5)).isoformat(),
+            occurred_at=onset - timedelta(minutes=5),
             reference=revision,
             summary=f"deployed revision {revision}",
             actor="dont care",

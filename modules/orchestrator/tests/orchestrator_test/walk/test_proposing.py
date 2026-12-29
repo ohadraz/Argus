@@ -28,6 +28,7 @@ from collections.abc import Callable
 
 import pytest
 from argus_testkit import Assertion, Scenario, all_of
+from core import parse_iso
 from core.models import Alert, IncidentStatus
 from evidence_contract import FlagChange
 from investigation_contract import Evidence, FailureMode, Hypothesis
@@ -255,7 +256,7 @@ def _a_diverging_incident(stale_entry_keys: tuple[str, ...]) -> IncidentState:
 
 
 def _an_enabling_of(flag: str) -> FlagChange:
-    return FlagChange(flag=flag, enabled=True, occurred_at=DONT_CARE_MOMENT)
+    return FlagChange(flag=flag, enabled=True, occurred_at=parse_iso(DONT_CARE_MOMENT))
 
 
 def _the_proposed_action_is_about(flag: str) -> Assertion[StateDelta]:

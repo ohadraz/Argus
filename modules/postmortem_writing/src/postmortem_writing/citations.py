@@ -17,7 +17,7 @@ from collections.abc import Callable
 from enum import Enum, auto
 from typing import Final
 
-from core import parse_iso, to_iso
+from core import to_iso
 from evidence_contract import ChangeEvent, DeploymentComparison
 from grounded_writing import Figure
 from investigation_contract import FailureMode
@@ -412,7 +412,7 @@ def _who_found_it(change: ChangeEvent, evidence: IncidentEvidence) -> str:
     have returned it is not something the record settles.
     """
     ended = evidence.change_reading_ended
-    if ended is None or parse_iso(change.occurred_at) <= ended:
+    if ended is None or change.occurred_at <= ended:
         return _THE_WALK_ALONE_READ_IT
 
     return _THE_WALK_ALONE_READ_IT + _MADE_AFTER_THE_READS_ENDED.format(ended=to_iso(ended))
@@ -425,7 +425,7 @@ def _a_change_as_a_line(change: ChangeEvent) -> str:
     The instant to the second whatever its source wrote, and a change nobody is
     named for said to be, rather than shown with a blank where the name goes.
     """
-    return (f"{to_iso(parse_iso(change.occurred_at))} {change.kind} {change.reference} "
+    return (f"{to_iso(change.occurred_at)} {change.kind} {change.reference} "
             f"by {change.actor or 'someone unnamed'}: {change.summary}")
 
 

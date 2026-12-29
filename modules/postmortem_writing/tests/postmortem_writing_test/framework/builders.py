@@ -31,7 +31,7 @@ from agent_runtime import (
 from anomaly import AnomalyThresholds
 from argus_testkit import Kept
 from conversation_contract import Meaning, ThreadMessage, Weighing
-from core import the_minute, to_iso
+from core import parse_iso, the_minute, to_iso
 from core.models import Alert, IncidentStatus, RecordedReference, a_chat_message
 from evidence_contract import (
     AlertRuleStanding,
@@ -391,7 +391,7 @@ def a_change(reference: str = "dont care",
              occurred_at: str = A_MINUTE_BEFORE_THE_ONSET) -> ChangeEvent:
     """A flag toggled a minute before the onset, as the investigation read it."""
     return ChangeEvent(kind=ChangeKind.FLAG_TOGGLE,
-                       occurred_at=occurred_at,
+                       occurred_at=parse_iso(occurred_at),
                        reference=reference,
                        summary=summary,
                        actor=actor)

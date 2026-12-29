@@ -956,7 +956,7 @@ def _what_changed(recorded: list[IncidentEvent]) -> _ChangesRead:
     for event in recorded:
         if isinstance(event, FlagChangesRetrieved):
             for toggle in event.changes:
-                if first_acted is not None and parse_iso(toggle.occurred_at) >= first_acted:
+                if first_acted is not None and toggle.occurred_at >= first_acted:
                     continue
 
                 change = as_a_change(toggle)
@@ -972,7 +972,7 @@ def _what_changed(recorded: list[IncidentEvent]) -> _ChangesRead:
 
 def _when_it_was_made(change: ChangeEvent) -> datetime:
     """The instant a change was made, which is the order changes are carried in."""
-    return parse_iso(change.occurred_at)
+    return change.occurred_at
 
 
 def _when_it_first_acted(account: list[IncidentEvent]) -> datetime | None:
@@ -1031,7 +1031,7 @@ def _how_the_flags_were_read(account: list[IncidentEvent]) -> ChannelReading:
     came_back = [toggle for read in reads for toggle in read.changes]
     first_acted = _when_it_first_acted(account)
     if (came_back and first_acted is not None
-            and all(parse_iso(toggle.occurred_at) >= first_acted for toggle in came_back)):
+            and all(toggle.occurred_at >= first_acted for toggle in came_back)):
         return ChannelReading.ONLY_SINCE_ARGUS_ACTED
 
     return ChannelReading.READ

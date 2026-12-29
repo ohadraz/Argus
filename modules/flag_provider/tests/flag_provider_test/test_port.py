@@ -32,7 +32,6 @@ from argus_testkit import (
     the_answer_was,
     the_error_mentioned,
 )
-from core import to_iso
 from evidence_contract import FlagChange
 from flag_provider import (
     FlagProviderUnavailable,
@@ -319,7 +318,7 @@ def test_argus_s_own_set_is_among_the_changes_after_it_as_argus_s(stand_up: _Sta
         .when(set_then_read) \
         .then(the_answer_was([
             _as_said(_a_toggle(SOME_FLAG, enabled=True, at=INSIDE_THE_WINDOW), made_by_argus=False),
-            FlagChange(flag=SOME_FLAG, enabled=False, occurred_at=to_iso(SOME_MOMENT),
+            FlagChange(flag=SOME_FLAG, enabled=False, occurred_at=SOME_MOMENT,
                        actor=AS_THE_PROVIDER_RECORDS_IT, made_by_argus=True)
         ]))
 
@@ -615,7 +614,7 @@ def _a_provider_holding(*flags: tuple[str, bool],
 def _as_said(toggle: RecordedToggle, *, made_by_argus: bool | None) -> FlagChange:
     """`toggle` as the port says a change, told as `made_by_argus` says."""
     return FlagChange(flag=toggle.flag, enabled=toggle.enabled,
-                      occurred_at=to_iso(toggle.occurred_at), actor=toggle.actor,
+                      occurred_at=toggle.occurred_at, actor=toggle.actor,
                       made_by_argus=made_by_argus)
 
 

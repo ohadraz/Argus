@@ -16,6 +16,7 @@ from enum import Enum
 
 import pytest
 from argus_testkit import Assertion, Scenario, the_answer_was
+from core import parse_iso
 from core.models import AlarmClaim, Alert, IncidentStatus, Reference
 from evidence_contract import (
     ChangeEvent,
@@ -109,8 +110,9 @@ EVERY_ENDING: Sequence[Ending] = (
     Escalated()
 )
 
-# Two of a walk's fields as a release that held each moment as text saved them, byte for
-# byte: what it learnt, its onset and one read among it, and a disproof that ended it.
+# Three of a walk's fields as a release that held each moment as text saved them, byte for
+# byte: what it learnt, its onset and one read among it, a disproof that ended it, and a
+# round's evidence, a flag's move and a deployment in it.
 A_SAVED_KIND = "msgpack"
 WHAT_WAS_LEARNT_AS_SAVED = (
     b"\xc8\x01\xa6\x05\x94\xb7orchestrator.walk.state\xadWhatWasLearnt\x88\xa8attempts\x90"
@@ -127,6 +129,15 @@ A_DISPROOF_AS_SAVED = (
     b"\xa8disproof\x84\xaesignals_judged\x91\xaaerror_rate"
     b"\xafearliest_minute\xb42026-12-14T17:24:00Z\xadlatest_minute\xb42026-12-14T20:24:00Z"
     b"\xaeminutes_judged\xcc\xb5\xb3model_validate_json"
+)
+A_ROUND_S_EVIDENCE_AS_SAVED = (
+    b"\xc8\x01\x87\x05\x94\xb7orchestrator.walk.state\xadRoundEvidence\x85\xacflag_change"
+    b"s\x91\x85\xa4flag\xa9some-flag\xa7enabled\xc3\xaboccurred_at\xb42026-12-14T20:23:41"
+    b"Z\xa5actor\xa5admin\xadmade_by_argus\xc2\xabdeployments\x91\x86\xa4kind\xc72\x00"
+    b"\x93\xbeevidence_contract.change_event\xaaChangeKind\xa6deploy\xaboccurred_at\xb420"
+    b"26-12-14T16:23:41Z\xa9reference\xa89f4c1e7b\xa7summary\xb1deployed 9f4c1e7b\xa5acto"
+    b"r\xa4kuki\xafrevision_source\xc0\xa9placement\xc0\xacdependencies\x90\xbbreadings_c"
+    b"over_the_incident\xc3\xb3model_validate_json"
 )
 
 
@@ -184,7 +195,8 @@ def test_a_walk_this_release_saved_comes_back_as_it_was() -> None:
 @pytest.mark.unit
 @pytest.mark.parametrize("saved", [
     pytest.param(WHAT_WAS_LEARNT_AS_SAVED, id="the-onset-and-a-reading"),
-    pytest.param(A_DISPROOF_AS_SAVED, id="a-disproof")
+    pytest.param(A_DISPROOF_AS_SAVED, id="a-disproof"),
+    pytest.param(A_ROUND_S_EVIDENCE_AS_SAVED, id="a-flag-s-move-and-a-deployment")
 ])
 def test_a_walk_with_its_moments_saved_as_text_is_read_and_saved_again_the_same(
     saved: bytes
@@ -269,12 +281,12 @@ def _a_hypothesis(mode: FailureMode) -> Hypothesis:
 
 def _evidence_of_everything() -> RoundEvidence:
     return RoundEvidence(
-        flag_changes=[FlagChange(flag=SOME_FLAG, enabled=True, occurred_at=SOME_MINUTE,
+        flag_changes=[FlagChange(flag=SOME_FLAG, enabled=True, occurred_at=parse_iso(SOME_MINUTE),
                                  actor="some-person", made_by_argus=False)],
         deployments=[
             ChangeEvent(
                 kind=kind,
-                occurred_at=SOME_MINUTE,
+                occurred_at=parse_iso(SOME_MINUTE),
                 reference="some-revision",
                 summary="some summary",
                 actor="some-person",

@@ -222,7 +222,7 @@ SOME_ARGUS_FLAG_ACTOR = "argus"
 SOME_CHANGE = FlagChange(
     flag=SOME_FLAG,
     enabled=False,
-    occurred_at=to_iso(SOME_MOMENT),
+    occurred_at=SOME_MOMENT,
     actor=SOME_FLAG_ACTOR,
     made_by_argus=False
 )
@@ -240,7 +240,7 @@ ARGUS_S_FLIP = FlagUndo(flag=SOME_FLAG, service=SOME_SERVICE, was_enabled=True,
 ARGUS_S_FLIP_IN_THE_HISTORY = FlagChange(
     flag=SOME_FLAG,
     enabled=not ARGUS_S_FLIP.was_enabled,
-    occurred_at=to_iso(THE_MOMENT_THE_FLIP_WAS_ANSWERED),
+    occurred_at=THE_MOMENT_THE_FLIP_WAS_ANSWERED,
     actor=SOME_ARGUS_FLAG_ACTOR,
     made_by_argus=True
 )

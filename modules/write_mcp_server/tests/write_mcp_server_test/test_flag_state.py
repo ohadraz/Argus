@@ -55,7 +55,6 @@ from argus_testkit import (
     the_answer_was,
     the_error_mentioned,
 )
-from core import to_iso
 from evidence_contract import FlagChange, flag_state_name
 from flag_provider import FlagProviderUnavailable, FlagProviderWrites, FlagWriteFailed
 from mitigation_contract import ChangeRefusalKind, ChangeRefused, FlagState, FlagUndo, Planned
@@ -136,7 +135,7 @@ def _a_change(flag: str, *, by: bool | None, at: datetime,
 
     Up here rather than among the helpers below, because a parametrized case
     builds its history when the module is read."""
-    return FlagChange(flag=flag, enabled=to, occurred_at=to_iso(at), made_by_argus=by)
+    return FlagChange(flag=flag, enabled=to, occurred_at=at, made_by_argus=by)
 
 
 @pytest.mark.unit

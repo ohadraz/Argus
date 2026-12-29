@@ -9,7 +9,7 @@ from datetime import datetime, timedelta
 
 import pytest
 from argus_testkit import Assertion, Scenario
-from core import new_id
+from core import new_id, parse_iso
 from evidence_contract import (
     ChangeEvent,
     ChangeKind,
@@ -228,13 +228,13 @@ def test_a_verdict_rules_nothing_out_even_refuted() -> None:
 def _a_change_of(kind: ChangeKind) -> ChangeEvent:
     """A change of one kind, of a revision and with a summary nothing here
     reads."""
-    return ChangeEvent(kind=kind, occurred_at=SOME_MINUTE, reference=SOME_REVISION,
+    return ChangeEvent(kind=kind, occurred_at=parse_iso(SOME_MINUTE), reference=SOME_REVISION,
                        summary="dont care")
 
 
 def _a_flag_toggle() -> FlagChange:
     """A flag switched on by somebody nothing here reads."""
-    return FlagChange(flag=SOME_FLAG, enabled=True, occurred_at=SOME_MINUTE,
+    return FlagChange(flag=SOME_FLAG, enabled=True, occurred_at=parse_iso(SOME_MINUTE),
                       actor="dont-care-who")
 
 

@@ -489,7 +489,7 @@ def test_a_figure_the_evidence_states_is_written_in_as_the_evidence_gave_it() ->
             lambda: answer_worth_writing(
                 a_model_quoting_the_evidence,
                 an_evidence_bundle(changes=[ChangeEvent(kind=ChangeKind.DEPLOY,
-                                                        occurred_at="2026-09-02T11:59:00Z",
+                                                        occurred_at=parse_iso("2026-09-02T11:59:00Z"),
                                                         reference="dont-care",
                                                         summary="dont care")]),
                 a_measured_incident(),
@@ -524,7 +524,7 @@ def test_a_figure_in_the_cause_is_written_as_the_summary_says_its_own(ended: tim
                 a_model_quoting_the_evidence,
                 an_evidence_bundle(ended_at=ONSET + ended,
                                    changes=[ChangeEvent(kind=ChangeKind.DEPLOY,
-                                                        occurred_at="2026-09-02T11:59:00Z",
+                                                        occurred_at=parse_iso("2026-09-02T11:59:00Z"),
                                                         reference="dont-care",
                                                         summary="dont care")]),
                 a_measured_incident(),
@@ -1011,7 +1011,7 @@ def test_a_revision_the_model_misremembered_is_written_as_the_one_it_meant() -> 
             lambda: answer_worth_writing(
                 a_model_a_character_off,
                 an_evidence_bundle(changes=[ChangeEvent(kind=ChangeKind.DEPLOY,
-                                                        occurred_at="2026-09-02T11:59:00Z",
+                                                        occurred_at=parse_iso("2026-09-02T11:59:00Z"),
                                                         reference=some_revision_read,
                                                         summary="dont care")]),
                 a_measured_incident(),
@@ -1074,7 +1074,7 @@ def test_a_revision_the_incident_never_read_is_asked_for_again_naming_it() -> No
             lambda: answer_worth_writing(
                 a_model_naming_a_stranger,
                 an_evidence_bundle(changes=[ChangeEvent(kind=ChangeKind.DEPLOY,
-                                                        occurred_at="2026-09-02T11:59:00Z",
+                                                        occurred_at=parse_iso("2026-09-02T11:59:00Z"),
                                                         reference=some_revision_read,
                                                         summary="dont care")]),
                 a_measured_incident(),
@@ -1112,7 +1112,7 @@ def test_a_root_cause_naming_the_deploy_that_set_it_off_is_asked_for_again() -> 
                                             result=Verdict.CONFIRMED,
                                             failure_mode="bad-deployment")],
                     changes=[ChangeEvent(kind=ChangeKind.DEPLOY,
-                                         occurred_at="2026-09-02T11:59:00Z",
+                                         occurred_at=parse_iso("2026-09-02T11:59:00Z"),
                                          reference=the_trigger, summary="dont care")]),
                 a_measured_incident(),
                 **asked_as_usual())
@@ -1152,7 +1152,7 @@ def test_a_root_cause_naming_the_deploy_that_carried_it_is_asked_for_again() -> 
                 an_evidence_bundle(
                     candidates=[a_candidate("dont care", subject=the_file_blamed)],
                     changes=[ChangeEvent(kind=ChangeKind.DEPLOY,
-                                         occurred_at="2026-09-02T11:58:00Z",
+                                         occurred_at=parse_iso("2026-09-02T11:58:00Z"),
                                          reference=the_trigger, summary="dont care")],
                     deployment_changes=[DeploymentChangesRecord(revision=the_trigger,
                                                                 said=its_diff.said,
@@ -1255,11 +1255,11 @@ def test_an_answer_crediting_the_investigator_with_a_flag_only_argus_read_is_ask
     # the flag history found, under the label the model was shown it by.
     asks: Kept[Transcript] = Kept()
     the_flag_both_read = ChangeEvent(kind=ChangeKind.FLAG_TOGGLE,
-                                     occurred_at="2026-09-02T11:59:00Z",
+                                     occurred_at=parse_iso("2026-09-02T11:59:00Z"),
                                      reference="monthly-spend-feature",
                                      summary="dont care")
     the_flag_only_argus_read = ChangeEvent(kind=ChangeKind.FLAG_TOGGLE,
-                                           occurred_at="2026-09-02T12:04:00Z",
+                                           occurred_at=parse_iso("2026-09-02T12:04:00Z"),
                                            reference="an-unrelated-feature",
                                            summary="dont care")
 
@@ -1300,7 +1300,7 @@ def test_a_flag_only_argus_read_that_a_candidate_names_is_one_the_investigator_w
     # diagnosis to the flag read.
     asks: Kept[Transcript] = Kept()
     the_flag_only_argus_read = ChangeEvent(kind=ChangeKind.FLAG_TOGGLE,
-                                           occurred_at="2026-09-02T12:04:00Z",
+                                           occurred_at=parse_iso("2026-09-02T12:04:00Z"),
                                            reference="an-unrelated-feature",
                                            summary="dont care")
 
@@ -1336,7 +1336,7 @@ def test_a_flag_only_argus_read_that_a_candidate_blamed_in_other_words_is_one_it
     # whatever words the candidate said it in.
     asks: Kept[Transcript] = Kept()
     the_flag_only_argus_read = ChangeEvent(kind=ChangeKind.FLAG_TOGGLE,
-                                           occurred_at="2026-09-02T12:04:00Z",
+                                           occurred_at=parse_iso("2026-09-02T12:04:00Z"),
                                            reference="an-unrelated-feature",
                                            summary="dont care")
 
@@ -1434,7 +1434,7 @@ def test_an_item_timed_by_a_row_says_the_row_as_the_timeline_shows_it() -> None:
                 an_evidence_bundle(
                     alerted_at=the_alert,
                     changes=[ChangeEvent(kind=ChangeKind.DEPLOY,
-                                         occurred_at=to_iso(the_alert - some_lead),
+                                         occurred_at=the_alert - some_lead,
                                          reference=some_revision_read,
                                          summary=dont_care_summary,
                                          revision_source=RevisionSource(
@@ -1547,7 +1547,7 @@ def test_a_credit_moved_into_another_item_is_asked_for_once_more() -> None:
     # makes a fault it was never told of there.
     asks: Kept[Transcript] = Kept()
     the_flag_only_argus_read = ChangeEvent(kind=ChangeKind.FLAG_TOGGLE,
-                                           occurred_at="2026-09-02T12:04:00Z",
+                                           occurred_at=parse_iso("2026-09-02T12:04:00Z"),
                                            reference="an-unrelated-feature",
                                            summary="dont care")
     the_slip = ("The Investigator tied the onset to the monthly-spend-feature flag change. "

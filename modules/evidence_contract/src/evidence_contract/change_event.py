@@ -3,7 +3,7 @@ from __future__ import annotations
 from datetime import datetime
 from enum import StrEnum
 
-from core import parse_iso
+from core import Moment
 from pydantic import BaseModel
 
 from evidence_contract.flag_change import FlagChange
@@ -63,12 +63,12 @@ class ChangeEvent(BaseModel):
     knows which system reported what. That mapping is deterministic code, never
     a model: a hallucinated deploy is a fabricated cause.
 
-    `occurred_at` is the text `core.to_iso` writes, which is quoted into a prompt
-    as it is.
+    `occurred_at` is an instant, written as the text `core.to_iso` writes, which is
+    how a prompt quotes it.
     """
 
     kind: ChangeKind
-    occurred_at: str
+    occurred_at: Moment
     reference: str
     summary: str
     # Absent whenever the reporting source does not say. A change no one is
@@ -84,9 +84,8 @@ class ChangeIdentity(BaseModel, frozen=True):
     """What makes two readings one change: the same thing, moved the same way,
     at the same instant.
 
-    The instant rather than the string it was read as, because two channels may
-    spell one instant differently - a flag's move comes back from the change
-    channel and from the flag history both.
+    The instant, however each channel spelled it: a flag's move comes back from the
+    change channel and from the flag history both.
 
     Frozen, so it can be a key: a reader gathering what was read keeps each
     change once by it, and two readers keeping changes by two identities say
@@ -103,7 +102,7 @@ def the_identity_of_change(change: ChangeEvent) -> ChangeIdentity:
     """The identity `change` is known by, wherever one reading of a change is
     compared to another."""
     return ChangeIdentity(kind=change.kind, reference=change.reference,
-                          summary=change.summary, made_at=parse_iso(change.occurred_at))
+                          summary=change.summary, made_at=change.occurred_at)
 
 
 def as_a_change(toggle: FlagChange) -> ChangeEvent:

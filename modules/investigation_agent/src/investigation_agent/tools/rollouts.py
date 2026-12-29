@@ -26,6 +26,7 @@ from __future__ import annotations
 from typing import Final, assert_never
 
 from agent_runtime import ToolCall
+from core import to_iso
 from evidence_contract import ChangeEvent, RolloutAccount, RolloutProgress, RolloutStanding
 from incident_events import Narrator, RolloutRead
 
@@ -159,7 +160,7 @@ def _the_latest_deployment(going_out: ChangeEvent | None) -> list[str]:
     nothing where the history holds none."""
     return [] if going_out is None else [
         f"The latest deployment in the history is of revision "
-        f"[{going_out.reference}], deployed at {going_out.occurred_at}."
+        f"[{going_out.reference}], deployed at {to_iso(going_out.occurred_at)}."
     ]
 
 
@@ -184,7 +185,7 @@ def _converged(service: str, serving: int, going_out: ChangeEvent | None) -> lis
     return [
         f"Deployment of {service} has converged: {_every_replica(serving)} "
         f"running revision [{going_out.reference}], deployed at "
-        f"{going_out.occurred_at}."
+        f"{to_iso(going_out.occurred_at)}."
     ]
 
 
@@ -199,7 +200,7 @@ def _not_all_available(service: str, unavailable: int, going_out: ChangeEvent | 
         "The deployment history holds no deployment at all, so nothing here names "
         "which revision it is on." if going_out is None
         else f"The revision it is on is [{going_out.reference}], deployed at "
-             f"{going_out.occurred_at}."
+             f"{to_iso(going_out.occurred_at)}."
     )
 
     return [
@@ -272,7 +273,7 @@ def _still_converging(service: str, account: RolloutAccount) -> list[str]:
     if account.going_out is not None:
         said.append(
             f"The revision it is converging on was deployed at "
-            f"{account.going_out.occurred_at}, which is when the replicas first "
+            f"{to_iso(account.going_out.occurred_at)}, which is when the replicas first "
             f"differed."
         )
 

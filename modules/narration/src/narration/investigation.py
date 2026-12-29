@@ -390,14 +390,14 @@ def _how_far_it_rolled_out(account: RolloutAccount, beside: str) -> str:
                 return f"{every} one revision, which the history does not name"
 
             return (f"{every} revision {account.going_out.reference}, "
-                    f"deployed at {a_moment(account.going_out.occurred_at, beside=beside)}")
+                    f"deployed at {a_moment(to_iso(account.going_out.occurred_at), beside=beside)}")
         case RolloutStanding.NOT_ALL_AVAILABLE:
             if account.going_out is None:
                 return (f"no replica runs an earlier revision, the history does not name the one "
                         f"they run, and {not_available}")
 
             return (f"no replica runs a revision before {account.going_out.reference}, deployed "
-                    f"at {a_moment(account.going_out.occurred_at, beside=beside)}, and "
+                    f"at {a_moment(to_iso(account.going_out.occurred_at), beside=beside)}, and "
                     f"{not_available}")
         case RolloutStanding.CONVERGING:
             return (f"{_the_split(account, beside)}"
@@ -426,7 +426,7 @@ def _the_split(account: RolloutAccount, beside: str) -> str:
     on_the_latest = serving - behind
     alike = account.replicas_replaced_alike
     going_out = (f"revision {account.going_out.reference}, deployed at "
-                 f"{a_moment(account.going_out.occurred_at, beside=beside)},"
+                 f"{a_moment(to_iso(account.going_out.occurred_at), beside=beside)},"
                  if account.going_out is not None
                  else "a revision the history does not name")
     before_it = (f"revision {account.before_it.reference}" if account.before_it is not None
@@ -455,7 +455,7 @@ def _the_replacing(account: RolloutAccount, beside: str) -> str:
     sized = (f", of a deployment sized for {progress.replicas_wanted},"
              if progress.replicas_serving != progress.replicas_wanted else "")
     latest = (f"; the latest deployment is of revision {account.going_out.reference}, deployed "
-              f"at {a_moment(account.going_out.occurred_at, beside=beside)}"
+              f"at {a_moment(to_iso(account.going_out.occurred_at), beside=beside)}"
               if account.going_out is not None else "")
 
     return (f"{progress.replicas_updated} of {progress.replicas_serving} "
