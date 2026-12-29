@@ -333,7 +333,7 @@ jobs:
     timeout-minutes: 15
     permissions:
       contents: read
-      actions: read  # needed to walk prior workflow runs in the history-fallback step below
+      actions: read  # the filter step below asks which build was the last green one
     outputs:
       modules: ${{ steps.combine.outputs.modules }}
     steps:
@@ -342,15 +342,25 @@ jobs:
           fetch-depth: 0  # fetch full history for diff
       - uses: astral-sh/setup-uv@v10.0.1  # the filter step below asks noxfile.py which modules have tests, and which install what changed
       - id: filter
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          BASE="${{ github.event.before }}"
+          # The last push on this branch whose build was green, and not the push
+          # before this one: what a red build left broken, or one still going has
+          # not settled, is then in this push's share too.
+          #
+          # `|| true` because the step stops at a command that fails, and GitHub
+          # not answering is no reason for a red build: every suite runs instead.
+          BASE=$(gh run list --workflow ci.yml --branch "$GITHUB_REF_NAME" --event push \
+                   --status success --limit 1 --json headSha --jq '.[0].headSha' || true)
 
-          # if first commit/push (00...0 SHA, or empty BASE, or doesn't exist in the repo),
-          if [ -z "$BASE" ] || [ "$BASE" = "0000000000000000000000000000000000000000" ] || ! git cat-file -e "${BASE}^{commit}" 2>/dev/null
+          # No such build, or one of a commit that is not here any more.
+          if [ -z "$BASE" ] || ! git cat-file -e "${BASE}^{commit}" 2>/dev/null
           then
-            # then set it to the empty tree SHA
-            BASE=$(git hash-object -t tree /dev/null)  # empty tree: first commit / first push on a branch
+            BASE=$(git hash-object -t tree /dev/null)  # the empty tree: every file is new, so every suite runs
           fi
+
+          echo "compared with $BASE"
 
           # Ask nox which modules have a test suite, rather than listing the
           # directory: discovery is nox's to define, and a second definition
@@ -401,84 +411,17 @@ jobs:
           echo "all_modules=[$(IFS=,; echo "${all[*]}")]" >> "$GITHUB_OUTPUT"
           echo "shared_changed=$shared_changed" >> "$GITHUB_OUTPUT"
 
-      # Fallback for a push where no module is selected and nothing shared
-      # changed (e.g. CI config, docs): walk backwards through this branch's
-      # prior *push*-triggered, completed CI runs looking for the most recent
-      # one where `test` actually ran (not skipped). If it passed, nothing to
-      # do. If it failed, or no such run exists all the way back to the first
-      # push, we still need a green test run - run it.
-      - id: history
-        if: steps.filter.outputs.modules == '[]' && steps.filter.outputs.shared_changed == 'false'
-        uses: actions/github-script@v9
-        with:
-          script: |
-            const owner = context.repo.owner;
-            const repo = context.repo.repo;
-            const branch = context.ref.replace('refs/heads/', '');
-            const currentRunNumber = context.runNumber;
-
-            let needsRun = true;
-
-            outer:
-            for (let page = 1; page <= 20; page++) {
-              const { data } = await github.rest.actions.listWorkflowRuns({
-                owner, repo,
-                workflow_id: 'ci.yml',
-                branch,
-                event: 'push',
-                status: 'completed',
-                per_page: 30,
-                page,
-              });
-
-              if (data.workflow_runs.length === 0) {
-                // exhausted history without ever finding a completed test run
-                needsRun = true;
-                break;
-              }
-
-              const priorRuns = data.workflow_runs
-                .filter(r => r.run_number < currentRunNumber)
-                .sort((a, b) => b.run_number - a.run_number);
-
-              for (const run of priorRuns) {
-                const { data: jobsData } = await github.rest.actions.listJobsForWorkflowRun({
-                  owner, repo, run_id: run.id, per_page: 100,
-                });
-
-                const testJobs = jobsData.jobs.filter(
-                  j => j.name === 'test' || j.name.startsWith('test (')
-                );
-
-                if (testJobs.length === 0 || testJobs.every(j => j.conclusion === 'skipped')) {
-                  continue; // this run's test job was skipped too - keep looking further back
-                }
-
-                needsRun = testJobs.some(
-                  j => !['success'].includes(j.conclusion)
-                );
-                break outer;
-              }
-            }
-
-            core.setOutput('needs_run', needsRun ? 'true' : 'false');
-
       - id: combine
         run: |
           selected='${{ steps.filter.outputs.modules }}'
           all='${{ steps.filter.outputs.all_modules }}'
           shared_changed='${{ steps.filter.outputs.shared_changed }}'
-          needs_run='${{ steps.history.outputs.needs_run }}'
 
           # A shared change first: it runs every suite, selected or not.
           if [ "$shared_changed" = "true" ]; then
             modules="$all"              # a shared test, the testkit, a double, the lock or the root pyproject.toml changed - every suite
-          elif [ "$selected" != "[]" ]; then
-            modules="$selected"         # targeted: every suite that installs a module this push touched
-          elif [ "$needs_run" = "true" ]; then
-            modules="$all"              # history-fallback says the suite isn't known-green
           else
-            modules="[]"                # nothing changed and history is known-green - skip
+            modules="$selected"         # targeted: every suite that installs a module changed since the last green build, which may be none
           fi
 
           echo "modules=$modules" >> "$GITHUB_OUTPUT"
@@ -488,7 +431,10 @@ jobs:
     if: needs.detect-changes.outputs.modules != '[]'
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    # `fail-fast: false` for the reason `e2e-replay` has it: a suite that breaks
+    # says nothing about the others, and cancelling them hides what else broke.
     strategy:
+      fail-fast: false
       matrix:
         module: ${{ fromJSON(needs.detect-changes.outputs.modules) }}
 
