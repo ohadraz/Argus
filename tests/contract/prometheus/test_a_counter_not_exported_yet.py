@@ -15,6 +15,9 @@ badly over the same minutes, and each has to come back as if it were alone.
 And the stand-in always has a minute to answer with, so a service that stopped, and
 one never watched, are asked about here too: the first is silence, the second is not.
 
+A latency exported as a histogram, which the shop's is not, is asked about for the
+query a deployment declares for it: that PromQL reads it is Prometheus's to say.
+
 Written rather than scraped, because the case is hours of a service doing well
 and then failing. Prometheus's own `promtool` builds the blocks from it, inside
 the container that then serves them.
@@ -45,7 +48,7 @@ from core import to_iso
 from evidence_contract import MetricBucket
 from metrics_source import MetricsSourceUnavailable
 from metrics_source.prometheus_adapter import buckets_between
-from metrics_source.prometheus_settings import PrometheusSettings
+from metrics_source.prometheus_settings import DeclaredQueries, PrometheusSettings
 
 A_MINUTE = timedelta(minutes=1)
 A_SCRAPE = timedelta(seconds=15)
@@ -57,6 +60,17 @@ A_BUSIER_SERVICE = "shuki-service"
 TIMES_AS_BUSY = 3
 # The label every exporter carries where one Prometheus watches both.
 THE_SERVICES_LABEL = "namespace"
+
+# Every request of a service whose latency is a histogram ended within its first
+# bucket, whose quantiles Prometheus takes to lie evenly between nought and its bound.
+THE_FIRST_BUCKETS_BOUND_MS = 100
+THE_LATENCY_IN_A_HISTOGRAM = {
+    f"p{percent}_ms": (
+        f"histogram_quantile(0.{percent}, sum by (le) "
+        "(rate(http_request_duration_seconds_bucket{<service>}[1m]))) * 1000"
+    )
+    for percent in (50, 95, 99)
+}
 
 # The history: a service that starts, serves for an hour, and then fails. Hours
 # ago, so that nothing the compose file has Prometheus scrape is in it.
@@ -96,6 +110,14 @@ def a_prometheus_watching_two_services() -> Iterator[str]:
     """Where a Prometheus serves two services' histories: one that never failed,
     and a busier one that did - every series of each under its own label."""
     with _a_prometheus_holding(_the_histories_of_two()) as base_url:
+        yield base_url
+
+
+@pytest.fixture(scope="module")
+def a_prometheus_holding_latency_as_a_histogram() -> Iterator[str]:
+    """Where a Prometheus serves the one service's history, its latency exported as a
+    histogram and not as quantiles."""
+    with _a_prometheus_holding(_the_history(latency_as_a_histogram=True)) as base_url:
         yield base_url
 
 
@@ -206,10 +228,65 @@ def test_a_service_prometheus_never_heard_of_is_an_error_and_not_silence(
         ))
 
 
-def _the_history() -> str:
+@pytest.mark.contract
+def test_a_latency_exported_as_a_histogram_is_an_error_where_no_query_is_declared_for_it(
+    a_prometheus_holding_latency_as_a_histogram: str
+) -> None:
+    Scenario() \
+        .when(attempting(lambda: buckets_between(
+            SOME_SERVICE, SOME_CALM_MINUTES[0], SOME_CALM_MINUTES[-1],
+            as_handed(PrometheusSettings)(
+                prometheus_base_url=a_prometheus_holding_latency_as_a_histogram
+            ),
+            rule_series=None, reported_by=SOME_SERVICE
+        ))) \
+        .then(all_of(
+            an_error_was_raised(MetricsSourceUnavailable),
+            *(the_error_mentioned(latency) for latency in THE_LATENCY_IN_A_HISTOGRAM)
+        ))
+
+
+@pytest.mark.contract
+def test_a_latency_exported_as_a_histogram_is_read_by_the_query_declared_for_it(
+    a_prometheus_holding_latency_as_a_histogram: str
+) -> None:
+    Scenario() \
+        .when(lambda: buckets_between(
+            SOME_SERVICE, SOME_CALM_MINUTES[0], SOME_CALM_MINUTES[-1],
+            as_handed(PrometheusSettings)(
+                prometheus_base_url=a_prometheus_holding_latency_as_a_histogram,
+                prometheus_queries=DeclaredQueries.model_validate(THE_LATENCY_IN_A_HISTOGRAM)
+            ),
+            rule_series=None, reported_by=SOME_SERVICE
+        )) \
+        .then(all_of(
+            _the_minutes_read_were(SOME_CALM_MINUTES),
+            _every_minutes_latency_was(p50_ms=THE_FIRST_BUCKETS_BOUND_MS * 50 // 100,
+                                       p95_ms=THE_FIRST_BUCKETS_BOUND_MS * 95 // 100,
+                                       p99_ms=THE_FIRST_BUCKETS_BOUND_MS * 99 // 100)
+        ))
+
+
+def _the_history(*, latency_as_a_histogram: bool = False) -> str:
     """The one service's history, whose series say nothing of whose they are."""
-    return _as_one_file(_what_was_exported(labelled="", requests_per_scrape=REQUESTS_PER_SCRAPE,
-                                           fails=True))
+    exported = _what_was_exported(labelled="", requests_per_scrape=REQUESTS_PER_SCRAPE,
+                                  fails=True)
+
+    if latency_as_a_histogram:
+        del exported["http_request_duration_seconds gauge"]
+        exported["http_request_duration_seconds histogram"] = _latency_as_a_histogram()
+
+    return _as_one_file(exported)
+
+
+def _latency_as_a_histogram() -> list[str]:
+    """Every request so far, at each scrape, within the first bucket."""
+    return [
+        f'http_request_duration_seconds_bucket{{le="{bound}"}} '
+        f"{number * REQUESTS_PER_SCRAPE} {at.timestamp()}"
+        for bound in (THE_FIRST_BUCKETS_BOUND_MS / 1000, "+Inf")
+        for number, at in enumerate(_the_scrapes(), start=1)
+    ]
 
 
 def _the_histories_of_two() -> str:
@@ -236,8 +313,7 @@ def _what_was_exported(*, labelled: str, requests_per_scrape: int,
     """What a service exported at each scrape, by metric and its type, every series
     carrying `labelled` - and where it `fails`, its failures' counter from the
     first failure on, and not before."""
-    scrapes = [THE_SERVICE_STARTED + at * A_SCRAPE
-               for at in range(1 + (THE_HISTORY_ENDS - THE_SERVICE_STARTED) // A_SCRAPE)]
+    scrapes = _the_scrapes()
     started = THE_SERVICE_STARTED.timestamp()
     answered: list[str] = []
     failed: list[str] = []
@@ -272,6 +348,11 @@ def _what_was_exported(*, labelled: str, requests_per_scrape: int,
             for at in scrapes
         ]
     }
+
+
+def _the_scrapes() -> list[datetime]:
+    return [THE_SERVICE_STARTED + at * A_SCRAPE
+            for at in range(1 + (THE_HISTORY_ENDS - THE_SERVICE_STARTED) // A_SCRAPE)]
 
 
 def _labels(*labels: str) -> str:
@@ -349,6 +430,22 @@ def _every_minute_served(expected: int) -> Assertion[list[MetricBucket]]:
 
         if served != {expected}:
             raise AssertionError(f"Expected [{expected}] requests in every minute, got {served}.")
+
+        return True
+
+    return assertion
+
+
+def _every_minutes_latency_was(*, p50_ms: int, p95_ms: int,
+                               p99_ms: int) -> Assertion[list[MetricBucket]]:
+    def assertion(buckets: list[MetricBucket]) -> bool:
+        expected = (p50_ms, p95_ms, p99_ms)
+        read = {(bucket.p50_ms, bucket.p95_ms, bucket.p99_ms) for bucket in buckets}
+
+        if read != {expected}:
+            raise AssertionError(
+                f"Expected p50, p95 and p99 of {expected} ms in every minute, got {read}."
+            )
 
         return True
 

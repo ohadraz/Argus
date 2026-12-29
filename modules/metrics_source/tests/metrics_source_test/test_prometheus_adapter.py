@@ -234,8 +234,9 @@ def test_a_prometheus_watching_several_services_is_asked_for_one_alone() -> None
                 settings=WATCHING_SEVERAL_SERVICES, reported_by=None,
                 get=_a_prometheus_answering({
                     query: [(_the_end_of(some_minute), dont_care_reading)]
-                    for field, query in QUERY_FOR_SOME_SERVICE.items()
-                    if field != "error_rate"
+                    for query in [WHAT_SOME_SERVICE_ANSWERED_WITHOUT_FAILING,
+                                  *(query for field, query in QUERY_FOR_SOME_SERVICE.items()
+                                    if field != "error_rate")]
                 }, asked=asked),
                 rule_series=None)
         ) \
@@ -692,6 +693,265 @@ def test_a_figure_the_window_lacks_is_looked_for_over_the_day_the_window_ends() 
                                    end=_the_end_of(the_window_ends_in),
                                    of=asked)
         )
+
+
+@pytest.mark.unit
+def test_requests_counted_under_no_code_at_all_are_an_error_naming_both_queries() -> None:
+    # Served, and neither failed nor answered without failing: the service counts
+    # its answers by another label. Every minute of it lacks an error rate, so in
+    # silence it would be one nobody heard from.
+    a_minute = datetime(2026, 10, 4, 12, 0, tzinfo=UTC)
+
+    Scenario() \
+        .given(
+            prometheus := _a_prometheus_answering(
+                _every_fixed_query_answering_for(a_minute) | {QUERY_FOR["error_rate"]: []}
+            )
+        ) \
+        .when(
+            attempting(lambda: buckets_between(
+                SOME_SERVICE, a_minute, a_minute,
+                settings=WATCHING_ONE_SERVICE, reported_by=SOME_SERVICE,
+                get=prometheus, rule_series=None))
+        ) \
+        .then(all_of(
+            an_error_was_raised(MetricsSourceUnavailable),
+            the_error_mentioned(QUERY_FOR["error_rate"]),
+            the_error_mentioned(WHAT_WAS_ANSWERED_WITHOUT_FAILING)
+        ))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("query", "answered"), [
+    pytest.param(QUERY_FOR["error_rate"], "0.1", id="an-error-rate"),
+    pytest.param(QUERY_FOR["error_rate"], "NaN", id="an-error-rate-that-is-no-number"),
+    pytest.param(WHAT_WAS_ANSWERED_WITHOUT_FAILING, "200", id="requests-that-did-not-fail")
+])
+def test_requests_counted_under_a_code_within_the_day_are_no_error(
+    query: str, answered: str
+) -> None:
+    # A deploy renamed the label, or it was idle: named right, and left unread.
+    a_minute = datetime(2026, 10, 4, 12, 0, tzinfo=UTC)
+    an_hour_before = a_minute - timedelta(hours=1)
+
+    Scenario() \
+        .given(
+            prometheus := _a_prometheus_answering(
+                _every_fixed_query_answering_for(a_minute)
+                | {QUERY_FOR["error_rate"]: []}
+                | {query: [(_the_end_of(an_hour_before), answered)]}
+            )
+        ) \
+        .when(
+            lambda: buckets_between(
+                SOME_SERVICE, a_minute, a_minute,
+                settings=WATCHING_ONE_SERVICE, reported_by=SOME_SERVICE,
+                get=prometheus, rule_series=None)
+        ) \
+        .then(
+            the_answer_was([])
+        )
+
+
+@pytest.mark.unit
+def test_a_window_that_read_an_error_rate_before_its_last_day_is_no_error() -> None:
+    # Longer than the day a figure is looked for over, and it was in the window.
+    a_minute = datetime(2026, 10, 4, 12, 0, tzinfo=UTC)
+    two_days_before = a_minute - timedelta(days=2)
+    dont_care_reading = "1"
+
+    Scenario() \
+        .given(
+            prometheus := _a_prometheus_answering(
+                {query: [(_the_end_of(two_days_before), dont_care_reading),
+                         (_the_end_of(a_minute), dont_care_reading)]
+                 for query in QUERY_FOR.values()}
+                | {QUERY_FOR["error_rate"]: [(_the_end_of(two_days_before), SOME_ERROR_RATE)]}
+            )
+        ) \
+        .when(
+            lambda: buckets_between(
+                SOME_SERVICE, two_days_before, a_minute,
+                settings=WATCHING_ONE_SERVICE, reported_by=SOME_SERVICE,
+                get=prometheus, rule_series=None)
+        ) \
+        .then(
+            _the_buckets_were_for([to_iso(two_days_before)])
+        )
+
+
+@pytest.mark.unit
+def test_a_declared_query_is_asked_in_place_of_its_figures_own() -> None:
+    a_minute = datetime(2026, 10, 4, 12, 0, tzinfo=UTC)
+    asked: Kept[httpx2.Request] = Kept()
+
+    Scenario() \
+        .given(
+            settings := _declaring({"p95_ms": "max(kuki_latency_ms{quantile='0.95',<service>})"})
+        ) \
+        .when(
+            lambda: buckets_between(
+                SOME_SERVICE, a_minute, a_minute,
+                settings=settings, reported_by=SOME_SERVICE,
+                get=_a_prometheus_answering_whatever_it_is_asked(a_minute, asked=asked),
+                rule_series=None)
+        ) \
+        .then(
+            _the_queries_asked_were(
+                (QUERY_FOR | {"p95_ms": "max(kuki_latency_ms{quantile='0.95'})"}).values(), asked
+            )
+        )
+
+
+# A declared query by where the mark is in it, as it is asked where no label tells
+# the services apart, and for `SOME_SERVICE` where one does.
+EVERY_PLACE_OF_THE_MARK = [
+    pytest.param("max(kuki{<service>})", "max(kuki)",
+                 'max(kuki{namespace="kukibuki-service"})', id="alone"),
+    pytest.param("max(kuki{<service>,q='1'})", "max(kuki{q='1'})",
+                 "max(kuki{namespace=\"kukibuki-service\",q='1'})", id="first"),
+    pytest.param("max(kuki{q='1',<service>})", "max(kuki{q='1'})",
+                 "max(kuki{q='1',namespace=\"kukibuki-service\"})", id="last"),
+    pytest.param("max(kuki{q='1' , <service>, r='2'})", "max(kuki{q='1', r='2'})",
+                 "max(kuki{q='1' , namespace=\"kukibuki-service\", r='2'})",
+                 id="between-with-spaces"),
+    pytest.param("max(kuki{ <service> })", "max(kuki)",
+                 'max(kuki{ namespace="kukibuki-service" })', id="alone-with-spaces"),
+    pytest.param("sum(kuki{<service>}) / sum(buki{q='1',<service>})",
+                 "sum(kuki) / sum(buki{q='1'})",
+                 "sum(kuki{namespace=\"kukibuki-service\"})"
+                 " / sum(buki{q='1',namespace=\"kukibuki-service\"})", id="twice")
+]
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("declared", "for_every_series", "for_one_service"),
+                         EVERY_PLACE_OF_THE_MARK)
+@pytest.mark.parametrize("label", ["", SOME_SERVICE_LABEL])
+def test_the_mark_is_where_the_services_matcher_goes(
+    declared: str, for_every_series: str, for_one_service: str, label: str
+) -> None:
+    # With no label there is nothing to put there, and a comma left behind is a
+    # query Prometheus refuses.
+    a_minute = datetime(2026, 10, 4, 12, 0, tzinfo=UTC)
+    asked: Kept[httpx2.Request] = Kept()
+
+    Scenario() \
+        .given(settings := _declaring({"p95_ms": declared}, label=label)) \
+        .when(
+            lambda: buckets_between(
+                SOME_SERVICE, a_minute, a_minute,
+                settings=settings, reported_by=SOME_SERVICE,
+                get=_a_prometheus_answering_whatever_it_is_asked(a_minute, asked=asked),
+                rule_series=None)
+        ) \
+        .then(
+            _one_of_the_queries_asked_was(for_one_service if label else for_every_series, asked)
+        )
+
+
+@pytest.mark.unit
+def test_a_services_name_goes_into_a_declared_query_as_promql_reads_it() -> None:
+    a_service_whose_name_needs_quoting = 'the "old" \\ one'
+    a_minute = datetime(2026, 10, 4, 12, 0, tzinfo=UTC)
+    asked: Kept[httpx2.Request] = Kept()
+
+    Scenario() \
+        .given(
+            settings := _declaring({"p95_ms": "max(kuki{<service>})"}, label=SOME_SERVICE_LABEL)
+        ) \
+        .when(
+            lambda: buckets_between(
+                a_service_whose_name_needs_quoting, a_minute, a_minute,
+                settings=settings, reported_by=None,
+                get=_a_prometheus_answering_whatever_it_is_asked(a_minute, asked=asked),
+                rule_series=None)
+        ) \
+        .then(
+            _one_of_the_queries_asked_was(
+                r'max(kuki{namespace="the \"old\" \\ one"})', asked
+            )
+        )
+
+
+@pytest.mark.unit
+def test_a_declared_query_that_never_answered_is_the_one_the_error_names() -> None:
+    a_minute = datetime(2026, 10, 4, 12, 0, tzinfo=UTC)
+
+    Scenario() \
+        .given(
+            settings := _declaring({"p95_ms": "max(kuki{<service>})"}),
+            prometheus := _a_prometheus_answering(_every_fixed_query_answering_for(a_minute))
+        ) \
+        .when(
+            attempting(lambda: buckets_between(
+                SOME_SERVICE, a_minute, a_minute,
+                settings=settings, reported_by=SOME_SERVICE,
+                get=prometheus, rule_series=None))
+        ) \
+        .then(all_of(
+            an_error_was_raised(MetricsSourceUnavailable),
+            the_error_mentioned("p95_ms, asked for by [max(kuki)]")
+        ))
+
+
+@pytest.mark.unit
+def test_a_declared_query_that_marks_no_service_is_never_read_as_an_undeclared_services() -> None:
+    # A label is named, and this query does not carry it: asked about another
+    # service, it would answer with the declared one's figure.
+    a_minute = datetime(2026, 10, 4, 12, 0, tzinfo=UTC)
+    asked: Kept[httpx2.Request] = Kept()
+
+    Scenario() \
+        .given(
+            settings := _declaring({"cpu_used_cores": "sum(kuki_cpu)"}, label=SOME_SERVICE_LABEL)
+        ) \
+        .when(
+            attempting(lambda: buckets_between(
+                SOME_OTHER_SERVICE, a_minute, a_minute,
+                settings=settings, reported_by=SOME_SERVICE,
+                get=_a_prometheus_answering_whatever_it_is_asked(a_minute, asked=asked),
+                rule_series=None))
+        ) \
+        .then(all_of(
+            an_error_was_raised(MetricsSourceUnavailable),
+            the_error_mentioned(f"[{SOME_OTHER_SERVICE}]"),
+            the_error_mentioned("cpu_used_cores"),
+            lambda dont_care: nothing_was_collected(asked)(None)
+        ))
+
+
+@pytest.mark.unit
+def test_a_rule_over_a_declared_query_is_given_that_figures_reading() -> None:
+    a_minute = datetime(2026, 10, 4, 12, 0, tzinfo=UTC)
+    some_latency = 240
+    asked: Kept[httpx2.Request] = Kept()
+
+    Scenario() \
+        .given(
+            settings := _declaring({"p95_ms": "max(kuki{<service>})"}),
+            prometheus := _a_prometheus_answering(
+                _every_fixed_query_answering_for(a_minute)
+                | {"max(kuki)": [(_the_end_of(a_minute), str(some_latency))]}, asked=asked)
+        ) \
+        .when(
+            lambda: buckets_between(
+                SOME_SERVICE, a_minute, a_minute,
+                settings=settings, reported_by=SOME_SERVICE, get=prometheus,
+                rule_series=RuleSeries(SeriesQuery("max( kuki )"), worse_when="above"))
+        ) \
+        .then(
+            _every_bucket_carried(RuleReading(value=some_latency, worse_when="above")),
+            _the_queries_asked_were((QUERY_FOR | {"p95_ms": "max(kuki)"}).values(), asked)
+        )
+
+
+@pytest.mark.unit
+def test_a_rule_over_a_declared_query_measures_what_that_figure_does() -> None:
+    Scenario() \
+        .given(settings := _declaring({"p95_ms": "max(kuki{<service>})"})) \
+        .when(lambda: what_the_series_is(SOME_SERVICE, SeriesQuery("max(kuki)"), settings)) \
+        .then(_it_measures(Measure.LATENCY))
 
 
 @pytest.mark.unit
@@ -1390,6 +1650,15 @@ def test_a_querys_unit_is_the_one_its_metrics_name_carries() -> None:
     Scenario() \
         .when(lambda: what_the_series_is(SOME_SERVICE, some_query, WATCHING_ONE_SERVICE)) \
         .then(the_answer_was(SeriesKind(measures=Measure.OTHER, unit=Unit.SHARE_OF_ONE)))
+
+
+def _declaring(queries: Mapping[str, str], *, label: str = "") -> PrometheusSettings:
+    """A deployment that declares these queries, and its services by this label."""
+    return as_handed(PrometheusSettings).model_validate({
+        "prometheus_base_url": SOME_BASE_URL,
+        "prometheus_service_label": label,
+        "prometheus_queries": dict(queries)
+    })
 
 
 def _it_measures(expected: Measure) -> Assertion[SeriesKind]:

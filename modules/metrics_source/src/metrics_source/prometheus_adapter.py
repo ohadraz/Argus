@@ -29,7 +29,11 @@ from metrics_source.port import (
     MetricsSourceUnavailable,
     SeriesKind,
 )
-from metrics_source.prometheus_settings import PrometheusSettings
+from metrics_source.prometheus_settings import (
+    THE_SERVICES_MATCHER,
+    DeclaredQueries,
+    PrometheusSettings,
+)
 from metrics_source.prometheus_units import the_unit_its_name_carries
 
 logger = logging.getLogger(__name__)
@@ -102,60 +106,68 @@ class _Queries:
     answered_without_failing: str
 
 
-def _the_queries_over(whose: str) -> _Queries:
+# The key of the one query below that fills no field of a bucket.
+_ANSWERED_WITHOUT_FAILING: Final = "answered_without_failing"
+
+# What each figure is asked for by where a deployment declares no query of its own,
+# with the place of the service's matcher marked. Idiomatic PromQL over the series a
+# service conventionally exposes; each answers one value per minute, labelled with the
+# end of the minute it describes.
+#
+# In the order they are asked, a declared one in its figure's own place. The requests
+# come before the error rate: a minute whose requests were read by then can be read for
+# its error rate too, so one that comes back without it has not failed. The other way
+# round, a minute that ended between the two would be read as one that failed nothing.
+_BY_DEFAULT: Final[Mapping[str, str]] = {
+    "request_volume": "sum(increase(http_requests_total{<service>}[1m]))",
+    "error_rate": (
+        'sum(rate(http_requests_total{code=~"5..",<service>}[1m]))'
+        " / sum(rate(http_requests_total{<service>}[1m]))"
+    ),
+    "p50_ms": 'max(http_request_duration_seconds{quantile="0.5",<service>}) * 1000',
+    "p95_ms": 'max(http_request_duration_seconds{quantile="0.95",<service>}) * 1000',
+    "p99_ms": 'max(http_request_duration_seconds{quantile="0.99",<service>}) * 1000',
+    "memory_used_bytes": "max(max_over_time(process_resident_memory_bytes{<service>}[1m]))",
+    "memory_limit_bytes": "max(container_spec_memory_limit_bytes{<service>})",
+    "process_start_time_seconds": "max(process_start_time_seconds{<service>})",
+    "cpu_used_cores": "sum(rate(container_cpu_usage_seconds_total{<service>}[1m]))",
+    "cpu_limit_cores": 'sum(kube_pod_container_resource_limits{resource="cpu",<service>})',
+    "cache_hit_ratio": "avg(cache_hit_ratio{<service>})",
+    _ANSWERED_WITHOUT_FAILING: 'sum(increase(http_requests_total{code=~"[1-4]..",<service>}[1m]))'
+}
+
+
+def _the_queries_over(whose: str, declared: DeclaredQueries) -> _Queries:
     """The queries over the series `whose` matches - a label matcher, or nothing for
-    every series there is.
+    every series there is - each figure's as `declared`, or as it is by default."""
+    asked = {figure: _narrowed(query, whose)
+             for figure, query in {**_BY_DEFAULT, **declared.as_declared()}.items()}
+    answered_without_failing = asked.pop(_ANSWERED_WITHOUT_FAILING)
 
-    Idiomatic PromQL over the series a service conventionally exposes; each answers
-    one value per minute, labelled with the end of the minute it describes.
+    return _Queries(by_field=asked, answered_without_failing=answered_without_failing)
 
-    The requests are asked before the error rate: a minute whose requests were read
-    by then can be read for its error rate too, so one that comes back without it has
-    not failed. The other way round, a minute that ended between the two would be
-    read as one that failed nothing.
+
+# The mark with nothing beside it in its braces, and with one of the commas beside it.
+_THE_MARK_ALONE: Final = re.compile(rf"\{{\s*{THE_SERVICES_MATCHER}\s*\}}")
+_THE_MARK_AND_A_COMMA: Final = re.compile(
+    rf"\s*,\s*{THE_SERVICES_MATCHER}|{THE_SERVICES_MATCHER}\s*,\s*"
+)
+
+
+def _narrowed(query: str, whose: str) -> str:
+    """`query` with the matcher `whose` wherever it marks the service.
+
+    Where there is no matcher the mark goes with a comma beside it, since a selector
+    that opens with one is no PromQL, and with the braces it leaves empty. The matcher
+    is put in as it is and never as a pattern's replacement: a name's escapes would be
+    read as that pattern's own.
     """
-    requests = _series("http_requests_total", whose)
-    failures = _series("http_requests_total", 'code=~"5.."', whose)
-    answered = _series("http_requests_total", 'code=~"[1-4].."', whose)
+    if whose:
+        return query.replace(THE_SERVICES_MATCHER, whose)
 
-    def latency(quantile: str) -> str:
-        taken = _series("http_request_duration_seconds", f'quantile="{quantile}"', whose)
+    bare = _THE_MARK_AND_A_COMMA.sub("", _THE_MARK_ALONE.sub("", query))
 
-        return f"max({taken}) * 1000"
-
-    return _Queries(
-        by_field={
-            "request_volume": f"sum(increase({requests}[1m]))",
-            "error_rate": f"sum(rate({failures}[1m])) / sum(rate({requests}[1m]))",
-            "p50_ms": latency("0.5"),
-            "p95_ms": latency("0.95"),
-            "p99_ms": latency("0.99"),
-            "memory_used_bytes": (
-                f"max(max_over_time({_series('process_resident_memory_bytes', whose)}[1m]))"
-            ),
-            "memory_limit_bytes": (
-                f"max({_series('container_spec_memory_limit_bytes', whose)})"
-            ),
-            "process_start_time_seconds": (
-                f"max({_series('process_start_time_seconds', whose)})"
-            ),
-            "cpu_used_cores": (
-                f"sum(rate({_series('container_cpu_usage_seconds_total', whose)}[1m]))"
-            ),
-            "cpu_limit_cores": (
-                f"sum({_series('kube_pod_container_resource_limits', 'resource="cpu"', whose)})"
-            ),
-            "cache_hit_ratio": f"avg({_series('cache_hit_ratio', whose)})"
-        },
-        answered_without_failing=f"sum(increase({answered}[1m]))"
-    )
-
-
-def _series(metric: str, *matchers: str) -> str:
-    """A metric's series, narrowed by each matcher that says anything."""
-    narrowing = ",".join(matcher for matcher in matchers if matcher)
-
-    return f"{metric}{{{narrowing}}}" if narrowing else metric
+    return bare.replace(THE_SERVICES_MATCHER, "")
 
 
 def _the_queries_for(service: str, settings: PrometheusSettings) -> _Queries:
@@ -166,19 +178,15 @@ def _the_queries_for(service: str, settings: PrometheusSettings) -> _Queries:
     strings all read: unescaped, a quote in it would end the matcher early.
     """
     label = settings.prometheus_service_label
+    whose = f"{label}={json.dumps(service, ensure_ascii=False)}" if label else ""
 
-    if not label:
-        return _EVERY_SERIES
-
-    return _the_queries_over(f"{label}={json.dumps(service, ensure_ascii=False)}")
+    return _the_queries_over(whose, settings.prometheus_queries)
 
 
-_EVERY_SERIES: Final = _the_queries_over("")
-
-# What is asked where no label tells the services apart. Public because a stand-in
-# for Prometheus has to answer exactly these; `answered_without_failing` is asked only
-# where one of them went unanswered.
-QUERIES: Final[Mapping[str, str]] = _EVERY_SERIES.by_field
+# What is asked where no label tells the services apart and no query is declared.
+# Public because a stand-in for Prometheus has to answer exactly these;
+# `answered_without_failing` is asked only where one of them went unanswered.
+QUERIES: Final[Mapping[str, str]] = _the_queries_over("", DeclaredQueries()).by_field
 
 # The fields a bucket cannot be without. The other three - the two limits and
 # the hit ratio - are absent from a service that sets no limit or keeps no
@@ -188,8 +196,8 @@ _EVERY_BUCKET_NEEDS: Final = frozenset(QUERIES) - {
 }
 
 # Those of them that were there at some time, whatever became of the service. The
-# error rate is not one: a service that has never failed has no series for it
-# (`_the_minutes_nothing_failed_in`).
+# error rate is not one: a service that has never failed has no series for it, so
+# `_the_minutes_nothing_failed_in` asks after it beside what did not fail.
 _EVERY_SERVICE_HAS_HAD: Final = _EVERY_BUCKET_NEEDS - {"error_rate"}
 
 
@@ -266,7 +274,8 @@ def buckets_between(service: str,
     reports them.
 
     Its own series alone, where the settings name the label that tells one
-    service's from another's. Where they name none, every series is read, and
+    service's from another's and every declared query carries it. Where they do not,
+    series are read whoever's they are, and
     `reported_by` is the service they are all said to be of - or `None` where the
     deployment has not said, and then they are read as those of whichever service is
     asked about. Asked about any other, this refuses, and Prometheus is asked
@@ -298,11 +307,12 @@ def buckets_between(service: str,
     a query Argus could not read costs the window its sixth series rather than
     the five every other judgement rests on.
     """
-    if (not settings.prometheus_service_label
-            and reported_by is not None and service != reported_by):
+    read_as_one = settings.why_it_tells_no_services_apart
+
+    if read_as_one is not None and reported_by is not None and service != reported_by:
         raise MetricsSourceUnavailable(
             f"the metrics at [{settings.prometheus_base_url}] are [{reported_by}]'s, and "
-            f"[{service}] is not in {THE_SERVICES_DECLARED_IN}"
+            f"[{service}] is not in {THE_SERVICES_DECLARED_IN}: {read_as_one}"
         )
 
     first = _the_first_minute_in(started_at)
@@ -328,7 +338,8 @@ def buckets_between(service: str,
 
     # Before the rule's readings, which are these fields' own where the rule's
     # query is one of theirs.
-    for minute in _the_minutes_nothing_failed_in(get, url, window, readings, queries):
+    for minute in _the_minutes_nothing_failed_in(get, url, window, readings, queries,
+                                                 last + _A_MINUTE, service):
         readings[minute]["error_rate"] = 0.0
 
     rule_readings = (
@@ -371,20 +382,30 @@ def _refuse_figures_that_never_were(get: Get,
     Asked by the figure's own query, so that what is tried is what was read by. A
     latency is therefore looked for at its quantile, which a histogram has none of.
     """
-    never_there = [
-        f"{field}, asked for by [{query}]"
+    never_there = {
+        field: query
         for field, query in queries.by_field.items()
         if field in _EVERY_SERVICE_HAS_HAD
         and not any(field in reading for reading in fields.values())
         and not _it_was_there(get, url, query, until)
-    ]
+    }
 
     if never_there:
-        raise MetricsSourceUnavailable(
-            f"Prometheus had nothing for [{service}] in the day to [{to_iso(until)}] under: "
-            f"{'; '.join(never_there)}. It is named otherwise there, nothing reports it or "
-            f"has yet, or it is scraped too seldom for the range its query reads"
-        )
+        raise _nothing_under(never_there, service, until)
+
+
+def _nothing_under(queries: Mapping[str, str],
+                   service: str,
+                   until: datetime) -> MetricsSourceUnavailable:
+    """What is said of figures nothing answered in the day before `until`, each with
+    the query it was asked for by: that is what has to be corrected."""
+    asked = "; ".join(f"{figure}, asked for by [{query}]" for figure, query in queries.items())
+
+    return MetricsSourceUnavailable(
+        f"Prometheus had nothing for [{service}] in the day to [{to_iso(until)}] under: "
+        f"{asked}. It is named otherwise there, nothing reports it or has yet, or it is "
+        f"scraped too seldom for the range its query reads"
+    )
 
 
 def _it_was_there(get: Get, url: str, query: str, until: datetime) -> bool:
@@ -405,8 +426,9 @@ def _the_minutes_nothing_failed_in(get: Get,
                                    url: str,
                                    window: Mapping[str, str],
                                    fields: Mapping[datetime, Mapping[str, float]],
-                                   queries: _Queries
-                                   ) -> list[datetime]:
+                                   queries: _Queries,
+                                   until: datetime,
+                                   service: str) -> list[datetime]:
     """The minutes with no error rate because the service has not failed yet.
 
     A client library exports a labelled counter from its first count on, so a
@@ -421,6 +443,11 @@ def _the_minutes_nothing_failed_in(get: Get,
     sight, and nothing says there were none. Asked once for the window, and only
     where some minute with requests lacks the reading - so a window that reads
     whole asks nothing it did not ask before.
+
+    `MetricsSourceUnavailable` where requests were served and nothing counts them by
+    such a `code` at all: no minute of the window has an error rate, none answered
+    without failing, and neither query had an answer in the day before `until`. A
+    service named so would otherwise lose every minute, in silence.
     """
     unread = {minute for minute, reading in fields.items()
               if "error_rate" not in reading and reading.get("request_volume", 0) > 0}
@@ -430,6 +457,13 @@ def _the_minutes_nothing_failed_in(get: Get,
 
     answered = _samples_in(_asked(get, url, {QUERY: queries.answered_without_failing,
                                          **window}))
+
+    if not answered and not any("error_rate" in reading for reading in fields.values()):
+        both = {"error_rate": queries.by_field["error_rate"],
+                _ANSWERED_WITHOUT_FAILING: queries.answered_without_failing}
+
+        if not any(_it_was_there(get, url, query, until) for query in both.values()):
+            raise _nothing_under(both, service, until)
 
     return [minute for minute, requests in answered if minute in unread and requests > 0]
 
