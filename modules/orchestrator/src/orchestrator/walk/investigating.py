@@ -11,7 +11,7 @@ the provider rather than two.
 from __future__ import annotations
 
 import logging
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from datetime import datetime
 from functools import partial
@@ -276,25 +276,15 @@ def _what_the_provider_recorded(state: IncidentState,
     then reads exactly like one nobody thought to try, which is the distinction
     `ChannelsUnread` exists to draw and cannot draw on its own.
     """
-    try:
-        history = fetch_flag_changes(
-            onset=_where_the_change_window_ends(state,
-                                                readings_cover_the_incident=readings_cover_the_incident)
-        )
-    except Exception as unanswered:
-        logger.warning("flag history could not be read", exc_info=True)
-        # No minute, because there is none to name: this is the window the round
-        # asked about rather than a minute being judged, and a field filled in to
-        # look complete would put a moment on the page that nothing measured.
-        publish(
-            RetrievalUnanswered(
-                incident_id=state.incident_id,
-                what_was_asked=ASKING_THE_FLAG_PROVIDER,
-                because=said_in_its_words(unanswered)
-            ),
-            publisher
-        )
+    history = _asked(
+        lambda: fetch_flag_changes(onset=_where_the_change_window_ends(
+            state, readings_cover_the_incident=readings_cover_the_incident
+        )),
+        state=state, publisher=publisher, unread="flag history could not be read",
+        what_was_asked=ASKING_THE_FLAG_PROVIDER
+    )
 
+    if history is None:
         return None
 
     publish(
@@ -325,19 +315,41 @@ def _what_the_platform_recorded(state: IncidentState,
     over the flag history's window rather than the Investigator's, held for the
     one mode whose action it decides.
     """
-    try:
-        return fetch_deployments(
+    return _asked(
+        lambda: fetch_deployments(
             service=state.alert.service,
-            onset=_where_the_change_window_ends(state,
-                                                readings_cover_the_incident=readings_cover_the_incident)
-        )
+            onset=_where_the_change_window_ends(
+                state, readings_cover_the_incident=readings_cover_the_incident
+            )
+        ),
+        state=state, publisher=publisher, unread="deployment history could not be read",
+        what_was_asked="what the platform recorded deploying"
+    )
+
+
+def _asked[T](read: Callable[[], T],
+              *,
+              state: IncidentState,
+              publisher: Publisher,
+              unread: str,
+              what_was_asked: str) -> T | None:
+    """What `read` answers, or `None` where it could not be read: said in the log as
+    `unread`, and in the incident's account as `what_was_asked` having gone unanswered.
+
+    Any failure at all. Each of these is asked over the tier boundary, and
+    none is a reason to fail the graph.
+    """
+    try:
+        return read()
     except Exception as unanswered:
-        logger.warning("deployment history could not be read", exc_info=True,
-                       extra={"service": state.alert.service})
+        logger.warning(unread, exc_info=True, extra={"service": state.alert.service})
+        # No minute, because there is none to name: this is what the round asked
+        # about rather than a minute being judged, and a field filled in to look
+        # complete would put a moment on the page that nothing measured.
         publish(
             RetrievalUnanswered(
                 incident_id=state.incident_id,
-                what_was_asked="what the platform recorded deploying",
+                what_was_asked=what_was_asked,
                 because=said_in_its_words(unanswered)
             ),
             publisher
@@ -396,21 +408,13 @@ def _what_the_register_lists(state: IncidentState,
     estate: unsaid, a reader finds a register that seems to have listed
     nothing, and looks for the cause in the wrong place.
     """
-    try:
-        return fetch_dependencies(state.alert.service)
-    except Exception as unanswered:
-        logger.warning("service register could not be read", exc_info=True,
-                       extra={"service": state.alert.service})
-        publish(
-            RetrievalUnanswered(
-                incident_id=state.incident_id,
-                what_was_asked="what the service register lists the service as calling",
-                because=said_in_its_words(unanswered)
-            ),
-            publisher
-        )
+    listed = _asked(
+        lambda: fetch_dependencies(state.alert.service),
+        state=state, publisher=publisher, unread="service register could not be read",
+        what_was_asked="what the service register lists the service as calling"
+    )
 
-        return []
+    return [] if listed is None else listed
 
 
 def _what_memory_holds(state: IncidentState,
