@@ -501,7 +501,7 @@ class CodeFix:
                                           service=service,
                                           list_files=readers.list_files,
                                           read_file=readers.read_file)
-        uses_outside = the_uses_as_they_ran(read_outside or [],
+        uses_outside = the_uses_as_they_ran(read_outside.uses if read_outside is not None else [],
                                             read_at=read_at,
                                             deployed=deployed,
                                             service=service,
@@ -549,6 +549,7 @@ class CodeFix:
                 title=submitted.summary or f"fix for incident {incident_id}",
                 body=_the_case_for(submitted, hypothesis, incident_id,
                                    uses_outside if read_outside is not None else None,
+                                   read_outside.unread if read_outside is not None else [],
                                    unread),
                 brings_a_test=brings_a_test(submitted.files, repository.suite_naming),
                 reading=reading
@@ -715,12 +716,13 @@ class _Unread(StrEnum):
 
 class _Ending(NamedTuple):
     """What the conversation came to: the fix, or the answer that holds it
-    back; how the code outside the patch uses what it changes, `None` where that
-    could not be read; and why its judge did not read it - `None` where it did,
-    where there were no words to read, and where nothing was submitted."""
+    back; what the read tier says of the code outside the patch and the files it
+    replaces, `None` where that could not be read, and where nothing was
+    submitted; and why its judge did not read it - `None` where it did, where
+    there were no words to read, and where nothing was submitted."""
 
     submitted: SubmittedFix | AnswerToTheQuestion
-    outside: list[CodeUse] | None
+    outside: CodeOutsideThePatch | None
     unread: _Unread | None = None
 
 
@@ -735,13 +737,13 @@ class _StillWriting:
 
 @dataclass(frozen=True)
 class _Asked:
-    """A submission the question is open about, how the code outside its
-    patch uses what it changes, `None` where that could not be read, and why the
-    judge did not read it, where it did not. A second submission replaces it, and is
-    asked about in turn."""
+    """A submission the question is open about, what the read tier says of the
+    code outside its patch and the files it replaces, `None` where that could not
+    be read, and why the judge did not read it, where it did not. A second
+    submission replaces it, and is asked about in turn."""
 
     fix: SubmittedFix
-    outside: list[CodeUse] | None
+    outside: CodeOutsideThePatch | None
     unread: _Unread | None
 
 
@@ -916,7 +918,7 @@ class _Writing:
         verdict = _the_verdict_in(turn)
 
         if verdict is not None:
-            return Ended(_Ending(verdict, []))
+            return Ended(_Ending(verdict, None))
 
         submitted = _the_submission_in(turn)
 
@@ -1028,7 +1030,7 @@ class _Writing:
         # Asked about rather than returned. A second submission replaces the
         # first, and is asked about in turn.
         self._phase = _Asked(submitted,
-                             outside.read.uses if outside is not None else None,
+                             outside.read if outside is not None else None,
                              self._why_unread(submitted))
 
         if self._given_a_call_past_the_bounds():
@@ -1438,10 +1440,12 @@ def _the_code_outside(submitted: SubmittedFix,
     not say.
 
     Checked rather than blocked on: a source that could not be fetched is no
-    reason to hold back a fix. The warning says that the check was skipped, and
-    the pull request says it to whoever approves the fix."""
+    reason to hold back a fix, nor is a replaced file nobody could compare. The
+    warning says that the check was skipped, and the pull request says it to
+    whoever approves the fix. The model is told neither: nothing it could send
+    again would change it."""
     try:
-        return _OutsideRead(
+        outside = _OutsideRead(
             read=readers.code_outside(submitted.patch(), read_at, service=service),
             listing=readers.list_files(read_at, service=service)
         )
@@ -1449,6 +1453,12 @@ def _the_code_outside(submitted: SubmittedFix,
         logger.warning("code outside the patch could not be read", exc_info=True)
 
         return None
+
+    if outside.read.unread:
+        logger.warning("files not compared with the ones they replace",
+                       extra={"paths": outside.read.unread})
+
+    return outside
 
 
 def _spoken_of_together(paragraph: str, outside: CodeOutsideThePatch) -> str:
@@ -1615,6 +1625,7 @@ def _the_case_for(submitted: SubmittedFix,
                   hypothesis: Hypothesis | None,
                   incident_id: str,
                   uses_outside: list[CodeUse] | None,
+                  not_compared: list[str],
                   unread: _Unread | None) -> str:
     """What a person reads before deciding whether to merge.
 
@@ -1632,6 +1643,8 @@ def _the_case_for(submitted: SubmittedFix,
     and what Code-Fix is told is published here. Where that code could not be
     read (`None`), that is said in its place: unsaid, a reader takes it for code
     nothing else uses, and for a patch that was held to the files it replaces.
+    Under it, each file that alone could not be held to the one it replaces
+    (`not_compared`), for the same reason.
     """
     unchecked = [
         "",
@@ -1647,11 +1660,17 @@ def _the_case_for(submitted: SubmittedFix,
         "the code itself:",
         *(_a_row(use) for use in uses_outside)
     ] if uses_outside else []
+    not_held_to_what_they_replace = [
+        "",
+        "Argus could not compare these files with the ones they replace, so nothing "
+        f"checked them for lines left out: {', '.join(not_compared)}."
+    ] if not_compared else []
 
     return "\n".join([
         submitted.explanation or "No explanation was given.",
         *unchecked,
         *outside,
+        *not_held_to_what_they_replace,
         "",
         "---",
         "",

@@ -469,7 +469,8 @@ class ReadTier:
         """Reads how `service`'s own code at `ref` uses what a patch -
         `files`, each path's whole new content - changes, line by line with what
         each line does, every function and class defined outside the patch's
-        files, and what each file the patch replaces no longer defines.
+        files, what each file the patch replaces no longer defines, and which of
+        them could not be compared.
 
         For Code-Fix rather than for its model: what each line outside a patch does
         with what the patch changes is the syntax tree's to say, so a submission

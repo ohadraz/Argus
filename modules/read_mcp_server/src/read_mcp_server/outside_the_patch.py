@@ -26,7 +26,8 @@ valid Python that deletes what it leaves out, be it a whole function, a function
 body or a few lines behind a comment that says they are unchanged: nothing in the
 patch shows it, and the file it replaces does. The lines are found by what is
 missing where a comment or a bare `...` now stands, and never by what the comment
-says.
+says. A replaced file the tree cannot parse is named instead: passed over in
+silence, it would read as one that lost nothing.
 """
 
 from __future__ import annotations
@@ -92,10 +93,10 @@ def code_outside_the_patch(source: Mapping[str, str],
                            suite_naming: SuiteNaming) -> CodeOutsideThePatch:
     """Every use, in the files `patch` does not touch, of what it changes in
     the files of `source` it replaces - every function and class those
-    untouched files define, with each file defining it, and what each replaced
-    file no longer holds. `suite_naming` says which of the patch's files are
-    tests, whose keywords write no field and whose tests are counted rather than
-    named."""
+    untouched files define, with each file defining it, what each replaced
+    file no longer holds, and which of them could not be compared.
+    `suite_naming` says which of the patch's files are tests, whose keywords write no
+    field and whose tests are counted rather than named."""
     outside = {path: (text, tree) for path, text in sorted(source.items())
                if path not in patch and (tree := _parsed(path, text)) is not None}
     classes = {node.name
@@ -115,7 +116,8 @@ def code_outside_the_patch(source: Mapping[str, str],
 
     return CodeOutsideThePatch(uses=sorted(uses, key=lambda use: (use.path, use.line)),
                                defined=defined,
-                               gone=_what_is_gone(source, patch, suite_naming))
+                               gone=_what_is_gone(source, patch, suite_naming),
+                               unread=_what_cannot_be_compared(source, patch))
 
 
 def _what_is_gone(source: Mapping[str, str],
@@ -124,7 +126,8 @@ def _what_is_gone(source: Mapping[str, str],
     """What each file `patch` replaces no longer holds, by path: the names it no
     longer defines, then the functions left with no body, then what lost some of its
     lines behind a comment, each in the order the file held them - no entry for a
-    file that lost nothing."""
+    file that lost nothing, nor for one that cannot be compared
+    (`_what_cannot_be_compared`)."""
     gone: dict[str, list[str]] = {}
 
     for path, text in patch.items():
@@ -143,6 +146,14 @@ def _what_is_gone(source: Mapping[str, str],
             gone[path] = lost
 
     return gone
+
+
+def _what_cannot_be_compared(source: Mapping[str, str], patch: Mapping[str, str]) -> list[str]:
+    """Each file `patch` replaces that has no tree on one side or the other, in
+    the patch's order. One it adds, or that held nothing, has nothing to lose."""
+    return [path for path, text in patch.items()
+            if (held := source.get(path))
+            and (_parsed(path, held) is None or _parsed(path, text) is None)]
 
 
 def _the_names_lost(before: ast.Module, after: ast.Module, path: str) -> list[str]:

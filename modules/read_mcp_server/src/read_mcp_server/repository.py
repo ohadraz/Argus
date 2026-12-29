@@ -141,8 +141,8 @@ def read_code_outside_the_patch(
     )
 ) -> CodeOutsideThePatch:
     """How the service's own code at `ref` uses what `patch` changes, every
-    name that code defines outside the patch's files, and what the files the
-    patch replaces no longer hold.
+    name that code defines outside the patch's files, what the files the
+    patch replaces no longer hold, and which of them could not be compared.
 
     One read of the source, as a search reads it and scoped as a search is
     scoped: the rig that stages incidents is not where the patch's readers live.

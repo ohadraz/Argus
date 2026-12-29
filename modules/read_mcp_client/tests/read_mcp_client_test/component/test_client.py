@@ -531,7 +531,8 @@ def test_the_code_outside_a_patch_reaches_the_caller_through_the_client(
                 uses=[CodeUse(name="month", path=some_summary, line=2, function="average",
                               does="divides with it: account.month // count")],
                 defined={"average": [some_summary]},
-                gone={some_ledger: ["refund"]}
+                gone={some_ledger: ["refund"]},
+                unread=[]
             ))
         )
 

@@ -107,8 +107,8 @@ class CodeUse(BaseModel):
 
 class CodeOutsideThePatch(BaseModel):
     """What the code a patch does not change does with what it changes, every
-    name that code defines, and what the files the patch replaces no longer
-    hold.
+    name that code defines, what the files the patch replaces no longer hold,
+    and which of them could not be compared.
 
     The facts a model gets wrong when it speaks of code it did not change - a
     reader that checks a stored figure counted among the ones that trust it -
@@ -127,12 +127,18 @@ class CodeOutsideThePatch(BaseModel):
     a function first left out whole and then sent hollow is two losses. Last, each
     function or class with fewer lines than it had where a comment or a bare `...` now
     stands, as `name (part of its body)`, and the file's own lines lost that way said as the
-    file's. A file that lost nothing is not here, nor is one that is not Python.
+    file's. A file that lost nothing is not here.
+
+    `unread` names each replaced file nobody could compare with the one it
+    replaces - one that is not Python, or that does not parse. Said apart, because
+    of such a file `gone` says nothing, which is also what it says of a file that
+    lost nothing. A file the patch adds has nothing to lose, and is in neither.
     """
 
     uses: list[CodeUse]
     defined: dict[str, list[str]]
     gone: dict[str, list[str]]
+    unread: list[str]
 
 
 class SourceSearched(BaseModel):

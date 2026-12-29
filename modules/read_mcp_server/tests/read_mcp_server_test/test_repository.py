@@ -317,7 +317,8 @@ def test_the_code_outside_a_patch_is_read_off_the_services_own_source_at_the_ref
         uses=[CodeUse(name="month", path="src/io_shop/spend_summary.py", line=1,
                       function="average", does="returns it")],
         defined={"average": ["src/io_shop/spend_summary.py"]},
-        gone={}
+        gone={},
+        unread=[]
     )
     code = a_code_host_whose_source_is({
         **some_service_source, "src/target_app/scenarios.py": "def stage(): ...\n"
@@ -358,7 +359,8 @@ def test_a_file_a_patch_replaces_is_read_wherever_it_is_in_the_repository() -> N
     })
     analyse = create_autospec(
         code_outside_the_patch,
-        return_value=CodeOutsideThePatch(uses=[], defined={}, gone={a_script: ["rebuild"]})
+        return_value=CodeOutsideThePatch(uses=[], defined={}, gone={a_script: ["rebuild"]},
+                                         unread=[])
     )
 
     Scenario() \

@@ -2904,7 +2904,7 @@ def test_a_submission_speaking_of_code_outside_its_patch_as_a_group_is_sent_back
     # and only the one written without the group is asked.
     repository = a_repository(
         holding=[SOME_PATH, SOME_READER, SOME_CHECKER],
-        whose_code_outside_is=CodeOutsideThePatch(uses=[SOME_USE], defined={}, gone={})
+        whose_code_outside_is=CodeOutsideThePatch(uses=[SOME_USE], defined={}, gone={}, unread=[])
     )
     model = a_model_that(
         submits_a_fix_touching(SOME_PATH, explanation=SOME_GROUP),
@@ -3497,7 +3497,7 @@ def test_the_fix_proposed_carries_what_the_code_outside_its_patch_does_with_it()
     # The rows go where the explanation goes: beside it in the pull request, and
     # into the write-up, which slipped the same way from a survey of readers.
     repository = a_repository(
-        whose_code_outside_is=CodeOutsideThePatch(uses=[SOME_USE], defined={}, gone={})
+        whose_code_outside_is=CodeOutsideThePatch(uses=[SOME_USE], defined={}, gone={}, unread=[])
     )
     model = a_model_that(submits_a_fix_touching(SOME_PATH), answers_it_works_on_its_own())
 
@@ -3524,7 +3524,7 @@ def test_the_uses_outside_the_patch_come_back_saying_whether_their_files_ran_as_
     # whichever way it answered: the write-up applies these lines to what ran
     # only where their files ran as the branch holds them.
     repository = a_repository(
-        whose_code_outside_is=CodeOutsideThePatch(uses=[SOME_USE], defined={}, gone={})
+        whose_code_outside_is=CodeOutsideThePatch(uses=[SOME_USE], defined={}, gone={}, unread=[])
     )
     model = a_model_that(submits_a_fix_touching(SOME_PATH),
                          answers_it_needs_code_outside() if needs_code_outside
@@ -3552,7 +3552,7 @@ def test_the_pull_request_says_what_the_code_outside_its_patch_does_with_it() ->
     # decides whether to merge reads what the code outside the patch does from
     # the code, not from the model's survey of it.
     repository = a_repository(
-        whose_code_outside_is=CodeOutsideThePatch(uses=[SOME_USE], defined={}, gone={})
+        whose_code_outside_is=CodeOutsideThePatch(uses=[SOME_USE], defined={}, gone={}, unread=[])
     )
     model = a_model_that(submits_a_fix_touching(SOME_PATH), answers_it_works_on_its_own())
 
@@ -3596,10 +3596,67 @@ def test_the_pull_request_says_so_where_the_code_outside_its_patch_could_not_be_
 
 
 @pytest.mark.unit
+def test_the_pull_request_names_each_file_that_was_not_compared(
+        caplog: pytest.LogCaptureFixture) -> None:
+    # Unsaid, it reads as one held to the file it replaces, and whoever approves the fix
+    # has no reason to look for lines left out.
+    a_configuration, another = "deploy/scrape.yaml", "deploy/alerts.yaml"
+    repository = a_repository(
+        whose_code_outside_is=CodeOutsideThePatch(uses=[], defined={}, gone={},
+                                                  unread=[a_configuration, another])
+    )
+    model = a_model_that(submits_a_fix_touching(SOME_PATH), answers_it_works_on_its_own())
+
+    Scenario() \
+        .when(
+            lambda: _a_code_fix(
+                conversations=model.conversations,
+                **repository.ports()
+            ).propose_fix(
+                DONT_CARE_HYPOTHESIS, DONT_CARE_INCIDENT, **_asked_with()
+            )
+        ) \
+        .then(
+            all_of(
+                _the_proposal_explained(repository,
+                                        f"lines left out: {a_configuration}, {another}."),
+                one_record_was_logged(caplog, "codefix_agent.proposing", logging.WARNING,
+                                      "files not compared with the ones they replace",
+                                      values={"paths": [a_configuration, another]})
+            )
+        )
+
+
+@pytest.mark.unit
+def test_the_model_is_told_nothing_of_a_file_that_was_not_compared() -> None:
+    # Nothing it could send again would change it: the file is not Python however it is
+    # sent, and an answer spent on it is one less for the fix.
+    a_configuration = "deploy/scrape.yaml"
+    repository = a_repository(
+        whose_code_outside_is=CodeOutsideThePatch(uses=[], defined={}, gone={},
+                                                  unread=[a_configuration])
+    )
+    model = a_model_that(submits_a_fix_touching(SOME_PATH), answers_it_works_on_its_own())
+
+    Scenario() \
+        .when(
+            lambda: _a_code_fix(
+                conversations=model.conversations,
+                **repository.ports()
+            ).propose_fix(
+                DONT_CARE_HYPOTHESIS, DONT_CARE_INCIDENT, **_asked_with()
+            )
+        ) \
+        .then(
+            _the_model_was_never_told(model, a_configuration)
+        )
+
+
+@pytest.mark.unit
 def test_the_pull_request_does_not_call_code_nothing_outside_uses_unread() -> None:
     # Read, and nothing found: another fact, and nothing for a reader to act on.
     repository = a_repository(
-        whose_code_outside_is=CodeOutsideThePatch(uses=[], defined={}, gone={})
+        whose_code_outside_is=CodeOutsideThePatch(uses=[], defined={}, gone={}, unread=[])
     )
     model = a_model_that(submits_a_fix_touching(SOME_PATH), answers_it_works_on_its_own())
 
@@ -4664,6 +4721,18 @@ def _the_model_was_told(model: _Model, said: str) -> Assertion[Any]:
     return assertion
 
 
+def _the_model_was_never_told(model: _Model, said: str) -> Assertion[Any]:
+    def assertion(_: Any) -> bool:
+        if said in model.everything_it_was_told():
+            raise AssertionError(
+                f"Expected the model never to have been told [{said!r}]; it was."
+            )
+
+        return True
+
+    return assertion
+
+
 def _the_opening_said_in_order(model: _Model, said: list[str]) -> Assertion[Any]:
     def assertion(_: Any) -> bool:
         opening = model.what_it_was_told_first()
@@ -5591,7 +5660,8 @@ def a_model_that_is_cut_short() -> _Model:
 def _a_patch_leaving_out(*names: str) -> CodeOutsideThePatch:
     """What the read tier answers of a patch whose module leaves out `names` - or,
     with none, of one that left nothing out."""
-    return CodeOutsideThePatch(uses=[], defined={}, gone={SOME_PATH: [*names]} if names else {})
+    return CodeOutsideThePatch(uses=[], defined={},
+                               gone={SOME_PATH: [*names]} if names else {}, unread=[])
 
 
 class _RepositoryPorts(TypedDict):
@@ -5721,7 +5791,8 @@ def a_repository(holding: list[str] | None = None,
         containing_what_ran=containing_what_ran,
         serving=serving or [],
         whose_code_outside_is=whose_code_outside_is or CodeOutsideThePatch(uses=[], defined={},
-                                                                                    gone={})
+                                                                                    gone={},
+                                                                                    unread=[])
     )
 
 
@@ -7032,7 +7103,7 @@ def test_a_submission_the_group_check_sends_back_is_logged_as_a_warning(
     # A model's answer asked for again, as every other submission sent back is.
     a_repo = a_repository(
         holding=[SOME_PATH, SOME_READER, SOME_CHECKER],
-        whose_code_outside_is=CodeOutsideThePatch(uses=[SOME_USE], defined={}, gone={})
+        whose_code_outside_is=CodeOutsideThePatch(uses=[SOME_USE], defined={}, gone={}, unread=[])
     )
     a_model = a_model_that(
         submits_a_fix_touching(SOME_PATH, explanation=SOME_GROUP),

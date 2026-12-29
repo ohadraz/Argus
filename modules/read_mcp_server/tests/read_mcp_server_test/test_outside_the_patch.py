@@ -103,7 +103,8 @@ def test_every_read_outside_the_patch_of_a_field_it_now_writes_says_what_its_lin
                             does="divides with it: account.month // count")
                 ],
                 defined=DONT_CARE_DEFINED,
-                gone={}
+                gone={},
+                unread=[]
             ))
         )
 
@@ -135,7 +136,8 @@ def test_a_field_the_patch_now_sets_by_assignment_is_one_it_writes() -> None:
                             does="divides with it: account.month // count")
                 ],
                 defined=DONT_CARE_DEFINED,
-                gone={}
+                gone={},
+                unread=[]
             ))
         )
 
@@ -175,7 +177,8 @@ def test_a_field_the_patch_writes_as_it_did_before_is_not_one_it_changes() -> No
             )
         ) \
         .then(
-            the_answer_was(CodeOutsideThePatch(uses=[], defined=DONT_CARE_DEFINED, gone={}))
+            the_answer_was(CodeOutsideThePatch(uses=[], defined=DONT_CARE_DEFINED, gone={},
+                                               unread=[]))
         )
 
 
@@ -209,7 +212,8 @@ def test_a_field_written_through_a_local_is_written_as_the_locals_value() -> Non
                             does="compares it with bought(account)")
                 ],
                 defined=DONT_CARE_DEFINED,
-                gone={}
+                gone={},
+                unread=[]
             ))
         )
 
@@ -273,7 +277,8 @@ def test_a_field_written_through_a_local_is_changed_where_what_the_local_is_give
                             does="divides with it: account.total // count")
                 ],
                 defined={"average": [SUMMARY]},
-                gone={}
+                gone={},
+                unread=[]
             ))
         )
 
@@ -300,7 +305,8 @@ def test_a_field_written_through_a_local_given_what_it_was_is_not_one_the_patch_
         ) \
         .then(
             the_answer_was(CodeOutsideThePatch(uses=[], defined={"average": [SUMMARY]},
-                                               gone={}))
+                                               gone={},
+                                               unread=[]))
         )
 
 
@@ -333,7 +339,8 @@ def test_a_field_assigned_a_local_is_written_as_the_locals_value() -> None:
         ) \
         .then(
             the_answer_was(CodeOutsideThePatch(uses=[], defined={"average": [SUMMARY]},
-                                               gone={}))
+                                               gone={},
+                                               unread=[]))
         )
 
 
@@ -361,7 +368,8 @@ def test_a_function_the_patch_adds_changes_nothing_the_code_outside_it_uses() ->
             )
         ) \
         .then(
-            the_answer_was(CodeOutsideThePatch(uses=[], defined=DONT_CARE_DEFINED, gone={}))
+            the_answer_was(CodeOutsideThePatch(uses=[], defined=DONT_CARE_DEFINED, gone={},
+                                               unread=[]))
         )
 
 
@@ -394,7 +402,8 @@ def test_every_call_outside_the_patch_of_a_function_whose_definition_it_changes_
                 ],
                 defined={"record": [LEDGER], "reconcile": [RECONCILIATION],
                          "render": [PAGE]},
-                gone={}
+                gone={},
+                unread=[]
             ))
         )
 
@@ -540,7 +549,8 @@ def test_a_changed_function_writes_what_the_functions_of_its_file_it_calls_write
                             does="divides with it: account.month // count")
                 ],
                 defined=DONT_CARE_DEFINED,
-                gone={}
+                gone={},
+                unread=[]
             ))
         )
 
@@ -575,7 +585,8 @@ def test_a_changed_function_writes_what_a_chain_of_functions_of_its_file_writes(
                             does="divides with it: account.month // count")
                 ],
                 defined=DONT_CARE_DEFINED,
-                gone={}
+                gone={},
+                unread=[]
             ))
         )
 
@@ -606,7 +617,8 @@ def test_a_field_a_function_wrote_through_another_before_is_written_as_it_was() 
                                            PYTEST_S_NAMING)
         ) \
         .then(
-            the_answer_was(CodeOutsideThePatch(uses=[], defined=DONT_CARE_DEFINED, gone={}))
+            the_answer_was(CodeOutsideThePatch(uses=[], defined=DONT_CARE_DEFINED, gone={},
+                                               unread=[]))
         )
 
 
@@ -628,7 +640,7 @@ def test_a_keyword_passed_to_a_call_that_builds_nothing_is_no_field() -> None:
         ) \
         .then(
             the_answer_was(CodeOutsideThePatch(
-                uses=[], defined={**DONT_CARE_DEFINED, "first": [some_reader]}, gone={}
+                uses=[], defined={**DONT_CARE_DEFINED, "first": [some_reader]}, gone={}, unread=[]
             ))
         )
 
@@ -656,7 +668,8 @@ def test_a_keyword_passed_to_a_class_the_source_defines_is_a_field() -> None:
                             does="divides with it: account.month // count")
                 ],
                 defined={**DONT_CARE_DEFINED, "Account": [some_accounts]},
-                gone={}
+                gone={},
+                unread=[]
             ))
         )
 
@@ -685,7 +698,8 @@ def test_a_method_of_a_changed_functions_name_is_not_that_function() -> None:
                 uses=[],
                 defined={"record": [LEDGER], "reconcile": [RECONCILIATION],
                          "render": [PAGE]},
-                gone={}
+                gone={},
+                unread=[]
             ))
         )
 
@@ -721,7 +735,8 @@ def test_a_changed_function_called_through_its_module_is_called(some_import: str
                               does="calls it: return summary.average(account, 3)")],
                 defined={"record": [LEDGER], "reconcile": [RECONCILIATION],
                          "render": [PAGE]},
-                gone={}
+                gone={},
+                unread=[]
             ))
         )
 
@@ -757,7 +772,8 @@ def test_a_changed_method_called_through_an_object_is_called() -> None:
                               does="calls it: return summary.average(account)")],
                 defined={"record": [LEDGER], "reconcile": [RECONCILIATION],
                          "render": [PAGE]},
-                gone={}
+                gone={},
+                unread=[]
             ))
         )
 
@@ -795,7 +811,8 @@ def test_what_a_line_does_with_a_field_is_said_by_the_kind_of_expression_it_sits
                 uses=[CodeUse(name="month", path=some_reader, line=2, function="reader",
                               does=does)],
                 defined={"reader": [some_reader]},
-                gone={}
+                gone={},
+                unread=[]
             ))
         )
 
@@ -833,7 +850,8 @@ def test_a_field_set_against_a_one_line_function_of_its_file_says_what_that_retu
                 uses=[CodeUse(name="month", path=some_reader, line=6, function="reader",
                               does=does, set_against_a_call=True)],
                 defined={"bought": [some_reader], "reader": [some_reader]},
-                gone={}
+                gone={},
+                unread=[]
             ))
         )
 
@@ -867,7 +885,8 @@ def test_what_a_function_returns_is_quoted_as_its_source_spells_it_on_one_line()
                                    "returns sum(purchase.price for purchase in "
                                    "account.purchases)", set_against_a_call=True)],
                 defined={"bought": [some_reader], "reader": [some_reader]},
-                gone={}
+                gone={},
+                unread=[]
             ))
         )
 
@@ -898,7 +917,8 @@ def test_a_field_divided_by_a_one_line_function_of_its_file_is_not_set_against_i
                               does="divides with it: account.month // bought(account), where "
                                    "bought(account) returns len(account.purchases)")],
                 defined={"bought": [some_reader], "reader": [some_reader]},
-                gone={}
+                gone={},
+                unread=[]
             ))
         )
 
@@ -927,7 +947,8 @@ def test_a_field_set_against_a_function_of_more_than_a_return_says_only_the_call
                 uses=[CodeUse(name="month", path=some_reader, line=7, function="reader",
                               does="compares it with bought(account)")],
                 defined={"bought": [some_reader], "reader": [some_reader]},
-                gone={}
+                gone={},
+                unread=[]
             ))
         )
 
@@ -949,7 +970,8 @@ def test_a_read_outside_any_function_has_no_function_to_name() -> None:
                 uses=[CodeUse(name="month", path=some_module, line=1, function=None,
                               does="reads it: FIGURE = ACCOUNT.month")],
                 defined={},
-                gone={}
+                gone={},
+                unread=[]
             ))
         )
 
@@ -975,7 +997,8 @@ def test_every_name_defined_outside_the_patch_is_listed_with_every_file_defining
                 defined={"Summary": [some_admin_summary],
                          "average": [some_admin_summary, SUMMARY],
                          "reconcile": [RECONCILIATION]},
-                gone={}
+                gone={},
+                unread=[]
             ))
         )
 
@@ -998,7 +1021,8 @@ def test_a_file_that_does_not_parse_is_passed_over() -> None:
                             does="divides with it: account.month // count")
                 ],
                 defined=DONT_CARE_DEFINED,
-                gone={}
+                gone={},
+                unread=[]
             ))
         )
 
@@ -1014,7 +1038,8 @@ def test_a_patch_to_files_that_are_not_python_changes_nothing_the_tree_can_follo
             the_answer_was(CodeOutsideThePatch(
                 uses=[],
                 defined={"record": [LEDGER], **DONT_CARE_DEFINED},
-                gone={}
+                gone={},
+                unread=[]
             ))
         )
 
@@ -1377,3 +1402,49 @@ def test_a_file_there_is_nothing_to_compare_with_has_lost_nothing(
             lambda: code_outside_the_patch(source, {path: after}, PYTEST_S_NAMING).gone
         ) \
         .then(the_answer_was({}))
+
+
+@pytest.mark.unit
+def test_a_replaced_file_that_is_not_python_is_named_as_not_compared_and_a_new_one_is_not() -> None:
+    # Sent cut in half, it is answered as one that lost nothing, and nobody is told that
+    # nobody looked. A file the patch adds has nothing to lose.
+    a_configuration, a_new_one = "deploy/scrape.yaml", "deploy/alerts.yaml"
+    some_lines = "port: metrics\npath: /metrics\n"
+    some_of_them = "port: metrics\n"
+
+    Scenario() \
+        .when(
+            lambda: code_outside_the_patch(
+                {**THE_SHOP, a_configuration: some_lines},
+                {a_configuration: some_of_them, a_new_one: some_lines},
+                PYTEST_S_NAMING
+            ).unread
+        ) \
+        .then(the_answer_was([a_configuration]))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("before", "after"), [
+    ("def (account:\n", LEDGER_WRITING_THE_TOTAL),
+    (LEDGER_WRITING_THE_TOTAL, "def (account:\n")
+], ids=["the-one-replaced", "the-one-replacing-it"])
+def test_a_python_file_that_does_not_parse_is_named_as_not_compared(before: str,
+                                                                    after: str) -> None:
+    Scenario() \
+        .when(
+            lambda: code_outside_the_patch({LEDGER: before}, {LEDGER: after},
+                                           PYTEST_S_NAMING).unread
+        ) \
+        .then(the_answer_was([LEDGER]))
+
+
+@pytest.mark.unit
+def test_a_replaced_python_file_that_lost_something_is_compared() -> None:
+    # The two are said apart: what it lost is there, and it is not among the unread.
+    Scenario() \
+        .when(
+            lambda: code_outside_the_patch({LEDGER: A_WHOLE_FILE},
+                                           {LEDGER: LEDGER_WRITING_THE_TOTAL},
+                                           PYTEST_S_NAMING).unread
+        ) \
+        .then(the_answer_was([]))
