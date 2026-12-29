@@ -41,7 +41,6 @@ from core.models import (
 )
 from exchange_rate_source import ExchangeRateSource
 from incident_cost import PublishedRates
-from incident_record import rates_cache_on
 from incident_record.repository import incidents, references
 from oncall_source import (
     Acknowledgement,
@@ -51,6 +50,7 @@ from oncall_source import (
     ReportedIncident,
 )
 from postgres import Connections, connect_from_env
+from postmortem_sources.rates_cache import rates_cache_on
 from postmortem_sources.sources import CostSettings, the_real_sources
 from postmortem_writing import EngagementAnswer, NotPaged, Sources
 

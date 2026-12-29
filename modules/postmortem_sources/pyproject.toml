@@ -18,6 +18,8 @@ dependencies = [
     # Whose `Sources` this builds, and whose answers it answers in.
     "argus-postmortem_writing",
     "argus-revenue_source",
+    # The exchange rates kept, which are rows of this package's own.
+    "psycopg[binary]>=3.1",
     "pydantic>=2.0",
 ]
 
@@ -29,7 +31,6 @@ dev = [
     # which the database keeps behind this extra.
     "argus-postgres_testkit",
     "argus-postgres[migrations]",
-    "psycopg[binary]>=3.1",
 ]
 
 

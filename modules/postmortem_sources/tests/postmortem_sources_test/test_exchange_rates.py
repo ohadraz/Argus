@@ -23,10 +23,14 @@ import psycopg
 import pytest
 from argus_testkit import Assertion, Scenario, all_of, calling
 from incident_cost import PublishedRates
-from incident_record.repository import exchange_rates
 from postgres import connect_from_env
+from postgres_testkit.columns import no_column_is_empty
+from postgres_testkit.transactions import written_and_rolled_back
+from postmortem_sources import exchange_rates
 
-from incident_record_test.framework import no_column_is_empty, written_and_rolled_back
+# Every case writes rates and reads them back, so each runs on a database emptied
+# after it.
+pytestmark = pytest.mark.usefixtures("a_clean_database")
 
 SOME_BASE_CURRENCY = "usd"
 ANOTHER_BASE_CURRENCY = "gbp"

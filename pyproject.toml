@@ -462,7 +462,7 @@ ignore_imports = [
 unmatched_ignore_imports_alerting = "warn"
 
 [[tool.importlinter.contracts]]
-name = "incident_record knows only the kernel, the events, the contracts, the rates and the database"
+name = "incident_record knows only the kernel, the events, the contracts and the database"
 type = "forbidden"
 source_modules = ["incident_record"]
 forbidden_modules = ["*"]
@@ -478,9 +478,6 @@ ignore_imports = [
     "incident_record.** -> investigation_contract",
     "incident_record.** -> conversation_contract",
     "incident_record.** -> fix_contract",
-    # A day's exchange rates, which the record keeps for the days no source
-    # answers.
-    "incident_record.** -> incident_cost",
     # The postmortem and its synopsis as written, which the record keeps and
     # reads back - the shape, never the writer.
     "incident_record.** -> postmortem_contract",

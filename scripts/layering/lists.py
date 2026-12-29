@@ -36,15 +36,17 @@ SPOKEN_ONLY_BY_ITS_ADAPTER = {
 # The database's driver and its pool, the database package's module that hands
 # the driver's connection back from a unit of work (`postgres.driver`, which the
 # front door does not re-export), and the only packages that may import them:
-# the database's own, the incident record behind its facades, and the two
-# repositories that write long-term memory's rows and the index's. Everything
-# else holds a `postgres.UnitOfWork` and says a failure as the store does
-# (`postgres.StoreError`), so a caller is never typed by the driver it happens
-# to sit on, and makes no statement on it. Several speakers rather than one
-# adapter, so held apart from `SPOKEN_ONLY_BY_ITS_ADAPTER`.
+# the database's own, the incident record behind its facades, and the repositories
+# of long-term memory's rows, the index's and the exchange rates kept, the last
+# with the role it is reached by. Everything else holds a `postgres.UnitOfWork`
+# and says a failure as the store does (`postgres.StoreError`), so a caller is
+# never typed by the driver it happens to sit on, and makes no statement on it.
+# Several speakers rather than one adapter, so held apart from
+# `SPOKEN_ONLY_BY_ITS_ADAPTER`.
 THE_DRIVER = ("psycopg", "psycopg_pool", "postgres.driver")
 SPOKEN_TO_THE_DRIVER_BY = ("postgres", "incident_record", "incident_memory.filing",
-                           "repository_index.records")
+                           "repository_index.records", "postmortem_sources.exchange_rates",
+                           "postmortem_sources.rates_cache")
 
 # What reads Python source, and the one package that may import it: a second reader
 # would say something else of the same file, and be found out by nobody. What Argus

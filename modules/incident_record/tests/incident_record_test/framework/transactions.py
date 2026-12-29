@@ -1,54 +1,22 @@
-"""Transactions as a suite needs to see them: a write made inside one its
-caller then rolls back, and an account written inside one, as seen from within
-it and from outside it.
-
-The repositories leave committing to whoever calls them, and the first is how a
-suite holds them to it: the write is made, the caller's transaction is rolled
-back, and what the write would have changed is read afterwards. Whatever
-survived was committed by the write itself.
+"""An account written inside a transaction, as seen from within it and from
+outside it.
 
 The operations above the repositories write a change and its account in one
-transaction, and the rest is how a suite holds them to that: what the account's
+transaction, and this is how a suite holds them to that: what the account's
 writer could see when it wrote, and an account that fails on the connection it
 was handed.
 """
 
 from __future__ import annotations
 
-from collections.abc import Callable
 from dataclasses import dataclass
 
-import psycopg
 from core.models import IncidentStatus
 from incident_events import IncidentEvent, Publisher
 from incident_record import PublisherFor
 from incident_record.repository import incidents
 from postgres import UnitOfWork, connect_from_env
 from postgres.driver import driver_of
-
-
-def written_and_rolled_back(conn: psycopg.Connection,
-                            write: Callable[[], object]) -> Callable[[], None]:
-    """`write`, made inside a transaction on `conn` that its caller then rolls
-    back - a `given` step, for a case that reads back what the write would have
-    changed.
-
-    A write that survives this committed on its own, so no caller can make it
-    part of anything larger: whatever the caller writes beside it, a failure
-    between the two leaves one without the other. psycopg refuses a `commit()`
-    inside `conn.transaction()` outright, so such a write fails here rather than
-    surviving it.
-
-    Rows written earlier on `conn` are kept. With a transaction already open,
-    `conn.transaction()` is a savepoint, and the rollback undoes only what was
-    written inside it.
-    """
-    def step() -> None:
-        with conn.transaction():
-            write()
-            raise psycopg.Rollback()
-
-    return step
 
 
 @dataclass(frozen=True)

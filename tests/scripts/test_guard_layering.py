@@ -4,9 +4,10 @@ graphs and sources built here.
 Thirty-two rules. No package that walks an incident may reach a store the fence cannot
 reach - a vector store, a chat platform's SDK - except recall's one read. No
 module but a vendor's adapter may import that vendor's SDK. No module but the
-database's own, the incident record's and the two repositories that write
-long-term memory's rows and the index's may import the database's driver, nor
-the database package's module that hands the driver back from a unit of work.
+database's own, the incident record's and the repositories that write
+long-term memory's rows, the index's and the exchange rates kept may import the
+database's driver, nor the database package's module that hands the driver back
+from a unit of work.
 All three are about third parties, which import-linter sees only with a setting
 that is global and turns every other contract against the standard library. No
 module but the package that reads code's may import Python's parser, which is the
@@ -408,15 +409,17 @@ def test_the_driver_s_pool_imported_past_the_store_is_refused() -> None:
 
 
 @pytest.mark.unit
-def test_the_store_the_record_and_the_two_repositories_importing_the_driver_pass() -> None:
+def test_the_store_the_record_and_the_repositories_importing_the_driver_pass() -> None:
     # Where the driver is spoken: the database's own package, the record behind
-    # its facades, and the repositories of long-term memory's rows and the index.
+    # its facades, and the repositories of long-term memory's rows, the index and
+    # the exchange rates kept.
     Scenario() \
         .given(a_graph := _a_graph_with(
             ("postgres.db", "psycopg_pool"),
             ("incident_record.repository.runs", "psycopg"),
             ("incident_memory.filing", "psycopg"),
-            ("repository_index.records", "psycopg")
+            ("repository_index.records", "psycopg"),
+            ("postmortem_sources.exchange_rates", "psycopg")
         )) \
         .when(lambda: the_driver_spoken_past_the_store(a_graph)) \
         .then(_these_are_refused([]))
@@ -449,7 +452,8 @@ def test_the_record_and_a_repository_taking_the_driver_back_from_a_unit_of_work_
         .given(a_graph := _a_graph_with(
             ("incident_record.intake", "postgres.driver"),
             ("incident_memory.filing", "postgres.driver"),
-            ("repository_index.records", "postgres.driver")
+            ("repository_index.records", "postgres.driver"),
+            ("postmortem_sources.rates_cache", "postgres.driver")
         )) \
         .when(lambda: the_driver_spoken_past_the_store(a_graph)) \
         .then(_these_are_refused([]))

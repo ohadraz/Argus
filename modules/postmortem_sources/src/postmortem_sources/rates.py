@@ -13,8 +13,8 @@ the difference between a figure and a blank. What must never happen is the
 older rate being reported as today's, which is why the day travels with the
 table rather than beside it.
 
-Where the rates are kept is not this module's business. The table belongs to
-`incident_record`, and reaching it takes a connection - so both directions are
+Where the rates are kept is not this module's business. The table is
+`rates_cache`'s, and reaching it takes a connection - so both directions are
 taken as collaborators that see to their own, and nothing here names a database.
 """
 

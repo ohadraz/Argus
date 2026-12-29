@@ -31,7 +31,6 @@ from incident_record import (
     incident_names_over,
     incident_reads_over,
     pages_about_an_incident,
-    rates_cache_on,
 )
 from oncall_source import OnCallPlatform, OnCallPlatformUnavailable, engagement_with
 from pay_band_source import PayBandSource, PayBandSourceUnavailable
@@ -41,6 +40,7 @@ from pydantic import Field, field_validator
 from revenue_source import RevenueSource, taken_between
 
 from postmortem_sources.rates import todays_rates
+from postmortem_sources.rates_cache import rates_cache_on
 
 logger = logging.getLogger(__name__)
 

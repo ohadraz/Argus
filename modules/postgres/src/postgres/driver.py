@@ -4,8 +4,8 @@ statements on one.
 Not re-exported by the front door, so who reaches it is an import of this
 module, and the layering guard holds it as it holds the driver's own packages:
 the database's own package, the record behind its facades, and the repositories
-of long-term memory's rows and the index (`SPOKEN_TO_THE_DRIVER_BY`). Everyone
-else holds a `UnitOfWork` and makes no statement.
+of long-term memory's rows, the index and the exchange rates kept
+(`SPOKEN_TO_THE_DRIVER_BY`). Everyone else holds a `UnitOfWork` and makes no statement.
 """
 
 from __future__ import annotations

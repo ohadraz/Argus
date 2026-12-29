@@ -1,7 +1,7 @@
 """The session this module's database is named by - the database and its
 emptying being `postgres_testkit`'s, as every suite's that needs one.
 
-Offered rather than imposed: only the `component` cases read a row, and a case
+Offered rather than imposed: the `unit` cases read no row, and a case or a file
 that needs the database asks for `a_clean_database`.
 """
 

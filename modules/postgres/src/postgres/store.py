@@ -3,11 +3,11 @@ fails it.
 
 A caller outside the record holds a `UnitOfWork`: it may commit it or roll it
 back, and the statements are the record's to make (`incident_record`, and the
-repositories `incident_memory.filing` and `repository_index.records`). So the
-driver stays behind those few - a caller cannot make a statement, and does not
-catch the driver's errors by name, because what reaches it is the store's word
-for a failure (`StoreUnavailable`, `StoreError`), said as the database's work
-leaves a block this package opened.
+repositories `incident_memory.filing`, `repository_index.records` and
+`postmortem_sources.exchange_rates`). So the driver stays behind those few - a
+caller cannot make a statement, and does not catch the driver's errors by name,
+because what reaches it is the store's word for a failure (`StoreUnavailable`,
+`StoreError`), said as the database's work leaves a block this package opened.
 
 A protocol rather than a class wrapping the connection: the driver's own
 connection keeps it, so a pool hands its connections out as they are and a

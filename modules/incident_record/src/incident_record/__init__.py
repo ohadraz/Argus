@@ -31,12 +31,12 @@ incident holds `IncidentReads`, the pages choosing which incidents to show hold
 reader of people's messages holds `IncidentConversation`, the walk holds
 `TheWalksWrites`, the Mitigator's attempt writes its action's rows through
 `AttemptsOnRecord` - the ledger its port asks for, built over the walk's own
-fenced connections - the processes that walk runs and change the world for them
-hold `RunQueue`, and the source of exchange rates holds `RatesCache`. Each
-answers in domain values - the incident whole is `Incident`, and which one it is
-and where it stands `IncidentStanding` - and each is built on a unit of work its caller holds
-(`<role>_on`), so a writer's rows commit with the line it publishes beside them
-and a reader's several questions can be one moment - they are, inside
+fenced connections - and the processes that walk runs and change the world for
+them hold `RunQueue`. Each answers in domain values - the incident whole is
+`Incident`, and which one it is and where it stands `IncidentStanding` - and each
+is built on a unit of work its caller holds (`<role>_on`), so a writer's rows
+commit with the line it publishes beside them and a reader's several questions
+can be one moment - they are, inside
 `postgres.at_one_moment` - or, where a caller holds only where connections come
 from, over those (`<role>_over`), each call on a connection of its own. A reader
 of the whole incident at once takes `the_snapshot_of` it, every part read once,
@@ -120,7 +120,6 @@ from incident_record.publishing import (
     events_into_connection,
     publish_beside,
 )
-from incident_record.rates_cache import RatesCache, rates_cache_on
 from incident_record.resolution import resolve_incident
 from incident_record.run import ChangeInFlight, Run
 from incident_record.run_queue import RunQueue, run_queue_on
@@ -160,7 +159,6 @@ __all__ = [
     "PersonsEnding",
     "Place",
     "PublisherFor",
-    "RatesCache",
     "ReadPagesLife",
     "ReadPagesUnder",
     "Refused",
@@ -193,7 +191,6 @@ __all__ = [
     "pages_about_an_incident",
     "place_for",
     "publish_beside",
-    "rates_cache_on",
     "resolve_incident",
     "run_queue_on",
     "start_incident",
