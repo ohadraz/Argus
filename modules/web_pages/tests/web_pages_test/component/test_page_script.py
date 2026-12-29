@@ -120,6 +120,7 @@ A_PRESS: Final = "POST"
 A_SIGN_IN_PAGE: Final = "<!doctype html><title>Sign in</title><h1>Sign in to go on</h1>"
 
 WITHDRAW: Final = "withdraw"
+RESOLVED: Final = "resolved"
 THE_INCIDENT: Final = ".alert h1"
 THE_WORDS_FOR_ONE_IT_CANNOT_READ: Final = "h1[data-unreadable]"
 THE_NOTE: Final = ".resolve-note"
@@ -160,6 +161,13 @@ THE_CONNECTION_LINE: Final = "#connection"
 THE_REFUSAL_LINE: Final = "#refusal"
 NOT_CONFIRMED: Final = ("Argus did not confirm this. The status on this page will say whether it "
                         "was done.")
+NOT_CONFIRMED_WHERE_NOTHING_WILL_CHANGE: Final = (
+    "Argus did not confirm this. Reload the page to see whether it was done.")
+NOT_CONFIRMED_FOR_ANOTHER_INCIDENT: Final = (
+    "Argus did not confirm this for incident #{}. The page of that incident will say whether "
+    "it was done.")
+# Longer than a page asks after an incident that Argus is done with.
+LONG_AGO: Final = timedelta(days=1)
 
 
 def _it_is_not_there_any_more(incident_id: str) -> None:
@@ -1060,6 +1068,52 @@ def test_a_press_the_page_has_already_shown_is_not_said_to_be_unconfirmed(
 
 
 @pytest.mark.component
+def test_a_press_nobody_confirmed_on_a_page_that_no_longer_asks_says_to_reload_it(
+    page: Page, server: _TheServer
+) -> None:
+    # Nothing on it changes by itself any more, so its status would never say.
+    incident_id = _an_incident_escalated(ago=LONG_AGO)
+
+    Scenario() \
+        .given(
+            calling(lambda: page.goto(AN_INCIDENTS_PAGE.format(incident_id))),
+            calling(lambda: server.loses_its_answer_to(A_PRESS))
+        ) \
+        .when(
+            lambda: _after_pressing(RESOLVED, page)
+        ) \
+        .then(
+            _it_says(THE_REFUSAL_LINE, NOT_CONFIRMED_WHERE_NOTHING_WILL_CHANGE)
+        )
+
+
+@pytest.mark.component
+def test_a_press_nobody_confirmed_names_its_incident_once_the_page_shows_another(
+    page: Page, server: _TheServer
+) -> None:
+    # The status on the page is the other incident's now, and says nothing of it.
+    incident_id = _a_running_incident()
+
+    Scenario() \
+        .given(
+            calling(lambda: page.goto(THE_FRONT_PAGE)),
+            calling(lambda: server.holds_its_answer_to(A_PRESS)),
+            calling(lambda: _having_pressed(WITHDRAW, page)),
+            calling(_a_running_incident),
+            calling(lambda: _after_one_poll(page)),
+            calling(server.loses_the_answers_it_held)
+        ) \
+        .when(
+            lambda: _once_dealt_with(A_PRESS, page)
+        ) \
+        .then(all_of(
+            _the_incident_shown_is_no_longer(incident_id),
+            _it_says(THE_REFUSAL_LINE,
+                     NOT_CONFIRMED_FOR_ANOTHER_INCIDENT.format(incident_id[:8]))
+        ))
+
+
+@pytest.mark.component
 def test_an_answer_that_is_not_argus_s_leaves_the_incident_on_the_page(
     page: Page, server: _TheServer
 ) -> None:
@@ -1347,6 +1401,16 @@ def _another_line_read_on(incident_id: str) -> None:
         events.record(conn, LogsRetrieved(incident_id=incident_id, window_start=window,
                                           window_end=window,
                                           lines=[f"{window} ERROR some other line"]))
+
+
+def _an_incident_escalated(*, ago: timedelta) -> str:
+    then = utc_now() - ago
+    incident_id = _a_running_incident(opened_at=then)
+
+    with connect_from_env() as conn:
+        incidents.transition(conn, incident_id, IncidentStatus.ESCALATED, at=then)
+
+    return incident_id
 
 
 def _it_ends(incident_id: str, *, at: datetime | None = None) -> None:
