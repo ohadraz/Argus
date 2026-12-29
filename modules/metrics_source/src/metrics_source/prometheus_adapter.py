@@ -56,6 +56,9 @@ A_MINUTE_STEP: Final = "60s"
 
 _TIMEOUT_SECONDS: Final = 10.0
 
+# What is said of an address in its place, where it may hold a password.
+_AN_ADDRESS_NOT_SAID: Final = "what PROMETHEUS_BASE_URL says"
+
 # Where the samples are in Prometheus's answer: `data.result[*].values`, each a
 # `[unix_seconds, "value"]` pair.
 DATA: Final = "data"
@@ -322,8 +325,9 @@ def buckets_between(service: str,
 
         if read_as_one is not None:
             raise MetricsSourceUnavailable(
-                f"the metrics at [{settings.prometheus_base_url}] are [{reported_by}]'s, and "
-                f"[{service}] is not in {THE_SERVICES_DECLARED_IN}: {read_as_one}"
+                f"the metrics at [{_without_a_password(settings.prometheus_base_url)}] are "
+                f"[{reported_by}]'s, and [{service}] is not in {THE_SERVICES_DECLARED_IN}: "
+                f"{read_as_one}"
             )
 
     first = _the_first_minute_in(started_at)
@@ -439,8 +443,18 @@ def _refuse_figures_that_never_were(get: Get,
 
 
 def _without_a_password(address: str) -> str:
-    """`address` without the user and password it may carry, for the log to say."""
-    return str(httpx2.URL(address).copy_with(userinfo=b""))
+    """`address` without the user and password it may carry, for a log or a refusal to
+    say, or where it is set, for one they cannot be told from the rest of.
+
+    An `@` left in it is such a one: a password with a slash in it ends the host early,
+    and one with no scheme before it has no host at all.
+    """
+    try:
+        said = str(httpx2.URL(address).copy_with(userinfo=b""))
+    except httpx2.InvalidURL:
+        return _AN_ADDRESS_NOT_SAID
+
+    return _AN_ADDRESS_NOT_SAID if "@" in said else said
 
 
 def _nothing_under(queries: Mapping[str, str],
@@ -608,6 +622,13 @@ def _asked(get: Get, url: str, params: Mapping[str, str]) -> Any:
     """
     try:
         response = get(url, params=params, timeout=_TIMEOUT_SECONDS)
+    except httpx2.InvalidURL as error:
+        # By its type, and with nothing behind it to be logged: its words quote the part
+        # of the address it could not read, which may be part of a password.
+        raise MetricsSourceUnavailable(
+            f"Prometheus could not be asked, which takes an address in PROMETHEUS_BASE_URL: "
+            f"{type(error).__name__}"
+        ) from None
     except REQUEST_FAILED as error:
         raise MetricsSourceUnavailable(
             f"Prometheus could not be reached: {said_in_its_words(error)}"

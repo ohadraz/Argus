@@ -11,6 +11,7 @@ from __future__ import annotations
 import itertools
 import json
 import logging
+import traceback
 from collections.abc import Iterable, Mapping, Sequence
 from datetime import UTC, datetime, timedelta
 from typing import Any
@@ -156,6 +157,9 @@ A_BASE_URL_THAT_IS_NO_URL = "http://[::1"
 # A host with an empty label, which no name can be spelled as: the client takes the
 # URL, and fails to encode the host only as it dials.
 A_BASE_URL_WHOSE_HOST_CANNOT_BE_SPELLED = "http://prometheus..invalid"
+
+# A password a base URL carries.
+SOME_PASSWORD = "shuki-password"
 
 # A sample's time as Prometheus writes it: seconds since the epoch.
 SOME_SAMPLE_AT = datetime(2026, 10, 4, 12, 1, tzinfo=UTC).timestamp()
@@ -304,6 +308,60 @@ def test_metrics_nothing_tells_apart_are_never_read_as_an_undeclared_services() 
             the_error_mentioned(f"[{SOME_OTHER_SERVICE}] is not in "
                                 f"{the_variable_a_deployment_declares_services_in}"),
             lambda dont_care: nothing_was_collected(asked)(None)
+        ))
+
+
+@pytest.mark.unit
+def test_the_address_of_anothers_metrics_is_said_without_its_password() -> None:
+    dont_care_minute = datetime(2026, 10, 4, 12, 0, tzinfo=UTC)
+    some_address = "prometheus.invalid:9090/prometheus"
+
+    Scenario() \
+        .given(
+            settings := as_handed(PrometheusSettings)(
+                prometheus_base_url=f"http://bobi:{SOME_PASSWORD}@{some_address}"
+            )
+        ) \
+        .when(
+            attempting(lambda: buckets_between(
+                SOME_OTHER_SERVICE, dont_care_minute, dont_care_minute,
+                settings=settings, reported_by=SOME_SERVICE, rule_series=None))
+        ) \
+        .then(all_of(
+            an_error_was_raised(MetricsSourceUnavailable),
+            the_error_mentioned(f"[http://{some_address}]"),
+            _its_logged_chain_left_out(SOME_PASSWORD)
+        ))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("some_base_url", [
+    # The host ends at the slash, so what is before it is read as the port.
+    pytest.param(f"http://bobi:{SOME_PASSWORD}/kuki@prometheus.invalid", id="no-url"),
+    pytest.param(f"http://bobi:12/{SOME_PASSWORD}@prometheus.invalid", id="a-port-and-a-path"),
+    pytest.param(f"bobi:{SOME_PASSWORD}@prometheus.invalid", id="no-scheme")
+])
+def test_an_address_whose_password_cannot_be_told_from_the_rest_is_not_said(
+    some_base_url: str
+) -> None:
+    # Still the refusal, with which variable to correct: the address is not what is
+    # wrong with the question.
+    the_variable_a_deployment_declares_services_in = "TARGET_REPOSITORIES"
+    dont_care_minute = datetime(2026, 10, 4, 12, 0, tzinfo=UTC)
+
+    Scenario() \
+        .given(
+            settings := as_handed(PrometheusSettings)(prometheus_base_url=some_base_url)
+        ) \
+        .when(
+            attempting(lambda: buckets_between(
+                SOME_OTHER_SERVICE, dont_care_minute, dont_care_minute,
+                settings=settings, reported_by=SOME_SERVICE, rule_series=None))
+        ) \
+        .then(all_of(
+            an_error_was_raised(MetricsSourceUnavailable),
+            the_error_mentioned(the_variable_a_deployment_declares_services_in),
+            _its_logged_chain_left_out(SOME_PASSWORD)
         ))
 
 
@@ -1432,6 +1490,30 @@ def test_a_request_that_failed_with_no_words_is_said_by_its_type() -> None:
 
 
 @pytest.mark.unit
+def test_a_base_url_the_client_cannot_read_is_named_by_its_variable_and_not_repeated() -> None:
+    # A password with a slash in it ends the host where the slash is, and the client
+    # quotes what is before it as a port it cannot read.
+    some_minute = datetime(2026, 10, 4, 12, 0, tzinfo=UTC)
+
+    Scenario() \
+        .given(
+            settings := as_handed(PrometheusSettings)(
+                prometheus_base_url=f"http://bobi:{SOME_PASSWORD}/kuki@prometheus.invalid"
+            )
+        ) \
+        .when(
+            attempting(lambda: buckets_between(
+                SOME_SERVICE, some_minute, some_minute,
+                settings=settings, reported_by=SOME_SERVICE, rule_series=None))
+        ) \
+        .then(all_of(
+            an_error_was_raised(MetricsSourceUnavailable),
+            the_error_mentioned("PROMETHEUS_BASE_URL"),
+            _its_logged_chain_left_out(SOME_PASSWORD)
+        ))
+
+
+@pytest.mark.unit
 @pytest.mark.parametrize("some_base_url", [
     pytest.param(A_BASE_URL_THAT_IS_NO_URL, id="no-url"),
     pytest.param(A_BASE_URL_WHOSE_HOST_CANNOT_BE_SPELLED, id="a-host-that-cannot-be-spelled")
@@ -2134,6 +2216,19 @@ def _the_error_never_mentioned(unwanted: str) -> Assertion[Exception | None]:
             raise AssertionError(
                 f"Expected the failure not to mention [{unwanted}], got [{error}]."
             )
+
+        return True
+
+    return assertion
+
+
+def _its_logged_chain_left_out(held: str) -> Assertion[Exception | None]:
+    """Asserts that the failure, logged with everything that caused it, holds no `held`."""
+    def assertion(error: Exception | None) -> bool:
+        logged = "".join(traceback.format_exception(error)) if error is not None else ""
+
+        if held in logged:
+            raise AssertionError(f"Expected the logged failure to leave out [{held}], got {logged}")
 
         return True
 
