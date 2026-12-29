@@ -1,6 +1,7 @@
 """What importing a module runs, and that no contract is passed by a package's front
 that runs what the contract forbids.
 """
+import sys
 from collections.abc import Collection, Iterable, Mapping
 from fnmatch import fnmatchcase
 from typing import Any
@@ -63,23 +64,22 @@ def what_a_front_runs_past_its_contract(
 
 
 def no_contract_is_passed_by_a_front(graph: ImportGraph) -> None:
-    """Says each contract that what importing its sources runs would break, by an
+    """Refuses a contract that what importing its sources runs would break, by an
     import they write or by one a package's front makes, over the graph of the whole
-    workspace. Says and does not refuse: a rule fails the build only once CI has shown
-    it green."""
+    workspace."""
     passed = what_a_front_runs_past_its_contract(graph, the_contracts(),
                                                  the_modules_the_contracts_see())
 
     if passed:
         print(
-            "REPORTED, NOT REFUSED - importing these runs what their contract forbids, "
+            "importing these runs what their contract forbids, "
             "by an import they write or by one a package's front makes:\n"
             + "\n".join(f"  {contract}\n      {chain}" for contract, chain in passed)
             + "\nA package's `__init__` runs before any module of it: where a chain "
-            "passes through one, have it import nothing, and name the module instead."
+            "passes through one, have it import nothing, and name the module instead.",
+            file=sys.stderr
         )
-    else:
-        print("No package's front brings a contract's sources what the contract forbids.")
+        sys.exit(1)
 
 
 def _what_it_forbids_and_runs(source: str,

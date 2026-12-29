@@ -879,8 +879,8 @@ def guard_layering(session: nox.Session) -> None:
     packages its own extra of `apps` installs, which no contract can read. And it
     holds a vendor's client to the extra its adapter's package keeps it in, named
     by every process that runs the adapter - and a package that holds an adapter to
-    keeping its port, which is how that rule knows it. What it finds of the extras of
-    every other package it prints and does not refuse.
+    keeping its port, which is how that rule knows it - and every other package's
+    extras to the same.
 
     A guard rather than a note in `CLAUDE.md`, because the note was there while
     `incident_record` depended on an agent - a documented invariant nothing

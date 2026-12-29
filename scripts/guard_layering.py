@@ -28,11 +28,10 @@ fence cannot reach. And it holds every module to a vendor's SDK being imported
 by that vendor's adapter alone. import-linter sees a third party only with
 `include_external_packages`, which is global, and turns every `["*"]` contract
 against the standard library - so the graph with third parties in it is built
-here, for these two rules alone.
+here, once, for every rule that reads it.
 
-And it says each module that parses source for itself, which only `code_reading`
-may: two readers would say two things of one file. This one is said and not
-refused.
+And it refuses a module that parses source for itself, which only `code_reading`
+may: two readers would say two things of one file.
 
 And it holds every vendor's *name* to its adapter, which is not an import at all:
 a port declaring the vendor's settings, a kernel enum with a member per vendor,
@@ -66,14 +65,12 @@ its port is typed as.
 And it asks who files a call to a tool server in the replay log. Each tier's
 client files every call it had answered, through `core.replay.Receipts`, so
 anything else that ships and names `CallType.MCP`, other than to compare with it, or
-names `Receipts` and hands it to no client, is a second row for one call. This one is
-said and not refused.
+names `Receipts` and hands it to no client, is a second row for one call.
 
 And it holds a contract that forbids an import, and relaxes nothing, to what
 importing its sources runs. Importing any module of a package runs the package's
 `__init__` first, which no import written in the module says, so a contract
-import-linter finds kept can still have its process load what it forbids. This one
-is said and not refused.
+import-linter finds kept can still have its process load what it forbids.
 
 And it holds each process's root to what its process installs. The roots are
 one package, `apps`, with one extra per process (`argus-apps[web]`, ...), so
@@ -101,7 +98,7 @@ front would for everybody who imports the package. A distribution imported under
 another name than its own is in `IMPORTED_AS`, and a module that imports what an
 extra installs only when it is called is in `IMPORTED_WHEN_CALLED`. Nor does a
 process's extra name a package, or an extra of one, that its root does not import:
-its image would hold what nothing in it runs. These are said and not refused.
+its image would hold what nothing in it runs.
 
 And it holds that a vendor is one adapter and one line that chooses it. An
 adapter that several roots build is chosen in `apps.adapters`, which is no
@@ -270,7 +267,7 @@ def main() -> None:
     that reads code, no port carries its vendor's shape unexplained, the kernel
     installs its own two third parties alone, the walk reaches no unfenced store,
     only the walk admits, only the write tier writes, only the replay log files a
-    tool call - said and not refused - every root imports what its process
+    tool call, every root imports what its process
     installs, each vendor's client is installed with its adapter alone and each
     package that holds an adapter keeps its port, every other extra is named by
     whoever reaches it, no package's front runs what a

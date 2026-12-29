@@ -600,13 +600,12 @@ def each_client_is_installed_with_its_adapter(graph: ImportGraph) -> None:
 
 
 def every_extra_is_named_by_who_reaches_it(graph: ImportGraph) -> None:
-    """Says what `each_client_is_installed_with_its_adapter` refuses of the packages
+    """Refuses what `each_client_is_installed_with_its_adapter` does of the packages
     that keep a port, of every other package that declares an extra: `postgres`'s
     migrations, the postmortem's PDF. And, of every library, one that reaches
     another package's extra and does not name it, and a module outside an extra of
     its own package's that loads it. And of every process, what it installs and does
-    not run. Says and does not refuse: a rule fails the build only once CI has shown
-    it green."""
+    not run. All of them are said before any ends the run."""
     with APPS_CONFIGURATION.open("rb") as configuration:
         processes = tomllib.load(configuration)
 
@@ -665,11 +664,11 @@ def every_extra_is_named_by_who_reaches_it(graph: ImportGraph) -> None:
             + "\nTake them out of `IMPORTED_AS` in scripts/layering/lists.py."
         )
 
+    for each in said:
+        print(each, file=sys.stderr)
+
     if said:
-        print("REPORTED, NOT REFUSED - " + "\n".join(said))
-    else:
-        print("Every extra is named by whoever reaches it, and loaded by nobody else, and no "
-              "process installs what it does not run.")
+        sys.exit(1)
 
 
 def _the_clients_misplaced(without: list[tuple[str, str, str]],

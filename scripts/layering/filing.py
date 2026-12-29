@@ -1,5 +1,6 @@
 """Who may file a call to a tool server in the replay log."""
 import ast
+import sys
 from collections.abc import Mapping
 
 from scripts.layering.lists import (
@@ -120,8 +121,7 @@ def _is_the_type(of: ast.expr, bound: set[str]) -> bool:
 
 
 def only_the_log_files_a_tool_call() -> None:
-    """Says each module that could file a tool call beside its tier's client, and
-    refuses none."""
+    """Refuses a module that could file a tool call beside its tier's client."""
     modules = the_shipped_modules()
     named = the_tool_calls_filed_outside_the_log(
         {module: path.read_text(encoding="utf-8") for module, path in modules.items()}
@@ -129,7 +129,7 @@ def only_the_log_files_a_tool_call() -> None:
 
     if named:
         print(
-            f"REPORTED, NOT REFUSED - these name `{A_CALL_TYPE}.{A_TOOL_CALL}` outside "
+            f"these name `{A_CALL_TYPE}.{A_TOOL_CALL}` outside "
             f"`{WHO_FILES_A_TOOL_CALL}`, or `{WHAT_FILES_A_TOOL_CALL}` where nothing hands it "
             "to a client:\n"
             + "\n".join(
@@ -137,7 +137,7 @@ def only_the_log_files_a_tool_call() -> None:
                 for module, lineno in named
             )
             + "\nThe client files each answered call through `Receipts`, once: a second row "
-            "filed by whoever asked counts the call twice."
+            "filed by whoever asked counts the call twice.",
+            file=sys.stderr
         )
-    else:
-        print("Only a tier's client files a call to a tool server.")
+        sys.exit(1)

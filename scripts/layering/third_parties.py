@@ -125,20 +125,19 @@ def the_source_read_past_its_reader(graph: ImportGraph) -> list[tuple[str, str]]
 
 
 def source_is_read_by_its_reader_alone(graph: ImportGraph) -> None:
-    """Says each module that parses source past `code_reading`, over the graph of the
-    whole workspace. Says and does not refuse: a rule fails the build only once CI has
-    shown it green."""
+    """Refuses a module that parses source past `code_reading`, over the graph of the
+    whole workspace."""
     read = the_source_read_past_its_reader(graph)
 
     if read:
         print(
-            f"REPORTED, NOT REFUSED - these parse source, which only {THE_READER_OF_CODE} "
+            f"these parse source, which only {THE_READER_OF_CODE} "
             "may:\n"
             + "\n".join(f"  {importer} -> {parser}" for importer, parser in read)
-            + "\nAsk the file's language: `code_reading.the_language_of`."
+            + "\nAsk the file's language: `code_reading.the_language_of`.",
+            file=sys.stderr
         )
-    else:
-        print(f"No module but {THE_READER_OF_CODE}'s parses source.")
+        sys.exit(1)
 
 
 def every_vendor_is_spoken_by_its_adapter_alone(graph: ImportGraph) -> None:
