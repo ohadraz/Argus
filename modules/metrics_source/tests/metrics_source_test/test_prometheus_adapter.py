@@ -139,6 +139,18 @@ SOME_ERROR_RATE = "0.3"
 # How far back a figure the window has no reading of is looked for.
 A_DAY = timedelta(days=1)
 
+# The figures looked for so, being those every service has had at some time: a limit
+# or a cache it may lack, and one that never failed has no error rate.
+EVERY_SERVICE_HAS_HAD = [
+    field for field in QUERY_FOR
+    if field not in ("error_rate", "memory_limit_bytes", "cpu_limit_cores", "cache_hit_ratio")
+]
+
+# What is logged of a service no figure is answered for.
+NO_METRICS_OF_THE_SERVICE = (
+    "no metrics of the service, which is down, new or asked for by the wrong names"
+)
+
 # An IPv6 host left unclosed: what the client refuses as no URL at all.
 A_BASE_URL_THAT_IS_NO_URL = "http://[::1"
 # A host with an empty label, which no name can be spelled as: the client takes the
@@ -693,6 +705,271 @@ def test_a_figure_the_window_lacks_is_looked_for_over_the_day_the_window_ends() 
                                    end=_the_end_of(the_window_ends_in),
                                    of=asked)
         )
+
+
+@pytest.mark.unit
+def test_a_window_nothing_is_left_of_is_empty_where_every_figure_is_answered_today(
+    caplog: pytest.LogCaptureFixture
+) -> None:
+    # Its samples aged out, or were never taken: every query is named right, and
+    # nobody has anything to put right.
+    a_minute = datetime(2026, 10, 4, 12, 0, tzinfo=UTC)
+    months_later = a_minute + timedelta(days=90)
+
+    Scenario() \
+        .given(
+            prometheus := _a_prometheus_answering(
+                _every_fixed_query_answering_for(months_later - timedelta(hours=1))
+            )
+        ) \
+        .when(
+            lambda: buckets_between(
+                SOME_SERVICE, a_minute, a_minute,
+                settings=WATCHING_ONE_SERVICE, reported_by=SOME_SERVICE,
+                get=prometheus, rule_series=None, now=lambda: months_later)
+        ) \
+        .then(all_of(
+            the_answer_was([]),
+            _nothing_was_logged(caplog)
+        ))
+
+
+@pytest.mark.unit
+def test_figures_no_day_near_the_window_has_are_looked_for_over_the_day_up_to_now() -> None:
+    # A range of its own: one that ran from the window to now would hold more points
+    # than Prometheus answers with.
+    a_minute = datetime(2026, 10, 4, 12, 0, tzinfo=UTC)
+    months_later = a_minute + timedelta(days=90)
+    some_seconds = timedelta(seconds=40)
+    asked: Kept[httpx2.Request] = Kept()
+
+    Scenario() \
+        .given(
+            prometheus := _a_prometheus_answering(
+                _every_fixed_query_answering_for(months_later - timedelta(hours=1)), asked=asked
+            )
+        ) \
+        .when(
+            lambda: buckets_between(
+                SOME_SERVICE, a_minute, a_minute,
+                settings=WATCHING_ONE_SERVICE, reported_by=SOME_SERVICE,
+                get=prometheus, rule_series=None, now=lambda: months_later + some_seconds)
+        ) \
+        .then(
+            _the_last_question_was(QUERY_FOR["cpu_used_cores"],
+                                   start=(months_later - A_DAY).timestamp(),
+                                   end=months_later.timestamp(),
+                                   of=asked)
+        )
+
+
+@pytest.mark.unit
+def test_a_window_no_figure_is_answered_for_then_or_today_is_empty_and_warned_of(
+    caplog: pytest.LogCaptureFixture
+) -> None:
+    # Nobody heard from the service, which is what an empty window says. One whose
+    # names are all wrong looks the same, and the log alone can tell whoever set them.
+    a_minute = datetime(2026, 10, 4, 12, 0, tzinfo=UTC)
+    months_later = a_minute + timedelta(days=90)
+
+    Scenario() \
+        .given(
+            prometheus := _a_prometheus_answering({})
+        ) \
+        .when(
+            lambda: buckets_between(
+                SOME_SERVICE, a_minute, a_minute,
+                settings=WATCHING_ONE_SERVICE, reported_by=SOME_SERVICE,
+                get=prometheus, rule_series=None, now=lambda: months_later)
+        ) \
+        .then(all_of(
+            the_answer_was([]),
+            _the_service_was_warned_of(
+                caplog, looked_in_the_days_to=[a_minute + timedelta(minutes=1), months_later]
+            )
+        ))
+
+
+@pytest.mark.unit
+def test_the_address_a_silent_service_is_warned_of_at_carries_no_password(
+    caplog: pytest.LogCaptureFixture
+) -> None:
+    a_minute = datetime(2026, 10, 4, 12, 0, tzinfo=UTC)
+    some_address = "prometheus.invalid:9090/prometheus"
+
+    Scenario() \
+        .given(
+            prometheus := _a_prometheus_answering({}),
+            settings := as_handed(PrometheusSettings)(
+                prometheus_base_url=f"http://bobi:some-password@{some_address}"
+            )
+        ) \
+        .when(
+            lambda: buckets_between(
+                SOME_SERVICE, a_minute, a_minute,
+                settings=settings, reported_by=SOME_SERVICE,
+                get=prometheus, rule_series=None)
+        ) \
+        .then(
+            one_record_was_logged(caplog, "metrics_source.prometheus_adapter", logging.WARNING,
+                                  NO_METRICS_OF_THE_SERVICE,
+                                  values={"address": f"http://{some_address}"})
+        )
+
+
+@pytest.mark.unit
+def test_a_service_scraped_once_a_minute_is_an_error_naming_its_rates() -> None:
+    # A rate over a minute needs two samples in it and finds one, so every rate is
+    # empty beside gauges that answer.
+    a_minute = datetime(2026, 10, 4, 12, 0, tzinfo=UTC)
+    rates = ["request_volume", "cpu_used_cores"]
+    gauges = [field for field in EVERY_SERVICE_HAS_HAD if field not in rates]
+
+    Scenario() \
+        .given(
+            prometheus := _a_prometheus_answering({
+                **_every_fixed_query_answering_for(a_minute),
+                **{QUERY_FOR[field]: [] for field in [*rates, "error_rate"]}
+            })
+        ) \
+        .when(
+            attempting(lambda: buckets_between(
+                SOME_SERVICE, a_minute, a_minute,
+                settings=WATCHING_ONE_SERVICE, reported_by=SOME_SERVICE,
+                get=prometheus, rule_series=None))
+        ) \
+        .then(all_of(
+            an_error_was_raised(MetricsSourceUnavailable),
+            *(the_error_mentioned(QUERY_FOR[field]) for field in rates),
+            *(_the_error_never_mentioned(QUERY_FOR[field]) for field in gauges)
+        ))
+
+
+@pytest.mark.unit
+def test_of_a_window_nothing_is_left_of_only_the_figure_today_lacks_is_named() -> None:
+    a_minute = datetime(2026, 10, 4, 12, 0, tzinfo=UTC)
+    months_later = a_minute + timedelta(days=90)
+    answered_today = [field for field in EVERY_SERVICE_HAS_HAD if field != "cpu_used_cores"]
+
+    Scenario() \
+        .given(
+            prometheus := _a_prometheus_answering({
+                **_every_fixed_query_answering_for(months_later - timedelta(hours=1)),
+                QUERY_FOR["cpu_used_cores"]: []
+            })
+        ) \
+        .when(
+            attempting(lambda: buckets_between(
+                SOME_SERVICE, a_minute, a_minute,
+                settings=WATCHING_ONE_SERVICE, reported_by=SOME_SERVICE,
+                get=prometheus, rule_series=None, now=lambda: months_later))
+        ) \
+        .then(all_of(
+            an_error_was_raised(MetricsSourceUnavailable),
+            the_error_mentioned(QUERY_FOR["cpu_used_cores"]),
+            *(_the_error_never_mentioned(QUERY_FOR[field]) for field in answered_today)
+        ))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("before_the_window", [
+    pytest.param(timedelta(0), id="in-the-window"),
+    pytest.param(timedelta(hours=1), id="in-the-day-before-it")
+])
+def test_a_figure_missing_beside_one_that_was_there_is_an_error_whatever_today_answers(
+    before_the_window: timedelta
+) -> None:
+    # The samples of that day are held, so the one missing among them did not age
+    # out: it was not reported, or was under another name.
+    a_minute = datetime(2026, 10, 4, 12, 0, tzinfo=UTC)
+    months_later = a_minute + timedelta(days=90)
+    dont_care_reading = "1"
+    today = (_the_end_of(months_later - timedelta(hours=1)), dont_care_reading)
+
+    Scenario() \
+        .given(
+            prometheus := _a_prometheus_answering({
+                **{query: [today] for query in QUERY_FOR.values()},
+                QUERY_FOR["request_volume"]: [
+                    (_the_end_of(a_minute - before_the_window), dont_care_reading), today
+                ]
+            })
+        ) \
+        .when(
+            attempting(lambda: buckets_between(
+                SOME_SERVICE, a_minute, a_minute,
+                settings=WATCHING_ONE_SERVICE, reported_by=SOME_SERVICE,
+                get=prometheus, rule_series=None, now=lambda: months_later))
+        ) \
+        .then(all_of(
+            an_error_was_raised(MetricsSourceUnavailable),
+            the_error_mentioned(QUERY_FOR["cpu_used_cores"]),
+            _the_error_never_mentioned(QUERY_FOR["request_volume"])
+        ))
+
+
+@pytest.mark.unit
+def test_requests_counted_under_no_code_are_an_error_though_today_s_are_counted_under_one(
+) -> None:
+    a_minute = datetime(2026, 10, 4, 12, 0, tzinfo=UTC)
+    months_later = a_minute + timedelta(days=90)
+    today = _the_end_of(months_later - timedelta(hours=1))
+
+    Scenario() \
+        .given(
+            prometheus := _a_prometheus_answering(
+                _every_fixed_query_answering_for(a_minute)
+                | {QUERY_FOR["error_rate"]: [(today, SOME_ERROR_RATE)],
+                   WHAT_WAS_ANSWERED_WITHOUT_FAILING: [(today, "200")]}
+            )
+        ) \
+        .when(
+            attempting(lambda: buckets_between(
+                SOME_SERVICE, a_minute, a_minute,
+                settings=WATCHING_ONE_SERVICE, reported_by=SOME_SERVICE,
+                get=prometheus, rule_series=None, now=lambda: months_later))
+        ) \
+        .then(all_of(
+            an_error_was_raised(MetricsSourceUnavailable),
+            the_error_mentioned(QUERY_FOR["error_rate"]),
+            the_error_mentioned(WHAT_WAS_ANSWERED_WITHOUT_FAILING)
+        ))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("into_the_minute", [
+    pytest.param(timedelta(0), id="as-its-last-minute-begins"),
+    pytest.param(timedelta(seconds=30), id="within-its-last-minute"),
+    pytest.param(timedelta(seconds=60), id="as-its-last-minute-ends"),
+    pytest.param(timedelta(seconds=90), id="within-the-minute-after")
+])
+def test_a_window_that_ends_now_is_looked_for_over_one_day_and_no_other(
+    into_the_minute: timedelta, caplog: pytest.LogCaptureFixture
+) -> None:
+    # The day it ends is the day up to now, and has just been asked for.
+    a_minute = datetime(2026, 10, 4, 12, 0, tzinfo=UTC)
+    asked: Kept[httpx2.Request] = Kept()
+
+    Scenario() \
+        .given(
+            prometheus := _a_prometheus_answering({}, asked=asked)
+        ) \
+        .when(
+            lambda: buckets_between(
+                SOME_SERVICE, a_minute, a_minute,
+                settings=WATCHING_ONE_SERVICE, reported_by=SOME_SERVICE,
+                get=prometheus, rule_series=None, now=lambda: a_minute + into_the_minute)
+        ) \
+        .then(all_of(
+            the_answer_was([]),
+            _the_service_was_warned_of(
+                caplog, looked_in_the_days_to=[a_minute + timedelta(minutes=1)]
+            ),
+            _the_queries_asked_were(
+                [*QUERY_FOR.values(), *(QUERY_FOR[field] for field in EVERY_SERVICE_HAS_HAD)],
+                asked
+            )
+        ))
 
 
 @pytest.mark.unit
@@ -1714,7 +1991,7 @@ def _the_queries_asked_were(expected: Iterable[str],
 
         if queries != sorted(expected):
             raise AssertionError(
-                f"Expected each fixed query asked once and nothing more, "
+                f"Expected these queries asked and nothing more, "
                 f"{sorted(expected)}, and these were asked: {queries}."
             )
 
@@ -1817,6 +2094,45 @@ def _every_request_asked_from(start: float,
             raise AssertionError(
                 f"Expected every request to ask from [{start}] to [{to}], but the "
                 f"windows asked for were {sorted(windows)}."
+            )
+
+        return True
+
+    return assertion
+
+
+def _the_service_was_warned_of(caplog: pytest.LogCaptureFixture,
+                               *,
+                               looked_in_the_days_to: list[datetime]) -> Assertion[Any]:
+    return one_record_was_logged(
+        caplog, "metrics_source.prometheus_adapter", logging.WARNING, NO_METRICS_OF_THE_SERVICE,
+        values={
+            "service": SOME_SERVICE,
+            "address": SOME_BASE_URL,
+            "looked_in_the_days_to": [to_iso(moment) for moment in looked_in_the_days_to],
+            "names_are_set_in": ["PROMETHEUS_QUERIES", "PROMETHEUS_SERVICE_LABEL"]
+        }
+    )
+
+
+def _nothing_was_logged(caplog: pytest.LogCaptureFixture) -> Assertion[Any]:
+    def assertion(dont_care_buckets: Any) -> bool:
+        if caplog.records:
+            raise AssertionError(
+                f"Expected nothing to be logged, got "
+                f"{[record.getMessage() for record in caplog.records]}."
+            )
+
+        return True
+
+    return assertion
+
+
+def _the_error_never_mentioned(unwanted: str) -> Assertion[Exception | None]:
+    def assertion(error: Exception | None) -> bool:
+        if unwanted in str(error):
+            raise AssertionError(
+                f"Expected the failure not to mention [{unwanted}], got [{error}]."
             )
 
         return True

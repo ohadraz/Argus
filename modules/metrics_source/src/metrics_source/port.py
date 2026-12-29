@@ -23,12 +23,14 @@ class MetricsSource(Protocol):
     A `Protocol` so that a test doubling it has something introspectable, and
     so that the read tier names the port rather than any vendor behind it.
     Raises `MetricsSourceUnavailable` where the source cannot be read, holds
-    another service's metrics with nothing to tell the two apart, or is asked for a
-    figure by a name it never had it under - an empty list already means a window
-    nobody heard from, and another service's minutes would come back in the shape of
-    a right answer. The rule's series is not part of
-    that promise: a source that cannot read it leaves the readings off and
-    serves the window.
+    another service's metrics with nothing to tell the two apart, or answers for some
+    figures of a service and never for another, which it then has under some other name.
+    An empty list already means a window nobody heard from - of a service that is down
+    or new, or whose samples aged out or were never taken - and another service's
+    minutes would come back in the shape of a right answer. A source asked by names that
+    are all wrong answers nothing either, so that too is an empty list. The rule's
+    series is not part of that promise: a source that cannot read it leaves the
+    readings off and serves the window.
     """
 
     def __call__(self,

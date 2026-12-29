@@ -173,7 +173,9 @@ def test_a_window_runs_from_the_first_minute_begun_in_it_to_the_one_it_ends_in(
 @EVERY_ADAPTER
 @pytest.mark.parametrize("last_heard_from", [
     pytest.param(MINUTES[1], id="minutes-before-it"),
-    pytest.param(MINUTES[4] - A_DAY, id="a-day-before-it-ended")
+    pytest.param(MINUTES[4] - A_DAY, id="a-day-before-it-ended"),
+    pytest.param(MINUTES[4] - A_DAY - _A_MINUTE, id="over-a-day-before-it-ended"),
+    pytest.param(MINUTES[4] + A_DAY, id="only-since-it-ended")
 ])
 def test_a_window_nobody_heard_from_is_empty(stand_up: _StandsUp,
                                              last_heard_from: datetime) -> None:
@@ -185,21 +187,13 @@ def test_a_window_nobody_heard_from_is_empty(stand_up: _StandsUp,
 
 @pytest.mark.unit
 @EVERY_ADAPTER
-def test_a_source_that_held_nothing_in_the_day_is_unavailable_rather_than_empty(
-    stand_up: _StandsUp
-) -> None:
-    # Empty would say a service had gone quiet, of one nothing was ever read of:
-    # asked about by a name the source does not have it under.
-    a_minute_over_a_day_before = MINUTES[4] - A_DAY - _A_MINUTE
-
+def test_a_window_of_a_service_that_was_never_heard_from_is_empty(stand_up: _StandsUp) -> None:
+    # New, or down for as long as the source remembers: nobody heard from it, which is
+    # what no minutes say.
     Scenario() \
-        .given(source := stand_up(_a_source_last_heard_from_at(a_minute_over_a_day_before))) \
-        .when(attempting(lambda: source(SOME_SERVICE, MINUTES[3], MINUTES[4],
-                                        rule_series=None))) \
-        .then(all_of(
-            an_error_was_raised(MetricsSourceUnavailable),
-            the_error_mentioned(SOME_SERVICE)
-        ))
+        .given(source := stand_up(_a_source_holding())) \
+        .when(lambda: source(SOME_SERVICE, MINUTES[3], MINUTES[4], rule_series=None)) \
+        .then(the_answer_was([]))
 
 
 @pytest.mark.unit

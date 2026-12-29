@@ -20,7 +20,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Any, Final
 
 import httpx2
-from core import UNREADABLE, said_in_its_words, said_with_its_type, to_iso
+from core import UNREADABLE, said_in_its_words, said_with_its_type, to_iso, utc_now
 from evidence_contract import RULE_READING_FIELD, MetricBucket, RuleReading, RuleSeries, SeriesQuery
 from http_applying import REQUEST_FAILED
 
@@ -74,9 +74,10 @@ _A_SHAPE_THIS_CANNOT_READ: Final = (*UNREADABLE, OSError)
 
 _A_MINUTE: Final = timedelta(minutes=1)
 
-# How far back a figure the window has no reading of is looked for. Longer than an
-# incident goes unnoticed, so that a service that is down, or whose metrics a deploy
-# renamed, is still told from one asked about by the wrong name.
+# How far back a figure the window has no reading of is looked for, from the window's
+# end and, where that day has none of them, from now. Longer than an incident goes
+# unnoticed, so that a service that is down, or whose metrics a deploy renamed, is
+# still told from one asked about by the wrong name.
 _A_DAY: Final = timedelta(days=1)
 
 # The bucket fields counted in whole numbers. Prometheus answers every value as
@@ -89,6 +90,10 @@ _WHOLE_NUMBERS: Final = frozenset({
 # The variable a deployment declares its services in, named in a refusal because it
 # is what whoever reads one has to correct.
 THE_SERVICES_DECLARED_IN: Final = "TARGET_REPOSITORIES"
+
+# The variables a deployment says in what each figure is asked for by, and which
+# service it is of: what to look at where nothing at all is answered.
+THE_NAMES_ARE_SET_IN: Final = ("PROMETHEUS_QUERIES", "PROMETHEUS_SERVICE_LABEL")
 
 
 @dataclass(frozen=True)
@@ -269,7 +274,8 @@ def buckets_between(service: str,
                     get: Get = httpx2.get,
                     *,
                     rule_series: RuleSeries | None,
-                    reported_by: str | None) -> list[MetricBucket]:
+                    reported_by: str | None,
+                    now: Callable[[], datetime] = utc_now) -> list[MetricBucket]:
     """The minute buckets of `service` between two instants, as Prometheus
     reports them.
 
@@ -295,9 +301,13 @@ def buckets_between(service: str,
 
     A figure every bucket needs and the window has no reading of is asked for once
     more, over the day the window ends (`_refuse_figures_that_never_were`). One that
-    was never there is `MetricsSourceUnavailable`, naming its query: each of the
-    window's minutes lacks it, and dropped for that they would say that nobody heard
-    from a service that is up.
+    is not there either, beside others that are, is `MetricsSourceUnavailable`, naming
+    its query: each of the window's minutes lacks it, and dropped for that they would
+    say that nobody heard from a service that is up. Where that day has none of them,
+    they are looked for in the day up to `now`, and those missing there beside others
+    that are not are named in the same way. Where neither day has any, nobody heard from
+    the service: the window is empty, and a warning says where its names are set, since
+    one whose names are all wrong looks the same.
 
     `rule_series` is one more query, the paging rule's own, asked the same way
     and set on each minute it answers for - or, where it is a query a field was
@@ -334,7 +344,8 @@ def buckets_between(service: str,
         for minute, value in _samples_in(_asked(get, url, {QUERY: query, **window})):
             readings[minute][field] = value
 
-    _refuse_figures_that_never_were(get, url, last + _A_MINUTE, readings, queries, service)
+    _refuse_figures_that_never_were(get, url, last + _A_MINUTE, readings, queries, service,
+                                    settings, now)
 
     # Before the rule's readings, which are these fields' own where the rule's
     # query is one of theirs.
@@ -370,14 +381,29 @@ def _refuse_figures_that_never_were(get: Get,
                                     until: datetime,
                                     fields: Mapping[datetime, Mapping[str, float]],
                                     queries: _Queries,
-                                    service: str) -> None:
+                                    service: str,
+                                    settings: PrometheusSettings,
+                                    now: Callable[[], datetime]) -> None:
     """Raises `MetricsSourceUnavailable` where a figure every service has had is in
-    none of the minutes read, and was never there in the day before `until` either.
+    none of the minutes read nor in the day before `until`, and another of them is - or,
+    where none is, where the day up to `now` has another and not it.
+
+    A figure is said to be named wrong only beside one that is named right. Where
+    neither day has any, nobody heard from the service, and that is logged as a warning
+    and not raised: it is down, or new, or its names are all wrong, and nothing
+    Prometheus answers tells these apart.
 
     The window alone does not say which it is. An idle service answers its latency
     with `NaN`, which is no reading; one that is down answers nothing; and one whose
     metrics a deploy renamed has stopped answering under the old name. Each is asked
     for by the right name, had its series that day, and is left for the window to say.
+
+    A day with none of them says nothing of their names: its samples aged out, or were
+    never taken. Today's are asked for then, in a range of their own, since one from
+    `until` to now may hold more points than Prometheus answers with. A window that
+    ends in the present asks nothing more: its day is today. An incident whose figures
+    were all renamed since, read once its samples are gone, is therefore answered with
+    an empty window, and with no warning where today's names are the ones asked by.
 
     Asked by the figure's own query, so that what is tried is what was read by. A
     latency is therefore looked for at its quantile, which a histogram has none of.
@@ -389,20 +415,43 @@ def _refuse_figures_that_never_were(get: Get,
         and not any(field in reading for reading in fields.values())
         and not _it_was_there(get, url, query, until)
     }
+    days_to = [until]
+    today = _the_minute_of(now())
 
-    if never_there:
-        raise _nothing_under(never_there, service, until)
+    if never_there.keys() == _EVERY_SERVICE_HAS_HAD and until < today:
+        days_to.append(today)
+        never_there = {field: query for field, query in never_there.items()
+                       if not _it_was_there(get, url, query, today)}
+
+    if never_there.keys() == _EVERY_SERVICE_HAS_HAD:
+        logger.warning(
+            "no metrics of the service, which is down, new or asked for by the wrong names",
+            extra={
+                "service": service,
+                "address": _without_a_password(settings.prometheus_base_url),
+                "looked_in_the_days_to": [to_iso(day_to) for day_to in days_to],
+                "names_are_set_in": list(THE_NAMES_ARE_SET_IN)
+            }
+        )
+    elif never_there:
+        raise _nothing_under(never_there, service, *days_to)
+
+
+def _without_a_password(address: str) -> str:
+    """`address` without the user and password it may carry, for the log to say."""
+    return str(httpx2.URL(address).copy_with(userinfo=b""))
 
 
 def _nothing_under(queries: Mapping[str, str],
                    service: str,
-                   until: datetime) -> MetricsSourceUnavailable:
-    """What is said of figures nothing answered in the day before `until`, each with
-    the query it was asked for by: that is what has to be corrected."""
+                   *days_to: datetime) -> MetricsSourceUnavailable:
+    """What is said of figures nothing answered in the day before each of `days_to`,
+    each with the query it was asked for by: that is what has to be corrected."""
+    days = " nor in ".join(f"the day to [{to_iso(until)}]" for until in days_to)
     asked = "; ".join(f"{figure}, asked for by [{query}]" for figure, query in queries.items())
 
     return MetricsSourceUnavailable(
-        f"Prometheus had nothing for [{service}] in the day to [{to_iso(until)}] under: "
+        f"Prometheus had nothing for [{service}] in {days} under: "
         f"{asked}. It is named otherwise there, nothing reports it or has yet, or it is "
         f"scraped too seldom for the range its query reads"
     )

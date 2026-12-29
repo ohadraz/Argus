@@ -13,7 +13,8 @@ beside those already there, so it is asked of the real one: the two do well and
 badly over the same minutes, and each has to come back as if it were alone.
 
 And the stand-in always has a minute to answer with, so a service that stopped, and
-one never watched, are asked about here too: the first is silence, the second is not.
+one never watched, are asked about here too: both are silence, and of the second the
+log says that its name, or its metrics', may be wrong.
 
 A latency exported as a histogram, which the shop's is not, is asked about for the
 query a deployment declares for it: that PromQL reads it is Prometheus's to say.
@@ -25,6 +26,7 @@ the container that then serves them.
 
 from __future__ import annotations
 
+import logging
 import subprocess
 import time
 from collections.abc import Iterator, Mapping
@@ -41,6 +43,7 @@ from argus_testkit import (
     an_error_was_raised,
     as_handed,
     attempting,
+    one_record_was_logged,
     the_answer_was,
     the_error_mentioned,
 )
@@ -208,23 +211,27 @@ def test_a_service_that_stopped_answering_is_read_as_silent(
 
 
 @pytest.mark.contract
-def test_a_service_prometheus_never_heard_of_is_an_error_and_not_silence(
-    a_prometheus_watching_two_services: str
+def test_a_service_prometheus_never_heard_of_is_read_as_silent_and_warned_of(
+    a_prometheus_watching_two_services: str, caplog: pytest.LogCaptureFixture
 ) -> None:
+    # Of the other two there are answers, and none of them says how this one is named.
     a_service_it_does_not_watch = "bobi-service"
 
     Scenario() \
-        .when(attempting(lambda: buckets_between(
+        .when(lambda: buckets_between(
             a_service_it_does_not_watch, SOME_CALM_MINUTES[0], THE_FAILING_MINUTES[-1],
             as_handed(PrometheusSettings)(
                 prometheus_base_url=a_prometheus_watching_two_services,
                 prometheus_service_label=THE_SERVICES_LABEL
             ),
             rule_series=None, reported_by=None
-        ))) \
+        )) \
         .then(all_of(
-            an_error_was_raised(MetricsSourceUnavailable),
-            the_error_mentioned(a_service_it_does_not_watch)
+            the_answer_was([]),
+            one_record_was_logged(caplog, "metrics_source.prometheus_adapter", logging.WARNING,
+                                  "no metrics of the service, which is down, new or asked for "
+                                  "by the wrong names",
+                                  values={"service": a_service_it_does_not_watch})
         ))
 
 
