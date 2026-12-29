@@ -116,7 +116,10 @@ def test_a_delivery_about_anything_else_is_accepted() -> None:
             TestClient(webhook_app) as client:
         Scenario() \
             .when(lambda: client.post(ONCALL_WEBHOOK, content=DONT_CARE_BODY)) \
-            .then(the_response_was(HttpStatus.ACCEPTED))
+            .then(all_of(
+                the_response_was(HttpStatus.ACCEPTED),
+                _it_said({"received": True})
+            ))
 
 
 @pytest.mark.component
@@ -297,6 +300,17 @@ def _the_platform_being(platform: Any) -> Generator[None]:
         yield
     finally:
         webhook_app.dependency_overrides.pop(oncall_platform_of, None)
+
+
+def _it_said(expected: dict[str, object]) -> Assertion[httpx2.Response]:
+    """The answer's body, whole: a boolean told from the word for it."""
+    def assertion(response: httpx2.Response) -> bool:
+        if response.json() != expected:
+            raise AssertionError(f"Expected the answer {expected}, got {response.json()}.")
+
+        return True
+
+    return assertion
 
 
 def _the_account_says_it_was_reported_as(incident_id: str,

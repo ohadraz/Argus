@@ -20,6 +20,7 @@ from opentelemetry import propagate
 from opentelemetry.context import Context
 from opentelemetry.trace import Span, SpanKind, Tracer
 from postgres import Connections
+from pydantic import BaseModel, ConfigDict
 
 from web_serving.serving import TheBody, Tracing, UsingConnections, refuse_a_second
 
@@ -69,10 +70,16 @@ def hear_alerts_from(app: FastAPI, alert_sources: Mapping[str, AlertSource]) -> 
 
 type UsingAlertSources = Annotated[Mapping[str, AlertSource], Depends(alert_sources_of)]
 
-# What a delivery is answered with: the incident of the first service it is
-# about, and those of all of them, in the order the delivery names them. The
-# first on its own because it is what a sender of one alert reads.
-type Answered = dict[str, str | list[str] | None]
+
+class Answered(BaseModel):
+    """What a delivery is answered with: the incident of the first service it is
+    about, and those of all of them, in the order the delivery names them. The
+    first on its own because it is what a sender of one alert reads."""
+
+    model_config = ConfigDict(frozen=True)
+
+    incident_id: str | None
+    incident_ids: list[str]
 
 
 @alert_router.post("/webhooks/alerts", status_code=202)
@@ -157,7 +164,7 @@ def _a_delivery(body: bytes,
             ) from unreadable
 
         if isinstance(delivered, OnlyResolved):
-            return {"incident_id": None, "incident_ids": []}
+            return Answered(incident_id=None, incident_ids=[])
 
         incident_ids: list[str] = []
         failures: list[tuple[Alert, Exception]] = []
@@ -184,7 +191,7 @@ def _a_delivery(body: bytes,
 
             raise the_first
 
-        return {"incident_id": incident_ids[0], "incident_ids": [*incident_ids]}
+        return Answered(incident_id=incident_ids[0], incident_ids=incident_ids)
 
 
 def _taken_in(alert: Alert, received_in: Span, connections: Connections) -> str:

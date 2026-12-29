@@ -45,6 +45,7 @@ from postmortem_rendering import (
     the_reported_resolution,
 )
 from postmortem_rendering.pdf import as_pdf, synopsis_as_pdf
+from pydantic import BaseModel, ConfigDict
 from starlette.exceptions import HTTPException as AnyHTTPException
 from web_serving import EndingAtAPersonsWord, connections_of, hear_alerts_from, holding_a_pool
 from wording import said_as_a_time
@@ -62,6 +63,16 @@ from web_pages.views import (
 )
 
 logger = logging.getLogger(__name__)
+
+
+class Ended(BaseModel):
+    """What a person who ended an incident is answered with: which, and as what."""
+
+    model_config = ConfigDict(frozen=True)
+
+    incident_id: str
+    status: IncidentStatus
+
 
 # Who a person ending an incident from this page is recorded as. Argus has no
 # users yet, so whoever pressed the button is the one person the demo has - and
@@ -211,7 +222,7 @@ templates.env.filters["version"] = lambda rows: a_version_of(*rows)
 
 
 @page_router.post("/incidents/{incident_id}/withdraw")
-def withdraw(incident_id: TheIncidentAskedFor, ending: EndingAtAPersonsWord) -> dict[str, str]:
+def withdraw(incident_id: TheIncidentAskedFor, ending: EndingAtAPersonsWord) -> Ended:
     """Withdraws an incident from Argus, at somebody's say-so.
 
     The one thing this application exposes that changes an incident, and it is
@@ -237,14 +248,14 @@ def withdraw(incident_id: TheIncidentAskedFor, ending: EndingAtAPersonsWord) -> 
                                                 channel=ReportChannel.ARGUS_UI)),
             refused=f"incident {incident_id} has already ended")
 
-    return {"incident_id": incident_id, "status": IncidentStatus.WITHDRAWN}
+    return Ended(incident_id=incident_id, status=IncidentStatus.WITHDRAWN)
 
 
 @page_router.post("/incidents/{incident_id}/resolve")
 def resolve(incident_id: TheIncidentAskedFor,
             response: Response,
             ending: EndingAtAPersonsWord,
-            note: Annotated[str, Form()] = "") -> dict[str, str]:
+            note: Annotated[str, Form()] = "") -> Ended:
     """Records that a person reports the incident over, at their say-so.
 
     The withdrawal's sibling, and the same arrangement: the incident is named,
@@ -270,7 +281,7 @@ def resolve(incident_id: TheIncidentAskedFor,
 
     response.headers["HX-Refresh"] = "true"
 
-    return {"incident_id": incident_id, "status": IncidentStatus.RESOLVED}
+    return Ended(incident_id=incident_id, status=IncidentStatus.RESOLVED)
 
 
 def _answer(ended: PersonsEnding, *, refused: str) -> None:

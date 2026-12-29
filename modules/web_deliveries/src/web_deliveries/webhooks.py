@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Mapping, Sequence
-from typing import Annotated
+from typing import Annotated, Literal
 
 from alert_source import AlertSource
 from chat_platform import ChatDeliveryUnreadable, ChatDeliveryUnverified, ChatPlatformReads
@@ -37,6 +37,7 @@ from oncall_source import (
 )
 from postgres import Connections, DatabaseSettings
 from push_source import PushSource, PushUnreadable, PushUnverified
+from pydantic import BaseModel, ConfigDict
 from repository_index.records import record_pushed
 from web_serving import (
     EndingAtAPersonsWord,
@@ -166,6 +167,26 @@ type UsingChatPlatforms = Annotated[Mapping[str, ChatPlatformReads],
                                     Depends(chat_platforms_of)]
 
 
+class Recorded(BaseModel):
+    """What a push is answered with: the repository whose move was recorded, if one was."""
+
+    model_config = ConfigDict(frozen=True)
+
+    recorded: str | None
+
+
+class Received(BaseModel):
+    """What a delivery is answered with where its sender reads the status alone.
+
+    Its field is given each time, never defaulted: the chat platform's handshake is
+    answered with a dictionary of its own, and one that could be read as this would lose
+    what it says."""
+
+    model_config = ConfigDict(frozen=True)
+
+    received: Literal[True]
+
+
 @webhook_router.get("/health")
 def health() -> dict[str, str]:
     """Whether this process is serving, for whatever starts it or watches over it.
@@ -183,7 +204,7 @@ def receive_a_push(source: str,
                    body: TheBody,
                    connections: UsingConnections,
                    watched: Watching,
-                   sources: UsingPushSources) -> dict[str, str | None]:
+                   sources: UsingPushSources) -> Recorded:
     """Where the sender named `source` says that a repository this deployment
     indexes has moved, which is recorded (spec §11).
 
@@ -229,7 +250,7 @@ def receive_a_push(source: str,
             status_code=422, detail=f"the push could not be read: {unreadable}"
         ) from unreadable
 
-    return {"recorded": recorded}
+    return Recorded(recorded=recorded)
 
 
 @webhook_router.post("/webhooks/oncall", status_code=202)
@@ -237,7 +258,7 @@ def receive_oncall_delivery(request: Request,
                             body: TheBody,
                             platform: UsingOnCallPlatform,
                             connections: UsingConnections,
-                            ending: EndingAtAPersonsWord) -> dict[str, str]:
+                            ending: EndingAtAPersonsWord) -> Received:
     """Where the on-call platform tells Argus what happened to its incidents.
 
     One delivery is acted on - a person resolving an incident Argus has - and
@@ -285,7 +306,7 @@ def receive_oncall_delivery(request: Request,
         logger.warning("on-call platform unreadable", exc_info=True)
         raise HTTPException(status_code=503, detail=str(unavailable)) from unavailable
 
-    return {"received": "true"}
+    return Received(received=True)
 
 
 @webhook_router.post("/webhooks/{platform}/events")
@@ -295,7 +316,7 @@ def receive_chat_delivery_from(platform: str,
                                body: TheBody,
                                platforms: UsingChatPlatforms,
                                connections: UsingConnections,
-                               ending: EndingAtAPersonsWord) -> dict[str, str]:
+                               ending: EndingAtAPersonsWord) -> dict[str, str] | Received:
     """Where the chat platform named `platform` tells Argus what a person wrote
     where it can see, and which button on one of its messages they pressed.
 
@@ -352,7 +373,7 @@ def receive_chat_delivery_from(platform: str,
             status_code=422, detail=f"the delivery could not be read: {unreadable}"
         ) from unreadable
 
-    return answer if answer is not None else {"received": "true"}
+    return answer if answer is not None else Received(received=True)
 
 
 class _TheChatRecord:
