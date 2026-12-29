@@ -2634,6 +2634,24 @@ def test_how_a_new_process_started_takes_nothing_off_the_wait_for_a_recovery() -
 
 
 @pytest.mark.unit
+def test_a_new_process_that_goes_on_failing_on_and_off_is_judged_once_its_start_is_over() -> None:
+    # Each of its bad minutes moved the deadline once, so it was watched for as long as it
+    # had them, and every other incident waited behind it.
+    slow_and_clear_by_turns = [(2, _SLOW), (1, _CALM)] * 5 + [(2, _SLOW)]
+    bad_and_good_by_turns = [_A_TENTH_FAILS, _CALM] * 10 + [_CALM]
+    service = _AServiceAsItRuns(slow_and_clear_by_turns, a_new_process=True,
+                                since=bad_and_good_by_turns)
+
+    Scenario() \
+        .given(service) \
+        .when(lambda: what_watching_the_service_settled(**_a_watch_as_it_runs(service))) \
+        .then(all_of(
+            _the_verdict_is(Verdict.CONFIRMED),
+            _it_was_watched_for_less_than(service, timedelta(minutes=10))
+        ))
+
+
+@pytest.mark.unit
 @_BY_ITS_RULE_AND_BY_THE_LEVELS
 def test_a_look_that_finds_more_requests_failing_says_so(*, by_its_rule: bool) -> None:
     # The slowdown is over, so "still at the incident's level" is not what it found.
@@ -6169,6 +6187,22 @@ def _the_reason_does_not_mention(forbidden: str) -> Assertion[Settled]:
             raise AssertionError(
                 f"Expected the watch's reason not to mention [{forbidden}], "
                 f"got [{settled.because}]."
+            )
+
+        return True
+
+    return assertion
+
+
+def _it_was_watched_for_less_than(service: _AServiceAsItRuns,
+                                  limit: timedelta) -> Assertion[Settled]:
+    def assertion(settled: Settled) -> bool:
+        watched_for = service.now() - service.acted_at
+
+        if watched_for >= limit:
+            raise AssertionError(
+                f"Expected a verdict within [{limit}] of the change, and it took "
+                f"[{watched_for}]: [{settled.because}]."
             )
 
         return True

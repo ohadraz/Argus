@@ -555,7 +555,8 @@ class _Wait:
     # back.
     watch_until: datetime
     # The first minute a recovery is looked for in: the first that wholly followed the
-    # change, or the one after the last a new process failed more in as it started.
+    # change, or the one after the last a new process failed more in as it started, which
+    # is over in `_A_NEW_PROCESS_MAY_FAIL_FOR`.
     judged_from: datetime
 
     @property
@@ -599,8 +600,10 @@ class _Wait:
         Lasted is as long as a state does. Counted from the change and from where these
         minutes began as well: one noisy minute late in a long wait is no state. From the
         change a new process has longer (`_A_NEW_PROCESS_MAY_FAIL_FOR`). How it started is
-        not how it runs, so a recovery is looked for after the last minute it failed more
-        in, and is waited for as long from there.
+        not how it runs, so a recovery is looked for after the last minute of its start it
+        failed more in, and is waited for as long from there. A minute it fails more in
+        once that is over is how it runs, and moves no deadline: a service failing on and
+        off would be waited for without an end.
         """
         self.narrator.say(
             RecoveryChecked,
@@ -619,7 +622,8 @@ class _Wait:
 
         if a_new_process_serves_since(buckets, self.first_whole_minute, self.acted_in):
             may_fail_for = _A_NEW_PROCESS_MAY_FAIL_FOR
-            self.judged_from = the_next_minute
+            its_start_is_over = self.first_minute_begins + timedelta(minutes=may_fail_for)
+            self.judged_from = min(the_next_minute, its_start_is_over)
 
         it_has_lasted_at = max(
             self.first_minute_begins + timedelta(minutes=may_fail_for),
