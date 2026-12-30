@@ -55,14 +55,28 @@
     return clock.stood + (performance.now() - clock.heard) * clock.speed;
   }
 
-  // Ahead of everything below that counts from it as the page opens.
+  // All that is done once, as the page opens, and in this order: what counts time
+  // needs the clock, the first redraw needs the status and the incident to compare
+  // with, and a table is put at its row before what sticks over it is measured.
   document.addEventListener('DOMContentLoaded', function () {
+    takeUpTheClock();
+    announced = theStatusShown();
+    theIncidentChanged();
+    takeUpTheNotes();
+    frames(open);
+    elapse();
+    sayTheLocalTimes();
+    fitAndReserve();
+    watchWhatSticks();
+  });
+
+  function takeUpTheClock() {
     var polled = document.querySelector('[data-now]');
 
     if (polled) { setTheClock(polled.dataset.now, polled.dataset.speed); }
 
     answeredAt = now();
-  });
+  }
 
   document.addEventListener('htmx:beforeSwap', function (event) {
     var target = event.detail.target;
@@ -300,8 +314,6 @@
   // Nothing is said of the status a page opens with, which is on it to read.
   var announced = null;
 
-  document.addEventListener('DOMContentLoaded', function () { announced = theStatusShown(); });
-
   function announceTheStatus() {
     var status = theStatusShown();
 
@@ -330,9 +342,6 @@
   // The incident the page is showing, and null on a page that shows none. Only
   // the front page moves from one to another.
   var showing = null;
-
-  // Asked once as the page opens, so the first redraw has one to compare with.
-  document.addEventListener('DOMContentLoaded', theIncidentChanged);
 
   function theIncidentChanged() {
     var shown = document.querySelector('[data-live-incident]');
@@ -381,7 +390,6 @@
     return 'what-ended-' + note.form.dataset.resolve;
   }
 
-  document.addEventListener('DOMContentLoaded', takeUpTheNotes);
   // A browser may keep the page it leaves whole, and going back shows it as it was
   // left, with the note as it was then.
   window.addEventListener('pageshow', takeUpTheNotes);
@@ -432,8 +440,6 @@
     }
   }
 
-  document.addEventListener('DOMContentLoaded', function () { frames(open); });
-
   // The elapsed time is a clock, not a fact about the incident, so the browser
   // counts it, on Argus's clock: kept on the server it would change on every
   // poll, every poll would be a change, and nothing above would ever skip a
@@ -479,7 +485,6 @@
                                         : Math.floor(seconds / 60) + ' min') + ' ago';
   }
 
-  document.addEventListener('DOMContentLoaded', elapse);
   setInterval(elapse, 1000);
 
   // Each UTC time in a postmortem, said again on the reader's own clock, on the
@@ -514,8 +519,6 @@
 
     return at.toLocaleTimeString([], parts);
   }
-
-  document.addEventListener('DOMContentLoaded', sayTheLocalTimes);
 
   // The masthead shrinks once the page has been scrolled, and comes back at
   // the top. One class, so the sizes stay in the stylesheet with the rest.
@@ -644,11 +647,9 @@
     fitTheMasthead();
   }
 
-  document.addEventListener('DOMContentLoaded', fitAndReserve);
   // The artwork decides the full height and is not measurable until it has
   // loaded, so the reservation is taken again once it has.
   window.addEventListener('load', fitAndReserve);
-  document.addEventListener('DOMContentLoaded', watchWhatSticks);
   document.addEventListener('htmx:afterSwap', watchWhatSticks);
   window.addEventListener('scroll', fitTheMasthead, {passive: true});
   window.addEventListener('resize', fitAndReserve, {passive: true});
