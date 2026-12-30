@@ -19,7 +19,6 @@ from __future__ import annotations
 
 import json
 import logging
-import traceback
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
@@ -50,6 +49,7 @@ from argus_testkit import (
     on_a_small_stack,
     one_record_was_logged,
     the_answer_was,
+    the_logged_error_left_out,
 )
 from core import to_iso
 from core.models import ALERT_FIRING, NOTIFICATION_KEY, AlarmClaim, Alert, Reference
@@ -276,7 +276,7 @@ def test_a_field_the_alert_refuses_is_said_by_its_name_and_never_by_what_it_held
         .then(all_of(
             an_error_was_raised(AlertUnreadable),
             _it_mentions("started_at: "),
-            _the_logged_chain_left_out(held)
+            the_logged_error_left_out(held)
         ))
 
 
@@ -292,7 +292,7 @@ def test_an_alert_refused_as_a_whole_says_the_rule_it_broke_and_nothing_it_held(
         .then(all_of(
             an_error_was_raised(AlertUnreadable),
             _it_mentions("carries 1 stale entry keys and reports 2"),
-            _the_logged_chain_left_out(held)
+            the_logged_error_left_out(held)
         ))
 
 
@@ -312,7 +312,7 @@ def test_a_notification_python_cannot_read_is_said_without_what_it_held(body: by
         .then(all_of(
             an_error_was_raised(AlertUnreadable),
             _it_says(said),
-            _the_logged_chain_left_out("kuki-secret")
+            the_logged_error_left_out("kuki-secret")
         ))
 
 
@@ -1059,20 +1059,6 @@ def _it_mentions(expected: str) -> Assertion[Exception | None]:
     def assertion(error: Exception | None) -> bool:
         if expected not in str(error):
             raise AssertionError(f"Expected the refusal to mention [{expected}], got [{error}].")
-
-        return True
-
-    return assertion
-
-
-def _the_logged_chain_left_out(held: str) -> Assertion[Exception | None]:
-    """Asserts that the refusal, logged with everything that caused it, says
-    nothing of `held`."""
-    def assertion(error: Exception | None) -> bool:
-        logged = "".join(traceback.format_exception(error)) if error is not None else ""
-
-        if held in logged:
-            raise AssertionError(f"Expected the logged refusal to leave out [{held}], got {logged}")
 
         return True
 

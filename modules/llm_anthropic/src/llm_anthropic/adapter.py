@@ -63,7 +63,7 @@ from anthropic.types import (
     ToolParam,
 )
 from anthropic.types.message_create_params import MessageCreateParamsBase
-from core import AdapterSettings, said_in_its_words
+from core import AdapterSettings, said_in_its_words, without_a_password
 from pydantic import Field
 
 from llm_anthropic.bounding import within_the_time
@@ -573,9 +573,12 @@ class AnthropicSettings(AdapterSettings):
         start, so a stack addressed that way never starts.
         """
         if self.anthropic_base_url and not self.grounding_judge_anthropic_base_url:
+            the_agents = without_a_password(self.anthropic_base_url,
+                                            configured_in="ANTHROPIC_BASE_URL")
+
             raise ValueError(
                 f"GROUNDING_JUDGE_ANTHROPIC_BASE_URL is empty while ANTHROPIC_BASE_URL is "
-                f"{self.anthropic_base_url}: give the grounding judge a stand-in of "
+                f"{the_agents}: give the grounding judge a stand-in of "
                 f"its own, or point every agent at the real API")
 
         return self.model_copy(update={"anthropic_base_url":

@@ -40,9 +40,10 @@ from core import (
     said_in_its_words,
     said_with_its_type,
     where_out_of_shape,
+    without_a_password,
 )
 from evidence_contract import PlatformSync, PodPlacement, RolloutProgress, RolloutStanding
-from http_applying import DATE_HEADER, known_not_applied, the_date_on
+from http_applying import DATE_HEADER, known_not_applied, raise_for_status, the_date_on
 from pydantic import Field, JsonValue, ValidationError
 
 from deployment_platform.argocd.served import (
@@ -614,7 +615,7 @@ class _OneServer[S: ArgoCdServerSettings]:
         response = self._send("GET", route, service, params=params)
 
         return _parsed(lambda: _json_in(response.content),
-                       f"the answer from [{response.request.url}]")
+                       f"the answer from [{_said_of(response.request.url)}]")
 
     def _send(self,
               method: str,
@@ -637,7 +638,7 @@ class _OneServer[S: ArgoCdServerSettings]:
 
         try:
             response = self._client.request(method, path, params=params, json=body)
-            response.raise_for_status()
+            raise_for_status(response)
         # `ValueError` too: a host no name can be spelled as fails to encode only as
         # it is dialled.
         except (httpx2.TransportError, ValueError) as error:
@@ -1408,6 +1409,14 @@ def _the_node_named_in(pod: PlacedPodNode) -> str | None:
 def _of_kind(kind: str, tree: Tree) -> list[dict[str, JsonValue]]:
     """The tree's nodes of one kind, each still to be read."""
     return [node for node in tree.nodes if node.get(KIND) == kind]
+
+
+def _said_of(url: httpx2.URL) -> str:
+    """The address one request went to, for a failure to say, with what it asked for."""
+    asked_for = f"?{url.query.decode()}" if url.query else ""
+
+    return without_a_password(str(url.copy_with(query=None)),
+                              configured_in="ARGOCD_BASE_URL") + asked_for
 
 
 def _json_in(text: str | bytes) -> JsonValue:

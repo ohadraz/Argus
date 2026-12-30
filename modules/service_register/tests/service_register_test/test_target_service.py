@@ -30,6 +30,7 @@ from argus_testkit import (
     the_answer_was,
     the_error_left_out,
     the_error_mentioned,
+    the_logged_error_left_out,
 )
 from evidence_contract import Ownership, ServiceDependency
 from pydantic import ValidationError
@@ -221,6 +222,34 @@ def test_a_body_that_is_not_json_is_said_to_be_no_listing(
         .then(all_of(
             an_error_was_raised(ServiceRegisterUnavailable),
             the_error_mentioned(f"answered no listing: {kind}: ")
+        ))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("get", [
+    pytest.param(a_register_nothing_reaches(), id="nobody-answers"),
+    pytest.param(lambda url, **dont_care: httpx2.Response(
+        HTTPStatus.OK, text="<html>login</html>", request=httpx2.Request("GET", url)
+    ), id="a-page"),
+    pytest.param(lambda url, **dont_care: httpx2.Response(
+        HTTPStatus.UNAUTHORIZED, request=httpx2.Request("GET", url)
+    ), id="an-error-status"),
+    pytest.param(a_register_answering([]), id="no-listing")
+])
+def test_no_failure_says_the_password_in_the_register_s_address(get: Any) -> None:
+    some_password = "kuki-password"
+
+    Scenario() \
+        .given(register := TargetServiceRegister(as_handed(TargetServiceRegisterSettings)(
+            service_registry_base_url=f"http://bobi:{some_password}@register.invalid",
+            service_registry_service_path=SOME_SERVICE_PATH
+        ), get=get)) \
+        .when(attempting(lambda: register.dependencies_of(SOME_SERVICE))) \
+        .then(all_of(
+            an_error_was_raised(ServiceRegisterUnavailable),
+            the_error_mentioned("[http://register.invalid/"),
+            the_error_left_out(some_password),
+            the_logged_error_left_out(some_password)
         ))
 
 

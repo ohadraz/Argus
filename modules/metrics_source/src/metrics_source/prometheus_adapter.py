@@ -20,7 +20,14 @@ from datetime import UTC, datetime, timedelta
 from typing import Any, Final
 
 import httpx2
-from core import UNREADABLE, said_in_its_words, said_with_its_type, to_iso, utc_now
+from core import (
+    UNREADABLE,
+    said_in_its_words,
+    said_with_its_type,
+    to_iso,
+    utc_now,
+    without_a_password,
+)
 from evidence_contract import RULE_READING_FIELD, MetricBucket, RuleReading, RuleSeries, SeriesQuery
 from http_applying import REQUEST_FAILED
 
@@ -55,9 +62,6 @@ STEP: Final = "step"
 A_MINUTE_STEP: Final = "60s"
 
 _TIMEOUT_SECONDS: Final = 10.0
-
-# What is said of an address in its place, where it may hold a password.
-_AN_ADDRESS_NOT_SAID: Final = "what PROMETHEUS_BASE_URL says"
 
 # Where the samples are in Prometheus's answer: `data.result[*].values`, each a
 # `[unix_seconds, "value"]` pair.
@@ -342,7 +346,7 @@ def buckets_between(service: str,
 
         if read_as_one is not None:
             raise MetricsSourceUnavailable(
-                f"the metrics at [{_without_a_password(settings.prometheus_base_url)}] are "
+                f"the metrics at [{_the_address_said(settings)}] are "
                 f"[{reported_by}]'s, and [{service}] is not in {THE_SERVICES_DECLARED_IN}: "
                 f"{read_as_one}"
             )
@@ -456,7 +460,7 @@ def _refuse_figures_that_never_were(get: Get,
             "no metrics of the service, which is down, new or asked for by the wrong names",
             extra={
                 "service": service,
-                "address": _without_a_password(settings.prometheus_base_url),
+                "address": _the_address_said(settings),
                 "looked_in_the_days_to": [to_iso(day_to) for day_to in days_to],
                 "names_are_set_in": list(THE_NAMES_ARE_SET_IN)
             }
@@ -476,19 +480,9 @@ def _refuse_figures_that_never_were(get: Get,
         raise _nothing_under(never_there, service, *days_to)
 
 
-def _without_a_password(address: str) -> str:
-    """`address` without the user and password it may carry, for a log or a refusal to
-    say, or where it is set, for one they cannot be told from the rest of.
-
-    An `@` left in it is such a one: a password with a slash in it ends the host early,
-    and one with no scheme before it has no host at all.
-    """
-    try:
-        said = str(httpx2.URL(address).copy_with(userinfo=b""))
-    except httpx2.InvalidURL:
-        return _AN_ADDRESS_NOT_SAID
-
-    return _AN_ADDRESS_NOT_SAID if "@" in said else said
+def _the_address_said(settings: PrometheusSettings) -> str:
+    """Where Prometheus is, for a log or a refusal to say."""
+    return without_a_password(settings.prometheus_base_url, configured_in="PROMETHEUS_BASE_URL")
 
 
 def _nothing_under(queries: Mapping[str, str],

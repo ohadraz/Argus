@@ -11,7 +11,6 @@ from __future__ import annotations
 import itertools
 import json
 import logging
-import traceback
 from collections.abc import Iterable, Mapping, Sequence
 from datetime import UTC, datetime, timedelta
 from typing import Any
@@ -31,6 +30,7 @@ from argus_testkit import (
     one_record_was_logged,
     the_answer_was,
     the_error_mentioned,
+    the_logged_error_left_out,
 )
 from core import to_iso
 from evidence_contract import MetricBucket, RuleLine, RuleReading, RuleSeries, SeriesQuery, Unit
@@ -336,7 +336,7 @@ def test_the_address_of_anothers_metrics_is_said_without_its_password() -> None:
         .then(all_of(
             an_error_was_raised(MetricsSourceUnavailable),
             the_error_mentioned(f"[http://{some_address}]"),
-            _its_logged_chain_left_out(SOME_PASSWORD)
+            the_logged_error_left_out(SOME_PASSWORD)
         ))
 
 
@@ -367,7 +367,7 @@ def test_an_address_whose_password_cannot_be_told_from_the_rest_is_not_said(
         .then(all_of(
             an_error_was_raised(MetricsSourceUnavailable),
             the_error_mentioned(the_variable_a_deployment_declares_services_in),
-            _its_logged_chain_left_out(SOME_PASSWORD)
+            the_logged_error_left_out(SOME_PASSWORD)
         ))
 
 
@@ -1673,7 +1673,7 @@ def test_a_base_url_the_client_cannot_read_is_named_by_its_variable_and_not_repe
         .then(all_of(
             an_error_was_raised(MetricsSourceUnavailable),
             the_error_mentioned("PROMETHEUS_BASE_URL"),
-            _its_logged_chain_left_out(SOME_PASSWORD)
+            the_logged_error_left_out(SOME_PASSWORD)
         ))
 
 
@@ -2380,19 +2380,6 @@ def _the_error_never_mentioned(unwanted: str) -> Assertion[Exception | None]:
             raise AssertionError(
                 f"Expected the failure not to mention [{unwanted}], got [{error}]."
             )
-
-        return True
-
-    return assertion
-
-
-def _its_logged_chain_left_out(held: str) -> Assertion[Exception | None]:
-    """Asserts that the failure, logged with everything that caused it, holds no `held`."""
-    def assertion(error: Exception | None) -> bool:
-        logged = "".join(traceback.format_exception(error)) if error is not None else ""
-
-        if held in logged:
-            raise AssertionError(f"Expected the logged failure to leave out [{held}], got {logged}")
 
         return True
 

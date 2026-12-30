@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import time
+import traceback
 from collections.abc import Callable, Sequence
 
 from argus_testkit.collecting import Kept
@@ -170,6 +171,31 @@ def the_error_left_out(held: str) -> Assertion[BaseException | None]:
 
         if held in str(error):
             raise AssertionError(f"Expected the failure to leave out [{held}], got [{error}].")
+
+        return True
+
+    return assertion
+
+
+def the_logged_error_left_out(held: str) -> Assertion[BaseException | None]:
+    """Asserts that the error raised, logged with everything that caused it, does not
+    carry `held`.
+
+    The other half of `the_error_left_out`: a failure whose own words are clean is still
+    logged with the words of the one it was raised from.
+    """
+    def assertion(error: BaseException | None) -> bool:
+        if error is None:
+            raise AssertionError(
+                f"Expected an error leaving out [{held}], and no error was raised at all."
+            )
+
+        logged = "".join(traceback.format_exception(error))
+
+        if held in logged:
+            raise AssertionError(
+                f"Expected the logged failure to leave out [{held}], got [{logged}]."
+            )
 
         return True
 

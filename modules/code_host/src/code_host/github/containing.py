@@ -19,6 +19,7 @@ from __future__ import annotations
 from typing import Final
 
 import httpx2
+from http_applying import raise_for_status
 
 from code_host.github.answers import text_in, what_went_wrong
 from code_host.github.comparing import AHEAD, BETWEEN, IDENTICAL, RELATION_FIELD
@@ -53,7 +54,7 @@ def the_branch_contains(ref: str,
 
     try:
         response = get(url, headers=headers_for(settings), timeout=CONTAINING_TIMEOUT_SECONDS)
-        response.raise_for_status()
+        raise_for_status(response)
         relation = text_in(response.json(), RELATION_FIELD)
     except Exception as error:
         raise unread(

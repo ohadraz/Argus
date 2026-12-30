@@ -26,6 +26,22 @@ def the_status_said(error: BaseException, vendor: str) -> str | None:
     if not isinstance(error, httpx2.HTTPStatusError):
         return None
 
-    answered = error.response
+    return f"{vendor} {_its_status_said(error.response)}"
 
-    return f"{vendor} answered {answered.status_code} {answered.reason_phrase}".rstrip()
+
+def raise_for_status(response: httpx2.Response) -> httpx2.Response:
+    """`response`, or the library's `HTTPStatusError` where its status is an error, as the
+    library's own method of this name has it - but in words that name no address.
+
+    The library's quote the whole one asked, with the password it may carry, and they are
+    in every traceback the failure is logged with, whatever the adapter then says.
+    """
+    if response.is_success:
+        return response
+
+    raise httpx2.HTTPStatusError(_its_status_said(response),
+                                 request=response.request, response=response)
+
+
+def _its_status_said(response: httpx2.Response) -> str:
+    return f"answered {response.status_code} {response.reason_phrase}".rstrip()

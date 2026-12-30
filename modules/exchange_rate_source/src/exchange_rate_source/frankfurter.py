@@ -24,7 +24,7 @@ from typing import Any, Final
 
 import httpx2
 from core import UNREADABLE, AdapterSettings, said_in_its_words, said_with_its_type
-from http_applying import REQUEST_FAILED, the_status_said
+from http_applying import REQUEST_FAILED, raise_for_status, the_status_said
 from incident_cost import PublishedRates
 
 from exchange_rate_source.port import ExchangeRateSourceUnavailable
@@ -84,7 +84,7 @@ def rates_published_for(base: str,
             params={BASE: base.upper()},
             timeout=_A_PATIENT_WAIT
         )
-        answered.raise_for_status()
+        raise_for_status(answered)
     except REQUEST_FAILED as error:
         said = the_status_said(error, "Frankfurter") or said_in_its_words(error)
 

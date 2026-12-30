@@ -20,6 +20,7 @@ import logging
 from typing import Any, Final
 
 import httpx2
+from http_applying import raise_for_status
 
 from code_host.failures import RepositoryUnreadable
 from code_host.github.answers import text_in, what_went_wrong
@@ -82,7 +83,7 @@ def list_repository_files(ref: str,
             params={RECURSIVE_PARAMETER: RECURSIVELY},
             timeout=REQUEST_TIMEOUT_SECONDS
         )
-        response.raise_for_status()
+        raise_for_status(response)
         answered: dict[str, Any] = response.json()
         files = [
             text_in(entry, PATH_FIELD)
@@ -149,7 +150,7 @@ def read_repository_file(path: str,
             params={REF_FIELD: ref},
             timeout=REQUEST_TIMEOUT_SECONDS
         )
-        response.raise_for_status()
+        raise_for_status(response)
         answered: dict[str, Any] | list[Any] = response.json()
         held = None if isinstance(answered, list) else _the_bytes_in(answered)
     except Exception as error:

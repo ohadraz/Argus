@@ -32,7 +32,7 @@ from typing import Any, Final
 
 import httpx2
 from core import UNREADABLE, said_in_its_words, said_with_its_type
-from http_applying import REQUEST_FAILED, the_status_said
+from http_applying import REQUEST_FAILED, raise_for_status, the_status_said
 
 from pay_band_source.bamboohr_settings import BambooHrSettings
 from pay_band_source.port import (
@@ -130,7 +130,7 @@ def _asked(settings: BambooHrSettings, asking: AskHrSource) -> httpx2.Response:
                         auth=(settings.hr_api_key, _ANY_PASSWORD),
                         timeout=settings.hr_timeout_seconds)
 
-        return answer.raise_for_status()
+        return raise_for_status(answer)
     except REQUEST_FAILED as error:
         said = the_status_said(error, "BambooHR") or said_in_its_words(error)
 

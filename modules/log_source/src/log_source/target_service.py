@@ -12,9 +12,16 @@ from datetime import datetime
 from typing import Any, Final
 
 import httpx2
-from core import UNREADABLE, AdapterSettings, parse_iso, said_in_its_words, said_with_its_type
+from core import (
+    UNREADABLE,
+    AdapterSettings,
+    parse_iso,
+    said_in_its_words,
+    said_with_its_type,
+    without_a_password,
+)
 from evidence_contract import LogEntry
-from http_applying import REQUEST_FAILED, the_status_said
+from http_applying import REQUEST_FAILED, raise_for_status, the_status_said
 from pydantic import Field
 
 from log_source.port import LogSource, LogSourceUnavailable
@@ -69,42 +76,45 @@ def target_service_logs(settings: TargetServiceLogSettings,
     port would take for what the service logged. This service serves its whole log,
     so nothing it answers is a part of a window.
     """
-    def fetch(service: str, started_at: datetime, ended_at: datetime, /) -> list[LogEntry]:
-        url = f"{settings.target_service_url}{LOGS_PATH}"
+    url = f"{settings.target_service_url}{LOGS_PATH}"
+    the_logs = ("the logs at ["
+                + without_a_password(settings.target_service_url,
+                                     configured_in="TARGET_SERVICE_URL")
+                + f"{LOGS_PATH}]")
 
+    def fetch(service: str, started_at: datetime, ended_at: datetime, /) -> list[LogEntry]:
         if written_by is not None and service != written_by:
             raise LogSourceUnavailable(
-                f"the logs at [{url}] are [{written_by}]'s, and [{service}] is not in "
+                f"{the_logs} are [{written_by}]'s, and [{service}] is not in "
                 f"{THE_SERVICES_DECLARED_IN}"
             )
 
         try:
             response = get(url, timeout=LOGS_REQUEST_TIMEOUT_SECONDS)
-            response.raise_for_status()
+            raise_for_status(response)
         except REQUEST_FAILED as failure:
             said = the_status_said(failure, "the Target Service") or said_in_its_words(failure)
 
-            raise LogSourceUnavailable(
-                f"the logs at [{url}] could not be read: {said}"
-            ) from failure
+            raise LogSourceUnavailable(f"{the_logs} could not be read: {said}") from failure
 
         try:
             body = response.json()
         except UNREADABLE as failure:
             raise LogSourceUnavailable(
-                f"the logs at [{url}] are not a list of lines: {said_with_its_type(failure)}"
+                f"{the_logs} are not a list of lines: {said_with_its_type(failure)}"
             ) from failure
 
-        return [entry for entry in _the_entries_in(_the_lines_in(body, url))
+        return [entry for entry in _the_entries_in(_the_lines_in(body, the_logs))
                 if entry.at is None or started_at <= entry.at <= ended_at]
 
     return fetch
 
 
-def _the_lines_in(body: Any, url: str) -> list[str]:
-    """`body` as the lines it is, or the refusal that it is not lines."""
+def _the_lines_in(body: Any, the_logs: str) -> list[str]:
+    """`body` as the lines it is, or the refusal that it is not lines, which begins with
+    which logs `the_logs` are."""
     if not isinstance(body, list) or not all(isinstance(line, str) for line in body):
-        raise LogSourceUnavailable(f"the logs at [{url}] are not a list of lines: {body!r:.200}")
+        raise LogSourceUnavailable(f"{the_logs} are not a list of lines: {body!r:.200}")
 
     lines: list[str] = body
 

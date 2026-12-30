@@ -54,6 +54,7 @@ from core import (
     said_in_its_words,
     said_with_its_type,
     where_out_of_shape,
+    without_a_password,
 )
 from evidence_contract import (
     RuleLine,
@@ -63,7 +64,7 @@ from evidence_contract import (
     Unit,
     WorseWhen,
 )
-from http_applying import the_status_said
+from http_applying import raise_for_status, the_status_said
 from pydantic import BaseModel, ConfigDict, Field, JsonValue, ValidationError
 
 from alerting_platform.failures import AlertRuleUnreadable
@@ -288,6 +289,8 @@ def fetch_from_grafana(path: str,
     """Asks Grafana for one path. Any failure to get an answer - unreachable
     host, error status, unreadable body - becomes `AlertRuleUnreadable`."""
     url = f"{settings.grafana_base_url}{path}"
+    at = without_a_password(settings.grafana_base_url, configured_in="GRAFANA_BASE_URL")
+    said_of_it = f"could not read [{at}{path}]"
     headers = (
         {AUTHORIZATION_HEADER: f"{BEARER_SCHEME} {settings.grafana_auth_token}"}
         if settings.grafana_auth_token
@@ -296,19 +299,17 @@ def fetch_from_grafana(path: str,
 
     try:
         response = get(url, headers=headers, timeout=REQUEST_TIMEOUT_SECONDS)
-        response.raise_for_status()
+        raise_for_status(response)
     except Exception as error:
         said = the_status_said(error, "Grafana") or said_in_its_words(error)
 
-        raise AlertRuleUnreadable(
-            f"could not read [{url}]: {said}"
-        ) from error
+        raise AlertRuleUnreadable(f"{said_of_it}: {said}") from error
 
     try:
         body: dict[str, Any] = response.json()
     except Exception as error:
         raise AlertRuleUnreadable(
-            f"could not read [{url}]: its answer is not JSON: {said_with_its_type(error)}"
+            f"{said_of_it}: its answer is not JSON: {said_with_its_type(error)}"
         ) from error
 
     return body

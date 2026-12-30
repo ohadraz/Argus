@@ -16,13 +16,12 @@ from argus_testkit.assertions import (
     an_error_was_raised,
     the_answer_was,
     the_error_mentioned,
+    the_logged_error_left_out,
 )
 from argus_testkit.scenario import Scenario, attempting
 from code_host import RepositoryUnreadable
 from code_host.github.answers import GitHubsShape, text_in, what_went_wrong
 from pydantic import Field, ValidationError
-
-from code_host_test.framework.assertions import the_logged_chain_left_out
 
 SOME_WORDS = "no route to host"
 SOME_PATH = "src/io_shop/spend_summary.py"
@@ -94,7 +93,7 @@ def test_an_answer_out_of_shape_is_logged_without_what_it_held() -> None:
     # among it - and that quotes what it was handed unless it is told not to.
     Scenario() \
         .when(lambda: _a_refusal_of({A_FIELD: [SOME_PATH]})) \
-        .then(the_logged_chain_left_out(SOME_PATH))
+        .then(the_logged_error_left_out(SOME_PATH))
 
 
 @pytest.mark.unit
@@ -114,5 +113,5 @@ def test_an_entry_with_no_text_where_there_is_always_some_is_refused(an_entry: A
         .then(all_of(
             an_error_was_raised(RepositoryUnreadable),
             the_error_mentioned("GitHub's answer has no text for [path]"),
-            the_logged_chain_left_out(SOME_PATH)
+            the_logged_error_left_out(SOME_PATH)
         ))

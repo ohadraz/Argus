@@ -13,7 +13,7 @@ import logging
 from collections.abc import Callable, Sequence
 from typing import Annotated, Any, Final, Protocol, Self
 
-from core import AdapterSettings, said_in_its_words, said_with_its_type
+from core import AdapterSettings, said_in_its_words, said_with_its_type, without_a_password
 from pydantic import BaseModel, ConfigDict, StringConstraints, model_validator
 from redis.connection import ConnectionPool
 from redis.exceptions import RedisError
@@ -194,8 +194,16 @@ class RedisStore:
 
     def endpoint_of(self, service: str, /) -> str:
         """The address `service`'s store is dialled at, as the deployment configured
-        it: its own where addresses are declared, and the one there is where none
-        is.
+        it but for a password it may carry: its own where addresses are declared, and
+        the one there is where none is. Raises as `_address_of` does.
+        """
+        return without_a_password(
+            self._address_of(service),
+            configured_in="CACHE_URLS" if self._settings.cache_urls else "CACHE_URL"
+        )
+
+    def _address_of(self, service: str) -> str:
+        """The address to dial `service`'s store at, password and all.
 
         Raises `CacheStoreUnavailable` for a service left out of the ones declared:
         its keys looked for in another's store would be found gone, or be another's."""
@@ -219,12 +227,12 @@ class RedisStore:
         if not keys:
             return 0
 
-        endpoint = self.endpoint_of(service)
+        address = self._address_of(service)
 
         # An address the client cannot be built from was never dialled, so nothing
         # was asked of the store.
         try:
-            client = self._connect(endpoint)
+            client = self._connect(address)
         except (RedisError, ValueError) as error:
             raise CacheStoreUnavailable(said_in_its_words(error)) from error
 

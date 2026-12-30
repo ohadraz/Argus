@@ -98,6 +98,7 @@ from argus_testkit.assertions import (
     an_error_was_raised,
     the_error_left_out,
     the_error_mentioned,
+    the_logged_error_left_out,
 )
 from argus_testkit.logs import one_record_was_logged
 from argus_testkit.scenario import Scenario, attempting
@@ -989,6 +990,34 @@ def test_grafana_out_of_reach_is_unreadable() -> None:
             an_error_was_raised(AlertRuleUnreadable),
             the_error_mentioned(f"could not read [{SOME_BASE_URL}{DONT_CARE_PATH}]: "
                                 f"connection refused")
+        ))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("get", [
+    pytest.param(create_autospec(httpx2.get, side_effect=httpx2.ConnectError("refused")),
+                 id="nobody-answers"),
+    pytest.param(create_autospec(httpx2.get, return_value=httpx2.Response(
+        200, text="<html>Bad Gateway</html>",
+        request=httpx2.Request("GET", "http://grafana.invalid/api")
+    )), id="a-page"),
+    pytest.param(lambda url, **dont_care: httpx2.Response(
+        401, request=httpx2.Request("GET", url)
+    ), id="an-error-status")
+])
+def test_no_failure_says_the_password_in_grafana_s_address(get: Any) -> None:
+    some_password = "kuki-password"
+    settings = as_handed(GrafanaSettings)(
+        grafana_base_url=f"http://bobi:{some_password}@grafana.invalid", grafana_auth_token=""
+    )
+
+    Scenario() \
+        .when(attempting(lambda: fetch_from_grafana(DONT_CARE_PATH, settings, get=get))) \
+        .then(all_of(
+            an_error_was_raised(AlertRuleUnreadable),
+            the_error_mentioned(f"[http://grafana.invalid{DONT_CARE_PATH}]"),
+            the_error_left_out(some_password),
+            the_logged_error_left_out(some_password)
         ))
 
 

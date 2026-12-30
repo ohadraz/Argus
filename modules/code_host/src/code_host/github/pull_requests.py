@@ -27,6 +27,7 @@ from typing import Any, Final
 
 import httpx2
 from fix_contract import OpenedPullRequest
+from http_applying import raise_for_status
 
 from code_host.failures import PullRequestNotOpened
 from code_host.github.answers import what_went_wrong
@@ -39,7 +40,7 @@ from code_host.github.retries import (
     what_the_repository_said,
     with_retries,
 )
-from code_host.github.settings import GitHubSettings
+from code_host.github.settings import GitHubSettings, as_a_failure_says_it
 
 logger = logging.getLogger(__name__)
 
@@ -107,7 +108,7 @@ def open_pull_request(head_branch: str,
             },
             timeout=REQUEST_TIMEOUT_SECONDS
         )
-        response.raise_for_status()
+        raise_for_status(response)
 
         return _as_an_opened_pull_request(response, head_branch, url)
 
@@ -126,7 +127,7 @@ def open_pull_request(head_branch: str,
     except Exception as error:
         raise PullRequestNotOpened(
             f"could not open a pull request from [{head_branch}] onto "
-            f"[{base_branch}] at [{url}]: {said_of(error)}"
+            f"[{base_branch}] at [{as_a_failure_says_it(url)}]: {said_of(error)}"
             f"{what_the_repository_said(error)}"
         ) from error
 
@@ -156,7 +157,7 @@ def _the_one_open(head_branch: str,
         headers=write_headers_for(settings),
         timeout=REQUEST_TIMEOUT_SECONDS
     )
-    response.raise_for_status()
+    raise_for_status(response)
     open_now = response.json()
 
     if not isinstance(open_now, list) or not open_now:
@@ -184,8 +185,8 @@ def _as_an_opened_pull_request(response: httpx2.Response,
         answered: dict[str, Any] = response.json()
     except Exception as error:
         raise PullRequestNotOpened(
-            f"[{url}] answered {response.status_code} with something that was "
-            f"not a pull request: {what_went_wrong(error)}"
+            f"[{as_a_failure_says_it(url)}] answered {response.status_code} with something "
+            f"that was not a pull request: {what_went_wrong(error)}"
         ) from error
 
     number = answered.get(NUMBER_FIELD)
@@ -193,8 +194,8 @@ def _as_an_opened_pull_request(response: httpx2.Response,
 
     if not isinstance(number, int) or not isinstance(readable_at, str):
         raise PullRequestNotOpened(
-            f"[{url}] answered {response.status_code} without a pull request to "
-            f"read back: got [{answered}]"
+            f"[{as_a_failure_says_it(url)}] answered {response.status_code} without a pull "
+            f"request to read back: got [{answered}]"
         )
 
     return OpenedPullRequest(

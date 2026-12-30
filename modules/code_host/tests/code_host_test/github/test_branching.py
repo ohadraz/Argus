@@ -453,6 +453,33 @@ def test_an_unreachable_repository_is_not_reported_as_written() -> None:
 
 
 @pytest.mark.unit
+def test_an_unreachable_repository_is_said_without_the_password_in_its_address() -> None:
+    some_password = "kuki-password"
+    repository = a_repository_holding(SOME_BASE_COMMIT)
+    repository.get.side_effect = httpx2.ConnectError("connection refused")
+
+    Scenario() \
+        .when(attempting(lambda: commit_to_new_branch(
+            branch=DONT_CARE_BRANCH,
+            base_commit=SOME_BASE_COMMIT,
+            files=DONT_CARE_FILES,
+            message=DONT_CARE_MESSAGE,
+            settings=some_repository_settings(f"http://bobi:{some_password}@github.invalid"),
+            get=repository.get,
+            post=repository.post,
+            sleep=repository.sleep,
+            repository=DONT_CARE_REPOSITORY
+        ))) \
+        .then(
+            all_of(
+                an_error_was_raised(BranchNotWritten),
+                the_error_mentioned("[http://github.invalid/repos/"),
+                the_error_did_not_mention(some_password)
+            )
+        )
+
+
+@pytest.mark.unit
 def test_a_base_whose_commit_cannot_be_read_is_not_reported_as_written() -> None:
     # The tree has to be written over the base's own, so a base commit that
     # cannot be read is not a detail to work around: a tree written over

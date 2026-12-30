@@ -31,6 +31,7 @@ from argus_testkit import (
     on_a_small_stack,
     the_error_left_out,
     the_error_mentioned,
+    the_logged_error_left_out,
 )
 from argus_testkit.collecting import Kept
 from exchange_rate_source import ExchangeRateSourceUnavailable
@@ -172,6 +173,25 @@ def test_an_error_status_is_said_as_frankfurter_answered_it() -> None:
             the_error_mentioned(
                 "could not be read: Frankfurter answered 500 Internal Server Error"),
             the_error_left_out("for url")
+        ))
+
+
+@pytest.mark.unit
+def test_an_error_status_is_logged_without_the_password_in_the_provider_s_address() -> None:
+    some_password = "kuki-password"
+
+    Scenario() \
+        .when(
+            attempting(lambda: rates_published_for(
+                SOME_BASE_CURRENCY,
+                settings=_pointed_at(f"http://bobi:{some_password}@rates.invalid"),
+                asking=lambda url, **dont_care: httpx2.Response(
+                    401, request=httpx2.Request("GET", url)
+                )))
+        ) \
+        .then(all_of(
+            _it_was_reported_as_no_rates_at_all(),
+            the_logged_error_left_out(some_password)
         ))
 
 

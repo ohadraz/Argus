@@ -19,6 +19,7 @@ from __future__ import annotations
 from typing import Final
 
 import httpx2
+from http_applying import raise_for_status
 from pydantic import Field
 
 from code_host.github.answers import GitHubsShape, what_went_wrong
@@ -66,7 +67,7 @@ def the_head_of(branch: str,
         response = get(
             url, headers=headers_for(settings), timeout=HEAD_TIMEOUT_SECONDS
         )
-        response.raise_for_status()
+        raise_for_status(response)
 
         return _Commit.model_validate(response.json()).sha
     except Exception as error:

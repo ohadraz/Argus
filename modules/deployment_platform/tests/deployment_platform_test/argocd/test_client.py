@@ -43,6 +43,7 @@ from argus_testkit import (
     the_answer_was,
     the_error_left_out,
     the_error_mentioned,
+    the_logged_error_left_out,
 )
 from core import AUTHORIZATION_HEADER, BEARER_SCHEME, parse_iso
 from deployment_platform import (
@@ -3080,6 +3081,50 @@ def test_a_read_whose_answer_could_not_be_read_applied_nothing() -> None:
         .given(argo_cd := _argo_cd_over(platform)) \
         .when(attempting(lambda: argo_cd.is_syncing_itself(SOME_APPLICATION))) \
         .then(_it_was_known_not_applied(expected=True))
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize(("asked", "route", "said"), [
+    pytest.param(lambda argo_cd: argo_cd.deployments_of(SOME_APPLICATION), THE_APPLICATION,
+                 f"{THE_APPLICATION}]", id="with-no-query"),
+    pytest.param(lambda argo_cd: argo_cd.compared_rollout_of(SOME_APPLICATION), THE_RESOURCE,
+                 f"{THE_RESOURCE}?", id="with-the-resource-it-asked-for")
+])
+def test_an_answer_that_could_not_be_read_is_said_without_the_address_s_password(
+    asked: Callable[[ArgoCdReads], object], route: str, said: str
+) -> None:
+    some_password = "kuki-password"
+    platform = _a_platform_answering_every_read().answering(
+        GET, route, httpx2.Response(200, text="<html>login</html>")
+    )
+
+    Scenario() \
+        .given(argo_cd := _argo_cd_reads_over(
+            platform, base_url=f"http://bobi:{some_password}@argocd.invalid"
+        )) \
+        .when(attempting(lambda: asked(argo_cd))) \
+        .then(all_of(
+            the_error_mentioned(f"[http://argocd.invalid{said}"),
+            the_logged_error_left_out(some_password)
+        ))
+
+
+@pytest.mark.integration
+def test_a_refusal_is_said_without_the_address_s_password() -> None:
+    some_password = "kuki-password"
+    platform = _a_platform_answering_every_read().answering(
+        GET, THE_APPLICATION, httpx2.Response(401)
+    )
+
+    Scenario() \
+        .given(argo_cd := _argo_cd_reads_over(
+            platform, base_url=f"http://bobi:{some_password}@argocd.invalid"
+        )) \
+        .when(attempting(lambda: argo_cd.deployments_of(SOME_APPLICATION))) \
+        .then(all_of(
+            the_error_mentioned("401"),
+            the_logged_error_left_out(some_password)
+        ))
 
 
 def _a_platform_whose_deployment_starts(container: dict[str, Any]) -> _Platform:

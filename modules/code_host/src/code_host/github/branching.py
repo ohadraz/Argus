@@ -46,6 +46,7 @@ from collections.abc import Callable, Mapping
 from typing import Any, Final
 
 import httpx2
+from http_applying import raise_for_status
 from pydantic import Field
 
 from code_host.failures import BranchNotWritten
@@ -60,7 +61,7 @@ from code_host.github.retries import (
     what_the_repository_said,
     with_retries,
 )
-from code_host.github.settings import GitHubSettings
+from code_host.github.settings import GitHubSettings, as_a_failure_says_it
 
 logger = logging.getLogger(__name__)
 
@@ -202,12 +203,13 @@ def _tree_of(commit: str,
 
     try:
         response = get(url, headers=write_headers_for(settings), timeout=REQUEST_TIMEOUT_SECONDS)
-        response.raise_for_status()
+        raise_for_status(response)
 
         return _Commit.model_validate(response.json()).tree.sha
     except Exception as error:
         raise BranchNotWritten(
-            f"could not read the tree of commit [{commit}] at [{url}]: {said_of(error)}"
+            f"could not read the tree of commit [{commit}] at [{as_a_failure_says_it(url)}]: "
+            f"{said_of(error)}"
             f"{what_the_repository_said(error)}"
         ) from error
 
@@ -291,7 +293,7 @@ def _written(url: str,
             json=body,
             timeout=REQUEST_TIMEOUT_SECONDS
         )
-        response.raise_for_status()
+        raise_for_status(response)
 
         return _GitObject.model_validate(response.json()).sha
     except Exception as error:
@@ -322,7 +324,7 @@ def _create_branch(branch: str,
             json={REF_FIELD: f"refs/heads/{branch}", SHA_FIELD: at},
             timeout=REQUEST_TIMEOUT_SECONDS
         )
-        response.raise_for_status()
+        raise_for_status(response)
     except Exception as error:
         raise BranchNotWritten(
             f"could not create branch [{branch}] at [{at}]: {said_of(error)}"
@@ -357,7 +359,7 @@ def _the_branch_holding(branch: str,
     if response.status_code == httpx2.codes.NOT_FOUND:
         return None
 
-    response.raise_for_status()
+    raise_for_status(response)
 
     at = _Ref.model_validate(response.json()).points_at.sha
     holding = _tree_of(at, settings, get, repository=repository)

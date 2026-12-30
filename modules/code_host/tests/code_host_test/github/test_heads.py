@@ -24,12 +24,12 @@ from argus_testkit.assertions import (
     all_of,
     an_error_was_raised,
     the_error_mentioned,
+    the_logged_error_left_out,
 )
 from argus_testkit.scenario import Scenario, attempting
 from code_host import RepositoryUnreadable
 from code_host.github.heads import the_head_of
 
-from code_host_test.framework.assertions import the_logged_chain_left_out
 from code_host_test.framework.settings import DONT_CARE_REPOSITORY, some_settings
 
 THE_DEPLOYED_BRANCH = "main"
@@ -92,6 +92,30 @@ def test_a_branch_that_could_not_be_read_is_refused_rather_than_answered() -> No
 
 
 @pytest.mark.unit
+def test_a_refused_read_is_said_without_the_password_in_github_s_address() -> None:
+    # Said by what every read of GitHub says its failure with, so held here for them all.
+    some_password = "kuki-password"
+    settings = some_settings(f"http://bobi:{some_password}@github.invalid")
+
+    def refusing(url: str, **dont_care: Any) -> httpx2.Response:
+        return httpx2.Response(401, request=httpx2.Request("GET", url))
+
+    Scenario() \
+        .when(
+            attempting(
+                lambda: the_head_of(
+                    DONT_CARE_BRANCH, settings, get=refusing, repository=DONT_CARE_REPOSITORY
+                )
+            )
+        ) \
+        .then(all_of(
+            an_error_was_raised(RepositoryUnreadable),
+            the_error_mentioned("answered 401 Unauthorized"),
+            the_logged_error_left_out(some_password)
+        ))
+
+
+@pytest.mark.unit
 @pytest.mark.parametrize("answer", [
     {}, {"sha": None}, {"sha": [THE_COMMIT_IT_POINTS_AT]}
 ], ids=["missing", "null", "not-text"])
@@ -117,7 +141,7 @@ def test_an_answer_that_names_no_commit_is_refused_by_the_field_that_should(
         .then(all_of(
             an_error_was_raised(RepositoryUnreadable),
             the_error_mentioned("GitHub's answer is not in the shape it documents at sha"),
-            the_logged_chain_left_out(THE_COMMIT_IT_POINTS_AT)
+            the_logged_error_left_out(THE_COMMIT_IT_POINTS_AT)
         ))
 
 

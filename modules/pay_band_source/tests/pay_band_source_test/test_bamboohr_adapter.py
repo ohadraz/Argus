@@ -29,6 +29,7 @@ from argus_testkit import (
     on_a_small_stack,
     the_error_left_out,
     the_error_mentioned,
+    the_logged_error_left_out,
 )
 from argus_testkit.collecting import Kept
 from bamboohr_double import (
@@ -370,6 +371,28 @@ def test_an_error_status_is_said_as_bamboohr_answered_it() -> None:
             _the_source_said_it_could_not_be_read(),
             the_error_mentioned("could not be read: BambooHR answered 500 Internal Server Error"),
             the_error_left_out("for url")
+        ))
+
+
+@pytest.mark.unit
+def test_an_error_status_is_logged_without_the_password_in_the_source_s_address() -> None:
+    some_password = "kuki-password"
+
+    Scenario() \
+        .when(
+            attempting(lambda: pay_bands(
+                settings=_settings_with(
+                    SOME_KEY, base_url=f"http://bobi:{some_password}@people.invalid"
+                ),
+                working_hours_a_year=DONT_CARE_WORKING_YEAR,
+                asking=lambda url, **dont_care: httpx2.Response(
+                    401, request=httpx2.Request("GET", url)
+                )
+            ))
+        ) \
+        .then(all_of(
+            _the_source_said_it_could_not_be_read(),
+            the_logged_error_left_out(some_password)
         ))
 
 

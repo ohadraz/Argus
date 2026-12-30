@@ -47,9 +47,16 @@ from core import (
     said_in_its_words,
     said_with_its_type,
     text_under,
+    without_a_password,
 )
 from evidence_contract import FlagChange, flag_state_name
-from http_applying import DATE_HEADER, known_not_applied, the_date_on, the_status_said
+from http_applying import (
+    DATE_HEADER,
+    known_not_applied,
+    raise_for_status,
+    the_date_on,
+    the_status_said,
+)
 from mitigation_contract import FlagState, FlagUndo
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
 from pydantic_settings import SettingsConfigDict
@@ -271,6 +278,8 @@ class Unleash:
                  transport: httpx2.BaseTransport | None = None,
                  sleep: Sleeper = time.sleep) -> None:
         self._settings = settings
+        # The provider's address, as a failure says it.
+        self._at = without_a_password(settings.base_url, configured_in="UNLEASH_BASE_URL")
         self._frontend = _a_client(settings.base_url, settings.frontend_token, transport)
         self._admin = _a_client(settings.base_url, settings.admin_token, transport)
         self._sleep = sleep
@@ -293,11 +302,11 @@ class Unleash:
         provider's own cannot be compared with its history.
         """
         path = self._feature_path(self._project_of(service), flag)
-        the_flag_unreadable = f"could not read flag [{flag}] at [{self._settings.base_url}{path}]"
+        the_flag_unreadable = f"could not read flag [{flag}] at [{self._at}{path}]"
 
         try:
             response = self._admin.get(path)
-            response.raise_for_status()
+            raise_for_status(response)
         except Exception as error:
             raise FlagProviderUnavailable(
                 f"{the_flag_unreadable}: {_said_of(error)}"
@@ -351,11 +360,11 @@ class Unleash:
 
         try:
             response = self._admin.post(path)
-            response.raise_for_status()
+            raise_for_status(response)
         except Exception as error:
             raise FlagWriteFailed(
                 f"could not set flag [{flag}] {flag_state_name(enabled=enabled)} at "
-                f"[{self._settings.base_url}{path}]: {_said_of(error)}",
+                f"[{self._at}{path}]: {_said_of(error)}",
                 known_not_applied=known_not_applied(_THE_WRITE, error),
                 left_behind=None
             ) from error
@@ -503,7 +512,7 @@ class Unleash:
 
         try:
             response = self._admin.get(EVENTS_PATH, params=query)
-            response.raise_for_status()
+            raise_for_status(response)
         except Exception as error:
             raise FlagProviderUnavailable(
                 f"{self._the_history_unreadable()}: {_said_of(error)}"
@@ -517,14 +526,14 @@ class Unleash:
 
     def _the_history_unreadable(self) -> str:
         """How a history this could not read begins saying so: where it was asked."""
-        return f"could not read flag history at [{self._settings.base_url}{EVENTS_PATH}]"
+        return f"could not read flag history at [{self._at}{EVENTS_PATH}]"
 
     def _wait_until_evaluating(self, flag: str, *, enabled: bool, undo: FlagUndo) -> None:
         unconfirmed = f"could not confirm flag [{flag}] is {flag_state_name(enabled=enabled)}"
 
         for attempt in range(_EVALUATION_ATTEMPTS):
             try:
-                answered = self._frontend.get(EVALUATION_PATH).raise_for_status()
+                answered = raise_for_status(self._frontend.get(EVALUATION_PATH))
             except Exception as error:
                 raise FlagWriteFailed(f"{unconfirmed}: {_said_of(error)}",
                                       left_behind=undo) from error

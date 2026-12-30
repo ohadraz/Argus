@@ -25,6 +25,7 @@ from argus_testkit.assertions import (
     all_of,
     an_error_was_raised,
     the_error_mentioned,
+    the_logged_error_left_out,
 )
 from argus_testkit.logs import one_record_was_logged
 from argus_testkit.scenario import Scenario, attempting, calling
@@ -372,6 +373,47 @@ def test_a_repository_answering_without_a_pull_request_is_not_reported_as_one() 
         .then(
             all_of(
                 an_error_was_raised(PullRequestNotOpened)
+            )
+        )
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("answer", [
+    pytest.param(httpx2.ConnectError("connection refused"), id="nobody-answers"),
+    pytest.param(httpx2.Response(
+        200, text="<html>login</html>", request=httpx2.Request("POST", "http://github.invalid/")
+    ), id="a-page"),
+    pytest.param(httpx2.Response(
+        200, json={}, request=httpx2.Request("POST", "http://github.invalid/")
+    ), id="no-pull-request"),
+    pytest.param(httpx2.Response(
+        401, request=httpx2.Request("POST", "http://bobi:kuki-password@github.invalid/")
+    ), id="an-error-status")
+])
+def test_no_failure_says_the_password_in_github_s_address(
+    answer: httpx2.Response | httpx2.ConnectError
+) -> None:
+    some_password = "kuki-password"
+    repository = a_repository_that_opens_pull_requests()
+    repository.post.side_effect = [answer]
+
+    Scenario() \
+        .when(attempting(lambda: open_pull_request(
+            head_branch=DONT_CARE_BRANCH,
+            base_branch=DONT_CARE_BASE,
+            title=DONT_CARE_TITLE,
+            body=DONT_CARE_BODY,
+            settings=some_repository_settings(f"http://bobi:{some_password}@github.invalid"),
+            post=repository.post,
+            get=repository.get,
+            sleep=repository.sleep,
+            repository=DONT_CARE_REPOSITORY
+        ))) \
+        .then(
+            all_of(
+                an_error_was_raised(PullRequestNotOpened),
+                the_error_mentioned("[http://github.invalid/repos/"),
+                the_logged_error_left_out(some_password)
             )
         )
 

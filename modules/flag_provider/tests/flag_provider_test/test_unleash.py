@@ -49,6 +49,7 @@ from argus_testkit import (
     one_record_was_logged,
     the_answer_was,
     the_error_mentioned,
+    the_logged_error_left_out,
 )
 from core import AUTHORIZATION_HEADER
 from evidence_contract import FlagChange, flag_state_name
@@ -321,10 +322,11 @@ def _as_the_provider_dates(moment: datetime) -> str:
 def _settings(actor: str = SOME_ARGUS_ACTOR,
               environment: str = SOME_ENVIRONMENT,
               projects: tuple[ServiceProject, ...] = (),
-              frontend_token: str = SOME_FRONTEND_TOKEN) -> UnleashSettings:
+              frontend_token: str = SOME_FRONTEND_TOKEN,
+              base_url: str = DONT_CARE_BASE_URL) -> UnleashSettings:
     """Every field named, so a developer's own environment reaches no case."""
     return as_handed(UnleashSettings)(
-        base_url=DONT_CARE_BASE_URL,
+        base_url=base_url,
         frontend_token=frontend_token,
         admin_token=SOME_ADMIN_TOKEN,
         project=SOME_PROJECT,
@@ -561,6 +563,39 @@ def test_an_unreadable_flag_state_says_which_flag_and_where_it_was_asked() -> No
         .then(_it_said(
             f"could not read flag [{SOME_FLAG}] at "
             f"[{DONT_CARE_BASE_URL}{_the_feature(SOME_FLAG)}]: {REFUSED}"
+        ))
+
+
+def _nobody_answers(dont_care: httpx2.Request) -> httpx2.Response:
+    raise httpx2.ConnectError(REFUSED)
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize("asked", [
+    pytest.param(lambda unleash: unleash.state_of(SOME_SERVICE, SOME_FLAG), id="its-state"),
+    pytest.param(lambda unleash: unleash.set(SOME_SERVICE, SOME_FLAG, enabled=False), id="a-write"),
+    pytest.param(lambda unleash: unleash.changes_since(SOME_SERVICE, SINCE), id="its-history")
+])
+@pytest.mark.parametrize("answers", [
+    pytest.param(_nobody_answers, id="nobody-answers"),
+    pytest.param(lambda request: httpx2.Response(401, request=request), id="an-error-status")
+])
+def test_no_failure_says_the_password_in_the_provider_s_address(
+    answers: Callable[[httpx2.Request], httpx2.Response], asked: Callable[[Unleash], object]
+) -> None:
+    some_password = "kuki-password"
+
+    Scenario() \
+        .given(unleash := Unleash(
+            _settings(base_url=f"http://bobi:{some_password}@unleash.invalid"),
+            transport=httpx2.MockTransport(answers),
+            sleep=dont_care_sleep
+        )) \
+        .when(attempting(lambda: asked(unleash))) \
+        .then(all_of(
+            the_error_mentioned("[http://unleash.invalid/api/admin/"),
+            _it_never_said(some_password),
+            the_logged_error_left_out(some_password)
         ))
 
 

@@ -24,6 +24,7 @@ from http import HTTPStatus
 from typing import Any, Final
 
 import httpx2
+from http_applying import raise_for_status
 
 from code_host.failures import RepositoryUnreadable
 from code_host.github.answers import text_in, what_went_wrong
@@ -175,7 +176,7 @@ def _compared(base: str,
         response = get(
             url, headers=headers_for(settings), timeout=COMPARISON_TIMEOUT_SECONDS
         )
-        response.raise_for_status()
+        raise_for_status(response)
         compared: dict[str, Any] = response.json()
         text_in(compared, RELATION_FIELD)
         files_listed_in(compared)

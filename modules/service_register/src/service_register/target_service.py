@@ -16,9 +16,16 @@ from typing import Any, Final, Protocol
 from urllib.parse import quote
 
 import httpx2
-from core import UNREADABLE, AdapterSettings, said_in_its_words, said_with_its_type, text_under
+from core import (
+    UNREADABLE,
+    AdapterSettings,
+    said_in_its_words,
+    said_with_its_type,
+    text_under,
+    without_a_password,
+)
 from evidence_contract import ServiceDependency
-from http_applying import REQUEST_FAILED, the_status_said
+from http_applying import REQUEST_FAILED, raise_for_status, the_status_said
 from pydantic import Field
 
 from service_register.port import ServiceRegisterUnavailable
@@ -129,28 +136,32 @@ def fetch_registered_service(
     is not JSON or not an object - becomes `ServiceRegisterUnavailable`. None of them
     may become "it calls nothing".
     """
-    url = f"{settings.service_registry_base_url}{_service_path(settings, service)}"
+    path = _service_path(settings, service)
+    url = f"{settings.service_registry_base_url}{path}"
+    at = without_a_password(settings.service_registry_base_url,
+                            configured_in="SERVICE_REGISTRY_BASE_URL")
+    the_register = f"the service register at [{at}{path}]"
 
     try:
         response = get(url, timeout=REQUEST_TIMEOUT_SECONDS)
-        response.raise_for_status()
+        raise_for_status(response)
     except REQUEST_FAILED as error:
         said = the_status_said(error, "the Target Service") or said_in_its_words(error)
 
         raise ServiceRegisterUnavailable(
-            f"could not read the service register at [{url}]: {said}"
+            f"could not read {the_register}: {said}"
         ) from error
 
     try:
         body = response.json()
     except UNREADABLE as error:
         raise ServiceRegisterUnavailable(
-            f"the service register at [{url}] answered no listing: {said_with_its_type(error)}"
+            f"{the_register} answered no listing: {said_with_its_type(error)}"
         ) from error
 
     if not isinstance(body, dict):
         raise ServiceRegisterUnavailable(
-            f"the service register at [{url}] answered no listing: {body!r:.200}"
+            f"{the_register} answered no listing: {body!r:.200}"
         )
 
     return body

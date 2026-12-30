@@ -58,6 +58,7 @@ from argus_testkit import (
     attempting,
     one_record_was_logged,
     the_answer_was,
+    the_error_left_out,
     the_error_mentioned,
 )
 from llm_anthropic import (
@@ -263,6 +264,28 @@ def test_a_grounding_judge_with_no_address_where_every_agent_has_a_stand_in_is_r
             all_of(
                 an_error_was_raised(ValueError),
                 the_error_mentioned(THE_GROUNDING_JUDGE_S_ADDRESS_SETTING)
+            )
+        )
+
+
+@pytest.mark.unit
+def test_a_grounding_judge_refused_is_told_of_the_stand_in_without_its_password() -> None:
+    some_password = "kuki-password"
+
+    Scenario() \
+        .given(
+            some_settings := as_handed(AnthropicSettings)(
+                anthropic_api_key=SOME_KEY,
+                anthropic_base_url=f"http://bobi:{some_password}@every-agent.example",
+                grounding_judge_anthropic_base_url=THE_REAL_API)
+        ) \
+        .when(
+            attempting(lambda: some_settings.for_the_grounding_judge())
+        ) \
+        .then(
+            all_of(
+                the_error_mentioned("http://every-agent.example"),
+                the_error_left_out(some_password)
             )
         )
 

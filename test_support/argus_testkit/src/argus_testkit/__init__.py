@@ -9,6 +9,7 @@ from argus_testkit.assertions import (
     the_answer_was,
     the_error_left_out,
     the_error_mentioned,
+    the_logged_error_left_out,
     the_same_error_reached_the_caller,
     these_were_collected,
 )
@@ -54,6 +55,7 @@ __all__ = [
     "the_answer_was",
     "the_error_left_out",
     "the_error_mentioned",
+    "the_logged_error_left_out",
     "the_same_error_reached_the_caller",
     "these_were_collected"
 ]

@@ -23,6 +23,7 @@ from collections.abc import Callable
 from typing import Final
 
 import httpx2
+from http_applying import raise_for_status
 
 from code_host.github.answers import what_went_wrong
 from code_host.github.headers import headers_for
@@ -62,7 +63,7 @@ def the_source_at(ref: str,
             timeout=ARCHIVE_TIMEOUT_SECONDS,
             follow_redirects=True
         )
-        response.raise_for_status()
+        raise_for_status(response)
 
         with tarfile.open(fileobj=io.BytesIO(response.content), mode="r:*") as archive:
             return {

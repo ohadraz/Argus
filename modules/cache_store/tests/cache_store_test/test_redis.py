@@ -14,6 +14,7 @@ be spelled as, which fails before anything is asked of any network.
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any, override
 from unittest.mock import create_autospec
@@ -264,6 +265,30 @@ def test_the_store_is_dialled_at_the_address_the_deployment_configured() -> None
         .then(all_of(
             _it_was_dialled_at(connect, SOME_CACHE_URL),
             _its_endpoint_is(store, SOME_CACHE_URL)
+        ))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("settings", [
+    pytest.param(lambda address: _some_settings(address), id="one-for-every-service"),
+    pytest.param(lambda address: RedisSettings(
+        cache_urls=(ServiceCache(service=SOME_SERVICE, url=address),)
+    ), id="one-of-its-own")
+])
+def test_a_store_is_dialled_with_its_password_and_said_without_it(
+    settings: Callable[[str], RedisSettings]
+) -> None:
+    some_password = "kuki-password"
+    an_address = f"redis://:{some_password}@cache.invalid:6379/1"
+    connect = create_autospec(_a_client_that_cannot_be_built, return_value=_a_store_client())
+    connect.return_value.unlink.return_value = 1
+
+    Scenario() \
+        .given(store := RedisStore(settings(an_address), connect=connect)) \
+        .when(lambda: store.discard(SOME_SERVICE, SOME_KEYS)) \
+        .then(all_of(
+            _it_was_dialled_at(connect, an_address),
+            _its_endpoint_is(store, "redis://cache.invalid:6379/1")
         ))
 
 
@@ -562,8 +587,8 @@ def _its_endpoint_is(store: RedisStore, expected: str) -> Assertion[object]:
 
         if endpoint != expected:
             raise AssertionError(
-                f"Expected the store's endpoint to be [{expected}], the address it "
-                f"dials, and it says [{endpoint}]."
+                f"Expected the store's endpoint to be said as [{expected}], and it is "
+                f"[{endpoint}]."
             )
 
         return True

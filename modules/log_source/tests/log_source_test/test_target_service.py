@@ -28,6 +28,7 @@ from argus_testkit import (
     the_answer_was,
     the_error_left_out,
     the_error_mentioned,
+    the_logged_error_left_out,
 )
 from evidence_contract import LogEntry
 from log_source import LogSource, LogSourceUnavailable
@@ -158,6 +159,35 @@ def test_a_body_that_is_not_json_is_said_to_be_no_list_of_lines(
         .then(all_of(
             an_error_was_raised(LogSourceUnavailable),
             the_error_mentioned(f"are not a list of lines: {kind}: ")
+        ))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("get", "asked_about"), [
+    pytest.param(a_service_nothing_reaches(), SOME_SERVICE, id="nobody-answers"),
+    pytest.param(lambda url, **dont_care: httpx2.Response(
+        HTTPStatus.OK, text="<html>login</html>", request=httpx2.Request("GET", url)
+    ), SOME_SERVICE, id="a-page"),
+    pytest.param(lambda url, **dont_care: httpx2.Response(
+        HTTPStatus.UNAUTHORIZED, request=httpx2.Request("GET", url)
+    ), SOME_SERVICE, id="an-error-status"),
+    pytest.param(a_service_answering({"no": "lines"}), SOME_SERVICE, id="no-lines"),
+    pytest.param(a_service_holding(SOME_LINES), SOME_OTHER_SERVICE, id="another-s")
+])
+def test_no_failure_says_the_password_in_the_service_s_address(
+    get: Any, asked_about: str
+) -> None:
+    some_password = "kuki-password"
+    settings = _some_settings(f"http://bobi:{some_password}@target.invalid")
+
+    Scenario() \
+        .given(fetch := target_service_logs(settings, get=get, written_by=SOME_SERVICE)) \
+        .when(attempting(lambda: fetch(asked_about, SOME_START, SOME_END))) \
+        .then(all_of(
+            an_error_was_raised(LogSourceUnavailable),
+            the_error_mentioned(f"[http://target.invalid{LOGS_PATH}]"),
+            the_error_left_out(some_password),
+            the_logged_error_left_out(some_password)
         ))
 
 

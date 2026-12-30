@@ -17,7 +17,7 @@ from __future__ import annotations
 
 from typing import Final, Self
 
-from core import AdapterSettings
+from core import AdapterSettings, without_a_password
 from pydantic import Field, model_validator
 
 # The environment variable a service's source paths were once read from, and the
@@ -90,3 +90,8 @@ class GitHubSettings(GitHubApiSettings):
     # 5xx; a refusal, a 4xx, is never made again.
     github_write_retries: int = Field(default=2, ge=0)
     github_write_retry_wait_ms: int = Field(default=200, ge=0)
+
+
+def as_a_failure_says_it(url: str) -> str:
+    """A `url` of GitHub's API, without a password the configured address may carry."""
+    return without_a_password(url, configured_in="GITHUB_API_URL")
