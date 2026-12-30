@@ -163,9 +163,9 @@ ul { list-style: none; padding: 0; margin: 0; }
    every other ending - Argus has done what it can. */
 .status.mitigated { color: var(--good-text);  border-color: var(--good);
                     border-style: dashed; }
-/* Solid green, and currently unreachable: what resolves a mitigated incident
-   is the permanent fix being merged, which is outside Argus's autonomy. Kept
-   because the status exists and something will one day set it. */
+/* Solid green: a person has said that the incident is over - on its page, in
+   its thread or where they were paged. Argus never says it by itself: it
+   mitigates, and the permanent fix is a person's to merge. */
 .status.resolved  { color: var(--good-text);  border-color: var(--good); }
 /* Escalated is over too - it stops moving for the same reason resolved
    does - and stays red because it ended by giving up. */
