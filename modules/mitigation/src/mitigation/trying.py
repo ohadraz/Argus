@@ -917,6 +917,32 @@ def _undone(performed: Performed,
         )
 
     attempt = undo(undo_descriptor)
+    verdict, what_became_of_it = _what_the_put_back_came_to(
+        attempt, undo_descriptor, undoing_kinds, action_type
+    )
+
+    return Outcome(
+        verdict=verdict,
+        left_behind_known=True,
+        judged=True,
+        performed=True,
+        because=because,
+        detail=f"{taken}, but {because}, {what_became_of_it}",
+        undo_descriptor=undo_descriptor,
+        undone=attempt.outcome,
+        undone_detail=attempt.detail,
+        reconciliation_put_back=attempt.reconciliation_put_back
+    )
+
+
+def _what_the_put_back_came_to(attempt: UndoAttempt,
+                               undo_descriptor: UndoDescriptor,
+                               undoing_kinds: UndoingKindOf,
+                               action_type: ActionType) -> tuple[Verdict, str]:
+    """The verdict on a refuted action whose change `attempt` tried to put back, and how
+    the sentence that says so ends."""
+    in_its_own_words = f"and [{attempt.subject}] {attempt.detail}"
+    logged = {"action_type": action_type, "subject": attempt.subject, "detail": attempt.detail}
 
     # Matched exhaustively rather than tested two at a time with a fallthrough,
     # and the difference is what the unnamed case meant. "Anything else" here
@@ -927,57 +953,20 @@ def _undone(performed: Performed,
     # runs.
     match attempt.outcome:
         case Undone.NOT_ESTABLISHED:
-            logger.error("change could not be put back", extra={
-                "action_type": action_type, "subject": attempt.subject, "detail": attempt.detail
-            })
+            logger.error("change could not be put back", extra=logged)
 
-            return Outcome(
-                verdict=Verdict.ESCALATED,
-                left_behind_known=True,
-                judged=True,
-                performed=True,
-                because=because,
-                detail=f"{taken}, but {because}, and [{attempt.subject}] {attempt.detail}",
-                undo_descriptor=undo_descriptor,
-                undone=attempt.outcome,
-                undone_detail=attempt.detail,
-                reconciliation_put_back=attempt.reconciliation_put_back
-            )
+            return Verdict.ESCALATED, in_its_own_words
         case Undone.LEFT_STANDING:
             # Not a refutation, though the wait found against the change.
             # The subject was changed since, while the reconciliation Argus
             # suspended still stands, and resuming it would overwrite that -
             # so a refutation would close the attempt with Argus's suspension
             # in place and nobody asked about it. A person decides it.
-            logger.error("change left standing", extra={
-                "action_type": action_type, "subject": attempt.subject, "detail": attempt.detail
-            })
+            logger.error("change left standing", extra=logged)
 
-            return Outcome(
-                verdict=Verdict.ESCALATED,
-                left_behind_known=True,
-                judged=True,
-                performed=True,
-                because=because,
-                detail=f"{taken}, but {because}, and [{attempt.subject}] {attempt.detail}",
-                undo_descriptor=undo_descriptor,
-                undone=attempt.outcome,
-                undone_detail=attempt.detail,
-                reconciliation_put_back=attempt.reconciliation_put_back
-            )
+            return Verdict.ESCALATED, in_its_own_words
         case Undone.LEFT_AS_FOUND:
-            return Outcome(
-                verdict=Verdict.REFUTED,
-                left_behind_known=True,
-                judged=True,
-                performed=True,
-                because=because,
-                detail=f"{taken}, but {because}, and [{attempt.subject}] {attempt.detail}",
-                undo_descriptor=undo_descriptor,
-                undone=attempt.outcome,
-                undone_detail=attempt.detail,
-                reconciliation_put_back=attempt.reconciliation_put_back
-            )
+            return Verdict.REFUTED, in_its_own_words
         case Undone.RESTORED:
             # The undo's own telling where it gave one: the kind's ending is how
             # a change of its kind is usually put back, and not every put-back
@@ -989,42 +978,17 @@ def _undone(performed: Performed,
                      f"{undoing_kinds(undo_descriptor).put_back_as(undo_descriptor)}"
             )
 
-            return Outcome(
-                verdict=Verdict.REFUTED,
-                left_behind_known=True,
-                judged=True,
-                performed=True,
-                because=because,
-                detail=f"{taken}, but {because}, so {told}",
-                undo_descriptor=undo_descriptor,
-                undone=attempt.outcome,
-                undone_detail=attempt.detail,
-                reconciliation_put_back=attempt.reconciliation_put_back
-            )
+            return Verdict.REFUTED, f"so {told}"
         case Undone.NO_UNDO_WAS_OWED:
             # Reached by nothing today: this is what an *unwind* reports, for a
             # discard or for a change it asked after and did not find.
-            # A discard records no descriptor, so the branch above returns
-            # before one gets here, and a change judged here was made. Answered
+            # A discard records no descriptor, so its refutation is said before
+            # anything is put back, and a change judged here was made. Answered
             # rather than excluded because the alternative is a narrowing
             # nothing in the types supports - `undo_change` returns an
             # `UndoAttempt`, and every member is a value it may legally carry.
             # The answer is the one the absent-descriptor case gives,
             # so a kind that ever does both says one thing twice.
-            return Outcome(
-                verdict=Verdict.REFUTED,
-                left_behind_known=True,
-                judged=True,
-                performed=True,
-                because=because,
-                detail=(
-                    f"{taken}, but {because}, and "
-                    f"{_why_nothing_was_put_back(action_type)}"
-                ),
-                undo_descriptor=undo_descriptor,
-                undone=attempt.outcome,
-                undone_detail=attempt.detail,
-                reconciliation_put_back=attempt.reconciliation_put_back
-            )
+            return Verdict.REFUTED, f"and {_why_nothing_was_put_back(action_type)}"
 
     assert_never(attempt.outcome)
