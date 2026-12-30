@@ -261,57 +261,25 @@ def measure(evidence: IncidentEvidence, sources: Sources) -> Measurements:
                             if evidence.onset_at is not None else (None, None))
     sight = _the_sight_lost(metrics, began, acted_from, acted_at, evidence.ended_at,
                             sources.metrics_reporting_lag_minutes)
-    # Where the service came back is judged from the hour before the onset and no
-    # further: the calm is the quietest half of the minutes before it that the
-    # rule is handed, and a noisier stretch hours earlier would move the bar a
-    # minute is told apart by.
-    recent = [bucket for bucket in metrics
-              if bucket.bucket_id >= began - BASELINE_WINDOW]
     resumed = sight.resumed if sight is not None else None
-    if resumed is not None:
-        # A stretch the metrics did not cover ends where they resume, whatever
-        # the walk recorded later: nothing measured the service inside it, so no
-        # figure is read from the minutes after it, and it is back to normal
-        # there only where the rows it resumed with say so.
-        found_back: datetime | None = resumed.in_minute
-        back_to_normal_at = (resumed.at
-                             if _back_to_normal_from(resumed.in_minute, recent, sources.thresholds,
-                                                     began)
-                             == resumed.in_minute else None)
-        back_before_the_action = False
-        measured_until = resumed.at
-    else:
-        found_back = _when_the_service_came_back(
-            evidence.recorded_recovery_at,
-            evidence.resolution.at if evidence.resolution is not None else None,
-            watched_and_never_recovered=evidence.watched_and_never_recovered,
-            metrics=recent,
-            thresholds=sources.thresholds,
-            began=began
-        )
-        back_to_normal_at, back_before_the_action = _found_back_before(found_back, evidence)
-        # The read has to end somewhere even when nothing says the service came
-        # back, so it ends at the close - the boundary a query needs. What must
-        # not happen is the substitution going unmarked, and `back_to_normal_at` is
-        # the mark: absent, and every figure below is a lower bound.
-        measured_until = back_to_normal_at or evidence.ended_at
-    duration = duration_in_hours(began, measured_until)
+    harm = _the_end_of_the_harm(evidence, resumed, metrics, began, sources.thresholds)
+    duration = duration_in_hours(began, harm.measured_until)
     # Over the same stretch, from the onset alone: no loss is counted from the
     # alert, so an incident with none reads no takings at all.
-    lost = estimate_loss(evidence.service, evidence.onset_at, measured_until, sources.money)
+    lost = estimate_loss(evidence.service, evidence.onset_at, harm.measured_until, sources.money)
     engaged = sources.engagement(evidence.incident_id)
     alert_rule = (sources.alert_rule(evidence.rule, service=evidence.service)
                   if evidence.rule is not None else None)
 
     return Measurements(
         duration_in_hours=duration,
-        back_to_normal_at=back_to_normal_at,
+        back_to_normal_at=harm.back_to_normal_at,
         # Only where the report is what ended it: metrics that resumed end the
         # stretch themselves, whatever a person reported at the same instant.
         reported_by=(evidence.resolution.by
                      if resumed is None and evidence.resolution is not None
-                     and back_to_normal_at == evidence.resolution.at else None),
-        back_before_the_action=back_before_the_action,
+                     and harm.back_to_normal_at == evidence.resolution.at else None),
+        back_before_the_action=harm.back_before_the_action,
         # From the incident's opening rather than from the onset or the
         # alert. The minutes before Argus had the incident are the fault's, not
         # the responder's - nobody had been told yet - and charging them to the
@@ -326,7 +294,7 @@ def measure(evidence: IncidentEvidence, sources: Sources) -> Measurements:
         # it: that minute read normal, and stopping at the action counted it as
         # broken - a healthy minute inside the stretch, pulling it towards the
         # baseline.
-        error_rates=error_rates_over(metrics, began, found_back),
+        error_rates=error_rates_over(metrics, began, harm.found_back),
         loss=lost.loss,
         currency=lost.currency,
         baseline_revenue=lost.baseline_revenue,
@@ -340,13 +308,13 @@ def measure(evidence: IncidentEvidence, sources: Sources) -> Measurements:
         metrics_stopped_at=sight.stopped_at if sight is not None else None,
         metrics_resumed_at=resumed.at if resumed is not None else None,
         # Over the same stretch as the error rate, for the same reason.
-        rule_series=rule_series_over(metrics, began, found_back),
-        error_rates_unmeasured=why_no_error_rates(metrics, began, found_back),
+        rule_series=rule_series_over(metrics, began, harm.found_back),
+        error_rates_unmeasured=why_no_error_rates(metrics, began, harm.found_back),
         rule=_the_paging_rule(alert_rule) if alert_rule is not None else None,
         rule_unread=evidence.rule is not None and alert_rule is None,
         # Over the same stretch as the error rate, for the same reason.
-        latency=latency_over(metrics, began, found_back),
-        demand=demand_over(metrics, began, found_back),
+        latency=latency_over(metrics, began, harm.found_back),
+        demand=demand_over(metrics, began, harm.found_back),
         rule_held_before_the_onset=(
             rule_held_before_the_onset(metrics, evidence.onset_at, evidence.alerted_at,
                                        timedelta(seconds=alert_rule.pending_seconds))
@@ -389,6 +357,70 @@ class _Sight(NamedTuple):
     never did."""
     stopped_at: datetime
     resumed: _Resumed | None = None
+
+
+class _TheEndOfTheHarm(NamedTuple):
+    """Where an incident's harm ended, and how far its figures are measured."""
+    # The first minute read as well - or, where the metrics had stopped, the first they
+    # came back with - and `None` where none was.
+    found_back: datetime | None
+    # When the service was back to normal, `None` where nothing says it was: every figure
+    # is then a lower bound.
+    back_to_normal_at: datetime | None
+    back_before_the_action: bool
+    measured_until: datetime
+
+
+def _the_end_of_the_harm(evidence: IncidentEvidence,
+                         resumed: _Resumed | None,
+                         metrics: list[MetricBucket],
+                         began: datetime,
+                         thresholds: AnomalyThresholds) -> _TheEndOfTheHarm:
+    """Where the harm of an incident that began at `began` ended: where the metrics
+    `resumed` after they stopped, or else where the record, a person's report or the
+    minutes read say the service came back."""
+    # Where the service came back is judged from the hour before the onset and no
+    # further: the calm is the quietest half of the minutes before it that the
+    # rule is handed, and a noisier stretch hours earlier would move the bar a
+    # minute is told apart by.
+    recent = [bucket for bucket in metrics
+              if bucket.bucket_id >= began - BASELINE_WINDOW]
+
+    if resumed is not None:
+        # A stretch the metrics did not cover ends where they resume, whatever
+        # the walk recorded later: nothing measured the service inside it, so no
+        # figure is read from the minutes after it, and it is back to normal
+        # there only where the rows it resumed with say so.
+        is_well = _back_to_normal_from(resumed.in_minute, recent, thresholds,
+                                       began) == resumed.in_minute
+
+        return _TheEndOfTheHarm(
+            found_back=resumed.in_minute,
+            back_to_normal_at=resumed.at if is_well else None,
+            back_before_the_action=False,
+            measured_until=resumed.at
+        )
+
+    found_back = _when_the_service_came_back(
+        evidence.recorded_recovery_at,
+        evidence.resolution.at if evidence.resolution is not None else None,
+        watched_and_never_recovered=evidence.watched_and_never_recovered,
+        metrics=recent,
+        thresholds=thresholds,
+        began=began
+    )
+    back_to_normal_at, back_before_the_action = _found_back_before(found_back, evidence)
+
+    return _TheEndOfTheHarm(
+        found_back=found_back,
+        back_to_normal_at=back_to_normal_at,
+        back_before_the_action=back_before_the_action,
+        # The read has to end somewhere even when nothing says the service came
+        # back, so it ends at the close - the boundary a query needs. What must
+        # not happen is the substitution going unmarked, and `back_to_normal_at` is
+        # the mark: absent, and every figure measured to here is a lower bound.
+        measured_until=back_to_normal_at or evidence.ended_at
+    )
 
 
 def _the_sight_lost(metrics: list[MetricBucket],

@@ -301,28 +301,36 @@ def incidents_for(keys: Iterable[str],
 
     with _a_client(settings, client_of) as client:
         for key in keys:
-            try:
-                with _in_a_shape_this_reads("the incidents under a key", "incident"):
-                    listed = client.list_all(
-                        INCIDENT_LIST, params={INCIDENT_KEY: key, DATE_RANGE: EVERY_DATE}
-                    )
-
-                    for each in listed:
-                        incident = _ListedIncident.model_validate(each)
-                        found.setdefault(incident.id, PagedIncident(
-                            id=incident.id,
-                            lifespan=Lifespan(
-                                began_at=_began_at(incident),
-                                ended_at=(parse_iso(incident.resolved_at)
-                                          if incident.resolved_at else None)
-                            )
-                        ))
-            except PagerDutyError as error:
-                raise OnCallPlatformUnavailable(
-                    f"the on-call provider could not be read: {error}"
-                ) from error
+            for incident in _incidents_under(key, client):
+                found.setdefault(incident.id, incident)
 
     return list(found.values())
+
+
+def _incidents_under(key: str, client: RestApiV2Client) -> list[PagedIncident]:
+    """Every incident carrying `key`, on any date and any page, oldest first."""
+    try:
+        with _in_a_shape_this_reads("the incidents under a key", "incident"):
+            listed = client.list_all(
+                INCIDENT_LIST, params={INCIDENT_KEY: key, DATE_RANGE: EVERY_DATE}
+            )
+
+            return [_as_paged(_ListedIncident.model_validate(each)) for each in listed]
+    except PagerDutyError as error:
+        raise OnCallPlatformUnavailable(
+            f"the on-call provider could not be read: {error}"
+        ) from error
+
+
+def _as_paged(incident: _ListedIncident) -> PagedIncident:
+    """One incident of a listing, with when it was open: still open where it says no end."""
+    return PagedIncident(
+        id=incident.id,
+        lifespan=Lifespan(
+            began_at=_began_at(incident),
+            ended_at=parse_iso(incident.resolved_at) if incident.resolved_at else None
+        )
+    )
 
 
 def resolution_note(incident_id: str,
