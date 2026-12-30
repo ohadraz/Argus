@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from datetime import datetime, timedelta
+from itertools import groupby
 from typing import Final
 
 from evidence_contract import MetricBucket
@@ -22,6 +23,7 @@ from anomaly.departing import (
     departure_threshold,
     minutes_above,
     minutes_departed,
+    minutes_past_the_rules_line,
     opening_length,
     persisted_runs,
     run_length_from,
@@ -34,6 +36,14 @@ from anomaly.unread import minutes_unread, the_minutes_read, the_minutes_that_sa
 
 # The span every measured onset is dated to: the metrics' minute.
 _A_MINUTE: Final = timedelta(minutes=1)
+
+# How seldom a series is past its rule's line before an incident for the line to be none
+# the service ordinarily passes: one minute in fifty.
+_SELDOM: Final = 1 / 50
+
+# How many minutes side by side past its rule's line are an earlier incident, and no
+# measure of how often the service ordinarily passes it.
+_AN_INCIDENT_OF_ITS_OWN: Final = 10
 
 # How far past the opening an onset has to land before it is believed as a
 # start rather than reported as a lower bound. An onset nearer than this was
@@ -159,16 +169,52 @@ def where_the_rules_line_was_passed(buckets: Sequence[MetricBucket],
     pause at all (`the_minutes_read`).
     """
     buckets = the_minutes_read(buckets)
-    readings = [bucket.rule_reading for bucket in buckets]
-    past = [reading is not None and reading.is_past_its_line() for reading in readings]
-    read = sum(reading is not None for reading in readings)
+    past = minutes_past_the_rules_line(buckets)
 
-    if sum(past) * 2 <= read:
+    if sum(past) * 2 <= _how_many_the_rule_read(buckets):
         return None
 
     index = _where_the_latest_lasting_run_began(with_short_pauses_joined(past), thresholds)
 
     return buckets[index].bucket_id if index is not None else None
+
+
+def where_a_line_seldom_passed_was_passed(buckets: Sequence[MetricBucket],
+                                          thresholds: AnomalyThresholds) -> datetime | None:
+    """The `bucket_id` where the latest lasting run of minutes the paging rule's
+    condition holds in began, or `None` where the minutes before it do not say that
+    the service seldom passes that line.
+
+    For the incident too small for its calm, and asked only where `find_onset` answers
+    nothing. The bar over a calm stands well clear of it, and a rule's line may be drawn
+    nearer: a confidence that falls from 0.92 to 0.70 stays inside three tenths of its
+    usual level, with its rule paging under 0.80. The service had kept off that line, and
+    went past it and stayed.
+
+    Seldom is in one minute in fifty at most, of twenty or more read before the run. A
+    line set inside the range a service ordinarily keeps is passed in more of them, and
+    fewer than twenty are too few to say. A run past it of ten minutes or more is counted
+    in neither: it is an earlier incident, and counted it would make the next one like it a
+    false alarm.
+
+    A pause is what it is to `where_the_rules_line_was_passed`, and so is a minute nobody
+    read.
+    """
+    buckets = the_minutes_read(buckets)
+    past = minutes_past_the_rules_line(buckets)
+    index = _where_the_latest_lasting_run_began(with_short_pauses_joined(past), thresholds)
+
+    if index is None:
+        return None
+
+    in_earlier_incidents = _how_many_in_runs_that_last(past[:index])
+    read_before = _how_many_the_rule_read(buckets[:index]) - in_earlier_incidents
+    passed_before = sum(past[:index]) - in_earlier_incidents
+
+    if read_before < FEWEST_CALM_MINUTES or passed_before > read_before * _SELDOM:
+        return None
+
+    return buckets[index].bucket_id
 
 
 def the_end_of_the_onset(onset: datetime) -> datetime:
@@ -186,6 +232,19 @@ def the_end_of_the_onset(onset: datetime) -> datetime:
         return onset
 
     return onset + _A_MINUTE
+
+
+def _how_many_the_rule_read(buckets: Sequence[MetricBucket]) -> int:
+    """How many of these minutes carry a reading of the paging rule's own series."""
+    return sum(bucket.rule_reading is not None for bucket in buckets)
+
+
+def _how_many_in_runs_that_last(past: Sequence[bool]) -> int:
+    """How many of these minutes are in a run past the line long enough to have been an
+    incident of its own."""
+    runs = [len(list(run)) for is_past, run in groupby(past) if is_past]
+
+    return sum(length for length in runs if length >= _AN_INCIDENT_OF_ITS_OWN)
 
 
 def _the_onset_against(buckets: Sequence[MetricBucket],

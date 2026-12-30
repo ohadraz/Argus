@@ -17,7 +17,7 @@ from anomaly import THE_JUDGED_SIGNALS
 from argus_testkit import Assertion, Scenario, all_of, the_answer_was
 from core import new_id, parse_iso, the_minute, the_second, to_iso
 from core.models import AlarmClaim, Alert
-from evidence_contract import MetricBucket, RuleLine, RuleReading
+from evidence_contract import MetricBucket, RuleLine, RuleReading, WorseWhen
 from incident_events import IncidentEvent, Narrator, Publisher
 from investigation_agent.onset import (
     TheOnset,
@@ -354,6 +354,45 @@ def test_an_incident_that_fills_its_window_is_dated_and_said_to_be_by_the_rules_
             _the_onset_established_is(EstablishedOnset(
                 minute=a_window[0].bucket_id,
                 how_known=HowTheMinuteIsKnown.MEASURED_BY_THE_RULES_LINE
+            ))
+        )
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("calm", "low_for_a_minute", "at_the_alarm", "worse_when"), [
+    pytest.param([0.46, 0.48], 0.30, 0.95, "above", id="a CPU that doubled, restarted once before"),
+    pytest.param([0.92, 0.92], 0.92, 0.70, "below", id="a confidence that fell less than its bar")
+])
+def test_an_alarm_whose_rule_passed_its_line_after_a_calm_is_not_called_false(
+    calm: list[float], low_for_a_minute: float, at_the_alarm: float, worse_when: WorseWhen
+) -> None:
+    # Measured, and not by the rule's line: the model is told of that one that the minutes
+    # it was read in are the incident, and here most of them are the calm before it.
+    calm_minutes, minutes_past_the_line = 120, 60
+    readings = calm * (calm_minutes // 2) + [at_the_alarm] * minutes_past_the_line
+    readings[calm_minutes // 2] = low_for_a_minute
+    a_window = a_window_of(
+        [CALM_ERROR_RATE] * len(readings),
+        rule_readings=[RuleReading(value=value, worse_when=worse_when,
+                                   line=RuleLine(at=0.80, fires_on_it=False))
+                       for value in readings]
+    )
+
+    Scenario() \
+        .given(
+            alert := an_alert(started_at=a_window[-1].bucket_id, rule=SOME_RULE)
+        ) \
+        .when(
+            lambda: the_onset_or_an_ending(
+                alert, DONT_CARE_INCIDENT_ID, NO_EARLIER_CANDIDATES, a_window,
+                metrics_answered=True, thresholds=some_thresholds(), established_onset=None,
+                narrator=DONT_CARE_NARRATOR
+            )
+        ) \
+        .then(
+            _the_onset_established_is(EstablishedOnset(
+                minute=a_window[calm_minutes].bucket_id,
+                how_known=HowTheMinuteIsKnown.MEASURED
             ))
         )
 

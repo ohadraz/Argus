@@ -3013,6 +3013,64 @@ def test_an_incident_ends_at_a_minute_that_was_read(read: _ReadAfterwards) -> No
         .then(the_answer_was(expected))
 
 
+# A CPU under the line its rule pages above, and past it by less than its calm's bar
+# allows: an incident the rule's line alone dates.
+_THE_CPUS_LINE = RuleLine(at=0.70, fires_on_it=False)
+_UNDER_ITS_LINE = 0.62
+_JUST_PAST_IT = 0.76
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("readings", "over_after"), [
+    pytest.param([_JUST_PAST_IT] * 10 + [_UNDER_ITS_LINE] * 5, 10, id="over"),
+    pytest.param([_JUST_PAST_IT] * 15, None, id="never-over"),
+    pytest.param([*[_JUST_PAST_IT] * 3, *[_UNDER_ITS_LINE] * 2] * 3, None,
+                 id="in-a-pause-it-keeps-taking"),
+    pytest.param([*[_JUST_PAST_IT] * 3, *[_UNDER_ITS_LINE] * 2] * 3 + [_UNDER_ITS_LINE], 13,
+                 id="clear-for-longer-than-it-pauses"),
+    pytest.param([*[_JUST_PAST_IT] * 10, *[_UNDER_ITS_LINE] * 5, _JUST_PAST_IT,
+                  *[_UNDER_ITS_LINE] * 5], 10, id="past-the-line-for-a-lone-minute-after"),
+    pytest.param([*[_JUST_PAST_IT] * 10, *[_UNDER_ITS_LINE] * 5, *[_JUST_PAST_IT] * 5], None,
+                 id="back-again"),
+    pytest.param([*[_JUST_PAST_IT] * 10, *[None] * 3, *[_UNDER_ITS_LINE] * 5], 13,
+                 id="unread-and-then-under-it"),
+    pytest.param([*[_JUST_PAST_IT] * 10, *[None] * 3], None, id="unread-for-good")
+])
+@pytest.mark.parametrize("calm_minutes", [
+    pytest.param(60, id="a-calm-before-it"), pytest.param(0, id="it-fills-its-window")
+])
+def test_an_incident_dated_by_the_rules_line_is_over_where_the_line_was_left(
+    readings: list[float | None], over_after: int | None, calm_minutes: int
+) -> None:
+    # Nothing in it departs, so it was never at a level it could be seen to fall from, and
+    # had no end however long it had been over.
+    a_window = a_window_paged_on_the_cpu([*[_UNDER_ITS_LINE] * calm_minutes, *readings],
+                                         line=_THE_CPUS_LINE)
+    began = a_window[calm_minutes].bucket_id
+    expected = (a_window[calm_minutes + over_after].bucket_id
+                if over_after is not None else None)
+
+    Scenario() \
+        .given(a_window) \
+        .when(lambda: find_recovery(a_window, DEFAULT_THRESHOLDS, since=began)) \
+        .then(the_answer_was(expected))
+
+
+@pytest.mark.unit
+def test_an_alarm_dated_from_a_minute_not_past_its_rules_line_has_no_end_by_that_line() -> None:
+    # Nothing says it began, so nothing is over.
+    a_window = a_window_paged_on_the_cpu(
+        [_UNDER_ITS_LINE] * 60 + [_JUST_PAST_IT] * 10 + [_UNDER_ITS_LINE] * 5,
+        line=_THE_CPUS_LINE
+    )
+    a_minute_before_it = a_window[30].bucket_id
+
+    Scenario() \
+        .given(a_window) \
+        .when(lambda: find_recovery(a_window, DEFAULT_THRESHOLDS, since=a_minute_before_it)) \
+        .then(_it_never_recovered())
+
+
 @pytest.mark.unit
 @_WHAT_WAS_READ_AFTERWARDS
 def test_a_service_is_back_to_normal_at_a_minute_that_was_read(read: _ReadAfterwards) -> None:

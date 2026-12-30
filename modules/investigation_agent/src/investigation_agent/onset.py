@@ -23,6 +23,7 @@ from anomaly import (
     earliest_bucket_is_anomalous,
     find_onset,
     signals_judged_in,
+    where_a_line_seldom_passed_was_passed,
     where_the_level_was_left,
     where_the_rules_line_was_passed,
 )
@@ -258,9 +259,11 @@ def _the_onset_the_metrics_show(alert: Alert,
     """The minute this window dates the incident from and how, or `None` where it
     dates none: where a series departs from its baseline; where none does, where one
     left the level it had kept and is still away from it; and where none did, where the
-    rule that fired passed its line and stayed past it.
+    rule that fired passed its line and stayed past it. That last is graded apart only
+    where no calm before it says the line is one the service keeps off, since the model is
+    then told that those minutes are the incident.
 
-    The last two only where they answer for the alarm. An alert that states an onset
+    All but the first only where they answer for the alarm. An alert that states an onset
     has the better date. A check's own finding is on no series, or passes its line when
     the check notices, which can be a week after what it found began. And where the
     window lacks the series of the rule that fired, another that moved hours ago says
@@ -273,9 +276,10 @@ def _the_onset_the_metrics_show(alert: Alert,
     if alert.stated_onset is not None or _a_flat_window_says_nothing_about(alert, metric_buckets):
         return None
 
-    left_at = where_the_level_was_left(metric_buckets, thresholds)
-    if left_at is not None:
-        return EstablishedOnset(minute=left_at, how_known=HowTheMinuteIsKnown.MEASURED)
+    after_a_calm_at = (where_the_level_was_left(metric_buckets, thresholds)
+                       or where_a_line_seldom_passed_was_passed(metric_buckets, thresholds))
+    if after_a_calm_at is not None:
+        return EstablishedOnset(minute=after_a_calm_at, how_known=HowTheMinuteIsKnown.MEASURED)
 
     passed_at = where_the_rules_line_was_passed(metric_buckets, thresholds)
     if passed_at is None:

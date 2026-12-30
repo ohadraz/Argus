@@ -9,6 +9,7 @@ from anomaly import (
     has_a_departure_in_it,
     has_recovered_since,
     the_end_of_the_onset,
+    where_a_line_seldom_passed_was_passed,
     where_the_level_was_left,
     where_the_rules_line_was_passed,
 )
@@ -47,6 +48,14 @@ A_RATE_PAST_ITS_LINE = 0.3
 # its line for most of its minutes.
 FEWEST_CALM_MINUTES = 20
 MINUTES_OF_AN_EARLIER_INCIDENT = 30
+
+# How seldom a line has to be passed for passing it to be an incident, restated from the
+# spec (§16): in one minute of this many.
+SELDOM_IS_ONE_MINUTE_IN = 50
+
+# How many minutes side by side past the line are an incident that came and went, restated
+# from the spec (§16).
+A_RUN_THAT_WAS_AN_INCIDENT = 10
 
 # A calm p95 and one half again as slow, and the length of the windows that hold more
 # of a slowdown than of the calm before it.
@@ -1119,6 +1128,195 @@ def test_the_rules_line_dates_an_incident_where_most_of_the_minutes_it_was_read_
 
 
 @pytest.mark.unit
+def test_one_minute_far_under_the_rest_hides_no_incident() -> None:
+    # A restart leaves the CPU low for a minute. That minute stretched the range of the
+    # whole calm, and a CPU that then doubled for an hour did not depart from it.
+    some_usual_shares, a_share_after_a_restart, a_doubled_share = [0.46, 0.48], 0.30, 0.95
+    calm_minutes, minutes_doubled, the_restart = 300, 60, 120
+    shares = some_usual_shares * (calm_minutes // 2) + [a_doubled_share] * minutes_doubled
+    shares[the_restart] = a_share_after_a_restart
+    a_window = a_window_of([CALM_ERROR_RATE] * len(shares), rule_readings=shares,
+                           line=RuleLine(at=0.80, fires_on_it=False))
+
+    Scenario() \
+        .given(
+            a_window
+        ) \
+        .when(
+            lambda: find_onset(a_window, DEFAULT_THRESHOLDS)
+        ) \
+        .then(
+            _the_onset_is(a_window[calm_minutes].bucket_id)
+        )
+
+
+@pytest.mark.unit
+def test_one_low_minute_in_a_series_that_never_moves_hides_no_incident() -> None:
+    # A p95 read off a histogram is one number in every minute whose requests fall in one
+    # bucket. The way down to the low minute is then the only step there is, and taken for
+    # the series' own it put the bar over the slowdown.
+    a_p95_after_a_restart, a_slow_p95_ms, minutes_slow = 40, 600, 12
+    calm = [SOME_CALM_P95_MS] * 348
+    calm[5] = a_p95_after_a_restart
+    p95s = calm + [a_slow_p95_ms] * minutes_slow
+    a_window = a_window_of([CALM_ERROR_RATE] * len(p95s), p95_ms_values=p95s)
+
+    Scenario() \
+        .given(
+            a_window
+        ) \
+        .when(
+            lambda: find_onset(a_window, DEFAULT_THRESHOLDS)
+        ) \
+        .then(
+            _the_onset_is(a_window[len(calm)].bucket_id)
+        )
+
+
+@pytest.mark.unit
+def test_a_fall_too_small_for_its_calm_is_dated_from_where_the_rules_line_was_passed() -> None:
+    a_window = _a_confidence_fallen_after(calm_minutes := 300)
+
+    Scenario() \
+        .given(
+            a_window
+        ) \
+        .when(
+            lambda: (find_onset(a_window, DEFAULT_THRESHOLDS),
+                     where_a_line_seldom_passed_was_passed(a_window, DEFAULT_THRESHOLDS))
+        ) \
+        .then(
+            the_answer_was((None, a_window[calm_minutes].bucket_id))
+        )
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("minutes_past_it_before", "is_dated"), [
+    pytest.param(2, True, id="in one minute of fifty"),
+    pytest.param(3, False, id="in more")
+])
+def test_a_line_passed_now_and_then_before_the_alarm_dates_nothing(
+    minutes_past_it_before: int, *, is_dated: bool
+) -> None:
+    # Each alone and far from the next, as a line inside the range a service keeps is
+    # passed.
+    minutes_before = 2 * SELDOM_IS_ONE_MINUTE_IN
+    rates = [A_RATE_UNDER_ITS_LINE] * minutes_before + [A_RATE_PAST_ITS_LINE] * 10
+    for time in range(minutes_past_it_before):
+        rates[time * (FEWEST_CALM_MINUTES + 1)] = A_RATE_PAST_ITS_LINE
+    a_window = _a_window_read_for_a_rule(rates)
+
+    Scenario() \
+        .given(
+            a_window
+        ) \
+        .when(
+            lambda: where_a_line_seldom_passed_was_passed(a_window, DEFAULT_THRESHOLDS)
+        ) \
+        .then(
+            the_answer_was(a_window[minutes_before].bucket_id if is_dated else None)
+        )
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("minutes_the_first_time", "is_dated"), [
+    pytest.param(A_RUN_THAT_WAS_AN_INCIDENT, True, id="an incident"),
+    pytest.param(A_RUN_THAT_WAS_AN_INCIDENT - 1, False, id="a minute short of one")
+])
+def test_a_small_incident_that_comes_back_is_dated_from_where_it_came_back(
+    minutes_the_first_time: int, *, is_dated: bool
+) -> None:
+    # Counted as minutes the service ordinarily spends past the line, the first time made
+    # the second a false alarm.
+    before = ([A_RATE_UNDER_ITS_LINE] * 60 + [A_RATE_PAST_ITS_LINE] * minutes_the_first_time
+              + [A_RATE_UNDER_ITS_LINE] * 60)
+    a_window = _a_window_read_for_a_rule(before + [A_RATE_PAST_ITS_LINE] * 5)
+
+    Scenario() \
+        .given(
+            a_window
+        ) \
+        .when(
+            lambda: where_a_line_seldom_passed_was_passed(a_window, DEFAULT_THRESHOLDS)
+        ) \
+        .then(
+            the_answer_was(a_window[len(before)].bucket_id if is_dated else None)
+        )
+
+
+@pytest.mark.unit
+def test_the_minutes_of_an_earlier_incident_are_no_calm_to_judge_the_line_by() -> None:
+    # Unread between the two, so nothing but the first incident's minutes make twenty.
+    minutes_read_calm = FEWEST_CALM_MINUTES - 1
+    readings = [*[A_RATE_PAST_ITS_LINE] * A_RUN_THAT_WAS_AN_INCIDENT, *[None] * 30,
+                *[A_RATE_UNDER_ITS_LINE] * minutes_read_calm, *[A_RATE_PAST_ITS_LINE] * 5]
+    a_window = a_window_of([CALM_ERROR_RATE] * len(readings), rule_readings=readings,
+                           line=SOME_LINE)
+
+    Scenario() \
+        .given(
+            a_window
+        ) \
+        .when(
+            lambda: where_a_line_seldom_passed_was_passed(a_window, DEFAULT_THRESHOLDS)
+        ) \
+        .then(
+            _no_onset_was_found()
+        )
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("minutes_read_before", "is_dated"), [
+    pytest.param(FEWEST_CALM_MINUTES, True, id="a calm"),
+    pytest.param(FEWEST_CALM_MINUTES - 1, False, id="a minute short of one")
+])
+def test_a_line_is_seldom_passed_only_where_enough_minutes_were_read_to_say(
+    minutes_read_before: int, *, is_dated: bool
+) -> None:
+    # A minute the rule's series was not read in says nothing of it, however many there are.
+    minutes_unread = 40
+    before = minutes_unread + minutes_read_before
+    a_window = a_window_of(
+        [CALM_ERROR_RATE] * (before + 10),
+        rule_readings=[None] * minutes_unread + [A_RATE_UNDER_ITS_LINE] * minutes_read_before
+        + [A_RATE_PAST_ITS_LINE] * 10,
+        line=SOME_LINE
+    )
+
+    Scenario() \
+        .given(
+            a_window
+        ) \
+        .when(
+            lambda: where_a_line_seldom_passed_was_passed(a_window, DEFAULT_THRESHOLDS)
+        ) \
+        .then(
+            the_answer_was(a_window[before].bucket_id if is_dated else None)
+        )
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("a_window", [
+    pytest.param(a_window_of([CALM_ERROR_RATE] * CALM_MINUTES), id="read for no rule"),
+    pytest.param(a_window_of([CALM_ERROR_RATE] * CALM_MINUTES, line=SOME_LINE,
+                             rule_readings=[A_RATE_UNDER_ITS_LINE] * CALM_MINUTES),
+                 id="never past the line"),
+    pytest.param([], id="no minutes at all")
+])
+def test_a_line_nothing_passed_dates_nothing(a_window: list[MetricBucket]) -> None:
+    Scenario() \
+        .given(
+            a_window
+        ) \
+        .when(
+            lambda: where_a_line_seldom_passed_was_passed(a_window, DEFAULT_THRESHOLDS)
+        ) \
+        .then(
+            _no_onset_was_found()
+        )
+
+
+@pytest.mark.unit
 @pytest.mark.parametrize("requests_a_minute", FEWER_AND_MORE_REQUESTS)
 @pytest.mark.parametrize("rate", FAILING_NOW_AND_THEN)
 @pytest.mark.parametrize(("rules_line", "at_most"), [
@@ -1374,6 +1572,16 @@ def _a_recovery_from_nothing_is_visible_as_one() -> Assertion[dict[str, bool]]:
 def _a_window_read_for_a_rule(rates: list[float]) -> list[MetricBucket]:
     """A window of these error rates, read for the rule that pages on them."""
     return a_window_of(rates, rule_readings=rates, line=SOME_LINE)
+
+
+def _a_confidence_fallen_after(calm_minutes: int) -> list[MetricBucket]:
+    """A model's confident share that falls, and stays past the line its rule pages under -
+    by less than three tenths of its usual level, which is what its calm's bar allows."""
+    a_usual_share, a_fallen_share = 0.92, 0.70
+    shares = [a_usual_share] * calm_minutes + [a_fallen_share] * 60
+
+    return a_window_of([CALM_ERROR_RATE] * len(shares), rule_readings=shares,
+                       worse_when="below", line=RuleLine(at=0.80, fires_on_it=False))
 
 
 def _memory_raised_after(calm_minutes: int) -> list[int]:

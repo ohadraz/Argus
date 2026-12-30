@@ -23,6 +23,7 @@ from anomaly.onset import (
     find_onset,
     has_a_departure_in_it,
     the_end_of_the_onset,
+    where_a_line_seldom_passed_was_passed,
     where_the_level_was_left,
     where_the_rules_line_was_passed,
 )
@@ -68,6 +69,7 @@ __all__ = [
     "rises_above_its_calm",
     "signals_judged_in",
     "the_end_of_the_onset",
+    "where_a_line_seldom_passed_was_passed",
     "where_the_level_was_left",
     "where_the_rules_line_was_passed"
 ]

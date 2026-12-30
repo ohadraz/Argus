@@ -26,6 +26,7 @@ from anomaly.departing import (
     departure_threshold,
     is_nought_when_quiet,
     minutes_above,
+    minutes_past_the_rules_line,
     persisted_runs,
     run_length_from,
     signals_judged_in,
@@ -33,7 +34,7 @@ from anomaly.departing import (
     the_judged_series,
 )
 from anomaly.pauses import clear_minutes_a_recovery_has_to_show
-from anomaly.unread import the_minutes_that_say
+from anomaly.unread import the_minutes_read, the_minutes_that_say
 
 # How often an incident still going may read clear by luck for as long as a
 # recovery has to hold.
@@ -817,9 +818,11 @@ def find_recovery(buckets: Sequence[MetricBucket],
     is asked once: Mitigation calls this on the window it holds, records the
     minute, and the write-up reads what was recorded rather than asking again.
 
-    `None` where no minute was ever at the incident's level, because a window
-    with no incident in it has no recovery to report and dating one at its
-    opening would end an incident before it began. `None` too where the window
+    Where no minute was ever at the incident's level, the end is where the paging
+    rule's line was left (`_where_the_rules_line_was_left`), and `None` where the
+    incident is not dated from a minute past that line either: a window with no
+    incident in it has no recovery to report, and dating one at its opening would
+    end an incident before it began. `None` too where the window
     runs out with the service still broken - which is an answer, not a missing
     one: every figure measured over such a window is a lower bound, and the
     caller has to say so rather than quietly bounding it at the last minute
@@ -867,11 +870,12 @@ def find_recovery(buckets: Sequence[MetricBucket],
     in: the service may have come back in it, and nothing read says so
     (`_the_minutes_that_say`).
     """
+    every_minute = buckets
     buckets = _the_minutes_that_say(buckets, thresholds, onset=since)
     began = _where_the_incident_persisted_from(buckets, thresholds, since)
 
     if began is None:
-        return None
+        return _where_the_rules_line_was_left(every_minute, thresholds, since)
 
     if since is not None:
         began = max(
@@ -909,6 +913,33 @@ def find_recovery(buckets: Sequence[MetricBucket],
             return buckets[index].bucket_id
 
     return None
+
+
+def _where_the_rules_line_was_left(buckets: Sequence[MetricBucket],
+                                   thresholds: AnomalyThresholds,
+                                   onset: datetime | None) -> datetime | None:
+    """The minute an incident that departs from no calm was over, or `None` where the
+    paging rule's condition did not hold in the minute it is dated from, or where it is
+    not over.
+
+    Such an incident is dated by the rule's line, and is over by the same measure: at the
+    first minute after the last run past it that lasted, from which the line is not passed
+    for as long as the pauses the incident keeps taking ask. A minute nobody read is none
+    of them, as it is no pause to what dates it (`the_minutes_read`).
+    """
+    buckets = the_minutes_read(buckets)
+    past = minutes_past_the_rules_line(buckets)
+    began = _the_minutes_before(buckets, onset)
+
+    if began is None or began >= len(past) or not past[began]:
+        return None
+
+    clear = [not is_past for is_past in past]
+    must_hold = clear_minutes_a_recovery_has_to_show(past, thresholds, began)
+    the_last_run = max((began, *persisted_runs(past, thresholds)))
+
+    return next((buckets[index].bucket_id for index in range(the_last_run + 1, len(past))
+                 if run_length_from(clear, index) >= must_hold), None)
 
 
 def find_back_to_normal(buckets: Sequence[MetricBucket],

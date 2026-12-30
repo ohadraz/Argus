@@ -531,6 +531,31 @@ def test_an_incident_that_only_eased_after_its_first_minutes_has_not_ended() -> 
         .then(_it_never_recovered())
 
 
+@pytest.mark.unit
+def test_an_incident_only_its_rules_line_tells_from_the_calm_ends_where_the_line_was_left() -> None:
+    # Too small to depart from its calm, it had no end, and every figure of it was called a
+    # lower bound.
+    a_usual_reading, a_reading_just_past_the_line = SOME_LINE * 0.8, SOME_LINE * 1.02
+    minutes_past_it = 10
+    readings = ([a_usual_reading] * 60 + [a_reading_just_past_the_line] * minutes_past_it
+                + [a_usual_reading] * 15)
+    first_minute = ONSET - timedelta(minutes=60)
+
+    Scenario() \
+        .given(
+            evidence := an_evidence_bundle()
+        ) \
+        .when(
+            lambda: measure(evidence, some_sources(metrics=_the_rules_series_reading({
+                first_minute + timedelta(minutes=minute): reading
+                for minute, reading in enumerate(readings)
+            })))
+        ) \
+        .then(
+            _it_was_back_to_normal_at(ONSET + timedelta(minutes=minutes_past_it))
+        )
+
+
 def _metrics_reading_from_the_onset(error_rates: list[float]) -> Metrics:
     """The calm hour before `ONSET`, and then a minute per rate from it."""
     the_hour = [_A_CALM_RATE] * 60

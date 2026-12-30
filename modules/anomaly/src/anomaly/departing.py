@@ -57,6 +57,13 @@ _MINIMUM_SPREAD_AS_FRACTION_OF_BASELINE = 0.1
 # between them is zero however much the rate actually moves.
 _QUIET_SPREAD_QUANTILE = 0.9
 
+# How much of the quiet stretch its lowest minutes are left out of its range and of its
+# step. A restart leaves a minute or two far under the rest, and one of them would widen
+# both for the whole window: a CPU that doubled for an hour did not depart where it had
+# restarted three hours before. The step as well as the range, because in a series that is
+# otherwise the same every minute the way down to that one is the only step there is.
+_THE_LOWEST_LEFT_OUT: Final = 0.1
+
 # How many of a series' own steps a reading may move before the move is
 # evidence rather than quantisation. Two, because one is the smallest change
 # the series can express at all: a rate over two hundred requests reports 1.0%
@@ -327,6 +334,13 @@ def the_rules_series_in(buckets: Sequence[MetricBucket]) -> JudgedSeries | None:
     )
 
 
+def minutes_past_the_rules_line(buckets: Sequence[MetricBucket]) -> list[bool]:
+    """Whether the paging rule's condition holds in each minute, `False` where its series
+    was not read."""
+    return [bucket.rule_reading is not None and bucket.rule_reading.is_past_its_line()
+            for bucket in buckets]
+
+
 def the_error_rate_in(buckets: Sequence[MetricBucket]) -> JudgedSeries:
     """The one judged series that is a share of requests, with how many each
     minute's is a share of."""
@@ -559,16 +573,16 @@ def _what_the_series_resolves(quiet: Sequence[float], requests: Sequence[int] | 
     calm level and the incident's, and a floor built from that measures the
     fault and then hides it.
 
-    Zero where every reading is identical, which is right: a series that never
-    moved offers no evidence about how far it moves, and the other two floors
-    are what stand in for that.
+    Zero where every reading is identical, its lowest tenth left out as it is of the
+    range, which is right: a series that never moved offers no evidence about how far
+    it moves, and the other two floors are what stand in for that.
 
     Never less than one request of a usual minute, where the stretch holds a
     failure at all. Traffic that varies makes the gap between two readings a gap
     between two volumes: one failure in 198 requests and one in 203 are a tenth of
     a thousandth apart, which nothing resolves.
     """
-    distinct = sorted(set(quiet))
+    distinct = sorted(set(_without_the_lowest(quiet)))
     gaps = [later - earlier for earlier, later in zip(distinct, distinct[1:], strict=False)]
     smallest = min(gaps) if gaps else 0.0
 
@@ -576,6 +590,11 @@ def _what_the_series_resolves(quiet: Sequence[float], requests: Sequence[int] | 
         return smallest
 
     return max(smallest, 1 / max(1, median(requests)))
+
+
+def _without_the_lowest(quiet: Sequence[float]) -> list[float]:
+    """These readings in order, the lowest tenth of them left out."""
+    return sorted(quiet)[int(len(quiet) * _THE_LOWEST_LEFT_OUT):]
 
 
 def _the_quietest_minutes(values: Sequence[float]) -> list[float]:
@@ -604,12 +623,15 @@ def opening_length(window_length: int) -> int:
 
 def _how_far_the_quiet_minutes_range(quiet: Sequence[float],
                                      _baseline: float) -> float:
-    """The distance from the quietest minute to the least quiet one.
+    """The distance from the quietest minute to the least quiet one, the lowest tenth of
+    them left out.
 
     Two-sided, which a quantile taken inside the lowest half cannot be, and
     safe from the incident, which is not in that half by construction.
     """
-    return max(quiet) - min(quiet)
+    those_that_count = _without_the_lowest(quiet)
+
+    return those_that_count[-1] - those_that_count[0]
 
 
 def _how_far_the_opening_climbs(opening: Sequence[float],
