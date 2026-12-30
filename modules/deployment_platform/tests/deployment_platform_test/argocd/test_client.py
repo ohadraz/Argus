@@ -2899,6 +2899,38 @@ def test_a_platform_whose_host_cannot_be_spelled_is_unreachable() -> None:
 
 
 @pytest.mark.integration
+@pytest.mark.parametrize("asking", [
+    pytest.param(lambda argo_cd: argo_cd.is_syncing_itself(SOME_APPLICATION), id="a-read"),
+    pytest.param(lambda argo_cd: argo_cd.suspend_sync(SOME_APPLICATION, SOME_MARK), id="a-write")
+])
+def test_a_platform_whose_answer_cannot_be_decoded_is_unreachable(
+    asking: Callable[[ArgoCdClient], object]
+) -> None:
+    # A proxy's doing: a body that is not what its `Content-Encoding` says. The HTTP
+    # library fails on it by an error of its own, which no caller of the port expects.
+    Scenario() \
+        .given(argo_cd := _argo_cd_over(_answering_what_cannot_be_decoded)) \
+        .when(attempting(lambda: asking(argo_cd))) \
+        .then(an_error_was_raised(DeploymentPlatformUnavailable))
+
+
+@pytest.mark.integration
+def test_a_change_whose_answer_cannot_be_decoded_may_have_been_applied() -> None:
+    # The platform took the request and answered it; what it answered is what is lost.
+    Scenario() \
+        .given(argo_cd := _argo_cd_over(_answering_what_cannot_be_decoded)) \
+        .when(attempting(lambda: argo_cd.suspend_sync(SOME_APPLICATION, SOME_MARK))) \
+        .then(_it_was_known_not_applied(expected=False))
+
+
+def _answering_what_cannot_be_decoded(request: httpx2.Request) -> httpx2.Response:
+    """A body that says it is compressed and is not. Handed over as a stream, as the
+    network hands one over: whole, it would fail here rather than where it is read."""
+    return httpx2.Response(200, headers={"Content-Encoding": "gzip"},
+                           content=iter([b"not compressed"]))
+
+
+@pytest.mark.integration
 @pytest.mark.parametrize("status", [500, 502, 503, 504])
 def test_a_platform_reporting_its_own_fault_is_unreachable(status: int) -> None:
     # Which of these arrives is a fact about how the platform is fronted; what

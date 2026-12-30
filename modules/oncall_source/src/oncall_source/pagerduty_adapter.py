@@ -429,6 +429,11 @@ def _a_client(settings: PagerDutySettings, client_of: ClientOf) -> Iterator[Rest
             f"the on-call provider could not be asked, which takes an https:// address in "
             f"PAGERDUTY_BASE_URL or none at all: {type(error).__name__}"
         ) from None
+    # What the SDK hands on as it came: an answer nobody can decode.
+    except httpx2.HTTPError as error:
+        raise OnCallPlatformUnavailable(
+            f"the on-call provider could not be read: {said_with_its_type(error)}"
+        ) from error
     except UnicodeEncodeError as error:
         # A host's name nobody can spell, or a key no header can carry: nothing here
         # tells which.

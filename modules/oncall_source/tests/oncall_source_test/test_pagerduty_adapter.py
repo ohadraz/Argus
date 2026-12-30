@@ -908,6 +908,27 @@ def test_a_slip_in_the_reading_of_an_answer_is_not_said_to_be_the_address() -> N
 
 
 @pytest.mark.unit
+def test_an_answer_that_cannot_be_decoded_is_reported_unreadable() -> None:
+    # A proxy's doing, and the SDK hands on the HTTP library's own error for it: neither
+    # the SDK's, which everything else that fails here is, nor the port's.
+    Scenario() \
+        .given(
+            a_provider := _a_provider_whose_answer_raises(
+                httpx2.DecodingError("incorrect header check")
+            )
+        ) \
+        .when(
+            attempting(lambda: reported_incident(SOME_INCIDENT,
+                                                 settings=_settings_with(api_key="dont care"),
+                                                 client_of=a_provider))
+        ) \
+        .then(all_of(
+            _the_source_said_it_could_not_be_read(),
+            the_error_mentioned("incorrect header check")
+        ))
+
+
+@pytest.mark.unit
 def test_a_provider_that_does_not_answer_is_given_up_on_soon() -> None:
     # A document being written and a webhook's thread both wait on it. Left to the
     # SDK's own patience, a silent provider holds either for minutes, and one that

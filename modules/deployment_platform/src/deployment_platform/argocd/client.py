@@ -634,9 +634,10 @@ class _OneServer[S: ArgoCdServerSettings]:
         try:
             response = self._client.request(method, path, params=params, json=body)
             raise_for_status(response)
-        # `ValueError` too: a host no name can be spelled as fails to encode only as
-        # it is dialled.
-        except (httpx2.TransportError, ValueError) as error:
+        # Every way of getting no answer that can be read, one that cannot be decoded
+        # among them; and `ValueError`, since a host no name can be spelled as fails to
+        # encode only as it is dialled.
+        except (httpx2.RequestError, ValueError) as error:
             raise DeploymentPlatformUnavailable(
                 f"{method} [{path}] got no answer: {said_in_its_words(error)}",
                 known_not_applied=known_not_applied(method, error)
