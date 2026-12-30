@@ -15,8 +15,7 @@ from collections.abc import Callable
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from functools import partial
-from typing import cast
-from unittest.mock import MagicMock, create_autospec
+from unittest.mock import MagicMock
 
 import pytest
 from argus_testkit import (
@@ -30,10 +29,10 @@ from argus_testkit import (
 )
 from core import RunLost
 from core.models import AlarmClaim
-from incident_events import ActionTaken, IncidentEvent, Publisher
 from investigation_contract import EstablishedOnset, Hypothesis
 from mitigation import AttemptFor, AttemptLedger, IncidentWaitedOn
 from mitigation.attempt_steps import (
+    Announced,
     the_change_was_made,
     the_claim_is_told_made,
     the_claim_is_told_nobody_can_say,
@@ -42,7 +41,10 @@ from mitigation.attempt_steps import (
 )
 from mitigation_contract import Action, ActionProgress, FlagUndo, PinToAccelerator, RestartService
 
-from mitigation_test.framework.assertions import the_claim_was_advanced_to
+from mitigation_test.framework.assertions import (
+    the_actions_announced,
+    the_claim_was_advanced_to,
+)
 from mitigation_test.framework.attempts import (
     DONT_CARE_FLAG,
     SOME_APPLICATION,
@@ -89,7 +91,6 @@ def test_the_change_is_put_on_the_claim_the_moment_the_agent_says_it_was_made(
         .when(lambda: the_change_was_made(
             ledger=ledger,
             announced=[],
-            publisher=create_autospec(Publisher, instance=True),
             now=a_clock_frozen_at(DONT_CARE_NOW),
             undo_descriptor=SOME_WAY_BACK,
             incident_id=an_attempt.incident_id,
@@ -106,15 +107,15 @@ def test_the_change_is_put_on_the_claim_the_moment_the_agent_says_it_was_made(
 
 
 @pytest.mark.unit
-def test_a_change_that_could_not_be_put_on_the_claim_is_logged_and_announced_all_the_same(
+def test_a_change_that_could_not_be_put_on_the_claim_is_logged_and_left_for_the_attempt_to_tell(
     ledger: MagicMock,
     caplog: pytest.LogCaptureFixture
 ) -> None:
     # The change is made by now, and the wait is what judges it. Abandoning
     # the attempt over an early copy of the record would leave the world
-    # changed and unmeasured - so the failed write is logged, and the change is
-    # told as made all the same.
-    published: list[IncidentEvent] = []
+    # changed and unmeasured - so the failed write is logged. Its line went with
+    # it, so the attempt is left the very one, as one nobody was told.
+    announced: list[Announced] = []
 
     Scenario() \
         .given(
@@ -124,8 +125,7 @@ def test_a_change_that_could_not_be_put_on_the_claim_is_logged_and_announced_all
         ) \
         .when(lambda: the_change_was_made(
             ledger=ledger,
-            announced=[],
-            publisher=published.append,
+            announced=announced,
             now=a_clock_frozen_at(DONT_CARE_NOW),
             undo_descriptor=SOME_WAY_BACK,
             incident_id=an_attempt.incident_id,
@@ -137,7 +137,7 @@ def test_a_change_that_could_not_be_put_on_the_claim_is_logged_and_announced_all
         .then(all_of(
             one_record_was_logged(caplog, "mitigation.attempt_steps", logging.WARNING,
                                   "the change could not be recorded as made before the wait"),
-            _the_actions_announced_were(1, published)
+            _the_attempt_is_left_the_line_it_handed_over(announced, ledger, told=False)
         ))
 
 
@@ -149,8 +149,9 @@ def test_a_change_that_could_not_be_put_on_the_claim_of_a_lost_run_is_never_anno
     # The one write before the wait that is not an early copy of anything: it
     # says the run is another claim's now. It reaches the attempt that asked
     # for it, which stops there (`test_attempting.py`), rather than being
-    # logged past - and a change nobody's walk will watch is told to nobody.
-    published: list[IncidentEvent] = []
+    # logged past - and a change nobody's walk will watch is left for nobody to
+    # tell.
+    announced: list[Announced] = []
 
     Scenario() \
         .given(
@@ -160,8 +161,7 @@ def test_a_change_that_could_not_be_put_on_the_claim_of_a_lost_run_is_never_anno
         ) \
         .when(attempting(lambda: the_change_was_made(
             ledger=ledger,
-            announced=[],
-            publisher=published.append,
+            announced=announced,
             now=a_clock_frozen_at(DONT_CARE_NOW),
             undo_descriptor=SOME_WAY_BACK,
             incident_id=an_attempt.incident_id,
@@ -173,19 +173,19 @@ def test_a_change_that_could_not_be_put_on_the_claim_of_a_lost_run_is_never_anno
         .then(all_of(
             an_error_was_raised(RunLost),
             _nothing_was_logged(caplog),
-            _the_actions_announced_were(0, published)
+            _the_attempt_is_left_no_line(announced)
         ))
 
 
 @pytest.mark.unit
-def test_the_change_made_is_put_on_the_claim_with_the_attempt_s_clock_before_it_is_announced(
+def test_the_change_made_is_put_on_the_claim_as_the_attempt_s_clock_read_before_its_line(
     ledger: MagicMock
 ) -> None:
     # The row says when the change was made, on the clock the attempt dates its
-    # minutes by - read for the row, just before it is written; the
-    # announcement keeps the reading it has always taken, after the row, so
-    # the account a replay compares is dated as it was.
-    published: list[IncidentEvent] = []
+    # minutes by, and the line is dated by the reading after it - two readings
+    # in that order, whatever they are written in, so the account a replay
+    # compares is dated the same every time.
+    announced: list[Announced] = []
     readings = iter([SOME_MOMENT_IT_WAS_MADE, SOME_MOMENT_IT_WAS_ANNOUNCED])
 
     Scenario() \
@@ -194,8 +194,7 @@ def test_the_change_made_is_put_on_the_claim_with_the_attempt_s_clock_before_it_
         ) \
         .when(lambda: the_change_was_made(
             ledger=ledger,
-            announced=[],
-            publisher=published.append,
+            announced=announced,
             now=lambda: next(readings),
             undo_descriptor=SOME_WAY_BACK,
             incident_id=an_attempt.incident_id,
@@ -209,7 +208,7 @@ def test_the_change_made_is_put_on_the_claim_with_the_attempt_s_clock_before_it_
                                       an_attempt.hypothesis, ledger,
                                       undo_descriptor=SOME_WAY_BACK,
                                       performed_at=SOME_MOMENT_IT_WAS_MADE),
-            _the_action_was_announced_at(SOME_MOMENT_IT_WAS_ANNOUNCED, published)
+            _the_action_was_announced_at(SOME_MOMENT_IT_WAS_ANNOUNCED, ledger)
         ))
 
 
@@ -218,9 +217,8 @@ def test_the_change_said_made_is_kept_for_the_attempt_that_asked_as_it_was_annou
     ledger: MagicMock
 ) -> None:
     # The attempt dates itself by the announcement it keeps - the line a
-    # reader is told the change by - so what it keeps is what was published.
-    published: list[IncidentEvent] = []
-    announced: list[ActionTaken] = []
+    # reader is told the change by - so what it keeps is what the ledger wrote.
+    announced: list[Announced] = []
 
     Scenario() \
         .given(
@@ -229,7 +227,6 @@ def test_the_change_said_made_is_kept_for_the_attempt_that_asked_as_it_was_annou
         .when(lambda: the_change_was_made(
             ledger=ledger,
             announced=announced,
-            publisher=published.append,
             now=a_clock_frozen_at(DONT_CARE_NOW),
             undo_descriptor=SOME_WAY_BACK,
             incident_id=an_attempt.incident_id,
@@ -238,7 +235,7 @@ def test_the_change_said_made_is_kept_for_the_attempt_that_asked_as_it_was_annou
             action=an_attempt.action,
             alerting_service=an_attempt.alert.service
         )) \
-        .then(_what_was_kept_is_what_was_published(announced, published))
+        .then(_the_attempt_is_left_the_line_it_handed_over(announced, ledger, told=True))
 
 
 @pytest.mark.unit
@@ -312,13 +309,14 @@ def test_a_put_back_that_could_not_be_put_on_the_claim_of_a_lost_run_is_raised_t
 
 @pytest.mark.unit
 @pytest.mark.parametrize(("the_claim_is_told", "to"), [
-    pytest.param(partial(the_claim_is_told_made, undo_descriptor=None, performed_at=None),
+    pytest.param(partial(the_claim_is_told_made, undo_descriptor=None, performed_at=None,
+                         acted_at=DONT_CARE_NOW),
                  ActionProgress.PERFORMED, id="made"),
     pytest.param(partial(the_claim_is_told_nobody_can_say, undo_descriptor=None),
                  ActionProgress.UNKNOWN, id="nobody-can-say")
 ])
 def test_a_resumed_claim_that_could_not_be_moved_on_is_logged_and_the_attempt_goes_on(
-    the_claim_is_told: Callable[[AttemptFor, AttemptLedger], None],
+    the_claim_is_told: Callable[[AttemptFor, AttemptLedger], object],
     to: ActionProgress,
     ledger: MagicMock,
     caplog: pytest.LogCaptureFixture
@@ -348,10 +346,53 @@ def test_a_resumed_claim_that_could_not_be_moved_on_is_logged_and_the_attempt_go
 
 
 @pytest.mark.unit
-def test_the_attempt_says_what_action_it_took_and_for_which_candidate() -> None:
+@pytest.mark.parametrize("the_estate_says_when", [SOME_MOMENT_IT_WAS_MADE, None],
+                         ids=["when-it-says", "at-no-moment"])
+def test_a_claim_found_made_is_told_so_with_a_line_dated_by_the_nearest_moment_there_is(
+    the_estate_says_when: datetime | None,
+    ledger: MagicMock
+) -> None:
+    # A claim nobody moved on has no line, so it gets both, in the one write.
+    # The row keeps what the estate says, no moment included; the line has to
+    # stand somewhere in the account, and stands where its attempt places it.
+    where_the_attempt_places_it = SOME_MOMENT_IT_WAS_ANNOUNCED
+
+    Scenario() \
+        .given(
+            an_attempt := an_attempt_at(proposing=an_action_with_an_undo_descriptor())
+        ) \
+        .when(lambda: the_claim_is_told_made(an_attempt, ledger,
+                                             undo_descriptor=SOME_WAY_BACK,
+                                             performed_at=the_estate_says_when,
+                                             acted_at=where_the_attempt_places_it)) \
+        .then(all_of(
+            _the_claim_was_told_it_was_made_at(the_estate_says_when, ledger),
+            _the_action_was_announced_at(where_the_attempt_places_it, ledger),
+            _what_is_left_to_tell_is_nothing()
+        ))
+
+
+@pytest.mark.unit
+def test_a_claim_found_made_that_could_not_be_told_so_leaves_its_line_to_be_told(
+    ledger: MagicMock
+) -> None:
+    Scenario() \
+        .given(
+            calling(lambda: the_claim_cannot_be_written(ledger)),
+            an_attempt := an_attempt_at(proposing=an_action_with_an_undo_descriptor())
+        ) \
+        .when(lambda: the_claim_is_told_made(an_attempt, ledger,
+                                             undo_descriptor=SOME_WAY_BACK,
+                                             performed_at=None, acted_at=DONT_CARE_NOW)) \
+        .then(_what_is_left_to_tell_is_the_line_handed_over(ledger))
+
+
+@pytest.mark.unit
+def test_the_attempt_says_what_action_it_took_and_for_which_candidate(
+    ledger: MagicMock
+) -> None:
     # The one moment production state changes. An account that omitted it
     # would describe an investigation rather than an intervention.
-    published: list[IncidentEvent] = []
     some_candidate = a_determined_hypothesis(a_new_id())
     the_action = an_action_with_an_undo_descriptor()
 
@@ -360,9 +401,8 @@ def test_the_attempt_says_what_action_it_took_and_for_which_candidate() -> None:
             an_attempt := an_attempt_at(proposing=the_action, about=some_candidate)
         ) \
         .when(lambda: the_change_was_made(
-            ledger=_a_ledger_nobody_checks(),
+            ledger=ledger,
             announced=[],
-            publisher=published.append,
             now=a_clock_frozen_at(DONT_CARE_NOW),
             undo_descriptor=SOME_WAY_BACK,
             incident_id=an_attempt.incident_id,
@@ -371,15 +411,16 @@ def test_the_attempt_says_what_action_it_took_and_for_which_candidate() -> None:
             action=an_attempt.action,
             alerting_service=an_attempt.alert.service
         )) \
-        .then(_exactly_one_action_was_announced(some_candidate, the_action, published))
+        .then(_exactly_one_action_was_announced(some_candidate, the_action, ledger))
 
 
 @pytest.mark.unit
-def test_the_action_announced_says_the_number_of_the_candidate_it_was_for() -> None:
+def test_the_action_announced_says_the_number_of_the_candidate_it_was_for(
+    ledger: MagicMock
+) -> None:
     # The number every telling says the candidate by. The move to mitigating
     # names no candidate, so this line is where a reader learns which cause the
     # action answered - and a reader told nothing takes it for the leader's.
-    published: list[IncidentEvent] = []
     a_later_rounds_candidate = a_determined_hypothesis(a_new_id()).model_copy(
         update={"number": SOME_LATER_CANDIDATE_S_NUMBER})
 
@@ -389,9 +430,8 @@ def test_the_action_announced_says_the_number_of_the_candidate_it_was_for() -> N
                                         about=a_later_rounds_candidate)
         ) \
         .when(lambda: the_change_was_made(
-            ledger=_a_ledger_nobody_checks(),
+            ledger=ledger,
             announced=[],
-            publisher=published.append,
             now=a_clock_frozen_at(DONT_CARE_NOW),
             undo_descriptor=SOME_WAY_BACK,
             incident_id=an_attempt.incident_id,
@@ -400,15 +440,16 @@ def test_the_action_announced_says_the_number_of_the_candidate_it_was_for() -> N
             action=an_attempt.action,
             alerting_service=an_attempt.alert.service
         )) \
-        .then(_the_action_announced_was_for_candidate(SOME_LATER_CANDIDATE_S_NUMBER, published))
+        .then(_the_action_announced_was_for_candidate(SOME_LATER_CANDIDATE_S_NUMBER, ledger))
 
 
 @pytest.mark.unit
-def test_the_attempt_says_which_way_it_moved_the_flag() -> None:
+def test_the_attempt_says_which_way_it_moved_the_flag(
+    ledger: MagicMock
+) -> None:
     # "A flag was changed" is the half of the sentence nobody can act on.
     # Whether the service is now running with the feature on or off is the
     # whole point of the change.
-    published: list[IncidentEvent] = []
     the_action = an_action_with_an_undo_descriptor()
 
     Scenario() \
@@ -416,9 +457,8 @@ def test_the_attempt_says_which_way_it_moved_the_flag() -> None:
             an_attempt := an_attempt_at(proposing=the_action)
         ) \
         .when(lambda: the_change_was_made(
-            ledger=_a_ledger_nobody_checks(),
+            ledger=ledger,
             announced=[],
-            publisher=published.append,
             now=a_clock_frozen_at(DONT_CARE_NOW),
             undo_descriptor=SOME_WAY_BACK,
             incident_id=an_attempt.incident_id,
@@ -428,16 +468,16 @@ def test_the_attempt_says_which_way_it_moved_the_flag() -> None:
             alerting_service=an_attempt.alert.service
         )) \
         .then(_the_announced_action_moved_the_flag(expected=the_action.enabled,
-                                                   published=published))
+                                                   ledger=ledger))
 
 
 @pytest.mark.unit
-def test_the_attempt_says_which_card_it_held_the_deployment_to() -> None:
+def test_the_attempt_says_which_card_it_held_the_deployment_to(
+    ledger: MagicMock
+) -> None:
     # "The deployment was held to a card" is the half a reader cannot check.
     # Which card is the half they hold against the placement recorded at the
     # onset, and the action is the only thing that knows it.
-    published: list[IncidentEvent] = []
-
     Scenario() \
         .given(
             a_pinning_attempt := an_attempt_at(
@@ -447,9 +487,8 @@ def test_the_attempt_says_which_card_it_held_the_deployment_to() -> None:
             )
         ) \
         .when(lambda: the_change_was_made(
-            ledger=_a_ledger_nobody_checks(),
+            ledger=ledger,
             announced=[],
-            publisher=published.append,
             now=a_clock_frozen_at(DONT_CARE_NOW),
             undo_descriptor=None,
             incident_id=a_pinning_attempt.incident_id,
@@ -458,17 +497,18 @@ def test_the_attempt_says_which_card_it_held_the_deployment_to() -> None:
             action=a_pinning_attempt.action,
             alerting_service=a_pinning_attempt.alert.service
         )) \
-        .then(_the_announced_action_held_it_to(SOME_ACCELERATOR, published))
+        .then(_the_announced_action_held_it_to(SOME_ACCELERATOR, ledger))
 
 
 @pytest.mark.unit
-def test_an_action_aimed_at_a_dependency_is_announced_as_one() -> None:
+def test_an_action_aimed_at_a_dependency_is_announced_as_one(
+    ledger: MagicMock
+) -> None:
     # Argus restarted something it was never paged about, and the account has
     # to carry the reason it was allowed to. The attempt is the only party that
     # holds both halves - the service that alerted and the service the action
     # is addressed to - so it is the only one that can say it.
     a_dependency_of_the_alerting_service = "kuki-pricing"
-    published: list[IncidentEvent] = []
 
     Scenario() \
         .given(
@@ -477,9 +517,8 @@ def test_an_action_aimed_at_a_dependency_is_announced_as_one() -> None:
             )
         ) \
         .when(lambda: the_change_was_made(
-            ledger=_a_ledger_nobody_checks(),
+            ledger=ledger,
             announced=[],
-            publisher=published.append,
             now=a_clock_frozen_at(DONT_CARE_NOW),
             undo_descriptor=None,
             incident_id=an_attempt_acting_elsewhere.incident_id,
@@ -489,17 +528,17 @@ def test_an_action_aimed_at_a_dependency_is_announced_as_one() -> None:
             alerting_service=an_attempt_acting_elsewhere.alert.service
         )) \
         .then(_the_action_was_announced_as_a_dependency_of(
-            an_attempt_acting_elsewhere.alert.service, published
+            an_attempt_acting_elsewhere.alert.service, ledger
         ))
 
 
 @pytest.mark.unit
-def test_an_action_on_the_service_that_alerted_is_announced_as_nobodys_dependency() -> None:
+def test_an_action_on_the_service_that_alerted_is_announced_as_nobodys_dependency(
+    ledger: MagicMock
+) -> None:
     # The ordinary incident, and the one that has to stay silent. Argus has
     # been restarting the service it was paged about since before there was a
     # register, and nothing about that needs explaining.
-    published: list[IncidentEvent] = []
-
     Scenario() \
         .given(
             an_attempt_on_the_alerting_service := an_attempt_at(
@@ -507,9 +546,8 @@ def test_an_action_on_the_service_that_alerted_is_announced_as_nobodys_dependenc
             )
         ) \
         .when(lambda: the_change_was_made(
-            ledger=_a_ledger_nobody_checks(),
+            ledger=ledger,
             announced=[],
-            publisher=published.append,
             now=a_clock_frozen_at(DONT_CARE_NOW),
             undo_descriptor=None,
             incident_id=an_attempt_on_the_alerting_service.incident_id,
@@ -518,7 +556,7 @@ def test_an_action_on_the_service_that_alerted_is_announced_as_nobodys_dependenc
             action=an_attempt_on_the_alerting_service.action,
             alerting_service=an_attempt_on_the_alerting_service.alert.service
         )) \
-        .then(_the_action_was_announced_as_a_dependency_of(None, published))
+        .then(_the_action_was_announced_as_a_dependency_of(None, ledger))
 
 
 @pytest.mark.unit
@@ -527,14 +565,15 @@ def test_an_action_on_the_service_that_alerted_is_announced_as_nobodys_dependenc
     # Proposed before a flag's service was recorded.
     pytest.param(None, id="nobody-said-whose")
 ])
-def test_a_flag_reverted_is_announced_as_nobodys_dependency(whose: str | None) -> None:
+def test_a_flag_reverted_is_announced_as_nobodys_dependency(
+    whose: str | None,
+    ledger: MagicMock
+) -> None:
     # Whose the flag is, and not what it is called. Its subject is the flag's own
     # name, which is never the service that alerted - so anything deciding this by
     # comparing the two announces every revert Argus makes as acting on a
     # dependency, and the clause that was meant to mark the unusual incident marks
     # the commonest one instead.
-    published: list[IncidentEvent] = []
-
     Scenario() \
         .given(
             an_attempt_reverting_a_flag := an_attempt_at(
@@ -542,9 +581,8 @@ def test_a_flag_reverted_is_announced_as_nobodys_dependency(whose: str | None) -
             )
         ) \
         .when(lambda: the_change_was_made(
-            ledger=_a_ledger_nobody_checks(),
+            ledger=ledger,
             announced=[],
-            publisher=published.append,
             now=a_clock_frozen_at(DONT_CARE_NOW),
             undo_descriptor=SOME_WAY_BACK,
             incident_id=an_attempt_reverting_a_flag.incident_id,
@@ -553,7 +591,7 @@ def test_a_flag_reverted_is_announced_as_nobodys_dependency(whose: str | None) -
             action=an_attempt_reverting_a_flag.action,
             alerting_service=an_attempt_reverting_a_flag.alert.service
         )) \
-        .then(_the_action_was_announced_as_a_dependency_of(None, published))
+        .then(_the_action_was_announced_as_a_dependency_of(None, ledger))
 
 
 @pytest.mark.unit
@@ -663,11 +701,6 @@ def test_a_finding_hands_the_agent_no_rule_to_wait_on(
         ) \
         .when(lambda: what_the_wait_is_handed(an_attempt_a_check_found, still_wanted)) \
         .then(_the_rule_handed_over_is(None))
-
-
-def _a_ledger_nobody_checks() -> MagicMock:
-    """Somewhere for the claim to be moved on, in a case about something else."""
-    return cast(MagicMock, create_autospec(AttemptLedger, instance=True))
 
 
 def _an_attempt_dated_at(onset: datetime) -> AttemptFor:
@@ -791,30 +824,10 @@ def _the_put_back_was_owed_on_the_claim(attempt: AttemptFor,
     return assertion
 
 
-def _the_actions_announced(published: list[IncidentEvent]) -> list[ActionTaken]:
-    return [event for event in published if isinstance(event, ActionTaken)]
-
-
-def _the_actions_announced_were(how_many: int,
-                                published: list[IncidentEvent]) -> Assertion[object]:
-    def assertion(dont_care_result: object) -> bool:
-        announced = _the_actions_announced(published)
-
-        if len(announced) != how_many:
-            raise AssertionError(
-                f"Expected {how_many} action(s) announced, got {len(announced)}: "
-                f"{announced}."
-            )
-
-        return True
-
-    return assertion
-
-
 def _the_action_was_announced_at(expected: datetime,
-                                 published: list[IncidentEvent]) -> Assertion[object]:
+                                 ledger: MagicMock) -> Assertion[object]:
     def assertion(dont_care_result: object) -> bool:
-        at = [event.at for event in _the_actions_announced(published)]
+        at = [event.at for event in the_actions_announced(ledger)]
 
         if at != [expected]:
             raise AssertionError(
@@ -826,15 +839,69 @@ def _the_action_was_announced_at(expected: datetime,
     return assertion
 
 
-def _what_was_kept_is_what_was_published(announced: list[ActionTaken],
-                                         published: list[IncidentEvent]) -> Assertion[object]:
+def _the_attempt_is_left_the_line_it_handed_over(announced: list[Announced],
+                                                 ledger: MagicMock,
+                                                 *,
+                                                 told: bool) -> Assertion[object]:
+    """The very line the ledger was handed, and whether the account has it."""
     def assertion(dont_care_result: object) -> bool:
-        told = _the_actions_announced(published)
+        expected = [Announced(line=line, told=told) for line in the_actions_announced(ledger)]
 
-        if len(told) != 1 or announced != told:
+        if len(expected) != 1 or announced != expected:
             raise AssertionError(
-                f"Expected the one announcement published kept for the attempt, got "
-                f"{announced} kept and {told} published."
+                f"Expected the attempt left the one line it handed over, {expected}, got "
+                f"{announced}."
+            )
+
+        return True
+
+    return assertion
+
+
+def _the_attempt_is_left_no_line(announced: list[Announced]) -> Assertion[object]:
+    def assertion(dont_care_result: object) -> bool:
+        if announced:
+            raise AssertionError(f"Expected the attempt left no line, got {announced}.")
+
+        return True
+
+    return assertion
+
+
+def _the_claim_was_told_it_was_made_at(expected: datetime | None,
+                                       ledger: MagicMock) -> Assertion[object]:
+    """Told outright: `None` is a change made at no moment the estate gives."""
+    def assertion(dont_care_result: object) -> bool:
+        told = [call.kwargs["performed_at"] for call in ledger.mark_performed.call_args_list]
+
+        if told != [expected]:
+            raise AssertionError(
+                f"Expected the claim told once that it was made at [{expected}], got {told}."
+            )
+
+        return True
+
+    return assertion
+
+
+def _what_is_left_to_tell_is_nothing() -> Assertion[Announced]:
+    def assertion(announced: Announced) -> bool:
+        if announced.untold is not None:
+            raise AssertionError(f"Expected nothing left to tell, got [{announced.untold}].")
+
+        return True
+
+    return assertion
+
+
+def _what_is_left_to_tell_is_the_line_handed_over(ledger: MagicMock) -> Assertion[Announced]:
+    def assertion(announced: Announced) -> bool:
+        handed_over = the_actions_announced(ledger)
+
+        if [announced.untold] != handed_over:
+            raise AssertionError(
+                f"Expected the line the ledger could not write left to tell, {handed_over}, "
+                f"got [{announced.untold}]."
             )
 
         return True
@@ -844,10 +911,10 @@ def _what_was_kept_is_what_was_published(announced: list[ActionTaken],
 
 def _exactly_one_action_was_announced(candidate: Hypothesis,
                                       action: Action,
-                                      published: list[IncidentEvent]
+                                      ledger: MagicMock
                                       ) -> Assertion[object]:
     def assertion(dont_care_result: object) -> bool:
-        taken = _the_actions_announced(published)
+        taken = the_actions_announced(ledger)
         if len(taken) != 1:
             raise AssertionError(f"Expected one action announced, got {len(taken)}.")
 
@@ -865,10 +932,10 @@ def _exactly_one_action_was_announced(candidate: Hypothesis,
 
 
 def _the_action_announced_was_for_candidate(number: int,
-                                            published: list[IncidentEvent]
+                                            ledger: MagicMock
                                             ) -> Assertion[object]:
     def assertion(dont_care_result: object) -> bool:
-        said = [event.candidate_number for event in _the_actions_announced(published)]
+        said = [event.candidate_number for event in the_actions_announced(ledger)]
         if said != [number]:
             raise AssertionError(
                 f"Expected the action announced for candidate {number}, and it was "
@@ -881,10 +948,10 @@ def _the_action_announced_was_for_candidate(number: int,
 
 
 def _the_announced_action_moved_the_flag(*, expected: bool,
-                                         published: list[IncidentEvent]
+                                         ledger: MagicMock
                                          ) -> Assertion[object]:
     def assertion(dont_care_result: object) -> bool:
-        moved_to = [event.enabled for event in _the_actions_announced(published)]
+        moved_to = [event.enabled for event in the_actions_announced(ledger)]
         if moved_to != [expected]:
             raise AssertionError(
                 f"Expected the flag to be announced as [{expected}], got {moved_to}."
@@ -896,10 +963,10 @@ def _the_announced_action_moved_the_flag(*, expected: bool,
 
 
 def _the_announced_action_held_it_to(expected: str,
-                                     published: list[IncidentEvent]
+                                     ledger: MagicMock
                                      ) -> Assertion[object]:
     def assertion(dont_care_result: object) -> bool:
-        held_to = [event.accelerator for event in _the_actions_announced(published)]
+        held_to = [event.accelerator for event in the_actions_announced(ledger)]
         if held_to != [expected]:
             raise AssertionError(
                 f"Expected one action announced as holding the deployment to "
@@ -912,7 +979,7 @@ def _the_announced_action_held_it_to(expected: str,
 
 
 def _the_action_was_announced_as_a_dependency_of(expected: str | None,
-                                                 published: list[IncidentEvent]
+                                                 ledger: MagicMock
                                                  ) -> Assertion[object]:
     """Whose dependency the thing acted on was, as the announcement carries it.
 
@@ -922,7 +989,7 @@ def _the_action_was_announced_as_a_dependency_of(expected: str | None,
     unremarkable.
     """
     def assertion(dont_care_result: object) -> bool:
-        announced = [event.a_dependency_of for event in _the_actions_announced(published)]
+        announced = [event.a_dependency_of for event in the_actions_announced(ledger)]
 
         if announced != [expected]:
             raise AssertionError(

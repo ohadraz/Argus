@@ -4,10 +4,12 @@ the ledger the worker builds over its connections (`AttemptsOnRecord`).
 Each write is committed on its own, before the attempt goes on, because a
 worker can die between any two of them and the row is what the next walk
 resumes from - so every case here reads what was written from a connection of
-its own. Two of the writes say anything: the settlement, whose verdict, what
-the candidate learnt and the line reporting them are one write, and a refusal
-that passes the candidate over, whose reason and line are one. Either line
-fails alone (spec §4 principle 8).
+its own. Three of the writes say anything. A change made and its line are one
+unit, kept whole or not at all: the row is what tells the next walk that the
+line is there. The settlement, whose verdict, what the candidate learnt and the
+line reporting them are one write, and a refusal that passes the candidate over,
+whose reason and line are one, each keep the row where the line fails alone
+(spec §4 principle 8).
 """
 
 from __future__ import annotations
@@ -19,13 +21,20 @@ from typing import Final
 
 import psycopg
 import pytest
-from argus_testkit import Assertion, Scenario, all_of, the_answer_was
+from argus_testkit import (
+    Assertion,
+    Scenario,
+    all_of,
+    an_error_was_raised,
+    attempting,
+    calling,
+    the_answer_was,
+)
 from core import utc_now
 from incident_events import (
     ActionRefused,
     ActionTaken,
     IncidentEvent,
-    OnsetDetected,
     Publisher,
     VerdictReached,
 )
@@ -55,7 +64,6 @@ from incident_record_test.framework.builders import DONT_CARE_ALERT, an_incident
 
 DONT_CARE_ACTION: Final = REVERT_FEATURE_FLAG
 DONT_CARE_FLAG = "dont-care-flag"
-DONT_CARE_ONSET = "2026-11-18T13:00:00Z"
 DONT_CARE_UNDO_DESCRIPTOR = FlagUndo(flag=DONT_CARE_FLAG, was_enabled=True)
 # What the watch found that left a change owing its put-back, in its words.
 SOME_FINDING = "the rule that fired was still firing when the time it allows ran out"
@@ -115,6 +123,7 @@ def test_a_verdict_is_not_durable_before_the_line_that_narrates_it() -> None:
                 undone=None,
                 reconciliation_put_back=None,
                 learnt=None,
+                untold=None,
                 narrating=VerdictReached(
                     incident_id=incident_id,
                     hypothesis_id=a_candidate.id,
@@ -164,6 +173,7 @@ def test_what_a_candidate_learnt_is_written_in_the_commit_that_settles_its_actio
                 undone=None,
                 reconciliation_put_back=None,
                 learnt=what_it_learnt,
+                untold=None,
                 narrating=VerdictReached(
                     incident_id=incident_id,
                     hypothesis_id=a_candidate.id,
@@ -205,6 +215,7 @@ def test_a_settlement_that_judged_nothing_leaves_its_candidate_as_it_was() -> No
                 undone=None,
                 reconciliation_put_back=None,
                 learnt=None,
+                untold=None,
                 narrating=VerdictReached(
                     incident_id=incident_id,
                     hypothesis_id=a_candidate.id,
@@ -305,6 +316,7 @@ def test_a_verdict_survives_a_narration_that_could_not_be_written() -> None:
                 undone=None,
                 reconciliation_put_back=None,
                 learnt=None,
+                untold=None,
                 narrating=VerdictReached(
                     incident_id=incident_id,
                     hypothesis_id=a_candidate.id,
@@ -347,6 +359,7 @@ def test_a_verdict_keeps_whether_its_put_back_restored_the_reconciliation() -> N
                 undone=Undone.NOT_ESTABLISHED,
                 reconciliation_put_back=True,
                 learnt=None,
+                untold=None,
                 narrating=VerdictReached(
                     incident_id=incident_id,
                     hypothesis_id=a_candidate.id,
@@ -360,10 +373,128 @@ def test_a_verdict_keeps_whether_its_put_back_restored_the_reconciliation() -> N
 
 
 @pytest.mark.component
-def test_a_change_made_is_on_the_claim_for_anybody_who_reads_it_next() -> None:
+def test_a_change_nobody_was_told_of_is_told_as_it_is_settled_before_its_verdict() -> None:
+    # The write that would have said it failed, and the attempt went on. The
+    # verdict's line reads as the verdict on something, so what it is on is told
+    # first.
+    with connect_from_env() as conn:
+        incident_id = an_incident_created_for(conn, DONT_CARE_ALERT)
+        a_candidate = _a_candidate_of(incident_id)
+        hypotheses.record(conn, a_candidate)
+        _claimed_with_no_plan(conn, incident_id, a_candidate, subject=DONT_CARE_FLAG)
+
+    ledger = AttemptsOnRecord(connect_from_env, publisher_for=events_into_connection)
+
+    Scenario() \
+        .given(
+            the_change_s_line := _the_line_for_a_change_made_for(a_candidate),
+            the_verdict_s_line := _the_line_for_a_verdict_on(a_candidate)
+        ) \
+        .when(
+            lambda: ledger.settle(
+                incident_id,
+                hypothesis_id=a_candidate.id,
+                outcome=the_verdict_s_line.outcome,
+                undo_descriptor=DONT_CARE_UNDO_DESCRIPTOR,
+                performed=True,
+                left_behind_known=True,
+                undone=None,
+                reconciliation_put_back=None,
+                learnt=None,
+                untold=the_change_s_line,
+                narrating=the_verdict_s_line
+            )
+        ) \
+        .then(
+            _the_account_reads([the_change_s_line, the_verdict_s_line], incident_id)
+        )
+
+
+@pytest.mark.component
+def test_a_settlement_stands_with_its_verdict_told_where_the_change_still_cannot_be() -> None:
+    with connect_from_env() as conn:
+        incident_id = an_incident_created_for(conn, DONT_CARE_ALERT)
+        a_candidate = _a_candidate_of(incident_id)
+        hypotheses.record(conn, a_candidate)
+        _claimed_with_no_plan(conn, incident_id, a_candidate, subject=DONT_CARE_FLAG)
+
+    ledger = AttemptsOnRecord(connect_from_env, publisher_for=_a_publisher_refusing_a_change)
+
+    Scenario() \
+        .given(
+            the_verdict_s_line := _the_line_for_a_verdict_on(a_candidate)
+        ) \
+        .when(
+            lambda: ledger.settle(
+                incident_id,
+                hypothesis_id=a_candidate.id,
+                outcome=the_verdict_s_line.outcome,
+                undo_descriptor=DONT_CARE_UNDO_DESCRIPTOR,
+                performed=True,
+                left_behind_known=True,
+                undone=None,
+                reconciliation_put_back=None,
+                learnt=None,
+                untold=_the_line_for_a_change_made_for(a_candidate),
+                narrating=the_verdict_s_line
+            )
+        ) \
+        .then(all_of(
+            _the_action_records_the_outcome(incident_id, a_candidate.id,
+                                            the_verdict_s_line.outcome),
+            _the_account_reads([the_verdict_s_line], incident_id)
+        ))
+
+
+@pytest.mark.component
+def test_a_change_told_after_all_is_not_told_a_second_time_as_it_is_settled() -> None:
+    # A commit whose answer was lost: the attempt was told the write failed, and
+    # the row and the line stand. The line is the same line, so the account
+    # refuses it a second time.
+    with connect_from_env() as conn:
+        incident_id = an_incident_created_for(conn, DONT_CARE_ALERT)
+        a_candidate = _a_candidate_of(incident_id)
+        hypotheses.record(conn, a_candidate)
+        _claimed_with_no_plan(conn, incident_id, a_candidate, subject=DONT_CARE_FLAG)
+
+    ledger = AttemptsOnRecord(connect_from_env, publisher_for=events_into_connection)
+
+    Scenario() \
+        .given(
+            the_change_s_line := _the_line_for_a_change_made_for(a_candidate),
+            the_verdict_s_line := _the_line_for_a_verdict_on(a_candidate),
+            calling(lambda: ledger.mark_performed(
+                incident_id, hypothesis_id=a_candidate.id,
+                undo_descriptor=DONT_CARE_UNDO_DESCRIPTOR, performed_at=utc_now(),
+                narrating=the_change_s_line))
+        ) \
+        .when(
+            lambda: ledger.settle(
+                incident_id,
+                hypothesis_id=a_candidate.id,
+                outcome=the_verdict_s_line.outcome,
+                undo_descriptor=DONT_CARE_UNDO_DESCRIPTOR,
+                performed=True,
+                left_behind_known=True,
+                undone=None,
+                reconciliation_put_back=None,
+                learnt=None,
+                untold=the_change_s_line,
+                narrating=the_verdict_s_line
+            )
+        ) \
+        .then(
+            _the_account_reads([the_change_s_line, the_verdict_s_line], incident_id)
+        )
+
+
+@pytest.mark.component
+def test_a_change_made_and_its_line_are_there_together_for_anybody_who_reads_them_next(
+) -> None:
     # Written before the wait so that a worker dying during it leaves the change
     # on record - which is only so if it is committed by the time the wait
-    # begins, and so seen from another connection.
+    # begins, and so seen from another connection. The line with it: a resumed
+    # attempt that finds the row says nothing, since the row says it was said.
     some_flag = "monthly-spend-feature"
     some_way_back = FlagUndo(flag=some_flag, was_enabled=True)
     dont_care_moment_it_was_made = utc_now()
@@ -378,15 +509,47 @@ def test_a_change_made_is_on_the_claim_for_anybody_who_reads_it_next() -> None:
 
     Scenario() \
         .given(
-            a_candidate.id
+            its_line := _the_line_for_a_change_made_for(a_candidate)
         ) \
         .when(
             lambda: ledger.mark_performed(incident_id, hypothesis_id=a_candidate.id,
                                           undo_descriptor=some_way_back,
-                                          performed_at=dont_care_moment_it_was_made)
+                                          performed_at=dont_care_moment_it_was_made,
+                                          narrating=its_line)
         ) \
         .then(all_of(
             _the_action_is_seen_as(incident_id, ActionProgress.PERFORMED, some_way_back),
+            _the_account_reads([its_line], incident_id)
+        ))
+
+
+@pytest.mark.component
+def test_a_change_made_whose_line_cannot_be_written_leaves_the_claim_where_it_was() -> None:
+    # Kept alone, the row would say the line is there, and nobody would ever
+    # say it. So the claim stands as it was, and the failure is the attempt's to
+    # hear of: it still has the line to say.
+    with connect_from_env() as conn:
+        incident_id = an_incident_created_for(conn, DONT_CARE_ALERT)
+        a_candidate = _a_candidate_of(incident_id)
+        hypotheses.record(conn, a_candidate)
+        _claimed_with_no_plan(conn, incident_id, a_candidate, subject=DONT_CARE_FLAG)
+
+    ledger = AttemptsOnRecord(connect_from_env,
+                              publisher_for=lambda dont_care_work: _nobody_can_write)
+
+    Scenario() \
+        .given(
+            its_line := _the_line_for_a_change_made_for(a_candidate)
+        ) \
+        .when(attempting(
+            lambda: ledger.mark_performed(incident_id, hypothesis_id=a_candidate.id,
+                                          undo_descriptor=DONT_CARE_UNDO_DESCRIPTOR,
+                                          performed_at=utc_now(),
+                                          narrating=its_line)
+        )) \
+        .then(all_of(
+            an_error_was_raised(RuntimeError),
+            _the_claim_is_all_there_is(incident_id),
             _nothing_was_narrated(incident_id)
         ))
 
@@ -414,7 +577,8 @@ def test_a_change_made_is_on_the_claim_with_the_moment_it_was_made() -> None:
         .when(
             lambda: ledger.mark_performed(incident_id, hypothesis_id=a_candidate.id,
                                           undo_descriptor=some_way_back,
-                                          performed_at=some_moment_it_was_made)
+                                          performed_at=some_moment_it_was_made,
+                                          narrating=_the_line_for_a_change_made_for(a_candidate))
         ) \
         .then(
             _the_action_is_seen_made_at(incident_id, some_moment_it_was_made)
@@ -636,7 +800,7 @@ def test_this_attempt_s_plan_leaves_a_planned_or_moved_on_row_as_it_was(
 
 
 # ---------------------------------------------------------------------------
-# What a resumed attempt reads off the claim and the account
+# What a resumed attempt reads off the claim
 # ---------------------------------------------------------------------------
 
 
@@ -751,97 +915,6 @@ def test_a_claim_and_nothing_more_comes_back_carrying_nothing_of_a_change() -> N
         )
 
 
-@pytest.mark.component
-def test_an_action_announced_for_a_candidate_is_on_file_for_that_candidate_alone() -> None:
-    # A resumed attempt announces a change only where none is on file for its
-    # claim - and a claim is one candidate's on one incident, so the account is
-    # asked by both and answers for nothing else.
-    with connect_from_env() as conn:
-        incident_id = an_incident_created_for(conn, DONT_CARE_ALERT)
-        a_candidate = _a_candidate_of(incident_id)
-        another_candidate = _a_candidate_of(incident_id)
-        hypotheses.record(conn, a_candidate)
-        hypotheses.record(conn, another_candidate)
-        events.record(conn, ActionTaken(incident_id=incident_id,
-                                        hypothesis_id=a_candidate.id,
-                                        candidate_number=a_candidate.number,
-                                        action_type=DONT_CARE_ACTION,
-                                        subject=DONT_CARE_FLAG))
-
-    ledger = AttemptsOnRecord(connect_from_env, publisher_for=events_into_connection)
-
-    Scenario() \
-        .given(
-            a_candidate.id
-        ) \
-        .when(
-            lambda: (ledger.action_announced(incident_id, a_candidate.id),
-                     ledger.action_announced(incident_id, another_candidate.id))
-        ) \
-        .then(
-            the_answer_was((True, False))
-        )
-
-
-@pytest.mark.component
-def test_an_action_announced_is_found_beside_a_line_nobody_can_read() -> None:
-    # Asked by a resumed attempt before it asks whether its change is still in
-    # place. Failing here fails the run, and a failed run puts back a change
-    # that may be working - for a line about something else.
-    with connect_from_env() as conn:
-        incident_id = an_incident_created_for(conn, DONT_CARE_ALERT)
-        a_candidate = _a_candidate_of(incident_id)
-        hypotheses.record(conn, a_candidate)
-        _record_a_line_nobody_can_read(conn, incident_id)
-        events.record(conn, ActionTaken(incident_id=incident_id,
-                                        hypothesis_id=a_candidate.id,
-                                        candidate_number=a_candidate.number,
-                                        action_type=DONT_CARE_ACTION,
-                                        subject=DONT_CARE_FLAG))
-
-    ledger = AttemptsOnRecord(connect_from_env, publisher_for=events_into_connection)
-
-    Scenario() \
-        .given(
-            a_candidate.id
-        ) \
-        .when(
-            lambda: ledger.action_announced(incident_id, a_candidate.id)
-        ) \
-        .then(
-            the_answer_was(expected=True)
-        )
-
-
-@pytest.mark.component
-def test_no_action_is_on_file_for_an_incident_that_announced_none() -> None:
-    # Another incident's line naming the same candidate is no line of this
-    # one's.
-    with connect_from_env() as conn:
-        incident_id = an_incident_created_for(conn, DONT_CARE_ALERT)
-        another_incident_id = an_incident_created_for(conn, DONT_CARE_ALERT)
-        a_candidate = _a_candidate_of(incident_id)
-        hypotheses.record(conn, a_candidate)
-        events.record(conn, ActionTaken(incident_id=another_incident_id,
-                                        hypothesis_id=a_candidate.id,
-                                        candidate_number=a_candidate.number,
-                                        action_type=DONT_CARE_ACTION,
-                                        subject=DONT_CARE_FLAG))
-
-    ledger = AttemptsOnRecord(connect_from_env, publisher_for=events_into_connection)
-
-    Scenario() \
-        .given(
-            a_candidate.id
-        ) \
-        .when(
-            lambda: ledger.action_announced(incident_id, a_candidate.id)
-        ) \
-        .then(
-            the_answer_was(expected=False)
-        )
-
-
 def _a_candidate_of(incident_id: str) -> Hypothesis:
     """A candidate that named a cause, which is all a claim asks of one."""
     return Hypothesis(incident_id=incident_id,
@@ -851,13 +924,15 @@ def _a_candidate_of(incident_id: str) -> Hypothesis:
                       supporting_evidence=[])
 
 
-def _record_a_line_nobody_can_read(conn: psycopg.Connection, incident_id: str) -> None:
-    """A line of this incident's with nothing left of what it said, as a step
-    gone wrong would leave it, which the repository itself never writes."""
-    a_line = OnsetDetected(incident_id=incident_id, onset=DONT_CARE_ONSET)
+def _the_line_for_a_change_made_for(candidate: Hypothesis) -> ActionTaken:
+    return ActionTaken(incident_id=candidate.incident_id, hypothesis_id=candidate.id,
+                       candidate_number=candidate.number, action_type=DONT_CARE_ACTION,
+                       subject=DONT_CARE_FLAG)
 
-    events.record(conn, a_line)
-    conn.execute("UPDATE incident_event SET payload = '{}' WHERE id = %s", (a_line.id,))
+
+def _the_line_for_a_verdict_on(candidate: Hypothesis) -> VerdictReached:
+    return VerdictReached(incident_id=candidate.incident_id, hypothesis_id=candidate.id,
+                          outcome=Verdict.CONFIRMED)
 
 
 def _claimed_with_no_plan(conn: psycopg.Connection,
@@ -961,6 +1036,17 @@ def _the_account_reads(expected: list[IncidentEvent], incident_id: str) -> Asser
 def _nobody_can_write(dont_care_event: IncidentEvent) -> None:
     """A subscriber having the worst day it can have."""
     raise RuntimeError("the event store refused the write")
+
+
+def _a_publisher_refusing_a_change(work: UnitOfWork) -> Publisher:
+    """Writes every line but the one saying a change was made."""
+    def publisher(event: IncidentEvent) -> None:
+        if isinstance(event, ActionTaken):
+            _nobody_can_write(event)
+
+        events_into_connection(work)(event)
+
+    return publisher
 
 
 def _a_publisher_that_looks_at_the_action(seen: list[str | None],
@@ -1071,8 +1157,8 @@ def _the_narration_reports_the_verdict(incident_id: str,
     return assertion
 
 
-def _nothing_was_narrated(incident_id: str) -> Assertion[None]:
-    def assertion(_result: None) -> bool:
+def _nothing_was_narrated[R](incident_id: str) -> Assertion[R]:
+    def assertion(_result: R) -> bool:
         with connect_from_env() as conn:
             narrated = events.get_by_incident(conn, incident_id)
 
@@ -1099,6 +1185,22 @@ def _the_action_is_seen_as(incident_id: str,
         if seen != [(progress, undo_descriptor)]:
             raise AssertionError(f"Expected one action seen as [{progress}] carrying "
                                  f"[{undo_descriptor}], got {seen}.")
+
+        return True
+
+    return assertion
+
+
+def _the_claim_is_all_there_is(incident_id: str) -> Assertion[Exception | None]:
+    """The incident's one action still a claim, saying nothing of a change."""
+    def assertion(_error: Exception | None) -> bool:
+        with connect_from_env() as conn:
+            seen = [(taken.progress, taken.undo_descriptor, taken.performed_at)
+                    for taken in taken_actions.get_by_incident(conn, incident_id)]
+
+        if seen != [(ActionProgress.CLAIMED, None, None)]:
+            raise AssertionError(f"Expected one action still at its claim, carrying nothing "
+                                 f"of a change, got {seen}.")
 
         return True
 

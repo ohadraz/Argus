@@ -104,12 +104,15 @@ from mitigation_test.framework.assertions import (
     the_action_was_dated_from,
     the_action_was_not_taken,
     the_action_was_taken_on,
+    the_actions_announced,
     the_agents_invoked_were,
     the_answer_says,
     the_candidate_was_left_untested_because,
     the_candidate_was_tested_and_settled,
     the_claim_was_advanced_to,
     the_incident_was_escalated,
+    the_settlement_tells_of_no_change,
+    the_settlement_tells_of_the_change_the_claim_was_not_told_of,
     the_verdict_reached_is,
     the_verdict_s_line_says_why_it_was_not_performed,
 )
@@ -141,6 +144,7 @@ from mitigation_test.framework.attempts import (
     no_longer_wanted,
     noting_when_it_is_taken,
     the_action_came_back,
+    the_claim_cannot_be_written,
 )
 from mitigation_test.framework.builders import a_clock_frozen_at, an_admission_of
 
@@ -654,7 +658,6 @@ def test_a_resumed_claim_taken_again_whose_answer_was_lost_keeps_what_was_found_
     a_rollback = RollBackDeployment(application=SOME_APPLICATION)
     the_plan = a_plan_for(a_rollback)
     what_stood = the_plan.descriptor if its_suspension_stood else None
-    published: list[IncidentEvent] = []
 
     Scenario() \
         .given(
@@ -667,8 +670,7 @@ def test_a_resumed_claim_taken_again_whose_answer_was_lost_keeps_what_was_found_
         .when(lambda: the_earlier_attempt_resumed(
             an_attempt,
             an_earlier_claim,
-            _collaborators_for(an_attempt, **stand_ins(take=take),
-                               publisher=published.append),
+            _collaborators_for(an_attempt, **stand_ins(take=take)),
             admission=_the_admission_of(an_attempt),
             planned=DONT_CARE_PLAN,
             refused=None
@@ -685,7 +687,7 @@ def test_a_resumed_claim_taken_again_whose_answer_was_lost_keeps_what_was_found_
                                           "subject": a_rollback.subject},
                                   failure=OutcomeUnknown),
             no_verdict_was_written(ledger),
-            no_action_was_announced(published)
+            no_action_was_announced(ledger)
         ))
 
 
@@ -1156,10 +1158,6 @@ def _it_was_found(estate: Resuming, found: ChangeFound) -> None:
     mocked(estate.still_argus_s).return_value = found
 
 
-def _an_announcement_is_on_file(ledger: MagicMock) -> None:
-    ledger.action_announced.return_value = True
-
-
 def _the_watch_came_back(estate: Resuming, outcome: Outcome) -> None:
     mocked(estate.watch).return_value = outcome
 
@@ -1276,29 +1274,10 @@ def _it_was_checked_whether_still_argus_s(plan: Planned[Any] | None,
     return assertion
 
 
-def _it_was_asked_whether_announced_for(attempt: AttemptFor,
-                                        ledger: MagicMock) -> Assertion[AttemptAnswer]:
-    def assertion(dont_care_answer: AttemptAnswer) -> bool:
-        asked = [(call.args, call.kwargs)
-                 for call in ledger.action_announced.call_args_list]
-        flattened = [tuple(args) + tuple(keywords.values()) for args, keywords in asked]
-        wanted = (attempt.incident_id, attempt.hypothesis.id)
-
-        if flattened != [wanted]:
-            raise AssertionError(
-                f"Expected the account asked once whether {wanted} was announced, "
-                f"got {flattened}."
-            )
-
-        return True
-
-    return assertion
-
-
 def _the_actions_announced_were_at(expected: list[datetime],
-                                   published: list[IncidentEvent]) -> Assertion[AttemptAnswer]:
+                                   ledger: MagicMock) -> Assertion[AttemptAnswer]:
     def assertion(dont_care_answer: AttemptAnswer) -> bool:
-        announced = [event.at for event in published if isinstance(event, ActionTaken)]
+        announced = [event.at for event in the_actions_announced(ledger)]
 
         if announced != expected:
             raise AssertionError(f"Expected actions announced at {expected}, got {announced}.")
@@ -1875,17 +1854,16 @@ def test_a_claimed_change_found_made_is_watched_in_the_words_it_was_made_with(
 
 
 @pytest.mark.unit
-def test_a_claimed_change_found_made_and_announced_nowhere_is_announced_when_it_was_made(
+def test_a_claimed_change_found_made_is_put_on_the_claim_with_its_line_dated_when_it_was_made(
     stand_ins: _StandInsWith,
     ledger: MagicMock,
     estate: Resuming
 ) -> None:
-    # The dead worker died before it announced the change. The account gets
-    # the line, dated when the change was made rather than when this attempt
-    # found it, and the round that remembers the attempt is told the same
-    # moment.
+    # A claim nobody moved on is one whose line nobody wrote: the two are
+    # written together. The account gets the line with the row, dated when the
+    # change was made rather than when this attempt found it, and the round that
+    # remembers the attempt is told the same moment.
     an_action = an_action_with_an_undo_descriptor()
-    published: list[IncidentEvent] = []
 
     Scenario() \
         .given(
@@ -1900,54 +1878,81 @@ def test_a_claimed_change_found_made_and_announced_nowhere_is_announced_when_it_
         .when(lambda: the_earlier_attempt_resumed(
             an_attempt,
             an_earlier_claim,
-            _collaborators_for(an_attempt, **stand_ins(), publisher=published.append),
+            _collaborators_for(an_attempt, **stand_ins()),
             admission=_the_admission_of(an_attempt),
             planned=DONT_CARE_PLAN,
             refused=None
         )) \
         .then(all_of(
-            _it_was_asked_whether_announced_for(an_attempt, ledger),
-            _the_actions_announced_were_at([SOME_MOMENT_THE_ESTATE_SAYS_IT_WAS_MADE],
-                                           published),
+            _the_actions_announced_were_at([SOME_MOMENT_THE_ESTATE_SAYS_IT_WAS_MADE], ledger),
+            the_settlement_tells_of_no_change(ledger),
             _the_walk_carries(SOME_MOMENT_THE_ESTATE_SAYS_IT_WAS_MADE)
         ))
 
 
 @pytest.mark.unit
-def test_a_claimed_change_found_made_and_already_announced_is_not_announced_again(
+def test_a_claimed_change_found_made_that_could_not_be_put_on_the_claim_is_told_as_it_settles(
     stand_ins: _StandInsWith,
     ledger: MagicMock,
     estate: Resuming
 ) -> None:
-    # The dead worker announced the change whether or not its advance landed,
-    # so a claim with nothing after it can still have its line on file. Two
-    # lines would read as Argus acting twice.
+    # As for a live attempt: neither the row nor the line was kept, so the
+    # settlement tells of the change before it tells what came of it.
     an_action = an_action_with_an_undo_descriptor()
-    published: list[IncidentEvent] = []
 
     Scenario() \
         .given(
+            calling(lambda: the_claim_cannot_be_written(ledger)),
             an_earlier_claim := an_earlier_attempt_s_claim(
                 nothing_recorded=None,
                 planned=a_plan_for(an_action)),
             calling(lambda: _it_was_found_made(estate, Made(
                 descriptor=THE_WAY_BACK_THE_ROW_KEPT,
                 made_at=SOME_MOMENT_THE_ESTATE_SAYS_IT_WAS_MADE))),
-            calling(lambda: _an_announcement_is_on_file(ledger)),
             an_attempt := a_resumed_attempt(proposing=an_action)
         ) \
         .when(lambda: the_earlier_attempt_resumed(
             an_attempt,
             an_earlier_claim,
-            _collaborators_for(an_attempt, **stand_ins(), publisher=published.append),
+            _collaborators_for(an_attempt, **stand_ins()),
             admission=_the_admission_of(an_attempt),
             planned=DONT_CARE_PLAN,
             refused=None
         )) \
         .then(all_of(
-            _the_actions_announced_were_at([], published),
-            _the_walk_carries(SOME_MOMENT_THE_ESTATE_SAYS_IT_WAS_MADE)
+            the_verdict_reached_is(Verdict.CONFIRMED),
+            the_settlement_tells_of_the_change_the_claim_was_not_told_of(ledger)
         ))
+
+
+@pytest.mark.unit
+def test_a_claimed_change_made_again_that_could_not_be_put_on_the_claim_is_told_as_it_settles(
+    take: MagicMock,
+    stand_ins: _StandInsWith,
+    ledger: MagicMock,
+    estate: Resuming
+) -> None:
+    an_action = an_action_with_an_undo_descriptor()
+
+    Scenario() \
+        .given(
+            calling(lambda: the_claim_cannot_be_written(ledger)),
+            an_earlier_claim := an_earlier_attempt_s_claim(
+                nothing_recorded=None,
+                planned=a_plan_for(an_action)),
+            calling(lambda: _nothing_of_it_landed(estate)),
+            calling(lambda: the_action_came_back(take, Verdict.CONFIRMED)),
+            an_attempt := a_resumed_attempt(proposing=an_action)
+        ) \
+        .when(lambda: the_earlier_attempt_resumed(
+            an_attempt,
+            an_earlier_claim,
+            _collaborators_for(an_attempt, **stand_ins()),
+            admission=_the_admission_of(an_attempt),
+            planned=DONT_CARE_PLAN,
+            refused=None
+        )) \
+        .then(the_settlement_tells_of_the_change_the_claim_was_not_told_of(ledger))
 
 
 @pytest.mark.unit
@@ -2060,13 +2065,7 @@ def _the_read_tells_of_the_change(dont_care_action: Action,
 
 
 @pytest.mark.unit
-@pytest.mark.parametrize(("on_file", "announced_at"), [
-    pytest.param(False, [SOME_MOMENT_THE_CLAIM_WAS_WRITTEN], id="announced-nowhere"),
-    pytest.param(True, [], id="already-announced")
-])
 def test_a_claimed_change_the_read_tells_of_is_put_on_the_claim_as_the_live_attempt_puts_it(
-    *, on_file: bool,
-    announced_at: list[datetime],
     stand_ins: _StandInsWith,
     ledger: MagicMock,
     estate: Resuming
@@ -2074,10 +2073,9 @@ def test_a_claimed_change_the_read_tells_of_is_put_on_the_claim_as_the_live_atte
     # The changed-since path tells of a change that landed through the
     # attempt's own hook, so the claim is moved on to made with what puts it
     # back - at no moment: the refusal says nothing of when, and this attempt's
-    # clock is no substitute for it. Dated by its claim, the nearest the row
-    # has, and announced at it only where no line for the claim is on file.
+    # clock is no substitute for it. Its line is dated by its claim, the nearest
+    # the row has.
     an_action = an_action_with_an_undo_descriptor()
-    published: list[IncidentEvent] = []
 
     Scenario() \
         .given(
@@ -2086,13 +2084,12 @@ def test_a_claimed_change_the_read_tells_of_is_put_on_the_claim_as_the_live_atte
                 written_at=SOME_MOMENT_THE_CLAIM_WAS_WRITTEN, planned=a_plan_for(an_action)),
             calling(lambda: setattr(mocked(estate.whether_it_was_made), "side_effect",
                                     _the_read_tells_of_the_change)),
-            calling(lambda: setattr(ledger.action_announced, "return_value", on_file)),
             an_attempt := a_resumed_attempt(proposing=an_action)
         ) \
         .when(lambda: the_earlier_attempt_resumed(
             an_attempt,
             an_earlier_claim,
-            _collaborators_for(an_attempt, **stand_ins(), publisher=published.append),
+            _collaborators_for(an_attempt, **stand_ins()),
             admission=_the_admission_of(an_attempt),
             planned=DONT_CARE_PLAN,
             refused=None
@@ -2102,9 +2099,39 @@ def test_a_claimed_change_the_read_tells_of_is_put_on_the_claim_as_the_live_atte
                                       an_attempt.hypothesis, ledger,
                                       undo_descriptor=THE_WAY_BACK_THE_ROW_KEPT),
             _the_claim_was_told_no_moment_it_was_made(ledger),
-            _the_actions_announced_were_at(announced_at, published),
+            _the_actions_announced_were_at([SOME_MOMENT_THE_CLAIM_WAS_WRITTEN], ledger),
+            the_settlement_tells_of_no_change(ledger),
             _the_walk_carries(SOME_MOMENT_THE_CLAIM_WAS_WRITTEN)
         ))
+
+
+@pytest.mark.unit
+def test_a_change_the_read_tells_of_that_could_not_be_put_on_the_claim_is_told_as_it_settles(
+    stand_ins: _StandInsWith,
+    ledger: MagicMock,
+    estate: Resuming
+) -> None:
+    an_action = an_action_with_an_undo_descriptor()
+
+    Scenario() \
+        .given(
+            calling(lambda: the_claim_cannot_be_written(ledger)),
+            an_earlier_claim := an_earlier_attempt_s_claim(
+                nothing_recorded=None,
+                written_at=SOME_MOMENT_THE_CLAIM_WAS_WRITTEN, planned=a_plan_for(an_action)),
+            calling(lambda: setattr(mocked(estate.whether_it_was_made), "side_effect",
+                                    _the_read_tells_of_the_change)),
+            an_attempt := a_resumed_attempt(proposing=an_action)
+        ) \
+        .when(lambda: the_earlier_attempt_resumed(
+            an_attempt,
+            an_earlier_claim,
+            _collaborators_for(an_attempt, **stand_ins()),
+            admission=_the_admission_of(an_attempt),
+            planned=DONT_CARE_PLAN,
+            refused=None
+        )) \
+        .then(the_settlement_tells_of_the_change_the_claim_was_not_told_of(ledger))
 
 
 @pytest.mark.unit
@@ -2568,6 +2595,51 @@ def test_a_claimed_change_found_made_is_not_watched_once_the_metrics_cannot_judg
         ))
 
 
+@pytest.mark.unit
+@pytest.mark.parametrize(("its_claim", "told_apart"), [
+    pytest.param(the_claim_cannot_be_written, [ActionTaken], id="the-claim-was-not-told"),
+    pytest.param(None, [], id="the-claim-was-told")
+])
+def test_a_change_found_made_that_nothing_settles_is_told_of_where_its_claim_was_not(
+    stand_ins: _StandInsWith,
+    ledger: MagicMock,
+    estate: Resuming,
+    its_claim: Callable[[MagicMock], None] | None,
+    told_apart: list[type[IncidentEvent]]
+) -> None:
+    # Handed over without a verdict, no settlement comes to tell of it: a person would
+    # take over a service Argus changed, from an account that says it did not.
+    published: list[IncidentEvent] = []
+    an_action = an_action_with_an_undo_descriptor()
+    an_onset_past_what_is_kept = SOME_NOW - THE_METRICS_KEPT - timedelta(minutes=1)
+
+    Scenario() \
+        .given(
+            calling(lambda: its_claim(ledger) if its_claim is not None else None),
+            an_earlier_claim := an_earlier_attempt_s_claim(
+                nothing_recorded=None,
+                planned=a_plan_for(an_action)),
+            calling(lambda: _it_was_found_made(estate, Made(
+                descriptor=THE_WAY_BACK_THE_ROW_KEPT,
+                made_at=SOME_MOMENT_THE_ESTATE_SAYS_IT_WAS_MADE))),
+            an_attempt := a_resumed_attempt(began=an_onset_past_what_is_kept,
+                                            proposing=an_action)
+        ) \
+        .when(lambda: the_earlier_attempt_resumed(
+            an_attempt,
+            an_earlier_claim,
+            _collaborators_for(an_attempt, **stand_ins(now=a_clock_frozen_at(SOME_NOW)),
+                               publisher=published.append),
+            admission=_the_admission_of(an_attempt),
+            planned=DONT_CARE_PLAN,
+            refused=None
+        )) \
+        .then(all_of(
+            the_answer_says(THE_METRICS_NO_LONGER_REACH_BACK),
+            _what_was_published_was(told_apart, published)
+        ))
+
+
 # ---------------------------------------------------------------------------
 # A resumed attempt: a change told as made
 # ---------------------------------------------------------------------------
@@ -2910,47 +2982,6 @@ def test_a_change_told_as_made_whose_read_found_the_run_lost_stops_the_attempt(
         .then(all_of(
             an_error_was_raised(RunLost),
             nothing_was_settled(ledger)
-        ))
-
-
-@pytest.mark.unit
-@pytest.mark.parametrize(("change_found", "words"), [
-    pytest.param(False, CHANGED_SINCE_IT_WAS_MADE, id="changed-since"),
-    pytest.param(None, NOBODY_CAN_SAY_IT_STILL_STANDS, id="nobody-can-say")
-])
-def test_a_change_told_as_made_and_found_not_argus_s_is_announced_before_it_is_handed_over(
-    *, change_found: bool | None,
-    words: str,
-    stand_ins: _StandInsWith,
-    estate: Resuming
-) -> None:
-    # Whatever the estate says now, the change was made: where the dead worker
-    # died before announcing it, the line is on file, dated when it was made,
-    # before the incident goes to a person.
-    published: list[IncidentEvent] = []
-
-    Scenario() \
-        .given(
-            an_earlier_claim := an_earlier_attempt_s_claim(
-                nothing_recorded=None,
-                progress=ActionProgress.PERFORMED, undo_descriptor=THE_WAY_BACK_THE_ROW_KEPT,
-                performed_at=SOME_MOMENT_IT_WAS_MADE),
-            calling(lambda: _it_was_found(estate, ChangeFound(
-                still_argus_s=change_found, found=SOME_FINDING_ON_THE_ESTATE))),
-            an_attempt := a_resumed_attempt()
-        ) \
-        .when(lambda: the_earlier_attempt_resumed(
-            an_attempt,
-            an_earlier_claim,
-            _collaborators_for(an_attempt, **stand_ins(), publisher=published.append),
-            admission=_the_admission_of(an_attempt),
-            planned=DONT_CARE_PLAN,
-            refused=None
-        )) \
-        .then(all_of(
-            _the_actions_announced_were_at([SOME_MOMENT_IT_WAS_MADE], published),
-            the_incident_was_escalated(),
-            the_answer_says(f"{words}: {SOME_FINDING_ON_THE_ESTATE}")
         ))
 
 
@@ -3370,15 +3401,13 @@ def test_a_change_told_as_made_is_watched_while_the_metrics_reach_back_to_the_ve
 
 
 @pytest.mark.unit
-@pytest.mark.parametrize("on_file", [False, True], ids=["none-on-file", "one-on-file"])
-def test_a_change_told_as_made_is_announced_only_where_no_announcement_is_on_file(
-    *, on_file: bool,
+def test_a_change_told_as_made_is_watched_and_settled_with_nobody_told_of_it_again(
     stand_ins: _StandInsWith,
-    ledger: MagicMock
+    ledger: MagicMock,
+    estate: Resuming
 ) -> None:
-    # The dead worker told the claim the change was made, then announced it -
-    # and may have died in between. Where it did, the line is announced now,
-    # dated when the change was made.
+    # The row says it was made, and it was written with its line: the account has
+    # it. A second would read as Argus acting twice.
     published: list[IncidentEvent] = []
 
     Scenario() \
@@ -3387,7 +3416,7 @@ def test_a_change_told_as_made_is_announced_only_where_no_announcement_is_on_fil
                 nothing_recorded=None,
                 progress=ActionProgress.PERFORMED, undo_descriptor=THE_WAY_BACK_THE_ROW_KEPT,
                 performed_at=SOME_MOMENT_IT_WAS_MADE),
-            calling(lambda: _an_announcement_is_on_file(ledger) if on_file else None),
+            calling(lambda: _the_watch_came_back(estate, an_outcome(Verdict.CONFIRMED))),
             an_attempt := a_resumed_attempt()
         ) \
         .when(lambda: the_earlier_attempt_resumed(
@@ -3399,22 +3428,18 @@ def test_a_change_told_as_made_is_announced_only_where_no_announcement_is_on_fil
             refused=None
         )) \
         .then(all_of(
-            _it_was_asked_whether_announced_for(an_attempt, ledger),
-            _the_actions_announced_were_at([] if on_file else [SOME_MOMENT_IT_WAS_MADE],
-                                           published)
+            the_verdict_reached_is(Verdict.CONFIRMED),
+            _nothing_was_said_of_a_change_made(ledger, published)
         ))
 
 
 @pytest.mark.unit
-@pytest.mark.parametrize("on_file", [False, True], ids=["none-on-file", "one-on-file"])
-def test_a_change_made_with_no_way_back_is_announced_only_where_no_announcement_is_on_file(
-    *, on_file: bool,
+def test_a_change_made_with_no_way_back_is_handed_over_with_nobody_told_of_it_again(
     stand_ins: _StandInsWith,
     ledger: MagicMock
 ) -> None:
     # A restart keeps nothing to put back, so the attempt has nothing to ask
-    # after and stops - with the same gap between the row and the line as any
-    # change made, and the same line missing where the worker died in it.
+    # after and stops - and its row was written with its line as any other's.
     published: list[IncidentEvent] = []
 
     Scenario() \
@@ -3422,7 +3447,6 @@ def test_a_change_made_with_no_way_back_is_announced_only_where_no_announcement_
             an_earlier_claim := an_earlier_attempt_s_claim(
                 nothing_recorded=None, progress=ActionProgress.PERFORMED,
                 performed_at=SOME_MOMENT_IT_WAS_MADE),
-            calling(lambda: _an_announcement_is_on_file(ledger) if on_file else None),
             an_attempt := a_resumed_attempt(proposing=RestartService(service=SOME_APPLICATION))
         ) \
         .when(lambda: the_earlier_attempt_resumed(
@@ -3433,8 +3457,26 @@ def test_a_change_made_with_no_way_back_is_announced_only_where_no_announcement_
             planned=None,
             refused=None
         )) \
-        .then(_the_actions_announced_were_at([] if on_file else [SOME_MOMENT_IT_WAS_MADE],
-                                             published))
+        .then(all_of(
+            the_incident_was_escalated(),
+            _nothing_was_said_of_a_change_made(ledger, published)
+        ))
+
+
+def _nothing_was_said_of_a_change_made(ledger: MagicMock,
+                                       published: list[IncidentEvent]
+                                       ) -> Assertion[AttemptAnswer]:
+    """Neither through the ledger, with the row or as it settled, nor beside it."""
+    def assertion(answer: AttemptAnswer) -> bool:
+        no_action_was_announced(ledger)(answer)
+        said = [event for event in published if isinstance(event, ActionTaken)]
+
+        if said:
+            raise AssertionError(f"Expected nothing said of a change made, got {said}.")
+
+        return True
+
+    return assertion
 
 
 @pytest.mark.unit

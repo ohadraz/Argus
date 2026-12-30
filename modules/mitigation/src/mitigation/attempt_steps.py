@@ -103,6 +103,20 @@ class Reached:
 
 
 @dataclass(frozen=True)
+class Announced:
+    """The line saying the change was made, and whether the account has it:
+    `told` where it was kept with the row, and not where neither was."""
+
+    line: ActionTaken
+    told: bool
+
+    @property
+    def untold(self) -> ActionTaken | None:
+        """The line where it is still to be told, for the settlement to tell."""
+        return None if self.told else self.line
+
+
+@dataclass(frozen=True)
 class HandedOver:
     """An attempt that ends with the incident handed to a person, carrying no
     verdict - nothing was measured, or nothing can be from here on - and saying why
@@ -121,9 +135,10 @@ def taken(attempt: AttemptFor,
           planned: Planned[Any] | None,
           *,
           acted_from: datetime,
-          announced: list[ActionTaken]) -> Outcome:
+          announced: list[Announced]) -> Outcome:
     """Takes the admitted action on its plan, for whichever claim its caller
-    acts for, and answers with what came of it."""
+    acts for, and answers with what came of it - leaving in `announced` the line
+    of the change, where one was made."""
     hypothesis = attempt.hypothesis
 
     return collaborators.take(
@@ -138,7 +153,6 @@ def taken(attempt: AttemptFor,
             the_change_was_made,
             collaborators.ledger,
             announced,
-            collaborators.publisher,
             collaborators.now,
             incident_id=attempt.incident_id,
             hypothesis_id=hypothesis.id,
@@ -220,10 +234,16 @@ def the_attempt_recorded(attempt: AttemptFor,
                          result: Outcome,
                          acted_at: datetime | None,
                          ledger: AttemptLedger,
-                         publisher: Publisher) -> Reached:
+                         publisher: Publisher,
+                         *,
+                         untold: ActionTaken | None) -> Reached:
     """Records what came of the attempt on its claim and its candidate, and
     answers with the verdict the walk carries on with - whether the action was
-    taken or its plan refused."""
+    taken or its plan refused.
+
+    `untold` is the line of a change the account was not told of, which the
+    settlement tells before its verdict - `None` where it was told, or none was
+    made."""
     hypothesis = attempt.hypothesis
 
     outcome = result.verdict
@@ -253,6 +273,7 @@ def the_attempt_recorded(attempt: AttemptFor,
         # words already say which half remains.
         reconciliation_put_back=result.reconciliation_put_back,
         learnt=_what_the_candidate_learnt(result),
+        untold=untold,
         narrating=VerdictReached(
             incident_id=attempt.incident_id,
             hypothesis_id=hypothesis.id,
@@ -379,8 +400,8 @@ def _what_the_candidate_learnt(result: Outcome) -> CandidateResult | None:
     return None
 
 
-def whose_dependency_was_acted_on(action: Action,
-                                  alerting_service: str) -> str | None:
+def _whose_dependency_was_acted_on(action: Action,
+                                   alerting_service: str) -> str | None:
     """The service this action's subject is a dependency of, where it is one.
 
     `None` for the ordinary incident, in which the action is addressed to the
@@ -415,8 +436,7 @@ def whose_dependency_was_acted_on(action: Action,
 
 
 def the_change_was_made(ledger: AttemptLedger,
-                        announced: list[ActionTaken],
-                        publisher: Publisher,
+                        announced: list[Announced],
                         now: Now,
                         undo_descriptor: UndoDescriptor | None,
                         *,
@@ -425,49 +445,68 @@ def the_change_was_made(ledger: AttemptLedger,
                         candidate_number: int,
                         action: Action,
                         alerting_service: str) -> None:
-    """Puts on the claim that its change was made, and what would put it back
-    - then says so, dated now, into `announced`.
+    """Puts on the claim that its change was made, and what would put it back,
+    with the line that says so - and leaves the line in `announced`, with
+    whether the account has it.
 
     A write that fails is logged and the attempt goes on. The change is made
     by now, and the wait that follows is what judges it: abandoning it over a
     record would leave the world changed and unmeasured, where carrying on
     loses only an early copy - the settlement writes the same facts again once
-    the wait has a verdict. The early copy only ever mattered to a worker that
-    dies during the wait, and this one is alive. All but a write refused for a
-    lost run, which is no early copy: the walk no longer holds its run, and a
-    wait from here would be nobody's walk watching production for minutes.
+    the wait has a verdict, the line among them. The early copy only ever
+    mattered to a worker that dies during the wait, and this one is alive. All
+    but a write refused for a lost run, which is no early copy: the walk no
+    longer holds its run, and a wait from here would be nobody's walk watching
+    production for minutes.
 
-    Announced here and nowhere earlier: before the write, an attempt the
-    platform refused was told as done. Published from the attempt rather than
-    from inside the agent that takes the action: the line names the candidate
-    and the service that alerted, and the agent is handed neither - only what
-    its wait needs of the incident (`IncidentWaitedOn`).
+    Said here and nowhere earlier: before the write, an attempt the platform
+    refused was told as done. By the attempt rather than by the agent that takes
+    the action: the line names the candidate and the service that alerted, and
+    the agent is handed neither - only what its wait needs of the incident
+    (`IncidentWaitedOn`).
     """
+    # The attempt's own moment for the change, on the clock the attempt dates
+    # everything by, so an attempt resumed after this one dies dates the action
+    # by it. Read before the line's own moment, as two readings.
+    performed_at = now()
+    line = _the_line_for(action, incident_id=incident_id, hypothesis_id=hypothesis_id,
+                         candidate_number=candidate_number,
+                         alerting_service=alerting_service, at=now())
+    told = True
+
     try:
-        # The attempt's own moment for the change, read for the row just before
-        # it is written - the clock the attempt dates everything by, so an
-        # attempt resumed after this one dies dates the action by it. The
-        # announcement keeps the reading it takes below, after the row.
         ledger.mark_performed(incident_id, hypothesis_id=hypothesis_id,
-                              undo_descriptor=undo_descriptor, performed_at=now())
+                              undo_descriptor=undo_descriptor, performed_at=performed_at,
+                              narrating=line)
     except Exception:
+        told = False
         logger.warning("the change could not be recorded as made before the wait",
                        exc_info=True,
                        extra={"hypothesis_id": hypothesis_id})
 
-    announcement = ActionTaken(
+    announced.append(Announced(line=line, told=told))
+
+
+def _the_line_for(action: Action,
+                  *,
+                  incident_id: str,
+                  hypothesis_id: str,
+                  candidate_number: int,
+                  alerting_service: str,
+                  at: datetime) -> ActionTaken:
+    """The line saying `action` was taken, `at` when, for the candidate it was
+    for."""
+    return ActionTaken(
         incident_id=incident_id,
         hypothesis_id=hypothesis_id,
         candidate_number=candidate_number,
         action_type=action.action_type,
         subject=action.subject,
         enabled=action.direction,
-        a_dependency_of=whose_dependency_was_acted_on(action, alerting_service),
+        a_dependency_of=_whose_dependency_was_acted_on(action, alerting_service),
         accelerator=action.pinned_to,
-        at=now()
+        at=at
     )
-    publish(announcement, publisher)
-    announced.append(announcement)
 
 
 def the_put_back_is_owed(ledger: AttemptLedger,
@@ -513,20 +552,35 @@ def the_claim_is_told_made(attempt: AttemptFor,
                            ledger: AttemptLedger,
                            *,
                            undo_descriptor: UndoDescriptor | None,
-                           performed_at: datetime | None) -> None:
-    """Moves the claim on to its change made, as a resumed attempt found it, so
-    the next walk to find it reads the answer rather than asking again.
+                           performed_at: datetime | None,
+                           acted_at: datetime) -> Announced:
+    """Moves the claim on to its change made, as a resumed attempt found it, with
+    the line that says so - and answers with the line and whether the account
+    has it. The next walk to find the claim reads the answer rather than asking
+    again.
 
-    Told with when the estate says it was made, and told outright - `None`
-    included - so a change the estate dates nowhere is never dated by this
-    attempt's clock. A write that fails is logged and the attempt goes on, for
+    The row is told when the estate says the change was made, and told outright
+    - `None` included - so a change the estate dates nowhere is never dated by
+    this attempt's clock. The line is dated `acted_at`, where the attempt places
+    the change: a claim still at its claim has no line, and one has to stand
+    somewhere. A write that fails is logged and the attempt goes on, for
     `the_change_was_made`'s reason; all but a write refused for a lost run.
     """
+    line = _the_line_for(attempt.action, incident_id=attempt.incident_id,
+                         hypothesis_id=attempt.hypothesis.id,
+                         candidate_number=attempt.hypothesis.number,
+                         alerting_service=attempt.alert.service, at=acted_at)
+
     try:
         ledger.mark_performed(attempt.incident_id, hypothesis_id=attempt.hypothesis.id,
-                              undo_descriptor=undo_descriptor, performed_at=performed_at)
+                              undo_descriptor=undo_descriptor, performed_at=performed_at,
+                              narrating=line)
     except Exception:
         _the_claim_could_not_be_moved_on(attempt, ActionProgress.PERFORMED)
+
+        return Announced(line=line, told=False)
+
+    return Announced(line=line, told=True)
 
 
 def the_claim_is_told_nobody_can_say(attempt: AttemptFor,

@@ -6,9 +6,11 @@ The port is the Mitigator's (`mitigation.AttemptLedger`), and this satisfies it
 without naming it, as the walk's roles satisfy the walk's ports: the record may
 not install the Mitigator. Every write is its own unit of work, committed before
 the attempt goes on, because a worker can die between any two of them and the
-row is what the next walk resumes from. The two that say anything - the
-settlement, and a candidate passed over - publish their line beside what they
-write, in the same unit.
+row is what the next walk resumes from. The three that say anything say it in
+the same unit: the settlement and a candidate passed over publish their line
+beside what they write, which stands where the line fails, and a change made is
+kept with its line or not at all, because the row is what tells the next walk
+that the line is there.
 """
 
 from __future__ import annotations
@@ -16,7 +18,7 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Any
 
-from incident_events import ActionRefused, VerdictReached
+from incident_events import ActionRefused, ActionTaken, VerdictReached
 from mitigation_contract import (
     ActionProgress,
     ActionType,
@@ -33,7 +35,7 @@ from postgres.driver import driver_of
 
 from incident_record.incident_reads import incident_reads_over
 from incident_record.publishing import PublisherFor, publish_beside
-from incident_record.repository import events, hypotheses, taken_actions
+from incident_record.repository import hypotheses, taken_actions
 
 
 class AttemptsOnRecord:
@@ -82,23 +84,6 @@ class AttemptsOnRecord:
             undone=taken_action.undone
         )
 
-    def action_announced(self, incident_id: str, hypothesis_id: str, /) -> bool:
-        """Whether the account already holds the line saying an action was taken
-        for this candidate of this incident.
-
-        A resumed attempt announces a change only where none is on file for its
-        claim: the dead worker announced it whether or not its own advance
-        landed, and two lines would read as Argus acting twice. Keyed as the
-        claim is - one candidate's on one incident - so a line of another
-        candidate's, or of another incident's, is no line of this claim's.
-
-        That one line is asked for, and the account is not read: a line nobody
-        can read, about something else, would fail the run here, and a failed
-        run puts back a change that may be working.
-        """
-        with self._connections() as work:
-            return events.is_an_action_told_of(driver_of(work), incident_id, hypothesis_id)
-
     def claim(self,
               incident_id: str,
               hypothesis_id: str,
@@ -131,13 +116,17 @@ class AttemptsOnRecord:
                        incident_id: str,
                        hypothesis_id: str,
                        undo_descriptor: UndoDescriptor | None,
+                       narrating: ActionTaken,
                        *,
                        performed_at: datetime | None) -> None:
-        """Moves a claim on to its change made, and says nothing about it.
+        """Moves a claim on to its change made, and says so, in one write that
+        keeps both or neither.
 
-        Nothing said, unlike a settlement: the change being made is announced by
-        the attempt as it is told, and a resumed attempt's answer is narrated by
-        the attempt that reached it. This is the row catching up.
+        Neither where the line fails, unlike a settlement's: a resumed attempt
+        takes a row that says its change was made for one whose line is on file
+        and says nothing, so a row kept alone would leave the change untold for
+        good. Whatever failed is raised, and the attempt that still holds the
+        line hands it to the settlement (`settle`).
 
         `performed_at` is the attempt's moment for the change, on its own clock
         - or when the estate says it was made, `None` where it gives no moment.
@@ -146,6 +135,9 @@ class AttemptsOnRecord:
             taken_actions.advance(driver_of(work), incident_id, hypothesis_id=hypothesis_id,
                                   to=ActionProgress.PERFORMED,
                                   undo_descriptor=undo_descriptor, performed_at=performed_at)
+            # Handed over rather than published beside it, which would keep the
+            # row where the line fails.
+            self._publisher_for(work)(narrating)
 
     def mark_unaccounted(self,
                          incident_id: str,
@@ -182,7 +174,8 @@ class AttemptsOnRecord:
                left_behind_known: bool,
                undone: Undone | None,
                reconciliation_put_back: bool | None,
-               learnt: CandidateResult | None) -> None:
+               learnt: CandidateResult | None,
+               untold: ActionTaken | None) -> None:
         """Records what came of the action and what its candidate learnt of it,
         and says so, in one write.
 
@@ -191,6 +184,11 @@ class AttemptsOnRecord:
         inside a savepoint. Published separately - and it used to be published
         *first* - a walk that stopped in between announced a verdict that was
         never recorded against the action it was about.
+
+        `untold` is the line of a change made that `mark_performed` did not
+        keep, told before the verdict on it and in a savepoint of its own. It is
+        the line `mark_performed` was handed, so where that write stood after
+        all - its commit's answer lost - the account refuses it a second time.
         """
         with unit_of_work(self._connections) as work:
             taken_actions.complete(driver_of(work), incident_id,
@@ -202,6 +200,9 @@ class AttemptsOnRecord:
             if learnt is not None:
                 hypotheses.record_outcome(driver_of(work), hypothesis_id,
                                           tested=learnt.tested, result=learnt.result)
+
+            if untold is not None:
+                publish_beside(work, untold, self._publisher_for(work))
 
             publish_beside(work, narrating, self._publisher_for(work))
 

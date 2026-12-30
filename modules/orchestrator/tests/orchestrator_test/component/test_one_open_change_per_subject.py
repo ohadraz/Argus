@@ -27,7 +27,7 @@ import pytest
 from argus_testkit import Assertion, Scenario, all_of, calling
 from core import utc_now
 from core.models import Alert, IncidentStatus
-from incident_events import ActionRefused, Publisher
+from incident_events import ActionRefused, ActionTaken, Publisher
 from incident_record import AttemptsOnRecord, IsStillWanted, events_into_connection
 from incident_record.repository import events, hypotheses, incidents, taken_actions
 from investigation_contract import FailureMode, Hypothesis
@@ -163,7 +163,11 @@ def _a_change_made_to_the_flag_in(incident_id: str, ledger: AttemptsOnRecord) ->
                           subject=THE_CONTESTED_FLAG, at=utc_now(), planned=None)
     assert isinstance(answer, Claimed)
     ledger.mark_performed(incident_id, hypothesis_id=candidate.id,
-                          undo_descriptor=THE_WAY_BACK, performed_at=utc_now())
+                          undo_descriptor=THE_WAY_BACK, performed_at=utc_now(),
+                          narrating=ActionTaken(
+                              incident_id=incident_id, hypothesis_id=candidate.id,
+                              action_type=_the_revert().action_type,
+                              subject=THE_CONTESTED_FLAG))
 
     return answer.action_id
 

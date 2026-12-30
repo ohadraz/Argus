@@ -24,11 +24,10 @@ from mitigation_test.framework.attempts import (
 
 @pytest.fixture
 def ledger() -> MagicMock:
-    """Where an attempt writes its rows: a claim this attempt wins, and no line
-    announcing its action on file - unless a case says otherwise."""
+    """Where an attempt writes its rows: a claim this attempt wins, and every
+    write kept - unless a case says otherwise."""
     rows = cast(MagicMock, create_autospec(AttemptLedger, instance=True))
     rows.claim.return_value = Claimed(action_id=THE_ACTION_THIS_ATTEMPT_CLAIMED)
-    rows.action_announced.return_value = False
 
     return rows
 

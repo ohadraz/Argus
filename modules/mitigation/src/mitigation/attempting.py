@@ -12,7 +12,6 @@ from core import Now, Sleep, sleep_on_the_clock, utc_now
 from core.still_wanted import StillWanted
 from incident_events import (
     ActionRefused,
-    ActionTaken,
     Actor,
     AgentInvoked,
     Publisher,
@@ -33,6 +32,7 @@ from mitigation_contract import (
 from mitigation.arriving import PutBackArrivalFor
 from mitigation.attempt_ledger import AttemptLedger
 from mitigation.attempt_steps import (
+    Announced,
     AttemptAnswer,
     AttemptCollaborators,
     AttemptFor,
@@ -236,10 +236,10 @@ class Attempts:
         action_id = answered.action_id
         publish(AgentInvoked(incident_id=attempt.incident_id, agent=Actor.MITIGATION),
                 self.publisher)
-        # The announcement, once the agent says the change was made - and none
-        # for an attempt that ended before its write, which its verdict says
-        # instead.
-        announced: list[ActionTaken] = []
+        # The announcement, once the agent says the change was made, and whether
+        # the account has it - and none for an attempt that ended before its
+        # write, which its verdict says instead.
+        announced: list[Announced] = []
 
         # A plan the tier refused is the attempt: nothing is taken, and the
         # refusal is recorded on the claim below exactly as the same refusal from
@@ -268,7 +268,7 @@ class Attempts:
         # When the change was made, for the round that remembers the attempt -
         # and nothing where none was: an action never performed is no attempt a
         # later round may be told was refuted.
-        acted_at = announced[0].at if announced else None
+        acted_at = announced[0].line.at if announced else None
         logger.info("verdict reached", extra={
             "verdict": result.verdict,
             "action_type": attempt.action.action_type,
@@ -276,7 +276,8 @@ class Attempts:
         })
 
         return the_attempt_recorded(attempt, result, acted_at, self.ledger,
-                                    self.publisher)
+                                    self.publisher,
+                                    untold=announced[0].untold if announced else None)
 
     def _the_subject_is_open(self, attempt: AttemptFor, open_in: str | None) -> HandedOver:
         """The incident handed to a person, nothing taken, where the claim was

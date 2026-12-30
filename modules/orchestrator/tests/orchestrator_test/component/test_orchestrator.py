@@ -1786,7 +1786,6 @@ def _a_ledger_claiming(action_id: str) -> MagicMock:
     ledger = cast(MagicMock, create_autospec(AttemptLedger, instance=True))
     ledger.claim.return_value = Claimed(action_id=action_id)
     ledger.claimed_action.return_value = None
-    ledger.action_announced.return_value = False
 
     return ledger
 

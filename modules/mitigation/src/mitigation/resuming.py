@@ -35,6 +35,7 @@ from mitigation_contract import (
 )
 
 from mitigation.attempt_steps import (
+    Announced,
     AttemptAnswer,
     AttemptCollaborators,
     AttemptFor,
@@ -50,7 +51,6 @@ from mitigation.attempt_steps import (
     the_put_back_is_owed,
     what_the_wait_is_handed,
     what_was_put_back,
-    whose_dependency_was_acted_on,
 )
 from mitigation.autonomy import Admitted
 from mitigation.kinds import performed_as_recorded
@@ -248,7 +248,8 @@ def _the_claim_resumed(attempt: AttemptFor,
     and is never done twice on a guess: it is handed over as nobody can say.
 
     Made, the row is moved on to made with what the estate says puts it back
-    and when, and carried on as a change told as made. Not made, the action is
+    and when, and with the line that says so - a row still at its claim has
+    none - and carried on as a change told as made. Not made, the action is
     taken on the plan as the live attempt takes it, its compare guarding the gap
     - and what the read said of the claim's is out there all the same, a
     suspension standing, is recorded as left behind wherever taking it ends
@@ -276,7 +277,7 @@ def _the_claim_resumed(attempt: AttemptFor,
                       else stopped_before_it_was_taken())
 
             return the_attempt_recorded(attempt, result, None, resumption.ledger,
-                                        resumption.publisher)
+                                        resumption.publisher, untold=None)
 
         the_claim_is_told_nobody_can_say(attempt, resumption.ledger, undo_descriptor=None)
 
@@ -285,10 +286,13 @@ def _the_claim_resumed(attempt: AttemptFor,
     if claimed.planned is None:
         _the_plan_is_put_on_the_claim(attempt, planned, resumption)
 
+    # The line of a change the read's refusal told of, where it told of one.
+    announced: list[Announced] = []
+
     with resumption.acting_for(claimed.action_id):
         answer = resumption.estate.whether_it_was_made(
             action, planned,
-            change_made=partial(_the_change_was_found_made, resumption, claimed,
+            change_made=partial(_the_change_was_found_made, resumption, claimed, announced,
                                 attempt=attempt)
         )
 
@@ -303,7 +307,8 @@ def _the_claim_resumed(attempt: AttemptFor,
             # overtook it - is dated by the claim, the estate giving no moment.
             return the_attempt_recorded(attempt, answer,
                                         claimed.claimed_at if answer.performed else None,
-                                        resumption.ledger, resumption.publisher)
+                                        resumption.ledger, resumption.publisher,
+                                        untold=announced[0].untold if announced else None)
 
         if isinstance(answer, Made):
             return _the_found_made_carried_on(attempt, claimed, answer, resumption)
@@ -317,17 +322,17 @@ def _the_found_made_carried_on(attempt: AttemptFor,
                                resumption: Resumption) -> AttemptAnswer:
     """A claimed change found made: moved on to made, dated by when the estate
     says it was - the only record of when it happened, and no moment at all
-    where the estate has none, never this attempt's clock - then announced where
-    nothing is on file, and watched as a change told as made is, from its
-    claim: when the estate says it was made is when it was said, and can be a
-    minute after the service acted."""
-    the_claim_is_told_made(attempt, resumption.ledger,
-                           undo_descriptor=made.descriptor, performed_at=made.made_at)
+    where the estate has none, never this attempt's clock - with its line, dated
+    by the claim where the estate has none. Then watched as a change told as made
+    is, from its claim: when the estate says it was made is when it was said, and
+    can be a minute after the service acted."""
     acted_at = made.made_at if made.made_at is not None else claimed.claimed_at
-    _announced_where_none_is_on_file(attempt, acted_at, resumption)
+    announced = the_claim_is_told_made(attempt, resumption.ledger,
+                                       undo_descriptor=made.descriptor,
+                                       performed_at=made.made_at, acted_at=acted_at)
 
     return _the_change_watched(attempt, made.descriptor, acted_at, claimed.claimed_at,
-                               resumption)
+                               resumption, untold=announced.untold)
 
 
 def _the_claim_taken(attempt: AttemptFor,
@@ -354,14 +359,14 @@ def _the_claim_taken(attempt: AttemptFor,
             Outcome(verdict=Verdict.ESCALATED, detail=_THE_METRICS_NO_LONGER_REACH_BACK,
                     undo_descriptor=left_behind, left_behind_known=True, judged=False,
                     performed=False),
-            None, resumption.ledger, resumption.publisher
+            None, resumption.ledger, resumption.publisher, untold=None
         )
 
         return _the_resumed_attempt_stops(_THE_METRICS_NO_LONGER_REACH_BACK)
 
     publish(AgentInvoked(incident_id=attempt.incident_id, agent=Actor.MITIGATION),
             resumption.publisher)
-    announced: list[ActionTaken] = []
+    announced: list[Announced] = []
 
     try:
         # Dated from the claim, as the live attempt dates it: it was written
@@ -382,8 +387,10 @@ def _the_claim_taken(attempt: AttemptFor,
     if not result.performed and result.undo_descriptor is None and left_behind is not None:
         result = result.model_copy(update={"undo_descriptor": left_behind})
 
-    return the_attempt_recorded(attempt, result, announced[0].at if announced else None,
-                                resumption.ledger, resumption.publisher)
+    return the_attempt_recorded(attempt, result,
+                                announced[0].line.at if announced else None,
+                                resumption.ledger, resumption.publisher,
+                                untold=announced[0].untold if announced else None)
 
 
 def _the_retake_refused(attempt: AttemptFor,
@@ -413,7 +420,7 @@ def _the_retake_refused(attempt: AttemptFor,
         Outcome(verdict=Verdict.ESCALATED, detail=because, undo_descriptor=left_behind,
                 left_behind_known=True, judged=False, performed=False,
                 not_performed_because=because),
-        None, resumption.ledger, resumption.publisher
+        None, resumption.ledger, resumption.publisher, untold=None
     )
 
     return _the_resumed_attempt_stops(because)
@@ -434,12 +441,11 @@ def _the_change_made_resumed(attempt: AttemptFor,
     says the change was made and keeps nothing that puts it back has nothing to
     ask after, and is handed over as a change made and never recorded.
 
-    Whichever the answer, the change was made, so it is announced where the
-    dead worker died before announcing it, dated when it was made.
+    Nothing is said of the change having been made: the row that says so was
+    written with the line that does (`AttemptLedger.mark_performed`), and two
+    would read as Argus acting twice.
     """
     descriptor = claimed.undo_descriptor
-    acted_at = _when_it_was_made(claimed)
-    _announced_where_none_is_on_file(attempt, acted_at, resumption)
 
     if descriptor is None:
         return _the_resumed_attempt_stops(_A_CHANGE_MADE_AND_NEVER_RECORDED)
@@ -454,8 +460,8 @@ def _the_change_made_resumed(attempt: AttemptFor,
                 found.found
             ))
 
-        return _the_change_watched(attempt, descriptor, acted_at, claimed.claimed_at,
-                                   resumption)
+        return _the_change_watched(attempt, descriptor, _when_it_was_made(claimed),
+                                   claimed.claimed_at, resumption, untold=None)
 
 
 def _whether_it_still_stands(attempt: AttemptFor,
@@ -478,7 +484,9 @@ def _the_change_watched(attempt: AttemptFor,
                         descriptor: UndoDescriptor,
                         acted_at: datetime | None,
                         acted_from: datetime,
-                        resumption: Resumption) -> AttemptAnswer:
+                        resumption: Resumption,
+                        *,
+                        untold: ActionTaken | None) -> AttemptAnswer:
     """A change an earlier worker made, watched as the live attempt watches it
     and recorded as the live attempt records it - unless the metrics no longer
     reach back to when the incident began, when whether it helped cannot be
@@ -486,12 +494,18 @@ def _the_change_watched(attempt: AttemptFor,
 
     `acted_at` is when it was made, for the record; `acted_from` is what the
     watch dates the action from - the claim, written before the write was sent,
-    as the live attempt dates it.
+    as the live attempt dates it. `untold` is the change's line where the
+    account was not told of it, for the settlement to tell - or told on its own where
+    the incident is handed over with nothing settled.
 
     Acted for the claim's own row by whoever calls it, so a refutation the
     watch puts back is a write marked as that action's.
     """
     if not _the_metrics_reach_back(attempt, resumption):
+        # Nothing is settled, so nothing else would tell of it.
+        if untold is not None:
+            publish(untold, resumption.publisher)
+
         return _the_resumed_attempt_stops(_THE_METRICS_NO_LONGER_REACH_BACK)
 
     publish(AgentInvoked(incident_id=attempt.incident_id, agent=Actor.MITIGATION),
@@ -510,7 +524,7 @@ def _the_change_watched(attempt: AttemptFor,
     )
 
     return the_attempt_recorded(attempt, result, acted_at, resumption.ledger,
-                                resumption.publisher)
+                                resumption.publisher, untold=untold)
 
 
 def _the_put_back_resumed(attempt: AttemptFor,
@@ -539,22 +553,25 @@ def _the_put_back_resumed(attempt: AttemptFor,
         )
 
     return the_attempt_recorded(attempt, result, _when_it_was_made(claimed),
-                                resumption.ledger, resumption.publisher)
+                                resumption.ledger, resumption.publisher, untold=None)
 
 
 def _the_change_was_found_made(resumption: Resumption,
                                claimed: ClaimedAction,
+                               announced: list[Announced],
                                undo_descriptor: UndoDescriptor | None,
                                *,
                                attempt: AttemptFor) -> None:
     """What a resumed read's refusal says of a change that landed before
     somebody overtook it: put on the claim as made, with what puts it back - at
     no moment, since the refusal gives none and this attempt's clock would date
-    it minutes after it happened - and announced where no line for the claim is
-    on file, dated by the claim, the nearest moment the row has."""
-    the_claim_is_told_made(attempt, resumption.ledger,
-                           undo_descriptor=undo_descriptor, performed_at=None)
-    _announced_where_none_is_on_file(attempt, claimed.claimed_at, resumption)
+    it minutes after it happened - and with its line, dated by the claim, the
+    nearest moment the row has. The line is left in `announced`, with whether
+    the account has it."""
+    announced.append(the_claim_is_told_made(attempt, resumption.ledger,
+                                            undo_descriptor=undo_descriptor,
+                                            performed_at=None,
+                                            acted_at=claimed.claimed_at))
 
 
 def _the_plan_is_put_on_the_claim(attempt: AttemptFor,
@@ -573,34 +590,6 @@ def _the_plan_is_put_on_the_claim(attempt: AttemptFor,
     """
     resumption.ledger.plan(attempt.incident_id, hypothesis_id=attempt.hypothesis.id,
                            planned=planned)
-
-
-def _announced_where_none_is_on_file(attempt: AttemptFor,
-                                     at: datetime | None,
-                                     resumption: Resumption) -> None:
-    """The line saying the action was taken, dated when the change was made -
-    where the dead worker died before announcing it. It announced whether or
-    not its own advance landed, so a line can be on file for a claim with
-    nothing after it; two would read as Argus acting twice."""
-    if at is None or resumption.ledger.action_announced(attempt.incident_id,
-                                                        attempt.hypothesis.id):
-        return
-
-    action = attempt.action
-    publish(
-        ActionTaken(
-            incident_id=attempt.incident_id,
-            hypothesis_id=attempt.hypothesis.id,
-            candidate_number=attempt.hypothesis.number,
-            action_type=action.action_type,
-            subject=action.subject,
-            enabled=action.direction,
-            a_dependency_of=whose_dependency_was_acted_on(action, attempt.alert.service),
-            accelerator=action.pinned_to,
-            at=at
-        ),
-        resumption.publisher
-    )
 
 
 def _when_it_was_made(claimed: ClaimedAction) -> datetime | None:

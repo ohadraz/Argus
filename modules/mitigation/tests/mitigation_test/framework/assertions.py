@@ -272,9 +272,18 @@ def the_agents_invoked_were(expected: list[Actor],
     return assertion
 
 
-def no_action_was_announced(published: list[IncidentEvent]) -> Assertion[AttemptAnswer]:
+def the_actions_announced(ledger: MagicMock) -> list[ActionTaken]:
+    """Each line saying a change was made, as the ledger was handed it with the
+    row it was to be kept with."""
+    return [call.kwargs["narrating"] for call in ledger.mark_performed.call_args_list]
+
+
+def no_action_was_announced(ledger: MagicMock) -> Assertion[AttemptAnswer]:
+    """Neither with its row nor as the claim was settled."""
     def assertion(dont_care_answer: AttemptAnswer) -> bool:
-        announced = [event for event in published if isinstance(event, ActionTaken)]
+        announced = the_actions_announced(ledger)
+        announced += [call.kwargs["untold"] for call in ledger.settle.call_args_list
+                      if call.kwargs["untold"] is not None]
         if announced:
             raise AssertionError(f"Expected no action announced for an attempt that ended "
                                  f"before its write, got {announced}.")
@@ -324,14 +333,16 @@ def the_claim_was_advanced_to[R](expected: ActionProgress,
                                  ) -> Assertion[R]:
     """The claim on this incident's candidate moved on once, to `expected`,
     carrying `undo_descriptor` - and made at `performed_at`, where a case is
-    about the moment; a case that is not compares everything else.
+    about the moment; a case that is not compares everything else. What the line
+    that goes with a change made says is `the_actions_announced`'s.
 
     Both moves are read, whichever is expected, so a claim moved on twice - or
     once the wrong way - fails here."""
     def assertion(dont_care_result: R) -> bool:
         made = [(ActionProgress.PERFORMED, call.args,
                  {name: value for name, value in call.kwargs.items()
-                  if performed_at is not None or name != "performed_at"})
+                  if name != "narrating"
+                  and (performed_at is not None or name != "performed_at")})
                 for call in ledger.mark_performed.call_args_list]
         made += [(ActionProgress.UNKNOWN, call.args, dict(call.kwargs))
                  for call in ledger.mark_unaccounted.call_args_list]
@@ -356,6 +367,34 @@ def the_settlement(ledger: MagicMock) -> dict[str, Any]:
         raise AssertionError("Expected the claim to be settled, it never was.")
 
     return dict(ledger.settle.call_args.kwargs)
+
+
+def the_settlement_tells_of_the_change_the_claim_was_not_told_of(
+        ledger: MagicMock) -> Assertion[AttemptAnswer]:
+    """The very line the ledger could not write with the claim: one saying the
+    same under another id would be told twice where the first stood after all."""
+    def assertion(dont_care_answer: AttemptAnswer) -> bool:
+        not_written, told = the_actions_announced(ledger), the_settlement(ledger)["untold"]
+
+        if [told] != not_written:
+            raise AssertionError(f"Expected the settlement told the one line the claim was "
+                                 f"not, {not_written}, got [{told}].")
+
+        return True
+
+    return assertion
+
+
+def the_settlement_tells_of_no_change(ledger: MagicMock) -> Assertion[AttemptAnswer]:
+    def assertion(dont_care_answer: AttemptAnswer) -> bool:
+        told = the_settlement(ledger)["untold"]
+
+        if told is not None:
+            raise AssertionError(f"Expected the settlement to tell of no change, got [{told}].")
+
+        return True
+
+    return assertion
 
 
 def the_action_row_records_whether_it_was_performed(*, expected: bool,

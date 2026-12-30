@@ -46,7 +46,6 @@ from argus_testkit import (
 from core import RunLost, utc_now
 from incident_events import (
     ActionRefused,
-    ActionTaken,
     Actor,
     IncidentEvent,
     PlatformUnavailable,
@@ -114,12 +113,15 @@ from mitigation_test.framework.assertions import (
     the_action_was_dated_from,
     the_action_was_not_taken,
     the_action_was_taken_on,
+    the_actions_announced,
     the_agents_invoked_were,
     the_candidate_was_left_untested_because,
     the_candidate_was_tested_and_settled,
     the_claim_was_advanced_to,
     the_course_taken_was,
     the_settlement,
+    the_settlement_tells_of_no_change,
+    the_settlement_tells_of_the_change_the_claim_was_not_told_of,
     the_verdict_reached_is,
     the_verdict_s_line_says_why_it_was_not_performed,
 )
@@ -294,7 +296,6 @@ def test_what_is_recorded_is_what_the_action_acted_on_not_what_the_candidate_cal
     # per-subject cap counting a phrase that comes out different every round,
     # so a restart loop would never reach it.
     some_restarted_service = "kuki-service"
-    published: list[IncidentEvent] = []
 
     Scenario() \
         .given(
@@ -306,11 +307,11 @@ def test_what_is_recorded_is_what_the_action_acted_on_not_what_the_candidate_cal
                 )
             )
         ) \
-        .when(lambda: Attempts(**stand_ins(publisher=published.append)).attempt(
+        .when(lambda: Attempts(**stand_ins()).attempt(
             an_attempt, an_admission_of(an_attempt.action),
             still_wanted=wanted_all_along()
         )) \
-        .then(_the_subject_recorded_is(some_restarted_service, ledger, published))
+        .then(_the_subject_recorded_is(some_restarted_service, ledger))
 
 
 @pytest.mark.unit
@@ -323,7 +324,6 @@ def test_the_claim_is_dated_on_the_attempt_s_clock_before_the_action_is_announce
     # and the announcement after. Dated by one reading taken at the claim, the
     # announcement put the roll-back before the agent that took it. A clock
     # that moves on every reading tells the two apart.
-    published: list[IncidentEvent] = []
     readings = count()
 
     def a_clock_that_moves() -> datetime:
@@ -334,12 +334,11 @@ def test_the_claim_is_dated_on_the_attempt_s_clock_before_the_action_is_announce
             calling(lambda: the_action_came_back(take, Verdict.CONFIRMED)),
             an_attempt := an_attempt_at(an_action_with_an_undo_descriptor())
         ) \
-        .when(lambda: Attempts(**stand_ins(publisher=published.append,
-                                           now=a_clock_that_moves)).attempt(
+        .when(lambda: Attempts(**stand_ins(now=a_clock_that_moves)).attempt(
             an_attempt, an_admission_of(an_attempt.action),
             still_wanted=wanted_all_along()
         )) \
-        .then(_the_claim_is_dated_before_the_announcement(ledger, published))
+        .then(_the_claim_is_dated_before_the_announcement(ledger))
 
 
 @pytest.mark.unit
@@ -814,19 +813,17 @@ def test_the_moment_an_action_was_taken_is_answered_with_the_verdict(
     # on from it - after the verification wait - the two disagreed
     # by the length of that wait, and the round read two changes where there
     # was one.
-    published: list[IncidentEvent] = []
-
     Scenario() \
         .given(
             calling(lambda: _this_attempt_holds_the_claim(ledger)),
             calling(lambda: the_action_came_back(take, Verdict.REFUTED)),
             an_attempt := an_attempt_at(an_action_with_an_undo_descriptor())
         ) \
-        .when(lambda: Attempts(**stand_ins(publisher=published.append)).attempt(
+        .when(lambda: Attempts(**stand_ins()).attempt(
             an_attempt, an_admission_of(an_attempt.action),
             still_wanted=wanted_all_along()
         )) \
-        .then(_the_answer_carries_the_moment_the_action_was_announced(published))
+        .then(_the_answer_carries_the_moment_the_action_was_announced(ledger))
 
 
 @pytest.mark.unit
@@ -866,8 +863,6 @@ def test_an_attempt_that_ended_before_its_write_announces_no_action(
     # told as "Rolled back" on every page and in every write-up. Its verdict is
     # what says it was reached for and not done - and with nothing changed,
     # there is no moment of change for a later round to be told about.
-    published: list[IncidentEvent] = []
-
     Scenario() \
         .given(
             calling(lambda: _this_attempt_holds_the_claim(ledger)),
@@ -875,12 +870,12 @@ def test_an_attempt_that_ended_before_its_write_announces_no_action(
                                                  performed=False)),
             an_attempt := an_attempt_at(_a_rollback_action())
         ) \
-        .when(lambda: Attempts(**stand_ins(publisher=published.append)).attempt(
+        .when(lambda: Attempts(**stand_ins()).attempt(
             an_attempt, an_admission_of(an_attempt.action),
             still_wanted=wanted_all_along()
         )) \
         .then(all_of(
-            no_action_was_announced(published),
+            no_action_was_announced(ledger),
             no_moment_of_change_is_reported(),
             _the_verdict_names_the_action_not_done(an_attempt, ledger)
         ))
@@ -1059,16 +1054,13 @@ def test_a_plan_refused_is_recorded_as_the_attempt_and_the_action_is_not_taken(
     # as its verdict and nothing performed - so the cap on attempts per subject,
     # the write-up and the memory of what was tried all read the same row they
     # read before. The claim carries no plan, since none was made.
-    published: list[IncidentEvent] = []
-
     Scenario() \
         .given(
             calling(lambda: _this_attempt_holds_the_claim(ledger)),
             an_attempt := an_attempt_at(ScaleOut(application=SOME_APPLICATION))
         ) \
         .when(lambda: Attempts(**stand_ins(
-            plan=_planning_answering(a_plan_refused_as(verdict)),
-            publisher=published.append
+            plan=_planning_answering(a_plan_refused_as(verdict))
         )).attempt(
             an_attempt, an_admission_of(an_attempt.action),
             still_wanted=wanted_all_along()
@@ -1080,7 +1072,7 @@ def test_a_plan_refused_is_recorded_as_the_attempt_and_the_action_is_not_taken(
             the_action_row_records_whether_it_was_performed(expected=False, ledger=ledger),
             _the_verdict_names_the_action_not_done(an_attempt, ledger),
             the_verdict_reached_is(verdict),
-            no_action_was_announced(published),
+            no_action_was_announced(ledger),
             no_moment_of_change_is_reported()
         ))
 
@@ -1230,15 +1222,15 @@ def test_the_action_is_taken_while_acting_for_the_row_this_attempt_claimed(
 
 
 @pytest.mark.unit
-def test_a_change_that_could_not_be_put_on_the_claim_does_not_stop_the_attempt(
+def test_a_change_that_could_not_be_put_on_the_claim_is_told_as_the_attempt_settles(
     ledger: MagicMock,
     stand_ins: _StandInsWith
 ) -> None:
     # The change is made by now, and the wait is what judges it. Abandoning
     # the attempt over an early copy of the record would leave the world
-    # changed and unmeasured - and the settlement writes the same facts again.
-    # That the failed write is logged is the step's own
-    # (`test_attempt_steps.py`).
+    # changed and unmeasured - and the settlement writes the same facts again,
+    # the line that said so among them. That the failed write is logged is the
+    # step's own (`test_attempt_steps.py`).
     Scenario() \
         .given(
             calling(lambda: _this_attempt_holds_the_claim(ledger)),
@@ -1254,8 +1246,28 @@ def test_a_change_that_could_not_be_put_on_the_claim_does_not_stop_the_attempt(
         )) \
         .then(all_of(
             the_verdict_reached_is(Verdict.CONFIRMED),
-            the_action_row_records_the_outcome(Verdict.CONFIRMED, ledger)
+            the_action_row_records_the_outcome(Verdict.CONFIRMED, ledger),
+            the_settlement_tells_of_the_change_the_claim_was_not_told_of(ledger)
         ))
+
+
+@pytest.mark.unit
+def test_a_change_told_with_its_claim_is_not_told_again_as_the_attempt_settles(
+    take: MagicMock,
+    ledger: MagicMock,
+    stand_ins: _StandInsWith
+) -> None:
+    Scenario() \
+        .given(
+            calling(lambda: _this_attempt_holds_the_claim(ledger)),
+            calling(lambda: the_action_came_back(take, Verdict.CONFIRMED)),
+            an_attempt := an_attempt_at(an_action_with_an_undo_descriptor())
+        ) \
+        .when(lambda: Attempts(**stand_ins()).attempt(
+            an_attempt, an_admission_of(an_attempt.action),
+            still_wanted=wanted_all_along()
+        )) \
+        .then(the_settlement_tells_of_no_change(ledger))
 
 
 @pytest.mark.unit
@@ -1319,7 +1331,6 @@ def test_an_action_whose_answer_was_lost_after_it_was_sent_is_kept_as_nobody_can
     # settled row would say the attempt ended in one. Nothing is announced,
     # since nothing is known to have been done. The log says it as an error, and of
     # which change: somebody has to go and look.
-    published: list[IncidentEvent] = []
     the_plan = its_plan(some_action)
 
     Scenario() \
@@ -1328,8 +1339,7 @@ def test_an_action_whose_answer_was_lost_after_it_was_sent_is_kept_as_nobody_can
             take := an_agent_whose_answer_was_lost(),
             an_attempt := an_attempt_at(some_action)
         ) \
-        .when(lambda: Attempts(**stand_ins(take=take, plan=_planning_answering(the_plan),
-                                           publisher=published.append)).attempt(
+        .when(lambda: Attempts(**stand_ins(take=take, plan=_planning_answering(the_plan))).attempt(
             an_attempt, an_admission_of(an_attempt.action),
             still_wanted=wanted_all_along()
         )) \
@@ -1346,7 +1356,7 @@ def test_an_action_whose_answer_was_lost_after_it_was_sent_is_kept_as_nobody_can
                                   failure=OutcomeUnknown),
             the_course_taken_was(Course.ATTEMPTED),
             no_verdict_was_written(ledger),
-            no_action_was_announced(published)
+            no_action_was_announced(ledger)
         ))
 
 
@@ -2114,9 +2124,9 @@ def _the_reason_reported_is(expected: str) -> Assertion[AttemptAnswer]:
 
 
 def _the_answer_carries_the_moment_the_action_was_announced(
-        published: list[IncidentEvent]) -> Assertion[AttemptAnswer]:
+        ledger: MagicMock) -> Assertion[AttemptAnswer]:
     def assertion(answer: AttemptAnswer) -> bool:
-        announced = [event.at for event in published if isinstance(event, ActionTaken)]
+        announced = [event.at for event in the_actions_announced(ledger)]
         carried = answer.acted_at if isinstance(answer, Reached) else None
 
         if announced != [carried]:
@@ -2232,8 +2242,7 @@ def _the_action_was_taken(take: MagicMock) -> Assertion[AttemptAnswer]:
 
 
 def _the_subject_recorded_is(service: str,
-                             ledger: MagicMock,
-                             published: list[IncidentEvent]) -> Assertion[AttemptAnswer]:
+                             ledger: MagicMock) -> Assertion[AttemptAnswer]:
     """The row and the announcement both name what the action acted on.
 
     Both, because they are read by different people and drift apart quietly:
@@ -2247,11 +2256,10 @@ def _the_subject_recorded_is(service: str,
                 f"Expected the claim to record [{service}], got [{claimed}]."
             )
 
-        announced = [event for event in published if isinstance(event, ActionTaken)]
-        if [event.subject for event in announced] != [service]:
+        announced = [event.subject for event in the_actions_announced(ledger)]
+        if announced != [service]:
             raise AssertionError(
-                f"Expected one action announced against [{service}], got "
-                f"{[event.subject for event in announced]}."
+                f"Expected one action announced against [{service}], got {announced}."
             )
 
         return True
@@ -2259,12 +2267,11 @@ def _the_subject_recorded_is(service: str,
     return assertion
 
 
-def _the_claim_is_dated_before_the_announcement(ledger: MagicMock,
-                                                published: list[IncidentEvent]
+def _the_claim_is_dated_before_the_announcement(ledger: MagicMock
                                                 ) -> Assertion[AttemptAnswer]:
     def assertion(dont_care_answer: AttemptAnswer) -> bool:
         claimed = ledger.claim.call_args.kwargs["at"]
-        announced = [event.at for event in published if isinstance(event, ActionTaken)]
+        announced = [event.at for event in the_actions_announced(ledger)]
 
         if claimed != SOME_MOMENT_THE_CLAIM_WAS_WRITTEN or len(announced) != 1 \
                 or not announced[0] > claimed:

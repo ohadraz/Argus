@@ -256,7 +256,8 @@ def a_plan_refused_as(verdict: Verdict) -> Outcome:
 
 
 def the_claim_cannot_be_written(ledger: MagicMock) -> None:
-    """Neither move of a claim can be written: the database went away."""
+    """Neither move of a claim can be written, nor the line that goes with a
+    change made: the database went away."""
     ledger.mark_performed.side_effect = RuntimeError("the database went away")
     ledger.mark_unaccounted.side_effect = RuntimeError("the database went away")
 

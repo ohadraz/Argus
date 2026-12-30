@@ -39,6 +39,7 @@ def test_a_settled_claim_says_what_its_put_back_did(undone: Undone | None) -> No
             incident_id, hypothesis_id=a_candidate.id, outcome=Verdict.REFUTED,
             undo_descriptor=FlagUndo(flag=DONT_CARE_FLAG, was_enabled=True), performed=True,
             left_behind_known=True, undone=undone, reconciliation_put_back=None, learnt=None,
+            untold=None,
             narrating=VerdictReached(incident_id=incident_id, hypothesis_id=a_candidate.id,
                                      outcome=Verdict.REFUTED)
         )
