@@ -358,31 +358,25 @@ def buckets_between(service: str,
     if last < first:
         return []
 
-    url = f"{settings.prometheus_base_url}{RANGE_QUERY_PATH}"
-    window = {
-        START: str((first + _A_MINUTE).timestamp()),
-        END: str((last + _A_MINUTE).timestamp()),
-        STEP: A_MINUTE_STEP
-    }
-    queries = _the_queries_for(service, settings)
+    read = _WindowRead(get=get, settings=settings, service=service,
+                       queries=_the_queries_for(service, settings),
+                       first=first, until=last + _A_MINUTE)
     readings: dict[datetime, dict[str, float]] = defaultdict(dict)
 
-    for field, query in queries.by_field.items():
-        for minute, value in _samples_in(_asked(get, url, {QUERY: query, **window})):
+    for field, query in read.queries.by_field.items():
+        for minute, value in _samples_in(read.answer_to(query)):
             if value or field != _NOUGHT_WHERE_NONE_IS_SET:
                 readings[minute][field] = value
 
-    _refuse_figures_that_never_were(get, url, last + _A_MINUTE, readings, queries, service,
-                                    settings, now)
+    _refuse_figures_that_never_were(read, readings, now)
 
     # Before the rule's readings, which are these fields' own where the rule's
     # query is one of theirs.
-    for minute in _the_minutes_nothing_failed_in(get, url, window, readings, queries,
-                                                 last + _A_MINUTE, service):
+    for minute in _the_minutes_nothing_failed_in(read, readings):
         readings[minute]["error_rate"] = 0.0
 
     rule_readings = (
-        _the_rules_readings(get, url, window, rule_series, readings, queries)
+        _the_rules_readings(read, readings, rule_series)
         if rule_series is not None
         else {}
     )
@@ -404,16 +398,46 @@ def buckets_between(service: str,
     ]
 
 
-def _refuse_figures_that_never_were(get: Get,
-                                    url: str,
-                                    until: datetime,
+@dataclass(frozen=True, kw_only=True)
+class _WindowRead:
+    """One service's window as Prometheus is asked for it: whom to ask, by what queries,
+    and between which minutes."""
+
+    get: Get
+    settings: PrometheusSettings
+    service: str
+    queries: _Queries
+    # The window's first minute, and the end of its last.
+    first: datetime
+    until: datetime
+
+    def answer_to(self, query: str) -> Any:
+        """Prometheus's answer to `query` for each minute of the window, asked for by the
+        minutes' ends."""
+        return self._answer_between(self.first + _A_MINUTE, self.until, query)
+
+    def was_there(self, query: str, until: datetime) -> bool:
+        """Whether `query` was answered with anything in the day before `until`, a value
+        that is no number among it: a series says `NaN` only where there is a series."""
+        answer = self._answer_between(until - _A_DAY, until, query)
+
+        with _in_a_shape_this_reads():
+            return any(series[VALUES] for series in answer[DATA][RESULT])
+
+    def _answer_between(self, start: datetime, end: datetime, query: str) -> Any:
+        return _asked(self.get, f"{self.settings.prometheus_base_url}{RANGE_QUERY_PATH}", {
+            QUERY: query,
+            START: str(start.timestamp()),
+            END: str(end.timestamp()),
+            STEP: A_MINUTE_STEP
+        })
+
+
+def _refuse_figures_that_never_were(read: _WindowRead,
                                     fields: Mapping[datetime, Mapping[str, float]],
-                                    queries: _Queries,
-                                    service: str,
-                                    settings: PrometheusSettings,
                                     now: Now) -> None:
     """Raises `MetricsSourceUnavailable` where a figure every service has had is in
-    none of the minutes read nor in the day before `until`, and another of them is - or,
+    none of the minutes read nor in the day the window ends, and another of them is - or,
     where none is, where the day up to `now` has another and not it.
 
     The CPU in use, missing alone, is logged as a warning and not raised: the minutes
@@ -433,7 +457,7 @@ def _refuse_figures_that_never_were(get: Get,
 
     A day with none of them says nothing of their names: its samples aged out, or were
     never taken. Today's are asked for then, in a range of their own, since one from
-    `until` to now may hold more points than Prometheus answers with. A window that
+    the window's end to now may hold more points than Prometheus answers with. A window that
     ends in the present asks nothing more: its day is today. An incident whose figures
     were all renamed since, read once its samples are gone, is therefore answered with
     an empty window, and with no warning where today's names are the ones asked by.
@@ -443,25 +467,25 @@ def _refuse_figures_that_never_were(get: Get,
     """
     never_there = {
         field: query
-        for field, query in queries.by_field.items()
+        for field, query in read.queries.by_field.items()
         if field in _EVERY_SERVICE_HAS_HAD
         and not any(field in reading for reading in fields.values())
-        and not _it_was_there(get, url, query, until)
+        and not read.was_there(query, read.until)
     }
-    days_to = [until]
+    days_to = [read.until]
     today = _the_minute_of(now())
 
-    if never_there.keys() == _EVERY_SERVICE_HAS_HAD and until < today:
+    if never_there.keys() == _EVERY_SERVICE_HAS_HAD and read.until < today:
         days_to.append(today)
         never_there = {field: query for field, query in never_there.items()
-                       if not _it_was_there(get, url, query, today)}
+                       if not read.was_there(query, today)}
 
     if never_there.keys() == _EVERY_SERVICE_HAS_HAD:
         logger.warning(
             "no metrics of the service, which is down, new or asked for by the wrong names",
             extra={
-                "service": service,
-                "address": _the_address_said(settings),
+                "service": read.service,
+                "address": _the_address_said(read.settings),
                 "looked_in_the_days_to": [to_iso(day_to) for day_to in days_to],
                 "names_are_set_in": list(THE_NAMES_ARE_SET_IN)
             }
@@ -471,14 +495,14 @@ def _refuse_figures_that_never_were(get: Get,
             "no CPU use of the service, which nothing reports, is asked for by the wrong "
             "name or is scraped too seldom for its query's range",
             extra={
-                "service": service,
+                "service": read.service,
                 "query": never_there[_THE_PLATFORM_REPORTS],
                 "looked_in_the_days_to": [to_iso(day_to) for day_to in days_to],
                 "names_are_set_in": list(THE_NAMES_ARE_SET_IN)
             }
         )
     elif never_there:
-        raise _nothing_under(never_there, service, *days_to)
+        raise _nothing_under(never_there, read.service, *days_to)
 
 
 def _the_address_said(settings: PrometheusSettings) -> str:
@@ -501,27 +525,9 @@ def _nothing_under(queries: Mapping[str, str],
     )
 
 
-def _it_was_there(get: Get, url: str, query: str, until: datetime) -> bool:
-    """Whether `query` was answered with anything in the day before `until`, a value
-    that is no number among it: a series says `NaN` only where there is a series."""
-    answer = _asked(get, url, {
-        QUERY: query,
-        START: str((until - _A_DAY).timestamp()),
-        END: str(until.timestamp()),
-        STEP: A_MINUTE_STEP
-    })
-
-    with _in_a_shape_this_reads():
-        return any(series[VALUES] for series in answer[DATA][RESULT])
-
-
-def _the_minutes_nothing_failed_in(get: Get,
-                                   url: str,
-                                   window: Mapping[str, str],
-                                   fields: Mapping[datetime, Mapping[str, float]],
-                                   queries: _Queries,
-                                   until: datetime,
-                                   service: str) -> list[datetime]:
+def _the_minutes_nothing_failed_in(read: _WindowRead,
+                                   fields: Mapping[datetime, Mapping[str, float]]
+                                   ) -> list[datetime]:
     """The minutes with no error rate because the service has not failed yet.
 
     A client library exports a labelled counter from its first count on, so a
@@ -539,7 +545,7 @@ def _the_minutes_nothing_failed_in(get: Get,
 
     `MetricsSourceUnavailable` where requests were served and nothing counts them by
     such a `code` at all: no minute of the window has an error rate, none answered
-    without failing, and neither query had an answer in the day before `until`. A
+    without failing, and neither query had an answer in the day the window ends. A
     service named so would otherwise lose every minute, in silence.
     """
     unread = {minute for minute, reading in fields.items()
@@ -548,26 +554,21 @@ def _the_minutes_nothing_failed_in(get: Get,
     if not unread:
         return []
 
-    answered = _samples_in(_asked(get, url, {QUERY: queries.answered_without_failing,
-                                         **window}))
+    answered = _samples_in(read.answer_to(read.queries.answered_without_failing))
 
     if not answered and not any("error_rate" in reading for reading in fields.values()):
-        both = {"error_rate": queries.by_field["error_rate"],
-                _ANSWERED_WITHOUT_FAILING: queries.answered_without_failing}
+        both = {"error_rate": read.queries.by_field["error_rate"],
+                _ANSWERED_WITHOUT_FAILING: read.queries.answered_without_failing}
 
-        if not any(_it_was_there(get, url, query, until) for query in both.values()):
-            raise _nothing_under(both, service, until)
+        if not any(read.was_there(query, read.until) for query in both.values()):
+            raise _nothing_under(both, read.service, read.until)
 
     return [minute for minute, requests in answered if minute in unread and requests > 0]
 
 
-def _the_rules_readings(get: Get,
-                        url: str,
-                        window: Mapping[str, str],
-                        rule_series: RuleSeries,
+def _the_rules_readings(read: _WindowRead,
                         fields: Mapping[datetime, Mapping[str, float]],
-                        queries: _Queries
-                        ) -> dict[datetime, RuleReading]:
+                        rule_series: RuleSeries) -> dict[datetime, RuleReading]:
     """The rule's series by minute, or nothing where Prometheus would not
     answer it, or answered in a shape this cannot read.
 
@@ -581,7 +582,7 @@ def _the_rules_readings(get: Get,
     paged is the rule's own reduction to decide - read as one, the series
     would be whichever the answer happened to list last.
     """
-    field = _the_field_read_by(rule_series.query, queries)
+    field = _the_field_read_by(rule_series.query, read.queries)
 
     if field is not None:
         return {
@@ -592,7 +593,7 @@ def _the_rules_readings(get: Get,
         }
 
     try:
-        answer = _asked(get, url, {QUERY: rule_series.query, **window})
+        answer = read.answer_to(rule_series.query)
 
         with _in_a_shape_this_reads():
             series = len(answer[DATA][RESULT])
