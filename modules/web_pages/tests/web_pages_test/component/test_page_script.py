@@ -384,14 +384,21 @@ def _a_window(chrome: Browser,
               *,
               timezone: str | None = None) -> Iterator[Page]:
     """A window with nothing open in it yet, its clock stopped at `SOME_MOMENT`
-    and every question a control asks answered with yes."""
+    and every question a control asks answered with yes. Fails the case where the
+    page's script threw, which a browser says nowhere on the page."""
+    thrown: list[str] = []
+
     with chrome.new_context(base_url="http://testserver", timezone_id=timezone) as context:
         page = context.new_page()
         page.route("**/*", server.answer)
         page.on("dialog", _say_yes)
+        page.on("pageerror", lambda error: thrown.append(str(error)))
         page.clock.install(time=SOME_MOMENT - timedelta(minutes=1))
         page.clock.pause_at(SOME_MOMENT)
         yield page
+
+    if thrown:
+        raise AssertionError(f"Expected the page's script to throw nothing, it threw {thrown}.")
 
 
 @pytest.mark.component

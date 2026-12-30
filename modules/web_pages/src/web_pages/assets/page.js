@@ -197,7 +197,8 @@
 
     control.disabled = true;
     document.querySelectorAll('[hx-get]').forEach(function (polled) {
-      htmx.ajax('GET', polled.getAttribute('hx-get'), {source: polled});
+      // One that fails is said at the foot of the window, as any poll's failure is.
+      htmx.ajax('GET', polled.getAttribute('hx-get'), {source: polled}).catch(function () {});
     });
   }
 
