@@ -56,6 +56,7 @@ from contextlib import (
     asynccontextmanager,
     contextmanager,
 )
+from datetime import timedelta
 from typing import Any, Final, override
 
 from anyio import CancelScope, to_thread
@@ -65,6 +66,7 @@ from mcp.server.mcpserver import Context
 from mcp.types import CallToolResult, InputRequiredResult
 from mcp_transport import FENCE_META_KEY, TracedMCPServer
 from mitigation_contract import (
+    A_CHANGE_TAKES_AT_MOST,
     ChangeRefused,
     a_lost_run,
     a_refusal_saying_what_it_left,
@@ -87,23 +89,23 @@ type HoldForAChange = Callable[[Fence], AbstractContextManager[bool]]
 type OpensHolds = Callable[[DatabaseSettings], AbstractContextManager[HoldForAChange]]
 
 # How long the database lets a connection keep a run held with nothing said on
-# it, which is how long a change may take. Above the longest the tier makes: a
-# restart's two requests, then sixty looks a second apart, each up to the
-# platform's ten-second timeout - eleven minutes and a little more. A bound on
-# a server that hung holding a run, not a wait anybody expects: the database
-# closes the connection, and the run is let go with it.
-LONGER_THAN_ANY_CHANGE: Final = "15min"
+# it: longer than a change may take, and than its client waits for the answer
+# (`mcp_transport.endpoints`), so that no other worker takes the run while the
+# change is still being made. A bound on a server that hung holding a run, not a
+# wait anybody expects: the database closes the connection, and the run is let go
+# with it.
+LONGER_THAN_ANY_CHANGE: Final = A_CHANGE_TAKES_AT_MOST + timedelta(minutes=4)
 
 # How long a change waits for its run to be free before it is refused as one
 # already being made. Only a hold of another process's is ever waited for:
 # this server answers one run's calls one at a time, so its own last change has
 # let the run go before the next call for it begins. Above the moment a claim holds the run
 # for while it commits, which is what an honest wait is for; below a restart,
-# the one change that can outlast the client's wait for its answer - so a
-# restart asked of another server process while this one's is still being
-# made is refused rather than made twice. Every other change is usually over
-# within this wait, so one asked of another process is waited out and made:
-# that redo is crash-resume's to answer, not this.
+# the longest change there is - so a restart asked of another server process
+# while this one's is still being made is refused rather than made twice.
+# Every other change is usually over within this wait, so one asked of another
+# process is waited out and made: that redo is crash-resume's to answer, not
+# this.
 LONGER_THAN_ANY_CLAIM: Final = "5s"
 
 # How long, in seconds, a change waits for the database to take its connection
@@ -245,11 +247,16 @@ class FencedMCPServer(TracedMCPServer):
             return await super().answer(name, arguments, meta, context)
 
 
+def _said_as_postgres_says_it(wait: timedelta) -> str:
+    """A duration as a Postgres setting takes one, in whole seconds."""
+    return f"{int(wait.total_seconds())}s"
+
+
 @contextmanager
 def holds_in_the_database(
     settings: DatabaseSettings,
     wait: str = LONGER_THAN_ANY_CLAIM,
-    idle: str = LONGER_THAN_ANY_CHANGE,
+    idle: str = _said_as_postgres_says_it(LONGER_THAN_ANY_CHANGE),
     required: Callable[[DatabaseSettings], None] = require_schema_at
 ) -> Generator[HoldForAChange]:
     """The run asked after and kept on a connection of the change's own.

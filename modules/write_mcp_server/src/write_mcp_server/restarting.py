@@ -30,22 +30,28 @@ import logging
 import time
 from typing import Final
 
-from core import Sleep
+from core import Sleep, Stopwatch
 from deployment_platform import (
     DeploymentPlatformError,
     DeploymentPlatformWrites,
     a_platform_refusal,
 )
-from mitigation_contract import ChangeRefused, RestartedService, with_what_it_left
+from mitigation_contract import (
+    A_CHANGE_TAKES_AT_MOST,
+    ChangeRefused,
+    RestartedService,
+    with_what_it_left,
+)
 
 logger = logging.getLogger(__name__)
 
-# How long to keep asking whether the new process is up. A rollout is seconds
-# in practice; this is the bound on "it never came back", not the expected
-# wait, and it is longer than a flag's because a process starting is slower
-# than a value propagating.
-_START_TIME_ATTEMPTS: Final = 60
-_SECONDS_BETWEEN_ATTEMPTS: Final = 1.0
+# How often to look whether the new process is up, and how long to wait between two
+# looks: the bound on "it never came back". What is looked at is when the newest pod
+# was made, which moves as soon as the platform makes one however slowly the service
+# then starts, so more looks would find nothing more. `A_CHANGE_TAKES_AT_MOST` ends
+# them sooner on a platform that is slow to answer.
+_LOOKS: Final = 60
+_SECONDS_BETWEEN_LOOKS: Final = 1.0
 
 
 class ServiceNotRestarted(ChangeRefused):
@@ -86,7 +92,8 @@ def _not_restarted(said: str, error: DeploymentPlatformError, *,
 def restart_service(service: str,
                     platform: DeploymentPlatformWrites,
                     *,
-                    sleep: Sleep = time.sleep) -> RestartedService:
+                    sleep: Sleep = time.sleep,
+                    now: Stopwatch = time.monotonic) -> RestartedService:
     """Restarts `service` and waits until a new process is serving it.
 
     Returns the new process start time, which is the only evidence that the
@@ -95,9 +102,14 @@ def restart_service(service: str,
     that did not happen from one that happened and did not help.
 
     Raises `ServiceNotRestarted` unless the platform accepted the action *and*
-    the start time moved. There is no undo descriptor and no field for one: a
-    restart changes no persistent state, so there is nothing to put back (§13).
+    the start time moved within sixty looks, and within `A_CHANGE_TAKES_AT_MOST` of
+    being asked for the restart: by `now` as well as by a count, which alone would
+    take longer the slower the platform answers. There is no undo descriptor and no
+    field for one: a restart changes no persistent state, so there is nothing to
+    put back (§13).
     """
+    by = now() + A_CHANGE_TAKES_AT_MOST.total_seconds()
+
     try:
         was_started_at = platform.newest_pod_started_at(service)
     except DeploymentPlatformError as error:
@@ -116,7 +128,8 @@ def restart_service(service: str,
         raise _not_restarted(f"could not restart [{service}]: {error}", error,
                              asked_to_change=True) from error
 
-    started_at = _wait_until_a_new_process_serves(service, was_started_at, platform, sleep)
+    started_at = _wait_until_a_new_process_serves(service, was_started_at, platform,
+                                                  by=by, sleep=sleep, now=now)
 
     logger.info("service restarted", extra={"service": service})
 
@@ -126,9 +139,13 @@ def restart_service(service: str,
 def _wait_until_a_new_process_serves(service: str,
                                      was_started_at: float | None,
                                      platform: DeploymentPlatformWrites,
-                                     sleep: Sleep) -> float:
+                                     *,
+                                     by: float,
+                                     sleep: Sleep,
+                                     now: Stopwatch) -> float:
     """The start time of the process now serving, once it differs from the one
-    that was serving before.
+    that was serving before. No look is begun once `now` reads `by`, or after the
+    last of `_LOOKS`, and one begun before `by` is waited for.
 
     A *change*, not a threshold: the start time is a gauge, and a restart is
     the moment it moves. Waiting for it to exceed some instant would need the
@@ -138,7 +155,7 @@ def _wait_until_a_new_process_serves(service: str,
     wait for - there is nothing to see a change against - so the first reading
     after the action is taken as the answer rather than compared to nothing.
     """
-    for attempt in range(_START_TIME_ATTEMPTS):
+    for look in range(1, _LOOKS + 1):
         try:
             started_at = platform.newest_pod_started_at(service)
         except DeploymentPlatformError as error:
@@ -149,8 +166,10 @@ def _wait_until_a_new_process_serves(service: str,
         if started_at is not None and started_at != was_started_at:
             return started_at
 
-        if attempt + 1 < _START_TIME_ATTEMPTS:
-            sleep(_SECONDS_BETWEEN_ATTEMPTS)
+        if look == _LOOKS or now() + _SECONDS_BETWEEN_LOOKS >= by:
+            break
+
+        sleep(_SECONDS_BETWEEN_LOOKS)
 
     logger.warning("restart not confirmed in time", extra={"service": service})
 

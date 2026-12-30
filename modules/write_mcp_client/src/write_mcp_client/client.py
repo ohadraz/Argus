@@ -87,11 +87,10 @@ def write_mcp(endpoint: WriteMcpEndpoint,
     incident that run walks, whoever asked it.
 
     Each call waits as long as the endpoint says for its answer: above the
-    slowest tool this tier serves, which is `restart_service` - two requests,
-    then up to sixty looks at the platform a second apart, each under its
-    ten-second timeout, about eleven and a half minutes, after up to five
-    seconds' wait at each of its database's addresses to reach it, and five
-    more for its run to be free. `builds_client` builds the session, and is
+    slowest tool this tier serves, which is `restart_service`, and that takes no
+    longer than a change may (`mitigation_contract.A_CHANGE_TAKES_AT_MOST`), after
+    up to five seconds' wait at each of its database's addresses to reach it, and
+    five more for its run to be free. `builds_client` builds the session, and is
     a parameter so that what it was built with can be asserted without
     building one.
     """

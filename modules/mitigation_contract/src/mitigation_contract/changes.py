@@ -27,6 +27,7 @@ from __future__ import annotations
 from collections import Counter
 from collections.abc import Iterable
 from dataclasses import dataclass, fields
+from datetime import timedelta
 from typing import Any, Final, Protocol, get_args, override
 
 from pydantic import BaseModel, ConfigDict
@@ -56,6 +57,13 @@ from mitigation_contract.undo_descriptor import (
     ReplicaUndo,
     UndoDescriptor,
 )
+
+# The longest the write tier spends on one change, whatever platform makes it. A
+# restart, the slowest there is, ends by it (`write_mcp_server.restarting`). A client
+# waits longer than this for its answer (`mcp_transport.endpoints`), and the database
+# holds the change's run for longer still (`write_mcp_server.fencing`): each is worked
+# out from it, so that the three keep that order.
+A_CHANGE_TAKES_AT_MOST: Final = timedelta(minutes=11)
 
 # The names the write tier's tools ask a write's two arguments by. What a plan
 # is asked with is named by the fields of the value it is asked for with.

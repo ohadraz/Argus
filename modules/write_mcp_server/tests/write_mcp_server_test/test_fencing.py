@@ -21,6 +21,7 @@ import logging
 import threading
 from collections.abc import Callable, Generator
 from contextlib import AbstractContextManager, contextmanager
+from datetime import timedelta
 from typing import Any, Final, NamedTuple, override
 
 import pytest
@@ -39,7 +40,7 @@ from incident_record import ChangeInFlight
 from mcp.client import Client
 from mcp.server.mcpserver import Context
 from mcp.types import CallToolResult, InputRequiredResult, RequestParamsMeta, TextContent
-from mcp_transport import ACTION_META_KEY, FENCE_META_KEY, REFUSAL_KEY
+from mcp_transport import ACTION_META_KEY, FENCE_META_KEY, REFUSAL_KEY, WriteMcpEndpoint
 from mitigation_contract import (
     ChangeRefusal,
     ChangeRefusalKind,
@@ -48,7 +49,12 @@ from mitigation_contract import (
 )
 from postgres import DatabaseSettings
 from pydantic import TypeAdapter
-from write_mcp_server.fencing import FencedMCPServer, HoldForAChange, holds_in_the_database
+from write_mcp_server.fencing import (
+    LONGER_THAN_ANY_CHANGE,
+    FencedMCPServer,
+    HoldForAChange,
+    holds_in_the_database,
+)
 
 from write_mcp_server_test.framework.marks import marked_are
 
@@ -593,6 +599,28 @@ def test_the_database_asked_about_is_the_one_the_holds_are_opened_on() -> None:
         .then(
             _the_database_was_asked_about(asked_about, [SOME_DATABASE])
         )
+
+
+@pytest.mark.unit
+def test_a_run_is_held_for_a_change_longer_than_its_client_waits_for_the_answer() -> None:
+    # Let go sooner, the run is taken by another worker while the change is still being
+    # made, and two walks act on one incident.
+    Scenario() \
+        .given(the_client_waits := timedelta(
+            seconds=as_handed(WriteMcpEndpoint)().write_mcp_answered_within_seconds)) \
+        .when(lambda: LONGER_THAN_ANY_CHANGE) \
+        .then(_it_is_longer_than(the_client_waits))
+
+
+def _it_is_longer_than(the_client_waits: timedelta) -> Assertion[timedelta]:
+    def assertion(held_for: timedelta) -> bool:
+        if held_for <= the_client_waits:
+            raise AssertionError(f"Expected a run to be held longer than the [{the_client_waits}] "
+                                 f"its client waits, and it is held for [{held_for}].")
+
+        return True
+
+    return assertion
 
 
 def _entered(holds: AbstractContextManager[HoldForAChange]) -> None:

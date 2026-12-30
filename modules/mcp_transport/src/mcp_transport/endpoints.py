@@ -9,20 +9,25 @@ package, since the transport both ends speak is this package's.
 
 from __future__ import annotations
 
+from datetime import timedelta
 from typing import Final
 
 from core import DeclaredSettings
+from mitigation_contract import A_CHANGE_TAKES_AT_MOST
 from pydantic import Field
 
 # How long a client to each MCP tier waits for a tool's answer before it takes
 # the call to be lost - above the slowest tool that tier serves. The read tier's
 # slowest reads a whole repository archive, under a thirty-second timeout of its
-# own; the write tier's is a restart - two requests, then sixty looks a second
-# apart, each up to the platform's ten-second timeout, about eleven and a half
-# minutes - after waiting up to five seconds at each of its database's addresses
-# to reach it, and five more for its run to be free.
+# own. The write tier's is a restart, which takes no longer than a change may. The
+# minute over that is for the question the platform is being asked when the
+# restart's time is up, and for what comes before it: up to five seconds at each
+# of the tier's database's addresses to reach it, and five more for the run to be
+# free.
 _READ_MCP_ANSWERED_WITHIN_SECONDS: Final = 120.0
-_WRITE_MCP_ANSWERED_WITHIN_SECONDS: Final = 720.0
+_WRITE_MCP_ANSWERED_WITHIN_SECONDS: Final = (
+    A_CHANGE_TAKES_AT_MOST + timedelta(minutes=1)
+).total_seconds()
 
 
 class ReadMcpEndpoint(DeclaredSettings):

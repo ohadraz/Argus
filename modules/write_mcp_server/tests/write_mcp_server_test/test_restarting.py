@@ -13,6 +13,7 @@ credential - is the adapter's, and pinned in its own suite.
 from __future__ import annotations
 
 import logging
+from datetime import timedelta
 from typing import Any
 from unittest.mock import create_autospec
 
@@ -23,6 +24,7 @@ from argus_testkit import (
     Scenario,
     all_of,
     an_error_was_raised,
+    as_handed,
     attempting,
     calling,
     dont_care_sleep,
@@ -34,6 +36,7 @@ from deployment_platform import (
     DeploymentPlatformUnavailable,
     DeploymentPlatformWrites,
 )
+from mcp_transport import WriteMcpEndpoint
 from mitigation_contract import ChangeRefusalKind, RestartedService
 from write_mcp_server.restarting import ServiceNotRestarted, restart_service
 
@@ -103,9 +106,8 @@ def test_a_restart_returns_only_once_a_new_process_is_serving() -> None:
 
 @pytest.mark.unit
 def test_a_process_still_serving_is_looked_at_again_only_after_a_wait() -> None:
-    # The looks are counted, not timed: taken with no wait between them they would
-    # all be spent before any pod could roll, and a restart that landed would be
-    # reported as one that did not.
+    # Taken with no wait between them, the looks would ask the platform as fast as it
+    # answers, for as long as a pod takes to roll.
     looks_at_the_old_process = 2
     waits = Kept[float]()
 
@@ -113,6 +115,47 @@ def test_a_process_still_serving_is_looked_at_again_only_after_a_wait() -> None:
         .given(platform := a_platform_that_rolls_after(stale_readings=looks_at_the_old_process)) \
         .when(lambda: restart_service(DONT_CARE_SERVICE, platform, sleep=waits.take)) \
         .then(it_waited(waits, times=looks_at_the_old_process))
+
+
+@pytest.mark.unit
+def test_a_restart_that_never_takes_is_given_up_on_soon_where_the_platform_answers_at_once(
+) -> None:
+    # A paused deployment makes no new pod, and somebody is waiting to hear of it. A
+    # new pod shows as soon as it is made, so a longer wait would find nothing more.
+    soon = timedelta(minutes=2)
+    a_clock = _AClock()
+
+    Scenario() \
+        .given(platform := a_platform_whose_process_never_changes(on=a_clock)) \
+        .when(attempting(lambda: restart_service(DONT_CARE_SERVICE, platform,
+                                                 sleep=a_clock.moves_on, now=a_clock))) \
+        .then(all_of(
+            an_error_was_raised(ServiceNotRestarted),
+            _it_took_less_than(soon, a_clock)
+        ))
+
+
+@pytest.mark.unit
+def test_a_restart_ends_before_its_client_stops_waiting_though_the_platform_answers_slowly(
+) -> None:
+    # Outlasted, the client hands a restart that is still being made to a person, and
+    # the database then lets go of the run it is made for. How long a platform is waited
+    # for is its adapter's figure, and the next one's may be more than Argo CD's ten
+    # seconds.
+    some_slow_answer = timedelta(seconds=15)
+    the_client_waits = timedelta(
+        seconds=as_handed(WriteMcpEndpoint)().write_mcp_answered_within_seconds)
+    a_clock = _AClock()
+
+    Scenario() \
+        .given(platform := a_platform_whose_process_never_changes(
+            answering_in=some_slow_answer, on=a_clock)) \
+        .when(attempting(lambda: restart_service(DONT_CARE_SERVICE, platform,
+                                                 sleep=a_clock.moves_on, now=a_clock))) \
+        .then(all_of(
+            an_error_was_raised(ServiceNotRestarted),
+            _it_took_less_than(the_client_waits, a_clock)
+        ))
 
 
 @pytest.mark.unit
@@ -377,13 +420,15 @@ def test_a_restart_never_confirmed_is_logged_as_a_warning(
     # The platform said yes and nothing rolled. Pods may still be on their
     # way, and nothing in Argus will look again.
     some_service = "kuki-service"
+    a_clock = _AClock()
 
     Scenario() \
         .given(
             platform := a_platform_whose_process_never_changes()
         ) \
         .when(
-            attempting(lambda: restart_service(some_service, platform, sleep=dont_care_sleep))
+            attempting(lambda: restart_service(some_service, platform, sleep=a_clock.moves_on,
+                                               now=a_clock))
         ) \
         .then(
             one_record_was_logged(caplog, "write_mcp_server.restarting", logging.WARNING,
@@ -393,7 +438,23 @@ def test_a_restart_never_confirmed_is_logged_as_a_warning(
 
 
 def _restarting(platform: Any) -> RestartedService:
-    return restart_service(DONT_CARE_SERVICE, platform, sleep=dont_care_sleep)
+    clock = _AClock()
+
+    return restart_service(DONT_CARE_SERVICE, platform, sleep=clock.moves_on, now=clock)
+
+
+class _AClock:
+    """A stopwatch that only what a case says takes time moves on: a wait handed
+    `moves_on` as its sleep, or a platform's answer."""
+
+    def __init__(self) -> None:
+        self._reads = 0.0
+
+    def __call__(self) -> float:
+        return self._reads
+
+    def moves_on(self, seconds: float) -> None:
+        self._reads += seconds
 
 
 def a_platform() -> Any:
@@ -417,10 +478,23 @@ def a_platform_that_rolls_after(stale_readings: int) -> Any:
     return platform
 
 
-def a_platform_whose_process_never_changes() -> Any:
+def a_platform_whose_process_never_changes(*, answering_in: timedelta = timedelta(0),
+                                           on: _AClock | None = None) -> Any:
+    """A platform that accepts the action and rolls nothing, each of its answers taking
+    `answering_in` of the clock `on`."""
+    clock = on or _AClock()
+
+    def took_the_action(dont_care_service: str) -> None:
+        clock.moves_on(answering_in.total_seconds())
+
+    def still_the_same_process(dont_care_service: str) -> float:
+        clock.moves_on(answering_in.total_seconds())
+
+        return THE_PROCESS_THAT_WAS_SERVING
+
     platform = a_platform()
-    platform.newest_pod_started_at.side_effect = None
-    platform.newest_pod_started_at.return_value = THE_PROCESS_THAT_WAS_SERVING
+    platform.restart.side_effect = took_the_action
+    platform.newest_pod_started_at.side_effect = still_the_same_process
 
     return platform
 
@@ -466,6 +540,19 @@ def _it_is_not_reported_as_an_unreachable_platform() -> Assertion[Exception | No
                 f"Expected the refusal to be reported as this action's own, and "
                 f"it reported a platform that could not be reached: [{raised}]."
             )
+
+        return True
+
+    return assertion
+
+
+def _it_took_less_than(bound: timedelta, clock: _AClock) -> Assertion[object]:
+    def assertion(dont_care_result: object) -> bool:
+        took = timedelta(seconds=clock())
+
+        if took >= bound:
+            raise AssertionError(f"Expected the restart to end within [{bound}], and it took "
+                                 f"[{took}].")
 
         return True
 

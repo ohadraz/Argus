@@ -9,6 +9,7 @@ field the case does not name.
 from __future__ import annotations
 
 import math
+from datetime import timedelta
 
 import pytest
 from argus_testkit import (
@@ -23,6 +24,7 @@ from argus_testkit import (
 )
 from core import DeclaredSettings
 from mcp_transport import ReadMcpEndpoint, WriteMcpEndpoint
+from mitigation_contract import A_CHANGE_TAKES_AT_MOST
 from pydantic import BaseModel, ValidationError
 
 # Each tier's bound on the wait as its endpoint declares it, mirrored rather
@@ -143,6 +145,32 @@ def test_the_shortest_wait_for_a_tier_s_answer_is_kept(
         .then(
             _it_kept(field, at_its_edge)
         )
+
+
+@pytest.mark.unit
+def test_a_client_waits_for_the_write_tier_longer_than_a_change_may_take() -> None:
+    # Given up on sooner, a restart that is still being made is handed to a person as
+    # one whose answer was lost.
+    Scenario() \
+        .when(
+            lambda: as_handed(WriteMcpEndpoint)().write_mcp_answered_within_seconds
+        ) \
+        .then(
+            _it_is_longer_than(A_CHANGE_TAKES_AT_MOST)
+        )
+
+
+def _it_is_longer_than(a_change: timedelta) -> Assertion[float]:
+    def assertion(waits_seconds: float) -> bool:
+        if waits_seconds <= a_change.total_seconds():
+            raise AssertionError(
+                f"Expected a client to wait longer than the [{a_change.total_seconds()}] "
+                f"seconds a change may take, and it waits [{waits_seconds}]."
+            )
+
+        return True
+
+    return assertion
 
 
 def _it_carries_exactly(field_names: set[str]) -> Assertion[BaseModel]:

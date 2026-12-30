@@ -9,11 +9,12 @@ hypothesis a candidate answers (`investigation_contract`): the circumstances a
 round established for an action, the kinds of action and the verdict on one,
 what puts a change back and what putting it back did, the plan read before a
 change, the table saying what each kind that leaves something to put back is
-asked for with and through which of the write tier's tools, a platform's refusal
-and the gate's, the row an action leaves, whether its change still stands and the
-sentence that says so, the words an action is said in wherever it is told of, the
-claim a resumed walk reads back, what an attempt found out about its candidate,
-and the candidate, the attempt and the record that name an action by its identity.
+asked for with and through which of the write tier's tools, how long a change may
+take, a platform's refusal and the gate's, the row an action leaves, whether its
+change still stands and the sentence that says so, the words an action is said in
+wherever it is told of, the claim a resumed walk reads back, what an attempt found
+out about its candidate, and the candidate, the attempt and the record that name an
+action by its identity.
 Which actions Argus may take on its own is the Mitigator's policy and no part of
 this. A caller names this package and nothing under it.
 
@@ -83,6 +84,7 @@ from mitigation_contract.change_refusal import (
     with_what_it_left,
 )
 from mitigation_contract.changes import (
+    A_CHANGE_TAKES_AT_MOST,
     ACCELERATOR_PINS,
     AUTOSCALER_PINS,
     FLAG_CHANGES,
@@ -170,6 +172,7 @@ from mitigation_contract.undone import (
 )
 
 __all__ = [
+    "A_CHANGE_TAKES_AT_MOST",
     "ACCELERATOR_PINS",
     "AUTOSCALER_PINS",
     "CACHE",
