@@ -227,13 +227,9 @@ class ArgoCdServerSettings(AdapterSettings):
     """Where the Argo CD server is, and the routes a read goes to - what both
     tiers share, and no credential.
 
-    The routes are templates over the application, so the demo's stand-in and a
-    real server's `/api/v1/applications/{application}` are one setting with two
-    values; a path carrying no placeholder is formatted to itself.
-
-    The routes default to the demo Target Service's, which stands in for a real
-    Argo CD server - but the adapter makes the request a real Argo CD answers, and
-    pointing these at one is the only change needed.
+    The routes are templates over the application, and default to Argo CD's own. A
+    stand-in that serves the same requests somewhere else is named here and nowhere
+    else; a path carrying no placeholder is formatted to itself.
     """
 
     argocd_base_url: AddressStr = Field(default=..., min_length=1)
@@ -246,24 +242,22 @@ class ArgoCdServerSettings(AdapterSettings):
     # the credential is shared - and leaves every rollback put-back to a person,
     # since whether a rollback is still Argus's is asked by this name.
     argocd_actor: str = "Argus"
-    argocd_application_path: str = "/argocd/{application}"
+    argocd_application_path: str = "/api/v1/applications/{application}"
     # Where the platform says what is actually *running*, and where an autoscaler
     # is patched - the only place a live replica count can be read, since the
     # values file says what git asks for and the two differ the moment anybody
     # scales.
-    argocd_resource_path: str = "/argocd/{application}/resource"
+    argocd_resource_path: str = "/api/v1/applications/{application}/resource"
     # What an application is made of: its pods, and its autoscaler's own name. A
     # pod's creation time is what confirms a restart landed, and it is per
     # application - restarting a dependency is confirmed by looking at the
     # dependency.
-    argocd_resource_tree_path: str = "/argocd/{application}/resource-tree"
-    # Which namespace the application's own Deployment lives in, where its service
-    # declares none of its own (`DEPLOYED_SERVICES`): the one its
-    # rollout is read from, and the one a scale-out is written to. Its own
-    # setting rather than the restart's reused: a restart may be addressed at a
-    # dependency in somebody else's namespace, where a scale-out only ever
-    # reaches the deployment Argus was paged about.
-    scale_namespace: str = "production"
+    argocd_resource_tree_path: str = "/api/v1/applications/{application}/resource-tree"
+    # Which namespace a service's Deployment lives in, where the service declares
+    # none of its own (`DEPLOYED_SERVICES`): the one it is read, scaled and restarted
+    # in. One for all three, since a dependency in somebody else's namespace is
+    # restarted there only once its own entry says so.
+    argocd_namespace: str = "production"
 
 
 class ArgoCdReadSettings(ArgoCdServerSettings):
@@ -289,9 +283,8 @@ class ArgoCdSettings(ArgoCdServerSettings):
     credential. Read by the write tier's root alone. No read token: the write
     tier's reads go under the credential that makes its writes.
 
-    The two namespaces are the restart's and the scale-out's, each addressing the
-    Deployment its change is made to. The autoscaler has none, because its
-    address is read from the tree rather than configured.
+    The autoscaler's address is not among them, because it is read from the tree
+    rather than configured.
     """
 
     # Empty means no credential is sent at all, rather than an invented one a
@@ -299,14 +292,12 @@ class ArgoCdSettings(ArgoCdServerSettings):
     # reads without one and refuses a rollback that carries no token it issued.
     argocd_auth_token: str = ""
     # Where a resource action is run, which is what a restart is and no other
-    # change here: a scale-out and a pin patch the resource. A real Argo CD's is
-    # `/api/v1/applications/{application}/resource/actions/v2` - v2 rather than
-    # the original, which takes the same fields as query parameters and is
-    # deprecated since Argo CD 3.1. Named for the endpoint rather than for the
+    # change here: a scale-out and a pin patch the resource. v2 rather than the
+    # original, which takes the same fields as query parameters and is deprecated
+    # since Argo CD 3.1. Named for the endpoint rather than for the
     # restart, because the action is told apart by the name in the body.
-    argocd_resource_action_path: str = "/argocd/{application}/resource/actions/v2"
-    # Where a rollback is asked for. A real Argo CD's is
-    # `/api/v1/applications/{application}/rollback`.
+    argocd_resource_action_path: str = "/api/v1/applications/{application}/resource/actions/v2"
+    # Where a rollback is asked for.
     #
     # A rollback is three requests, not one - the application is read for which
     # entry is running and whether the platform is reconciling it,
@@ -316,19 +307,12 @@ class ArgoCdSettings(ArgoCdServerSettings):
     # itself (`PATCH /api/v1/applications/{application}`, Argo CD 3.1 or later),
     # never a write to its spec route, which replaces the whole spec with
     # whatever it is sent.
-    argocd_rollback_path: str = "/argocd/{application}/rollback"
+    argocd_rollback_path: str = "/api/v1/applications/{application}/rollback"
     # What the platform renders an application as at a revision - what git ships,
     # where the resource route says what is running. A put-back of a rollback
     # compares the two's images, because a `kubectl set image` leaves no history
-    # entry to find it by. A real Argo CD's is
-    # `/api/v1/applications/{application}/manifests`.
-    argocd_manifests_path: str = "/argocd/{application}/manifests"
-    # Which namespace the deployment being restarted lives in, where its service
-    # declares none of its own (`DEPLOYED_SERVICES`). The resource itself is not
-    # configured here: it is the service being restarted, because a fixed name
-    # would carry the alerting service's deployment into a request addressed at
-    # one of its dependencies.
-    restart_namespace: str = "production"
+    # entry to find it by.
+    argocd_manifests_path: str = "/api/v1/applications/{application}/manifests"
 
 
 class _OneServer[S: ArgoCdServerSettings]:
@@ -580,7 +564,7 @@ class _OneServer[S: ArgoCdServerSettings]:
 
         return {
             "resourceName": deployed.deployment,
-            NAMESPACE: deployed.namespace or self._settings.scale_namespace,
+            NAMESPACE: deployed.namespace or self._settings.argocd_namespace,
             "group": DEPLOYMENT_GROUP,
             "version": DEPLOYMENT_VERSION,
             KIND: DEPLOYMENT_KIND
@@ -850,7 +834,7 @@ class ArgoCdClient(_OneServer[ArgoCdSettings]):
             self._settings.argocd_resource_action_path,
             service,
             body=self._a_deployment_action(
-                RESTART_ACTION, deployed.namespace or self._settings.restart_namespace,
+                RESTART_ACTION, deployed.namespace or self._settings.argocd_namespace,
                 deployed.deployment
             )
         )

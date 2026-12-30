@@ -116,8 +116,7 @@ EVERY_WAY_WHOSE_A_CHANGE_IS_TOLD = [
     # and saying "not Argus" there would be acting on a guess.
     pytest.param("", THE_ACCOUNT_ARGUS_SIGNS_IN_AS, None, id="no-account-configured")
 ]
-SOME_RESTART_NAMESPACE = "kuki-production"
-SOME_SCALE_NAMESPACE = "buki-production"
+SOME_NAMESPACE = "kuki-production"
 DONT_CARE_BASE_URL = "http://argocd.invalid"
 
 # The routes, as a real server spells them - the demo's stand-in is the same
@@ -143,7 +142,7 @@ THE_AUTOSCALER_SELECTORS = {
 # and write alike - when a pin to a card is read or set.
 THE_DEPLOYMENT_SELECTORS = {
     "resourceName": SOME_APPLICATION,
-    "namespace": SOME_SCALE_NAMESPACE,
+    "namespace": SOME_NAMESPACE,
     "group": "apps",
     "version": "v1",
     "kind": "Deployment"
@@ -348,18 +347,7 @@ def _argo_cd_over(platform: Any,
             argocd_base_url=DONT_CARE_BASE_URL,
             argocd_auth_token=auth_token,
             argocd_actor=argus,
-            argocd_application_path="/api/v1/applications/{application}",
-            argocd_resource_path="/api/v1/applications/{application}/resource",
-            argocd_resource_action_path=(
-                "/api/v1/applications/{application}/resource/actions/v2"
-            ),
-            argocd_rollback_path="/api/v1/applications/{application}/rollback",
-            argocd_resource_tree_path=(
-                "/api/v1/applications/{application}/resource-tree"
-            ),
-            argocd_manifests_path="/api/v1/applications/{application}/manifests",
-            restart_namespace=SOME_RESTART_NAMESPACE,
-            scale_namespace=SOME_SCALE_NAMESPACE
+            argocd_namespace=SOME_NAMESPACE
         ),
         _deployed_as(*declaring),
         transport=httpx2.MockTransport(platform)
@@ -380,12 +368,7 @@ def _argo_cd_reads_over(platform: Any,
             argocd_base_url=base_url,
             argocd_read_token=read_token,
             argocd_actor=argus,
-            argocd_application_path="/api/v1/applications/{application}",
-            argocd_resource_path="/api/v1/applications/{application}/resource",
-            argocd_resource_tree_path=(
-                "/api/v1/applications/{application}/resource-tree"
-            ),
-            scale_namespace=SOME_SCALE_NAMESPACE
+            argocd_namespace=SOME_NAMESPACE
         ),
         _deployed_as(*declaring),
         transport=None if platform is None else httpx2.MockTransport(platform)
@@ -1579,7 +1562,7 @@ def _a_replica_set(name: str,
     ReplicaSet's own hash."""
     def owned_by(kind: str, owner: str) -> list[dict[str, Any]]:
         return [{"group": "apps", "version": "v1", "kind": kind,
-                 "namespace": SOME_SCALE_NAMESPACE, "name": owner}]
+                 "namespace": SOME_NAMESPACE, "name": owner}]
 
     labels = {**template["metadata"]["labels"],
               "pod-template-hash": name.rpartition("-")[-1]}
@@ -1588,7 +1571,7 @@ def _a_replica_set(name: str,
         name=name,
         nodes=[
             {"group": "apps", "version": "v1", "kind": "ReplicaSet", "name": name,
-             "namespace": SOME_SCALE_NAMESPACE,
+             "namespace": SOME_NAMESPACE,
              "parentRefs": owned_by("Deployment", of_deployment)},
             *({**_a_pod_on(f"{name}-{number}", node=SOME_NODE, created_at=None),
                "parentRefs": owned_by("ReplicaSet", name)}
@@ -1719,9 +1702,9 @@ def test_the_read_tier_reads_a_service_by_what_it_is_declared_to_be() -> None:
 
 
 @pytest.mark.integration
-def test_a_service_that_declares_its_application_alone_keeps_its_name_and_the_namespaces() -> None:
-    # Its Deployment is still called what the service is, and each namespace is still the
-    # one its own setting says.
+def test_a_service_that_declares_its_application_alone_keeps_its_name_and_the_namespace() -> None:
+    # Its Deployment is still called what the service is, and is still read and restarted
+    # in the namespace the setting says.
     platform = _Platform().answering(GET, THE_DECLARED_APPLICATION, _ok(_an_application()))
     only_its_application = DeployedService(service=SOME_SERVICE,
                                            application=THE_SERVICE_S_APPLICATION)
@@ -1738,8 +1721,8 @@ def test_a_service_that_declares_its_application_alone_keeps_its_name_and_the_na
     Scenario() \
         .given(argo_cd := _argo_cd_over(platform, declaring=(only_its_application,))) \
         .when(asked) \
-        .then(the_answer_was([(SOME_SERVICE, SOME_SCALE_NAMESPACE),
-                              (SOME_SERVICE, SOME_RESTART_NAMESPACE)]))
+        .then(the_answer_was([(SOME_SERVICE, SOME_NAMESPACE),
+                              (SOME_SERVICE, SOME_NAMESPACE)]))
 
 
 @pytest.mark.integration
@@ -2022,7 +2005,7 @@ def test_restarting_runs_the_built_in_restart_action_on_the_services_deployment(
         .then(lambda _: _the_last_request_was(
             platform, POST, the_services_actions,
             body={
-                "namespace": SOME_RESTART_NAMESPACE,
+                "namespace": SOME_NAMESPACE,
                 "resourceName": some_service,
                 "group": "apps",
                 "kind": "Deployment",

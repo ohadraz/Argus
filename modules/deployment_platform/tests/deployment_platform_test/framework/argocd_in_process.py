@@ -75,8 +75,7 @@ def argo_cd_settings(argus_account: str | None) -> ArgoCdSettings:
         argocd_rollback_path=ROLLBACK,
         argocd_resource_tree_path=RESOURCE_TREE,
         argocd_manifests_path=MANIFESTS,
-        scale_namespace=_NAMESPACE,
-        restart_namespace=_NAMESPACE
+        argocd_namespace=_NAMESPACE
     )
 
 
@@ -90,7 +89,7 @@ def argo_cd_read_settings(argus_account: str | None) -> ArgoCdReadSettings:
         argocd_application_path=APPLICATION,
         argocd_resource_path=RESOURCE,
         argocd_resource_tree_path=RESOURCE_TREE,
-        scale_namespace=_NAMESPACE
+        argocd_namespace=_NAMESPACE
     )
 
 

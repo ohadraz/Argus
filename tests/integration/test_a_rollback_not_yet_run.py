@@ -178,7 +178,7 @@ def _rolled_back(platform: HeldByArgoCd) -> None:
             argocd_application_path=APPLICATION, argocd_resource_path=RESOURCE,
             argocd_resource_action_path=RESOURCE_ACTION, argocd_rollback_path=ROLLBACK,
             argocd_resource_tree_path=RESOURCE_TREE, argocd_manifests_path=MANIFESTS,
-            scale_namespace=NAMESPACE, restart_namespace=NAMESPACE
+            argocd_namespace=NAMESPACE
         ),
         as_handed(DeployedServiceSettings)().of,
         transport=_asked_in_process(platform)
@@ -222,7 +222,7 @@ def _reads_of(platform: HeldByArgoCd,
         as_handed(ArgoCdReadSettings)(
             argocd_base_url=NOWHERE, argocd_actor=ARGUS, argocd_read_token="",
             argocd_application_path=APPLICATION, argocd_resource_path=RESOURCE,
-            argocd_resource_tree_path=RESOURCE_TREE, scale_namespace=NAMESPACE
+            argocd_resource_tree_path=RESOURCE_TREE, argocd_namespace=NAMESPACE
         ),
         as_handed(DeployedServiceSettings)().of,
         transport=_asked_in_process(platform, after_the_first=after_the_first_read)
