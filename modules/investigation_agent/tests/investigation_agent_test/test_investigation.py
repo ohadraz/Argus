@@ -1227,7 +1227,7 @@ def test_a_weekly_check_s_changes_are_looked_for_up_to_its_onset_though_the_metr
         ) \
         .then(
             _the_channel_was_read_up_to(
-                investigation.change_fetcher, to_iso(A_STATED_ONSET + timedelta(minutes=1))
+                investigation.change_fetcher, A_STATED_ONSET + timedelta(minutes=1)
             )
         )
 
@@ -1255,7 +1255,7 @@ def test_changes_asked_for_once_the_readings_are_found_to_stop_reach_the_alert()
             )
         ) \
         .then(
-            _the_channel_was_read_up_to(investigation.change_fetcher, to_iso(AN_ALERT_TIME))
+            _the_channel_was_read_up_to(investigation.change_fetcher, AN_ALERT_TIME)
         )
 
 
@@ -1282,7 +1282,7 @@ def test_the_change_channels_are_read_at_the_stated_onset() -> None:
         ) \
         .then(
             _the_channel_was_read_up_to(
-                investigation.change_fetcher, to_iso(A_STATED_ONSET + timedelta(minutes=1))
+                investigation.change_fetcher, A_STATED_ONSET + timedelta(minutes=1)
             )
         )
 
@@ -1706,7 +1706,7 @@ def test_the_metrics_the_loop_reads_are_read_for_the_rule_that_paged() -> None:
         ) \
         .then(
             _the_metrics_were_first_read_for(
-                investigation.metrics_fetcher, to_iso(AN_ALERT_TIME), some_rule
+                investigation.metrics_fetcher, AN_ALERT_TIME, some_rule
             )
         )
 
@@ -3566,7 +3566,7 @@ def _waited(waited: list[float], expected: list[float]) -> Assertion[Findings]:
 
 
 def _the_metrics_were_first_read_for(reader: Mock,
-                                     alert_time: str,
+                                     alert_time: datetime,
                                      rule: str) -> Assertion[Findings]:
     """The loop's own read, before the model's first turn, and what it asked for."""
     def assertion(dont_care_findings: Findings) -> bool:
@@ -3774,7 +3774,7 @@ def _the_channel_was_read(reader: Mock, times: int) -> Assertion[Findings]:
     return assertion
 
 
-def _the_channel_was_read_up_to(reader: Mock, moment: str) -> Assertion[Findings]:
+def _the_channel_was_read_up_to(reader: Mock, moment: datetime) -> Assertion[Findings]:
     """That the window a channel was asked for ends where the onset is.
 
     The end rather than the start, because that is the bound the onset sets: a
@@ -3787,12 +3787,12 @@ def _the_channel_was_read_up_to(reader: Mock, moment: str) -> Assertion[Findings
         if not reader.called:
             raise AssertionError("Expected the channel to have been read at all.")
 
-        dont_care_service, dont_care_start, window_end = reader.call_args.args
+        dont_care_service, window = reader.call_args.args
 
-        if window_end != moment:
+        if window.end != moment:
             raise AssertionError(
                 f"Expected the channel to be read up to [{moment}], and it was "
-                f"read up to [{window_end}]."
+                f"read up to [{window.end}]."
             )
 
         return True
@@ -3820,7 +3820,7 @@ def _the_windows_read_started_at(reader: Mock, *starts: str) -> Assertion[Findin
     """The windows the model asked the log channel for, in the order it asked
     for them - by name, as the channel is asked."""
     def assertion(dont_care_findings: Findings) -> bool:
-        asked_for = [call.kwargs.get("window_start") for call in reader.call_args_list]
+        asked_for = [to_iso(call.kwargs["window"].start) for call in reader.call_args_list]
         if asked_for != list(starts):
             raise AssertionError(
                 f"Expected the windows to start at {list(starts)}, got {asked_for}."

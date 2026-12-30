@@ -14,6 +14,7 @@ from typing import Any, Final
 
 from agent_runtime import ToolCall
 from core import parse_iso, to_iso
+from evidence_contract import Window
 
 # The arguments a windowed tool takes. Named once because the schema offers
 # them and the dispatcher reads them back, and those two agreeing is the whole
@@ -49,8 +50,10 @@ def window_properties() -> dict[str, Any]:
 
 def window_of(call: ToolCall,
               default_start: datetime,
-              default_end: datetime) -> tuple[datetime, datetime] | str:
+              default_end: datetime) -> Window | str:
     """The window one call asks about, or what is wrong with the one it asked for.
+
+    The one place a window's text is read: everything past it is handed the value.
 
     A string rather than an exception because the caller turns it straight into
     a failed result: what is wrong with a window is something the model can fix
@@ -81,4 +84,4 @@ def window_of(call: ToolCall,
             f"so nothing was read. Ask again with the earlier instant first."
         )
 
-    return start, end
+    return Window(start=start, end=end)

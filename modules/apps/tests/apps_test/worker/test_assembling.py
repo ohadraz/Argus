@@ -58,7 +58,7 @@ from argus_testkit import (
 from codefix_agent import CodeFix, explanation_judge_policy
 from core import DeclaredSettings, Fence, Holding, RunLost
 from core.replay import Recorder, Replay
-from evidence_contract import EvidenceWindows
+from evidence_contract import EvidenceWindows, Window
 from exchange_rate_source.frankfurter import FrankfurterSettings
 from executive_synopsis import SynopsisWriter, synopsis_policy
 from incident_memory import IncidentMemorySettings, RememberedIncident
@@ -89,8 +89,8 @@ from apps_test.framework.passes import THE_DATABASE_OUT_OF_REACH
 
 # One window of one service, which nothing here reads.
 SOME_SERVICE = "io-shop"
-SOME_WINDOW_START = "2026-08-29T20:00:00Z"
-SOME_WINDOW_END = "2026-08-29T22:15:00Z"
+SOME_WINDOW = Window(start=datetime(2026, 8, 29, 20, tzinfo=UTC),
+                     end=datetime(2026, 8, 29, 22, 15, tzinfo=UTC))
 
 # How long a start waits between asks, where no case waits.
 DONT_CARE_PAUSE = 2.5
@@ -185,7 +185,7 @@ def test_the_investigators_change_channel_asks_each_tier_for_the_history_it_keep
         .then(all_of(
             _the_tier_was_asked_only(read, "get_change_events"),
             _the_tier_was_asked_only(write, "get_recent_flag_changes"),
-            _the_flags_were_asked_for(write, SOME_SERVICE, SOME_WINDOW_START)
+            _the_flags_were_asked_for(write, SOME_SERVICE, SOME_WINDOW.start)
         ))
 
 
@@ -1047,18 +1047,18 @@ def _a_write_tier_answering_nothing_changed() -> Any:
 def _the_changes_read_through(collaborators: Collaborators) -> None:
     """The Investigator's change channel, as assembled, asked about one window."""
     investigator = _the_investigator_asked_by(collaborators.investigation.investigate)
-    investigator.reads.changes(SOME_SERVICE, SOME_WINDOW_START, SOME_WINDOW_END)
+    investigator.reads.changes(SOME_SERVICE, SOME_WINDOW)
 
 
-def _the_flags_were_asked_for(write: Any, *expected: str) -> Assertion[None]:
-    """Whose flags, and from when: two texts, so handed over the other way round they
-    would type-check and be a history of nothing."""
+def _the_flags_were_asked_for(write: Any, service: str, since: datetime) -> Assertion[None]:
+    """Whose flags, and from when: the window's start, and never its end, which would be
+    a history of nothing."""
     def assertion(dont_care_read: None) -> bool:
         asked = write.get_recent_flag_changes.call_args_list
 
-        if asked != [call(*expected)]:
-            raise AssertionError(f"Expected the flag history asked once for {expected}, and it "
-                                 f"was asked {asked}.")
+        if asked != [call(service, since)]:
+            raise AssertionError(f"Expected the flag history asked once for [{service}] since "
+                                 f"[{since}], and it was asked {asked}.")
 
         return True
 

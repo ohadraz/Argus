@@ -14,7 +14,7 @@ from datetime import datetime, timedelta
 from typing import Final, NamedTuple
 
 from agent_runtime import ToolCall, ToolDefinition
-from core import the_second, to_iso
+from core import to_iso
 from evidence_contract import DatedEntry, EvidenceWindows, LogsRead
 from incident_events import LogsRetrieved, Narrator, RetrievalRequested
 from investigation_contract import Reading, RetrievalChannel
@@ -109,11 +109,11 @@ def read_logs(call: ToolCall,
     if isinstance(window, str):
         return could_not_serve(call, window)
 
-    asked_from, end = window
     # What the read tier will serve of it, by the rule it serves by: a read is
     # announced, and told from one already made, by the minutes it brings back.
-    start, end = windows.the_log_window_served(asked_from, end)
-    announced = Reading(RetrievalChannel.LOGS, the_second(start), the_second(end), containing)
+    to_be_served = windows.the_log_window_served(window)
+    start, end = to_be_served.start, to_be_served.end
+    announced = Reading(RetrievalChannel.LOGS, start, end, containing)
     if was_already_read(announced, already_read):
         return could_not_serve(call, (
             f"you already read the log lines for {announced} in this investigation, and "
@@ -130,8 +130,7 @@ def read_logs(call: ToolCall,
         containing=containing
     )
     try:
-        read = fetch_logs(service=service, window_start=to_iso(asked_from),
-                          window_end=to_iso(end), containing=containing)
+        read = fetch_logs(service=service, window=window, containing=containing)
     except Exception as error:
         # Reported rather than raised, for the reason an inverted window is:
         # everything already retrieved has been paid for, and the model has
@@ -159,8 +158,8 @@ def read_logs(call: ToolCall,
     narrator.say(
         LogsRetrieved,
         incident_id=narrator.incident_id,
-        window_start=to_iso(read.since),
-        window_end=to_iso(read.until),
+        window_start=to_iso(read.window.start),
+        window_end=to_iso(read.window.end),
         entries=shown.entries,
         containing=containing
     )
@@ -173,20 +172,20 @@ def read_logs(call: ToolCall,
     # lines inside it - or, where it logged none, Argus's sentence saying so.
     said = [
         *read.remarks,
-        f"Log lines from {to_iso(read.since)} to {to_iso(read.until)}{narrowed}.",
+        f"Log lines from {to_iso(read.window.start)} to {to_iso(read.window.end)}{narrowed}.",
         *([] if shown.entries else [nothing])
     ]
 
     if shown.left_out or shown.last_line_cut:
         said.insert(0, _what_was_left_out(shown, settings.log_most_characters))
 
-    if read.since > the_second(asked_from):
+    if read.window.start > window.start:
         said.insert(0, _the_start_left_out(read))
 
     return served(
         call,
         "\n".join(str(entry) for entry in shown.entries) if shown.entries else None,
-        Reading(RetrievalChannel.LOGS, read.since, read.until, containing),
+        Reading(RetrievalChannel.LOGS, read.window.start, read.window.end, containing),
         said_first=said
     )
 
@@ -194,7 +193,7 @@ def read_logs(call: ToolCall,
 def _the_start_left_out(read: LogsRead) -> str:
     """The model told, before anything else, that the window it asked for was not
     served whole - from the window that was, whichever ceiling cut it."""
-    minutes = int((read.until - read.since).total_seconds()) // 60
+    minutes = int((read.window.end - read.window.start).total_seconds()) // 60
 
     return (f"The window you asked for was wider than the maximum of {minutes} minutes, so it "
             f"was clamped at its start. What follows is the last {minutes} minutes of it, and "

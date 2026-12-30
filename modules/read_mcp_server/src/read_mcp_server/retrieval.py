@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from datetime import datetime
 from typing import Protocol
 
 from core import Now, utc_now
@@ -10,6 +11,7 @@ from evidence_contract import (
     LogsRead,
     MetricBucket,
     RuleSeries,
+    Window,
 )
 from log_source import LogSource
 from metrics_source import MetricsSource
@@ -45,9 +47,9 @@ def _holds(entry: str, containing: str | None) -> bool:
 
 
 def get_log_lines(service: str,
-                  alert_time: str | None = None,
-                  window_start: str | None = None,
-                  window_end: str | None = None,
+                  alert_time: datetime | None = None,
+                  window_start: datetime | None = None,
+                  window_end: datetime | None = None,
                   containing: str | None = None,
                   *,
                   settings: EvidenceWindows,
@@ -97,17 +99,16 @@ def get_log_lines(service: str,
     undated = sum(1 for entry in logged if entry.at is None and _holds(entry.text, containing))
 
     return LogsRead(
-        since=window.start,
-        until=window.end,
+        window=window,
         entries=[entry for entry in dated if _holds(str(entry), containing)],
         remarks=[_the_undated_said(undated, containing)] if undated else []
     )
 
 
 def get_metrics_summary(service: str,
-                        alert_time: str | None = None,
-                        window_start: str | None = None,
-                        window_end: str | None = None,
+                        alert_time: datetime | None = None,
+                        window_start: datetime | None = None,
+                        window_end: datetime | None = None,
                         rule: str | None = None,
                         *,
                         settings: EvidenceWindows,
@@ -145,8 +146,7 @@ def get_metrics_summary(service: str,
 
 
 def get_change_events(service: str,
-                      window_start: str,
-                      window_end: str,
+                      window: Window,
                       *,
                       source: ChangeSource,
                       excluding_argus_s_own: bool = False) -> list[ChangeEvent]:
@@ -172,5 +172,4 @@ def get_change_events(service: str,
     not read Argus's own rollback as somebody else's change: the source leaves
     out what it says Argus made.
     """
-    return source(service, window_start=window_start, window_end=window_end,
-                  excluding_argus_s_own=excluding_argus_s_own)
+    return source(service, window=window, excluding_argus_s_own=excluding_argus_s_own)

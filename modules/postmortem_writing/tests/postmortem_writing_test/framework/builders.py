@@ -44,6 +44,7 @@ from evidence_contract import (
     SeriesQuery,
     ServiceUnderRule,
     Unit,
+    Window,
     WorseWhen,
 )
 from fix_contract import OpenedPullRequest
@@ -820,8 +821,7 @@ def metrics_showing_error_rates(baseline: float, during: float) -> Metrics:
     it finds there.
     """
     def metrics_between(dont_care_service: str,
-                        dont_care_start: datetime,
-                        dont_care_end: datetime,
+                        dont_care_window: Window,
                         dont_care_rule: str | None) -> list[MetricBucket]:
         return [
             a_bucket(at=ONSET - timedelta(minutes=1), error_rate=baseline),
@@ -848,8 +848,7 @@ def metrics_that_recovered(
     `RECOVERED_AT` are visibly different numbers.
     """
     def metrics_between(dont_care_service: str,
-                        dont_care_start: datetime,
-                        dont_care_end: datetime,
+                        dont_care_window: Window,
                         dont_care_rule: str | None) -> list[MetricBucket]:
         return [
             *(a_bucket(at=ONSET + timedelta(minutes=minute), error_rate=baseline)
@@ -880,8 +879,7 @@ def metrics_whose_rule_series_went(baseline: float,
     prove it is left out.
     """
     def metrics_between(dont_care_service: str,
-                        dont_care_start: datetime,
-                        dont_care_end: datetime,
+                        dont_care_window: Window,
                         dont_care_rule: str | None) -> list[MetricBucket]:
         return [
             a_bucket(at=ONSET - timedelta(minutes=1),
@@ -910,8 +908,7 @@ def metrics_that_stop_at_the_onset() -> Metrics:
     which is a source that could not be read, this one answered.
     """
     def metrics_between(dont_care_service: str,
-                        dont_care_start: datetime,
-                        dont_care_end: datetime,
+                        dont_care_window: Window,
                         dont_care_rule: str | None) -> list[MetricBucket]:
         return [
             a_bucket(at=ONSET + timedelta(minutes=minute),
@@ -924,21 +921,18 @@ def metrics_that_stop_at_the_onset() -> Metrics:
 
 def metrics_that_answer_with_nothing() -> Metrics:
     def metrics_between(dont_care_service: str,
-                        dont_care_start: datetime,
-                        dont_care_end: datetime,
+                        dont_care_window: Window,
                         dont_care_rule: str | None) -> list[MetricBucket]:
         return []
 
     return metrics_between
 
 
-def metrics_recording_the_window_into(
-        windows: Kept[tuple[datetime, datetime]]) -> Metrics:
+def metrics_recording_the_window_into(windows: Kept[Window]) -> Metrics:
     def metrics_between(dont_care_service: str,
-                        window_start: datetime,
-                        window_end: datetime,
+                        window: Window,
                         dont_care_rule: str | None) -> list[MetricBucket]:
-        windows.take((window_start, window_end))
+        windows.take(window)
 
         return []
 
@@ -949,8 +943,7 @@ def metrics_recording_the_rule_into(rules: Kept[str | None]) -> Metrics:
     """A metrics source noting which rule each read was made for, and answering
     with nothing - what is asked of it is the question rather than the figures."""
     def metrics_between(dont_care_service: str,
-                        dont_care_start: datetime,
-                        dont_care_end: datetime,
+                        dont_care_window: Window,
                         rule: str | None) -> list[MetricBucket]:
         rules.take(rule)
 

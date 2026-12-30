@@ -13,14 +13,13 @@ existed.
 from __future__ import annotations
 
 from code_host import CodeHostReads, owner_and_name
-from core import parse_iso
 from deployment_platform import (
     DeploymentPlatformError,
     DeploymentPlatformReads,
     DeploymentRecord,
     the_first_of_each_stretch,
 )
-from evidence_contract import ChangeEvent, ChangeKind
+from evidence_contract import ChangeEvent, ChangeKind, Window
 
 from read_mcp_server.change_source import ChangeSourceUnavailable
 
@@ -62,8 +61,7 @@ def the_revisions_deployed(application: str,
 def fetch_deploys(
     application: str,
     *,
-    window_start: str,
-    window_end: str,
+    window: Window,
     platform: DeploymentPlatformReads,
     code: CodeHostReads,
     excluding_argus_s_own: bool
@@ -91,13 +89,10 @@ def fetch_deploys(
     code acts on - a model told it would weigh Argus's own rollback as a cause,
     or rule one out on Argus's say-so.
     """
-    window_opened = parse_iso(window_start)
-    window_closed = parse_iso(window_end)
-
     return [
         _a_deploy_from(record, code)
         for record in _the_history_of(application, platform=platform)
-        if window_opened <= record.deployed_at <= window_closed
+        if record.deployed_at in window
         and not (excluding_argus_s_own and record.made_by_argus is True)
     ]
 

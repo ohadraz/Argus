@@ -39,6 +39,7 @@ from evidence_contract import (
     PodPlacement,
     RolloutAccount,
     ServiceDependency,
+    Window,
 )
 from incident_events import Publisher
 from investigation_agent import (
@@ -136,7 +137,7 @@ def asked_with(**instead: Unpack[_Instead]) -> _AskedWith:
 
 def metrics_that_show_an_onset(*,
                                service: str,
-                               alert_time: str | None,
+                               alert_time: datetime | None,
                                rule: str | None) -> list[MetricBucket]:
     """Enough of a departure that the investigation does not stop at retrieval,
     whatever the service and the alert's time and rule - each named because the
@@ -175,28 +176,21 @@ def metrics_that_show_an_onset(*,
 
 def logs_that_say_little(*,
                          service: str,
-                         window_start: str,
-                         window_end: str,
+                         window: Window,
                          containing: str | None) -> LogsRead:
     """One failure and no explanation - enough to read, not enough to conclude
     from, which is what keeps these suites off the model's judgement. Whatever
     the service, the window and the text, each named because the channel is asked
     for it by name. Served as the read tier serves it: a window wider than the
     ceiling, its end."""
-    since, until = EvidenceWindows().the_log_window_served(parse_iso(window_start),
-                                                           parse_iso(window_end))
-
     return LogsRead(
-        since=since,
-        until=until,
+        window=EvidenceWindows().the_log_window_served(window),
         entries=[DatedEntry(at=parse_iso(SOME_ONSET), text="ERROR io-shop: request failed")],
         remarks=[]
     )
 
 
-def no_changes(dont_care_service: str,
-               dont_care_start: str,
-               dont_care_end: str) -> list[ChangeEvent]:
+def no_changes(dont_care_service: str, dont_care_window: Window) -> list[ChangeEvent]:
     """Nothing deployed and nothing toggled, so the third channel adds no
     evidence and cannot be what a walk concluded from."""
     return []

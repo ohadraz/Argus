@@ -6,7 +6,7 @@ from __future__ import annotations
 import json
 from collections.abc import Callable, Iterator
 from contextlib import nullcontext
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any, NamedTuple
 from unittest.mock import create_autospec
@@ -72,7 +72,7 @@ from write_mcp_client_test.a_running_write_server import (
 )
 from write_mcp_client_test.a_write_server_holding_one_run import THE_RUN_HELD
 
-SINCE = "2026-08-20T11:00:00Z"
+SINCE = datetime(2026, 8, 20, 11, tzinfo=UTC)
 INSIDE_THE_WINDOW = parse_iso("2026-08-20T11:04:38.033Z")
 SOME_HUMAN = "admin"
 SOME_CARD = "Tesla-V100-SXM2-16GB"
@@ -364,7 +364,7 @@ def test_asking_whether_others_changed_a_flag_reaches_the_provider_through_the_r
                 the_server_s_endpoint,
                 None,
                 lambda tier: tier.was_flag_changed_by_others_since(
-                    WHOSE_FLAG_IT_IS, SOME_FLAG, parse_iso(SINCE)
+                    WHOSE_FLAG_IT_IS, SOME_FLAG, SINCE
                 )
             )
         ) \

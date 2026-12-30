@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from typing import Protocol
 
-from evidence_contract import ChangeEvent
+from evidence_contract import ChangeEvent, Window
 
 
 class ChangeSourceUnavailable(Exception):
@@ -22,7 +22,7 @@ class ChangeSource(Protocol):
     A `Protocol` rather than a `Callable` alias because it is called with
     keywords, and because a test doubling it wants something introspectable.
 
-    The window is the caller's, in wire format, and every implementation
+    The window is the caller's, both its ends included, and every implementation
     honours it identically - whether the vendor filters server-side or, like
     Argo CD, hands over an application's whole history and leaves the filtering
     to the adapter. Nothing above this line can tell which happened.
@@ -36,7 +36,6 @@ class ChangeSource(Protocol):
         self,
         application: str,
         *,
-        window_start: str,
-        window_end: str,
+        window: Window,
         excluding_argus_s_own: bool
     ) -> list[ChangeEvent]: ...

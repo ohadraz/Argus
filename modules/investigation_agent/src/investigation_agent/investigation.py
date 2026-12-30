@@ -1466,7 +1466,7 @@ def _nothing_determined(alert: Alert,
 
 
 def _read_until_the_alarms_minute(alert: Alert,
-                                  anchored_on: str | None,
+                                  alert_time: datetime | None,
                                   metric_buckets: list[MetricBucket],
                                   fetch_metrics: MetricsFetcher,
                                   settings: InvestigationSettings,
@@ -1490,7 +1490,7 @@ def _read_until_the_alarms_minute(alert: Alert,
         sleep(settings.metrics_recheck_interval_seconds)
 
         try:
-            read_again = fetch_metrics(service=alert.service, alert_time=anchored_on,
+            read_again = fetch_metrics(service=alert.service, alert_time=alert_time,
                                        rule=alert.rule)
         except Exception:
             logger.warning("metrics could not be read again", exc_info=True)
@@ -1521,17 +1521,15 @@ def _the_metrics_read(alert: Alert,
     # metrics tool's own (spec §16), not this loop's to name. Read for the rule
     # that paged, so the onset is measured on the series it fired on as well as
     # on the five.
-    anchored_on = to_iso(alert_time) if alert_time is not None else None
-
     narrator.say(
         RetrievalRequested,
         incident_id=narrator.incident_id,
         channel=RetrievalChannel.METRICS,
-        window_start=anchored_on
+        window_start=to_iso(alert_time) if alert_time is not None else None
     )
 
     try:
-        metric_buckets = fetch_metrics(service=alert.service, alert_time=anchored_on,
+        metric_buckets = fetch_metrics(service=alert.service, alert_time=alert_time,
                                        rule=alert.rule)
         metrics_answered = True
     except Exception as unanswered:
@@ -1565,7 +1563,7 @@ def _the_metrics_read(alert: Alert,
         # what fired. Read again until it is there, or until the wait allowed
         # runs out: only a window reaching it can call the alarm false.
         metric_buckets = _read_until_the_alarms_minute(
-            alert, anchored_on, metric_buckets, fetch_metrics, settings, sleep
+            alert, alert_time, metric_buckets, fetch_metrics, settings, sleep
         )
 
     # Only for a read that answered: one that did not is already said above, and

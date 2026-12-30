@@ -24,7 +24,7 @@ from __future__ import annotations
 
 from cache_store import CacheStore
 from code_host import BranchNotWritten, CodeHostWrites, PullRequestNotOpened
-from core import parse_iso
+from core import Moment
 from deployment_platform import DeploymentPlatformWrites
 from evidence_contract import FlagChange
 from fix_contract import OpenedPullRequest
@@ -235,7 +235,7 @@ def build_server(endpoint: WriteMcpEndpoint,
         return discarding.discard_cache_entries(service, keys, store)
 
     @mcp.tool()
-    def get_recent_flag_changes(service: str, since: str) -> list[FlagChange]:
+    def get_recent_flag_changes(service: str, since: Moment) -> list[FlagChange]:
         """Returns the toggles of `service`'s flags the provider recorded since `since`,
         oldest first - for each, the flag, the state it was changed to, when, and who
         by.
@@ -250,7 +250,7 @@ def build_server(endpoint: WriteMcpEndpoint,
         in which direction - so that a flag switched *off* into an incident is
         distinguishable from one that was off all along. The behavior lives
         behind the flag provider's port; this is registration only."""
-        return flags.changes_since(service, parse_iso(since))
+        return flags.changes_since(service, since)
 
     @mcp.tool()
     def whether_flag_was_made(planned: Planned[FlagUndo]) -> Made[FlagUndo] | NotMade[FlagUndo]:
@@ -279,7 +279,7 @@ def build_server(endpoint: WriteMcpEndpoint,
     @mcp.tool()
     def was_flag_changed_by_others_since(service: str | None,
                                          flag: str,
-                                         since: str) -> bool | None:
+                                         since: Moment) -> bool | None:
         """Answers whether anybody but Argus changed `service`'s `flag` at or after `since`,
         or nothing where nobody can say.
 
@@ -290,7 +290,7 @@ def build_server(endpoint: WriteMcpEndpoint,
         No answer is never "nobody": the two are the difference between putting
         a change back and overwriting a person. The behavior lives behind the
         flag provider's port; this is registration only."""
-        return flags.others_changed_since(service, flag, parse_iso(since))
+        return flags.others_changed_since(service, flag, since)
 
     @mcp.change(marked=False)
     def commit_to_new_branch(service: str,

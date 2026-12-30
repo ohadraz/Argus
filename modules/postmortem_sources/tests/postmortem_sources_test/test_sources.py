@@ -38,8 +38,14 @@ from argus_testkit import (
     the_answer_was,
     the_error_mentioned,
 )
-from core import the_minute, to_iso
-from evidence_contract import AlertRuleStanding, MetricBucket, SeriesQuery, ServiceUnderRule
+from core import the_minute
+from evidence_contract import (
+    AlertRuleStanding,
+    MetricBucket,
+    SeriesQuery,
+    ServiceUnderRule,
+    Window,
+)
 from pay_band_source import PayBandsByTitle, PayBandSourceUnavailable
 from postgres import Connections
 from postmortem_sources.sources import (
@@ -54,6 +60,7 @@ from revenue_source import Charge, RevenueSource
 
 DONT_CARE_START = datetime(2026, 9, 2, 11, 0, tzinfo=UTC)
 DONT_CARE_END = datetime(2026, 9, 2, 12, 30, tzinfo=UTC)
+DONT_CARE_WINDOW = Window(start=DONT_CARE_START, end=DONT_CARE_END)
 DONT_CARE_RULE = "dont-care-rule"
 SOME_SERVICE = "kukibuki-service"
 # What a read that failed says, which nothing here reads.
@@ -97,7 +104,7 @@ def test_the_postmortems_metrics_are_read_for_the_rule_that_paged() -> None:
         ) \
         .when(
             lambda: _the_sources_over(metrics_between=read).metrics(
-                SOME_SERVICE, DONT_CARE_START, DONT_CARE_END, some_rule
+                SOME_SERVICE, DONT_CARE_WINDOW, some_rule
             )
         ) \
         .then(
@@ -122,13 +129,15 @@ def test_an_incident_longer_than_one_window_serves_is_read_whole_in_turns() -> N
         ) \
         .when(
             lambda: _the_sources_over(metrics_between=read).metrics(
-                SOME_SERVICE, some_start, some_end, None
+                SOME_SERVICE, Window(start=some_start, end=some_end), None
             )
         ) \
         .then(
-            _the_windows_asked_for_were(read, [(some_start, some_start + span),
-                                               (some_start + span, some_start + 2 * span),
-                                               (some_start + 2 * span, some_end)])
+            _the_windows_asked_for_were(read, [
+                Window(start=some_start, end=some_start + span),
+                Window(start=some_start + span, end=some_start + 2 * span),
+                Window(start=some_start + 2 * span, end=some_end)
+            ])
         )
 
 
@@ -150,7 +159,7 @@ def test_the_minute_two_windows_share_is_read_once() -> None:
         .when(
             lambda: [bucket.bucket_id
                      for bucket in _the_sources_over(metrics_between=read).metrics(
-                         SOME_SERVICE, DONT_CARE_START, the_last_minute, None
+                         SOME_SERVICE, Window(start=DONT_CARE_START, end=the_last_minute), None
                      )]
         ) \
         .then(
@@ -171,7 +180,7 @@ def test_metrics_that_cannot_be_read_are_answered_as_none_read(
     Scenario() \
         .given(read := _metrics_answering(_NobodyAnswered())) \
         .when(lambda: _the_sources_over(metrics_between=read).metrics(
-            SOME_SERVICE, DONT_CARE_START, DONT_CARE_END, DONT_CARE_RULE
+            SOME_SERVICE, DONT_CARE_WINDOW, DONT_CARE_RULE
         )) \
         .then(
             all_of(
@@ -197,7 +206,7 @@ def test_metrics_one_window_of_which_cannot_be_read_are_none_read() -> None:
         ) \
         .when(
             lambda: _the_sources_over(metrics_between=read).metrics(
-                SOME_SERVICE, DONT_CARE_START, some_end, None
+                SOME_SERVICE, Window(start=DONT_CARE_START, end=some_end), None
             )
         ) \
         .then(
@@ -451,13 +460,11 @@ def _the_rule_asked_about_was(read: Mock, rule: str) -> Assertion[Any]:
     return assertion
 
 
-def _the_windows_asked_for_were(read: Mock,
-                                windows: list[tuple[datetime, datetime]]) -> Assertion[Any]:
+def _the_windows_asked_for_were(read: Mock, windows: list[Window]) -> Assertion[Any]:
     """Which window each read of the service's metrics named, in the order asked."""
     def assertion(dont_care_result: Any) -> bool:
-        asked = [(each.kwargs["service"], each.kwargs["window_start"], each.kwargs["window_end"])
-                 for each in read.call_args_list]
-        expected = [(SOME_SERVICE, to_iso(start), to_iso(end)) for start, end in windows]
+        asked = [(each.kwargs["service"], each.kwargs["window"]) for each in read.call_args_list]
+        expected = [(SOME_SERVICE, window) for window in windows]
 
         if asked != expected:
             raise AssertionError(

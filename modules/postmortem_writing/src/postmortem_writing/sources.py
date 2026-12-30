@@ -23,11 +23,10 @@ must not become a postmortem reporting that nobody responded.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import datetime
 from typing import Protocol
 
 from anomaly import AnomalyThresholds
-from evidence_contract import AlertRuleStanding, MetricBucket
+from evidence_contract import AlertRuleStanding, MetricBucket, Window
 from incident_cost import MoneySources
 from pydantic import BaseModel
 
@@ -45,8 +44,7 @@ class Metrics(Protocol):
 
     def __call__(self,
                  service: str,
-                 window_start: datetime,
-                 window_end: datetime,
+                 window: Window,
                  rule: str | None,
                  /) -> list[MetricBucket]: ...
 

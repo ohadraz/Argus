@@ -8,8 +8,9 @@ only the kernel: a thing the service logged, with its time, and what one read of
 them came to, a minute of its metrics, the rule that paged and the series it
 watches with what that measures, a level's unit, a change - a deploy or a flag's
 toggle - and what a deployment changed, where the pods ran and how a rollout stands,
-what the service depends on, and the windows all of it is read over
-(`EvidenceWindows`), which the read tier serves and the Investigator asks for.
+what the service depends on, the window one read is over (`Window`), and how wide
+one may be (`EvidenceWindows`), which the read tier serves and the Investigator
+asks for.
 A caller names this package and nothing under it.
 
 A walk's saved state holds these models, and is brought up by no step: a field
@@ -80,6 +81,9 @@ from evidence_contract.service_dependency import (
 from evidence_contract.unit import (
     Unit,
 )
+from evidence_contract.window import (
+    Window,
+)
 from evidence_contract.windows import (
     EvidenceWindows,
 )
@@ -123,6 +127,7 @@ __all__ = [
     "ServiceUnderRule",
     "Side",
     "Unit",
+    "Window",
     "WorseWhen",
     "as_a_change",
     "flag_state_name",

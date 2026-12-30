@@ -9,7 +9,7 @@ that an alert with no start time still gets read.
 
 from __future__ import annotations
 
-from datetime import timedelta
+from datetime import datetime, timedelta
 from unittest.mock import Mock, call, create_autospec
 
 import pytest
@@ -33,7 +33,6 @@ from investigation_agent_test.framework.assertions.tool_results import the_resul
 from investigation_agent_test.framework.builders.dispatcher import (
     A_SERVICE,
     AN_ALERT_MOMENT,
-    AN_ALERT_TIME,
     a_call_to,
     a_dispatcher,
 )
@@ -59,7 +58,7 @@ def test_a_metrics_call_reads_the_span_around_the_alert() -> None:
             lambda: some_dispatcher.hold(a_call_to(METRICS_TOOL))
         ) \
         .then(
-            _the_metrics_read_were_anchored_on(some_fetch_metrics, AN_ALERT_TIME)
+            _the_metrics_read_were_anchored_on(some_fetch_metrics, AN_ALERT_MOMENT)
         )
 
 
@@ -80,7 +79,7 @@ def test_a_metrics_call_reads_the_series_the_rule_watches() -> None:
             lambda: some_dispatcher.hold(a_call_to(METRICS_TOOL))
         ) \
         .then(
-            _the_metrics_read_were_anchored_on(some_fetch_metrics, AN_ALERT_TIME, some_rule)
+            _the_metrics_read_were_anchored_on(some_fetch_metrics, AN_ALERT_MOMENT, some_rule)
         )
 
 
@@ -333,7 +332,7 @@ def test_a_metrics_tier_that_would_not_answer_costs_one_channel_not_the_walk() -
 
 
 def _the_metrics_read_were_anchored_on(reader: Mock,
-                                       alert_time: str | None,
+                                       alert_time: datetime | None,
                                        rule: str | None = None) -> Assertion[ToolResult]:
     """What the investigated service's metrics were anchored on, and for which rule.
 

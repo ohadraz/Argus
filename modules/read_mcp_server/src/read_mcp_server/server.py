@@ -19,6 +19,7 @@ from typing import Annotated
 
 from alerting_platform import AlertingPlatform, AlertRuleUnreadable
 from code_host import CodeHostReads, RepositoryUnreadable
+from core import Moment
 from core.embedding import Embedder
 from deployment_platform import DeploymentPlatformReads
 from evidence_contract import (
@@ -33,6 +34,7 @@ from evidence_contract import (
     RolloutProgress,
     RuleSeries,
     ServiceDependency,
+    Window,
 )
 from fix_contract import CodeOutsideThePatch, SourceSearched
 from log_source import LogSource, LogSourceUnavailable
@@ -167,13 +169,11 @@ def _register_telemetry(mcp: TracedMCPServer,
     # can be read.
     def deploys(application: str,
                 *,
-                window_start: str,
-                window_end: str,
+                window: Window,
                 excluding_argus_s_own: bool) -> list[ChangeEvent]:
         return fetch_deploys(
             application,
-            window_start=window_start,
-            window_end=window_end,
+            window=window,
             platform=platform,
             code=code,
             excluding_argus_s_own=excluding_argus_s_own
@@ -188,9 +188,9 @@ def _register_telemetry(mcp: TracedMCPServer,
 
     @mcp.tool()
     def get_log_lines(service: str,
-                      alert_time: str | None = None,
-                      window_start: str | None = None,
-                      window_end: str | None = None,
+                      alert_time: Moment | None = None,
+                      window_start: Moment | None = None,
+                      window_end: Moment | None = None,
                       containing: str | None = None) -> LogsRead:
         """Returns what `service` logged over one window of an incident.
 
@@ -226,9 +226,9 @@ def _register_telemetry(mcp: TracedMCPServer,
 
     @mcp.tool()
     def get_metrics_summary(service: str,
-                            alert_time: str | None = None,
-                            window_start: str | None = None,
-                            window_end: str | None = None,
+                            alert_time: Moment | None = None,
+                            window_start: Moment | None = None,
+                            window_end: Moment | None = None,
                             rule: str | None = None) -> list[MetricBucket]:
         """Returns one service's per-minute aggregated metrics for one window of an
         incident.
@@ -254,8 +254,8 @@ def _register_telemetry(mcp: TracedMCPServer,
 
     @mcp.tool()
     def get_change_events(service: str,
-                          window_start: str,
-                          window_end: str,
+                          window_start: Moment,
+                          window_end: Moment,
                           *,
                           excluding_argus_s_own: bool = False) -> list[ChangeEvent]:
         """Returns what changed on a service within one window.
@@ -276,7 +276,7 @@ def _register_telemetry(mcp: TracedMCPServer,
         source says Argus made. The behavior, and the source injection seam,
         live in `retrieval.get_change_events`; this is registration only."""
         return retrieval.get_change_events(
-            service, window_start, window_end, source=changes,
+            service, Window(start=window_start, end=window_end), source=changes,
             excluding_argus_s_own=excluding_argus_s_own
         )
 

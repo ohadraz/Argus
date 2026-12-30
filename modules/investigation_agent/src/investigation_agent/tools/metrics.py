@@ -90,12 +90,12 @@ def read_metrics(call: ToolCall,
             "from what you have."
         ))
 
-    anchored_on = to_iso(alert_time) if alert_time is not None else None
     narrator.say(RetrievalRequested, incident_id=narrator.incident_id,
-                 channel=RetrievalChannel.METRICS, window_start=anchored_on)
+                 channel=RetrievalChannel.METRICS,
+                 window_start=to_iso(alert_time) if alert_time is not None else None)
 
     try:
-        buckets = fetch_metrics(service=service, alert_time=anchored_on, rule=rule)
+        buckets = fetch_metrics(service=service, alert_time=alert_time, rule=rule)
     except Exception as error:
         # Reported rather than raised, exactly as the other channels report it,
         # and this one was the exception among them. A read that fails here

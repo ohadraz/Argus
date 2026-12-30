@@ -22,7 +22,7 @@ from typing import Final
 
 from agent_runtime import ToolCall, ToolDefinition
 from anomaly import the_end_of_the_onset
-from core import the_second, to_iso
+from core import to_iso
 from evidence_contract import EvidenceWindows
 from incident_events import ChangesRetrieved, Narrator, RetrievalRequested
 from investigation_contract import MinutesSinceTheOnset, Reading, RetrievalChannel
@@ -119,8 +119,8 @@ def read_changes(call: ToolCall,
     if isinstance(window, str):
         return could_not_serve(call, window)
 
-    start, end = window
-    reading = Reading(RetrievalChannel.CHANGES, the_second(start), the_second(end))
+    start, end = window.start, window.end
+    reading = Reading(RetrievalChannel.CHANGES, start, end)
     if was_already_read(reading, already_read):
         return could_not_serve(call, (
             f"you already read the changes for {reading} in this investigation, and "
@@ -136,7 +136,7 @@ def read_changes(call: ToolCall,
         window_end=to_iso(end)
     )
     try:
-        changes = fetch_change_events(service, to_iso(start), to_iso(end))
+        changes = fetch_change_events(service, window)
     except Exception as error:
         # The source raises rather than answering emptily, and this is where that
         # lands. What the raising is for is the distinction below: "nothing

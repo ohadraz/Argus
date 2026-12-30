@@ -1,10 +1,12 @@
 from __future__ import annotations
 
-from datetime import datetime, timedelta
+from datetime import timedelta
 from typing import Self
 
 from core import DeclaredSettings
 from pydantic import Field, model_validator
+
+from evidence_contract.window import Window
 
 
 class EvidenceWindows(DeclaredSettings):
@@ -94,8 +96,10 @@ class EvidenceWindows(DeclaredSettings):
 
         return self
 
-    def the_log_window_served(self, start: datetime, end: datetime) -> tuple[datetime, datetime]:
-        """What is served of a log window from `start` to `end`: all of it, or its
-        last `log_max_window_minutes` where it is wider. The end is kept, since it is
-        the half certainly inside the incident."""
-        return max(start, end - timedelta(minutes=self.log_max_window_minutes)), end
+    def the_log_window_served(self, asked: Window) -> Window:
+        """What is served of the log window `asked` for: all of it, or its last
+        `log_max_window_minutes` where it is wider. The end is kept, since it is the
+        half certainly inside the incident."""
+        the_widest_served = timedelta(minutes=self.log_max_window_minutes)
+
+        return Window(start=max(asked.start, asked.end - the_widest_served), end=asked.end)

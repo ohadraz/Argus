@@ -89,6 +89,16 @@ locates the incident's onset, so a narrow metrics window can hide the very
 thing the caller is looking for, and per-minute aggregates are cheap enough
 that there is no reason to narrow it.
 
+For an alert dated so far ahead of the server's clock that its window would end
+before it starts, the window SHALL be empty, at its start, and the server SHALL
+log a warning. The read answers with nothing in it and is not refused, and the
+answer carries no remark on it.
+
+#### Scenario: An alert dated ahead of the clock is read over an empty window
+- **GIVEN** an alert time later than now by more than the phase's lookback
+- **WHEN** either tool is called with it and no explicit window
+- **THEN** the call succeeds with nothing in it, and a warning is logged
+
 #### Scenario: The log window is derived from the alert time and configured bounds
 - **GIVEN** the configured log lookback and lookahead
 - **WHEN** `get_log_lines` is called with an alert time and no explicit window
@@ -173,14 +183,15 @@ read SHALL say how many were in its remarks, apart from the entries.
 
 ### Requirement: The typed read client exposes both retrieval phases
 The system SHALL expose `get_metrics_summary` and the extended
-`get_log_lines`, including their alert time and window arguments, as typed
-functions on `read_mcp_client`, callable without constructing raw MCP tool
-arguments.
+`get_log_lines` as typed methods of `read_mcp_client`'s `ReadTier`, callable
+without constructing raw MCP tool arguments. `get_log_lines` SHALL take a window,
+and `get_metrics_summary` a window or the alert's time: a window as one value
+(`Window`) and a time as a moment, neither as text.
 
 #### Scenario: Both phases are callable through the typed client
 - **GIVEN** the `argus-read-mcp` server is running with an active scenario
-- **WHEN** `read_mcp_client.get_metrics_summary()` is called, and then
-  `read_mcp_client.get_log_lines(window_start=..., window_end=...)` with a
+- **WHEN** `ReadTier.get_metrics_summary(service=..., alert_time=...)` is
+  called, and then `ReadTier.get_log_lines(service=..., window=...)` with a
   window anchored on the onset taken from its result
 - **THEN** both calls succeed and the log lines returned fall within that
   window

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable
+from datetime import UTC, datetime, timedelta
 from typing import Any
 from unittest.mock import create_autospec
 
@@ -8,7 +9,9 @@ import pytest
 from argus_testkit import as_handed
 from argus_testkit.assertions import Assertion
 from argus_testkit.scenario import Scenario, attempting
+from core import to_iso
 from core.replay import Receipts
+from evidence_contract import Window
 from mcp.types import Tool
 from mcp_transport import Asking, McpClient, ReadMcpEndpoint
 from read_mcp_client import ReadTier, read_mcp
@@ -39,6 +42,9 @@ DONT_CARE_SERVICE = "dont-care-service"
 DONT_CARE_RULE = "dont-care-rule"
 DONT_CARE_TEXT = "dont care"
 DONT_CARE_PATH = "src/dont_care.py"
+
+SOME_MOMENT = datetime(2026, 8, 20, 11, 45, tzinfo=UTC)
+SOME_WINDOW = Window(start=SOME_MOMENT - timedelta(minutes=30), end=SOME_MOMENT)
 
 # Every read of a repository, asked about a service: which repository holds it is the
 # server's to look up, so the service has to reach it.
@@ -72,7 +78,8 @@ EVERY_READ_OF_A_REPOSITORY = [
 # Every read of what a service did, asked about one: whose log and whose
 # metrics are whose is each source's to know, so the service has to reach it.
 EVERY_READ_OF_WHAT_A_SERVICE_DID = [
-    pytest.param(lambda read: read.get_log_lines(service=SOME_SERVICE), id="log-lines"),
+    pytest.param(lambda read: read.get_log_lines(service=SOME_SERVICE, window=SOME_WINDOW),
+                 id="log-lines"),
     pytest.param(lambda read: read.get_metrics_summary(service=SOME_SERVICE),
                  id="metrics-summary"),
     pytest.param(lambda read: read.get_alert_rule(DONT_CARE_RULE, service=SOME_SERVICE),
@@ -82,8 +89,7 @@ EVERY_READ_OF_WHAT_A_SERVICE_DID = [
 # Every read the read tier serves, asked as a caller asks it.
 EVERY_READ = [
     *EVERY_READ_OF_WHAT_A_SERVICE_DID,
-    pytest.param(lambda read: read.get_change_events(DONT_CARE_SERVICE, DONT_CARE_TEXT,
-                                                     DONT_CARE_TEXT),
+    pytest.param(lambda read: read.get_change_events(DONT_CARE_SERVICE, SOME_WINDOW),
                  id="change-events"),
     pytest.param(lambda read: read.get_what_a_deployment_changed(DONT_CARE_SERVICE,
                                                                  SOME_REVISION),
@@ -97,6 +103,16 @@ EVERY_READ = [
     pytest.param(lambda read: read.get_service_dependencies(DONT_CARE_SERVICE),
                  id="service-dependencies"),
     *EVERY_READ_OF_A_REPOSITORY
+]
+
+# Every read over a window of time, asked for the same one.
+EVERY_READ_OVER_A_WINDOW = [
+    pytest.param(lambda read: read.get_log_lines(service=SOME_SERVICE, window=SOME_WINDOW),
+                 id="log-lines"),
+    pytest.param(lambda read: read.get_metrics_summary(service=SOME_SERVICE, window=SOME_WINDOW),
+                 id="metrics-summary"),
+    pytest.param(lambda read: read.get_change_events(SOME_SERVICE, SOME_WINDOW),
+                 id="change-events")
 ]
 
 
@@ -192,6 +208,43 @@ def test_a_read_about_one_service_says_which(
 
 
 @pytest.mark.unit
+@pytest.mark.parametrize("asking", EVERY_READ_OVER_A_WINDOW)
+def test_a_window_goes_out_as_the_two_texts_the_tier_takes_it_by(
+        asking: Callable[[ReadTier], object]) -> None:
+    # A read tier of another release is asked the same way: under another name it would
+    # serve a window of its own choosing, and nothing would say so.
+    Scenario() \
+        .given(
+            client := create_autospec(McpClient, instance=True)
+        ) \
+        .when(
+            attempting(lambda: asking(ReadTier(client)))
+        ) \
+        .then(
+            _it_was_asked_with(client, window_start=to_iso(SOME_WINDOW.start),
+                               window_end=to_iso(SOME_WINDOW.end))
+        )
+
+
+@pytest.mark.unit
+def test_an_alert_s_moment_goes_out_as_text_and_no_window_with_it() -> None:
+    # The window is then the tier's to derive, and it derives one only where it is
+    # named no end of any.
+    Scenario() \
+        .given(
+            client := create_autospec(McpClient, instance=True)
+        ) \
+        .when(
+            attempting(lambda: ReadTier(client).get_metrics_summary(service=SOME_SERVICE,
+                                                                    alert_time=SOME_MOMENT))
+        ) \
+        .then(
+            _it_was_asked_with(client, alert_time=to_iso(SOME_MOMENT), window_start=None,
+                               window_end=None)
+        )
+
+
+@pytest.mark.unit
 def test_the_tier_offers_what_its_own_session_lists() -> None:
     # The offer is read off the tier the agent will ask, never a listing kept
     # anywhere else: that would be a second definition of every tool.
@@ -282,6 +335,24 @@ def _it_was_asked_about(client: Any, service: str) -> Assertion[object]:
                 f"Expected one call asked about the service [{service}], and those made "
                 f"were about {asked}."
             )
+
+        return True
+
+    return assertion
+
+
+def _it_was_asked_with(client: Any, **expected: object) -> Assertion[object]:
+    """That the one call made carried each of `expected`, whatever else it carried."""
+    def assertion(dont_care_result: object) -> bool:
+        if client.call.call_count != 1:
+            raise AssertionError(f"Expected one call made, and there were "
+                                 f"{client.call.call_count}.")
+
+        carried = {name: client.call.call_args.kwargs.get(name, "nothing") for name in expected}
+
+        if carried != expected:
+            raise AssertionError(f"Expected [{client.call.call_args.args[0]}] asked with "
+                                 f"{expected}, and it was asked with {carried}.")
 
         return True
 

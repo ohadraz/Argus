@@ -10,6 +10,11 @@ that reads what the service logged over the requested window and returns the
 entries holding the text `containing` names, or every entry where it names none:
 each entry with its time, and the window that was served.
 
+Every moment the server's tools take SHALL be ISO-8601 text on the wire, read to
+the second, and as UTC where it names no zone. A call whose `window_end` precedes
+its `window_start` SHALL be refused rather than answered with nothing, since a
+read of nothing says that nothing happened.
+
 #### Scenario: get_log_lines returns the Target Service's current log
 - **GIVEN** the Target Service has log entries available at `GET /logs`
 - **WHEN** `get_log_lines` is called with no alert time, window or `containing`
@@ -22,17 +27,27 @@ each entry with its time, and the window that was served.
 - **THEN** the returned lines match that scenario's currently seeded log
   entries
 
+#### Scenario: A window whose ends are the wrong way round is refused
+- **GIVEN** a `window_end` that precedes its `window_start`
+- **WHEN** `get_log_lines`, `get_metrics_summary` or `get_change_events` is
+  called with both
+- **THEN** the call fails, saying that the window ends before it starts
+
 ### Requirement: A typed client package exposes the read server's tools
 The system SHALL provide a `read_mcp_client` package, separate from the server
 package, exposing each of `argus-read-mcp`'s tools as a typed method of
 `ReadTier` - the class `read_mcp_client.read_mcp(endpoint)` builds over one
 session held to the server - that performs a real MCP call over the
-streamable-HTTP transport.
+streamable-HTTP transport. A method that reads over a window SHALL take it as one
+value, `evidence_contract.Window`, and put its two ends on the wire as the tool's
+`window_start` and `window_end`.
 
 #### Scenario: Calling the read server through its typed client succeeds
 - **GIVEN** the `argus-read-mcp` server is running
-- **WHEN** `get_log_lines()` is called on the `ReadTier` that `read_mcp` built
-- **THEN** it returns the Target Service's current log lines, without raising
+- **WHEN** `get_log_lines(service=..., window=...)` is called on the `ReadTier`
+  that `read_mcp` built
+- **THEN** it returns the Target Service's log lines in that window, without
+  raising
 
 #### Scenario: Consuming the client does not require the server package
 - **GIVEN** a module that calls `argus-read-mcp` tools
@@ -67,7 +82,7 @@ already exposes the server's other tools.
 #### Scenario: Calling the change-event tool through its typed client succeeds
 - **GIVEN** the `argus-read-mcp` server is running and its change source is
   reachable
-- **WHEN** `ReadTier.get_change_events(...)` is called
+- **WHEN** `ReadTier.get_change_events(service, window)` is called
 - **THEN** it returns the change events for the requested window, without
   raising
 

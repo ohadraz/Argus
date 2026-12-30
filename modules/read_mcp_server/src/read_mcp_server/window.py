@@ -1,30 +1,21 @@
 from __future__ import annotations
 
+import logging
 from datetime import datetime, timedelta
-from typing import NamedTuple
 
-from core import Now, parse_iso, utc_now
-from evidence_contract import EvidenceWindows
+from core import Now, to_iso, utc_now
+from evidence_contract import EvidenceWindows, Window
 
-
-class ResolvedWindow(NamedTuple):
-    """The time window a retrieval call actually ran against.
-
-    Always both ends, since a source answers for a window and never for all it
-    holds.
-    """
-
-    start: datetime
-    end: datetime
+logger = logging.getLogger(__name__)
 
 
-def _resolve_window(alert_time: str | None,
-                    window_start: str | None,
-                    window_end: str | None,
+def _resolve_window(alert_time: datetime | None,
+                    window_start: datetime | None,
+                    window_end: datetime | None,
                     lookback_minutes: int,
                     lookahead_minutes: int,
                     max_span_minutes: int,
-                    now: Now) -> ResolvedWindow:
+                    now: Now) -> Window:
     """Works out which time window a retrieval call should run against.
 
     An explicit `window_start`/`window_end` wins; otherwise an `alert_time`
@@ -34,39 +25,50 @@ def _resolve_window(alert_time: str | None,
     cut to `max_span_minutes` from its start, and one with a single end is that
     long, from the end it names. Neither an alert time nor a window is
     `max_span_minutes` up to now.
+
+    For an alert dated so far ahead of this clock that the upper bound falls
+    before the start, the window is empty, at its start, and a warning is logged:
+    nothing has been written that late, and whoever dates the alert is who has to
+    know.
+
+    Always both ends, since a source answers for a window and never for all it
+    holds. Raises `ValueError` for an explicit window whose ends are the wrong way
+    round: read as an empty one, it would say that nothing happened.
     """
     max_span = timedelta(minutes=max_span_minutes)
-    start = parse_iso(window_start) if window_start is not None else None
-    end = parse_iso(window_end) if window_end is not None else None
 
-    if start is not None and end is not None:
-        return ResolvedWindow(start=start, end=min(end, start + max_span))
+    if window_start is not None and window_end is not None:
+        return Window(start=window_start, end=min(window_end, window_start + max_span))
 
-    if start is not None:
-        return ResolvedWindow(start=start, end=start + max_span)
+    if window_start is not None:
+        return Window(start=window_start, end=window_start + max_span)
 
-    if end is not None:
-        return ResolvedWindow(start=end - max_span, end=end)
+    if window_end is not None:
+        return Window(start=window_end - max_span, end=window_end)
 
     if alert_time is None:
         until = now()
 
-        return ResolvedWindow(start=until - max_span, end=until)
+        return Window(start=until - max_span, end=until)
 
-    anchor = parse_iso(alert_time)
+    start = alert_time - timedelta(minutes=lookback_minutes)
+    end = min(now(), alert_time + timedelta(minutes=lookahead_minutes))
 
-    return ResolvedWindow(
-        start=anchor - timedelta(minutes=lookback_minutes),
-        end=min(now(), anchor + timedelta(minutes=lookahead_minutes))
-    )
+    if end < start:
+        logger.warning("an alert is dated ahead of the clock, so its window is empty",
+                       extra={"alert_time": to_iso(alert_time)})
+
+        return Window(start=start, end=start)
+
+    return Window(start=start, end=end)
 
 
-def resolve_log_window(alert_time: str | None = None,
-                       window_start: str | None = None,
-                       window_end: str | None = None,
+def resolve_log_window(alert_time: datetime | None = None,
+                       window_start: datetime | None = None,
+                       window_end: datetime | None = None,
                        *,
                        settings: EvidenceWindows,
-                       now: Now = utc_now) -> ResolvedWindow:
+                       now: Now = utc_now) -> Window:
     """The window a `get_log_lines` call runs against.
 
     Log lines are the expensive phase, so the configured lookback/lookahead
@@ -77,8 +79,7 @@ def resolve_log_window(alert_time: str | None = None,
     nearest the alarm is never the one left out.
     """
     if window_start is not None and window_end is not None:
-        return ResolvedWindow(*settings.the_log_window_served(parse_iso(window_start),
-                                                              parse_iso(window_end)))
+        return settings.the_log_window_served(Window(start=window_start, end=window_end))
 
     return _resolve_window(
         alert_time,
@@ -91,12 +92,12 @@ def resolve_log_window(alert_time: str | None = None,
     )
 
 
-def resolve_metrics_window(alert_time: str | None = None,
-                           window_start: str | None = None,
-                           window_end: str | None = None,
+def resolve_metrics_window(alert_time: datetime | None = None,
+                           window_start: datetime | None = None,
+                           window_end: datetime | None = None,
                            *,
                            settings: EvidenceWindows,
-                           now: Now = utc_now) -> ResolvedWindow:
+                           now: Now = utc_now) -> Window:
     """The window a `get_metrics_summary` call runs against.
 
     One fixed, wide span rather than something that narrows and widens:

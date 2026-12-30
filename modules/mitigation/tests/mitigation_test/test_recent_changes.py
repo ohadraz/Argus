@@ -20,8 +20,7 @@ from argus_testkit import (
     the_answer_was,
     the_same_error_reached_the_caller,
 )
-from core import to_iso
-from evidence_contract import ChangeEvent, FlagChange, FlagHistory
+from evidence_contract import ChangeEvent, FlagChange, FlagHistory, Window
 from mitigation.recent_changes import (
     DeploymentsBetween,
     FlagChangesSince,
@@ -61,7 +60,7 @@ def test_the_service_s_history_is_asked_for_one_lookback_back_from_now() -> None
             )
         ) \
         .then(
-            _it_asked_from(fetch, to_iso(some_moment - some_lookback))
+            _it_asked_from(fetch, some_moment - some_lookback)
         )
 
 
@@ -93,7 +92,7 @@ def test_the_window_ends_at_an_onset_the_alert_stated() -> None:
             )
         ) \
         .then(
-            _it_asked_from(fetch, to_iso(a_week_earlier - some_lookback))
+            _it_asked_from(fetch, a_week_earlier - some_lookback)
         )
 
 
@@ -386,7 +385,7 @@ def test_a_deploy_history_that_could_not_be_read_is_never_an_empty_one() -> None
         )
 
 
-def _it_asked_from(fetch: MagicMock, moment: str) -> Assertion[object]:
+def _it_asked_from(fetch: MagicMock, moment: datetime) -> Assertion[object]:
     def assertion(_answer: object) -> bool:
         if fetch.call_args.kwargs != {"service": SOME_SERVICE, "since": moment}:
             raise AssertionError(
@@ -479,8 +478,7 @@ def _it_asked_for_the_window(fetch: MagicMock,
     def assertion(dont_care_deployments: list[ChangeEvent]) -> bool:
         expected = {
             "service": service,
-            "window_start": to_iso(starting),
-            "window_end": to_iso(ending)
+            "window": Window(start=starting, end=ending)
         }
         asked = {name: value for name, value in fetch.call_args.kwargs.items()
                  if name in expected}

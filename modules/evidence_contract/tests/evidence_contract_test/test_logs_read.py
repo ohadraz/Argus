@@ -12,7 +12,7 @@ from datetime import UTC, datetime, timedelta
 import pytest
 from argus_testkit import Assertion, Scenario, all_of, the_answer_was
 from core import the_second, to_iso
-from evidence_contract import DatedEntry, LogsRead
+from evidence_contract import DatedEntry, LogsRead, Window
 
 SOME_MOMENT = datetime(2026, 11, 25, 9, 0, 1, tzinfo=UTC)
 A_FRACTION = timedelta(milliseconds=250)
@@ -35,8 +35,8 @@ def test_a_read_comes_back_from_json_as_it_went() -> None:
     # down would leave a read unequal to itself read back.
     a_moment_with_a_fraction = SOME_MOMENT + A_FRACTION
     a_read = LogsRead(
-        since=SOME_MOMENT - timedelta(minutes=1),
-        until=SOME_MOMENT + timedelta(minutes=1),
+        window=Window(start=SOME_MOMENT - timedelta(minutes=1),
+                      end=SOME_MOMENT + timedelta(minutes=1)),
         entries=[DatedEntry(at=a_moment_with_a_fraction, text=SOME_WORDS)],
         remarks=["1 log line has no timestamp."]
     )

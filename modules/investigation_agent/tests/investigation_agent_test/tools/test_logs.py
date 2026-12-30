@@ -21,7 +21,7 @@ import pytest
 from agent_runtime import RETRIEVED_TAG, ToolCall, ToolDefinition, ToolResult
 from argus_testkit import Assertion, Scenario, all_of, calling
 from core import parse_iso, to_iso
-from evidence_contract import DatedEntry
+from evidence_contract import DatedEntry, Window
 from incident_events import (
     IncidentEvent,
     LogsRetrieved,
@@ -1063,6 +1063,11 @@ def _the_entries_published_were(published: list[IncidentEvent],
     return assertion
 
 
+def _the_window(start: str, end: str) -> Window:
+    """What the log channel is asked for where the model named these two instants."""
+    return Window(start=parse_iso(start), end=parse_iso(end))
+
+
 def _the_logs_read_were(reader: Mock,
                         window_start: str,
                         window_end: str,
@@ -1075,7 +1080,7 @@ def _the_logs_read_were(reader: Mock,
     signature, so every comparison fails while printing identically.
     """
     def assertion(dont_care_result: ToolResult) -> bool:
-        asked_for = call(service=A_SERVICE, window_start=window_start, window_end=window_end,
+        asked_for = call(service=A_SERVICE, window=_the_window(window_start, window_end),
                          containing=containing)
 
         if reader.call_count != 1 or reader.call_args != asked_for:
@@ -1097,8 +1102,8 @@ def _the_window_was_read(reader: Mock,
     """The service's log asked for one window once per text, in order - each
     narrowed to that text, or to nothing where it is `NOT_NARROWED`."""
     def assertion(dont_care_result: ToolResult) -> bool:
-        asked_for = [call(service=A_SERVICE, window_start=window_start,
-                          window_end=window_end, containing=text)
+        asked_for = [call(service=A_SERVICE, window=_the_window(window_start, window_end),
+                          containing=text)
                      for text in narrowed_to]
 
         if reader.call_args_list != asked_for:

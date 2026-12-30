@@ -8,8 +8,8 @@ from datetime import datetime, timedelta
 from typing import NamedTuple, Protocol
 
 from anomaly import the_end_of_the_onset
-from core import Now, to_iso, utc_now
-from evidence_contract import ChangeEvent, FlagChange, FlagHistory
+from core import Now, utc_now
+from evidence_contract import ChangeEvent, FlagChange, FlagHistory, Window
 
 from mitigation.settings import MitigationSettings
 
@@ -18,7 +18,7 @@ from mitigation.settings import MitigationSettings
 # configuration says: `fetch_recent_flag_changes` works the start out from the
 # lookback and, where one was stated, the onset.
 class FlagChangesSince(Protocol):
-    def __call__(self, *, service: str, since: str) -> list[FlagChange]: ...
+    def __call__(self, *, service: str, since: datetime) -> list[FlagChange]: ...
 
 
 class DeploymentsBetween(Protocol):
@@ -34,12 +34,13 @@ class DeploymentsBetween(Protocol):
     def __call__(self,
                  *,
                  service: str,
-                 window_start: str,
-                 window_end: str,
+                 window: Window,
                  excluding_argus_s_own: bool) -> list[ChangeEvent]: ...
 
 
 class _Span(NamedTuple):
+    # Not a `Window`, which is to the second: cut at one, a flag switched on within the
+    # current second would be left out.
     since: datetime
     until: datetime
 
@@ -116,7 +117,7 @@ def fetch_recent_flag_changes(
     few seconds into the minute it broke is read by both.
     """
     looked_at = _the_span_looked_back_over(settings, onset, now)
-    changes = fetch(service=service, since=to_iso(looked_at.since))
+    changes = fetch(service=service, since=looked_at.since)
 
     return FlagHistory(
         changes=[change for change in changes
@@ -151,7 +152,6 @@ def fetch_recent_deployments(
 
     return fetch(
         service=service,
-        window_start=to_iso(looked_at.since),
-        window_end=to_iso(looked_at.until),
+        window=Window(start=looked_at.since, end=looked_at.until),
         excluding_argus_s_own=True
     )

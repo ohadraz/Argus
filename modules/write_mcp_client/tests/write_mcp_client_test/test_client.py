@@ -12,6 +12,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from typing import Any, Final
 from unittest.mock import create_autospec
 
@@ -85,7 +86,7 @@ from write_mcp_client_test.a_running_deployment_platform import (
 )
 from write_mcp_client_test.a_running_write_server import THE_PROVIDER_S_TIME
 
-SINCE = "2026-08-20T11:00:00Z"
+SINCE = datetime(2026, 8, 20, 11, tzinfo=UTC)
 
 
 SOME_CARD = "Tesla-V100-SXM2-16GB"
@@ -398,7 +399,7 @@ EVERY_CALL_OF_NO_KIND = [
                  id="restart"),
     pytest.param(lambda tier: tier.get_recent_flag_changes(WHOSE_FLAG_IT_IS, SINCE),
                  "get_recent_flag_changes", Asking.READ,
-                 {"service": WHOSE_FLAG_IT_IS, "since": SINCE},
+                 {"service": WHOSE_FLAG_IT_IS, "since": to_iso(SINCE)},
                  id="recent-flag-changes"),
     pytest.param(lambda tier: tier.commit_to_new_branch(
         SOME_FIX_BRANCH, SOME_COMMIT, SOME_FILES, SOME_MESSAGE, service=SOME_SERVICE),

@@ -8,6 +8,8 @@ from typing import override
 from core import Moment, to_iso
 from pydantic import BaseModel, ConfigDict
 
+from evidence_contract.window import Window
+
 
 class DatedEntry(BaseModel):
     """One thing a service logged, and when: every line it took to say it,
@@ -35,13 +37,12 @@ class LogsRead(BaseModel):
     """What a service logged over one window, and what the read tier says of the
     read.
 
-    `since` and `until` are the window that was served, which the ceiling can
-    make narrower than the one asked for. `remarks` are the read tier's own
-    sentences, never the service's. Entries are in the order they were logged,
-    which is the only order between two of the same second.
+    `window` is the one that was served, which the ceiling can make narrower than
+    the one asked for. `remarks` are the read tier's own sentences, never the
+    service's. Entries are in the order they were logged, which is the only order
+    between two of the same second.
     """
 
-    since: Moment
-    until: Moment
+    window: Window
     entries: list[DatedEntry]
     remarks: list[str]

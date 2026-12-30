@@ -43,6 +43,7 @@ from evidence_contract import (
     MetricBucket,
     RuleSeries,
     SeriesQuery,
+    Window,
 )
 from log_source import LogSource, LogSourceUnavailable
 from metrics_source import MetricsSource, MetricsSourceUnavailable
@@ -53,8 +54,6 @@ from read_mcp_server.retrieval import (
     get_log_lines,
     get_metrics_summary,
 )
-
-from read_mcp_server_test.framework.timestamps import an_iso_minute
 
 MINUTES_IN_A_DAY = 24 * 60
 MINUTES_IN_A_MONTH = 30 * MINUTES_IN_A_DAY
@@ -70,6 +69,8 @@ A_CHANGE_MINUTE = "2026-08-20T11:05:00Z"
 # The file an error's traceback names, which the line announcing it does not.
 SOME_FAULTING_FILE = "/app/pricing_service.py"
 A_WHILE = timedelta(hours=1)
+A_WINDOW_AROUND_THE_CHANGE = Window(start=parse_iso(A_CHANGE_MINUTE) - A_WHILE,
+                                    end=parse_iso(A_CHANGE_MINUTE) + A_WHILE)
 
 # The windows these retrievals run against, stated rather than read from
 # the environment. The clamp tests are arithmetic on the ceiling, and a
@@ -98,7 +99,7 @@ def test_get_log_lines_asks_the_source_for_the_services_window_around_the_alert(
         .when(
             lambda: get_log_lines(
                 SOME_SERVICE,
-                alert_time=an_iso_minute(some_alert_time),
+                alert_time=some_alert_time,
                 fetch=log_source,
                 settings=CONFIGURED_WINDOWS
             )
@@ -129,9 +130,9 @@ def test_get_log_lines_explicit_window_overrides_the_alert_time() -> None:
         .when(
             lambda: get_log_lines(
                 SOME_SERVICE,
-                alert_time=an_iso_minute(some_alert_time),
-                window_start=an_iso_minute(some_window_start),
-                window_end=an_iso_minute(some_window_end),
+                alert_time=some_alert_time,
+                window_start=some_window_start,
+                window_end=some_window_end,
                 fetch=log_source,
                 settings=CONFIGURED_WINDOWS
             )
@@ -186,7 +187,7 @@ def test_get_log_lines_returns_each_entry_with_its_time_in_the_source_s_order() 
         .when(
             lambda: get_log_lines(
                 SOME_SERVICE,
-                alert_time=an_iso_minute(some_minute),
+                alert_time=some_minute,
                 fetch=_a_log_source_holding(some_entries),
                 settings=CONFIGURED_WINDOWS
             )
@@ -214,8 +215,8 @@ def test_get_log_lines_says_the_window_it_served() -> None:
         .when(
             lambda: get_log_lines(
                 SOME_SERVICE,
-                window_start=an_iso_minute(an_over_span_window_start),
-                window_end=an_iso_minute(some_window_end),
+                window_start=an_over_span_window_start,
+                window_end=some_window_end,
                 fetch=log_source,
                 settings=CONFIGURED_WINDOWS
             )
@@ -227,7 +228,7 @@ def test_get_log_lines_says_the_window_it_served() -> None:
                 started_at=the_start_served,
                 ended_at=some_window_end
             ),
-            _the_window_served_was(the_start_served, some_window_end),
+            _the_window_served_was(Window(start=the_start_served, end=some_window_end)),
             _the_remarks_are([]),
             _the_entries_are([some_entry])
         ))
@@ -244,7 +245,7 @@ def test_get_log_lines_leaves_out_entries_nothing_dates_and_says_how_many() -> N
         .when(
             lambda: get_log_lines(
                 SOME_SERVICE,
-                alert_time=an_iso_minute(some_minute),
+                alert_time=some_minute,
                 fetch=_a_log_source_holding([
                     _an_undated_entry("    return total / count"),
                     _an_undated_entry("ZeroDivisionError: division by zero"),
@@ -273,7 +274,7 @@ def test_get_log_lines_counts_only_the_undated_entries_the_read_asked_for() -> N
         .when(
             lambda: get_log_lines(
                 SOME_SERVICE,
-                alert_time=an_iso_minute(some_minute),
+                alert_time=some_minute,
                 containing=some_error,
                 fetch=_a_log_source_holding([
                     _an_undated_entry("    return total / count"),
@@ -305,7 +306,7 @@ def test_get_log_lines_narrowed_to_a_text_in_a_traceback_returns_the_whole_entry
         .when(
             lambda: get_log_lines(
                 SOME_SERVICE,
-                alert_time=an_iso_minute(some_minute),
+                alert_time=some_minute,
                 containing=a_text_only_the_traceback_holds,
                 fetch=_a_log_source_holding([some_error, _an_entry(some_minute)]),
                 settings=CONFIGURED_WINDOWS
@@ -329,7 +330,7 @@ def test_get_log_lines_keeps_the_entries_containing_the_text_in_any_case() -> No
         .when(
             lambda: get_log_lines(
                 SOME_SERVICE,
-                alert_time=an_iso_minute(some_minute),
+                alert_time=some_minute,
                 containing=some_error.swapcase(),
                 fetch=_a_log_source_holding([an_entry_saying_it, _an_entry(some_minute),
                                              an_entry_shouting_it]),
@@ -353,7 +354,7 @@ def test_get_log_lines_narrowed_to_a_time_keeps_the_entries_of_that_time() -> No
         .when(
             lambda: get_log_lines(
                 SOME_SERVICE,
-                alert_time=an_iso_minute(some_minute),
+                alert_time=some_minute,
                 containing=that_minute_s_hour_and_minute,
                 fetch=_a_log_source_holding([
                     _an_entry(some_minute - timedelta(minutes=1)),
@@ -380,7 +381,7 @@ def test_an_unreadable_log_source_surfaces_as_a_failure() -> None:
             attempting(
                 lambda: get_log_lines(
                     SOME_SERVICE,
-                    alert_time=an_iso_minute(_an_alert_time(seed=SOME_SEED)),
+                    alert_time=_an_alert_time(seed=SOME_SEED),
                     fetch=log_source,
                     settings=CONFIGURED_WINDOWS
                 )
@@ -404,7 +405,7 @@ def test_get_metrics_summary_returns_what_the_source_reports() -> None:
         .when(
             lambda: get_metrics_summary(
                 SOME_SERVICE,
-                alert_time=an_iso_minute(some_alert_time),
+                alert_time=some_alert_time,
                 settings=CONFIGURED_WINDOWS,
                 source=metrics_source,
                 series_of=_a_platform_following_nothing()
@@ -431,7 +432,7 @@ def test_get_metrics_summary_asks_the_source_for_the_window_around_the_alert() -
         .when(
             lambda: get_metrics_summary(
                 SOME_SERVICE,
-                alert_time=an_iso_minute(some_alert_time),
+                alert_time=some_alert_time,
                 settings=CONFIGURED_WINDOWS,
                 source=metrics_source,
                 series_of=_a_platform_following_nothing()
@@ -461,7 +462,7 @@ def test_get_metrics_summary_for_a_live_incident_asks_for_the_window_up_to_now()
         .when(
             lambda: get_metrics_summary(
                 SOME_SERVICE,
-                alert_time=an_iso_minute(some_alert_time),
+                alert_time=some_alert_time,
                 settings=CONFIGURED_WINDOWS,
                 source=metrics_source,
                 series_of=_a_platform_following_nothing(),
@@ -525,7 +526,7 @@ def test_an_unreadable_metrics_source_surfaces_as_a_failure() -> None:
             attempting(
                 lambda: get_metrics_summary(
                     SOME_SERVICE,
-                    alert_time=an_iso_minute(_an_alert_time(seed=SOME_SEED)),
+                    alert_time=_an_alert_time(seed=SOME_SEED),
                     settings=CONFIGURED_WINDOWS,
                     source=metrics_source,
                     series_of=_a_platform_following_nothing()
@@ -553,7 +554,7 @@ def test_get_metrics_summary_for_a_rule_asks_the_source_for_the_rules_series() -
         .when(
             lambda: get_metrics_summary(
                 SOME_SERVICE,
-                alert_time=an_iso_minute(_an_alert_time(seed=SOME_SEED)),
+                alert_time=_an_alert_time(seed=SOME_SEED),
                 rule=some_rule,
                 settings=CONFIGURED_WINDOWS,
                 source=metrics_source,
@@ -604,7 +605,7 @@ def test_get_metrics_summary_for_no_rule_asks_for_no_rules_series() -> None:
         .when(
             lambda: get_metrics_summary(
                 SOME_SERVICE,
-                alert_time=an_iso_minute(_an_alert_time(seed=SOME_SEED)),
+                alert_time=_an_alert_time(seed=SOME_SEED),
                 settings=CONFIGURED_WINDOWS,
                 source=metrics_source,
                 series_of=_a_platform_following_nothing()
@@ -629,7 +630,7 @@ def test_a_rule_whose_series_cannot_be_followed_reads_the_window_without_it() ->
         .when(
             lambda: get_metrics_summary(
                 SOME_SERVICE,
-                alert_time=an_iso_minute(_an_alert_time(seed=SOME_SEED)),
+                alert_time=_an_alert_time(seed=SOME_SEED),
                 rule=some_rule,
                 settings=CONFIGURED_WINDOWS,
                 source=metrics_source,
@@ -656,8 +657,7 @@ def test_the_changes_the_source_reports_are_returned() -> None:
         .when(
             lambda: get_change_events(
                 SOME_SERVICE,
-                window_start=_a_while_before(A_CHANGE_MINUTE),
-                window_end=_a_while_after(A_CHANGE_MINUTE),
+                window=A_WINDOW_AROUND_THE_CHANGE,
                 source=change_source
             )
         ) \
@@ -681,8 +681,7 @@ def test_a_window_containing_no_change_is_not_an_error() -> None:
         .when(
             lambda: get_change_events(
                 SOME_SERVICE,
-                window_start=_a_while_before(A_CHANGE_MINUTE),
-                window_end=_a_while_after(A_CHANGE_MINUTE),
+                window=A_WINDOW_AROUND_THE_CHANGE,
                 source=change_source
             )
         ) \
@@ -693,8 +692,6 @@ def test_a_window_containing_no_change_is_not_an_error() -> None:
 
 @pytest.mark.unit
 def test_the_service_and_window_asked_about_are_the_ones_passed_on() -> None:
-    some_window_start = _a_while_before(A_CHANGE_MINUTE)
-    some_window_end = _a_while_after(A_CHANGE_MINUTE)
     change_source = _a_mock_change_source()
     the_change_source_reported = partial(returning, change_source)
     the_source_was_asked_about = partial(_the_source_was_asked_about, change_source)
@@ -706,15 +703,12 @@ def test_the_service_and_window_asked_about_are_the_ones_passed_on() -> None:
         .when(
             lambda: get_change_events(
                 SOME_SERVICE,
-                window_start=some_window_start,
-                window_end=some_window_end,
+                window=A_WINDOW_AROUND_THE_CHANGE,
                 source=change_source
             )
         ) \
         .then(
-            the_source_was_asked_about(
-                SOME_SERVICE, window_start=some_window_start, window_end=some_window_end
-            )
+            the_source_was_asked_about(SOME_SERVICE, A_WINDOW_AROUND_THE_CHANGE)
         )
 
 
@@ -733,8 +727,7 @@ def test_whether_argus_s_own_changes_are_left_out_is_passed_on(*, excluding: boo
         .when(
             lambda: get_change_events(
                 SOME_SERVICE,
-                window_start=_a_while_before(A_CHANGE_MINUTE),
-                window_end=_a_while_after(A_CHANGE_MINUTE),
+                window=A_WINDOW_AROUND_THE_CHANGE,
                 source=change_source,
                 excluding_argus_s_own=excluding
             )
@@ -762,8 +755,7 @@ def test_an_unreachable_source_surfaces_as_a_failure() -> None:
             attempting(
                 lambda: get_change_events(
                     SOME_SERVICE,
-                    window_start=_a_while_before(A_CHANGE_MINUTE),
-                    window_end=_a_while_after(A_CHANGE_MINUTE),
+                    window=A_WINDOW_AROUND_THE_CHANGE,
                     source=change_source
                 )
             )
@@ -804,14 +796,13 @@ def _the_remarks_are(expected: list[str]) -> Assertion[LogsRead]:
     return assertion
 
 
-def _the_window_served_was(since: datetime, until: datetime) -> Assertion[LogsRead]:
+def _the_window_served_was(window: Window) -> Assertion[LogsRead]:
     """The minutes the answer says it is about: told of more, a reader takes the
     ones it was not served for minutes the service said nothing in."""
     def assertion(served: LogsRead) -> bool:
-        if (served.since, served.until) != (since, until):
+        if served.window != window:
             raise AssertionError(
-                f"Expected the window [{since}..{until}] served, got "
-                f"[{served.since}..{served.until}]."
+                f"Expected the window [{window}] served, got [{served.window}]."
             )
 
         return True
@@ -875,14 +866,6 @@ def _a_bucket(minute: datetime, error_rate: float = 0.01) -> MetricBucket:
         cpu_used_cores=0.77,
         cpu_limit_cores=3.0
     )
-
-
-def _a_while_before(moment: str) -> str:
-    return to_iso(parse_iso(moment) - A_WHILE)
-
-
-def _a_while_after(moment: str) -> str:
-    return to_iso(parse_iso(moment) + A_WHILE)
 
 
 def _a_mock_log_source() -> Any:
@@ -1058,8 +1041,7 @@ def _the_source_was_asked_to_leave_argus_s_own_out(change_source: Any,
 
 def _the_source_was_asked_about(change_source: Any,
                                 service: str,
-                                window_start: str,
-                                window_end: str) -> Assertion[Any]:
+                                window: Window) -> Assertion[Any]:
     """That the delegation passed on exactly what it was given.
 
     The tool is a delegation, and what is worth pinning is that it does not
@@ -1067,23 +1049,17 @@ def _the_source_was_asked_about(change_source: Any,
     """
     def assertion(_result: Any) -> bool:
         asked_service = change_source.call_args.args[0]
-        asked_window = change_source.call_args.kwargs
+        asked_window = change_source.call_args.kwargs["window"]
 
         if asked_service != service:
             raise AssertionError(
                 f"Expected the source to be asked about [{service}], got [{asked_service}]."
             )
 
-        if asked_window["window_start"] != window_start:
+        if asked_window != window:
             raise AssertionError(
-                f"Expected the window to start at [{window_start}], "
-                f"got [{asked_window['window_start']}]."
-            )
-
-        if asked_window["window_end"] != window_end:
-            raise AssertionError(
-                f"Expected the window to end at [{window_end}], "
-                f"got [{asked_window['window_end']}]."
+                f"Expected the source to be asked for the window [{window}], "
+                f"got [{asked_window}]."
             )
 
         return True

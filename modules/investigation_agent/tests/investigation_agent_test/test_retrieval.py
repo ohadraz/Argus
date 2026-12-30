@@ -20,19 +20,20 @@ what it is: the things that happened to this service, whoever recorded them.
 
 from __future__ import annotations
 
+from datetime import datetime
 from unittest.mock import Mock, call, create_autospec
 
 import pytest
 from argus_testkit import Assertion, Scenario, all_of, the_same_error_reached_the_caller
 from core import parse_iso
-from evidence_contract import ChangeEvent, ChangeKind, FlagChange
+from evidence_contract import ChangeEvent, ChangeKind, FlagChange, Window
 from investigation_agent.retrieval import DeployHistory, FlagHistory, changes_from
 
 A_SERVICE = "kukibuki-service"
 DONT_CARE_FLAG = "kukibuki"
 
-SOME_WINDOW_START = "2026-08-29T20:00:00Z"
-SOME_WINDOW_END = "2026-08-29T22:15:00Z"
+SOME_WINDOW = Window(start=parse_iso("2026-08-29T20:00:00Z"),
+                     end=parse_iso("2026-08-29T22:15:00Z"))
 
 
 @pytest.mark.unit
@@ -215,18 +216,17 @@ def test_the_flag_history_is_asked_for_the_service_from_the_window_s_start() -> 
     # about - and getting it wrong, or asking for another service's flags, is
     # invisible in every other test here, which asserts on what came back rather
     # than on what was asked for.
-    some_window_starting_at = SOME_WINDOW_START
     asked = create_autospec(FlagHistory, instance=True, return_value=[])
 
     Scenario() \
         .given(
-            some_window_starting_at
+            some_window := SOME_WINDOW
         ) \
         .when(
-            lambda: _the_changes_read(reads_flags=asked, window_start=some_window_starting_at)
+            lambda: _the_changes_read(reads_flags=asked, window=some_window)
         ) \
         .then(
-            _the_flag_history_was_asked_since(asked, some_window_starting_at)
+            _the_flag_history_was_asked_since(asked, some_window.start)
         )
 
 
@@ -270,8 +270,7 @@ def _a_deploy_at(occurred_at: str) -> ChangeEvent:
 def _the_changes_read(deploys: list[ChangeEvent] | None = None,
                       flags: list[FlagChange] | None = None,
                       reads_flags: Mock | None = None,
-                      window_start: str = SOME_WINDOW_START,
-                      window_end: str = SOME_WINDOW_END) -> list[ChangeEvent]:
+                      window: Window = SOME_WINDOW) -> list[ChangeEvent]:
     """Both sources answering, over one window.
 
     Each defaults to nothing, so a test naming one source cannot pass because
@@ -281,10 +280,10 @@ def _the_changes_read(deploys: list[ChangeEvent] | None = None,
     return changes_from(
         create_autospec(DeployHistory, instance=True, return_value=deploys or []),
         reads_flags or create_autospec(FlagHistory, instance=True, return_value=flags or [])
-    )(A_SERVICE, window_start, window_end)
+    )(A_SERVICE, window)
 
 
-def _the_flag_history_was_asked_since(asked: Mock, since: str) -> Assertion[object]:
+def _the_flag_history_was_asked_since(asked: Mock, since: datetime) -> Assertion[object]:
     """That the provider was asked once, about the service and this moment.
 
     Compared against `call_args` rather than through `assert_called_once_with`,
@@ -326,7 +325,7 @@ def _what_was_raised_reading_changes(failure: Exception) -> Exception | None:
         changes_from(
             create_autospec(DeployHistory, instance=True, return_value=[]),
             create_autospec(FlagHistory, instance=True, side_effect=failure)
-        )(A_SERVICE, SOME_WINDOW_START, SOME_WINDOW_END)
+        )(A_SERVICE, SOME_WINDOW)
     except Exception as error:
         return error
 

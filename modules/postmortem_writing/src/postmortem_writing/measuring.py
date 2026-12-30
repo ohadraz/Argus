@@ -40,7 +40,14 @@ from typing import NamedTuple
 
 from anomaly import AnomalyThresholds, find_back_to_normal, find_recovery
 from core import the_second
-from evidence_contract import AlertRuleStanding, Measure, MetricBucket, SeriesQuery, Unit
+from evidence_contract import (
+    AlertRuleStanding,
+    Measure,
+    MetricBucket,
+    SeriesQuery,
+    Unit,
+    Window,
+)
 from incident_cost import RateTable, estimate_loss
 from pydantic import BaseModel, Field
 
@@ -250,10 +257,12 @@ def measure(evidence: IncidentEvidence, sources: Sources) -> Measurements:
     # this function exists to prevent.
     # Back as far as the error rate's own variation needs, for an incident as
     # long as it can have been - bounded by its close, since how long it was
-    # broken is only known once the read is in.
+    # broken is only known once the read is in. Never from after that close, which is
+    # where an alert its sender dated ahead of it can put the start: no minute is read
+    # then, and the write-up says so.
+    read_from = min(began - calm_to_read_for(evidence.ended_at - began), evidence.ended_at)
     metrics = sources.metrics(evidence.service,
-                              began - calm_to_read_for(evidence.ended_at - began),
-                              evidence.ended_at,
+                              Window(start=read_from, end=evidence.ended_at),
                               evidence.rule)
     # Up to the action only from an onset: an incident with none is dated from
     # its alert, and the walk asks this of no window but one from an onset.

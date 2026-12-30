@@ -58,6 +58,7 @@ from evidence_contract import (
     PodPlacement,
     RuleLine,
     RuleReading,
+    Window,
 )
 from fix_contract import CodeOutsideThePatch, CodeUse
 from mcp_transport import McpToolError, ReadMcpEndpoint
@@ -95,6 +96,7 @@ def test_get_log_lines_reaches_the_real_read_mcp_server(
     the_server_s_endpoint: ReadMcpEndpoint
 ) -> None:
     some_minute = datetime(2026, 8, 20, 11, 45, 0, tzinfo=UTC)
+    some_window = _a_window_around(some_minute)
     some_logs = [a_success_line_at(some_minute), a_failure_line_at(some_minute)]
     the_target_service_has_logs = partial(_the_target_service_has, running_read_mcp)
 
@@ -104,15 +106,12 @@ def test_get_log_lines_reaches_the_real_read_mcp_server(
         ) \
         .when(
             _asking_the_server(the_server_s_endpoint, lambda read: read.get_log_lines(
-                service=SOME_SERVICE, alert_time=an_iso_minute(some_minute)
+                service=SOME_SERVICE, window=some_window
             ))
         ) \
         .then(all_of(
             _the_returned_lines_are(some_logs),
-            _the_window_served_was(
-                some_minute - timedelta(minutes=EvidenceWindows().log_initial_lookback_minutes),
-                some_minute + timedelta(minutes=EvidenceWindows().log_initial_lookahead_minutes)
-            )
+            _the_window_served_was(some_window)
         ))
 
 
@@ -134,7 +133,7 @@ def test_a_log_is_never_read_as_the_log_of_a_service_the_deployment_does_not_dec
         ) \
         .when(
             attempting(_asking_the_server(the_server_s_endpoint, lambda read: read.get_log_lines(
-                service=a_service_nobody_declared, alert_time=an_iso_minute(some_minute)
+                service=a_service_nobody_declared, window=_a_window_around(some_minute)
             )))
         ) \
         .then(all_of(
@@ -190,7 +189,7 @@ def test_a_log_read_narrowed_to_a_text_reaches_the_real_read_mcp_server_narrowed
         .when(
             _asking_the_server(the_server_s_endpoint, lambda read: read.get_log_lines(
                 service=SOME_SERVICE,
-                alert_time=an_iso_minute(some_minute),
+                window=_a_window_around(some_minute),
                 containing=some_text_only_the_failure_says
             ))
         ) \
@@ -264,9 +263,7 @@ def test_get_change_events_reaches_the_real_read_mcp_server(
         ) \
         .when(
             _asking_the_server(the_server_s_endpoint, lambda read: read.get_change_events(
-                SOME_SERVICE,
-                window_start=an_iso_minute(some_deploy_time - timedelta(hours=1)),
-                window_end=an_iso_minute(some_deploy_time + timedelta(hours=1))
+                SOME_SERVICE, _a_window_around(some_deploy_time)
             ))
         ) \
         .then(
@@ -298,8 +295,7 @@ def test_argus_s_own_deployments_are_left_out_over_the_real_read_mcp_server(
         .when(
             _asking_the_server(the_server_s_endpoint, lambda read: read.get_change_events(
                 SOME_SERVICE,
-                window_start=an_iso_minute(some_deploy_time - timedelta(hours=1)),
-                window_end=an_iso_minute(some_deploy_time + timedelta(hours=1)),
+                _a_window_around(some_deploy_time),
                 excluding_argus_s_own=True
             ))
         ) \
@@ -322,7 +318,7 @@ def test_one_session_serves_every_call_made_over_it(
     identically. What it rules out is the failure that matters: a second call
     over a held session raising rather than answering.
     """
-    # Recent enough to be inside the window each read takes up to now.
+    # Recent enough to be inside the window the metrics are read over up to now.
     some_recent_minute = the_minute(datetime.now(UTC)) - timedelta(minutes=5)
     the_target_service_has = partial(_the_target_service_has, running_read_mcp)
 
@@ -335,7 +331,10 @@ def test_one_session_serves_every_call_made_over_it(
             calling(_the_platform_deployed(argo_cd, []))
         ) \
         .when(
-            _asking_the_server(the_server_s_endpoint, _every_channel_in_turn)
+            _asking_the_server(
+                the_server_s_endpoint,
+                partial(_every_channel_in_turn, over=_a_window_around(some_recent_minute))
+            )
         ) \
         .then(
             _every_call_was_answered()
@@ -365,8 +364,7 @@ def test_the_paging_rules_series_reaches_the_caller_through_the_client(
         .when(
             _asking_the_server(the_server_s_endpoint, lambda read: read.get_metrics_summary(
                 service=SOME_SERVICE,
-                window_start=an_iso_minute(some_minute),
-                window_end=an_iso_minute(some_minute + timedelta(minutes=1)),
+                window=Window(start=some_minute, end=some_minute + timedelta(minutes=1)),
                 rule=some_rule
             ))
         ) \
@@ -642,18 +640,16 @@ class _ThreeAnswers(NamedTuple):
     changes: list[ChangeEvent]
 
 
-def _every_channel_in_turn(read: ReadTier) -> _ThreeAnswers:
-    some_window = datetime(2026, 8, 20, 11, 45, 0, tzinfo=UTC)
-
+def _every_channel_in_turn(read: ReadTier, over: Window) -> _ThreeAnswers:
     return _ThreeAnswers(
-        read=read.get_log_lines(service=SOME_SERVICE),
+        read=read.get_log_lines(service=SOME_SERVICE, window=over),
         buckets=read.get_metrics_summary(service=SOME_SERVICE),
-        changes=read.get_change_events(
-            SOME_SERVICE,
-            window_start=an_iso_minute(some_window - timedelta(hours=1)),
-            window_end=an_iso_minute(some_window + timedelta(hours=1))
-        )
+        changes=read.get_change_events(SOME_SERVICE, over)
     )
+
+
+def _a_window_around(moment: datetime) -> Window:
+    return Window(start=moment - timedelta(hours=1), end=moment + timedelta(hours=1))
 
 
 def _every_call_was_answered() -> Assertion[_ThreeAnswers]:
@@ -790,7 +786,7 @@ def _asking_the_server[T](endpoint: ReadMcpEndpoint,
 
 
 def _drilling_down_from_metrics_to_logs(endpoint: ReadMcpEndpoint,
-                                        alert_time: str,
+                                        alert_time: datetime,
                                         into: Callable[[MetricBucket], bool]
 ) -> Callable[[], _DrillDown]:
     def both_phases(read: ReadTier) -> _DrillDown:
@@ -801,21 +797,17 @@ def _drilling_down_from_metrics_to_logs(endpoint: ReadMcpEndpoint,
         if onset is None:
             return _DrillDown(onset=None, lines=[])
 
-        window_start, window_end = _a_window_anchored_on(onset)
-
         return _DrillDown(
             onset=to_iso(onset),
             lines=_the_lines_of(read.get_log_lines(
-                service=SOME_SERVICE,
-                window_start=window_start,
-                window_end=window_end
+                service=SOME_SERVICE, window=_a_window_anchored_on(onset)
             ))
         )
 
     return _asking_the_server(endpoint, both_phases)
 
 
-def _a_window_anchored_on(onset: datetime) -> tuple[str, str]:
+def _a_window_anchored_on(onset: datetime) -> Window:
     """The log window §16 anchors on onset rather than on the alert time.
 
     Back by the configured lookback, which is what has to contain the cause;
@@ -823,9 +815,9 @@ def _a_window_anchored_on(onset: datetime) -> tuple[str, str]:
     """
     settings = EvidenceWindows()
 
-    return (
-        an_iso_minute(onset - timedelta(minutes=settings.log_initial_lookback_minutes)),
-        an_iso_minute(onset + timedelta(minutes=settings.log_initial_lookahead_minutes))
+    return Window(
+        start=onset - timedelta(minutes=settings.log_initial_lookback_minutes),
+        end=onset + timedelta(minutes=settings.log_initial_lookahead_minutes)
     )
 
 
@@ -836,10 +828,10 @@ def _error_rate_above(threshold: float) -> Callable[[MetricBucket], bool]:
     return is_anomalous
 
 
-def _an_alert_time_within_window_after(onset: datetime) -> str:
+def _an_alert_time_within_window_after(onset: datetime) -> datetime:
     settings = EvidenceWindows()
 
-    return an_iso_minute(onset + timedelta(minutes=settings.log_initial_lookback_minutes // 2))
+    return onset + timedelta(minutes=settings.log_initial_lookback_minutes // 2)
 
 
 def _the_target_service_has(handler: type[FakeTargetServiceHandler],
@@ -875,11 +867,11 @@ def _the_returned_lines_are(expected: list[str]) -> Assertion[LogsRead]:
     return assertion
 
 
-def _the_window_served_was(since: datetime, until: datetime) -> Assertion[LogsRead]:
+def _the_window_served_was(expected: Window) -> Assertion[LogsRead]:
     def assertion(read: LogsRead) -> bool:
-        if (read.since, read.until) != (since, until):
-            raise AssertionError(f"Expected the window served to be [{since}..{until}], got "
-                                 f"[{read.since}..{read.until}].")
+        if read.window != expected:
+            raise AssertionError(f"Expected the window served to be [{expected}], got "
+                                 f"[{read.window}].")
 
         return True
 

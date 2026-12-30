@@ -34,7 +34,15 @@ from argus_testkit import (
     the_answer_was,
     these_were_collected,
 )
-from evidence_contract import Measure, MetricBucket, RuleLine, RuleReading, SeriesQuery, Unit
+from evidence_contract import (
+    Measure,
+    MetricBucket,
+    RuleLine,
+    RuleReading,
+    SeriesQuery,
+    Unit,
+    Window,
+)
 from incident_cost import Revenue
 from mitigation_contract import Verdict
 from postmortem_writing import EngagedResponder, IncidentEvidence
@@ -473,8 +481,7 @@ def _metrics_that_flapped_before_the_onset() -> Metrics:
     )
 
     def metrics_between(dont_care_service: str,
-                        dont_care_start: datetime,
-                        dont_care_end: datetime,
+                        dont_care_window: Window,
                         dont_care_rule: str | None) -> list[MetricBucket]:
         return [
             a_bucket(at=first_minute + timedelta(minutes=minute), error_rate=rate)
@@ -562,8 +569,7 @@ def _metrics_reading_from_the_onset(error_rates: list[float]) -> Metrics:
     first_minute = ONSET - timedelta(minutes=len(the_hour))
 
     def metrics_between(dont_care_service: str,
-                        dont_care_start: datetime,
-                        dont_care_end: datetime,
+                        dont_care_window: Window,
                         dont_care_rule: str | None) -> list[MetricBucket]:
         return [
             a_bucket(at=first_minute + timedelta(minutes=minute), error_rate=rate)
@@ -605,8 +611,7 @@ def _metrics_noisier_hours_before_the_onset() -> Metrics:
     first_minute = ONSET - timedelta(minutes=len(hours_before) + len(the_hour))
 
     def metrics_between(dont_care_service: str,
-                        dont_care_start: datetime,
-                        dont_care_end: datetime,
+                        dont_care_window: Window,
                         dont_care_rule: str | None) -> list[MetricBucket]:
         return [
             a_bucket(at=first_minute + timedelta(minutes=minute), error_rate=rate)
@@ -642,11 +647,10 @@ def _metrics_that_stopped_hours_before_the_onset() -> Metrics:
     collected = [ONSET - timedelta(hours=2, minutes=minute) for minute in range(1, 11)]
 
     def metrics_between(dont_care_service: str,
-                        window_start: datetime,
-                        window_end: datetime,
+                        window: Window,
                         dont_care_rule: str | None) -> list[MetricBucket]:
         return [a_bucket(at=at, error_rate=some_calm_rate)
-                for at in collected if window_start <= at <= window_end]
+                for at in collected if at in window]
 
     return metrics_between
 
@@ -935,8 +939,7 @@ def _metrics_missing_until(resumed_in: datetime, reading_back: float | None = No
     back = int((ENDED_AT - resumed_in) / A_MINUTE)
 
     def metrics_between(dont_care_service: str,
-                        dont_care_start: datetime,
-                        dont_care_end: datetime,
+                        dont_care_window: Window,
                         dont_care_rule: str | None) -> list[MetricBucket]:
         return [
             *(a_bucket(at=ONSET - timedelta(minutes=minute), error_rate=some_calm_rate)
@@ -1213,7 +1216,7 @@ def test_the_metrics_window_spans_the_whole_incident() -> None:
     # landing and the incident ending was never fetched, and that recovery is
     # most of what the duration covers. Reusing that window here would describe
     # an incident that never got better.
-    windows_asked_for: Kept[tuple[datetime, datetime]] = Kept()
+    windows_asked_for: Kept[Window] = Kept()
 
     Scenario() \
         .given(
@@ -1234,7 +1237,7 @@ def test_the_metrics_window_spans_the_whole_incident() -> None:
 def test_the_calm_is_read_back_as_far_as_the_rate_s_own_variation_needs() -> None:
     # Twenty stretches as long as the incident can come to - bounded by its
     # close, since how long it was broken is only known once the read is in.
-    windows_asked_for: Kept[tuple[datetime, datetime]] = Kept()
+    windows_asked_for: Kept[Window] = Kept()
 
     Scenario() \
         .given(
@@ -1249,6 +1252,30 @@ def test_the_calm_is_read_back_as_far_as_the_rate_s_own_variation_needs() -> Non
         .then(
             _asked_metrics_from(ONSET - calm_to_read_for(ENDED_AT - ONSET), windows_asked_for)
         )
+
+
+@pytest.mark.unit
+def test_an_incident_whose_alert_is_dated_ahead_of_its_close_is_measured_from_no_minute() -> None:
+    # Nothing but the sender's clock dates an incident no onset was found for. One dated
+    # further ahead than the calm before it is read back is read over no minute at all,
+    # and is written up saying so - not lost for a window that cannot be asked for.
+    windows_asked_for: Kept[Window] = Kept()
+    an_alert_dated_ahead = ENDED_AT + timedelta(minutes=90)
+
+    Scenario() \
+        .given(
+            evidence := an_evidence_bundle(onset_at=None, alerted_at=an_alert_dated_ahead)
+        ) \
+        .when(
+            lambda: measure(
+                evidence,
+                some_sources(
+                    metrics=metrics_recording_the_window_into(windows_asked_for)))
+        ) \
+        .then(all_of(
+            _asked_metrics_over(Window(start=ENDED_AT, end=ENDED_AT), windows_asked_for),
+            _the_error_rates_went_unmeasured_because(Unmeasured.NOTHING_READ)
+        ))
 
 
 @pytest.mark.unit
@@ -1480,7 +1507,7 @@ def test_latency_is_measured_over_the_stretch_the_service_was_broken() -> None:
     dont_care_error_rate = 0.01
 
     def metrics_between(dont_care_service: str,
-                        dont_care_start: datetime, dont_care_end: datetime,
+                        dont_care_window: Window,
                         dont_care_rule: str | None) -> list[MetricBucket]:
         return [a_bucket(at=ONSET - timedelta(minutes=2), error_rate=dont_care_error_rate,
                          p95_ms=some_calm_p95),
@@ -1513,7 +1540,7 @@ def test_the_load_is_measured_over_the_stretch_the_service_was_broken() -> None:
     dont_care_error_rate = 0.01
 
     def metrics_between(dont_care_service: str,
-                        dont_care_start: datetime, dont_care_end: datetime,
+                        dont_care_window: Window,
                         dont_care_rule: str | None) -> list[MetricBucket]:
         return [a_bucket(at=ONSET - timedelta(minutes=2), error_rate=dont_care_error_rate,
                          request_volume=some_calm_volume, cpu_used_cores=0.75),
@@ -1545,7 +1572,7 @@ def test_whether_the_rule_held_before_the_onset_is_read_off_the_minutes_its_wait
     dont_care_error_rate = 0.01
 
     def metrics_between(dont_care_service: str,
-                        dont_care_start: datetime, dont_care_end: datetime,
+                        dont_care_window: Window,
                         dont_care_rule: str | None) -> list[MetricBucket]:
         return [a_bucket(at=ONSET - timedelta(minutes=1), error_rate=dont_care_error_rate,
                          rule_reading=RuleReading(value=0.89, worse_when="below",
@@ -1578,7 +1605,7 @@ def test_where_the_rules_series_passed_its_line_is_read_off_the_minutes_from_the
     dont_care_error_rate = 0.01
 
     def metrics_between(dont_care_service: str,
-                        dont_care_start: datetime, dont_care_end: datetime,
+                        dont_care_window: Window,
                         dont_care_rule: str | None) -> list[MetricBucket]:
         return [a_bucket(at=ONSET + timedelta(minutes=minutes), error_rate=dont_care_error_rate,
                          rule_reading=RuleReading(value=value, worse_when="below",
@@ -1793,7 +1820,7 @@ def _the_rules_series_reading(readings: Mapping[datetime, float]) -> Metrics:
     dont_care_error_rate = 0.01
 
     def metrics_between(dont_care_service: str,
-                        dont_care_start: datetime, dont_care_end: datetime,
+                        dont_care_window: Window,
                         dont_care_rule: str | None) -> list[MetricBucket]:
         return [a_bucket(at=at, error_rate=dont_care_error_rate,
                          rule_reading=RuleReading(value=value, worse_when="above",
@@ -2138,19 +2165,32 @@ def _asked_metrics_for_the_rule(rule: str,
 def _asked_metrics_for_a_window_spanning(
         started_at: datetime,
         ended_at: datetime,
-        windows: Kept[tuple[datetime, datetime]]) -> Assertion[Measurements]:
+        windows: Kept[Window]) -> Assertion[Measurements]:
     def assertion(dont_care_measured: Measurements) -> bool:
-        window_start, window_end = windows.only()
+        window = windows.only()
 
-        if window_start > started_at:
+        if window.start > started_at:
             raise AssertionError(
                 f"Expected a window starting at or before the incident "
-                f"[{started_at}], got [{window_start}].")
+                f"[{started_at}], got [{window.start}].")
 
-        if window_end < ended_at:
+        if window.end < ended_at:
             raise AssertionError(
                 f"Expected a window reaching the end of the incident "
-                f"[{ended_at}], got [{window_end}].")
+                f"[{ended_at}], got [{window.end}].")
+
+        return True
+
+    return assertion
+
+
+def _asked_metrics_over(expected: Window, windows: Kept[Window]) -> Assertion[Measurements]:
+    def assertion(dont_care_measured: Measurements) -> bool:
+        asked = windows.only()
+
+        if asked != expected:
+            raise AssertionError(
+                f"Expected the metrics read over [{expected}], got [{asked}].")
 
         return True
 
@@ -2158,9 +2198,9 @@ def _asked_metrics_for_a_window_spanning(
 
 
 def _asked_metrics_from(window_start: datetime,
-                        windows: Kept[tuple[datetime, datetime]]) -> Assertion[Measurements]:
+                        windows: Kept[Window]) -> Assertion[Measurements]:
     def assertion(dont_care_measured: Measurements) -> bool:
-        asked_from, _ = windows.only()
+        asked_from = windows.only().start
 
         if asked_from != window_start:
             raise AssertionError(

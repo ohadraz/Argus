@@ -21,9 +21,9 @@ from decimal import Decimal
 from typing import Protocol
 
 from anomaly import AnomalyThresholds
-from core import DeclaredSettings, to_iso
+from core import DeclaredSettings
 from core.models import ON_CALL_INCIDENT, Lifespan
-from evidence_contract import AlertRuleStanding, MetricBucket
+from evidence_contract import AlertRuleStanding, MetricBucket, Window
 from exchange_rate_source import ExchangeRateSource
 from incident_cost import MoneySources, PayBand, PublishedRates, RateTable
 from incident_record import (
@@ -51,14 +51,14 @@ logger = logging.getLogger(__name__)
 
 
 class MetricsBetween(Protocol):
-    """One service's metrics, minute by minute, between two moments.
+    """One service's metrics, minute by minute, over one window.
 
-    Both ends included, and no wider than whoever answers serves whole. `rule`
+    Asked for none wider than whoever answers serves whole. `rule`
     is the alert rule that paged, whose own series each minute then carries, or
     `None` where the alert names none. Raises where they could not be read.
     """
 
-    def __call__(self, *, service: str, window_start: str, window_end: str,
+    def __call__(self, *, service: str, window: Window,
                  rule: str | None) -> list[MetricBucket]: ...
 
 
@@ -187,8 +187,8 @@ def the_real_sources(settings: CostSettings,
         engagement=lambda incident_id: _who_responded(
             incident_id, platform=oncall, connections=connections
         ),
-        metrics=lambda service, window_start, window_end, rule: _the_metrics_over(
-            service, window_start, window_end, rule,
+        metrics=lambda service, window, rule: _the_metrics_over(
+            service, window, rule,
             read=metrics_between, served=timedelta(minutes=metrics_window_minutes)
         ),
         alert_rule=lambda rule, *, service: _the_alert_rule(
@@ -378,8 +378,7 @@ def _the_alert_rule(rule: str,
 
 
 def _the_metrics_over(service: str,
-                      window_start: datetime,
-                      window_end: datetime,
+                      window: Window,
                       rule: str | None,
                       *,
                       read: MetricsBetween,
@@ -407,13 +406,12 @@ def _the_metrics_over(service: str,
     service's metrics stopped where only the read did.
     """
     kept: dict[datetime, MetricBucket] = {}
-    start = window_start
+    start = window.start
 
     try:
-        while start < window_end:
-            end = min(start + served, window_end)
-            for bucket in read(service=service, window_start=to_iso(start),
-                               window_end=to_iso(end), rule=rule):
+        while start < window.end:
+            end = min(start + served, window.end)
+            for bucket in read(service=service, window=Window(start=start, end=end), rule=rule):
                 kept.setdefault(bucket.bucket_id, bucket)
             start = end
     except Exception:

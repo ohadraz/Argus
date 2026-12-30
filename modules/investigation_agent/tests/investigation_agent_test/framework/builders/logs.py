@@ -8,8 +8,7 @@ from collections.abc import Callable, Sequence
 from datetime import timedelta
 from unittest.mock import Mock, create_autospec
 
-from core import parse_iso
-from evidence_contract import DatedEntry, LogsRead
+from evidence_contract import DatedEntry, LogsRead, Window
 from investigation_agent.retrieval import LogFetcher
 
 
@@ -33,12 +32,10 @@ def a_read_of(entries: Sequence[DatedEntry],
               *,
               serving_at_most: timedelta | None = None) -> Callable[..., LogsRead]:
     """What such a channel answers with, for a double that is already built."""
-    def answer(*, window_start: str, window_end: str, **dont_care: object) -> LogsRead:
-        since, until = parse_iso(window_start), parse_iso(window_end)
-        if serving_at_most is not None:
-            since = max(since, until - serving_at_most)
+    def answer(*, window: Window, **dont_care: object) -> LogsRead:
+        served = (window if serving_at_most is None else
+                  Window(start=max(window.start, window.end - serving_at_most), end=window.end))
 
-        return LogsRead(since=since, until=until,
-                        entries=list(entries), remarks=list(remarks))
+        return LogsRead(window=served, entries=list(entries), remarks=list(remarks))
 
     return answer

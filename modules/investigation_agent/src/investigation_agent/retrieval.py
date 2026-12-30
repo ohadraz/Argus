@@ -1,10 +1,10 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from datetime import datetime
 from functools import partial
 from typing import Protocol
 
-from core import parse_iso
 from evidence_contract import (
     ChangeEvent,
     DeploymentChanges,
@@ -14,6 +14,7 @@ from evidence_contract import (
     PodPlacement,
     RolloutAccount,
     ServiceDependency,
+    Window,
     as_a_change,
 )
 
@@ -37,17 +38,16 @@ class MetricsFetcher(Protocol):
     only signal a fault in what the service answers departs in.
 
     Anchored on the alert, so no window is named. Keyword-only, all of it, because
-    the read tier's own call takes a window beside them, all the same type: a
-    positional seam would type-check against it and send the rule as the
-    window's start.
+    the read tier's own call is: the service and the rule are the same type, and a
+    positional seam would type-check with the two exchanged.
     """
 
-    def __call__(self, *, service: str, alert_time: str | None,
+    def __call__(self, *, service: str, alert_time: datetime | None,
                  rule: str | None) -> list[MetricBucket]: ...
 
 
 class LogFetcher(Protocol):
-    """What one service logged over one explicit window, both bounds ISO-8601.
+    """What one service logged over one explicit window.
 
     Always a window, never an alert anchor - by the time the loop reads logs it
     has an onset, and the point of two-phase retrieval is to spend the
@@ -62,16 +62,12 @@ class LogFetcher(Protocol):
     def __call__(self,
                  *,
                  service: str,
-                 window_start: str,
-                 window_end: str,
+                 window: Window,
                  containing: str | None) -> LogsRead: ...
 
 
 class ChangeFetcher(Protocol):
-    def __call__(self,
-                 service: str,
-                 window_start: str,
-                 window_end: str, /) -> list[ChangeEvent]: ...
+    def __call__(self, service: str, window: Window, /) -> list[ChangeEvent]: ...
 
 
 class DependencyFetcher(Protocol):
@@ -151,20 +147,16 @@ class EvidenceReads:
 
 # The two systems that record a change, as this module reaches them. Named types
 # for the reason the fetchers above are, and told apart by name rather than by
-# position: a deploy history and a flag history are two three-argument callables
-# and nothing else would distinguish them.
+# position: a deploy history and a flag history are each asked of a service and a
+# time, and nothing else would distinguish them.
 
 
 class DeployHistory(Protocol):
-    def __call__(self,
-                 *,
-                 service: str,
-                 window_start: str,
-                 window_end: str) -> list[ChangeEvent]: ...
+    def __call__(self, *, service: str, window: Window) -> list[ChangeEvent]: ...
 
 
 class FlagHistory(Protocol):
-    def __call__(self, service: str, since: str, /) -> list[FlagChange]: ...
+    def __call__(self, service: str, since: datetime, /) -> list[FlagChange]: ...
 
 
 def changes_from(deploys: DeployHistory, flags: FlagHistory) -> ChangeFetcher:
@@ -179,8 +171,7 @@ def changes_from(deploys: DeployHistory, flags: FlagHistory) -> ChangeFetcher:
 
 
 def fetch_change_events(service: str,
-                        window_start: str,
-                        window_end: str,
+                        window: Window,
                         *,
                         get_change_events: DeployHistory,
                         get_recent_flag_changes: FlagHistory
@@ -216,18 +207,15 @@ def fetch_change_events(service: str,
     "Nothing changed" is a conclusion something acts on, so a source that was
     never read must not arrive looking like one that was read and found empty.
     """
-    deploys = get_change_events(
-        service=service, window_start=window_start, window_end=window_end
-    )
+    deploys = get_change_events(service=service, window=window)
     # The provider is asked what happened *since* a moment - it has no notion of
     # a far end - so the window's close is applied here. Without it a flag
     # flipped after the incident began would be offered as something that might
     # have caused it.
-    window_closed = parse_iso(window_end)
     toggles = [
         as_a_change(toggle)
-        for toggle in get_recent_flag_changes(service, window_start)
-        if toggle.occurred_at <= window_closed
+        for toggle in get_recent_flag_changes(service, window.start)
+        if toggle.occurred_at <= window.end
     ]
 
     return sorted([*deploys, *toggles], key=lambda change: change.occurred_at)

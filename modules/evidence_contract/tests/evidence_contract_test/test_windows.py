@@ -22,7 +22,7 @@ from argus_testkit import (
     the_answer_was,
     the_error_mentioned,
 )
-from evidence_contract import EvidenceWindows
+from evidence_contract import EvidenceWindows, Window
 from pydantic import ValidationError
 
 # The change lookback's bound as `EvidenceWindows` declares it, mirrored rather
@@ -250,10 +250,12 @@ def test_a_log_window_wider_than_the_ceiling_is_served_its_end() -> None:
             a_start_a_minute_too_early := some_end - the_widest_served - timedelta(minutes=1)
         ) \
         .when(
-            lambda: some_windows.the_log_window_served(a_start_a_minute_too_early, some_end)
+            lambda: some_windows.the_log_window_served(
+                Window(start=a_start_a_minute_too_early, end=some_end)
+            )
         ) \
         .then(
-            the_answer_was((some_end - the_widest_served, some_end))
+            the_answer_was(Window(start=some_end - the_widest_served, end=some_end))
         )
 
 
@@ -264,15 +266,16 @@ def test_a_log_window_no_wider_than_the_ceiling_is_served_whole() -> None:
 
     Scenario() \
         .given(
-            a_start_on_the_ceiling := (
-                some_end - timedelta(minutes=some_windows.log_max_window_minutes)
+            a_window_on_the_ceiling := Window(
+                start=some_end - timedelta(minutes=some_windows.log_max_window_minutes),
+                end=some_end
             )
         ) \
         .when(
-            lambda: some_windows.the_log_window_served(a_start_on_the_ceiling, some_end)
+            lambda: some_windows.the_log_window_served(a_window_on_the_ceiling)
         ) \
         .then(
-            the_answer_was((a_start_on_the_ceiling, some_end))
+            the_answer_was(a_window_on_the_ceiling)
         )
 
 

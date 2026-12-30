@@ -14,8 +14,8 @@ from unittest.mock import Mock, call, create_autospec
 import pytest
 from agent_runtime import RETRIEVED_TAG, ToolResult
 from argus_testkit import Assertion, Scenario, all_of, as_handed
-from core import to_iso
-from evidence_contract import ChangeEvent, ChangeKind, EvidenceWindows, RevisionSource
+from core import parse_iso, to_iso
+from evidence_contract import ChangeEvent, ChangeKind, EvidenceWindows, RevisionSource, Window
 from investigation_agent.retrieval import ChangeFetcher
 from investigation_agent.tools import CHANGES_TOOL
 from investigation_contract import MinutesSinceTheOnset
@@ -252,9 +252,9 @@ def _the_changes_read_were(reader: Mock,
     signature, so every comparison fails while printing identically.
     """
     def assertion(dont_care_result: ToolResult) -> bool:
-        if reader.call_count != 1 or reader.call_args != call(
-            A_SERVICE, window_start, window_end
-        ):
+        window = Window(start=parse_iso(window_start), end=parse_iso(window_end))
+
+        if reader.call_count != 1 or reader.call_args != call(A_SERVICE, window):
             raise AssertionError(
                 f"Expected the changes to be read once for [{A_SERVICE}] over "
                 f"[{window_start}..{window_end}], and they were read "

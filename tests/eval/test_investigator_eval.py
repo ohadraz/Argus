@@ -43,6 +43,7 @@ from evidence_contract import (
     RuleLine,
     RuleReading,
     ServiceDependency,
+    Window,
     as_a_change,
     the_changed_file_it_names,
 )
@@ -3915,7 +3916,7 @@ def _the_metrics_of(incident: Incident) -> MetricsFetcher:
     carries that column again as the rule's reading; where it is not, the
     buckets the fixture stages carry it already.
     """
-    def fetch(*, service: str, alert_time: str | None,
+    def fetch(*, service: str, alert_time: datetime | None,
               rule: str | None) -> list[MetricBucket]:
         return [_as_read_for(rule, bucket) for bucket in incident.buckets]
 
@@ -3949,17 +3950,14 @@ def _the_logs_of(incident: Incident) -> LogFetcher:
     the tool a deployment runs, and a narrowing that hides the cause hides it
     here too. A window wider than the ceiling is served its end, as there.
     """
-    def fetch(*, service: str, window_start: str, window_end: str,
-              containing: str | None) -> LogsRead:
-        start, end = EvidenceWindows().the_log_window_served(parse_iso(window_start),
-                                                             parse_iso(window_end))
+    def fetch(*, service: str, window: Window, containing: str | None) -> LogsRead:
+        served = EvidenceWindows().the_log_window_served(window)
 
         return LogsRead(
-            since=start,
-            until=end,
+            window=served,
             entries=[
                 entry for entry in map(_as_an_entry, incident.log_lines)
-                if start <= entry.at <= end
+                if entry.at in served
                 and (containing is None or containing.casefold() in str(entry).casefold())
             ],
             remarks=[]
@@ -3976,17 +3974,9 @@ def _as_an_entry(log_line: str) -> DatedEntry:
     return DatedEntry(at=parse_iso(stamp), text=said)
 
 
-def _the_changes_of(incident: Incident) -> Callable[[str, str, str], list[ChangeEvent]]:
-    def fetch(dont_care_service: str,
-              window_start: str,
-              window_end: str) -> list[ChangeEvent]:
-        start = parse_iso(window_start)
-        end = parse_iso(window_end)
-
-        return [
-            change for change in incident.changes
-            if start <= change.occurred_at <= end
-        ]
+def _the_changes_of(incident: Incident) -> Callable[[str, Window], list[ChangeEvent]]:
+    def fetch(dont_care_service: str, window: Window) -> list[ChangeEvent]:
+        return [change for change in incident.changes if change.occurred_at in window]
 
     return fetch
 

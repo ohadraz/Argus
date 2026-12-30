@@ -32,7 +32,7 @@ from deployment_platform import (
     DeploymentPlatformUnavailable,
     DeploymentRecord,
 )
-from evidence_contract import ChangeEvent, ChangeKind, RevisionSource
+from evidence_contract import ChangeEvent, ChangeKind, RevisionSource, Window
 from read_mcp_server.change_source import ChangeSourceUnavailable
 from read_mcp_server.deploy_history import fetch_deploys, the_revisions_deployed
 
@@ -44,6 +44,8 @@ ARGUS_S_ROLLBACK = "a1a1a1a1"
 SOMEBODY_ELSE_S = "b2b2b2b2"
 NOBODY_CAN_SAY_WHOSE = "c3c3c3c3"
 A_WHILE = timedelta(hours=1)
+A_WINDOW_AROUND_THE_DEPLOY = Window(start=parse_iso(A_DEPLOY_MINUTE) - A_WHILE,
+                                    end=parse_iso(A_DEPLOY_MINUTE) + A_WHILE)
 # What the application is synced from, as the platform's adapter spells it, and
 # the same once somebody set another image on the application.
 THE_SOURCE = "production, kukibuki:1.4.0"
@@ -67,8 +69,7 @@ def test_a_recorded_deployment_becomes_a_deploy_event() -> None:
         )) \
         .when(lambda: fetch_deploys(
             SOME_APPLICATION,
-            window_start=a_while_before(A_DEPLOY_MINUTE),
-            window_end=a_while_after(A_DEPLOY_MINUTE),
+            window=A_WINDOW_AROUND_THE_DEPLOY,
             platform=platform,
             code=a_code_host(),
             excluding_argus_s_own=False
@@ -94,8 +95,7 @@ def test_a_deploy_event_carries_who_deployed_it() -> None:
         )) \
         .when(lambda: fetch_deploys(
             SOME_APPLICATION,
-            window_start=a_while_before(A_DEPLOY_MINUTE),
-            window_end=a_while_after(A_DEPLOY_MINUTE),
+            window=A_WINDOW_AROUND_THE_DEPLOY,
             platform=platform,
             code=a_code_host(),
             excluding_argus_s_own=False
@@ -117,8 +117,7 @@ def test_argus_s_own_deployments_are_left_out_where_asked() -> None:
         )) \
         .when(lambda: fetch_deploys(
             SOME_APPLICATION,
-            window_start=a_while_before(A_DEPLOY_MINUTE),
-            window_end=a_while_after(A_DEPLOY_MINUTE),
+            window=A_WINDOW_AROUND_THE_DEPLOY,
             platform=platform,
             code=a_code_host(),
             excluding_argus_s_own=True
@@ -137,8 +136,7 @@ def test_argus_s_own_deployments_are_kept_where_not_asked() -> None:
         )) \
         .when(lambda: fetch_deploys(
             SOME_APPLICATION,
-            window_start=a_while_before(A_DEPLOY_MINUTE),
-            window_end=a_while_after(A_DEPLOY_MINUTE),
+            window=A_WINDOW_AROUND_THE_DEPLOY,
             platform=platform,
             code=a_code_host(),
             excluding_argus_s_own=False
@@ -168,8 +166,7 @@ def test_a_deploy_says_what_it_shipped_and_not_only_that_it_happened() -> None:
         )) \
         .when(lambda: fetch_deploys(
             SOME_APPLICATION,
-            window_start=a_while_before(A_DEPLOY_MINUTE),
-            window_end=a_while_after(A_DEPLOY_MINUTE),
+            window=A_WINDOW_AROUND_THE_DEPLOY,
             platform=platform,
             code=a_code_host(),
             excluding_argus_s_own=False
@@ -203,8 +200,7 @@ def test_a_deploy_says_its_revision_and_which_repository_and_directory_it_came_f
         )) \
         .when(lambda: fetch_deploys(
             SOME_APPLICATION,
-            window_start=a_while_before(A_DEPLOY_MINUTE),
-            window_end=a_while_after(A_DEPLOY_MINUTE),
+            window=A_WINDOW_AROUND_THE_DEPLOY,
             platform=platform,
             code=a_code_host(),
             excluding_argus_s_own=False
@@ -230,8 +226,7 @@ def test_a_deploy_carries_where_the_code_host_says_its_revision_can_be_opened() 
         )) \
         .when(lambda: fetch_deploys(
             SOME_APPLICATION,
-            window_start=a_while_before(A_DEPLOY_MINUTE),
-            window_end=a_while_after(A_DEPLOY_MINUTE),
+            window=A_WINDOW_AROUND_THE_DEPLOY,
             platform=platform,
             code=code,
             excluding_argus_s_own=False
@@ -252,8 +247,7 @@ def test_a_deploy_from_no_repository_said_has_no_revision_to_open() -> None:
         )) \
         .when(lambda: fetch_deploys(
             SOME_APPLICATION,
-            window_start=a_while_before(A_DEPLOY_MINUTE),
-            window_end=a_while_after(A_DEPLOY_MINUTE),
+            window=A_WINDOW_AROUND_THE_DEPLOY,
             platform=platform,
             code=code,
             excluding_argus_s_own=False
@@ -265,20 +259,19 @@ def test_a_deploy_from_no_repository_said_has_no_revision_to_open() -> None:
 def test_deploys_outside_the_window_are_discarded() -> None:
     # The platform answers with an application's entire history, so the window
     # is this channel's own job.
-    window_start = a_while_before(A_DEPLOY_MINUTE)
-    window_end = a_while_after(A_DEPLOY_MINUTE)
+    before_the_window = a_while_before(to_iso(A_WINDOW_AROUND_THE_DEPLOY.start))
+    after_the_window = a_while_after(to_iso(A_WINDOW_AROUND_THE_DEPLOY.end))
     the_revision_deployed_inside_the_window = "inside"
 
     Scenario() \
         .given(platform := _a_platform_that_recorded(
-            a_deployment_of("deployed-before-the-window", at=a_while_before(window_start)),
+            a_deployment_of("deployed-before-the-window", at=before_the_window),
             a_deployment_of(the_revision_deployed_inside_the_window, at=A_DEPLOY_MINUTE),
-            a_deployment_of("deployed-after-the-window", at=a_while_after(window_end))
+            a_deployment_of("deployed-after-the-window", at=after_the_window)
         )) \
         .when(lambda: fetch_deploys(
             SOME_APPLICATION,
-            window_start=window_start,
-            window_end=window_end,
+            window=A_WINDOW_AROUND_THE_DEPLOY,
             platform=platform,
             code=a_code_host(),
             excluding_argus_s_own=False
@@ -292,8 +285,7 @@ def test_an_application_that_never_deployed_yields_no_events() -> None:
         .given(platform := _a_platform_that_recorded()) \
         .when(lambda: fetch_deploys(
             SOME_APPLICATION,
-            window_start=a_while_before(A_DEPLOY_MINUTE),
-            window_end=a_while_after(A_DEPLOY_MINUTE),
+            window=A_WINDOW_AROUND_THE_DEPLOY,
             platform=platform,
             code=a_code_host(),
             excluding_argus_s_own=False
@@ -317,8 +309,7 @@ def test_a_platform_that_did_not_answer_raises_rather_than_reporting_no_changes(
         .given(platform := _a_platform_failing_with(failure)) \
         .when(attempting(lambda: fetch_deploys(
             SOME_APPLICATION,
-            window_start=a_while_before(A_DEPLOY_MINUTE),
-            window_end=a_while_after(A_DEPLOY_MINUTE),
+            window=A_WINDOW_AROUND_THE_DEPLOY,
             platform=platform,
             code=a_code_host(),
             excluding_argus_s_own=False

@@ -1,10 +1,12 @@
 from __future__ import annotations
 
 from collections.abc import Collection, Mapping
+from datetime import datetime
 from types import TracebackType
 from typing import Final, Self
 
 from agent_runtime import ToolDefinition
+from core import to_iso
 from core.replay import Receipts
 from evidence_contract import (
     AlertRuleStanding,
@@ -16,6 +18,7 @@ from evidence_contract import (
     RolloutAccount,
     RolloutProgress,
     ServiceDependency,
+    Window,
 )
 from fix_contract import CodeOutsideThePatch, SourceSearched
 from mcp_transport import Asking, BuildsClient, McpClient, ReadMcpEndpoint
@@ -114,44 +117,43 @@ class ReadTier:
     def get_log_lines(self,
                       *,
                       service: str,
-                      alert_time: str | None = None,
-                      window_start: str | None = None,
-                      window_end: str | None = None,
+                      window: Window,
                       containing: str | None = None) -> LogsRead:
         """Reads what `service` logged over one window of an incident. Answers the
         entries, the window they were served over, and the tier's own remarks on
         the read.
 
         Phase two of spec §16's two-phase retrieval - see `argus-read-mcp`'s
-        `get_log_lines` for how the window is derived and clamped. Times are
-        ISO-8601 strings. Retrieval is by window: a window anchored on the
-        onset a `get_metrics_summary` result located, reaching back before it,
-        narrowed where `containing` is given to the entries holding that text.
+        `get_log_lines` for how one too wide is clamped. Retrieval is by window: one
+        anchored on the onset a `get_metrics_summary` result located, reaching back
+        before it, narrowed where `containing` is given to the entries holding that
+        text.
 
-        Keyword-only, all five, because all five are the same type: a seam that
-        passed two of them by position would type-check against this and read
-        the wrong window, or another service's log.
+        Keyword-only, because the service and the text are the same type: a seam that
+        passed them by position would type-check against this and read another
+        service's log.
         """
         return self._session.call(
             "get_log_lines",
             _LOGS_READ.validate_python,
             asking=Asking.READ,
             service=service,
-            alert_time=alert_time,
-            window_start=window_start,
-            window_end=window_end,
+            window_start=to_iso(window.start),
+            window_end=to_iso(window.end),
             containing=containing
         )
 
     def get_metrics_summary(self,
                             *,
                             service: str,
-                            alert_time: str | None = None,
-                            window_start: str | None = None,
-                            window_end: str | None = None,
+                            window: Window | None = None,
+                            alert_time: datetime | None = None,
                             rule: str | None = None) -> list[MetricBucket]:
         """Reads one service's per-minute aggregated metrics for one window of an
         incident.
+
+        Over `window` where it is named, or the fixed span around `alert_time`, or up
+        to now where neither is.
 
         Phase one of spec §16's two-phase retrieval: the buckets it returns show
         which minutes are anomalous, and the earliest anomalous one gives the
@@ -160,22 +162,21 @@ class ReadTier:
         carries that series' reading as `rule_reading`.
 
         Keyword-only, for `get_log_lines`'s reason: a rule passed by position
-        would arrive as the alert's time.
+        would arrive as the service.
         """
         return self._session.call(
             "get_metrics_summary",
             _METRIC_BUCKETS.validate_python,
             asking=Asking.READ,
             service=service,
-            alert_time=alert_time,
-            window_start=window_start,
-            window_end=window_end,
+            alert_time=to_iso(alert_time) if alert_time is not None else None,
+            window_start=to_iso(window.start) if window is not None else None,
+            window_end=to_iso(window.end) if window is not None else None,
             rule=rule)
 
     def get_change_events(self,
                           service: str,
-                          window_start: str,
-                          window_end: str,
+                          window: Window,
                           *,
                           excluding_argus_s_own: bool = False) -> list[ChangeEvent]:
         """Reads what changed on a service within one window of an incident.
@@ -197,8 +198,8 @@ class ReadTier:
             _CHANGE_EVENTS.validate_python,
             asking=Asking.READ,
             service=service,
-            window_start=window_start,
-            window_end=window_end,
+            window_start=to_iso(window.start),
+            window_end=to_iso(window.end),
             excluding_argus_s_own=excluding_argus_s_own
         )
 

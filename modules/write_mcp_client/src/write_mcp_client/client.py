@@ -397,7 +397,7 @@ class WriteTier:
             service=service
         )
 
-    def get_recent_flag_changes(self, service: str, since: str) -> list[FlagChange]:
+    def get_recent_flag_changes(self, service: str, since: datetime) -> list[FlagChange]:
         """Reads the toggles of `service`'s flags the provider recorded since `since`,
         oldest first.
 
@@ -419,7 +419,7 @@ class WriteTier:
             _FLAG_HISTORY.validate_python,
             asking=Asking.READ,
             service=service,
-            since=since
+            since=to_iso(since)
         )
 
     def flag_still_argus_s(self, planned: Planned[FlagUndo], descriptor: FlagUndo) -> ChangeFound:

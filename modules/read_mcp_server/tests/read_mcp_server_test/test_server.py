@@ -97,6 +97,7 @@ LEGACY_HANDSHAKE: Final = "legacy"
 
 THE_LOGS = "get_log_lines"
 THE_METRICS = "get_metrics_summary"
+THE_CHANGES = "get_change_events"
 THE_REGISTER = "get_service_dependencies"
 # The rollout channel's two answers, named because the test below is about both
 # being offered. One is read by a model and one by a caller, so a deployment that
@@ -184,7 +185,7 @@ EVERY_FORESEEN_FAILURE = [
                  lambda: _a_read_tier(SEARCHING_BOTH_WAYS, metrics=_failing(
                      MetricsSource, MetricsSourceUnavailable(SOME_PORT_WORDS))),
                  id="metrics"),
-    pytest.param("get_change_events",
+    pytest.param(THE_CHANGES,
                  {"service": DONT_CARE_SERVICE, "window_start": DONT_CARE_WINDOW_START,
                   "window_end": DONT_CARE_WINDOW_END},
                  ChangeSourceUnavailable,
@@ -643,6 +644,20 @@ def test_a_failure_the_tier_foresaw_is_said_in_its_own_words(
         .then(_it_failed_in_its_words_alone(foreseen, SOME_PORT_WORDS))
 
 
+@pytest.mark.unit
+@pytest.mark.parametrize("tool", [THE_LOGS, THE_METRICS, THE_CHANGES])
+def test_a_window_whose_ends_are_the_wrong_way_round_is_refused(tool: str) -> None:
+    # Answered as a read of nothing, it would say that nothing happened.
+    some_start = DONT_CARE_WINDOW_START
+    some_end = DONT_CARE_WINDOW_END
+
+    Scenario() \
+        .given(read_tier := _a_read_tier(SEARCHING_BY_GREP_ALONE)) \
+        .when(lambda: _asked(read_tier, tool, service=DONT_CARE_SERVICE,
+                             window_start=some_end, window_end=some_start)) \
+        .then(_it_was_refused_saying("ends before it starts"))
+
+
 def _a_code_host() -> Mock:
     code: Mock = create_autospec(CodeHostReads, instance=True)
 
@@ -994,6 +1009,23 @@ def _it_failed_in_its_words_alone(foreseen: type[Exception],
                 f"Expected an error said in the words of the {foreseen.__name__} "
                 f"raised, ending [{words}], and it answered is_error=[{result.is_error}] "
                 f"saying [{said}]."
+            )
+
+        return True
+
+    return assertion
+
+
+def _it_was_refused_saying(words: str) -> Assertion[CallToolResult]:
+    """That the call answered as a failure, with `words` in what it said."""
+    def assertion(result: CallToolResult) -> bool:
+        said = "\n".join(block.text for block in result.content
+                         if isinstance(block, TextContent))
+
+        if not result.is_error or words not in said:
+            raise AssertionError(
+                f"Expected a refusal saying [{words}], and it answered "
+                f"is_error=[{result.is_error}] saying [{said}]."
             )
 
         return True
