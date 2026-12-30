@@ -26,11 +26,11 @@ from anomaly.departing import (
     persisted_runs,
     run_length_from,
     the_judged_series,
-    the_minutes_that_say,
     the_rules_series_in,
 )
 from anomaly.levels import where_one_left_its_level, with_short_pauses_joined
-from anomaly.recovery import clear_minutes_a_recovery_has_to_show
+from anomaly.pauses import clear_minutes_a_recovery_has_to_show
+from anomaly.unread import minutes_unread, the_minutes_read, the_minutes_that_say
 
 # The span every measured onset is dated to: the metrics' minute.
 _A_MINUTE: Final = timedelta(minutes=1)
@@ -99,7 +99,7 @@ def find_onset(buckets: Sequence[MetricBucket],
             for calm in (THE_QUIETEST_MINUTES, THE_WINDOWS_OPENING)
         ))
 
-    buckets = the_minutes_that_say(buckets, departed_in)
+    buckets = the_minutes_that_say(buckets, departed_in, thresholds)
     found = [
         index
         for index in (_the_onset_against(buckets, thresholds, THE_QUIETEST_MINUTES),
@@ -121,13 +121,16 @@ def where_the_level_was_left(buckets: Sequence[MetricBucket],
     still there to be read.
 
     Of the paging rule's own series alone, where the window carries it: that series is
-    what the alarm is about, and another that moved for good hours ago is not.
+    what the alarm is about, and another that moved for good hours ago is not. A minute
+    nobody read is no pause in it (`the_minutes_read`).
     """
+    buckets = the_minutes_read(buckets)
     the_rules = the_rules_series_in(buckets)
     index = where_one_left_its_level(
         the_judged_series(buckets) if the_rules is None else [the_rules],
         thresholds,
-        up_to=len(buckets) - FEWEST_CALM_MINUTES
+        up_to=len(buckets) - FEWEST_CALM_MINUTES,
+        unread=minutes_unread(buckets)
     )
 
     return buckets[index].bucket_id if index is not None else None
@@ -152,8 +155,10 @@ def where_the_rules_line_was_passed(buckets: Sequence[MetricBucket],
 
     A pause of fewer minutes than a calm can be judged from is the incident going
     on. A service just past its line dips under it by chance, and dated from its
-    last such dip, an incident hours old began minutes ago.
+    last such dip, an incident hours old began minutes ago. A minute nobody read is no
+    pause at all (`the_minutes_read`).
     """
+    buckets = the_minutes_read(buckets)
     readings = [bucket.rule_reading for bucket in buckets]
     past = [reading is not None and reading.is_past_its_line() for reading in readings]
     read = sum(reading is not None for reading in readings)
@@ -206,7 +211,8 @@ def _the_onset_against(buckets: Sequence[MetricBucket],
         [series for series in the_judged_series(buckets)
          if minutes_above(series.values, departure_threshold(series, thresholds, calm))[departed]],
         thresholds,
-        up_to=departed
+        up_to=departed,
+        unread=minutes_unread(buckets)
     )
     if left is not None:
         return left

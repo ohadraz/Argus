@@ -23,7 +23,7 @@ from anomaly_test.framework.anomaly import (
     DEFAULT_THRESHOLDS,
     a_window_departing_from,
     a_window_of,
-    with_no_cpu_read_in,
+    a_window_paged_on_the_cpu,
 )
 from anomaly_test.framework.windows import A_FULL_WINDOW_MINUTES, a_window_failing_at
 
@@ -64,6 +64,11 @@ SOME_RAISED_MEMORY_BYTES = 600 * 1024**2
 A_CALM_READING = 0.1
 A_RAISED_READING = 0.2
 A_LINE_NEITHER_PASSES = RuleLine(at=0.5, fires_on_it=False)
+
+# A rule on the CPU, and a gap in what the platform reports of it: longer than the
+# twenty calm minutes that end an incident dated on the rule's series alone.
+THE_CPUS_LINE = RuleLine(at=0.8, fires_on_it=False)
+MINUTES_OF_A_GAP = 25
 
 # The services that fail only now and then: how often a request of theirs fails with
 # nothing wrong, how many a minute they answer, and what an incident fails.
@@ -545,11 +550,7 @@ def test_an_incident_in_the_cpu_is_dated_from_where_it_rose_though_minutes_of_it
     # Read as calm, the unread minute left the first of the incident standing alone, and
     # one minute alone is no onset: the incident was dated after it, or not at all.
     readings = [A_CALM_READING] * FEWEST_CALM_MINUTES + since_it_rose
-    a_window = with_no_cpu_read_in(
-        [minute for minute, reading in enumerate(readings) if reading is None],
-        a_window_of([CALM_ERROR_RATE] * len(readings), rule_readings=readings,
-                    line=A_LINE_NEITHER_PASSES)
-    )
+    a_window = a_window_paged_on_the_cpu(readings, A_LINE_NEITHER_PASSES)
 
     Scenario() \
         .given(
@@ -560,6 +561,163 @@ def test_an_incident_in_the_cpu_is_dated_from_where_it_rose_though_minutes_of_it
         ) \
         .then(
             _the_onset_is(a_window[FEWEST_CALM_MINUTES].bucket_id)
+        )
+
+
+@pytest.mark.unit
+def test_a_flap_is_dated_from_its_start_though_it_went_unread_after_a_good_minute() -> None:
+    # One good minute in three ends nothing. Taken for the end, the gap after it was a
+    # calm, and the incident began where the readings came back.
+    calm_minutes = 200
+    a_flap = [0.95, 0.95, 0.3]
+    a_window = a_window_paged_on_the_cpu([
+        *[0.3] * calm_minutes, *a_flap * 20, *[None] * MINUTES_OF_A_GAP, *a_flap * 25
+    ], THE_CPUS_LINE)
+
+    Scenario() \
+        .given(
+            a_window
+        ) \
+        .when(
+            lambda: find_onset(a_window, DEFAULT_THRESHOLDS)
+        ) \
+        .then(
+            _the_onset_is(a_window[calm_minutes].bucket_id)
+        )
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("calm_minutes", "since_it_rose", "line"), [
+    pytest.param(
+        120, [*[0.5] * 100, *[None] * 90, *[0.5] * 40, *[0.66] * 10],
+        RuleLine(at=0.63, fires_on_it=False), id="short-of-its-line-until-late"
+    ),
+    pytest.param(
+        200, [*[0.95] * 60, 0.3, *[None] * MINUTES_OF_A_GAP, *[0.95] * 60], THE_CPUS_LINE,
+        id="unread-after-its-one-good-minute"
+    )
+])
+def test_an_incident_is_followed_back_over_minutes_nobody_read(
+    calm_minutes: int, since_it_rose: list[float | None], line: RuleLine
+) -> None:
+    # The minutes past its bar begin after the gap, and it left its level before. Read as
+    # calm, the gap was where it had been back.
+    a_window = a_window_paged_on_the_cpu([*[0.3] * calm_minutes, *since_it_rose], line)
+
+    Scenario() \
+        .given(
+            a_window
+        ) \
+        .when(
+            lambda: find_onset(a_window, DEFAULT_THRESHOLDS)
+        ) \
+        .then(
+            _the_onset_is(a_window[calm_minutes].bucket_id)
+        )
+
+
+@pytest.mark.unit
+def test_an_incident_in_the_errors_is_followed_back_over_minutes_the_cpu_went_unread_in() -> None:
+    # The errors were read throughout, and were back for the whole of the gap.
+    calm_minutes, minutes_of_the_older_one, minutes_since = 60, 30, 40
+    the_new_ones_first = calm_minutes + minutes_of_the_older_one + MINUTES_OF_A_GAP
+    a_window = a_window_paged_on_the_cpu(
+        [*[0.3] * (calm_minutes + minutes_of_the_older_one), *[None] * MINUTES_OF_A_GAP,
+         *[0.3] * minutes_since],
+        THE_CPUS_LINE,
+        error_rates=[*[CALM_ERROR_RATE] * calm_minutes,
+                     *[AN_INCIDENTS_RATE] * minutes_of_the_older_one,
+                     *[CALM_ERROR_RATE] * MINUTES_OF_A_GAP, *[AN_INCIDENTS_RATE] * minutes_since]
+    )
+
+    Scenario() \
+        .given(
+            a_window
+        ) \
+        .when(
+            lambda: find_onset(a_window, DEFAULT_THRESHOLDS)
+        ) \
+        .then(
+            _the_onset_is(a_window[the_new_ones_first].bucket_id)
+        )
+
+
+@pytest.mark.unit
+def test_an_incident_in_the_cpu_is_not_dated_from_an_older_one_in_the_errors() -> None:
+    # The CPU was calm through the older one, and then went unread until its own. Left
+    # out for that, the minutes between the two made one incident of them.
+    since_the_older_one = 160
+    the_older_one = [*[CALM_ERROR_RATE] * 100, *[AN_INCIDENTS_RATE] * 20]
+    the_new_ones_first = len(the_older_one) + since_the_older_one
+    minutes_of_the_new_one = 20
+    a_window = a_window_paged_on_the_cpu(
+        [*[0.3] * len(the_older_one), *[None] * since_the_older_one,
+         *[0.95] * minutes_of_the_new_one],
+        THE_CPUS_LINE,
+        error_rates=[*the_older_one,
+                     *[CALM_ERROR_RATE] * (since_the_older_one + minutes_of_the_new_one)]
+    )
+
+    Scenario() \
+        .given(
+            a_window
+        ) \
+        .when(
+            lambda: find_onset(a_window, DEFAULT_THRESHOLDS)
+        ) \
+        .then(
+            _the_onset_is(a_window[the_new_ones_first].bucket_id)
+        )
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("since_it_rose", [
+    pytest.param([*[0.7] * 90, *[None] * MINUTES_OF_A_GAP, *[0.7] * 120, *[0.85] * 5],
+                 id="inside-it"),
+    pytest.param([*[0.7] * 215, *[None] * MINUTES_OF_A_GAP], id="in-the-windows-last-minutes")
+])
+def test_a_level_left_hours_ago_is_dated_though_minutes_of_it_went_unread(
+    since_it_rose: list[float | None]
+) -> None:
+    # Read as calm, the gap was a stretch the CPU was back for, and nothing dated the
+    # incident: its alarm was called false.
+    calm_minutes = 60
+    a_window = a_window_paged_on_the_cpu([*[0.5] * calm_minutes, *since_it_rose], THE_CPUS_LINE)
+
+    Scenario() \
+        .given(
+            a_window
+        ) \
+        .when(
+            lambda: where_the_level_was_left(a_window, DEFAULT_THRESHOLDS)
+        ) \
+        .then(
+            _the_onset_is(a_window[calm_minutes].bucket_id)
+        )
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("before_the_gap", [
+    pytest.param([0.9] * 240, id="after-a-minute-past-the-line"),
+    pytest.param([*[0.9] * 239, 0.75], id="after-a-dip-under-the-line")
+])
+def test_a_window_past_its_line_all_through_is_dated_from_its_start_though_minutes_went_unread(
+    before_the_gap: list[float]
+) -> None:
+    # Read as calm, the gap ended the incident, and it began where the readings came back.
+    a_window = a_window_paged_on_the_cpu(
+        [*before_the_gap, *[None] * MINUTES_OF_A_GAP, *[0.9] * 95], THE_CPUS_LINE
+    )
+
+    Scenario() \
+        .given(
+            a_window
+        ) \
+        .when(
+            lambda: where_the_rules_line_was_passed(a_window, DEFAULT_THRESHOLDS)
+        ) \
+        .then(
+            _the_onset_is(a_window[0].bucket_id)
         )
 
 

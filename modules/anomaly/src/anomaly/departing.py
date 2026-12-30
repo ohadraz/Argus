@@ -122,6 +122,14 @@ class JudgedSeries(NamedTuple):
         baseline is drawn from. A minute with no reading has no place in one."""
         return [value for value in self.values if value is not None]
 
+    def in_minutes(self, minutes: Sequence[int]) -> JudgedSeries:
+        """The series in these of the window's minutes alone, side by side."""
+        return self._replace(
+            values=[self.values[minute] for minute in minutes],
+            requests=([self.requests[minute] for minute in minutes]
+                      if self.requests is not None else None)
+        )
+
     def before(self, minute: int) -> JudgedSeries:
         """The series as it stood when the window's `minute` began."""
         return self._replace(
@@ -317,48 +325,6 @@ def the_rules_series_in(buckets: Sequence[MetricBucket]) -> JudgedSeries | None:
         line=next(bucket.rule_reading.line for bucket in buckets
                   if bucket.rule_reading is not None)
     )
-
-
-def the_minutes_that_say(buckets: Sequence[MetricBucket],
-                         departed_in: Callable[[JudgedSeries], Sequence[bool]]
-                         ) -> Sequence[MetricBucket]:
-    """`buckets` without the minutes that say nothing of an incident the paging rule
-    sees in the CPU: those with neither the CPU nor the rule's series read, since a
-    minute that series was up in, where no other series is up. `departed_in` says which
-    minutes of a series are.
-
-    A rule on the CPU has no reading in a minute the CPU has none, and such a minute is
-    neither the incident nor its end. Kept, it read as clear, and an incident nobody
-    could see any more was over at the first minute nobody saw, or began after the last
-    one. A minute another series is up in is the incident whatever the rule's would have
-    said, and one that follows a calm reading of the rule's is kept.
-
-    So is every minute the CPU was read in. For a rule on anything else no reading can be
-    the recovery itself: one that counts failures has no series once new replicas serve,
-    since nothing alive has failed. And so is every minute of a window with no CPU at
-    all, where the rule read whatever it read of something else.
-    """
-    the_rules = the_rules_series_in(buckets)
-
-    if (the_rules is None or None not in the_rules.values
-            or all(bucket.cpu_used_cores is None for bucket in buckets)):
-        return buckets
-
-    # The rule's series is the last of those judged (`the_judged_series`).
-    *the_five, in_the_rules = [departed_in(series) for series in the_judged_series(buckets)]
-    another_is_up = [any(minute) for minute in zip(*the_five, strict=True)]
-    say: list[MetricBucket] = []
-    was_up = False
-
-    for bucket, is_up, another in zip(buckets, in_the_rules, another_is_up, strict=True):
-        if bucket.rule_reading is not None:
-            was_up = is_up
-        elif was_up and not another and bucket.cpu_used_cores is None:
-            continue
-
-        say.append(bucket)
-
-    return say
 
 
 def the_error_rate_in(buckets: Sequence[MetricBucket]) -> JudgedSeries:

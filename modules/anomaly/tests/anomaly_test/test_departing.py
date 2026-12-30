@@ -8,13 +8,12 @@ from anomaly.departing import (
     THE_QUIETEST_MINUTES,
     THE_WINDOWS_OPENING,
     CalmStretch,
+    JudgedSeries,
     could_hide_an_incident,
     failures_are_within_their_noise,
     is_within_its_own_noise,
-    minutes_above,
     minutes_departed,
     signals_judged_in,
-    the_minutes_that_say,
 )
 from argus_testkit import Assertion, Scenario, the_answer_was
 from evidence_contract import MetricBucket, RuleLine
@@ -29,7 +28,6 @@ from anomaly_test.framework.anomaly import (
     DEFAULT_THRESHOLDS,
     a_window_departing_from,
     a_window_of,
-    with_no_cpu_read_in,
 )
 from anomaly_test.framework.windows import (
     A_FULL_WINDOW_MINUTES,
@@ -709,43 +707,13 @@ def test_minutes_the_rules_series_does_not_cover_are_not_departures_in_it(
 
 
 @pytest.mark.unit
-@pytest.mark.parametrize(("error_rates", "rule_readings", "no_cpu_in", "say"), [
-    pytest.param([0, 0, 0, 0], [0, 1, None, None], [2, 3], [0, 1], id="unread-since-it-was-up"),
-    pytest.param([0, 0, 0, 0], [0, 1, None, 1], [2], [0, 1, 3],
-                 id="unread-between-two-that-are-up"),
-    pytest.param([0, 0, 1, 0], [0, 1, None, None], [2, 3], [0, 1, 2],
-                 id="another-series-up-in-one"),
-    pytest.param([0, 0, 0, 0], [1, 0, None, None], [2, 3], [0, 1, 2, 3],
-                 id="unread-since-it-was-calm"),
-    pytest.param([0, 0, 0, 0], [None, None, 0, 1], [0, 1], [0, 1, 2, 3],
-                 id="unread-before-it-was-read"),
-    pytest.param([0, 0, 0, 0], [0, 1, None, None], [], [0, 1, 2, 3], id="the-cpu-read-throughout"),
-    pytest.param([0, 0, 0, 0], [0, 1, None, None], [0, 1, 2, 3], [0, 1, 2, 3],
-                 id="the-cpu-read-nowhere"),
-    pytest.param([0, 1, 0, 0], [None] * 4, [2, 3], [0, 1, 2, 3], id="a-window-read-for-no-rule"),
-    pytest.param([0, 1, 0, 0], [0, 1, 1, 0], [2, 3], [0, 1, 2, 3], id="its-series-read-throughout")
-])
-def test_a_minute_with_neither_the_cpu_nor_the_rules_series_says_nothing_since_that_was_up(
-    error_rates: list[float], rule_readings: list[float | None], no_cpu_in: list[int],
-    say: list[int]
-) -> None:
-    # A nought is calm here and a one is up, in the errors and in the rule's series.
-    a_window = with_no_cpu_read_in(
-        no_cpu_in,
-        a_window_of(error_rates, rule_readings=rule_readings,
-                    p50_ms_values=[0] * 4, p95_ms_values=[0] * 4,
-                    p99_ms_values=[0] * 4, memory_bytes=[0] * 4)
-    )
-    half_way_up = 0.5
+def test_a_series_in_some_of_its_minutes_keeps_what_each_reading_is_a_share_of() -> None:
+    a_series = JudgedSeries([0.1, None, 0.3], requests=[10, 20, 30])
 
     Scenario() \
-        .given(a_window) \
-        .when(
-            lambda: the_minutes_that_say(
-                a_window, lambda series: minutes_above(series.values, half_way_up)
-            )
-        ) \
-        .then(the_answer_was([a_window[minute] for minute in say]))
+        .given(a_series) \
+        .when(lambda: a_series.in_minutes([0, 2])) \
+        .then(the_answer_was(JudgedSeries([0.1, 0.3], requests=[10, 30])))
 
 
 @pytest.mark.unit

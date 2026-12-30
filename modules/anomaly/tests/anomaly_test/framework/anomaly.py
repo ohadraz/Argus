@@ -1,8 +1,7 @@
 """The lines and the windows every `anomaly` suite asks its questions of.
 
-Shared by `anomaly/test_departing.py`, `anomaly/test_onset.py` and
-`anomaly/test_recovery.py`, which ask the three parts of one rule about the
-same windows. These are stated rather than sampled - a figure per minute,
+Shared by the suites of `anomaly`, which ask the parts of one rule about the same
+windows. These are stated rather than sampled - a figure per minute,
 written down by the test - so every expectation is arithmetic on what the test
 wrote. `windows.py` holds the other kind: the quantised, jittery minutes a real
 service reports.
@@ -98,3 +97,15 @@ def with_no_cpu_read_in(minutes: Container[int],
     """`window` with the CPU in use unreported in these of its minutes, by position."""
     return [bucket.model_copy(update={"cpu_used_cores": None}) if minute in minutes else bucket
             for minute, bucket in enumerate(window)]
+
+
+def a_window_paged_on_the_cpu(readings: Sequence[float | None],
+                              line: RuleLine | None = None,
+                              error_rates: list[float] | None = None) -> list[MetricBucket]:
+    """A window read for a rule on the CPU, calm in everything else unless `error_rates`
+    says otherwise. In a minute without a reading the CPU is not reported either."""
+    return with_no_cpu_read_in(
+        [minute for minute, reading in enumerate(readings) if reading is None],
+        a_window_of(error_rates or [CALM_ERROR_RATE] * len(readings),
+                    rule_readings=readings, line=line)
+    )

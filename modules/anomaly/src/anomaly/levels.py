@@ -23,15 +23,35 @@ from anomaly.departing import (
 def where_one_left_its_level(each_series: Sequence[JudgedSeries],
                              thresholds: AnomalyThresholds,
                              *,
-                             up_to: int) -> int | None:
+                             up_to: int,
+                             unread: Sequence[bool]) -> int | None:
     """The first minute, no later than `up_to`, at which one of `each_series` left the
-    level it had kept and since which it has stayed away from it, or `None`."""
-    return next(
-        (minute for minute in range(FEWEST_CALM_MINUTES, up_to + 1)
-         if any(_left_its_level(series, minute, thresholds, up_to=up_to)
-                for series in each_series)),
-        None
-    )
+    level it had kept and since which it has stayed away from it, or `None`.
+
+    `unread` says which of the window's minutes nobody read (`minutes_unread`). A series
+    with no reading in such a minute is followed over the others: twenty of them are no
+    calm it came back for. One that has its readings there keeps them.
+    """
+    found = [_where_it_left_its_level(series, thresholds, up_to=up_to, unread=unread)
+             for series in each_series]
+
+    return min((minute for minute in found if minute is not None), default=None)
+
+
+def _where_it_left_its_level(series: JudgedSeries,
+                             thresholds: AnomalyThresholds,
+                             *,
+                             up_to: int,
+                             unread: Sequence[bool]) -> int | None:
+    """`where_one_left_its_level`, of one series."""
+    minutes = [minute for minute, value in enumerate(series.values)
+               if value is not None or not unread[minute]]
+    read = series.in_minutes(minutes)
+    the_last = sum(minute < up_to for minute in minutes)
+    left = next((index for index in range(FEWEST_CALM_MINUTES, the_last + 1)
+                 if _left_its_level(read, index, thresholds, up_to=the_last)), None)
+
+    return minutes[left] if left is not None else None
 
 
 def _left_its_level(series: JudgedSeries,

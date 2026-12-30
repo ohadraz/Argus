@@ -33,6 +33,7 @@ from anomaly_test.framework.anomaly import (
     CALM_P99_MS,
     DEFAULT_THRESHOLDS,
     a_window_of,
+    a_window_paged_on_the_cpu,
     with_no_cpu_read_in,
 )
 from anomaly_test.framework.windows import (
@@ -3058,10 +3059,7 @@ def test_an_incident_unread_in_every_other_minute_is_one_that_goes_on() -> None:
     # rhythm its recovery had to outlast.
     readings = [*[_THE_RULES_CALM] * _JUST_ENOUGH_CALM,
                 *[_THE_RULES_SERIES_UP, None] * _MINUTES_IT_WAS_UP]
-    a_window = with_no_cpu_read_in(
-        [minute for minute, reading in enumerate(readings) if reading is None],
-        a_window_of([CALM_ERROR_RATE] * len(readings), rule_readings=readings)
-    )
+    a_window = a_window_paged_on_the_cpu(readings)
     began = a_window[_JUST_ENOUGH_CALM].bucket_id
 
     Scenario() \
@@ -3094,3 +3092,51 @@ def test_a_small_rise_that_went_unread_is_watched_for_as_long_as_one_that_was_re
             a_window, DEFAULT_THRESHOLDS, onset=a_window[len(usually)].bucket_id
         )) \
         .then(the_answer_was(the_wait_for_a_small_rise))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("minutes_since", [2, 25])
+def test_a_flap_nobody_read_since_the_action_has_not_recovered(minutes_since: int) -> None:
+    # The last minute before the action was one of its good ones. Taken for the end, two
+    # minutes nobody read were a recovery, and the action was confirmed on no reading.
+    minutes_of_the_flap = 60
+    a_window = a_window_paged_on_the_cpu([
+        *[_THE_RULES_CALM] * _LONGER_THAN_ITS_CALM,
+        *[_THE_RULES_SERIES_UP, _THE_RULES_SERIES_UP, _THE_RULES_CALM]
+        * (minutes_of_the_flap // 3),
+        *[None] * minutes_since
+    ])
+    began = a_window[_LONGER_THAN_ITS_CALM].bucket_id
+    the_action = a_window[_LONGER_THAN_ITS_CALM + minutes_of_the_flap].bucket_id
+
+    Scenario() \
+        .given(a_window) \
+        .when(lambda: {
+            "recovered": has_recovered_since(a_window, the_action, DEFAULT_THRESHOLDS,
+                                             onset=began),
+            "clear": has_been_clear_since(a_window, the_action, DEFAULT_THRESHOLDS, onset=began),
+            "over from": find_recovery(a_window, DEFAULT_THRESHOLDS, since=began)
+        }) \
+        .then(the_answer_was({"recovered": False, "clear": False, "over from": None}))
+
+
+@pytest.mark.unit
+def test_a_service_whose_cpu_was_back_and_then_unread_is_well_once_its_errors_end() -> None:
+    minutes_of_the_incident, minutes_the_errors_went_on = 30, 5
+    failing = minutes_of_the_incident + 1 + minutes_the_errors_went_on
+    minutes_since = 30
+    a_window = a_window_paged_on_the_cpu(
+        [*[_THE_RULES_CALM] * _LONGER_THAN_ITS_CALM,
+         *[_THE_RULES_SERIES_UP] * minutes_of_the_incident,
+         _THE_RULES_CALM, *[None] * (minutes_the_errors_went_on + minutes_since)],
+        error_rates=[*[CALM_ERROR_RATE] * _LONGER_THAN_ITS_CALM, *[_THREE_IN_TEN] * failing,
+                     *[CALM_ERROR_RATE] * minutes_since]
+    )
+    began = a_window[_LONGER_THAN_ITS_CALM].bucket_id
+    the_errors_ended = a_window[_LONGER_THAN_ITS_CALM + failing].bucket_id
+
+    Scenario() \
+        .given(a_window) \
+        .when(lambda: has_recovered_since(a_window, the_errors_ended, DEFAULT_THRESHOLDS,
+                                          onset=began)) \
+        .then(the_answer_was(expected=True))
