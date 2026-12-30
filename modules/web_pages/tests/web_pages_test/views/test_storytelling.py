@@ -25,6 +25,7 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 from argus_testkit import Assertion, Scenario, all_of
+from conversation_contract import Meaning
 from core import new_id, parse_iso, to_iso
 from core.models import Alert, IncidentStatus, Reference
 from evidence_contract import (
@@ -44,6 +45,7 @@ from incident_events import (
     FlagChangesRetrieved,
     IncidentEvent,
     LogsRetrieved,
+    MessageUnderstood,
     MetricsRetrieved,
     OnsetDetected,
     PersonWrote,
@@ -53,6 +55,7 @@ from incident_events import (
 )
 from incident_record import Incident
 from mitigation_contract import REVERT_FEATURE_FLAG
+from narration import NOT_READ_YET
 from postmortem_rendering import Role, Run
 from web_pages.views.storytelling import LiveIncident, Story, build_live_incident, build_story
 from wording import short_form
@@ -648,6 +651,69 @@ def test_what_a_deploy_did_says_where_it_came_from_and_opens_it() -> None:
 
 
 @pytest.mark.unit
+@pytest.mark.parametrize("status", [IncidentStatus.INVESTIGATING, IncidentStatus.ESCALATED,
+                                    IncidentStatus.RESOLVED])
+def test_a_message_nobody_has_read_for_two_minutes_says_so(status: IncidentStatus) -> None:
+    # The intent reader is down, and its silence looks like a slow one's. Said
+    # beside the words themselves, where whoever wrote them is looking - in an
+    # incident that is over as well: a person can still report an escalated one
+    # resolved, and a question is answered whenever it is asked.
+    two_minutes_on = _OPENED_AT + timedelta(minutes=2)
+
+    Scenario() \
+        .given(a_message_left_unread := [_a_person_writing_at(_OPENED_AT)]) \
+        .when(lambda: build_live_incident(
+            _an_incident(status), a_message_left_unread,
+            now=lambda: two_minutes_on, still_at_work=DONT_CARE_WHETHER_AT_WORK
+        )) \
+        .then(_its_lines_say_of_being_read([NOT_READ_YET]))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("read_as", "waited"), [
+    pytest.param(None, timedelta(seconds=30), id="written-half-a-minute-ago"),
+    pytest.param(Meaning.INFORMATION, timedelta(minutes=2), id="read")
+])
+def test_a_message_says_nothing_of_being_read_where_nobody_is_kept_waiting(
+        read_as: Meaning | None, waited: timedelta) -> None:
+    # A message just sent is on its way, and one that was read has a line saying
+    # what it was read as.
+    the_reading = ([] if read_as is None
+                   else [MessageUnderstood(incident_id=new_id(), at=_OPENED_AT,
+                                           message=DONT_CARE_MESSAGE, meaning=read_as)])
+    account = list[IncidentEvent]([_a_person_writing_at(_OPENED_AT), *the_reading])
+
+    Scenario() \
+        .given(account) \
+        .when(lambda: build_live_incident(
+            _an_incident(IncidentStatus.INVESTIGATING), account,
+            now=lambda: _OPENED_AT + waited, still_at_work=DONT_CARE_WHETHER_AT_WORK
+        )) \
+        .then(_its_lines_say_of_being_read(["" for _ in account]))
+
+
+@pytest.mark.unit
+def test_a_message_left_unread_too_long_is_a_new_version() -> None:
+    # Nothing was published between the two polls, and the page has something new
+    # to say all the same. Unchanged, the poll would swap nothing in.
+    an_incident = _an_incident(IncidentStatus.INVESTIGATING)
+    a_message_left_unread = [_a_person_writing_at(_OPENED_AT)]
+
+    Scenario() \
+        .given(
+            as_it_was_written := build_live_incident(
+                an_incident, a_message_left_unread, now=lambda: _OPENED_AT,
+                still_at_work=DONT_CARE_WHETHER_AT_WORK
+            )
+        ) \
+        .when(lambda: build_live_incident(
+            an_incident, a_message_left_unread, now=lambda: _OPENED_AT + timedelta(minutes=2),
+            still_at_work=DONT_CARE_WHETHER_AT_WORK
+        )) \
+        .then(_it_is_a_different_version_from(as_it_was_written))
+
+
+@pytest.mark.unit
 def test_two_polls_showing_the_same_thing_carry_the_same_version() -> None:
     # The page polls every two seconds and almost every poll returns what is
     # already on screen. Re-rendering it anyway destroys everything the reader
@@ -962,6 +1028,20 @@ def _the_last_step_was_at(expected: datetime | None) -> Assertion[Story]:
         if story.last_step_at != expected:
             raise AssertionError(
                 f"Expected the last step at [{expected}], got [{story.last_step_at}]."
+            )
+
+        return True
+
+    return assertion
+
+
+def _its_lines_say_of_being_read(expected: list[str]) -> Assertion[LiveIncident]:
+    def assertion(live: LiveIncident) -> bool:
+        said = [line.not_read_yet for line in live.story.narration]
+
+        if said != expected:
+            raise AssertionError(
+                f"Expected the lines to say {expected} of being read, got {said}."
             )
 
         return True

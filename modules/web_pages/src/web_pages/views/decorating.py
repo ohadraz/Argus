@@ -92,6 +92,10 @@ class DecoratedLine(NarrationLine):
     # sentence, made usable. A reader asked to select a URL and paste it has
     # been given a reason not to look.
     emphasis_href: str = ""
+    # That Argus has not read the message this line tells of, where it is one a
+    # person wrote and it has waited longer than reading takes. Empty on every
+    # other line.
+    not_read_yet: str = ""
 
 
 def decorated(line: NarrationLine, *, held: RowsHeld) -> DecoratedLine:

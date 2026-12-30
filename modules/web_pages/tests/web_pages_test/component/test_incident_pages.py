@@ -31,6 +31,7 @@ from incident_events import (
     HypothesisFormed,
     LogsRetrieved,
     MetricsRetrieved,
+    PersonWrote,
     PostmortemWritten,
     QuestionAnswered,
     StatusChanged,
@@ -45,6 +46,7 @@ from incident_record.repository import (
 )
 from investigation_contract import ChannelReading, Evidence, FailureMode, Hypothesis
 from mitigation_contract import REVERT_FEATURE_FLAG, ActionType, FlagUndo, Refusal, Undone, Verdict
+from narration import NOT_READ_YET
 from postgres import connect_from_env
 from postmortem_contract import (
     ActionItem,
@@ -3463,6 +3465,36 @@ def test_an_answer_in_markdown_is_shown_formatted_on_the_incident_page() -> None
                           f"<ul><li>{some_item}</li></ul>"),
             _the_page_does_not_read(f"**{some_heading_word}")
         ))
+
+
+@pytest.mark.component
+@pytest.mark.parametrize("page", ["/", "/now", "/incidents/{incident_id}",
+                                  "/incidents/{incident_id}/walk"])
+def test_a_message_nobody_has_read_says_so_on_every_page_that_tells_the_story(page: str) -> None:
+    # The front page and the incident's own are built apart, and so is what each
+    # one's poll swaps in: said on one alone, the others would call a stopped
+    # intent reader a slow one.
+    some_message = Reference(source="some-chat", kind="some-kind", value="some-message")
+    some_time_ago = utc_now() - timedelta(minutes=2)
+
+    with connect_from_env() as conn:
+        incident_id = incidents.create(conn, DONT_CARE_ALERT, at=some_time_ago)
+        events.record(conn, PersonWrote(
+            incident_id=incident_id,
+            at=some_time_ago,
+            message=some_message,
+            person_id="some-person-id",
+            text="some words"
+        ))
+
+    Scenario() \
+        .given(
+            incident_id
+        ) \
+        .when(
+            lambda: page_at(page.format(incident_id=incident_id))
+        ) \
+        .then(_the_page_reads(NOT_READ_YET))
 
 
 @pytest.mark.component

@@ -63,6 +63,7 @@ from web_pages.views import (
     a_version_of,
     build_story,
     the_rows_held,
+    with_what_waits_to_be_read,
 )
 
 logger = logging.getLogger(__name__)
@@ -456,7 +457,7 @@ def _the_walk_in(template: str,
     too. Answers 404 for an incident Argus does not have."""
     with connections() as work, _said_where_unreadable(incident_id):
         account = reads.read_account(work, incident_id)
-        story = build_story(account)
+        story = with_what_waits_to_be_read(build_story(account), account, clock.now())
         incident = _an_incident_or_404(work, incident_id, account, beside=story)
 
     return templates.TemplateResponse(

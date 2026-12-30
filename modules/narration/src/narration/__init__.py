@@ -20,7 +20,7 @@ from narration.addresses import ArgusAddressSettings
 from narration.candidates import a_candidate_cause
 from narration.clauses import as_a_clause
 from narration.clock import a_minute, a_moment, a_window, is_a_moment
-from narration.conversation import said_as_meant
+from narration.conversation import NOT_READ_YET, said_as_meant, the_messages_not_read_yet
 from narration.detection import shorter_than_the_rules_wait, the_detection_lesson_said
 from narration.findings import Finding, a_finding, pointed_at
 from narration.flags import (
@@ -67,6 +67,7 @@ __all__ = [
     "FlagToggleRow",
     "InstantInProse",
     "LogLine",
+    "NOT_READ_YET",
     "NOT_TOLD_APART",
     "NarrationLine",
     "ShownRevision",
@@ -105,6 +106,7 @@ __all__ = [
     "the_detection_lesson_said",
     "the_instants_in",
     "the_links_in",
+    "the_messages_not_read_yet",
     "the_minutes_logged",
     "the_pull_requests",
     "the_revisions",

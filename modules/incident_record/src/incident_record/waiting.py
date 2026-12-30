@@ -17,7 +17,7 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Callable
-from datetime import timedelta
+from datetime import datetime, timedelta
 from typing import Final, Protocol
 
 from conversation_contract import Meaning, ThreadMessage
@@ -33,9 +33,9 @@ from incident_record.repository import conversation, incidents
 
 logger = logging.getLogger(__name__)
 
-# How long a person has to confirm, counted from the latest message still
-# unanswered. On the stack's clock, as every wait that stands for time passing
-# in the world is.
+# How long a person has to confirm, counted from the latest message that asks
+# for an ending, or from the first that nobody has read, whichever is later. On
+# the stack's clock, as every wait that stands for time passing in the world is.
 HOW_LONG_A_PERSON_IS_WAITED_FOR: Final = timedelta(minutes=5)
 
 # How often the incident is looked at again while waiting, in seconds of the
@@ -94,11 +94,13 @@ def waiting_for_people(messages_of: Callable[[str], list[ThreadMessage]],
     the message rather than from the offer, so a walk cannot slip through
     between a message stored and its offer posted.
 
-    The wait ends together for every message, at the latest one's deadline: a
-    person saying it again is the question asked afresh. At that deadline each
-    offer still standing is said to have expired, and the walk carries on. A
-    message never understood in time has no offer to expire, and is carried on
-    from all the same.
+    The wait ends together for every message, at one deadline: a person saying
+    it again is the question asked afresh, and moves it. A message nobody has
+    read moves it only where it is the first of those - more of them say nothing
+    new, and would hold the walk for as long as people write while nothing reads
+    them. At that deadline each offer still standing is said to have expired, and
+    the walk carries on. A message never understood in time has no offer to
+    expire, and is carried on from all the same.
     """
 
     def wait(incident_id: str, /) -> bool:
@@ -119,9 +121,7 @@ def waiting_for_people(messages_of: Callable[[str], list[ThreadMessage]],
                 logger.info("waiting for a person", extra={"messages": len(unanswered)})
                 said_so = True
 
-            latest = max(written.written_at for written in unanswered)
-
-            if now() >= latest + HOW_LONG_A_PERSON_IS_WAITED_FOR:
+            if now() >= _waited_on_since(unanswered) + HOW_LONG_A_PERSON_IS_WAITED_FOR:
                 _expire_the_offers(incident_id, unanswered, expire)
                 return True
 
@@ -176,6 +176,15 @@ def _unanswered(written: list[ThreadMessage], status: IncidentStatus) -> list[Th
             if not (message.meaning is not None
                     and not accepts_what_was_asked(status, message.meaning))
             and not (message.offer is not None and message.offer.expired)]
+
+
+def _waited_on_since(unanswered: list[ThreadMessage]) -> datetime:
+    """When the wait for these messages counts from: the latest that asks for an
+    ending, or the first that nobody has read, whichever is later."""
+    asked = [written.written_at for written in unanswered if written.meaning is not None]
+    unread = [written.written_at for written in unanswered if written.meaning is None]
+
+    return max([*asked, *([min(unread)] if unread else [])])
 
 
 def _expire_the_offers(incident_id: str,

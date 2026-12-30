@@ -304,6 +304,52 @@ def test_a_message_never_classified_in_time_is_carried_on_from_and_expires_nothi
 
 
 @pytest.mark.unit
+def test_another_message_nobody_has_read_does_not_put_the_wait_off() -> None:
+    # The intent reader is down and people go on writing. Nobody has read the
+    # second message either, so it says nothing the first did not, and a wait
+    # that began again at each would hold the walk for as long as they write.
+    the_second_at = SOME_MOMENT + HOW_LONG_A_PERSON_IS_WAITED_FOR - timedelta(minutes=1)
+    a_clock = AClock(the_second_at)
+    happened: list[object] = []
+    some_incident = new_id()
+
+    Scenario() \
+        .given(a_clock) \
+        .when(lambda: _a_wait(
+            _reading([a_message_written(some_incident, SOME_MESSAGE, at=SOME_MOMENT),
+                      a_message_written(some_incident, ANOTHER_MESSAGE, at=the_second_at)]),
+            a_clock, happened
+        )(some_incident)) \
+        .then(all_of(
+            _nothing_was_expired(happened),
+            _the_walk_carried_on_at(a_clock, SOME_MOMENT + HOW_LONG_A_PERSON_IS_WAITED_FOR)
+        ))
+
+
+@pytest.mark.unit
+def test_a_later_message_that_asks_puts_the_wait_off_beside_one_nobody_has_read() -> None:
+    # Somebody asked for the incident to end after a message nobody has read
+    # yet. They are owed their whole five minutes, whatever the other one says.
+    the_one_that_asks_at = SOME_MOMENT + HOW_LONG_A_PERSON_IS_WAITED_FOR - timedelta(minutes=1)
+    a_clock = AClock(the_one_that_asks_at)
+    happened: list[object] = []
+    some_incident = new_id()
+
+    Scenario() \
+        .given(a_clock) \
+        .when(lambda: _a_wait(
+            _reading([a_message_written(some_incident, SOME_MESSAGE, at=SOME_MOMENT),
+                      _offered_on(some_incident, ANOTHER_MESSAGE, at=the_one_that_asks_at)]),
+            a_clock, happened
+        )(some_incident)) \
+        .then(all_of(
+            _these_were_expired(happened, some_incident, [ANOTHER_MESSAGE]),
+            _the_walk_carried_on_at(
+                a_clock, the_one_that_asks_at + HOW_LONG_A_PERSON_IS_WAITED_FOR)
+        ))
+
+
+@pytest.mark.unit
 def test_waiting_on_a_person_is_logged(caplog: pytest.LogCaptureFixture) -> None:
     # The longest a walk ever stands still on purpose, so it is said once,
     # as it starts - an operator watching a walk go quiet finds why here.
@@ -521,6 +567,19 @@ def _these_were_expired(happened: list[object],
 
         if sorted(happened, key=str) != sorted(wanted, key=str):
             raise AssertionError(f"Expected these offers expired: {wanted}, got {happened}.")
+
+        return True
+
+    return assertion
+
+
+def _the_walk_carried_on_at(clock: AClock, moment: datetime) -> Assertion[object]:
+    """The wait ended at `moment`, or at the first look after it."""
+    def assertion(_: object) -> bool:
+        if not moment <= clock.reading < moment + timedelta(minutes=1):
+            raise AssertionError(
+                f"Expected the walk to carry on at [{moment}], it did at [{clock.reading}]."
+            )
 
         return True
 

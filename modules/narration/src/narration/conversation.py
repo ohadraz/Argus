@@ -5,11 +5,14 @@ and a message that could not be sent.
 
 from __future__ import annotations
 
-from typing import assert_never
+from collections.abc import Sequence
+from datetime import datetime, timedelta
+from typing import Final, assert_never
 
 from conversation_contract import Meaning
 from incident_events import (
     CommunicationFailed,
+    IncidentEvent,
     MessageUnderstood,
     OfferExpired,
     PersonWrote,
@@ -31,6 +34,15 @@ _A_MEANING = {
     Meaning.WITHDRAW: "a request to stand down",
     Meaning.OTHER: "nothing to act on"
 }
+
+# Said under a person's message that Argus has not read in the time one takes. The
+# same words however long it has been: a count of minutes would be a new page every
+# minute, with nothing new on it.
+NOT_READ_YET: Final = "Argus has not read this message yet"
+
+# How long a message waits before that is said. Reading one takes seconds, so
+# past this something is in its way: the Intent Reader is down, or its model is.
+_LONG_ENOUGH_TO_BE_READ: Final = timedelta(minutes=1)
 
 # This context's events, by which `narrating` hands one here.
 ConversationEvent = (
@@ -63,6 +75,22 @@ def said_of_conversation(event: ConversationEvent) -> Said:
             return _said_of_question_answered(event)
         case _:
             assert_never(event)
+
+
+def the_messages_not_read_yet(events: Sequence[IncidentEvent], now: datetime) -> frozenset[str]:
+    """Each message a person wrote that nothing has read by `now`, though it has
+    waited long enough to be, by the id of the event that tells of it.
+
+    Worked out from the account rather than published as a line of it: a reader that
+    is down can say nothing, its own silence least of all. So a message that was read,
+    and whose line saying so was lost, is one of these too.
+    """
+    read = [event.message for event in events if isinstance(event, MessageUnderstood)]
+
+    return frozenset(event.id for event in events
+                     if isinstance(event, PersonWrote)
+                     and event.message not in read
+                     and now - event.at > _LONG_ENOUGH_TO_BE_READ)
 
 
 def said_as_meant(line: NarrationLine, meaning: Meaning, name: str | None) -> NarrationLine:

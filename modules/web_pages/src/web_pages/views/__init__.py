@@ -27,6 +27,7 @@ from web_pages.views.storytelling import (
     build_live_incident,
     build_story,
     the_rows_held,
+    with_what_waits_to_be_read,
 )
 
 __all__ = [
@@ -42,5 +43,6 @@ __all__ = [
     "build_incident_summary",
     "build_live_incident",
     "build_story",
-    "the_rows_held"
+    "the_rows_held",
+    "with_what_waits_to_be_read"
 ]

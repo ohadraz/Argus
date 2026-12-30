@@ -34,6 +34,7 @@ from evidence_contract import (
 from incident_events import ChangesRetrieved, IncidentEvent
 from incident_record import Incident
 from narration import (
+    NOT_READ_YET,
     BucketRow,
     FlagToggleRow,
     LogLine,
@@ -46,6 +47,7 @@ from narration import (
     in_minute_order,
     pointed_at,
     shown,
+    the_messages_not_read_yet,
     the_minutes_logged,
     the_pull_requests,
     the_revisions,
@@ -206,6 +208,25 @@ def build_story(events: Sequence[IncidentEvent]) -> Story:
     )
 
 
+def with_what_waits_to_be_read(story: Story,
+                               events: Sequence[IncidentEvent],
+                               now: datetime) -> Story:
+    """The story, with each message that nobody has read in good time saying so.
+
+    However the incident stands: one that is over can still be reported resolved
+    or asked about, and whoever wrote waits there too. Its own step rather than
+    part of building the story, because it is the one thing said there that no
+    event tells - it comes of the time.
+    """
+    waiting = the_messages_not_read_yet(events, now)
+
+    return story.model_copy(update={"narration": [
+        line if waiting.isdisjoint(line.tells)
+        else line.model_copy(update={"not_read_yet": NOT_READ_YET})
+        for line in story.narration
+    ]})
+
+
 def build_live_incident(incident: Incident,
                         events: Sequence[IncidentEvent],
                         now: Now = utc_now,
@@ -215,11 +236,12 @@ def build_live_incident(incident: Incident,
 
     `still_at_work` is whether Argus has work left on it, ended or not.
 
-    `now` is injected because the elapsed time is the one value here that does
-    not come out of the rows, and a clock reached for internally is a clock no
-    test can hold still.
+    `now` is injected because the elapsed time, and how long a message has waited
+    to be read, are the values here that do not come out of the rows, and a clock
+    reached for internally is a clock no test can hold still.
     """
-    story = build_story(events)
+    read_at = now()
+    story = with_what_waits_to_be_read(build_story(events), events, read_at)
 
     return LiveIncident(
         id=incident.id,
@@ -227,7 +249,7 @@ def build_live_incident(incident: Incident,
         status=incident.status,
         created_at=incident.created_at,
         finished_at=incident.ended_at,
-        elapsed_seconds=how_long_it_has_taken(incident, now()),
+        elapsed_seconds=how_long_it_has_taken(incident, read_at),
         still_at_work=still_at_work,
         story=story
     )

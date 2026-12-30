@@ -77,6 +77,12 @@
           <div class="aside">{{ line.aside | from_markdown }}</div>
         {% endif %}
 
+        {# That nobody has read what a person wrote, under their words: a
+           reader that is down looks like a slow one until something says so. #}
+        {% if line.not_read_yet %}
+          <div class="aside">{{ line.not_read_yet }}</div>
+        {% endif %}
+
         {# The explanations, best first and each by its number, with what it
            was formed from. The findings sit under the claim they support,
            because a reader asking "why does it think that" is looking at the
