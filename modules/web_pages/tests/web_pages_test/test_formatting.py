@@ -70,13 +70,14 @@ def test_an_answer_in_markdown_keeps_its_bold_its_italics_and_its_code() -> None
 
 
 @pytest.mark.unit
-def test_a_heading_line_and_the_items_under_it_are_a_paragraph_and_a_list() -> None:
+@pytest.mark.parametrize("mark", ["-", "*"], ids=["a-dash", "a-star"])
+def test_a_heading_line_and_the_items_under_it_are_a_paragraph_and_a_list(mark: str) -> None:
     # The shape the model answers in: a paragraph, then a bolded line with the
     # steps it covers listed straight under it.
     Scenario() \
         .given(
             some_answer := ("The record:\n\n**Investigation (14:15)**\n"
-                            "- Picked up the alert.\n- Read the metrics.")
+                            f"{mark} Picked up the alert.\n{mark} Read the metrics.")
         ) \
         .when(
             lambda: from_markdown(some_answer)
@@ -86,6 +87,21 @@ def test_a_heading_line_and_the_items_under_it_are_a_paragraph_and_a_list() -> N
                 "<p>The record:</p><p><strong>Investigation (14:15)</strong></p>"
                 "<ul><li>Picked up the alert.</li><li>Read the metrics.</li></ul>"
             )
+        )
+
+
+@pytest.mark.unit
+def test_code_inside_what_an_answer_sets_in_bold_is_code_and_the_rest_bold() -> None:
+    Scenario() \
+        .given(
+            some_answer := "**The script: `kuki.py`. Not run.**"
+        ) \
+        .when(
+            lambda: from_markdown(some_answer)
+        ) \
+        .then(
+            the_answer_was("<p><strong>The script: </strong><code>kuki.py</code>"
+                           "<strong>. Not run.</strong></p>")
         )
 
 

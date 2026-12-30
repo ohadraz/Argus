@@ -33,6 +33,8 @@ class Role(StrEnum):
     rows to link to links them - where everything else is the record's.
     `CITATION` is one such label, cut out of the prose by `Run.with_citations`;
     a name in it that opens somewhere is cut out as a `LINK`.
+    `STRONG` and `EMPHASIS` are what a model's Markdown sets in bold and in italics;
+    a destination with no italic to set sets both alike.
     `NARRATION` is a line of Argus's own account, which writes the statuses
     and verdicts it names in capitals, so a destination may mark them.
     """
@@ -43,6 +45,7 @@ class Role(StrEnum):
     NARRATION = "narration"
     CODE = "code"
     STRONG = "strong"
+    EMPHASIS = "emphasis"
     FROM_STATE = "from-state"
     TO_STATE = "to-state"
     STATUS = "status"

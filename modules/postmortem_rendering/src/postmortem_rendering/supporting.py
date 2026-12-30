@@ -7,7 +7,6 @@ where an address relative to nothing leads nowhere.
 
 from __future__ import annotations
 
-import re
 from enum import StrEnum
 from typing import Final
 
@@ -20,6 +19,7 @@ from pydantic import BaseModel, ConfigDict
 from wording import A_REVISION, said_short
 
 from postmortem_rendering.lines import Line, Role, Run
+from postmortem_rendering.markdown import runs_of_markdown, the_item_in
 
 # Said in place of a list of evidence on a document written before what came
 # of reading it was carried.
@@ -420,69 +420,25 @@ def the_revision_addresses(changes: list[CitedChange]) -> dict[str, str]:
 
 def _as_its_markdown_sets_it(text: str, shorts: dict[str, str],
                              addresses: dict[str, str]) -> Line:
-    """What Code-Fix read, set as its Markdown says and with the marks left
-    out: the code it quotes between backticks set apart as code, what it wrote
-    between asterisks, double or single, strong, and an item of a list after a
-    bullet in place of its dash. A mark printed is one nobody reading the page
-    or the paper was meant to see. Only at display - the postmortem's writer is
-    briefed in its words as written, and the overview's judge reads what is
-    displayed.
+    """What Code-Fix read, set as its Markdown says and with the marks left out
+    (`runs_of_markdown`), an item of a list after a bullet in place of its mark. Only
+    at display - the postmortem's writer is briefed in its words as written, and the
+    overview's judge reads what is displayed.
 
     Its own words name a revision as the rest of the document does - short,
     and leading to its commit - for one revision said two ways reads as two.
-    Code it quotes is quoted as it is, inside strong words as anywhere.
+    Code it quotes is quoted as it is, inside strong words as anywhere."""
+    said = "\n".join(line if (item := the_item_in(line)) is None else f"{_A_BULLET}{item}"
+                     for line in text.split("\n"))
 
-    Asterisks are strong in pairs. One left over has nothing to close it, and
-    stays in the words as it came, as a single one with a space inside it does:
-    that is a sum, not a stress."""
-    said = _A_LIST_ITEM.sub(_A_BULLET, text)
-    marks = list(_A_MARK.finditer(said))
-    strong_marks = [mark for mark in marks if mark.group(1) is None]
-    left_over = strong_marks[-1] if len(strong_marks) % 2 else None
-
-    runs: list[Run] = []
-    strong, written = False, 0
-    for mark in marks:
-        if mark is left_over:
-            continue
-
-        runs += _words(said[written:mark.start()], strong=strong, shorts=shorts,
-                       addresses=addresses)
-        if mark.group(1) is not None:
-            runs.append(Run(text=mark.group(1), role=Role.CODE))
-        else:
-            strong = not strong
-        written = mark.end()
-
-    return Line(runs=(*runs, *_words(said[written:], strong=strong, shorts=shorts,
-                                     addresses=addresses)))
+    return Line(runs=tuple(
+        shown for run in runs_of_markdown(said)
+        for shown in ((run,) if run.role is Role.CODE
+                      else run.model_copy(update={"text": said_short(run.text, shorts)})
+                      .with_links(addresses))))
 
 
-def _words(said: str, *, strong: bool, shorts: dict[str, str],
-           addresses: dict[str, str]) -> tuple[Run, ...]:
-    """Code-Fix's words between two marks, strong or not, each revision in them
-    said short and leading to its commit. What it stressed among them, between
-    single asterisks, is strong either way."""
-    # Split on a pattern with one group, every second piece is what it held.
-    pieces = enumerate(_STRESSED.split(said))
-
-    return tuple(run for index, piece in pieces if piece
-                 for run in Run(text=said_short(piece, shorts),
-                                role=Role.STRONG if strong or index % 2 else Role.PLAIN)
-                 .with_links(addresses))
-
-
-# What Code-Fix's Markdown is set by: code quoted inline, between single
-# backticks on one line, and the double asterisk either side of strong words.
-_A_MARK: Final = re.compile(r"`([^`\n]+)`|\*\*")
-
-# Markdown's other stress: one asterisk either side of words that neither start
-# nor end with a space, as CommonMark asks. Strong here and not italic, since
-# neither the page nor the paper has an italic to set it in.
-_STRESSED: Final = re.compile(r"(?<!\*)\*(?=[^\s*])(.+?)(?<=[^\s*])\*(?!\*)")
-
-# An item of a list in Markdown, and what the paper sets one after instead.
-_A_LIST_ITEM: Final = re.compile(r"^- ", re.MULTILINE)
+# What the paper sets an item of a list after, in place of its Markdown's mark.
 _A_BULLET: Final = "• "
 
 

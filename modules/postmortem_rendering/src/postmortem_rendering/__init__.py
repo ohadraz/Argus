@@ -34,6 +34,7 @@ from postmortem_rendering.impact import Card, ImpactSection, the_impact
 from postmortem_rendering.leads import LeadItem, the_leads
 from postmortem_rendering.lessons import LessonList, the_lessons
 from postmortem_rendering.lines import Line, Role, Run
+from postmortem_rendering.markdown import runs_of_markdown, the_item_in
 from postmortem_rendering.rendering import RenderedPostmortem, render
 from postmortem_rendering.resolution import ReportedResolution, the_reported_resolution
 from postmortem_rendering.resolution_list import the_resolution_list
@@ -93,6 +94,7 @@ __all__ = [
     "in_utc",
     "on_the_clock",
     "render",
+    "runs_of_markdown",
     "the_action_items",
     "the_actions_taken",
     "the_cause",
@@ -100,6 +102,7 @@ __all__ = [
     "the_detection",
     "the_hypotheses",
     "the_impact",
+    "the_item_in",
     "the_leads",
     "the_lessons",
     "the_person_who_resolved",

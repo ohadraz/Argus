@@ -50,6 +50,7 @@
   {%- elif run.role == Role.CITATION -%}<a href="#{{ run.address }}">{{ run.text }}</a>
   {%- elif run.role == Role.CODE -%}<code>{{ run.text }}</code>
   {%- elif run.role == Role.STRONG -%}<strong>{{ run.text }}</strong>
+  {%- elif run.role == Role.EMPHASIS -%}<em>{{ run.text }}</em>
   {%- elif run.role == Role.FROM_STATE -%}<span class="state-from" data-from-state="{{ run.text | lower }}">{{ state(run) }}</span>
   {%- elif run.role == Role.TO_STATE -%}<span class="state-to" data-to-state="{{ run.text | lower }}">{{ state(run) }}</span>
   {%- elif run.role == Role.STATUS -%}<span class="{{ status }}">{{ run.text }}</span>

@@ -195,6 +195,39 @@ def test_an_emphasis_written_in_markdown_is_said_in_slack_s_own_markup() -> None
 
 
 @pytest.mark.unit
+def test_an_item_of_a_list_that_opens_on_a_star_is_said_with_a_dash() -> None:
+    # Slack draws no list, and its star is bold's: left there, each item would open on
+    # a mark that means something else.
+    some_answer = "The steps:\n* Read *the* metrics.\n- Reverted the flag."
+    some_line = Line(who=SOME_AGENT, text=some_answer, emphasis=some_answer,
+                     emphasis_is_markdown=True)
+
+    Scenario() \
+        .when(lambda: as_slack_says_it(some_line)) \
+        .then(_it_says(f"{SOME_AGENT}: The steps:\n- Read _the_ metrics.\n"
+                       f"- Reverted the flag."))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("markdown", "said"), [
+    ("Ran `SELECT count(*), sum(*)` twice", "Ran `SELECT count(*), sum(*)` twice"),
+    ("Its list:\n```\n* kuki `*buki*`\n```\n* done",
+     "Its list:\n```\n* kuki `*buki*`\n```\n- done"),
+    ("**The script: `kuki(*)`.** Not *run*.", "*The script: `kuki(*)`.* Not _run_."),
+    ("`kuki`* see the note", "`kuki`* see the note"),
+    ("One stray ` here:\n* and *there*", "One stray ` here:\n- and _there_")
+], ids=["between-backticks", "a-fenced-block", "inside-bold", "a-star-right-after-code",
+        "a-backtick-nothing-closes"])
+def test_code_a_model_quotes_is_said_as_it_was_written(markdown: str, said: str) -> None:
+    # A person reads it in the thread as the code there is.
+    some_line = Line(who=SOME_AGENT, text=markdown, emphasis=markdown, emphasis_is_markdown=True)
+
+    Scenario() \
+        .when(lambda: as_slack_says_it(some_line)) \
+        .then(_it_says(f"{SOME_AGENT}: {said}"))
+
+
+@pytest.mark.unit
 def test_a_message_is_posted_without_previews_of_what_it_links() -> None:
     # Slack previews every link it is posted by default. A commit named
     # mid-sentence would bring a card into the war room on every line, and

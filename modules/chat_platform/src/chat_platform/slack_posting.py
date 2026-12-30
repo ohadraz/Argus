@@ -40,8 +40,18 @@ _LINK: Final = "<{url}|{label}>"
 _MARKDOWN_BOLD: Final = re.compile(r"\*\*(?=\S)(.+?)(?<=\S)\*\*")
 _MARKDOWN_ITALIC: Final = re.compile(r"(?<!\*)\*(?=[^\s*])(.+?)(?<=[^\s*])\*(?!\*)")
 
-# A span of code, between backticks, which `mrkdwn` reads as Markdown does.
-_A_CODE_SPAN: Final = re.compile(r"(`[^`]*`)")
+# An item of a list that opens on a star. Slack draws no list, and its star is bold's,
+# so the item is said with the other mark Markdown opens one on.
+_A_STARRED_ITEM: Final = re.compile(r"^\*(?= )", re.MULTILINE)
+_A_DASH: Final = "-"
+
+# Code, which `mrkdwn` reads as Markdown does: a block between fences, or a span between
+# backticks on one line.
+_A_CODE_SPAN: Final = re.compile(r"(```.*?```|`[^`\n]+`)", re.DOTALL)
+
+# What stands for a piece of code while the words around it are marked. No text the
+# record keeps holds it: postgres refuses one.
+_HELD: Final = "\0"
 
 # The field Slack answers a delivered message with - its id, and the name of
 # the thread any reply to it belongs to. The arguments going the other way are
@@ -126,11 +136,18 @@ def as_slack_says_it(line: Line) -> str:
 
 def _in_slack_markup(markdown: str) -> str:
     """`markdown`'s bold and italics in `mrkdwn`'s - one asterisk for bold, an
-    underscore for italics. The italics first, since Slack's bold is
-    Markdown's italic spelled the same way."""
-    italic = _MARKDOWN_ITALIC.sub(rf"{_ITALIC}\1{_ITALIC}", markdown)
+    underscore for italics - and each item of a list opened on a dash. The italics
+    before the bold, since Slack's bold is Markdown's italic spelled the same way.
 
-    return _MARKDOWN_BOLD.sub(rf"{_BOLD}\1{_BOLD}", italic)
+    Code is said as it was written. It is held aside rather than cut out, since words
+    set apart may have code among them, and a star after it opens no line."""
+    code = iter(_A_CODE_SPAN.findall(markdown))
+    listed = _A_STARRED_ITEM.sub(_A_DASH, _A_CODE_SPAN.sub(_HELD, markdown))
+    italic = _MARKDOWN_ITALIC.sub(rf"{_ITALIC}\1{_ITALIC}", listed)
+
+    marked = _MARKDOWN_BOLD.sub(rf"{_BOLD}\1{_BOLD}", italic)
+
+    return re.sub(_HELD, lambda _: next(code, ""), marked)
 
 
 def _linked(text: str, links: Mapping[str, str]) -> str:

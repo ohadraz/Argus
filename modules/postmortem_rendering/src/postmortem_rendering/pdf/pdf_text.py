@@ -203,7 +203,7 @@ def _the_look_of(run: Run, size: float) -> Look:
     match run.role:
         case Role.CODE:
             return Look(MONO, "", size * 0.9, INK, run.text)
-        case Role.STRONG | Role.TO_STATE | Role.STATUS:
+        case Role.STRONG | Role.EMPHASIS | Role.TO_STATE | Role.STATUS:
             return Look(BODY, "B", size, INK, run.text)
         case Role.FROM_STATE:
             return Look(BODY, "S", size, MUTED, run.text)

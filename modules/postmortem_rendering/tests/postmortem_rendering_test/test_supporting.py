@@ -557,10 +557,13 @@ def test_code_code_fix_quotes_inside_its_bold_is_set_as_code_and_the_rest_strong
 
 
 @pytest.mark.unit
-def test_an_item_of_a_list_code_fix_wrote_is_set_after_a_bullet_in_place_of_its_dash() -> None:
-    # The dash is the list's Markdown, as the asterisks are bold's. The bullet
+@pytest.mark.parametrize("mark", ["-", "*"], ids=["a-dash", "a-star"])
+def test_an_item_of_a_list_code_fix_wrote_is_set_after_a_bullet_in_place_of_its_mark(
+        mark: str) -> None:
+    # The mark is the list's Markdown, as the asterisks are bold's. The bullet
     # is what the rest of the paper sets a list with.
-    some_reading = CitedEvidence(label="F1", text="It reads:\n- **Input:** an export;\n- gaps")
+    some_reading = CitedEvidence(
+        label="F1", text=f"It reads:\n{mark} **Input:** an export;\n{mark} gaps")
 
     Scenario() \
         .given(
@@ -596,9 +599,9 @@ def test_a_double_asterisk_nothing_closes_stays_in_what_code_fix_read_as_written
 
 
 @pytest.mark.unit
-def test_what_code_fix_read_sets_what_it_stressed_as_strong_without_its_marks() -> None:
-    # One asterisk either side is Markdown's other stress. Neither the page nor
-    # the paper sets italics here, so it is set as the bold is.
+def test_what_code_fix_read_sets_what_it_stressed_apart_without_its_marks() -> None:
+    # One asterisk either side is Markdown's other stress. How it looks is each
+    # destination's.
     some_reading = CitedEvidence(label="F1", text="The scrape finds its port by *name*, not number")
 
     Scenario() \
@@ -611,7 +614,7 @@ def test_what_code_fix_read_sets_what_it_stressed_as_strong_without_its_marks() 
         ) \
         .then(
             the_answer_was(Line(runs=(Run(text="The scrape finds its port by "),
-                                      Run(text="name", role=Role.STRONG),
+                                      Run(text="name", role=Role.EMPHASIS),
                                       Run(text=", not number")))))
 
 
