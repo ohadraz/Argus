@@ -24,7 +24,13 @@ from collections.abc import Callable
 from typing import Any, NoReturn
 
 import pytest
-from argus_testkit import Assertion, Scenario
+from argus_testkit import (
+    Assertion,
+    Scenario,
+    WrittenDown,
+    the_number_says_what_it_holds,
+    what_it_holds,
+)
 from core.models import IncidentStatus
 from langchain_core.runnables import RunnableConfig
 from langgraph.checkpoint.memory import MemorySaver
@@ -51,7 +57,8 @@ from orchestrator.walk.graph import (
     build_graph,
     recursion_limit,
 )
-from orchestrator.walk.state import IncidentState
+from orchestrator.walk.serializing import the_types_a_walk_saves
+from orchestrator.walk.state import HELD_AT, WALK_STATE_SHAPE, IncidentState
 
 from orchestrator_test.framework.builders import an_incident_in
 
@@ -153,6 +160,23 @@ def test_every_node_of_the_walk_is_registered() -> None:
         .given(an_assembled_graph := _a_graph_over_stand_ins()) \
         .when(lambda: sorted(an_assembled_graph.get_graph().nodes)) \
         .then(_the_nodes_are(sorted([START, END, *EVERY_NODE_IN_THE_WALK])))
+
+
+@pytest.mark.unit
+def test_a_walk_that_can_be_saved_holding_something_new_has_raised_its_number() -> None:
+    # Two releases take walks from one queue while one replaces the other. The number is
+    # all that keeps the older from one it would misread, and what a walk holds is mostly
+    # in packages where nothing else says so. Here and not beside the state, since a step
+    # added or renamed counts too and only the graph has them all.
+    Scenario() \
+        .given(an_assembled_graph := _a_graph_over_stand_ins()) \
+        .when(lambda: what_it_holds(
+            IncidentState,
+            *(f"{module}.{name}" for module, name in the_types_a_walk_saves()),
+            *an_assembled_graph.get_graph().nodes
+        )) \
+        .then(the_number_says_what_it_holds("the walk", WALK_STATE_SHAPE,
+                                            WrittenDown(*HELD_AT)))
 
 
 @pytest.mark.unit

@@ -16,16 +16,23 @@ server that searches it.
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from typing import Final
 
+from code_reading import Language
 from target_repository import the_directories_of
 
 # How `chunking` cuts a file and heads each passage, as one version: a class
 # into its methods, every passage within the embedder's window, each embedded
 # under its path and name. Bumped by any later change to either - the cut or
 # the heading - since a collection holding passages made both ways answers
-# from both, and its mark calls it current.
+# from both, and its mark calls it current. Where a language says a definition
+# begins and ends is not in it: that is the language's own version (`Language.cut`).
 CUT: Final = "cut=3"
+
+# The version a language starts at, which the recipe leaves unsaid: each index built
+# before a language said its version was built with this one.
+_A_LANGUAGE_S_FIRST_CUT: Final = 1
 
 # What divides the directories of a scope where the recipe spells it. Changed, it
 # is another recipe, and every index is built again.
@@ -37,7 +44,8 @@ def built_with(*,
                embedding_model: str,
                service_source_paths: tuple[str, ...],
                max_lines: int,
-               overlap: int) -> str:
+               overlap: int,
+               languages: Sequence[Language]) -> str:
     """The recipe these settings build an index with, as one string.
 
     Readable, because it is what a collection is named for and what its mark
@@ -50,8 +58,12 @@ def built_with(*,
     sorted, rather than as it was written: the same directories listed in
     another order, or with a slash at their ends, admit the same files, and spelled
     as written they would be another recipe and a whole index built again.
+
+    A language is named only once it cuts another way than it did at first.
     """
     scope = _BETWEEN_DIRECTORIES.join(sorted(the_directories_of(service_source_paths)))
+    cut = " ".join([CUT, *sorted(f"{language.name}={language.cut}" for language in languages
+                                 if language.cut != _A_LANGUAGE_S_FIRST_CUT)])
 
-    return (f"{repository} {embedding_model} {CUT} lines={max_lines} overlap={overlap} "
+    return (f"{repository} {embedding_model} {cut} lines={max_lines} overlap={overlap} "
             f"scope={scope}")

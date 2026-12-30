@@ -2,15 +2,19 @@
 
 Everything the stored passages are derived from apart from the commit: the
 repository they are cut from, the model that embedded them, the way a file is cut
-and the bounds it is cut by, and the directories that are the service. A change
-to any one makes other passages, so each has to make another recipe - one left out
-is a collection built two ways, answering from both, and a mark calling it current.
+(each language's own way included) and the bounds it is cut by, and the directories
+that are the service. A change to any one makes other passages, so each has to make
+another recipe - one left out is a collection built two ways, answering from both,
+and a mark calling it current.
 """
 
 from __future__ import annotations
 
+from dataclasses import replace
+
 import pytest
 from argus_testkit import Assertion, Scenario, the_answer_was
+from code_reading import every_language
 from repository_index.recipe import built_with
 
 SOME_REPOSITORY = "owner/some-service"
@@ -27,6 +31,8 @@ SOME_MAX_LINES = 60
 OTHER_MAX_LINES = 80
 SOME_OVERLAP = 10
 OTHER_OVERLAP = 20
+SOME_LANGUAGES = every_language()
+SOME_LANGUAGE = SOME_LANGUAGES[0]
 
 
 @pytest.mark.unit
@@ -38,7 +44,8 @@ def test_the_same_settings_are_always_the_same_recipe() -> None:
                                  embedding_model=SOME_MODEL,
                                  service_source_paths=SOME_SCOPE,
                                  max_lines=SOME_MAX_LINES,
-                                 overlap=SOME_OVERLAP)) \
+                                 overlap=SOME_OVERLAP,
+                                 languages=SOME_LANGUAGES)) \
         .then(the_answer_was(_the_recipe_of_some_settings()))
 
 
@@ -51,7 +58,8 @@ def test_another_repository_is_another_recipe() -> None:
                                  embedding_model=SOME_MODEL,
                                  service_source_paths=SOME_SCOPE,
                                  max_lines=SOME_MAX_LINES,
-                                 overlap=SOME_OVERLAP)) \
+                                 overlap=SOME_OVERLAP,
+                                 languages=SOME_LANGUAGES)) \
         .then(_not(_the_recipe_of_some_settings()))
 
 
@@ -71,7 +79,8 @@ def test_another_embedding_model_is_another_recipe() -> None:
                                  embedding_model=ANOTHER_MODEL,
                                  service_source_paths=SOME_SCOPE,
                                  max_lines=SOME_MAX_LINES,
-                                 overlap=SOME_OVERLAP)) \
+                                 overlap=SOME_OVERLAP,
+                                 languages=SOME_LANGUAGES)) \
         .then(_not(_the_recipe_of_some_settings()))
 
 
@@ -82,7 +91,8 @@ def test_cutting_a_file_by_more_lines_is_another_recipe() -> None:
                                  embedding_model=SOME_MODEL,
                                  service_source_paths=SOME_SCOPE,
                                  max_lines=OTHER_MAX_LINES,
-                                 overlap=SOME_OVERLAP)) \
+                                 overlap=SOME_OVERLAP,
+                                 languages=SOME_LANGUAGES)) \
         .then(_not(_the_recipe_of_some_settings()))
 
 
@@ -93,7 +103,8 @@ def test_repeating_more_of_each_window_is_another_recipe() -> None:
                                  embedding_model=SOME_MODEL,
                                  service_source_paths=SOME_SCOPE,
                                  max_lines=SOME_MAX_LINES,
-                                 overlap=OTHER_OVERLAP)) \
+                                 overlap=OTHER_OVERLAP,
+                                 languages=SOME_LANGUAGES)) \
         .then(_not(_the_recipe_of_some_settings()))
 
 
@@ -106,7 +117,8 @@ def test_a_wider_scope_is_another_recipe() -> None:
                                  embedding_model=SOME_MODEL,
                                  service_source_paths=A_WIDER_SCOPE,
                                  max_lines=SOME_MAX_LINES,
-                                 overlap=SOME_OVERLAP)) \
+                                 overlap=SOME_OVERLAP,
+                                 languages=SOME_LANGUAGES)) \
         .then(_not(_the_recipe_of_some_settings()))
 
 
@@ -119,12 +131,14 @@ def test_the_same_scope_written_in_another_order_is_the_same_recipe() -> None:
                                  embedding_model=SOME_MODEL,
                                  service_source_paths=THE_WIDER_SCOPE_WRITTEN_ANOTHER_WAY,
                                  max_lines=SOME_MAX_LINES,
-                                 overlap=SOME_OVERLAP)) \
+                                 overlap=SOME_OVERLAP,
+                                 languages=SOME_LANGUAGES)) \
         .then(the_answer_was(built_with(repository=SOME_REPOSITORY,
                                         embedding_model=SOME_MODEL,
                                         service_source_paths=A_WIDER_SCOPE,
                                         max_lines=SOME_MAX_LINES,
-                                        overlap=SOME_OVERLAP)))
+                                        overlap=SOME_OVERLAP,
+                                        languages=SOME_LANGUAGES)))
 
 
 @pytest.mark.unit
@@ -144,8 +158,36 @@ def test_passages_cut_to_the_embedders_window_are_another_recipe_than_classes_cu
                                  embedding_model=SOME_MODEL,
                                  service_source_paths=SOME_SCOPE,
                                  max_lines=SOME_MAX_LINES,
-                                 overlap=SOME_OVERLAP)) \
+                                 overlap=SOME_OVERLAP,
+                                 languages=SOME_LANGUAGES)) \
         .then(_not(the_recipe_of_a_whole_class_cut))
+
+
+@pytest.mark.unit
+def test_a_language_cut_another_way_is_another_recipe() -> None:
+    # Where a definition begins and ends is the language's to say, so nothing here would
+    # change with it, and the index would answer from passages cut both ways.
+    Scenario() \
+        .given(cut_another_way := replace(SOME_LANGUAGE, cut=SOME_LANGUAGE.cut + 1)) \
+        .when(lambda: built_with(repository=SOME_REPOSITORY,
+                                 embedding_model=SOME_MODEL,
+                                 service_source_paths=SOME_SCOPE,
+                                 max_lines=SOME_MAX_LINES,
+                                 overlap=SOME_OVERLAP,
+                                 languages=[cut_another_way])) \
+        .then(_not(_the_recipe_of_some_settings()))
+
+
+@pytest.mark.unit
+def test_a_language_cut_as_it_was_at_first_is_not_named() -> None:
+    # Every index kept today was built before a language said its version. Named, it
+    # would be another recipe, and each of them built again for nothing.
+    Scenario() \
+        .when(_the_recipe_of_some_settings) \
+        .then(the_answer_was(
+            f"{SOME_REPOSITORY} {SOME_MODEL} cut=3 lines={SOME_MAX_LINES} "
+            f"overlap={SOME_OVERLAP} scope={SOME_DIRECTORY}"
+        ))
 
 
 def _the_recipe_of_some_settings() -> str:
@@ -154,7 +196,8 @@ def _the_recipe_of_some_settings() -> str:
                       embedding_model=SOME_MODEL,
                       service_source_paths=SOME_SCOPE,
                       max_lines=SOME_MAX_LINES,
-                      overlap=SOME_OVERLAP)
+                      overlap=SOME_OVERLAP,
+                      languages=SOME_LANGUAGES)
 
 
 def _it_opens_with(opening: str) -> Assertion[str]:

@@ -22,6 +22,7 @@ import logging
 from collections.abc import Callable, Iterable, Mapping
 
 from code_host import CodeHostReads
+from code_reading import every_language
 from core import DeclaredSettings
 from core.embedding import Embedder, Fits, collection_for
 from core.vector_store import VectorIndex
@@ -161,7 +162,8 @@ class IndexSettings(DeclaredSettings):
             embedding_model=self.repository_index_embedding_model,
             service_source_paths=repository.source_paths,
             max_lines=self.repository_index_max_lines,
-            overlap=self.repository_index_chunk_overlap
+            overlap=self.repository_index_chunk_overlap,
+            languages=every_language()
         )
 
     def collection(self, repository: TargetRepository) -> str:

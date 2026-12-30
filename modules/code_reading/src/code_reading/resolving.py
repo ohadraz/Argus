@@ -16,6 +16,11 @@ from code_reading.python import PYTHON
 _BY_ENDING: Final[Mapping[str, Language]] = {".py": PYTHON}
 
 
+def every_language() -> tuple[Language, ...]:
+    """Every language a file can be written in here, each once."""
+    return tuple(dict.fromkeys(_BY_ENDING.values()))
+
+
 def the_language_of(path: str) -> Language | None:
     """The language the file at `path` is written in - `None` where nothing here
     reads it."""

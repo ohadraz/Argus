@@ -8,13 +8,58 @@ document read back (`test_postmortems`).
 
 from __future__ import annotations
 
+from typing import Any
+
 import pytest
-from argus_testkit import Assertion, Scenario, the_answer_was
+from argus_testkit import (
+    Assertion,
+    Scenario,
+    WrittenDown,
+    the_answer_was,
+    the_number_says_what_it_holds,
+    what_it_holds,
+)
+from core.models import Alert
 from core.stored import FIRST_SHAPE, Stored, up_to_date
-from incident_record.repository.shapes import POSTMORTEM, RECORD_SHAPES, UNDO_DESCRIPTOR
+from fix_contract import ClaimedFix
+from incident_record.repository.shapes import (
+    ALERT,
+    EVIDENCE,
+    EXECUTIVE_SYNOPSIS,
+    FIX_CLAIM,
+    HELD_AT,
+    POSTMORTEM,
+    RECORD_SHAPES,
+    UNDO_DESCRIPTOR,
+)
+from investigation_contract import Evidence
+from mitigation_contract import UndoDescriptor
+from postmortem_contract import ExecutiveSynopsisDocument, PostmortemDocument
 
 # A row holding no fields by name - nothing a step can write a field to.
 SOME_ROW_THAT_IS_NO_MAPPING: Stored = ["said", "something"]
+
+# What each kind is dumped from.
+EVERY_KIND: dict[str, Any] = {
+    ALERT: Alert,
+    EVIDENCE: list[Evidence],
+    UNDO_DESCRIPTOR: UndoDescriptor,
+    POSTMORTEM: PostmortemDocument,
+    EXECUTIVE_SYNOPSIS: ExecutiveSynopsisDocument,
+    FIX_CLAIM: ClaimedFix
+}
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("kind", list(RECORD_SHAPES.upcasters))
+def test_a_row_that_holds_something_new_has_taken_a_step(kind: str) -> None:
+    # An older release reads a row that says it is newer only once it knows how. One
+    # that does not say so is misread, or refused as a row nobody can read.
+    Scenario() \
+        .given(dumped_from := EVERY_KIND[kind]) \
+        .when(lambda: what_it_holds(dumped_from)) \
+        .then(the_number_says_what_it_holds(kind, RECORD_SHAPES.current(kind),
+                                            WrittenDown(*HELD_AT[kind])))
 
 
 @pytest.mark.unit

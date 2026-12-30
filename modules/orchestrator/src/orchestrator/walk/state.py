@@ -49,6 +49,13 @@ from pydantic import BaseModel, ConfigDict, Field
 # it.
 WALK_STATE_SHAPE: Final = FIRST_SHAPE + 2
 
+# What a saved walk can hold, as one word that changes when that does
+# (`argus_testkit.digests`), beside the number it was written down at: the state's own
+# schema, the module and the name of each type it is saved under, and the walk's steps.
+# A case compares both with the walk as it is, so that the number above is not raised
+# from memory.
+HELD_AT: Final = (3, "6232d44ee9dc")
+
 # Every group and every ending is checked afresh each time the state is built,
 # as a field of the state always was. A group arrives as an instance a node's
 # update made by copying, and either can arrive as one a checkpoint rebuilt

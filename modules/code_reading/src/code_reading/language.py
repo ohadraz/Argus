@@ -96,9 +96,14 @@ class UsesOutside(Protocol):
 
 @dataclass(frozen=True)
 class Language:
-    """A language code is read in: the name a reader knows it by, and its roles."""
+    """A language code is read in: the name a reader knows it by, and its roles.
+
+    `cut` is the version of where it says a file's definitions begin and end, raised by
+    any change to that: passages kept from before are cut elsewhere, and whoever keeps
+    them has to cut them again."""
 
     name: str
+    cut: int
     definitions: Definitions
     content: Content
     what_it_lost: WhatItLost

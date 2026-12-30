@@ -22,6 +22,11 @@ from pydantic import BaseModel
 REMEMBERED_INCIDENT: Final = "remembered-incident"
 MEMORY_SHAPES: Final = Shapes(upcasters={REMEMBERED_INCIDENT: ()})
 
+# What the record can hold, as one word that changes when that does
+# (`argus_testkit.digests`), beside the shape it was written down at. A case compares
+# both with the record as it is, so it cannot come to hold something new without a step.
+HELD_AT: Final = (1, "0ef21ed61bf7")
+
 
 class RememberedIncident(BaseModel):
     """One finished incident, as a later one can use it.

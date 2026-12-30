@@ -7,6 +7,7 @@ The account's rows are the events', and are written and read with
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from typing import Final
 
 from core.stored import Shapes, Stored
@@ -65,3 +66,15 @@ RECORD_SHAPES: Final = Shapes(upcasters={
     EXECUTIVE_SYNOPSIS: (),
     FIX_CLAIM: ()
 })
+
+# What each can hold, as one word that changes when that does (`argus_testkit.digests`),
+# beside the shape it was written down at. A case compares both with the models as they
+# are, so a kind that comes to hold something new cannot go out without its step.
+HELD_AT: Final[Mapping[str, tuple[int, str]]] = {
+    ALERT: (1, "416933662f94"),
+    EVIDENCE: (1, "28e32a4597a3"),
+    UNDO_DESCRIPTOR: (2, "55a5742f6c78"),
+    POSTMORTEM: (2, "d8c5b6078601"),
+    EXECUTIVE_SYNOPSIS: (1, "55d5a18a4419"),
+    FIX_CLAIM: (1, "a63010f6f5a1")
+}

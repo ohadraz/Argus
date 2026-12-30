@@ -599,12 +599,14 @@ name = "argus-argus-testkit"
 version = "0.1.0"
 source = { editable = "test_support/argus_testkit" }
 dependencies = [
+    { name = "pydantic" },
     { name = "pydantic-settings" },
     { name = "pytest" },
 ]
 
 [package.metadata]
 requires-dist = [
+    { name = "pydantic", specifier = ">=2.0" },
     { name = "pydantic-settings", specifier = ">=2.0" },
     { name = "pytest", specifier = ">=8.0" },
 ]
