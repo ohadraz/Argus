@@ -23,7 +23,7 @@ x-at-the-doubles: &at-the-doubles
   EXECUTIVE_SYNOPSIS_SLACK_TO: ${EXECUTIVE_SYNOPSIS_SLACK_TO:?set by nox -s e2e_replay_in_containers}
   SLACK_BOT_TOKEN: ${SLACK_BOT_TOKEN:?set by nox -s e2e_replay_in_containers}
   SLACK_SIGNING_SECRET: ${SLACK_SIGNING_SECRET:?set by nox -s e2e_replay_in_containers}
-  SLACK_RELAY_POLL_SECONDS: ${SLACK_RELAY_POLL_SECONDS:?set by nox -s e2e_replay_in_containers}
+  RELAY_POLL_SECONDS: ${RELAY_POLL_SECONDS:?set by nox -s e2e_replay_in_containers}
   PAGERDUTY_BASE_URL: https://stand-ins:8097
   PAGERDUTY_API_KEY: ${PAGERDUTY_API_KEY:?set by nox -s e2e_replay_in_containers}
   PAGERDUTY_VERIFY_TLS: ${PAGERDUTY_VERIFY_TLS:?set by nox -s e2e_replay_in_containers}

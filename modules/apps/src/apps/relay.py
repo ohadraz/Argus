@@ -18,6 +18,7 @@ from chat_platform import ChatPlatformWrites
 from communication import (
     Destination,
     Relay,
+    RelaySettings,
     SayingRecord,
     a_briefing,
     a_chat_destination,
@@ -76,6 +77,7 @@ def main() -> None:
     argus_at = ArgusAddressSettings().argus_base_url
     chat_settings = ChatSettings()
     posts = where_argus_posts(chat_settings)
+    pause = RelaySettings().relay_poll_seconds
 
     with start_telemetry(TelemetrySettings(), _SERVICE,
                          also=to_the_trace_backend(TraceBackendSettings())):
@@ -95,7 +97,7 @@ def main() -> None:
         database = DatabaseSettings()
 
         with once_the_database_answers(lambda: open_pool(database, holding=None),
-                                       pause=posts.pause) as pool:
+                                       pause=pause) as pool:
             connections: Connections = pool.connection
             record = saying_record_over(connections)
 
@@ -110,7 +112,7 @@ def main() -> None:
             )
 
             keep_relaying(lambda: the_relays_pass(connections, relay.say_what_is_new),
-                          pause=posts.pause)
+                          pause=pause)
 
 
 def the_relays_pass(connections: Connections, say_what_is_new: Callable[[], bool]) -> bool:

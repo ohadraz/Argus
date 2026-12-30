@@ -105,12 +105,6 @@ class SlackSettings(AdapterSettings):
     # people priced, or that a channel is private: both are the configurer's.
     executive_synopsis_slack_to: str = Field(default="")
 
-    # How long the relay waits after finding the log unchanged. Short, because
-    # it is the delay between something happening and a person hearing about
-    # it - and paid only when there is nothing to say, since a pass that
-    # delivered anything looks again at once.
-    slack_relay_poll_seconds: float = Field(default=2.0, gt=0.0)
-
 
 class SlackDeliverySettings(SlackSettings):
     """What only the process receiving Slack's deliveries may know beside the

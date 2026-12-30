@@ -2433,7 +2433,7 @@ _SLACK_AT_THE_DOUBLE = {
     # Short, because an e2e test waits on what a person would see: the pause is
     # paid on every pass that found nothing, and a suite spending two seconds
     # per look is a suite that reports a message as missing before it was sent.
-    "SLACK_RELAY_POLL_SECONDS": "0.5"
+    "RELAY_POLL_SECONDS": "0.5"
 }
 
 # Where both tiers find "GitHub" when a suite is running. The one double

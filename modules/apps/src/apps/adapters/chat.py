@@ -60,7 +60,7 @@ def the_chat_platform_posted_to(settings: ChatSettings) -> ChatPlatformWrites | 
 @dataclass(frozen=True)
 class WhereArgusPosts:
     """Where the relay says what it says, each place by the platform's own name for
-    it, and how long the relay waits between two passes, in seconds.
+    it.
 
     `war_room` is empty where nobody configured one. `archive` is where write-ups
     go, and `filed_in` is what the war room is told a write-up was filed in: the
@@ -72,7 +72,6 @@ class WhereArgusPosts:
     archive: str
     filed_in: str
     briefed: str
-    pause: float
 
 
 def where_argus_posts(settings: ChatSettings) -> WhereArgusPosts:
@@ -93,6 +92,5 @@ def where_argus_posts(settings: ChatSettings) -> WhereArgusPosts:
         # the write-up is simply the next message, and a line saying where to find
         # it would point at itself.
         filed_in=archive if archive != war_room else "",
-        briefed=settings.executive_synopsis_slack_to,
-        pause=settings.slack_relay_poll_seconds
+        briefed=settings.executive_synopsis_slack_to
     )
