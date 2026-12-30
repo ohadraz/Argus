@@ -10,7 +10,6 @@ from argus_testkit import (
     all_of,
     an_error_was_raised,
     attempting,
-    calling,
     the_answer_was,
     the_error_mentioned,
     the_logged_error_left_out,
@@ -23,6 +22,7 @@ from core import (
     without_a_password,
 )
 from pydantic import AfterValidator, BaseModel, ValidationError
+from pydantic_settings import SettingsConfigDict
 
 SOME_SETTING = "SOME_PLATFORM_URL"
 _THE_SETTING_ALONE = f"what {SOME_SETTING} says"
@@ -155,18 +155,21 @@ def test_an_address_nobody_can_read_is_refused_with_how_one_is_written(address: 
                       ("\N{ACCOUNT OF}", "a-character-that-holds-a-slash"))
 ])
 def test_a_password_that_makes_an_address_unreadable_is_refused_without_being_said(
-    some_password: str, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    some_password: str, tmp_path: Path
 ) -> None:
     # As a deployment sets them: one by itself, and one inside a list.
-    monkeypatch.chdir(tmp_path)
     an_address = f"http://bobi:{some_password}@some-host:9090"
+    an_env_file = tmp_path / ".env"
+    an_env_file.write_text(f"SOME_PLATFORM_URL='{an_address}'\n"
+                           f"SOME_PLACES='[{{\"url\": \"{an_address}\"}}]'\n",
+                           encoding="utf-8")
+
+    class _SettingsInThatFile(_SomeSettings):
+        model_config = SettingsConfigDict(env_file=an_env_file)
 
     Scenario() \
-        .given(
-            calling(lambda: monkeypatch.setenv("SOME_PLATFORM_URL", an_address)),
-            calling(lambda: monkeypatch.setenv("SOME_PLACES", f'[{{"url": "{an_address}"}}]'))
-        ) \
-        .when(attempting(lambda: _SomeSettings())) \
+        .given(an_env_file) \
+        .when(attempting(lambda: _SettingsInThatFile())) \
         .then(all_of(
             an_error_was_raised(ValidationError),
             the_error_mentioned("some_platform_url"),
