@@ -275,10 +275,31 @@ root_packages = [
     "write_mcp_server",
 ]
 
+# The shape of the workspace, said once: a package imports only what is in a layer
+# beneath its own, or beside it. From the highest down, and `:` between packages of
+# one layer that may import one another. The contracts below say what this cannot -
+# which of the packages beneath it one may know.
+#
+# Its own table for now, which `scripts/layering/layers.py` reads and only reports.
+# As one more of `[[tool.importlinter.contracts]]` it fails the build.
+[tool.argus.layers]
+name = "a package imports only what is beneath it"
+type = "layers"
+layers = [
+    "apps",
+    "orchestrator",
+    "codefix_agent : communication : executive_synopsis : investigation_agent : message_intent : mitigation : postmortem_sources : postmortem_writing : web_deliveries : web_pages",
+    "grounded_writing : narration : postmortem_rendering",
+    "incident_memory : incident_record : read_mcp_client : read_mcp_server : repository_index : web_serving : write_mcp_client : write_mcp_server",
+    "agent_runtime : alert_source : alerting_platform : anomaly : background_loop : cache_store : change_attribution : chat_platform : code_host : code_reading : deployment_platform : embedding_fastembed : exchange_rate_source : flag_provider : http_applying : incident_cost : llm_anthropic : log_source : mcp_transport : metrics_source : oncall_source : pay_band_source : postgres : push_source : revenue_source : service_register : signed_delivery : telemetry : vector_store_qdrant : wording",
+    "conversation_contract : evidence_contract : fix_contract : incident_events : investigation_contract : mitigation_contract : postmortem_contract : target_repository",
+    "core",
+]
+
 # No import cycle inside any package: at every level of every package, the
 # siblings beneath it import one another in one direction only. Inside a package
 # and nowhere else - two top-level packages share no ancestor to be compared
-# under, so a cycle between packages is outside this contract. Annotation-only
+# under, so a cycle between packages is `scripts/layering/layers.py`'s. Annotation-only
 # imports count - a type kept where its users' own dependants live is a cycle
 # that merely has not run yet, and one that did run hid behind whichever module
 # a caller imported first. `*` rather than a list, so a module added tomorrow is

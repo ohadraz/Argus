@@ -40,13 +40,16 @@ propose each file in chat, whole (`tdd-new-behavior`).
 1. `[tool.importlinter] root_packages` in the root `pyproject.toml`. A package that
    is not there is one no contract can be broken by; `nox -s guard_layering` fails
    until it is.
-2. The contracts, in the same file: which layer it is in, and what it may know. Ask
+2. The layers, in the same file: the package goes in the lowest layer that has
+   everything it imports beside it or beneath it. One that is in none may import
+   anything; `nox -s guard_layering` names it.
+3. The contracts, beside them: what it may know of the packages beneath it. Ask
    where that is not plain. An adapter joins the composition-root contract, which
    lets only a root in `apps` build it.
-3. `docs/workspace-map.md`: a bullet beginning `` `modules/<name>/` `` that says what
+4. `docs/workspace-map.md`: a bullet beginning `` `modules/<name>/` `` that says what
    the module is for, what it offers, which rule holds its boundary and what it
    depends on. `nox -s guard_layering` fails on a package with no entry.
-4. `modules/apps/pyproject.toml`, where a process runs it: the package in that
+5. `modules/apps/pyproject.toml`, where a process runs it: the package in that
    process's extra, and in `[tool.uv.sources]`.
 
 Other modules reach it through its `__init__`. A module of it that another package

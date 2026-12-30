@@ -1,7 +1,7 @@
 """The layering guard's own rules that import-linter cannot hold, asked of
 graphs and sources built here.
 
-Thirty-two rules. No package that walks an incident may reach a store the fence cannot
+Thirty-four rules. No package that walks an incident may reach a store the fence cannot
 reach - a vector store, a chat platform's SDK - except recall's one read. No
 module but a vendor's adapter may import that vendor's SDK. No module but the
 database's own, the incident record's and the repositories that write
@@ -72,7 +72,9 @@ names each extra of another package's that it reaches, which no root's imports
 show; and no module outside an extra loads one inside it, as a front would for
 everybody who imports the package. And no contract that forbids an
 import, and relaxes nothing, may be kept by what its sources write and broken by
-what importing them runs, a package's front among it. Their failure is silent, like
+what importing them runs, a package's front among it. And no package may be in no
+layer, nor depend on itself through others, which the contract that says the layers
+passes both times. Their failure is silent, like
 every guard's: a rule that stopped matching passes every build while the import
 it was written against comes back. So each case builds the graph or the source
 it is about, and asks the rule what it makes of it.
@@ -84,6 +86,7 @@ imports the workspace must not have.
 from __future__ import annotations
 
 from collections.abc import Mapping
+from itertools import pairwise
 from pathlib import PurePosixPath
 from typing import Any
 
@@ -141,6 +144,7 @@ from scripts.layering.installs import (
     what_an_extra_does_not_hold_back,
     what_each_process_installs,
 )
+from scripts.layering.layers import a_circle_among, the_packages_in_no_layer
 from scripts.layering.settings import (
     the_variable_names_not_worked_out,
     the_variables_declared_twice,
@@ -1026,6 +1030,57 @@ def test_an_entry_whose_package_is_there_is_not_reported() -> None:
     Scenario() \
         .given(packages := ENTERED) \
         .when(lambda: the_entries_without_a_package(packages, A_MAP)) \
+        .then(the_answer_was([]))
+
+
+# The layers as the contract writes them, from the highest down: one package alone,
+# two that may import one another, and two that may not.
+SOME_LAYERS = ["apps", "narration : postmortem_rendering", "code_host | log_source", "core"]
+EVERY_PACKAGE_PLACED = ["apps", "code_host", "core", "log_source", "narration",
+                        "postmortem_rendering"]
+
+
+@pytest.mark.unit
+def test_every_package_a_layer_names_is_in_one() -> None:
+    Scenario() \
+        .given(packages := EVERY_PACKAGE_PLACED) \
+        .when(lambda: the_packages_in_no_layer(SOME_LAYERS, packages)) \
+        .then(the_answer_was([]))
+
+
+@pytest.mark.unit
+def test_a_package_no_layer_names_is_reported() -> None:
+    # The contract says nothing of a package it does not name, so one left out may
+    # import anything, and nothing says so.
+    a_new_package = "pay_band_source"
+
+    Scenario() \
+        .given(packages := [*EVERY_PACKAGE_PLACED, a_new_package]) \
+        .when(lambda: the_packages_in_no_layer(SOME_LAYERS, packages)) \
+        .then(the_answer_was([a_new_package]))
+
+
+@pytest.mark.unit
+def test_packages_that_depend_on_one_another_in_a_circle_are_reported() -> None:
+    # Three of one layer, where each may import another. The circle is none of
+    # their imports alone, so the layers pass it.
+    Scenario() \
+        .given(dependencies := {"narration": {"postmortem_rendering", "core"},
+                                "postmortem_rendering": {"grounded_writing"},
+                                "grounded_writing": {"narration"},
+                                "core": set()}) \
+        .when(lambda: a_circle_among(dependencies)) \
+        .then(_it_goes_round(dependencies))
+
+
+@pytest.mark.unit
+def test_packages_that_depend_on_one_another_in_one_direction_are_not_a_circle() -> None:
+    # Two ways down to one package are not a way round.
+    Scenario() \
+        .given(dependencies := {"apps": {"narration", "postmortem_rendering"},
+                                "postmortem_rendering": {"narration"},
+                                "narration": set[str]()}) \
+        .when(lambda: a_circle_among(dependencies)) \
         .then(the_answer_was([]))
 
 
@@ -3962,6 +4017,24 @@ def test_a_word_listed_as_argus_s_its_adapter_still_says_is_not_stale() -> None:
             sources,
             {THE_METRICS_ADAPTER: (frozenset(THE_EVIDENCE_RECORD_S_FIELDS), DONT_CARE_WHY)})) \
         .then(_these_allowances_are_stale([]))
+
+
+def _it_goes_round(dependencies: Mapping[str, set[str]]) -> Assertion[list[str]]:
+    """The packages reported are a way round these dependencies: each depends on the
+    one after it, and the last is the first."""
+    def assertion(circle: list[str]) -> bool:
+        goes_round = (len(circle) > 1 and circle[0] == circle[-1]
+                      and all(following in dependencies[package]
+                              for package, following in pairwise(circle)))
+
+        if not goes_round:
+            raise AssertionError(
+                f"Expected a way round the dependencies {dict(dependencies)}, got {circle}."
+            )
+
+        return True
+
+    return assertion
 
 
 def _these_types_are_reported(

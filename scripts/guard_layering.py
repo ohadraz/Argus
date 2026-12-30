@@ -172,6 +172,10 @@ declares, since a dependency nothing imports is installed into every module
 all the same. And every process's root asks for the clock first
 thing in `main`, so that a stack configured by half fails as the process starts.
 
+And it says, without failing yet, where the workspace is not in layers: an import
+of a package above, a package in no layer, and packages that depend on one another
+in a circle, which two of one layer could.
+
 The rules are in `layering/` beside this file, a module for each family of them,
 and the lists they are told - `THE_DOORS`, `VENDORS`, who may do what and every
 allowance - are in `scripts/layering/lists.py`.
@@ -209,6 +213,7 @@ from scripts.layering.installs import (
     every_extra_is_named_by_who_reaches_it,
     every_root_imports_what_its_process_installs,
 )
+from scripts.layering.layers import what_goes_against_the_layers
 from scripts.layering.settings import every_variable_is_declared_once
 from scripts.layering.shapes import no_port_carries_its_vendor_s_shape
 from scripts.layering.starting import (
@@ -276,8 +281,8 @@ def main() -> None:
     it can work out, nothing takes a lost run for a failure, every variable the
     configuration names is declared by a settings class, no caller can forget what it
     should hand over, each adapter is chosen in one place, every process that reaches
-    the database waits for it and every root asks for the clock first - then runs
-    every contract.
+    the database waits for it and every root asks for the clock first - then says where
+    the workspace is not in layers, and runs every contract.
 
     Those are checked before import-linter rather than after, because
     import-linter exits the process with its own status and anything after it
@@ -320,6 +325,7 @@ def main() -> None:
     an_adapter_is_chosen_in_one_place(whole)
     every_process_waits_for_the_database(whole)
     every_root_reads_the_clock_first()
+    what_goes_against_the_layers(whole)
     # This repository's contracts by path: left to find its own, import-linter
     # reads the working directory's. With the packages already shown to be this
     # checkout's, the code and the contracts are then one checkout's.
