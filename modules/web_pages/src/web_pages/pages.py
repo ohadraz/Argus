@@ -240,10 +240,10 @@ templates.env.globals["Role"] = Role
 def withdraw(incident_id: TheIncidentAskedFor, ending: EndingAtAPersonsWord) -> Ended:
     """Withdraws an incident from Argus, at somebody's say-so.
 
-    The one thing this application exposes that changes an incident, and it is
-    one because it is the human's own act rather than Argus's: it stops the
-    response and puts back what the response changed. Everything else here
-    renders what was recorded.
+    One of the two things this application exposes that change an incident, with
+    `resolve`, and they are here because each is the human's own act rather than
+    Argus's: this one stops the response and puts back what the response changed.
+    Everything else here renders what was recorded.
 
     It decides nothing all the same. The incident is named and the Orchestrator
     answers; whether a withdrawal is permitted is a fact about the incident, and

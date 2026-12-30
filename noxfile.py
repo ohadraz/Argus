@@ -846,41 +846,14 @@ def guard_layering(session: nox.Session) -> None:
     """
     Registers `guard_layering` as a nox session, i.e., runnable via
     `uv run python -m nox -s guard_layering`.
-    Fails if a module imports something its layer may not know about, or a
-    package's modules import one another in a circle, per the import-linter
-    contracts in the root `pyproject.toml`: no cycle among the siblings inside
-    any package, the kernel depends on nothing here, each contract package knows
-    the kernel and the contracts it is made of and nothing else, the chat
-    platform and telemetry know only the kernel, the incident record knows only
-    the kernel, the events, the contracts, the rates and the database, long-term
-    memory holds records rather than reading the incident record, the
-    postmortem's rendering
-    works from values it is handed, the pages and the webhooks are served
-    without installing an agent, the webhooks without a page or the PDF,
-    `apps` is the only importer of an adapter, of a tier's client or
-    server, of telemetry and of a root, only what carries a call to a tier
-    imports the transport, the vector store's writing side is chosen in one module and given to
-    two roots alone, no root reaches another, the walk writes to no store the fence cannot
-    reach, and no agent knows another agent.
+    Fails if a package imports, names or installs what it may not know about, or is
+    reached past its front door. What it holds, each package and each rule by name, is
+    the tables under Guards in `docs/workspace-map.md`.
 
-    It also holds the suites to the last of those, which the contracts cannot:
-    import-linter analyzes the packages named in `root_packages`, and a test
-    package is not one of them - which is how one agent's suite came to build
-    a double out of another agent's code while every contract held. And it
-    holds source and suites alike to each package's doors - its `__init__` and
-    the modules `THE_DOORS` lists with why - and every package to an entry in
-    `docs/workspace-map.md`. And it
-    holds the walk to the SDK half of its own contract: no package that walks
-    an incident reaches a vendor's store the fence cannot reach. And it holds
-    every module to a vendor's SDK being imported by that vendor's adapter
-    alone - a contract would see a third party only with a setting that is
-    global. And it holds who makes an admission - the walk, the worker's root
-    and the policy itself, and nobody else - and each process's root to the workspace
-    packages its own extra of `apps` installs, which no contract can read. And it
-    holds a vendor's client to the extra its adapter's package keeps it in, named
-    by every process that runs the adapter - and a package that holds an adapter to
-    keeping its port, which is how that rule knows it - and every other package's
-    extras to the same.
+    Two halves: import-linter over the contracts in the root `pyproject.toml`, and
+    `scripts/guard_layering.py` for what import-linter cannot see - a vendor's SDK and
+    its name, what an extra installs, who reads the environment, and the suites, which
+    are in no package it analyzes.
 
     A guard rather than a note in `CLAUDE.md`, because the note was there while
     `incident_record` depended on an agent - a documented invariant nothing
