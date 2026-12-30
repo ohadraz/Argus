@@ -114,6 +114,9 @@ DONT_CARE_NUMBER = 1
 WAITING: Final = "waiting to be started"
 LIVE: Final = '<span class="live">live</span>'
 
+# What the front page says over the last incident there was.
+NOTHING_NOW: Final = "Nothing is happening now"
+
 # What a browser says it can unpack, and what a packed answer says it was packed with.
 WHAT_IT_TAKES: Final = "Accept-Encoding"
 HOW_IT_WAS_SENT: Final = "Content-Encoding"
@@ -390,6 +393,89 @@ def test_with_nothing_running_the_front_page_shows_the_newest_one_as_finished() 
         .then(all_of(
             the_page_shows("live-incident", incident_id),
             the_page_shows("running", "false")
+        ))
+
+
+@pytest.mark.component
+def test_the_front_page_says_nothing_is_happening_once_argus_is_done_with_the_last_one() -> None:
+    # At a new version: a page keeps what it shows at a reply under the old one.
+    _no_incidents_recorded()
+    incident_id = an_incident_waiting_for_a_worker()
+    its_run = a_worker_takes_the_run()
+    _it_was_mitigated(incident_id)
+    while_it_was_being_finished = page_at("/now")
+
+    Scenario() \
+        .given(
+            calling(lambda: argus_is_done_with(its_run))
+        ) \
+        .when(
+            lambda: page_at("/now")
+        ) \
+        .then(all_of(
+            the_page_shows("live-incident", incident_id),
+            the_page_says(NOTHING_NOW),
+            it_is_at_another_version_than(while_it_was_being_finished)
+        ))
+
+
+@pytest.mark.component
+def test_the_front_page_does_not_say_nothing_is_happening_while_argus_finishes_the_last_one(
+) -> None:
+    _no_incidents_recorded()
+    incident_id = an_incident_waiting_for_a_worker()
+    a_worker_takes_the_run()
+
+    Scenario() \
+        .given(
+            calling(lambda: _it_was_mitigated(incident_id))
+        ) \
+        .when(
+            lambda: page_at("/")
+        ) \
+        .then(all_of(
+            the_page_shows("live-incident", incident_id),
+            the_page_does_not_say(NOTHING_NOW)
+        ))
+
+
+@pytest.mark.component
+def test_the_front_page_does_not_say_nothing_is_happening_while_argus_finishes_an_older_one(
+) -> None:
+    # The newest is done with, as one withdrawn at once is, and an older one is not.
+    _no_incidents_recorded()
+    an_older_one = an_incident_waiting_for_a_worker()
+    the_newest = a_running_incident()
+
+    Scenario() \
+        .given(
+            calling(lambda: _it_was_mitigated(an_older_one)),
+            calling(lambda: _it_was_mitigated(the_newest))
+        ) \
+        .when(
+            lambda: page_at("/")
+        ) \
+        .then(all_of(
+            the_page_shows("live-incident", the_newest),
+            the_page_shows("being-finished", an_older_one),
+            the_page_does_not_say(NOTHING_NOW)
+        ))
+
+
+@pytest.mark.component
+def test_the_front_page_does_not_say_nothing_is_happening_while_an_incident_is_open() -> None:
+    incident_id = a_running_incident()
+
+    Scenario() \
+        .given(
+            incident_id
+        ) \
+        .when(
+            lambda: page_at("/")
+        ) \
+        .then(all_of(
+            the_page_shows("live-incident", incident_id),
+            the_page_does_not_say(NOTHING_NOW)
         ))
 
 

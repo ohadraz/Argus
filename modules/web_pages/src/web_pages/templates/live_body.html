@@ -30,6 +30,12 @@
 {% if incident %}
   {% with story = incident.story %}{% include "incident_line.html" %}{% endwith %}
   {% include "also_open.html" %}
+  {# The last incident stays on screen once it is over, so the page says that
+     nothing is going on: its badge says that this one has ended, and not that
+     Argus is idle. Not while Argus is still finishing this one or another. #}
+  {% if incident.status.is_terminal() and not incident.still_at_work and not finishing %}
+  <p class="sub" id="nothing-now">Nothing is happening now, and Argus is watching. This is the last incident there was.</p>
+  {% endif %}
 
   {# What fired, in a table of its own: the alert's own words are the one thing
      on this page Argus did not write, and a sentence set loose in the prose
