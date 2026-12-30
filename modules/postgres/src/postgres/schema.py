@@ -194,5 +194,7 @@ _THE_LATEST_REVISION: Final = "head"
 
 # How a process tells somebody to apply the schema. Named here because every
 # process that refuses would otherwise write its own version of one sentence,
-# and the sentence is the whole value of the refusal.
-_THE_JOB: Final = "nox -s schema"
+# and the sentence is the whole value of the refusal. The job itself, which drops
+# nothing: the session of that name drops the schema first, and the database a
+# process is refused by may be somebody else's.
+_THE_JOB: Final = "apps.schema"

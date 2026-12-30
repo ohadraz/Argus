@@ -35,6 +35,7 @@ from argus_testkit import (
     attempting,
     calling,
     the_answer_was,
+    the_error_left_out,
 )
 from postgres import (
     DatabaseSettings,
@@ -52,7 +53,10 @@ from psycopg.rows import dict_row
 A_PREPARED_DATABASE = True
 A_DATABASE_WITH_NO_SCHEMA = False
 
-THE_JOB = "nox -s schema"
+# The job itself, and not the development session of its name, which drops the schema
+# first.
+THE_JOB = "python -m apps.schema"
+THE_TASK_RUNNER = "nox"
 
 # A row the database holds before the schema is applied to it again: a reader's
 # place in the event log, the table with the fewest columns a row must fill.
@@ -88,6 +92,20 @@ def test_a_database_with_no_schema_is_refused() -> None:
             an_error_was_raised(SchemaNotApplied),
             _the_refusal_names(THE_JOB)
         ))
+
+
+@pytest.mark.unit
+def test_a_database_with_no_schema_is_refused_without_naming_what_would_empty_it() -> None:
+    # Whoever reads the refusal runs what it says, and the database may be another
+    # application's, reached by a wrong address.
+    Scenario() \
+        .given(
+            dont_care_connection := _a_connection()
+        ) \
+        .when(attempting(lambda: require_schema(
+            dont_care_connection, present=_answering(present=A_DATABASE_WITH_NO_SCHEMA)
+        ))) \
+        .then(the_error_left_out(THE_TASK_RUNNER))
 
 
 @pytest.mark.unit
