@@ -37,6 +37,7 @@ from evidence_contract import (
     AlertRuleStanding,
     ChangeEvent,
     ChangeKind,
+    DatedEntry,
     Measure,
     MetricBucket,
     RuleReading,
@@ -117,6 +118,7 @@ THE_CHAT_PLATFORM = "Slack"
 ONSET = datetime(2026, 9, 2, 12, 0, tzinfo=UTC)
 STARTED_AT = ONSET + timedelta(minutes=10)
 ENDED_AT = ONSET + timedelta(minutes=30)
+DONT_CARE_LOG_LINE = f"{to_iso(ONSET - timedelta(hours=1))} dont care"
 
 # When the service came back, which is not when the walk closed the incident.
 # Twenty minutes of the half hour Argus held this one were healthy: the
@@ -331,6 +333,9 @@ def an_evidence_bundle(started_at: datetime = STARTED_AT,
     says of a channel it holds nothing about - a test about a reading says
     what came of it.
 
+    One log line by default, logged an hour before the onset: inside no stretch a
+    test asks about. A line is given as it is said, with its time first.
+
     No read of the logs narrowed to a text by default: every read whole, which
     is every incident written before a read could be narrowed.
     """
@@ -346,7 +351,7 @@ def an_evidence_bundle(started_at: datetime = STARTED_AT,
         timeline=timeline if timeline is not None else [a_timeline_entry("dont care")],
         candidates=candidates if candidates is not None else [a_candidate("dont care")],
         actions=actions if actions is not None else [an_action("dont care")],
-        log_lines=log_lines if log_lines is not None else ["dont care"],
+        log_entries=a_log_of(*(log_lines if log_lines is not None else [DONT_CARE_LOG_LINE])),
         changes=changes if changes is not None else [],
         deployment_changes=deployment_changes if deployment_changes is not None else [],
         fix_explanation=fix_explanation,
@@ -367,6 +372,19 @@ def an_evidence_bundle(started_at: datetime = STARTED_AT,
         deploys_reading=deploys_reading,
         flags_reading=flags_reading
     )
+
+
+def a_logged_entry(line: str) -> DatedEntry:
+    """What a service logged, from the line it is said as: its time, a space, and
+    what it said."""
+    when, text = line.split(" ", 1)
+
+    return DatedEntry(at=parse_iso(when), text=text)
+
+
+def a_log_of(*lines: str) -> list[DatedEntry]:
+    """What a service logged, each entry from the line it is said as."""
+    return [a_logged_entry(line) for line in lines]
 
 
 def a_timeline_entry(text: str,

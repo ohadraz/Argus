@@ -8,7 +8,7 @@ The route takes no window, so the log is read whole and cut here.
 from __future__ import annotations
 
 from collections.abc import Callable, Sequence
-from datetime import datetime
+from datetime import date, datetime
 from typing import Any, Final
 
 import httpx2
@@ -127,28 +127,47 @@ def _the_entries_in(lines: Sequence[str]) -> list[LogEntry]:
 
     A service stamps what it logs once, at the start, and an error's traceback
     runs on for as many lines as it needs. So a line with no timestamp belongs
-    to the entry above it. Ahead of the first timestamp there is no such entry -
+    to the entry above it, whose time is the stamp's and whose text is what
+    follows the stamp. Ahead of the first timestamp there is no such entry -
     a log whose oldest lines were rotated away can begin halfway through one -
     and each line is an entry with no time.
     """
     entries: list[tuple[datetime | None, list[str]]] = []
 
     for line in lines:
-        at = _when_it_was_written(line)
+        at, said = _when_and_what(line)
 
         if at is None and entries and entries[-1][0] is not None:
             entries[-1][1].append(line)
         else:
-            entries.append((at, [line]))
+            entries.append((at, [said]))
 
     return [LogEntry(at, "\n".join(held)) for at, held in entries]
 
 
-def _when_it_was_written(line: str) -> datetime | None:
-    """A line's leading ISO-8601 timestamp, or `None` if it has none."""
-    head, _, _rest = line.partition(" ")
+def _when_and_what(line: str) -> tuple[datetime | None, str]:
+    """A line's leading ISO-8601 timestamp and what follows it - or `None` and
+    the whole line, where it opens with none.
+
+    A date alone is no timestamp: read as one, it puts every line of a log that
+    parts its date from its time with a space at midnight.
+    """
+    head, _, rest = line.partition(" ")
+
+    if _is_a_date_alone(head):
+        return None, line
 
     try:
-        return parse_iso(head)
+        return parse_iso(head), rest
     except ValueError:
-        return None
+        return None, line
+
+
+def _is_a_date_alone(text: str) -> bool:
+    """Whether `text` is an ISO-8601 date with no time of day in it."""
+    try:
+        date.fromisoformat(text)
+    except ValueError:
+        return False
+
+    return True

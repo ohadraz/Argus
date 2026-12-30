@@ -22,7 +22,7 @@ from argus_testkit import Assertion, Scenario, all_of, calling
 from conversation_contract import Report, ReportChannel, Standing, Weighing
 from core import new_id, parse_iso, to_iso, utc_now
 from core.models import AlarmClaim, Alert, IncidentStatus, Reference
-from evidence_contract import ChangeEvent, ChangeKind, MetricBucket, RevisionSource
+from evidence_contract import ChangeEvent, ChangeKind, DatedEntry, MetricBucket, RevisionSource
 from fastapi.testclient import TestClient
 from fix_contract import OpenedPullRequest
 from incident_events import (
@@ -4012,14 +4012,14 @@ def _a_deploy_of(revision: str, repository: str, summary: str) -> ChangeEvent:
 
 
 def _logs_read_at(incident_id: str, minute: datetime) -> LogsRetrieved:
-    """One logs read whose window holds `minute`, with one line logged inside it."""
+    """One logs read whose window holds `minute`, with one entry logged inside it."""
     reach = timedelta(minutes=10)
     logged_at = minute + timedelta(seconds=12)
 
     return LogsRetrieved(incident_id=incident_id,
                          window_start=to_iso(minute - reach),
                          window_end=to_iso(minute + reach),
-                         lines=[f"{to_iso(logged_at)} ERROR checkout failed"])
+                         entries=[DatedEntry(at=logged_at, text="ERROR checkout failed")])
 
 
 def _a_finding_inside(minute: datetime) -> Evidence:

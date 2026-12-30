@@ -82,7 +82,8 @@ def test_what_was_logged_in_the_window_comes_back_as_written_and_in_the_order_lo
     stand_up: _StandsUp
 ) -> None:
     # A line in another script and an entry of several lines among them: an entry
-    # is the service's to write, and the source hands it on untouched. Two of them
+    # is the service's to write, and the source hands on its words untouched, with
+    # when it was logged beside them. Two of them
     # are stamped out of order, as two workers writing one log leave them, and stay
     # where they were logged.
     some_entries = (
@@ -187,10 +188,15 @@ def test_what_a_caller_does_to_a_read_never_reaches_the_next(stand_up: _StandsUp
 
 
 def _an_entry(words: str, at: datetime) -> LogEntry:
-    """One thing the service logged, stamped as it stamps its lines."""
-    return LogEntry(at=at, text=f"{at:%Y-%m-%dT%H:%M:%SZ} {words}")
+    """One thing the service logged, and when."""
+    return LogEntry(at=at, text=words)
 
 
 def _the_lines_of(state: LogsState) -> tuple[str, ...]:
-    """The lines a service serves for what it logged."""
-    return tuple(line for entry in state.entries for line in entry.text.split("\n"))
+    """The lines a service serves for what it logged, each entry opening with the
+    time it was logged, where it has one."""
+    return tuple(line for entry in state.entries for line in _as_served(entry).split("\n"))
+
+
+def _as_served(entry: LogEntry) -> str:
+    return entry.text if entry.at is None else f"{entry.at:%Y-%m-%dT%H:%M:%SZ} {entry.text}"

@@ -34,6 +34,7 @@ from core.models import (
 from evidence_contract import (
     ChangeEvent,
     ChangeKind,
+    DatedEntry,
     DeploymentChanges,
     DeploymentComparison,
     FileRead,
@@ -115,6 +116,7 @@ from postmortem_writing_test.framework.builders import (
     STARTED_AT,
     THE_CHAT_PLATFORM,
     UNTIL_ITS_LINE_IS_SAID,
+    a_logged_entry,
     an_alert,
     an_ended_incident,
     an_incident_snapshot,
@@ -479,12 +481,12 @@ def test_a_line_about_an_earlier_incident_names_it_for_the_document_to_lead_ther
 
 
 @pytest.mark.unit
-def test_the_evidence_carries_the_log_lines_the_incident_read() -> None:
+def test_the_evidence_carries_the_log_entries_the_incident_read() -> None:
     # From the published account rather than from the log store, which has
     # moved on. What the model explains has to be what Argus actually saw.
     some_window_start = "2026-09-02T11:30:00Z"
     some_window_end = "2026-09-02T12:30:00Z"
-    some_log_line = "12:04 ERROR checkout: fallback unavailable"
+    some_log_line = "2026-09-02T12:04:00Z ERROR checkout: fallback unavailable"
 
     Scenario() \
         .given(
@@ -493,7 +495,7 @@ def test_the_evidence_carries_the_log_lines_the_incident_read() -> None:
                     incident_id=DONT_CARE_INCIDENT_ID,
                     window_start=some_window_start,
                     window_end=some_window_end,
-                    lines=[some_log_line]
+                    entries=[a_logged_entry(some_log_line)]
                 )
             ])
         ) \
@@ -501,19 +503,19 @@ def test_the_evidence_carries_the_log_lines_the_incident_read() -> None:
             lambda: gather_evidence(DONT_CARE_INCIDENT_ID, an_incident)
         ) \
         .then(
-            _mentions_among(lambda evidence: evidence.log_lines, some_log_line)
+            _carries_the_log_entries([a_logged_entry(some_log_line)])
         )
 
 
 @pytest.mark.unit
-def test_a_line_read_again_by_a_wider_read_is_read_once() -> None:
+def test_an_entry_read_again_by_a_wider_read_is_read_once() -> None:
     # An investigation that widens its window reads the minutes it has already
-    # read, and a line counted once per read is a failure counted twice. Each
-    # line is kept as often as one read returned it - so a re-read adds nothing
+    # read, and an entry counted once per read is a failure counted twice. Each
+    # is kept as often as one read returned it - so a re-read adds nothing
     # and two replicas logging in one minute still count as two.
-    a_failure = "2026-09-02T12:04:00Z ERROR checkout: fallback unavailable"
-    another = "2026-09-02T12:05:00Z WARN checkout: error rate at 30.00%"
-    a_later_one = "2026-09-02T12:06:00Z ERROR checkout: fallback unavailable"
+    a_failure = a_logged_entry("2026-09-02T12:04:00Z ERROR checkout: fallback unavailable")
+    another = a_logged_entry("2026-09-02T12:05:00Z WARN checkout: error rate at 30.00%")
+    a_later_one = a_logged_entry("2026-09-02T12:06:00Z ERROR checkout: fallback unavailable")
 
     Scenario() \
         .given(
@@ -522,13 +524,13 @@ def test_a_line_read_again_by_a_wider_read_is_read_once() -> None:
                     incident_id=DONT_CARE_INCIDENT_ID,
                     window_start="2026-09-02T12:00:00Z",
                     window_end="2026-09-02T12:05:30Z",
-                    lines=[a_failure, a_failure, another]
+                    entries=[a_failure, a_failure, another]
                 ),
                 LogsRetrieved(
                     incident_id=DONT_CARE_INCIDENT_ID,
                     window_start="2026-09-02T11:30:00Z",
                     window_end="2026-09-02T12:30:00Z",
-                    lines=[a_failure, another, a_later_one]
+                    entries=[a_failure, another, a_later_one]
                 )
             ])
         ) \
@@ -536,17 +538,49 @@ def test_a_line_read_again_by_a_wider_read_is_read_once() -> None:
             lambda: gather_evidence(DONT_CARE_INCIDENT_ID, an_incident)
         ) \
         .then(
-            _carries_the_log_lines([a_failure, a_failure, another, a_later_one])
+            _carries_the_log_entries([a_failure, a_failure, another, a_later_one])
         )
 
 
 @pytest.mark.unit
-def test_the_log_lines_are_carried_in_the_order_each_was_first_read() -> None:
-    # Two lines of one minute have no other order than the one the read gave
+def test_one_text_logged_at_two_times_is_two_entries() -> None:
+    # A store that dates its entries itself hands over texts that name no time, so
+    # a failure logged again reads word for word as it did the first time.
+    some_failure = '{"level": "ERROR", "message": "fallback unavailable"}'
+    the_first = DatedEntry(at=parse_iso("2026-09-02T12:04:00Z"), text=some_failure)
+    the_second = DatedEntry(at=parse_iso("2026-09-02T12:05:00Z"), text=some_failure)
+
+    Scenario() \
+        .given(
+            an_incident := an_ended_incident(followed_by=[
+                LogsRetrieved(incident_id=DONT_CARE_INCIDENT_ID,
+                              window_start="2026-09-02T12:00:00Z",
+                              window_end="2026-09-02T12:04:30Z",
+                              entries=[the_first]),
+                LogsRetrieved(incident_id=DONT_CARE_INCIDENT_ID,
+                              window_start="2026-09-02T12:00:00Z",
+                              window_end="2026-09-02T12:05:30Z",
+                              entries=[the_first, the_second])
+            ])
+        ) \
+        .when(
+            lambda: gather_evidence(DONT_CARE_INCIDENT_ID, an_incident)
+        ) \
+        .then(
+            _carries_the_log_entries([the_first, the_second])
+        )
+
+
+@pytest.mark.unit
+def test_the_log_entries_are_carried_in_the_order_each_was_first_read() -> None:
+    # Two entries of one minute have no other order than the one the read gave
     # them, and a later read returning one of them again moves neither.
-    the_line_read_first = "2026-09-02T12:04:00Z WARN checkout: error rate at 30.00%"
-    the_line_read_second = "2026-09-02T12:04:00Z ERROR checkout: fallback unavailable"
-    a_line_only_the_later_read_returned = "2026-09-02T12:06:00Z ERROR checkout: gave up"
+    the_entry_read_first = a_logged_entry(
+        "2026-09-02T12:04:00Z WARN checkout: error rate at 30.00%")
+    the_entry_read_second = a_logged_entry(
+        "2026-09-02T12:04:00Z ERROR checkout: fallback unavailable")
+    an_entry_only_the_later_read_returned = a_logged_entry(
+        "2026-09-02T12:06:00Z ERROR checkout: gave up")
 
     Scenario() \
         .given(
@@ -554,19 +588,19 @@ def test_the_log_lines_are_carried_in_the_order_each_was_first_read() -> None:
                 LogsRetrieved(incident_id=DONT_CARE_INCIDENT_ID,
                               window_start=SOME_WINDOW_START,
                               window_end=SOME_WINDOW_END,
-                              lines=[the_line_read_first, the_line_read_second]),
+                              entries=[the_entry_read_first, the_entry_read_second]),
                 LogsRetrieved(incident_id=DONT_CARE_INCIDENT_ID,
                               window_start=SOME_WINDOW_START,
                               window_end=SOME_WINDOW_END,
-                              lines=[the_line_read_first, a_line_only_the_later_read_returned])
+                              entries=[the_entry_read_first, an_entry_only_the_later_read_returned])
             ])
         ) \
         .when(
             lambda: gather_evidence(DONT_CARE_INCIDENT_ID, an_incident)
         ) \
         .then(
-            _carries_the_log_lines([the_line_read_first, the_line_read_second,
-                                    a_line_only_the_later_read_returned])
+            _carries_the_log_entries([the_entry_read_first, the_entry_read_second,
+                                    an_entry_only_the_later_read_returned])
         )
 
 
@@ -582,13 +616,13 @@ def test_the_evidence_carries_where_the_furthest_read_of_the_logs_ended() -> Non
                     incident_id=DONT_CARE_INCIDENT_ID,
                     window_start="2026-09-02T11:30:00Z",
                     window_end="2026-09-02T12:30:00Z",
-                    lines=[]
+                    entries=[]
                 ),
                 LogsRetrieved(
                     incident_id=DONT_CARE_INCIDENT_ID,
                     window_start="2026-09-02T12:00:00Z",
                     window_end="2026-09-02T12:05:30Z",
-                    lines=[]
+                    entries=[]
                 )
             ])
         ) \
@@ -615,11 +649,11 @@ def test_an_incident_that_read_no_logs_says_no_reading_of_them_ended() -> None:
 
 
 @pytest.mark.unit
-def test_the_lines_a_read_narrowed_to_a_text_returned_are_among_the_log_lines() -> None:
-    # Narrowed, a read returns fewer lines, and every one it returns is a line
+def test_the_entries_a_read_narrowed_to_a_text_returned_are_among_the_log_entries() -> None:
+    # Narrowed, a read returns fewer entries, and every one it returns is a thing
     # the service logged: true evidence, carried as a whole read's are.
     some_narrowing = "fallback unavailable"
-    some_log_line = f"12:04 ERROR checkout: {some_narrowing}"
+    some_log_line = f"2026-09-02T12:04:00Z ERROR checkout: {some_narrowing}"
 
     Scenario() \
         .given(
@@ -628,7 +662,7 @@ def test_the_lines_a_read_narrowed_to_a_text_returned_are_among_the_log_lines() 
                     incident_id=DONT_CARE_INCIDENT_ID,
                     window_start=SOME_WINDOW_START,
                     window_end=SOME_WINDOW_END,
-                    lines=[some_log_line],
+                    entries=[a_logged_entry(some_log_line)],
                     containing=some_narrowing
                 )
             ])
@@ -637,7 +671,7 @@ def test_the_lines_a_read_narrowed_to_a_text_returned_are_among_the_log_lines() 
             lambda: gather_evidence(DONT_CARE_INCIDENT_ID, an_incident)
         ) \
         .then(
-            _mentions_among(lambda evidence: evidence.log_lines, some_log_line)
+            _carries_the_log_entries([a_logged_entry(some_log_line)])
         )
 
 
@@ -657,13 +691,13 @@ def test_a_read_narrowed_to_a_text_past_the_last_whole_one_moves_no_reading_end(
                     incident_id=DONT_CARE_INCIDENT_ID,
                     window_start=SOME_WINDOW_START,
                     window_end=SOME_WINDOW_END,
-                    lines=[]
+                    entries=[]
                 ),
                 LogsRetrieved(
                     incident_id=DONT_CARE_INCIDENT_ID,
                     window_start=SOME_WINDOW_START,
                     window_end=some_narrowed_reading_end,
-                    lines=[],
+                    entries=[],
                     containing=dont_care_narrowing
                 )
             ])
@@ -688,7 +722,7 @@ def test_an_incident_that_read_the_logs_only_narrowed_says_no_whole_reading_of_t
                     incident_id=DONT_CARE_INCIDENT_ID,
                     window_start=SOME_WINDOW_START,
                     window_end=SOME_WINDOW_END,
-                    lines=[],
+                    entries=[],
                     containing=dont_care_narrowing
                 )
             ])
@@ -712,15 +746,15 @@ def test_the_evidence_carries_each_text_the_logs_were_narrowed_to_once_as_first_
         .given(
             an_incident := an_ended_incident(followed_by=[
                 LogsRetrieved(incident_id=DONT_CARE_INCIDENT_ID, window_start=SOME_WINDOW_START,
-                              window_end=SOME_WINDOW_END, lines=[],
+                              window_end=SOME_WINDOW_END, entries=[],
                               containing=some_narrowing),
                 LogsRetrieved(incident_id=DONT_CARE_INCIDENT_ID, window_start=SOME_WINDOW_START,
-                              window_end=SOME_WINDOW_END, lines=[]),
+                              window_end=SOME_WINDOW_END, entries=[]),
                 LogsRetrieved(incident_id=DONT_CARE_INCIDENT_ID, window_start=SOME_WINDOW_START,
-                              window_end=SOME_WINDOW_END, lines=[],
+                              window_end=SOME_WINDOW_END, entries=[],
                               containing=another_narrowing),
                 LogsRetrieved(incident_id=DONT_CARE_INCIDENT_ID, window_start=SOME_WINDOW_START,
-                              window_end=SOME_WINDOW_END, lines=[],
+                              window_end=SOME_WINDOW_END, entries=[],
                               containing=some_narrowing)
             ])
         ) \
@@ -741,7 +775,7 @@ def test_an_incident_that_read_the_logs_whole_carries_nothing_they_were_narrowed
                     incident_id=DONT_CARE_INCIDENT_ID,
                     window_start=SOME_WINDOW_START,
                     window_end=SOME_WINDOW_END,
-                    lines=[]
+                    entries=[]
                 )
             ])
         ) \
@@ -1135,10 +1169,10 @@ def test_logs_every_read_of_which_was_narrowed_to_a_text_are_said_read_only_narr
         .given(
             an_incident := an_ended_incident(followed_by=[
                 LogsRetrieved(incident_id=DONT_CARE_INCIDENT_ID, window_start=SOME_WINDOW_START,
-                              window_end=SOME_WINDOW_END, lines=[],
+                              window_end=SOME_WINDOW_END, entries=[],
                               containing=some_narrowing),
                 LogsRetrieved(incident_id=DONT_CARE_INCIDENT_ID, window_start=SOME_WINDOW_START,
-                              window_end=SOME_WINDOW_END, lines=[],
+                              window_end=SOME_WINDOW_END, entries=[],
                               containing=another_narrowing)
             ])
         ) \
@@ -1160,12 +1194,12 @@ def test_logs_read_whole_once_among_reads_narrowed_to_a_text_are_said_read() -> 
         .given(
             an_incident := an_ended_incident(followed_by=[
                 LogsRetrieved(incident_id=DONT_CARE_INCIDENT_ID, window_start=SOME_WINDOW_START,
-                              window_end=SOME_WINDOW_END, lines=[],
+                              window_end=SOME_WINDOW_END, entries=[],
                               containing=dont_care_narrowing),
                 LogsRetrieved(incident_id=DONT_CARE_INCIDENT_ID, window_start=SOME_WINDOW_START,
-                              window_end=SOME_WINDOW_END, lines=[]),
+                              window_end=SOME_WINDOW_END, entries=[]),
                 LogsRetrieved(incident_id=DONT_CARE_INCIDENT_ID, window_start=SOME_WINDOW_START,
-                              window_end=SOME_WINDOW_END, lines=[],
+                              window_end=SOME_WINDOW_END, entries=[],
                               containing=dont_care_narrowing)
             ])
         ) \
@@ -5020,11 +5054,12 @@ def _carries_the_candidates(expected: list[CandidateRecord]) -> Assertion[Incide
     return assertion
 
 
-def _carries_the_log_lines(expected: list[str]) -> Assertion[IncidentEvidence]:
+def _carries_the_log_entries(expected: list[DatedEntry]) -> Assertion[IncidentEvidence]:
     def assertion(evidence: IncidentEvidence) -> bool:
-        if evidence.log_lines != expected:
+        if evidence.log_entries != expected:
             raise AssertionError(
-                f"Expected the log lines {expected}, got {evidence.log_lines}.")
+                f"Expected the log entries {expected}, got {evidence.log_entries}."
+            )
 
         return True
 
@@ -5373,7 +5408,7 @@ def _the_reads_of(channel: RetrievalChannel, *, asked: int, answered: int,
                          window_end=SOME_WINDOW_END, changes=[])
         if channel is RetrievalChannel.CHANGES
         else LogsRetrieved(incident_id=DONT_CARE_INCIDENT_ID, window_start=SOME_WINDOW_START,
-                           window_end=SOME_WINDOW_END, lines=[]))
+                           window_end=SOME_WINDOW_END, entries=[]))
 
     return [*(RetrievalRequested(incident_id=DONT_CARE_INCIDENT_ID, channel=channel,
                                  window_start=SOME_WINDOW_START, window_end=SOME_WINDOW_END)

@@ -9,6 +9,7 @@ log, and is said once here.
 from __future__ import annotations
 
 from argus_testkit import Assertion
+from evidence_contract import DatedEntry
 from fix_contract import FixOutcome
 from incident_events import IncidentEvent, LogsRetrieved
 from pydantic import ValidationError
@@ -26,10 +27,12 @@ def it_belongs_to(incident_id: str) -> Assertion[IncidentEvent]:
     return assertion
 
 
-def it_carries(lines: list[str]) -> Assertion[LogsRetrieved]:
+def it_carries(entries: list[DatedEntry]) -> Assertion[LogsRetrieved]:
     def assertion(retrieved: LogsRetrieved) -> bool:
-        if retrieved.lines != lines:
-            raise AssertionError(f"Expected it to carry {lines}, it carries {retrieved.lines}.")
+        if retrieved.entries != entries:
+            raise AssertionError(
+                f"Expected it to carry {entries}, it carries {retrieved.entries}."
+            )
 
         return True
 

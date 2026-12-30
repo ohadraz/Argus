@@ -112,20 +112,20 @@ that there is no reason to narrow it.
 The system SHALL let a caller supply an explicit `window_start`/`window_end`
 in place of the derived window, and SHALL clamp any such window to that
 phase's configured maximum span rather than raising, so that widening a window
-cannot degenerate into retrieving the full log. `get_log_lines` SHALL report
-the clamp in a leading `WARN` line; `get_metrics_summary` clamps its window to
-its own span without saying so.
+cannot degenerate into retrieving the full log. `get_log_lines` SHALL keep the
+window's end and SHALL answer with the window it served; `get_metrics_summary`
+clamps its window to its own span without saying so.
 
 #### Scenario: An explicit window takes precedence over the alert time
 - **GIVEN** an alert time and an explicit window that differ
 - **WHEN** `get_log_lines` is called with both
 - **THEN** the entries returned are those inside the explicit window
 
-#### Scenario: An over-span window is clamped and reported as clamped
+#### Scenario: An over-span window is served its end
 - **GIVEN** an explicit window whose span exceeds the configured maximum
 - **WHEN** `get_log_lines` is called
-- **THEN** it returns the entries inside the clamped window, and indicates
-  that the requested span was clamped
+- **THEN** it returns the entries of the window's end, as much of it as the
+  maximum allows, and the answer names that window as the one served
 
 ### Requirement: Log retrieval is windowed, by time only
 The system SHALL apply time windowing inside `argus-read-mcp` when returning
@@ -137,8 +137,9 @@ structurally exclude the line that explains the incident.
 
 What a window, and a text the read is narrowed to, select SHALL be a whole log
 entry: the line carrying its timestamp and every line without one that follows
-it. A line with no timestamp and no entry above it SHALL be left out of a
-windowed read, and the read SHALL say how many were.
+it. Each entry SHALL be answered with its time, apart from its text. A line with
+no timestamp and no entry above it SHALL be left out of a windowed read, and the
+read SHALL say how many were in its remarks, apart from the entries.
 
 #### Scenario: Lines outside the window are excluded
 - **GIVEN** a scenario is active whose log entries span several minutes

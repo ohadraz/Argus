@@ -77,7 +77,7 @@ def test_every_kind_says_whether_its_line_may_support_a_rule_out() -> None:
 @pytest.mark.parametrize(("an_event", "may_rule_out"), [
     (AgentInvoked(incident_id=new_id(), agent=Actor.INVESTIGATOR), True),
     (LogsRetrieved(incident_id=new_id(), window_start=SOME_WINDOW_START,
-                   window_end=SOME_WINDOW_END, lines=[]), False)
+                   window_end=SOME_WINDOW_END, entries=[]), False)
 ], ids=["a-kind-that-may", "a-kind-that-never-does"])
 def test_an_event_says_what_its_kind_says_of_a_rule_out(an_event: IncidentEvent,
                                                         *, may_rule_out: bool) -> None:

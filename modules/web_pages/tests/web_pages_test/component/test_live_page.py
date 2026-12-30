@@ -17,7 +17,7 @@ import pytest
 from argus_testkit import Assertion, Scenario, all_of, calling
 from core import parse_iso, to_iso, utc_now
 from core.models import Alert, IncidentStatus
-from evidence_contract import MetricBucket, RuleReading
+from evidence_contract import DatedEntry, MetricBucket, RuleReading
 from fastapi.testclient import TestClient
 from fix_contract import FixOutcome
 from incident_events import (
@@ -770,9 +770,9 @@ def test_a_log_retrieval_is_shown_with_its_levels_distinguished() -> None:
         incident_id = incidents.create(conn, _an_alert(DONT_CARE_SERVICE), at=utc_now())
         _recorded(conn, _a_logs_read_back(
             incident_id,
-            f"{SOME_FIRST_MINUTE} INFO {DONT_CARE_SERVICE}: {DONT_CARE_MESSAGE}",
-            f"{A_MINUTE_BETWEEN} WARN {DONT_CARE_SERVICE}: {DONT_CARE_MESSAGE}",
-            f"{SOME_LAST_MINUTE} ERROR {DONT_CARE_SERVICE}: {DONT_CARE_MESSAGE}"
+            _an_entry(SOME_FIRST_MINUTE, f"INFO {DONT_CARE_SERVICE}: {DONT_CARE_MESSAGE}"),
+            _an_entry(A_MINUTE_BETWEEN, f"WARN {DONT_CARE_SERVICE}: {DONT_CARE_MESSAGE}"),
+            _an_entry(SOME_LAST_MINUTE, f"ERROR {DONT_CARE_SERVICE}: {DONT_CARE_MESSAGE}")
         ))
 
     Scenario() \
@@ -791,22 +791,22 @@ def test_a_log_retrieval_is_shown_with_its_levels_distinguished() -> None:
 def test_the_evidence_shown_is_the_evidence_that_was_read() -> None:
     # Byte for byte, out of the event. A page that re-fetched at render time
     # would show what the log store says now rather than what Argus saw.
-    a_line_that_was_read = f"{SOME_LAST_MINUTE} ERROR {SOME_SERVICE}: {SOME_MESSAGE}"
+    an_entry_that_was_read = _an_entry(SOME_LAST_MINUTE, f"ERROR {SOME_SERVICE}: {SOME_MESSAGE}")
 
     with connect_from_env() as conn:
         _no_incidents_at_all(conn)
         incident_id = incidents.create(conn, _an_alert(DONT_CARE_SERVICE), at=utc_now())
-        _recorded(conn, _a_logs_read_back(incident_id, a_line_that_was_read))
+        _recorded(conn, _a_logs_read_back(incident_id, an_entry_that_was_read))
 
     Scenario() \
         .given(
-            a_line_that_was_read
+            an_entry_that_was_read
         ) \
         .when(
             lambda: page_at("/")
         ) \
         .then(
-            the_page_says(a_line_that_was_read)
+            the_page_says(str(an_entry_that_was_read))
         )
 
 
@@ -1035,19 +1035,19 @@ def _a_metrics_read_back(incident_id: str, *buckets: MetricBucket) -> MetricsRet
     )
 
 
-def _a_logs_read_back(incident_id: str, *lines: str) -> LogsRetrieved:
-    """One logs read that came back with `lines`, over the window from the
-    minute the first of them begins with to the minute the last does."""
+def _a_logs_read_back(incident_id: str, *entries: DatedEntry) -> LogsRetrieved:
+    """One logs read that came back with `entries`, over the window from when the
+    first of them was logged to when the last was."""
     return LogsRetrieved(
         incident_id=incident_id,
-        window_start=_the_minute_of(lines[0]),
-        window_end=_the_minute_of(lines[-1]),
-        lines=list(lines)
+        window_start=to_iso(entries[0].at),
+        window_end=to_iso(entries[-1].at),
+        entries=list(entries)
     )
 
 
-def _the_minute_of(line: str) -> str:
-    return line.split(" ", 1)[0]
+def _an_entry(minute: str, text: str) -> DatedEntry:
+    return DatedEntry(at=parse_iso(minute), text=text)
 
 
 def _a_bucket(minute: str,

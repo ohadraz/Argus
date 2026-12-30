@@ -9,12 +9,14 @@ to be kept: the two controls, and each table of the evidence with the same rows.
 
 from __future__ import annotations
 
+from datetime import UTC, datetime
 from typing import Final
 
 import pytest
 from argus_testkit import Assertion, Scenario, all_of
 from core import utc_now
 from core.models import IncidentStatus
+from evidence_contract import DatedEntry
 from incident_events import LogsRetrieved, OnsetDetected
 from incident_record.repository import events, incidents
 from postgres import connect_from_env
@@ -25,7 +27,8 @@ from web_pages_test.framework.reading import as_a_browser_builds, attribute_insi
 DONT_CARE_ONSET = "2026-08-30T10:14Z"
 
 DONT_CARE_WINDOW: Final = "2026-08-30T10:14Z"
-A_LINE_NOBODY_READ_YET: Final = "2026-08-30T10:14:00Z ERROR some new line"
+AN_ENTRY_NOBODY_READ_YET: Final = DatedEntry(at=datetime(2026, 8, 30, 10, 14, tzinfo=UTC),
+                                             text="ERROR some new line")
 
 THE_HISTORY: Final = "/history"
 WHAT_THE_HISTORY_POLLS: Final = "/history/list"
@@ -261,7 +264,7 @@ def _a_step_recorded_on(incident_id: str) -> OnsetDetected:
 
 def _a_line_read_on(incident_id: str) -> LogsRetrieved:
     read = LogsRetrieved(incident_id=incident_id, window_start=DONT_CARE_WINDOW,
-                         window_end=DONT_CARE_WINDOW, lines=[A_LINE_NOBODY_READ_YET])
+                         window_end=DONT_CARE_WINDOW, entries=[AN_ENTRY_NOBODY_READ_YET])
 
     with connect_from_env() as conn:
         events.record(conn, read)

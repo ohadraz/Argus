@@ -10,6 +10,7 @@ from evidence_contract import (
     AlertRuleStanding,
     ChangeEvent,
     DeploymentChanges,
+    LogsRead,
     MetricBucket,
     PodPlacement,
     RolloutAccount,
@@ -26,7 +27,7 @@ from read_mcp_client.offering import offered
 # server put in its structured content, and these are what turn that into the
 # values this module's signatures promise - one adapter per tool rather than a
 # `cast` at every call site and a `model_validate` in a comprehension beside it.
-_LOG_LINES: Final = TypeAdapter(list[str])
+_LOGS_READ: Final = TypeAdapter(LogsRead)
 _METRIC_BUCKETS: Final = TypeAdapter(list[MetricBucket])
 _CHANGE_EVENTS: Final = TypeAdapter(list[ChangeEvent])
 _SERVICE_DEPENDENCIES: Final = TypeAdapter(list[ServiceDependency])
@@ -116,17 +117,16 @@ class ReadTier:
                       alert_time: str | None = None,
                       window_start: str | None = None,
                       window_end: str | None = None,
-                      containing: str | None = None) -> list[str]:
-        """Reads what `service` logged over one window of an incident, an item for
-        each entry it logged, with every line of it inside.
+                      containing: str | None = None) -> LogsRead:
+        """Reads what `service` logged over one window of an incident. Answers the
+        entries, the window they were served over, and the tier's own remarks on
+        the read.
 
         Phase two of spec §16's two-phase retrieval - see `argus-read-mcp`'s
         `get_log_lines` for how the window is derived and clamped. Times are
         ISO-8601 strings. Retrieval is by window: a window anchored on the
         onset a `get_metrics_summary` result located, reaching back before it,
         narrowed where `containing` is given to the entries holding that text.
-        What opens with `READ_TIER_NOTICE` is the tier's word about the read,
-        ahead of the service's.
 
         Keyword-only, all five, because all five are the same type: a seam that
         passed two of them by position would type-check against this and read
@@ -134,7 +134,7 @@ class ReadTier:
         """
         return self._session.call(
             "get_log_lines",
-            _LOG_LINES.validate_python,
+            _LOGS_READ.validate_python,
             asking=Asking.READ,
             service=service,
             alert_time=alert_time,

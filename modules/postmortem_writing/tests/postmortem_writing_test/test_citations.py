@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import pytest
 from argus_testkit import Assertion, Scenario, the_answer_was
-from core import parse_iso
+from core import parse_iso, to_iso
 from evidence_contract import ChangeEvent, ChangeKind, DeploymentComparison, RevisionSource
 from fix_contract import CodeUse, FileAsItRan
 from postmortem_contract import CitedChange, CitedEvidence
@@ -31,6 +31,7 @@ from postmortem_writing_test.framework.builders import (
     ONSET,
     a_candidate,
     a_change,
+    a_log_of,
     a_measured_incident,
     a_timeline_entry,
     an_action,
@@ -75,11 +76,13 @@ def test_each_kind_of_evidence_is_labelled_on_its_own_in_the_order_it_is_shown()
     # the logs, the candidates, then the actions. Each kind counts on its own,
     # and the logs go by message, so a run reading one log line more renames
     # nothing.
+    some_log_line = f"{to_iso(ONSET)} a log line"
+
     Scenario() \
         .given(
             evidence := an_evidence_bundle(timeline=[a_timeline_entry("a line of the narration")],
                                            changes=[a_change(reference="a change")],
-                                           log_lines=["a log line"],
+                                           log_lines=[some_log_line],
                                            candidates=[a_candidate("a candidate")],
                                            actions=[an_action("an action")])
         ) \
@@ -89,7 +92,7 @@ def test_each_kind_of_evidence_is_labelled_on_its_own_in_the_order_it_is_shown()
         .then(
             _labelled_in_order([("T1", "a line of the narration"),
                                 ("P1", "a change"),
-                                (grouped(["a log line"], None, ONSET.date())[0].label,
+                                (grouped(a_log_of(some_log_line), None, ONSET.date())[0].label,
                                  "a log line"),
                                 ("C1", "a candidate"),
                                 ("M1", "an action")])

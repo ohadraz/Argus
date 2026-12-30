@@ -59,9 +59,9 @@ from wording import (
 from postmortem_writing.detection_lesson import no_start_from_the_line, the_detection_lesson
 from postmortem_writing.estimate import QUANTILES, LatencyLevels
 from postmortem_writing.evidence import IncidentEvidence
+from postmortem_writing.log_reach import the_last_minute_logged_inside
 from postmortem_writing.measuring import Measurements
 from postmortem_writing.sources import NotPaged
-from postmortem_writing.stamps import the_last_minute_logged_inside
 
 # What each figure Argus measured is named, as the model writes it between
 # braces. Named for what it is rather than numbered: a recorded answer naming
@@ -245,7 +245,7 @@ def figures_of(evidence: IncidentEvidence, measured: Measurements) -> dict[str, 
         # cover. Told only which lines reached in, a model wrote that nothing
         # was known after the onset; given the instant by name, saying so
         # contradicts a figure it was handed.
-        logged_until = the_last_minute_logged_inside(evidence.log_lines,
+        logged_until = the_last_minute_logged_inside(evidence.log_entries,
                                                      measured.metrics_stopped_at,
                                                      measured.metrics_resumed_at)
         if logged_until is not None:

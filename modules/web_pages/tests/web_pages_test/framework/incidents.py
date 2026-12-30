@@ -8,7 +8,7 @@ from typing import Final
 import psycopg
 from core import to_iso, utc_now
 from core.models import Alert
-from evidence_contract import ChangeEvent, ChangeKind, FlagChange, MetricBucket
+from evidence_contract import ChangeEvent, ChangeKind, DatedEntry, FlagChange, MetricBucket
 from incident_events import (
     ChangesRetrieved,
     FlagChangesRetrieved,
@@ -87,7 +87,7 @@ def an_incident_with_every_table(*,
                              buckets=[_a_bucket(SOME_MINUTE, SOME_PROCESS_STARTED_AT),
                                       _a_bucket(THE_MINUTE_AFTER, A_REPLACEMENT_STARTED_AT)]),
             LogsRetrieved(incident_id=incident_id, window_start=opens, window_end=closes,
-                          lines=[f"{to_iso(SOME_MINUTE)} ERROR {DONT_CARE_WORDS}"]),
+                          entries=[DatedEntry(at=SOME_MINUTE, text=f"ERROR {DONT_CARE_WORDS}")]),
             ChangesRetrieved(incident_id=incident_id, window_start=opens, window_end=closes,
                              changes=[]),
             FlagChangesRetrieved(incident_id=incident_id,

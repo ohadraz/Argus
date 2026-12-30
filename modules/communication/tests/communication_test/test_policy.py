@@ -563,7 +563,7 @@ def _everything_argus_read() -> list[IncidentEvent]:
             incident_id=AN_INCIDENT,
             window_start=to_iso(DONT_CARE_WINDOW_START),
             window_end=to_iso(DONT_CARE_WINDOW_END),
-            lines=[]
+            entries=[]
         ),
         ChangesRetrieved(
             incident_id=AN_INCIDENT,

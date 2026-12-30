@@ -16,6 +16,7 @@ from conversation_contract import Standing
 from core import new_id, to_iso
 from evidence_contract import (
     RULE_READING_FIELD,
+    DatedEntry,
     DeploymentComparison,
     Ownership,
     RolloutAccount,
@@ -82,7 +83,7 @@ THE_LOGS_ASKED_FOR = "Asked for the service's log lines"
 # How many lines a read came back with: one, said as one line, and more.
 ONE_LINE = 1
 SOME_LINES = 3
-DONT_CARE_LOG_LINE = "2026-08-30T10:14:00Z ERROR io-shop: dont care"
+DONT_CARE_LOG_ENTRY = DatedEntry(at=SOME_MINUTE_AT, text="ERROR io-shop: dont care")
 
 
 @pytest.mark.unit
@@ -192,7 +193,7 @@ def test_a_narrowed_log_read_says_how_many_lines_contained_the_text(read: int,
         incident_id=new_id(),
         window_start=AN_EARLIER_MINUTE,
         window_end=SOME_MINUTE,
-        lines=[DONT_CARE_LOG_LINE] * read,
+        entries=[DONT_CARE_LOG_ENTRY] * read,
         containing=SOME_TEXT_TO_NARROW_TO
     )
 
@@ -209,7 +210,7 @@ def test_a_log_read_of_every_line_says_how_many_came_back_and_no_text() -> None:
         incident_id=new_id(),
         window_start=AN_EARLIER_MINUTE,
         window_end=SOME_MINUTE,
-        lines=[DONT_CARE_LOG_LINE] * SOME_LINES
+        entries=[DONT_CARE_LOG_ENTRY] * SOME_LINES
     )
 
     Scenario() \
@@ -224,13 +225,15 @@ def test_a_log_read_counts_every_line_of_an_entry_that_runs_over_several() -> No
     # it would be a wrong count.
     some_lines_of_a_traceback = ["Traceback (most recent call last):",
                                  "ZeroDivisionError: division by zero"]
-    some_entry = "\n".join([DONT_CARE_LOG_LINE, *some_lines_of_a_traceback])
+    some_entry = DatedEntry(at=SOME_MINUTE_AT,
+                            text="\n".join(["ERROR io-shop: checkout failed",
+                                            *some_lines_of_a_traceback]))
     the_lines_it_runs_over = 1 + len(some_lines_of_a_traceback)
     some_read = LogsRetrieved(
         incident_id=new_id(),
         window_start=AN_EARLIER_MINUTE,
         window_end=SOME_MINUTE,
-        lines=[some_entry, DONT_CARE_LOG_LINE]
+        entries=[some_entry, DONT_CARE_LOG_ENTRY]
     )
 
     Scenario() \

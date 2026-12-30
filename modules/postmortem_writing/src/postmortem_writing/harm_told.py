@@ -113,7 +113,7 @@ def _the_logs_reaching_in(evidence: IncidentEvidence, measured: Measurements) ->
     if measured.metrics_stopped_at is None:
         return []
 
-    return labels_reaching_into(evidence.log_lines, measured.metrics_stopped_at,
+    return labels_reaching_into(evidence.log_entries, measured.metrics_stopped_at,
                                 measured.metrics_resumed_at)
 
 

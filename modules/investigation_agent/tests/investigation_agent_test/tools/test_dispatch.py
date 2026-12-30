@@ -24,7 +24,8 @@ from argus_testkit import (
     one_record_was_logged,
     the_answer_was,
 )
-from evidence_contract import DeploymentChanges, FileRead, Side
+from core import parse_iso
+from evidence_contract import DatedEntry, DeploymentChanges, FileRead, Side
 from incident_events import (
     IncidentEvent,
     LogsRetrieved,
@@ -46,10 +47,12 @@ from investigation_agent_test.framework.builders.dispatcher import (
     a_dispatcher,
 )
 from investigation_agent_test.framework.builders.incident import a_steady_window
+from investigation_agent_test.framework.builders.logs import a_log_reader_returning
 from investigation_agent_test.framework.failures import ChannelFailed
 
 SOME_INCIDENT_ID = "3cd00c42-6c21-4209-9d22-8f2f89455386"
-SOME_LINE = "2026-08-29T22:15:00Z ERROR checkout: request failed"
+SOME_ENTRY = DatedEntry(at=parse_iso("2026-08-29T22:15:00Z"),
+                        text="ERROR checkout: request failed")
 NOTHING_WITHHELD: list[str] = []
 A_METRICS_CALL_ID = "toolu_metrics"
 
@@ -127,7 +130,7 @@ def test_a_window_that_was_already_read_is_not_read_again() -> None:
     # reason to widen the window or to answer.
     some_window_start = "2026-08-29T21:50:00Z"
     some_window_end = "2026-08-29T22:05:00Z"
-    some_fetch_logs = create_autospec(LogFetcher, instance=True, return_value=[])
+    some_fetch_logs = a_log_reader_returning()
 
     def the_same_window_again() -> ToolResult:
         return some_dispatcher.hold(
@@ -162,7 +165,7 @@ def test_a_call_held_says_nothing_until_it_is_settled() -> None:
     published: list[IncidentEvent] = []
     some_dispatcher = _a_dispatcher_saying_into(
         published,
-        reads_logs=create_autospec(LogFetcher, instance=True, return_value=[SOME_LINE])
+        reads_logs=a_log_reader_returning([SOME_ENTRY])
     )
 
     Scenario() \
@@ -176,7 +179,7 @@ def test_a_call_settled_as_sent_is_said_and_counted_as_read() -> None:
     published: list[IncidentEvent] = []
     some_dispatcher = _a_dispatcher_saying_into(
         published,
-        reads_logs=create_autospec(LogFetcher, instance=True, return_value=[SOME_LINE])
+        reads_logs=a_log_reader_returning([SOME_ENTRY])
     )
 
     Scenario() \
@@ -197,7 +200,7 @@ def test_a_call_withheld_leaves_one_line_saying_so_and_nothing_read() -> None:
     published: list[IncidentEvent] = []
     some_dispatcher = _a_dispatcher_saying_into(
         published,
-        reads_logs=create_autospec(LogFetcher, instance=True, return_value=[SOME_LINE])
+        reads_logs=a_log_reader_returning([SOME_ENTRY])
     )
 
     Scenario() \

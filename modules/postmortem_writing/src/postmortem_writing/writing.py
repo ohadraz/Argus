@@ -239,7 +239,7 @@ def write_postmortem(evidence: IncidentEvidence,
         # Under the labels the model was shown them by, so the prose that cites
         # one has a row to lead to.
         changes_read=the_changes_labelled(evidence),
-        log_messages_read=grouped(evidence.log_lines, measured.metrics_stopped_at,
+        log_messages_read=grouped(evidence.log_entries, measured.metrics_stopped_at,
                                   the_day_it_began(evidence, measured),
                                   acted_at=evidence.first_acted_at,
                                   metrics_resumed_at=measured.metrics_resumed_at),

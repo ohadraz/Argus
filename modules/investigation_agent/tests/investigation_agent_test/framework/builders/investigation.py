@@ -30,6 +30,7 @@ from core.replay import Recorder
 from core.still_wanted import StillWanted
 from evidence_contract import (
     ChangeEvent,
+    DatedEntry,
     MetricBucket,
     PodPlacement,
     ServiceDependency,
@@ -42,7 +43,6 @@ from investigation_agent.retrieval import (
     ChangeFetcher,
     DependencyFetcher,
     DeploymentDiffFetcher,
-    LogFetcher,
     MetricsFetcher,
     PlacementFetcher,
     RolloutFetcher,
@@ -59,8 +59,7 @@ from investigation_agent_test.framework.builders.configuration import (
     some_thresholds,
 )
 from investigation_agent_test.framework.builders.incident import an_alert
-
-NO_LOGS: list[str] = []
+from investigation_agent_test.framework.builders.logs import a_log_reader_returning, a_read_of
 
 
 class _AskedWith(TypedDict):
@@ -187,8 +186,13 @@ class Investigation(NamedTuple):
 
         return step
 
-    def logs_showed(self, lines: list[str]) -> Callable[[], None]:
-        return returning(self.log_fetcher, lines)
+    def logs_showed(self, entries: list[DatedEntry]) -> Callable[[], None]:
+        """Every read of the logs answered with `entries`, over the window it
+        asked for."""
+        def step() -> None:
+            self.log_fetcher.side_effect = a_read_of(entries)
+
+        return step
 
     def changes_were(self, changes: list[ChangeEvent]) -> Callable[[], None]:
         return returning(self.change_fetcher, changes)
@@ -257,7 +261,7 @@ def an_investigation(model: Mock, budget: Budget | None = None) -> Investigation
     """
     return Investigation(
         metrics_fetcher=create_autospec(MetricsFetcher, instance=True, return_value=[]),
-        log_fetcher=create_autospec(LogFetcher, instance=True, return_value=NO_LOGS),
+        log_fetcher=a_log_reader_returning(),
         change_fetcher=create_autospec(ChangeFetcher, instance=True, return_value=[]),
         dependency_fetcher=create_autospec(
             DependencyFetcher, instance=True, return_value=[]

@@ -26,6 +26,7 @@ from core.models import Alert, IncidentStatus, RecordedReference, Reference
 from evidence_contract import (
     ChangeEvent,
     ChangeIdentity,
+    DatedEntry,
     ServiceDependency,
     as_a_change,
     the_identity_of_change,
@@ -182,7 +183,7 @@ def gather_evidence(incident_id: str,
              if taken.hypothesis_id is not None}),
         actions=_what_was_done(actions, account, where,
                                [hypothesis.id for hypothesis in considered]),
-        log_lines=_what_was_read(account),
+        log_entries=_what_was_read(account),
         log_reading_ended=_how_far_the_logs_were_read(account),
         logs_narrowed_to=_what_the_logs_were_narrowed_to(account),
         changes=changed.every,
@@ -1100,22 +1101,22 @@ def _how_far_the_changes_were_read(account: list[IncidentEvent]) -> datetime | N
     return max(ends, default=None)
 
 
-def _what_was_read(account: list[IncidentEvent]) -> list[str]:
-    """The log lines the incident actually saw.
+def _what_was_read(account: list[IncidentEvent]) -> list[DatedEntry]:
+    """The log entries the incident actually saw.
 
     From the published account rather than from the log store, which has moved
-    on since. A postmortem explaining lines Argus never read would be
+    on since. A postmortem explaining entries Argus never read would be
     explaining a different incident, fluently.
 
-    Each line as often as one read returned it, and no more. An investigation
-    that widens its window reads again the minutes it has read, and a line
+    Each entry as often as one read returned it, and no more. An investigation
+    that widens its window reads again the minutes it has read, and an entry
     kept once per read is a failure counted twice - while two replicas logging
-    the same line in one minute are two failures, and one read returns both.
+    the same text in one second are two failures, and one read returns both.
     """
-    kept: dict[str, int] = {}
+    kept: dict[DatedEntry, int] = {}
     for event in account:
         if isinstance(event, LogsRetrieved):
-            for line, copies in Counter(event.lines).items():
-                kept[line] = max(kept.get(line, 0), copies)
+            for entry, copies in Counter(event.entries).items():
+                kept[entry] = max(kept.get(entry, 0), copies)
 
-    return [line for line, copies in kept.items() for _ in range(copies)]
+    return [entry for entry, copies in kept.items() for _ in range(copies)]

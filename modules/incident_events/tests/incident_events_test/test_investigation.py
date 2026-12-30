@@ -7,10 +7,12 @@ it.
 
 from __future__ import annotations
 
+from datetime import UTC, datetime
+
 import pytest
 from argus_testkit import Assertion, Scenario, all_of, attempting, the_answer_was
 from core import new_id
-from evidence_contract import DeploymentComparison
+from evidence_contract import DatedEntry, DeploymentComparison
 from incident_events import DeploymentChangesRead, LogsRetrieved, RetrievalRequested
 from investigation_contract import RetrievalChannel
 
@@ -39,20 +41,21 @@ def test_a_retrieval_names_its_channel_and_both_bounds_of_its_window() -> None:
 def test_a_retrieval_that_returned_carries_what_came_back() -> None:
     # The whole point of storing the payload: the page shows what Argus read,
     # not what the log store happens to hold when somebody opens the page.
-    the_lines_it_read = [
-        "2026-08-30T10:03:00Z ERROR io-shop: division by zero",
-        "2026-08-30T10:03:00Z INFO io-shop: monthly-spend-feature=on"
+    some_minute = datetime(2026, 8, 30, 10, 3, tzinfo=UTC)
+    the_entries_it_read = [
+        DatedEntry(at=some_minute, text="ERROR io-shop: division by zero"),
+        DatedEntry(at=some_minute, text="INFO io-shop: monthly-spend-feature=on")
     ]
 
     Scenario() \
-        .given(the_lines_it_read) \
+        .given(the_entries_it_read) \
         .when(lambda: LogsRetrieved(
             incident_id=new_id(),
             window_start=SOME_WINDOW_START,
             window_end=SOME_WINDOW_END,
-            lines=the_lines_it_read
+            entries=the_entries_it_read
         )) \
-        .then(it_carries(the_lines_it_read))
+        .then(it_carries(the_entries_it_read))
 
 
 @pytest.mark.unit

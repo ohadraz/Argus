@@ -31,6 +31,7 @@ from core.models import Alert, IncidentStatus, Reference
 from evidence_contract import (
     ChangeEvent,
     ChangeKind,
+    DatedEntry,
     FlagChange,
     MetricBucket,
     RevisionSource,
@@ -322,16 +323,18 @@ def test_a_restart_between_two_reads_is_marked_where_their_minutes_meet() -> Non
 
 @pytest.mark.unit
 def test_the_same_log_line_read_twice_is_shown_once() -> None:
-    # A log line is its text: the same line returned by two overlapping windows
-    # is one thing the service said, not two.
-    some_line = f"{SOME_MINUTE} INFO {SOME_SERVICE}: {SOME_PAGE_SERVED}"
+    # A log line is its time and its text: the same line returned by two
+    # overlapping windows is one thing the service said, not two.
+    some_entry = DatedEntry(at=parse_iso(SOME_MINUTE),
+                            text=f"INFO {SOME_SERVICE}: {SOME_PAGE_SERVED}")
 
     Scenario() \
         .given(
-            a_line_read_twice := [_a_logs_read_showing(some_line), _a_logs_read_showing(some_line)]
+            a_line_read_twice := [_a_logs_read_showing(some_entry),
+                                  _a_logs_read_showing(some_entry)]
         ) \
         .when(lambda: build_story(a_line_read_twice)) \
-        .then(_the_lines_shown_are([some_line]))
+        .then(_the_lines_shown_are([str(some_entry)]))
 
 
 @pytest.mark.unit
@@ -339,30 +342,30 @@ def test_a_line_written_twice_in_one_read_is_shown_twice() -> None:
     # One read holding a line twice is a service that wrote it twice - two
     # replicas failing in the same minute are two failures. Shown once, the page
     # held fewer lines than the line above it said were read back.
-    some_line = f"{SOME_MINUTE} ERROR {SOME_SERVICE}: {SOME_FAILURE}"
+    some_entry = DatedEntry(at=parse_iso(SOME_MINUTE), text=f"ERROR {SOME_SERVICE}: {SOME_FAILURE}")
 
     Scenario() \
-        .given(a_line_written_twice := [_a_logs_read_showing(some_line, some_line)]) \
+        .given(a_line_written_twice := [_a_logs_read_showing(some_entry, some_entry)]) \
         .when(lambda: build_story(a_line_written_twice)) \
-        .then(_the_lines_shown_are([some_line, some_line]))
+        .then(_the_lines_shown_are([str(some_entry), str(some_entry)]))
 
 
 @pytest.mark.unit
 def test_a_line_written_twice_and_read_again_is_shown_as_often_as_one_read_held_it() -> None:
     # The two rules together: a later read of the same minutes adds nothing,
     # whichever of the two held the line more often.
-    some_line = f"{SOME_MINUTE} ERROR {SOME_SERVICE}: {SOME_FAILURE}"
+    some_entry = DatedEntry(at=parse_iso(SOME_MINUTE), text=f"ERROR {SOME_SERVICE}: {SOME_FAILURE}")
 
     Scenario() \
         .given(
             a_line_written_twice_and_read_again := [
-                _a_logs_read_showing(some_line),
-                _a_logs_read_showing(some_line, some_line),
-                _a_logs_read_showing(some_line)
+                _a_logs_read_showing(some_entry),
+                _a_logs_read_showing(some_entry, some_entry),
+                _a_logs_read_showing(some_entry)
             ]
         ) \
         .when(lambda: build_story(a_line_written_twice_and_read_again)) \
-        .then(_the_lines_shown_are([some_line, some_line]))
+        .then(_the_lines_shown_are([str(some_entry), str(some_entry)]))
 
 
 @pytest.mark.unit
@@ -839,13 +842,13 @@ def _a_metrics_read_showing(minute: str,
     )
 
 
-def _a_logs_read_showing(*lines: str) -> LogsRetrieved:
-    """One logs read that came back with `lines`, in that order."""
+def _a_logs_read_showing(*entries: DatedEntry) -> LogsRetrieved:
+    """One logs read that came back with `entries`, in that order."""
     return LogsRetrieved(
         incident_id=new_id(),
         window_start=AN_EARLIER_MINUTE,
         window_end=SOME_MINUTE,
-        lines=list(lines)
+        entries=list(entries)
     )
 
 

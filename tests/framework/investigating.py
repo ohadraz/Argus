@@ -31,8 +31,10 @@ from core.replay import Recorder
 from core.still_wanted import StillWanted
 from evidence_contract import (
     ChangeEvent,
+    DatedEntry,
     DeploymentChanges,
     EvidenceWindows,
+    LogsRead,
     MetricBucket,
     PodPlacement,
     RolloutAccount,
@@ -172,12 +174,21 @@ def logs_that_say_little(*,
                          service: str,
                          window_start: str,
                          window_end: str,
-                         containing: str | None) -> list[str]:
+                         containing: str | None) -> LogsRead:
     """One failure and no explanation - enough to read, not enough to conclude
     from, which is what keeps these suites off the model's judgement. Whatever
     the service, the window and the text, each named because the channel is asked
-    for it by name."""
-    return ["2026-08-29T22:15:00Z ERROR io-shop: request failed"]
+    for it by name. Served as the read tier serves it: a window wider than the
+    ceiling, its end."""
+    since, until = EvidenceWindows().the_log_window_served(parse_iso(window_start),
+                                                           parse_iso(window_end))
+
+    return LogsRead(
+        since=since,
+        until=until,
+        entries=[DatedEntry(at=parse_iso(SOME_ONSET), text="ERROR io-shop: request failed")],
+        remarks=[]
+    )
 
 
 def no_changes(dont_care_service: str,

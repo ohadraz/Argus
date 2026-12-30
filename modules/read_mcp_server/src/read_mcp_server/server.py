@@ -26,6 +26,7 @@ from evidence_contract import (
     ChangeEvent,
     DeploymentChanges,
     EvidenceWindows,
+    LogsRead,
     MetricBucket,
     PodPlacement,
     RolloutAccount,
@@ -190,7 +191,7 @@ def _register_telemetry(mcp: TracedMCPServer,
                       alert_time: str | None = None,
                       window_start: str | None = None,
                       window_end: str | None = None,
-                      containing: str | None = None) -> list[str]:
+                      containing: str | None = None) -> LogsRead:
         """Returns what `service` logged over one window of an incident.
 
         Phase two of the Two-phase retrieval:
@@ -201,14 +202,14 @@ def _register_telemetry(mcp: TracedMCPServer,
 
         `alert_time` is the incident's `T0` and derives the window from
         configured lookback/lookahead;
-        `window_start`/`window_end` override it and are clamped to the
-        configured maximum span, with a leading notice line when that happens -
-        and another where lines were left out for having no time.
+        `window_start`/`window_end` override it and are cut to the configured
+        maximum span, keeping the end. The answer says the window it served, and in
+        `remarks` how many lines were left out for having no time.
         All times are ISO-8601 strings, since an `@mcp.tool()` parameter must be
         JSON-schema-representable. Naming neither an alert nor a window reads
         the configured maximum span up to now; `investigation_agent` always
         names a window.
-        One item is one entry, with every line of it inside.
+        One entry holds every line of it, its time apart from them.
         `containing` keeps only the entries holding that text, matched without
         regard to case. The behavior itself - and the `fetch` injection
         seam a `Callable` default cannot have on a decorated function - lives in

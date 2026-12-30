@@ -100,11 +100,11 @@
        that cites 20:37 lands on the lines of 20:37 rather than on the table. #}
     {% set seen = namespace(minute='') %}
     {% for log in story.logs %}
-      {% set minute = log.stamp[:16] if log.stamp else '' %}
+      {% set minute = log.stamp[:16] %}
       <tr class="log {{ log.level }}" data-level="{{ log.level }}" title="{{ log.text }}"
-          {% if minute and minute != seen.minute %}id="log-at-{{ minute }}"{% endif %}>
+          {% if minute != seen.minute %}id="log-at-{{ minute }}"{% endif %}>
       {% set seen.minute = minute %}
-        <td class="when">{{ log.when }}{% if log.stamp %} <span class="unseen">{{ log.stamp }}</span>{% endif %}</td>
+        <td class="when">{{ log.when }} <span class="unseen">{{ log.stamp }}</span></td>
         <td class="level">{{ log.level if log.level != 'plain' else '' }}</td>
         <td class="message">{{ log.message }}</td>
       </tr>

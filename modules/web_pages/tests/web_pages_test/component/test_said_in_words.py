@@ -11,10 +11,10 @@ from datetime import UTC, datetime, timedelta
 from typing import Final
 
 import pytest
-from argus_testkit import Assertion, Scenario, all_of
+from argus_testkit import Assertion, Scenario
 from core import to_iso, utc_now
 from core.models import Alert
-from evidence_contract import MetricBucket
+from evidence_contract import DatedEntry, MetricBucket
 from incident_events import IncidentEvent, LogsRetrieved, MetricsRetrieved
 from incident_record.repository import events, incidents, postmortems
 from postgres import connect_from_env
@@ -29,8 +29,7 @@ SOME_REACH: Final = timedelta(minutes=5)
 AN_ORDINARY_ERROR_RATE: Final = 0.0
 AN_ELEVATED_ERROR_RATE: Final = 0.2
 SOME_STAMP: Final = to_iso(SOME_MINUTE)
-SOME_LOG_LINE: Final = f"{SOME_STAMP} ERROR some payment was refused"
-SOME_LOG_LINE_WITH_NO_STAMP: Final = "ERROR some payment was refused"
+SOME_LOG_ENTRY: Final = DatedEntry(at=SOME_MINUTE, text="ERROR some payment was refused")
 
 AN_INCIDENTS_PAGE: Final = "/incidents/{}"
 A_POSTMORTEM: Final = "/incidents/{}/postmortem"
@@ -61,8 +60,7 @@ def test_an_elevated_minute_is_said_to_be_one_and_no_other_is() -> None:
 
 @pytest.mark.component
 def test_a_log_line_is_said_with_the_whole_stamp_it_was_written_with() -> None:
-    # A line with no stamp is listed first, and says nothing in its place.
-    incident_id = _an_incident_that_read(_logs(SOME_LOG_LINE_WITH_NO_STAMP, SOME_LOG_LINE))
+    incident_id = _an_incident_that_read(_logs(SOME_LOG_ENTRY))
 
     Scenario() \
         .given(
@@ -71,10 +69,9 @@ def test_a_log_line_is_said_with_the_whole_stamp_it_was_written_with() -> None:
         .when(
             lambda: page_at(AN_INCIDENTS_PAGE.format(incident_id))
         ) \
-        .then(all_of(
-            _each(A_LOG_LINE, SOME_STAMP, said=[False, True]),
-            _each(A_LOG_LINE, "None", said=[False, False])
-        ))
+        .then(
+            _each(A_LOG_LINE, SOME_STAMP, said=[True])
+        )
 
 
 @pytest.mark.component
@@ -119,9 +116,9 @@ def _metrics(*buckets: MetricBucket) -> MetricsRetrieved:
                             window_end=to_iso(SOME_MINUTE + SOME_REACH), buckets=list(buckets))
 
 
-def _logs(*lines: str) -> LogsRetrieved:
+def _logs(*entries: DatedEntry) -> LogsRetrieved:
     return LogsRetrieved(incident_id="", window_start=to_iso(SOME_MINUTE - SOME_REACH),
-                         window_end=to_iso(SOME_MINUTE + SOME_REACH), lines=list(lines))
+                         window_end=to_iso(SOME_MINUTE + SOME_REACH), entries=list(entries))
 
 
 def _a_bucket(minute: datetime, error_rate: float) -> MetricBucket:

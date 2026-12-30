@@ -14,7 +14,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from contextlib import ExitStack
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import psycopg
@@ -31,6 +31,7 @@ from argus_testkit import (
 from core import Fence, new_id, utc_now
 from core.models import Alert
 from core.stored import NewerShape, RowUnreadable, Shapes, Stored
+from evidence_contract import DatedEntry
 from incident_events import (
     EVENT_SHAPES,
     ActionRefused,
@@ -84,7 +85,7 @@ DONT_CARE_MINUTE = "2026-08-30T10:02:00Z"
 CANNOT_BE_READ = "<cannot be read>"
 NEWER = "<newer>"
 
-SOME_LOG_LINE = "some log line"
+SOME_LOG_ENTRY = DatedEntry(at=datetime(2026, 8, 30, 10, 3, tzinfo=UTC), text="some log entry")
 # When the incidents here began, as an onset line says it.
 SOME_ONSET = "2026-08-30T10:03:00Z"
 # A step of a walk, and the one after it. Which steps they are is not what
@@ -92,9 +93,10 @@ SOME_ONSET = "2026-08-30T10:03:00Z"
 SOME_STEP = 3
 THE_STEP_AFTER = SOME_STEP + 1
 # What a step from an event's shape to the next one adds, where no release has
-# shipped a step: a line no event here is published with, so an event carrying
+# shipped a step: an entry no event here is published with, so an event carrying
 # it was brought up through the step and not read as it was stored.
-A_LINE_A_STEP_WROTE = "written by the step to the next shape"
+AN_ENTRY_A_STEP_WROTE = DatedEntry(at=SOME_LOG_ENTRY.at,
+                                   text="written by the step to the next shape")
 # A kind of event no release of this one publishes.
 SOME_KIND_YET_TO_COME = "some-kind-of-event-yet-to-come"
 
@@ -174,11 +176,12 @@ def test_events_come_back_as_published_whatever_their_moments_and_wherever_their
 @pytest.mark.integration
 def test_a_payload_comes_back_whole() -> None:
     # The reason the payload is stored at all: the page shows what Argus read,
-    # and a line dropped on the way in is a line nobody can ever show.
+    # and an entry dropped on the way in is one nobody can ever show.
     some_alert = Alert(service="io-shop", alert_name="HighErrorRate")
-    the_lines_it_read = [
-        "2026-08-30T10:03:00Z ERROR io-shop: division by zero",
-        "2026-08-30T10:03:00Z WARN io-shop: retrying"
+    some_minute = datetime(2026, 8, 30, 10, 3, tzinfo=UTC)
+    the_entries_it_read = [
+        DatedEntry(at=some_minute, text="ERROR io-shop: division by zero"),
+        DatedEntry(at=some_minute, text="WARN io-shop: retrying")
     ]
 
     with connect_from_env() as conn:
@@ -189,13 +192,13 @@ def test_a_payload_comes_back_whole() -> None:
                     incident_id=incident_id,
                     window_start="2026-08-30T10:02:00Z",
                     window_end="2026-08-30T10:12:00Z",
-                    lines=the_lines_it_read
+                    entries=the_entries_it_read
                 )))
             ) \
             .when(lambda: events.get_by_incident(conn, incident_id)) \
             .then(all_of(
                 _they_came_back_as(["LogsRetrieved"]),
-                _the_lines_read_back_are(the_lines_it_read)
+                _the_entries_read_back_are(the_entries_it_read)
             ))
 
 
@@ -856,9 +859,9 @@ def test_an_account_written_in_an_older_shape_is_brought_up_before_it_is_read() 
         some_logs = LogsRetrieved(incident_id=incident_id,
                                   window_start="2026-08-30T10:02:00Z",
                                   window_end="2026-08-30T10:12:00Z",
-                                  lines=[SOME_LOG_LINE])
+                                  entries=[SOME_LOG_ENTRY])
         one_step_on = Shapes(upcasters={
-            some_logs.kind: [*EVENT_SHAPES.steps_of(some_logs.kind), _a_step_adding_a_line]
+            some_logs.kind: [*EVENT_SHAPES.steps_of(some_logs.kind), _a_step_adding_an_entry]
         })
 
         Scenario() \
@@ -866,7 +869,7 @@ def test_an_account_written_in_an_older_shape_is_brought_up_before_it_is_read() 
                 calling(lambda: _record(conn, some_logs))
             ) \
             .when(lambda: events.get_by_incident(conn, incident_id, one_step_on)) \
-            .then(_the_lines_read_back_are([SOME_LOG_LINE, A_LINE_A_STEP_WROTE]))
+            .then(_the_entries_read_back_are([SOME_LOG_ENTRY, AN_ENTRY_A_STEP_WROTE]))
 
 
 @pytest.mark.integration
@@ -990,7 +993,7 @@ def _an_investigation_in_three_steps(incident_id: str) -> list[IncidentEvent]:
             incident_id=incident_id,
             window_start="2026-08-30T10:02:00Z",
             window_end="2026-08-30T10:12:00Z",
-            lines=["some log line"]
+            entries=[SOME_LOG_ENTRY]
         )
     ]
 
@@ -1048,12 +1051,12 @@ def _rewritten(conn: psycopg.Connection, event: IncidentEvent, assignment: str) 
     conn.commit()
 
 
-def _a_step_adding_a_line(raw: Stored) -> Stored:
-    """Passes on anything it cannot add a line to, as a shipped step does."""
-    if not isinstance(raw, dict) or not isinstance(lines := raw["lines"], list):
+def _a_step_adding_an_entry(raw: Stored) -> Stored:
+    """Passes on anything it cannot add an entry to, as a shipped step does."""
+    if not isinstance(raw, dict) or not isinstance(entries := raw["entries"], list):
         return raw
 
-    return {**raw, "lines": [*lines, A_LINE_A_STEP_WROTE]}
+    return {**raw, "entries": [*entries, AN_ENTRY_A_STEP_WROTE.model_dump(mode="json")]}
 
 
 def _the_place_of_the_first_line_of(conn: psycopg.Connection,
@@ -1159,11 +1162,11 @@ def _the_onset_placed_at(expected: str) -> Assertion[list[IncidentEvent]]:
     return assertion
 
 
-def _the_lines_read_back_are(expected: list[str]) -> Assertion[list[IncidentEvent]]:
+def _the_entries_read_back_are(expected: list[DatedEntry]) -> Assertion[list[IncidentEvent]]:
     def assertion(recorded: list[IncidentEvent]) -> bool:
-        lines = [event.lines for event in recorded if isinstance(event, LogsRetrieved)]
-        if lines != [expected]:
-            raise AssertionError(f"Expected the lines {expected}, got {lines}.")
+        entries = [event.entries for event in recorded if isinstance(event, LogsRetrieved)]
+        if entries != [expected]:
+            raise AssertionError(f"Expected the entries {expected}, got {entries}.")
 
         return True
 

@@ -68,8 +68,8 @@ from postmortem_writing.labels import (
     label_of,
 )
 from postmortem_writing.log_groups import labels_reaching_into
+from postmortem_writing.log_reach import the_last_minute_logged_inside
 from postmortem_writing.measuring import Measurements
-from postmortem_writing.stamps import the_last_minute_logged_inside
 
 # Who took every action in the record. Only Argus's own actions are recorded as
 # taken; a person's resolution ends the incident, but is no action of record.
@@ -182,13 +182,13 @@ def logs_in_the_gap_of(evidence: IncidentEvidence,
 
     until = measured.metrics_resumed_at
     read_until = evidence.log_reading_ended
-    labels = labels_reaching_into(evidence.log_lines, since, until)
+    labels = labels_reaching_into(evidence.log_entries, since, until)
 
     return LogsInTheGap(
-        read=(bool(evidence.log_lines) or read_until is not None
+        read=(bool(evidence.log_entries) or read_until is not None
               or bool(evidence.logs_narrowed_to)),
         labels=labels,
-        reach_until=the_last_minute_logged_inside(evidence.log_lines, since, until),
+        reach_until=the_last_minute_logged_inside(evidence.log_entries, since, until),
         read_until=read_until,
         read_until_the_alert=read_until is not None and read_until == evidence.alerted_at,
         serving_as_before=serving_as_before if labels else None,

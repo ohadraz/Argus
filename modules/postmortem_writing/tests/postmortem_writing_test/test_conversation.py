@@ -112,6 +112,7 @@ from postmortem_writing_test.framework.builders import (
     a_candidate,
     a_grounding_flagging,
     a_lead,
+    a_log_of,
     a_measured_incident,
     a_model_answering_in_prose_then,
     a_model_answering_in_turn,
@@ -574,7 +575,7 @@ def test_a_minute_a_log_group_said_in_what_is_still_at_risk_is_dated_off_the_pag
     # time of that day: off the page, in an incident Argus stopped the day
     # after, it read as a time of the day it was read.
     some_line = f"{to_iso(ONSET + timedelta(minutes=4))} ERROR checkout failed"
-    its_label = grouped([some_line], None, ONSET.date())[0].label
+    its_label = grouped(a_log_of(some_line), None, ONSET.date())[0].label
 
     Scenario() \
         .given(

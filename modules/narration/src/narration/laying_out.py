@@ -101,7 +101,7 @@ def the_line(event: IncidentEvent, said: Said) -> NarrationLine:
             else []
         ),
         log_lines=(
-            [a_log_line(line) for line in event.lines]
+            [a_log_line(entry) for entry in event.entries]
             if isinstance(event, LogsRetrieved)
             else []
         ),

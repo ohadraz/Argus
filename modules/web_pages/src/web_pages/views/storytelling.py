@@ -188,7 +188,7 @@ def build_story(events: Sequence[IncidentEvent]) -> Story:
     flag_history = a_flag_history([(toggle, to_iso(read_at)) for toggle, read_at in
                                    sorted(toggled.values(), key=lambda read: read[0].occurred_at)])
     logs = sorted((log for each in lines.values() for log in each),
-                  key=lambda log: log.stamp or "")
+                  key=lambda log: log.stamp)
     rows = the_rows_held(minutes.values(), logs, flag_history)
 
     return Story(

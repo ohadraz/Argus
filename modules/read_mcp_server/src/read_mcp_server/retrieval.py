@@ -2,11 +2,12 @@ from __future__ import annotations
 
 from typing import Protocol
 
-from core import Now, to_iso, utc_now
+from core import Now, utc_now
 from evidence_contract import (
-    READ_TIER_NOTICE,
     ChangeEvent,
+    DatedEntry,
     EvidenceWindows,
+    LogsRead,
     MetricBucket,
     RuleSeries,
 )
@@ -14,11 +15,7 @@ from log_source import LogSource
 from metrics_source import MetricsSource
 
 from read_mcp_server.change_source import ChangeSource
-from read_mcp_server.window import (
-    ResolvedWindow,
-    resolve_log_window,
-    resolve_metrics_window,
-)
+from read_mcp_server.window import resolve_log_window, resolve_metrics_window
 
 
 class SeriesTheRuleWatches(Protocol):
@@ -32,22 +29,13 @@ class SeriesTheRuleWatches(Protocol):
     def __call__(self, rule: str, /) -> RuleSeries | None: ...
 
 
-def _clamp_notice(window: ResolvedWindow, settings: EvidenceWindows) -> str:
-    return (
-        f"{READ_TIER_NOTICE}requested window exceeded the configured maximum of "
-        f"{settings.log_max_window_minutes} minutes - clamped to "
-        f"{to_iso(window.start)}..{to_iso(window.end)}"
-    )
-
-
-def _undated_notice(count: int, containing: str | None) -> str:
+def _the_undated_said(count: int, containing: str | None) -> str:
     holding = f' containing "{containing}"' if containing is not None else ""
-    counted = (f"1 log line{holding} has no timestamp and no line above it that has one, "
-               f"so nothing says when it was written and it is not shown" if count == 1 else
-               f"{count} log lines{holding} have no timestamp and no line above them that has "
-               f"one, so nothing says when they were written and they are not shown")
 
-    return f"{READ_TIER_NOTICE}{counted}"
+    return (f"1 log line{holding} has no timestamp and no line above it that has one, "
+            f"so nothing says when it was written and it is not shown." if count == 1 else
+            f"{count} log lines{holding} have no timestamp and no line above them that has "
+            f"one, so nothing says when they were written and they are not shown.")
 
 
 def _holds(entry: str, containing: str | None) -> bool:
@@ -64,16 +52,16 @@ def get_log_lines(service: str,
                   *,
                   settings: EvidenceWindows,
                   fetch: LogSource,
-                  now: Now = utc_now) -> list[str]:
-    """Returns what `service` logged over one window of an incident, one item for
-    each entry with all of its lines inside it.
+                  now: Now = utc_now) -> LogsRead:
+    """Returns what `service` logged over one window of an incident, each entry
+    with its time and all of its lines.
 
     Phase two of spec §16's two-phase retrieval: the metrics summary locates
     onset, and the caller asks for a window anchored on it. Windowing follows
-    `resolve_log_window`, and a clamped window is announced in a leading
-    notice line rather than silently returning less than was asked for. The
-    window is settled before the read and is the source's to honour, since a
-    source asked for everything would hand over all it holds for every question.
+    `resolve_log_window`, and the window that was served is in the answer, so one
+    cut to the ceiling says so. The window is settled before the read and is the
+    source's to honour, since a source asked for everything would hand over all it
+    holds for every question.
     A source that cannot be read raises `LogSourceUnavailable`, which propagates:
     "could not ask" must never arrive as a service that logged nothing.
 
@@ -94,8 +82,9 @@ def get_log_lines(service: str,
 
     `containing` narrows the window to the entries holding that text anywhere in
     them, matched without regard to case - the narrowing a person does with
-    grep. What the tier says of a read is its own word and not the service's, so
-    it is never narrowed away, and opens with `READ_TIER_NOTICE`.
+    grep - and matched against the entry with its time first, as whoever asked was
+    shown it. What the tier says of a read is in `remarks`, apart from what the
+    service said, so it is never narrowed away.
 
     An entry with no time cannot be shown to fall inside the window, so it is left
     out rather than guessed at, and how many were is said.
@@ -103,15 +92,16 @@ def get_log_lines(service: str,
     window = resolve_log_window(
         alert_time, window_start, window_end, settings=settings, now=now
     )
-    entries = [entry for entry in fetch(service, window.start, window.end)
-               if _holds(entry.text, containing)]
-    undated = sum(1 for entry in entries if entry.at is None)
+    logged = fetch(service, window.start, window.end)
+    dated = [DatedEntry(at=entry.at, text=entry.text) for entry in logged if entry.at is not None]
+    undated = sum(1 for entry in logged if entry.at is None and _holds(entry.text, containing))
 
-    return [
-        *([_clamp_notice(window, settings)] if window.clamped else []),
-        *([_undated_notice(undated, containing)] if undated else []),
-        *(entry.text for entry in entries if entry.at is not None)
-    ]
+    return LogsRead(
+        since=window.start,
+        until=window.end,
+        entries=[entry for entry in dated if _holds(str(entry), containing)],
+        remarks=[_the_undated_said(undated, containing)] if undated else []
+    )
 
 
 def get_metrics_summary(service: str,

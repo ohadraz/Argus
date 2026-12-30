@@ -5,14 +5,16 @@ TBD - created by archiving change read-mcp-server. Update Purpose after archive.
 ## Requirements
 ### Requirement: argus-read-mcp exposes get_log_lines over MCP
 The system SHALL provide an MCP server, `argus-read-mcp`, exposing a
-`get_log_lines(alert_time, window_start, window_end, filters)` tool that
-fetches the Target Service's current log via HTTP and returns the entries
-matching the requested window and filters.
+`get_log_lines(service, alert_time, window_start, window_end, containing)` tool
+that reads what the service logged over the requested window and returns the
+entries holding the text `containing` names, or every entry where it names none:
+each entry with its time, and the window that was served.
 
 #### Scenario: get_log_lines returns the Target Service's current log
 - **GIVEN** the Target Service has log entries available at `GET /logs`
-- **WHEN** `get_log_lines` is called with no alert time, window or `filters`
-- **THEN** it returns those log entries as a list of strings
+- **WHEN** `get_log_lines` is called with no alert time, window or `containing`
+- **THEN** it returns the entries logged in the window it served, each with its
+  time, and says which window that was
 
 #### Scenario: get_log_lines reflects the Target Service's active scenario
 - **GIVEN** a scenario is active on the Target Service

@@ -17,7 +17,13 @@ from __future__ import annotations
 from datetime import datetime
 
 from conversation_contract import ThreadMessage
-from evidence_contract import ChangeEvent, DeploymentComparison, FileRead, ServiceDependency
+from evidence_contract import (
+    ChangeEvent,
+    DatedEntry,
+    DeploymentComparison,
+    FileRead,
+    ServiceDependency,
+)
 from fix_contract import CodeUse, FileAsItRan, OpenedPullRequest
 from investigation_contract import ChannelReading
 from mitigation_contract import ActionProgress, Refusal, Verdict
@@ -282,15 +288,15 @@ class IncidentEvidence(BaseModel):
     timeline: list[TimelineEntry]
     candidates: list[CandidateRecord]
     actions: list[ActionRecord]
-    log_lines: list[str]
+    log_entries: list[DatedEntry]
     # Where the furthest whole read of the logs ended - by default at the alert,
-    # though the investigation picks its own windows. What the lines cannot say
+    # though the investigation picks its own windows. What the entries cannot say
     # of themselves: where they stop is where the reading stopped as often as
     # where the service did. `None` where no whole read is recorded.
     log_reading_ended: datetime | None = None
     # Each text a read of the logs was narrowed to, once, in the order first
-    # asked. Those reads' lines are among `log_lines` and true; what they cannot
-    # say is that a line holding anything else was never logged.
+    # asked. Those reads' entries are among `log_entries` and true; what they
+    # cannot say is that an entry holding anything else was never logged.
     logs_narrowed_to: list[str] = []
     # What changed on the service, as the investigation read it - what dates
     # the change the confirmed candidate blamed.

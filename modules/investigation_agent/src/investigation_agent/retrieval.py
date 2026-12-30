@@ -8,6 +8,7 @@ from evidence_contract import (
     ChangeEvent,
     DeploymentChanges,
     FlagChange,
+    LogsRead,
     MetricBucket,
     PodPlacement,
     RolloutAccount,
@@ -53,9 +54,8 @@ class LogFetcher(Protocol):
     reason. `containing` narrows it to the entries holding that text, matched
     without regard to case, and `None` reads every one.
 
-    An item is one entry the service logged, all of its lines inside it - or,
-    ahead of them and opening with `READ_TIER_NOTICE`, the read tier's own word
-    about the read.
+    Answers the entries, the window they were served over, and the read tier's
+    own remarks on the read.
     """
 
     def __call__(self,
@@ -63,7 +63,7 @@ class LogFetcher(Protocol):
                  service: str,
                  window_start: str,
                  window_end: str,
-                 containing: str | None) -> list[str]: ...
+                 containing: str | None) -> LogsRead: ...
 
 
 class ChangeFetcher(Protocol):

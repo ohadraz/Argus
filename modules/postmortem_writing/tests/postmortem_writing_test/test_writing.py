@@ -114,6 +114,7 @@ from postmortem_writing_test.framework.builders import (
     SOME_CURRENCY,
     a_candidate,
     a_lead,
+    a_log_of,
     a_measured_incident,
     a_model_answering_in_turn,
     a_submitted_answer,
@@ -144,7 +145,7 @@ DONT_CARE_LOG_MESSAGE = "dont care"
 SOME_CANDIDATE = "a flag change"
 
 # A log line one step of the cause cites, and the step citing it.
-SOME_LOG_LINE = "ZeroDivisionError in monthly_average"
+SOME_LOG_LINE = f"{to_iso(ONSET)} ZeroDivisionError in monthly_average"
 SOME_STEP = "the monthly average divided by zero"
 
 # One message, logged more than once, so that its lines group into one row.
@@ -1164,7 +1165,7 @@ def test_a_factor_is_published_with_its_record_items_and_the_proposals_naming_it
 def test_each_step_carries_the_text_of_the_evidence_it_cites() -> None:
     # The label means nothing outside the prompt it was given in, and the
     # stored document is read without one.
-    its_row = grouped([SOME_LOG_LINE], None, ONSET.date())[0]
+    its_row = grouped(a_log_of(SOME_LOG_LINE), None, ONSET.date())[0]
     its_label = its_row.label
 
     Scenario() \
@@ -1197,7 +1198,7 @@ def test_each_step_carries_the_text_of_the_evidence_it_cites() -> None:
 @pytest.mark.unit
 def test_what_a_step_ruled_out_carries_the_text_of_the_evidence_it_cites() -> None:
     # As the step does: the label means nothing in the stored document.
-    its_row = grouped([SOME_LOG_LINE], None, ONSET.date())[0]
+    its_row = grouped(a_log_of(SOME_LOG_LINE), None, ONSET.date())[0]
     its_label = its_row.label
     some_ruled_out = "a slow database, never logged"
 
@@ -1238,7 +1239,7 @@ def test_what_a_step_ruled_out_carries_the_text_of_the_evidence_it_cites() -> No
 def test_a_rule_out_the_record_says_is_marked_so_in_the_document() -> None:
     # Said by code in the rows' own words, the rule-out need not say those
     # words again beside it: the page cites its rows by label alone.
-    its_row = grouped([SOME_LOG_LINE], None, ONSET.date())[0]
+    its_row = grouped(a_log_of(SOME_LOG_LINE), None, ONSET.date())[0]
     its_label = its_row.label
     some_ruled_out = "a slow database, never logged"
 
@@ -1284,7 +1285,7 @@ def test_a_step_citing_a_log_split_where_the_metrics_stopped_carries_the_split_t
     metrics_stopped_at = ONSET
     some_lines = [_a_warning_at(metrics_stopped_at - timedelta(minutes=5)),
                   _a_warning_at(metrics_stopped_at + timedelta(minutes=5))]
-    its_label = grouped(some_lines, None, ONSET.date())[0].label
+    its_label = grouped(a_log_of(*some_lines), None, ONSET.date())[0].label
 
     Scenario() \
         .given(
@@ -1312,7 +1313,7 @@ def test_a_step_citing_a_log_split_where_the_metrics_stopped_carries_the_split_t
                 ChainStep(text=SOME_STEP,
                           cites=[CitedEvidence(
                               label=its_label,
-                              text=grouped(some_lines, metrics_stopped_at,
+                              text=grouped(a_log_of(*some_lines), metrics_stopped_at,
                                            ONSET.date())[0].text)])
             ])
         )
@@ -1322,7 +1323,7 @@ def test_a_step_citing_a_log_split_where_the_metrics_stopped_carries_the_split_t
 def test_a_citation_of_evidence_never_shown_is_not_published() -> None:
     # The check has named it already, and the review holds it against the
     # analysis. Kept, it would be a citation a reader can follow nowhere.
-    its_row = grouped([SOME_LOG_LINE], None, ONSET.date())[0]
+    its_row = grouped(a_log_of(SOME_LOG_LINE), None, ONSET.date())[0]
     its_label = its_row.label
     some_label_never_shown = "T99"
 
@@ -1402,7 +1403,7 @@ def test_the_changes_and_log_messages_shown_are_published_under_their_labels() -
     # labels are asserted on their own as well, so a list that came back empty
     # from both sides cannot pass for one that was carried.
     some_changes = [_a_change("some-revision"), _a_change("some-other-revision")]
-    some_log_lines = ["one message", "another message"]
+    some_log_lines = [f"{to_iso(ONSET)} one message", f"{to_iso(ONSET)} another message"]
 
     Scenario() \
         .given(
@@ -1429,7 +1430,7 @@ def test_the_changes_and_log_messages_shown_are_published_under_their_labels() -
                            _labels_of("P", some_changes)),
                 _publishes("the log messages read",
                            lambda document: document.log_messages_read,
-                           grouped(an_incident_s_evidence.log_lines, None, ONSET.date())),
+                           grouped(an_incident_s_evidence.log_entries, None, ONSET.date())),
                 _publishes("the log messages' count",
                            lambda document: len(document.log_messages_read),
                            len(some_log_lines))
@@ -1464,7 +1465,7 @@ def test_the_log_messages_published_are_split_where_the_metrics_stopped_as_shown
         .then(
             _publishes("the log messages read",
                        lambda document: document.log_messages_read,
-                       grouped(some_lines, metrics_stopped_at, ONSET.date()))
+                       grouped(a_log_of(*some_lines), metrics_stopped_at, ONSET.date()))
         )
 
 
@@ -1494,7 +1495,7 @@ def test_the_log_messages_published_are_split_where_argus_first_acted_as_shown()
         .then(
             _publishes("the log messages read",
                        lambda document: document.log_messages_read,
-                       grouped(some_lines, None, ONSET.date(), acted_at=argus_acted))
+                       grouped(a_log_of(*some_lines), None, ONSET.date(), acted_at=argus_acted))
         )
 
 

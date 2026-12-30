@@ -23,6 +23,7 @@ from argus_testkit import Assertion, Scenario, all_of, calling
 from conversation_contract import Report, ReportChannel
 from core import Clock, the_clock, to_iso, utc_now
 from core.models import Alert, IncidentStatus, Reference
+from evidence_contract import DatedEntry
 from fastapi.testclient import TestClient
 from incident_events import (
     IncidentEvent,
@@ -1835,7 +1836,8 @@ def _many_minutes_of_logs_read_on(incident_id: str) -> list[datetime]:
         events.record(conn, LogsRetrieved(
             incident_id=incident_id, window_start=to_iso(minutes[0]),
             window_end=to_iso(minutes[-1]),
-            lines=[f"{to_iso(minute)} ERROR {DONT_CARE_WORDS}" for minute in minutes]))
+            entries=[DatedEntry(at=minute, text=f"ERROR {DONT_CARE_WORDS}")
+                     for minute in minutes]))
 
     return minutes
 
@@ -1846,7 +1848,8 @@ def _another_line_read_on(incident_id: str) -> None:
     with connect_from_env() as conn:
         events.record(conn, LogsRetrieved(incident_id=incident_id, window_start=window,
                                           window_end=window,
-                                          lines=[f"{window} ERROR some other line"]))
+                                          entries=[DatedEntry(at=THE_MINUTE_AFTER,
+                                                              text="ERROR some other line")]))
 
 
 def _an_incident_escalated(*, ago: timedelta) -> str:

@@ -18,7 +18,6 @@ from investigation_agent.retrieval import (
     ChangeFetcher,
     DependencyFetcher,
     DeploymentDiffFetcher,
-    LogFetcher,
     MetricsFetcher,
     RolloutFetcher,
 )
@@ -29,6 +28,7 @@ from investigation_agent_test.framework.builders.configuration import (
     some_evidence_windows,
     some_investigation_settings,
 )
+from investigation_agent_test.framework.builders.logs import a_log_reader_returning
 
 # The incident every tool test is about. The onset sits five minutes before
 # the alert, which is the ordinary shape: something started, and a rule
@@ -90,9 +90,7 @@ def a_dispatcher(reads_metrics: Mock | None = None,
         fetch_metrics=reads_metrics or create_autospec(
             MetricsFetcher, instance=True, return_value=[]
         ),
-        fetch_logs=reads_logs or create_autospec(
-            LogFetcher, instance=True, return_value=[]
-        ),
+        fetch_logs=reads_logs or a_log_reader_returning(),
         fetch_change_events=reads_changes or create_autospec(
             ChangeFetcher, instance=True, return_value=[]
         ),

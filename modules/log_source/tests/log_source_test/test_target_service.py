@@ -204,9 +204,10 @@ def test_a_line_with_no_time_belongs_to_the_entry_above_it() -> None:
         .when(lambda: fetch(SOME_SERVICE, SOME_START, SOME_END)) \
         .then(the_answer_was([
             LogEntry(at=_the_stamp_of(A_STAMPED_LINE),
-                     text="\n".join((A_STAMPED_LINE, A_LINE_WITH_NO_STAMP,
-                                     ANOTHER_LINE_WITH_NO_STAMP))),
-            LogEntry(at=_the_stamp_of(A_LATER_STAMPED_LINE), text=A_LATER_STAMPED_LINE)
+                     text="\n".join((_what_follows_the_stamp_of(A_STAMPED_LINE),
+                                     A_LINE_WITH_NO_STAMP, ANOTHER_LINE_WITH_NO_STAMP))),
+            LogEntry(at=_the_stamp_of(A_LATER_STAMPED_LINE),
+                     text=_what_follows_the_stamp_of(A_LATER_STAMPED_LINE))
         ]))
 
 
@@ -222,7 +223,8 @@ def test_each_line_ahead_of_the_first_time_is_an_entry_nothing_dates() -> None:
         .then(the_answer_was([
             LogEntry(at=None, text=A_LINE_WITH_NO_STAMP),
             LogEntry(at=None, text=ANOTHER_LINE_WITH_NO_STAMP),
-            LogEntry(at=_the_stamp_of(A_STAMPED_LINE), text=A_STAMPED_LINE)
+            LogEntry(at=_the_stamp_of(A_STAMPED_LINE),
+                     text=_what_follows_the_stamp_of(A_STAMPED_LINE))
         ]))
 
 
@@ -236,7 +238,8 @@ def test_a_traceback_stays_with_its_line_in_a_log_that_begins_halfway_through_an
         .then(the_answer_was([
             LogEntry(at=None, text=ANOTHER_LINE_WITH_NO_STAMP),
             LogEntry(at=_the_stamp_of(A_STAMPED_LINE),
-                     text="\n".join((A_STAMPED_LINE, A_LINE_WITH_NO_STAMP)))
+                     text="\n".join((_what_follows_the_stamp_of(A_STAMPED_LINE),
+                                     A_LINE_WITH_NO_STAMP)))
         ]))
 
 
@@ -251,7 +254,36 @@ def test_a_traceback_stays_outside_with_the_line_outside_the_window() -> None:
         .given(fetch := _a_source_over(some_lines)) \
         .when(lambda: fetch(SOME_SERVICE, just_after_the_error, SOME_END)) \
         .then(the_answer_was([
-            LogEntry(at=_the_stamp_of(A_LATER_STAMPED_LINE), text=A_LATER_STAMPED_LINE)
+            LogEntry(at=_the_stamp_of(A_LATER_STAMPED_LINE),
+                     text=_what_follows_the_stamp_of(A_LATER_STAMPED_LINE))
+        ]))
+
+
+@pytest.mark.unit
+def test_a_line_that_opens_with_a_date_alone_says_no_time() -> None:
+    # Python's own default format parts the date from the time with a space. Read
+    # as a time, the date alone puts every line of such a log at midnight.
+    a_line_dated_the_way_python_dates_one = "2026-11-25 09:00:00,125 ERROR request failed"
+
+    Scenario() \
+        .given(fetch := _a_source_over((a_line_dated_the_way_python_dates_one,))) \
+        .when(lambda: fetch(SOME_SERVICE, SOME_START, SOME_END)) \
+        .then(the_answer_was([
+            LogEntry(at=None, text=a_line_dated_the_way_python_dates_one)
+        ]))
+
+
+@pytest.mark.unit
+def test_a_line_whose_date_and_time_are_parted_by_a_small_t_is_dated() -> None:
+    # RFC 3339 lets the letter between them be written small.
+    what_it_said = "ERROR target-service: request failed"
+    a_line_stamped_with_a_small_t = f"2026-11-25t09:00:00+00:00 {what_it_said}"
+
+    Scenario() \
+        .given(fetch := _a_source_over((a_line_stamped_with_a_small_t,))) \
+        .when(lambda: fetch(SOME_SERVICE, SOME_START, SOME_END)) \
+        .then(the_answer_was([
+            LogEntry(at=datetime(2026, 11, 25, 9, 0, tzinfo=UTC), text=what_it_said)
         ]))
 
 
@@ -286,7 +318,8 @@ def test_an_address_no_declared_service_is_named_for_is_read_for_whoever_is_aske
                                             get=a_service_holding((A_STAMPED_LINE,)))) \
         .when(lambda: fetch(SOME_OTHER_SERVICE, SOME_START, SOME_END)) \
         .then(the_answer_was([
-            LogEntry(at=_the_stamp_of(A_STAMPED_LINE), text=A_STAMPED_LINE)
+            LogEntry(at=_the_stamp_of(A_STAMPED_LINE),
+                     text=_what_follows_the_stamp_of(A_STAMPED_LINE))
         ]))
 
 
@@ -356,6 +389,12 @@ def _a_source_over(lines: tuple[str, ...]) -> LogSource:
 def _the_stamp_of(line: str) -> datetime:
     """When a line says it was written, read apart from the code under test."""
     return datetime.strptime(line.split(" ", 1)[0], "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=UTC)
+
+
+def _what_follows_the_stamp_of(line: str) -> str:
+    """What a line says once its time is taken out of it, read as `_the_stamp_of`
+    reads the time."""
+    return line.split(" ", 1)[1]
 
 
 def _nothing_was_asked(get: Mock) -> bool:

@@ -3,10 +3,13 @@
 The windows that have to admit each other are checked in one place, because no
 individual field can check a relationship: the log ceiling admits the window the
 read tier derives for itself, and the metrics and the changes are looked for
-further back than any log.
+further back than any log. And what is served of a log window wider than its
+ceiling, which the read tier and the Investigator go by alike.
 """
 
 from __future__ import annotations
+
+from datetime import UTC, datetime, timedelta
 
 import pytest
 from argus_testkit import (
@@ -16,6 +19,7 @@ from argus_testkit import (
     an_error_was_raised,
     as_handed,
     attempting,
+    the_answer_was,
     the_error_mentioned,
 )
 from evidence_contract import EvidenceWindows
@@ -230,6 +234,45 @@ def test_a_source_that_reports_the_minute_in_progress_is_kept() -> None:
         ) \
         .then(
             _it_kept("metrics_reporting_lag_minutes", THE_REPORTING_LAG_FLOOR)
+        )
+
+
+@pytest.mark.unit
+def test_a_log_window_wider_than_the_ceiling_is_served_its_end() -> None:
+    # The end is the half certainly inside the incident, so what is not served is
+    # what was asked for before it.
+    some_windows = as_handed(EvidenceWindows)(log_max_window_minutes=180)
+    some_end = datetime(2026, 8, 29, 22, 15, tzinfo=UTC)
+    the_widest_served = timedelta(minutes=some_windows.log_max_window_minutes)
+
+    Scenario() \
+        .given(
+            a_start_a_minute_too_early := some_end - the_widest_served - timedelta(minutes=1)
+        ) \
+        .when(
+            lambda: some_windows.the_log_window_served(a_start_a_minute_too_early, some_end)
+        ) \
+        .then(
+            the_answer_was((some_end - the_widest_served, some_end))
+        )
+
+
+@pytest.mark.unit
+def test_a_log_window_no_wider_than_the_ceiling_is_served_whole() -> None:
+    some_windows = as_handed(EvidenceWindows)(log_max_window_minutes=180)
+    some_end = datetime(2026, 8, 29, 22, 15, tzinfo=UTC)
+
+    Scenario() \
+        .given(
+            a_start_on_the_ceiling := (
+                some_end - timedelta(minutes=some_windows.log_max_window_minutes)
+            )
+        ) \
+        .when(
+            lambda: some_windows.the_log_window_served(a_start_on_the_ceiling, some_end)
+        ) \
+        .then(
+            the_answer_was((a_start_on_the_ceiling, some_end))
         )
 
 

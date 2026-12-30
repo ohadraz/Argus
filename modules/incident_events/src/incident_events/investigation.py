@@ -14,6 +14,7 @@ from core import UuidStr
 from core.models import Reference
 from evidence_contract import (
     ChangeEvent,
+    DatedEntry,
     DeploymentComparison,
     FileRead,
     MetricBucket,
@@ -40,7 +41,8 @@ class RetrievalRequested(Event):
     of them is a window nobody can check an answer against. A metrics read is
     anchored on the alert rather than bounded (spec §16), so it names where it
     was anchored and leaves the end open - which is the truth about that call,
-    and better than a second bound invented here to fill the field.
+    and better than a second bound invented here to fill the field. A log window
+    wider than the ceiling is named by the part of it that is served.
     """
 
     kind: Literal["retrieval-requested"] = "retrieval-requested"
@@ -90,14 +92,15 @@ class MetricsRetrieved(Event):
 
 
 class LogsRetrieved(Event):
-    """The lines a log window returned, stored whole.
+    """The entries a log window returned, stored whole, over the window that was
+    served.
 
     Whole rather than as a reference to fetch again: the log store moves on,
     and a page that re-asked would show what the service says now instead of
     what Argus read - which is the difference between an account and a guess.
 
-    `containing` is the text the read was narrowed to, where it was: its lines
-    are every one holding that text, and say nothing of the lines that do not -
+    `containing` is the text the read was narrowed to, where it was: its entries
+    are every one holding that text, and say nothing of the ones that do not -
     so what is absent from them is absent only from the narrowing.
     """
 
@@ -106,7 +109,7 @@ class LogsRetrieved(Event):
     MAY_RULE_OUT: ClassVar[bool] = False
     window_start: str
     window_end: str
-    lines: list[str]
+    entries: list[DatedEntry]
     containing: str | None = None
 
 

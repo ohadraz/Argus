@@ -27,6 +27,8 @@ from postmortem_writing.log_groups import (
     the_groups_of,
 )
 
+from postmortem_writing_test.framework.builders import a_log_of
+
 # The day this file's lines are logged on, which is the day its incident began.
 ONSET_DAY = date(2026, 10, 11)
 SOME_ERROR = "ERROR io-shop: account page request failed - ZeroDivisionError at spend_summary.py:47"
@@ -46,7 +48,7 @@ def test_a_message_logged_again_is_said_once_with_how_often_and_over_how_long() 
                            f"2026-10-11T23:41:00Z {SOME_ERROR}"]
         ) \
         .when(
-            lambda: [group.text for group in grouped(some_lines, None, ONSET_DAY)]
+            lambda: [group.text for group in grouped(a_log_of(*some_lines), None, ONSET_DAY)]
         ) \
         .then(
             the_answer_was([f"{SOME_ERROR} - 2 occurrences in 4 minutes, 23:38–23:41"])
@@ -64,7 +66,7 @@ def test_two_replicas_logging_in_one_minute_are_two_occurrences() -> None:
                            f"2026-10-11T23:41:00Z {SOME_ERROR}"]
         ) \
         .when(
-            lambda: [group.text for group in grouped(some_lines, None, ONSET_DAY)]
+            lambda: [group.text for group in grouped(a_log_of(*some_lines), None, ONSET_DAY)]
         ) \
         .then(
             the_answer_was([f"{SOME_ERROR} - 3 occurrences in 4 minutes, 23:38–23:41"])
@@ -80,7 +82,7 @@ def test_occurrences_all_in_one_minute_name_that_minute_once() -> None:
                            f"2026-10-11T23:38:00Z {SOME_ERROR}"]
         ) \
         .when(
-            lambda: [group.text for group in grouped(some_lines, None, ONSET_DAY)]
+            lambda: [group.text for group in grouped(a_log_of(*some_lines), None, ONSET_DAY)]
         ) \
         .then(
             the_answer_was([f"{SOME_ERROR} - 2 occurrences in 1 minute, 23:38"])
@@ -97,26 +99,10 @@ def test_a_span_across_midnight_is_counted_across_it() -> None:
                            f"2026-10-12T00:01:00Z {SOME_ERROR}"]
         ) \
         .when(
-            lambda: [group.text for group in grouped(some_lines, None, ONSET_DAY)]
+            lambda: [group.text for group in grouped(a_log_of(*some_lines), None, ONSET_DAY)]
         ) \
         .then(
             the_answer_was([f"{SOME_ERROR} - 2 occurrences in 3 minutes, 23:59–00:01"])
-        )
-
-
-@pytest.mark.unit
-def test_lines_with_no_minute_are_counted_and_given_no_span() -> None:
-    # A line the service did not stamp has no minute to measure from, and a
-    # span made up for it would be a guess.
-    Scenario() \
-        .given(
-            some_lines := [SOME_ERROR, SOME_ERROR]
-        ) \
-        .when(
-            lambda: [group.text for group in grouped(some_lines, None, ONSET_DAY)]
-        ) \
-        .then(
-            the_answer_was([f"{SOME_ERROR} - 2 occurrences"])
         )
 
 
@@ -133,7 +119,7 @@ def test_what_varied_is_said_as_its_range_its_typical_value_and_its_worst_minute
                            f"2026-10-11T23:39:00Z {SOME_RATE.format('3.00')}"]
         ) \
         .when(
-            lambda: [group.text for group in grouped(some_lines, None, ONSET_DAY)]
+            lambda: [group.text for group in grouped(a_log_of(*some_lines), None, ONSET_DAY)]
         ) \
         .then(
             the_answer_was([f"{SOME_RATE.format('#')} - 3 occurrences in 3 minutes, "
@@ -160,7 +146,7 @@ def test_a_highest_value_read_again_is_said_with_the_first_and_the_last_minute_i
     Scenario() \
         .given(some_lines) \
         .when(
-            lambda: [group.text for group in grouped(some_lines, None, ONSET_DAY)]
+            lambda: [group.text for group in grouped(a_log_of(*some_lines), None, ONSET_DAY)]
         ) \
         .then(
             the_answer_was([f"{SOME_RATE.format('#')} - 4 occurrences in 4 minutes, "
@@ -184,7 +170,7 @@ def test_a_highest_value_two_replicas_read_in_one_minute_is_said_at_that_minute_
     Scenario() \
         .given(some_lines) \
         .when(
-            lambda: [group.text for group in grouped(some_lines, None, ONSET_DAY)]
+            lambda: [group.text for group in grouped(a_log_of(*some_lines), None, ONSET_DAY)]
         ) \
         .then(
             the_answer_was([f"{SOME_RATE.format('#')} - 3 occurrences in 2 minutes, "
@@ -216,7 +202,7 @@ def test_a_number_that_varied_is_said_with_the_unit_its_message_writes_after_it(
                            f"2026-10-11T23:39:00Z {message.format('3.00')}"]
         ) \
         .when(
-            lambda: [group.text for group in grouped(some_lines, None, ONSET_DAY)]
+            lambda: [group.text for group in grouped(a_log_of(*some_lines), None, ONSET_DAY)]
         ) \
         .then(
             the_answer_was([f"{message.format('#')} - 3 occurrences in 3 minutes, "
@@ -225,24 +211,21 @@ def test_a_number_that_varied_is_said_with_the_unit_its_message_writes_after_it(
 
 
 @pytest.mark.unit
-@pytest.mark.parametrize(("lines", "said"), [
-    ([f"2026-10-11T23:36:00Z {SOME_ERROR}"], f"{SOME_ERROR} - 1 occurrence in 1 minute, 23:36"),
-    ([SOME_ERROR], f"{SOME_ERROR} - 1 occurrence")
-], ids=["stamped", "undated"])
-def test_a_message_logged_once_is_said_as_any_other_with_how_often_and_over_how_long(
-        lines: list[str], said: str) -> None:
+def test_a_message_logged_once_is_said_as_any_other_with_how_often_and_over_how_long() -> None:
     # Led by its minute, a line logged once read as saying what held from then
     # on: handed "12:30 ... off 103 / on 97 - 200 evaluations", write-ups gave
     # 97 of 200 as how far a flag reached, though every evaluation after that
     # minute was on. Said as every other message is, it holds for its one
     # minute and no longer.
     Scenario() \
-        .given(lines) \
+        .given(
+            some_line := f"2026-10-11T23:36:00Z {SOME_ERROR}"
+        ) \
         .when(
-            lambda: [group.text for group in grouped(lines, None, ONSET_DAY)]
+            lambda: [group.text for group in grouped(a_log_of(some_line), None, ONSET_DAY)]
         ) \
         .then(
-            the_answer_was([said])
+            the_answer_was([f"{SOME_ERROR} - 1 occurrence in 1 minute, 23:36"])
         )
 
 
@@ -255,7 +238,7 @@ def test_messages_are_listed_in_the_order_they_were_first_logged() -> None:
                            f"2026-10-11T23:39:00Z {SOME_RATE.format('24.00')}"]
         ) \
         .when(
-            lambda: grouped(some_lines, None, ONSET_DAY)
+            lambda: grouped(a_log_of(*some_lines), None, ONSET_DAY)
         ) \
         .then(
             _groups_say_in_order(SOME_RATE.format("#"), SOME_ERROR)
@@ -276,8 +259,9 @@ def test_a_group_is_labelled_by_its_message_whatever_else_was_read() -> None:
             the_error_alone
         ) \
         .when(
-            lambda: (_label_of(SOME_ERROR, grouped(the_error_alone, None, ONSET_DAY)),
-                     _label_of(SOME_ERROR, grouped(with_another_message_first, None, ONSET_DAY)))
+            lambda: (_label_of(SOME_ERROR, grouped(a_log_of(*the_error_alone), None, ONSET_DAY)),
+                     _label_of(SOME_ERROR, grouped(a_log_of(*with_another_message_first), None,
+                                                   ONSET_DAY)))
         ) \
         .then(
             _the_same_label_twice()
@@ -294,7 +278,7 @@ def test_two_messages_are_labelled_apart() -> None:
                            f"2026-10-11T23:38:00Z {SOME_ERROR}"]
         ) \
         .when(
-            lambda: [group.label for group in grouped(some_lines, None, ONSET_DAY)]
+            lambda: [group.label for group in grouped(a_log_of(*some_lines), None, ONSET_DAY)]
         ) \
         .then(
             _labels_differ()
@@ -318,7 +302,7 @@ def test_a_message_with_a_hash_of_its_own_is_another_message_than_one_with_a_num
                            f"2026-10-11T23:38:00Z {with_its_own}"]
         ) \
         .when(
-            lambda: [group.text for group in grouped(some_lines, None, ONSET_DAY)]
+            lambda: [group.text for group in grouped(a_log_of(*some_lines), None, ONSET_DAY)]
         ) \
         .then(
             the_answer_was([f"{with_a_number} - 1 occurrence in 1 minute, 23:37",
@@ -334,7 +318,7 @@ def test_a_group_label_is_its_prefix_and_a_short_digest() -> None:
             some_lines := [f"2026-10-11T23:38:00Z {SOME_ERROR}"]
         ) \
         .when(
-            lambda: [group.label for group in grouped(some_lines, None, ONSET_DAY)]
+            lambda: [group.label for group in grouped(a_log_of(*some_lines), None, ONSET_DAY)]
         ) \
         .then(
             _labels_are_shaped(rf"{LOG_GROUP_PREFIX}[0-9a-f]{{4}}")
@@ -354,7 +338,7 @@ def test_a_number_inside_a_name_that_varied_is_said_by_how_many_names_there_were
                            f"2026-10-11T23:39:00Z {SOME_SLOW_CALL.format('1200', '1-2-3', '6')}"]
         ) \
         .when(
-            lambda: [group.text for group in grouped(some_lines, None, ONSET_DAY)]
+            lambda: [group.text for group in grouped(a_log_of(*some_lines), None, ONSET_DAY)]
         ) \
         .then(
             the_answer_was([f"{SOME_SLOW_CALL.format('#', '#-#-#', '#')} - 3 occurrences in "
@@ -379,26 +363,11 @@ def test_only_a_message_logged_in_or_after_a_stretch_s_first_minute_reaches_into
             the_stretch_began := datetime(2026, 10, 11, 23, 41, 30, tzinfo=UTC)
         ) \
         .when(
-            lambda: labels_reaching_into(some_lines, the_stretch_began)
+            lambda: labels_reaching_into(a_log_of(*some_lines), the_stretch_began)
         ) \
         .then(
-            the_answer_was([_label_of(SOME_RATE.format("#"), grouped(some_lines, None, ONSET_DAY))])
-        )
-
-
-@pytest.mark.unit
-def test_a_message_with_no_minute_reaches_into_no_stretch() -> None:
-    # Undated, it could have been logged anywhere, and naming it would say it
-    # was logged inside.
-    Scenario() \
-        .given(
-            some_lines := [SOME_ERROR]
-        ) \
-        .when(
-            lambda: labels_reaching_into(some_lines, datetime(2026, 10, 11, 23, 41, tzinfo=UTC))
-        ) \
-        .then(
-            the_answer_was([])
+            the_answer_was([_label_of(SOME_RATE.format("#"),
+                                      grouped(a_log_of(*some_lines), None, ONSET_DAY))])
         )
 
 
@@ -415,13 +384,13 @@ def test_a_message_logged_only_after_a_stretch_ended_does_not_reach_into_it() ->
             the_stretch_ended := datetime(2026, 10, 11, 23, 43, 20, tzinfo=UTC)
         ) \
         .when(
-            lambda: labels_reaching_into(some_lines,
+            lambda: labels_reaching_into(a_log_of(*some_lines),
                                          datetime(2026, 10, 11, 23, 40, tzinfo=UTC),
                                          the_stretch_ended)
         ) \
         .then(
             the_answer_was([_label_of(SOME_RATE.format("1.50"),
-                                      grouped(some_lines, None, ONSET_DAY))])
+                                      grouped(a_log_of(*some_lines), None, ONSET_DAY))])
         )
 
 
@@ -443,7 +412,8 @@ def test_a_message_logged_on_both_sides_of_where_the_metrics_stopped_is_said_in_
             the_metrics_stopped := datetime(2026, 10, 11, 23, 40, tzinfo=UTC)
         ) \
         .when(
-            lambda: [group.text for group in grouped(some_lines, the_metrics_stopped, ONSET_DAY)]
+            lambda: [group.text
+                     for group in grouped(a_log_of(*some_lines), the_metrics_stopped, ONSET_DAY)]
         ) \
         .then(
             the_answer_was([f"{SOME_RATE.format('#')} - before the metrics stopped: "
@@ -470,7 +440,7 @@ def test_a_message_logged_after_the_metrics_resumed_is_said_in_a_part_of_its_own
         ) \
         .when(
             lambda: [group.text for group in grouped(
-                some_lines, the_metrics_stopped, ONSET_DAY,
+                a_log_of(*some_lines), the_metrics_stopped, ONSET_DAY,
                 metrics_resumed_at=datetime(2026, 10, 11, 23, 44, 30, tzinfo=UTC))]
         ) \
         .then(
@@ -495,7 +465,7 @@ def test_a_message_logged_only_while_the_metrics_were_missing_is_said_whole() ->
         ) \
         .when(
             lambda: [group.text for group in grouped(
-                some_lines, the_metrics_stopped, ONSET_DAY,
+                a_log_of(*some_lines), the_metrics_stopped, ONSET_DAY,
                 metrics_resumed_at=datetime(2026, 10, 11, 23, 44, 30, tzinfo=UTC))]
         ) \
         .then(
@@ -515,7 +485,8 @@ def test_a_part_that_read_one_value_is_said_as_that_value() -> None:
             the_metrics_stopped := datetime(2026, 10, 11, 23, 40, tzinfo=UTC)
         ) \
         .when(
-            lambda: [group.text for group in grouped(some_lines, the_metrics_stopped, ONSET_DAY)]
+            lambda: [group.text
+                     for group in grouped(a_log_of(*some_lines), the_metrics_stopped, ONSET_DAY)]
         ) \
         .then(
             the_answer_was([f"{SOME_RATE.format('#')} - before the metrics stopped: "
@@ -538,7 +509,8 @@ def test_a_part_whose_lines_all_read_one_value_is_said_as_that_value() -> None:
             the_metrics_stopped := datetime(2026, 10, 11, 23, 40, tzinfo=UTC)
         ) \
         .when(
-            lambda: [group.text for group in grouped(some_lines, the_metrics_stopped, ONSET_DAY)]
+            lambda: [group.text
+                     for group in grouped(a_log_of(*some_lines), the_metrics_stopped, ONSET_DAY)]
         ) \
         .then(
             the_answer_was([f"{SOME_RATE.format('#')} - before the metrics stopped: "
@@ -561,7 +533,8 @@ def test_a_name_that_held_within_a_part_is_said_as_that_name() -> None:
             the_metrics_stopped := datetime(2026, 10, 11, 23, 40, tzinfo=UTC)
         ) \
         .when(
-            lambda: [group.text for group in grouped(some_lines, the_metrics_stopped, ONSET_DAY)]
+            lambda: [group.text
+                     for group in grouped(a_log_of(*some_lines), the_metrics_stopped, ONSET_DAY)]
         ) \
         .then(
             the_answer_was([f"{SOME_SLOW_CALL.format('#', '#-#-#', '#')} - before the metrics "
@@ -577,22 +550,20 @@ def test_a_name_that_held_within_a_part_is_said_as_that_name() -> None:
 @pytest.mark.unit
 @pytest.mark.parametrize("some_lines", [
     [f"2026-10-11T23:41:00Z {SOME_ERROR}", f"2026-10-11T23:43:00Z {SOME_ERROR}"],
-    [f"2026-10-11T23:37:00Z {SOME_ERROR}", f"2026-10-11T23:38:00Z {SOME_ERROR}"],
-    [f"2026-10-11T23:37:00Z {SOME_ERROR}", SOME_ERROR, f"2026-10-11T23:41:00Z {SOME_ERROR}"]
-], ids=["only-after", "only-before", "both-sides-one-undated"])
-def test_a_message_is_said_whole_unless_all_its_lines_are_dated_and_fall_both_sides_of_the_stop(
+    [f"2026-10-11T23:37:00Z {SOME_ERROR}", f"2026-10-11T23:38:00Z {SOME_ERROR}"]
+], ids=["only-after", "only-before"])
+def test_a_message_is_said_whole_unless_its_lines_fall_both_sides_of_the_stop(
         some_lines: list[str]) -> None:
-    # Two parts only where there are two sides to compare. A line with no
-    # stamp belongs to neither, and a part that dropped it would miscount.
+    # Two parts only where there are two sides to compare.
     Scenario() \
         .given(
             the_metrics_stopped := datetime(2026, 10, 11, 23, 40, tzinfo=UTC)
         ) \
         .when(
-            lambda: grouped(some_lines, the_metrics_stopped, ONSET_DAY)
+            lambda: grouped(a_log_of(*some_lines), the_metrics_stopped, ONSET_DAY)
         ) \
         .then(
-            the_answer_was(grouped(some_lines, None, ONSET_DAY))
+            the_answer_was(grouped(a_log_of(*some_lines), None, ONSET_DAY))
         )
 
 
@@ -627,7 +598,8 @@ def test_a_message_logged_after_argus_first_acted_says_the_minutes_it_was_logged
         ) \
         .when(
             lambda: [group.text
-                     for group in grouped(some_lines, None, ONSET_DAY, acted_at=argus_acted)]
+                     for group in grouped(a_log_of(*some_lines), None, ONSET_DAY,
+                                          acted_at=argus_acted)]
         ) \
         .then(
             the_answer_was([f"{SOME_ERROR} - {said}"])
@@ -648,7 +620,8 @@ def test_a_message_logged_only_after_argus_acted_says_every_minute_it_was_logged
         ) \
         .when(
             lambda: [group.text
-                     for group in grouped(some_lines, None, ONSET_DAY, acted_at=argus_acted)]
+                     for group in grouped(a_log_of(*some_lines), None, ONSET_DAY,
+                                          acted_at=argus_acted)]
         ) \
         .then(
             the_answer_was([f"{SOME_ERROR} - 2 occurrences in 4 minutes, 23:40–23:43. "
@@ -658,32 +631,28 @@ def test_a_message_logged_only_after_argus_acted_says_every_minute_it_was_logged
 
 @pytest.mark.unit
 @pytest.mark.parametrize(("stamp", "said"), [
-    ("2026-10-11T23:39:29.900Z", "2 occurrences in 3 minutes, 23:37–23:39"),
-    ("2026-10-11T23:39:30.100Z", "2 occurrences in 3 minutes, 23:37–23:39. "
-                                 "After Argus first acted, logged in 23:39"),
-    ("2026-10-11T23:39:29+00:00", "2 occurrences in 3 minutes, 23:37–23:39"),
-    ("2026-10-11T23:39:31+00:00", "2 occurrences in 3 minutes, 23:37–23:39. "
-                                  "After Argus first acted, logged in 23:39"),
-    ("2026-10-12T01:39:31+02:00", "2 occurrences in 3 minutes, 23:37–23:39. "
-                                  "After Argus first acted, logged in 23:39"),
-    ("2026-10-11T23:39Z", "2 occurrences in 3 minutes, 23:37–23:39"),
-    ("2026-10-11T23:40Z", "2 occurrences in 4 minutes, 23:37–23:40. "
-                          "After Argus first acted, logged in 23:40")
-], ids=["fractional-before", "fractional-after", "offset-before", "offset-after",
-        "another-zone-said-in-utc", "the-minute-acted-in", "the-minute-after"])
-def test_a_line_is_after_argus_acted_where_the_instant_its_stamp_names_is_later(
+    ("2026-10-11T23:39:29Z", "2 occurrences in 3 minutes, 23:37–23:39"),
+    ("2026-10-11T23:39:30Z", "2 occurrences in 3 minutes, 23:37–23:39"),
+    ("2026-10-11T23:39:31Z", "2 occurrences in 3 minutes, 23:37–23:39. "
+                             "After Argus first acted, logged in 23:39"),
+    ("2026-10-11T23:39:00Z", "2 occurrences in 3 minutes, 23:37–23:39"),
+    ("2026-10-11T23:40:00Z", "2 occurrences in 4 minutes, 23:37–23:40. "
+                             "After Argus first acted, logged in 23:40")
+], ids=["the-second-before", "the-second-acted-in", "the-second-after", "the-minute-acted-in",
+        "the-minute-after"])
+def test_a_line_is_after_argus_acted_where_it_was_logged_in_a_later_second(
         stamp: str, said: str) -> None:
-    # Each stamp read as the instant it names, to whatever precision it was
-    # written: a minute alone names its start, so the minute Argus acted in -
-    # whose line may be from either side of the act - is never said as after
-    # it, and a line stamped to the second is placed where it was logged.
+    # A service stamping whole minutes names the start of one, so the minute
+    # Argus acted in - whose line may be from either side of the act - is never
+    # said as after it. Nor is the second it acted in, for the same reason. A
+    # line stamped to the second is placed where it was logged.
     Scenario() \
         .given(
             argus_acted := datetime(2026, 10, 11, 23, 39, 30, tzinfo=UTC)
         ) \
         .when(
             lambda: [group.text for group in grouped(
-                [f"2026-10-11T23:37:00Z {SOME_ERROR}", f"{stamp} {SOME_ERROR}"], None,
+                a_log_of(f"2026-10-11T23:37:00Z {SOME_ERROR}", f"{stamp} {SOME_ERROR}"), None,
                 ONSET_DAY, acted_at=argus_acted)]
         ) \
         .then(
@@ -692,27 +661,20 @@ def test_a_line_is_after_argus_acted_where_the_instant_its_stamp_names_is_later(
 
 
 @pytest.mark.unit
-@pytest.mark.parametrize("some_lines", [
-    [f"2026-10-11T23:37:00Z {SOME_ERROR}", f"2026-10-11T23:39:00Z {SOME_ERROR}"],
-    [f"2026-10-11T23:37:00Z {SOME_ERROR}", SOME_ERROR, f"2026-10-11T23:41:00Z {SOME_ERROR}"],
-    [f"2026-10-11T23:40:00Z {SOME_ERROR}", SOME_ERROR, f"2026-10-11T23:43:00Z {SOME_ERROR}"]
-], ids=["nothing-after-the-act", "an-undated-line-among-lines-after",
-        "an-undated-line-among-lines-only-after"])
-def test_a_message_says_no_minutes_after_the_act_unless_it_has_some_and_all_its_lines_are_dated(
-        some_lines: list[str]) -> None:
+def test_a_message_says_no_minutes_after_the_act_where_it_was_not_logged_in_any() -> None:
     # No set where there is nothing in it: an empty one is no figure, and a
-    # cited one that came back empty in a replay would garble its sentence. Nor
-    # where a line has no stamp: the undated line could fill any minute
-    # missed.
+    # cited one that came back empty in a replay would garble its sentence.
+    some_lines = [f"2026-10-11T23:37:00Z {SOME_ERROR}", f"2026-10-11T23:39:00Z {SOME_ERROR}"]
+
     Scenario() \
         .given(
             argus_acted := datetime(2026, 10, 11, 23, 39, 30, tzinfo=UTC)
         ) \
         .when(
-            lambda: grouped(some_lines, None, ONSET_DAY, acted_at=argus_acted)
+            lambda: grouped(a_log_of(*some_lines), None, ONSET_DAY, acted_at=argus_acted)
         ) \
         .then(
-            the_answer_was(grouped(some_lines, None, ONSET_DAY))
+            the_answer_was(grouped(a_log_of(*some_lines), None, ONSET_DAY))
         )
 
 
@@ -729,8 +691,9 @@ def test_a_message_split_where_the_metrics_stopped_says_its_minutes_after_the_ac
             the_metrics_stopped := datetime(2026, 10, 11, 23, 42, tzinfo=UTC)
         ) \
         .when(
-            lambda: [group.text for group in grouped(some_lines, the_metrics_stopped, ONSET_DAY,
-                                                     acted_at=argus_acted)]
+            lambda: [group.text
+                     for group in grouped(a_log_of(*some_lines), the_metrics_stopped, ONSET_DAY,
+                                          acted_at=argus_acted)]
         ) \
         .then(
             the_answer_was([f"{SOME_ERROR} - before the metrics stopped: 2 occurrences in 3 "
@@ -764,7 +727,7 @@ def test_the_minutes_after_argus_acted_are_said_as_any_span_of_a_group_is(
         .given(argus_acted) \
         .when(
             lambda: [group.text
-                     for group in grouped(lines, None, ONSET_DAY, acted_at=argus_acted)]
+                     for group in grouped(a_log_of(*lines), None, ONSET_DAY, acted_at=argus_acted)]
         ) \
         .then(
             the_answer_was([f"{SOME_ERROR} - {said}"])
@@ -794,7 +757,7 @@ def test_minutes_after_argus_acted_a_day_or_more_apart_are_sets_of_their_own(
         .given(argus_acted) \
         .when(
             lambda: [group.text
-                     for group in grouped(lines, None, ONSET_DAY, acted_at=argus_acted)]
+                     for group in grouped(a_log_of(*lines), None, ONSET_DAY, acted_at=argus_acted)]
         ) \
         .then(
             the_answer_was([f"{SOME_ERROR} - {said}"])
@@ -812,7 +775,7 @@ def test_a_group_with_minutes_after_argus_acted_says_where_in_its_row_the_messag
         ) \
         .when(
             lambda: [group.cited.text[slice(*group.quoted)]
-                     for group in the_groups_of(some_lines, None, ONSET_DAY,
+                     for group in the_groups_of(a_log_of(*some_lines), None, ONSET_DAY,
                                                 acted_at=argus_acted)]
         ) \
         .then(
@@ -860,7 +823,7 @@ def test_a_minute_off_the_day_the_incident_began_is_said_with_its_day(lines: lis
     Scenario() \
         .given(lines) \
         .when(
-            lambda: [group.text for group in grouped(lines, None, ONSET_DAY)]
+            lambda: [group.text for group in grouped(a_log_of(*lines), None, ONSET_DAY)]
         ) \
         .then(
             the_answer_was([said])
@@ -884,7 +847,7 @@ def test_a_group_names_its_figures_alike_wherever_midnight_falls(first_minute: d
     Scenario() \
         .given(some_lines) \
         .when(
-            lambda: the_groups_of(some_lines, None, ONSET_DAY)
+            lambda: the_groups_of(a_log_of(*some_lines), None, ONSET_DAY)
         ) \
         .then(
             _its_figure(5, "36%")
@@ -894,9 +857,8 @@ def test_a_group_names_its_figures_alike_wherever_midnight_falls(first_minute: d
 @pytest.mark.unit
 @pytest.mark.parametrize("lines", [
     [f"2026-10-12T00:05:00Z {SOME_ERROR}"],
-    [f"2026-10-11T23:41:00Z {SOME_ERROR}", f"2026-10-11T23:43:00Z {SOME_ERROR}"],
-    [SOME_ERROR]
-], ids=["one-line-stamped", "several-lines", "one-line-undated"])
+    [f"2026-10-11T23:41:00Z {SOME_ERROR}", f"2026-10-11T23:43:00Z {SOME_ERROR}"]
+], ids=["one-line", "several-lines"])
 def test_a_group_says_where_in_its_row_the_message_it_quotes_sits(lines: list[str]) -> None:
     # The message is the one part of the row in its writer's words, so its
     # figures are read as given; everything around it is Argus's.
@@ -904,7 +866,7 @@ def test_a_group_says_where_in_its_row_the_message_it_quotes_sits(lines: list[st
         .given(lines) \
         .when(
             lambda: [group.cited.text[slice(*group.quoted)]
-                     for group in the_groups_of(lines, None, ONSET_DAY)]
+                     for group in the_groups_of(a_log_of(*lines), None, ONSET_DAY)]
         ) \
         .then(
             the_answer_was([SOME_ERROR])

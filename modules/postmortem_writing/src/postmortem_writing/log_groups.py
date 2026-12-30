@@ -23,6 +23,7 @@ from collections.abc import Sequence
 from datetime import UTC, date, datetime, timedelta
 from typing import Final, NamedTuple
 
+from evidence_contract import DatedEntry
 from grounded_writing import A_NUMBER_LOGGED, AROUND_A_WORD, WHERE_IT_VARIED, is_a_figure
 from postmortem_contract import CitedEvidence
 from wording import said_as_a_day
@@ -32,7 +33,7 @@ from postmortem_writing.figures import (
     BETWEEN_THE_MINUTES_OF_A_SET,
     SPAN_DASH,
 )
-from postmortem_writing.stamps import stamped, the_minute_inside
+from postmortem_writing.log_reach import the_minute_inside
 
 # How a group's label begins. The rest is the start of a digest of the message,
 # so a message keeps its label in every run that read it.
@@ -79,7 +80,7 @@ class LogGroup(NamedTuple):
     quoted: tuple[int, int]
 
 
-def grouped(log_lines: Sequence[str],
+def grouped(entries: Sequence[DatedEntry],
             metrics_stopped_at: datetime | None,
             day: date,
             *,
@@ -88,11 +89,11 @@ def grouped(log_lines: Sequence[str],
     """Every distinct message, in the order it was first logged, each under a
     label of its own and said once - as `the_groups_of` says them."""
     return [group.cited
-            for group in the_groups_of(log_lines, metrics_stopped_at, day, acted_at=acted_at,
+            for group in the_groups_of(entries, metrics_stopped_at, day, acted_at=acted_at,
                                        metrics_resumed_at=metrics_resumed_at)]
 
 
-def the_groups_of(log_lines: Sequence[str],
+def the_groups_of(entries: Sequence[DatedEntry],
                   metrics_stopped_at: datetime | None,
                   day: date,
                   *,
@@ -131,11 +132,10 @@ def the_groups_of(log_lines: Sequence[str],
     read it off in most of the minutes after. Not as a cut: when Argus acts
     moves with how fast the walk ran, and a replay that put one minute on the
     other side of a cut turned a moment the recorded answer cited into a
-    range. A line is after the act where the instant its stamp names is later
-    - a minute alone names its start, so the minute Argus acted in, whose line
-    may be from either side, never is. None where nothing was logged after,
-    since an empty set is no figure, nor where a line has no stamp, which
-    could fill any minute missed.
+    range. A line is after the act where it was logged in a later second - a
+    service stamping whole minutes names the start of one, so the minute Argus
+    acted in, whose line may be from either side, never is. None where nothing
+    was logged after, since an empty set is no figure.
 
     Every minute is said with its day where that is not the `day` the incident
     began: said bare in an incident whose logs run on another day, the model
@@ -145,32 +145,28 @@ def the_groups_of(log_lines: Sequence[str],
     each minute of a set after its first, which is on the day of the one
     before it or, read earlier on the clock, the day after.
     """
-    groups: dict[str, list[tuple[datetime | None, list[str]]]] = {}
-    for line in log_lines:
-        logged_at, message = stamped(line)
-        groups.setdefault(_key_of(message), []).append((_in_utc(logged_at),
-                                                        A_NUMBER_LOGGED.split(message)))
+    groups: dict[str, list[tuple[datetime, list[str]]]] = {}
+    for entry in entries:
+        groups.setdefault(_key_of(entry.text), []).append((entry.at,
+                                                           A_NUMBER_LOGGED.split(entry.text)))
+
+    acted = _in_utc(acted_at) if acted_at is not None else None
 
     return [_a_group(_label_for(key), *_said(occurrences, metrics_stopped_at, metrics_resumed_at,
-                                             _in_utc(acted_at), day))
+                                             acted, day))
             for key, occurrences in groups.items()]
 
 
-def _in_utc(logged_at: datetime | None) -> datetime | None:
-    """A stamp in UTC, one written with no zone read as UTC's - as
-    `the_minute_inside` reads it. Read as the host's, its minute was said on
-    whichever day the host's clock put it."""
-    if logged_at is None:
-        return None
-
-    return (logged_at if logged_at.tzinfo else logged_at.replace(tzinfo=UTC)).astimezone(UTC)
+def _in_utc(acted_at: datetime) -> datetime:
+    """When Argus acted, in UTC, a moment with no zone read as UTC's."""
+    return (acted_at if acted_at.tzinfo else acted_at.replace(tzinfo=UTC)).astimezone(UTC)
 
 
 def _a_group(label: str, text: str, quoted: tuple[int, int]) -> LogGroup:
     return LogGroup(cited=CitedEvidence(label=label, text=text), quoted=quoted)
 
 
-def labels_reaching_into(log_lines: Sequence[str],
+def labels_reaching_into(entries: Sequence[DatedEntry],
                          since: datetime,
                          until: datetime | None = None) -> list[str]:
     """The labels of the groups with a line logged inside a stretch that began
@@ -182,13 +178,12 @@ def labels_reaching_into(log_lines: Sequence[str],
     """
     keys: list[str] = []
     reaching: set[str] = set()
-    for line in log_lines:
-        logged_at, message = stamped(line)
-        key = _key_of(message)
+    for entry in entries:
+        key = _key_of(entry.text)
         if key not in keys:
             keys.append(key)
 
-        if the_minute_inside(logged_at, since, until) is not None:
+        if the_minute_inside(entry.at, since, until) is not None:
             reaching.add(key)
 
     return [_label_for(key) for key in keys if key in reaching]
@@ -215,7 +210,7 @@ class _Part(NamedTuple):
     """Some of a group's lines, and the cuts either side of them as their
     label says them: the one they follow, and the one they come before -
     `None` for an end of the group."""
-    lines: list[tuple[datetime | None, list[str]]]
+    lines: list[tuple[datetime, list[str]]]
     follows: str | None = None
     precedes: str | None = None
 
@@ -224,7 +219,7 @@ class _Part(NamedTuple):
         return ", ".join(cut for cut in (self.follows, self.precedes) if cut is not None)
 
 
-def _said(occurrences: list[tuple[datetime | None, list[str]]],
+def _said(occurrences: list[tuple[datetime, list[str]]],
           metrics_stopped_at: datetime | None,
           metrics_resumed_at: datetime | None,
           acted_at: datetime | None,
@@ -234,9 +229,7 @@ def _said(occurrences: list[tuple[datetime | None, list[str]]],
     otherwise, then the minutes it was logged in after Argus acted - and where
     in it the message sits.
 
-    A part only where there are two sides to compare, and only where every
-    line has a side: a line with no stamp belongs to neither, and a part that
-    dropped it would miscount.
+    A part only where there are two sides to compare.
 
     A message logged once is said as any other is, with how often and when.
     Led by its minute instead, it read as saying what held from then on: a
@@ -245,9 +238,8 @@ def _said(occurrences: list[tuple[datetime | None, list[str]]],
     """
     message, held = _the_message_of(occurrences)
     parts = [_Part(occurrences)]
-    dated = all(logged_at is not None for logged_at, _ in occurrences)
 
-    if dated and metrics_stopped_at is not None:
+    if metrics_stopped_at is not None:
         before, inside, after = _parted(occurrences, metrics_stopped_at, metrics_resumed_at)
         cut = [part for part in (_Part(before, precedes=_BEFORE_THE_STOP),
                                  _Part(inside, follows=_AFTER_THE_STOP,
@@ -260,29 +252,28 @@ def _said(occurrences: list[tuple[datetime | None, list[str]]],
     said = [_a_part(part.lines, message, held, day) for part in parts]
     whole = (said[0] if len(parts) == 1 else
              ". ".join(f"{part.label}: {its}" for part, its in zip(parts, said, strict=True)))
-    after_the_act = (_the_minutes_after(occurrences, acted_at)
-                     if dated and acted_at is not None else [])
+    after_the_act = _the_minutes_after(occurrences, acted_at) if acted_at is not None else []
     and_after = (f". {AFTER_ARGUS_FIRST_ACTED} {_a_set_of(after_the_act, day)}"
                  if after_the_act else "")
 
     return f"{message} - {whole}{and_after}", (0, len(message))
 
 
-def _parted(occurrences: list[tuple[datetime | None, list[str]]],
+def _parted(occurrences: list[tuple[datetime, list[str]]],
             since: datetime,
-            until: datetime | None) -> tuple[list[tuple[datetime | None, list[str]]],
-                                             list[tuple[datetime | None, list[str]]],
-                                             list[tuple[datetime | None, list[str]]]]:
+            until: datetime | None) -> tuple[list[tuple[datetime, list[str]]],
+                                             list[tuple[datetime, list[str]]],
+                                             list[tuple[datetime, list[str]]]]:
     """The lines logged before the minute `since` falls in, those logged from
     it up to `until`, and those logged at `until` or after - by
     `the_minute_inside`, as how far a group reaches is. Nothing after where the
     stretch never ended."""
-    before: list[tuple[datetime | None, list[str]]] = []
-    inside: list[tuple[datetime | None, list[str]]] = []
-    after: list[tuple[datetime | None, list[str]]] = []
+    before: list[tuple[datetime, list[str]]] = []
+    inside: list[tuple[datetime, list[str]]] = []
+    after: list[tuple[datetime, list[str]]] = []
     for each in occurrences:
-        logged_at = _in_utc(each[0])
-        if until is not None and logged_at is not None and logged_at >= until:
+        logged_at, _ = each
+        if until is not None and logged_at >= until:
             after.append(each)
         elif the_minute_inside(logged_at, since, until) is not None:
             inside.append(each)
@@ -292,13 +283,13 @@ def _parted(occurrences: list[tuple[datetime | None, list[str]]],
     return before, inside, after
 
 
-def _the_minutes_after(occurrences: list[tuple[datetime | None, list[str]]],
+def _the_minutes_after(occurrences: list[tuple[datetime, list[str]]],
                        acted_at: datetime) -> list[datetime]:
-    """The distinct minutes, in order, of the lines whose stamps name an
-    instant later than `acted_at`."""
+    """The distinct minutes, in order, of the lines logged later than
+    `acted_at`."""
     return sorted({logged_at.replace(second=0, microsecond=0)
                    for logged_at, _ in occurrences
-                   if logged_at is not None and logged_at > acted_at})
+                   if logged_at > acted_at})
 
 
 def _a_set_of(minutes: list[datetime], day: date) -> str:
@@ -338,7 +329,7 @@ def _one_set_of(minutes: list[datetime], day: date) -> str:
     return said if minutes[0].date() == day else f"{said_as_a_day(minutes[0])} {said}"
 
 
-def _the_message_of(occurrences: list[tuple[datetime | None, list[str]]]) -> tuple[str, list[bool]]:
+def _the_message_of(occurrences: list[tuple[datetime, list[str]]]) -> tuple[str, list[bool]]:
     """The message with the numbers that held every time written in and a `#`
     where they varied, and which of its numbers held."""
     first = occurrences[0][1]
@@ -354,7 +345,7 @@ def _the_message_of(occurrences: list[tuple[datetime | None, list[str]]]) -> tup
     return message, held
 
 
-def _a_part(occurrences: list[tuple[datetime | None, list[str]]],
+def _a_part(occurrences: list[tuple[datetime, list[str]]],
             message: str,
             held: list[bool],
             day: date) -> str:
@@ -420,12 +411,11 @@ def _how_many_names(said: str, names: list[list[str]]) -> str:
     return f"{said} took {len({tuple(name) for name in names})} different values"
 
 
-def _how_often(occurrences: list[tuple[datetime | None, list[str]]], day: date) -> str:
+def _how_often(occurrences: list[tuple[datetime, list[str]]], day: date) -> str:
     """How many times, and over which minutes, counting the first and the last.
 
     Every line counted: two replicas logging one failure in the same minute are
-    two failures. A line with no stamp is counted and dates nothing, since a
-    span made up for it would be a guess.
+    two failures.
 
     A span shorter than a day is one figure wherever midnight falls in it: it
     says its first day once, before it, and only where that is not the `day`
@@ -437,13 +427,8 @@ def _how_often(occurrences: list[tuple[datetime | None, list[str]]], day: date) 
     second end's day as part of it - and is two figures in every run.
     """
     counted = f"{len(occurrences)} {'occurrence' if len(occurrences) == 1 else 'occurrences'}"
-    stamped = sorted(logged_at.replace(second=0, microsecond=0)
-                     for logged_at, _ in occurrences if logged_at is not None)
-
-    if not stamped:
-        return counted
-
-    first, last = stamped[0], stamped[-1]
+    logged_in = [logged_at.replace(second=0, microsecond=0) for logged_at, _ in occurrences]
+    first, last = min(logged_in), max(logged_in)
     minutes = int((last - first).total_seconds() // 60) + 1
 
     if minutes == 1:
@@ -477,7 +462,7 @@ def _its_unit(parts: list[str], position: int) -> str:
     return attached.rstrip(AROUND_A_WORD)
 
 
-def _how_it_ranged(readings: list[tuple[datetime | None, str]], unit: str, day: date) -> str:
+def _how_it_ranged(readings: list[tuple[datetime, str]], unit: str, day: date) -> str:
     """One varying number: lowest to highest, the middle value read, and the
     minute of the highest - the first and the last of them, where more than
     one minute read it.
@@ -500,12 +485,10 @@ def _how_it_ranged(readings: list[tuple[datetime | None, str]], unit: str, day: 
     ordered = sorted(readings, key=lambda reading: float(reading[1]))
     typical = ordered[(len(ordered) - 1) // 2][1]
     highest = float(ordered[-1][1])
-    highest_at = [logged_at for logged_at, value in readings
-                  if logged_at is not None and float(value) == highest]
-    when = _when_highest(min(highest_at), max(highest_at), day) if highest_at else ""
+    highest_at = [logged_at for logged_at, value in readings if float(value) == highest]
 
     return (f"{WHERE_IT_VARIED} was {ordered[0][1]}{unit} to {ordered[-1][1]}{unit}, "
-            f"typically {typical}{unit}{when}")
+            f"typically {typical}{unit}{_when_highest(min(highest_at), max(highest_at), day)}")
 
 
 def _when_highest(first: datetime, last: datetime, day: date) -> str:

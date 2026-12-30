@@ -11,14 +11,11 @@ class ResolvedWindow(NamedTuple):
     """The time window a retrieval call actually ran against.
 
     Always both ends, since a source answers for a window and never for all it
-    holds. `clamped` records that the caller asked for a wider span than
-    configuration allows and got a narrower one, so the tool can say so instead
-    of silently returning less than was asked for.
+    holds.
     """
 
     start: datetime
     end: datetime
-    clamped: bool
 
 
 def _resolve_window(alert_time: str | None,
@@ -33,43 +30,34 @@ def _resolve_window(alert_time: str | None,
     An explicit `window_start`/`window_end` wins; otherwise an `alert_time`
     `T0` derives `[T0 - lookback, min(now, T0 + lookahead)]`. The upper bound
     tracks "now" so that a live incident's newly elapsed minutes come into
-    range without the caller asking for them (spec §16); stopping there is not
-    a clamp, since no minute that existed to be read was withheld. An explicit
-    window is clamped to `max_span_minutes`, anchored at the start - the
-    earliest minutes are the ones that explain onset, so a too-wide request
-    loses its tail rather than its head. An open-ended explicit window is
-    unbounded, hence also clamped. Neither an alert time nor a window is
-    `max_span_minutes` up to now, and no clamp: nothing longer was asked for.
+    range without the caller asking for them (spec §16). An explicit window is
+    cut to `max_span_minutes` from its start, and one with a single end is that
+    long, from the end it names. Neither an alert time nor a window is
+    `max_span_minutes` up to now.
     """
     max_span = timedelta(minutes=max_span_minutes)
     start = parse_iso(window_start) if window_start is not None else None
     end = parse_iso(window_end) if window_end is not None else None
 
     if start is not None and end is not None:
-        if end - start > max_span:
-            return ResolvedWindow(start=start, end=start + max_span, clamped=True)
+        return ResolvedWindow(start=start, end=min(end, start + max_span))
 
-        return ResolvedWindow(start=start, end=end, clamped=False)
-
-    # A half-open explicit window is unbounded, so it too gets clamped - back
-    # from the end when that is the bound the caller named.
     if start is not None:
-        return ResolvedWindow(start=start, end=start + max_span, clamped=True)
+        return ResolvedWindow(start=start, end=start + max_span)
 
     if end is not None:
-        return ResolvedWindow(start=end - max_span, end=end, clamped=True)
+        return ResolvedWindow(start=end - max_span, end=end)
 
     if alert_time is None:
         until = now()
 
-        return ResolvedWindow(start=until - max_span, end=until, clamped=False)
+        return ResolvedWindow(start=until - max_span, end=until)
 
     anchor = parse_iso(alert_time)
 
     return ResolvedWindow(
         start=anchor - timedelta(minutes=lookback_minutes),
-        end=min(now(), anchor + timedelta(minutes=lookahead_minutes)),
-        clamped=False
+        end=min(now(), anchor + timedelta(minutes=lookahead_minutes))
     )
 
 
@@ -84,8 +72,14 @@ def resolve_log_window(alert_time: str | None = None,
     Log lines are the expensive phase, so the configured lookback/lookahead
     are deliberately narrow and apply to the *first* iteration only - a
     reasoning caller that has seen the metrics summary supplies its own window
-    thereafter, bounded by `log_max_window_minutes` (spec §16, §9).
+    thereafter, bounded by `log_max_window_minutes` (spec §16, §9). One wider than
+    that keeps its end (`EvidenceWindows.the_log_window_served`), so the hour
+    nearest the alarm is never the one left out.
     """
+    if window_start is not None and window_end is not None:
+        return ResolvedWindow(*settings.the_log_window_served(parse_iso(window_start),
+                                                              parse_iso(window_end)))
+
     return _resolve_window(
         alert_time,
         window_start,
@@ -109,7 +103,9 @@ def resolve_metrics_window(alert_time: str | None = None,
     metrics are what locate the onset, so a narrow metrics window can hide the
     very thing the loop is looking for, and at one row a minute there is
     no reason to be stingy (spec §16). Its ceiling is its own span, not the
-    log ceiling - a span the log phase would refuse is ordinary here.
+    log ceiling - a span the log phase would refuse is ordinary here. An explicit
+    metrics window wider than it is cut anchored at the start: the earliest minutes
+    are the ones that explain onset, so it loses its tail rather than its head.
     """
     return _resolve_window(
         alert_time,

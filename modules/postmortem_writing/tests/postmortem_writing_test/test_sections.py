@@ -92,6 +92,7 @@ from postmortem_writing_test.framework.builders import (
     STARTED_AT,
     a_candidate,
     a_change,
+    a_log_of,
     a_measured_incident,
     a_resolution,
     a_timeline_entry,
@@ -3557,7 +3558,7 @@ def test_the_logs_in_a_stretch_the_metrics_missed_are_carried_with_how_far_they_
         ) \
         .then(
             the_answer_was(LogsInTheGap(read=True,
-                                        labels=labels_reaching_into(some_lines, ONSET),
+                                        labels=labels_reaching_into(a_log_of(*some_lines), ONSET),
                                         reach_until=ONSET + timedelta(minutes=4),
                                         read_until=the_alert,
                                         read_until_the_alert=True))
@@ -3586,7 +3587,8 @@ def test_a_line_logged_once_the_metrics_resumed_does_not_reach_into_the_stretch(
         ) \
         .then(
             the_answer_was(LogsInTheGap(read=True,
-                                        labels=labels_reaching_into([some_line_inside], ONSET),
+                                        labels=labels_reaching_into(a_log_of(some_line_inside),
+                                                                    ONSET),
                                         reach_until=the_resumption - timedelta(minutes=2),
                                         read_until=None,
                                         read_until_the_alert=False))
@@ -3609,7 +3611,7 @@ def test_whether_the_logs_show_the_service_serving_as_before_is_carried_beside_t
         ) \
         .then(
             the_answer_was(LogsInTheGap(read=True,
-                                        labels=labels_reaching_into(some_lines, ONSET),
+                                        labels=labels_reaching_into(a_log_of(*some_lines), ONSET),
                                         reach_until=ONSET + timedelta(minutes=4),
                                         read_until=None,
                                         read_until_the_alert=False,
@@ -3678,7 +3680,7 @@ def test_the_texts_the_logs_were_narrowed_to_are_carried_with_the_logs_in_the_st
         ) \
         .then(
             the_answer_was(LogsInTheGap(read=True,
-                                        labels=labels_reaching_into(some_lines, ONSET),
+                                        labels=labels_reaching_into(a_log_of(*some_lines), ONSET),
                                         reach_until=ONSET + timedelta(minutes=4),
                                         read_until=some_whole_reading_end,
                                         read_until_the_alert=False,

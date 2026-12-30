@@ -36,8 +36,10 @@ from core import parse_iso, to_iso
 from evidence_contract import (
     ChangeEvent,
     ChangeKind,
+    DatedEntry,
     EvidenceWindows,
     LogEntry,
+    LogsRead,
     MetricBucket,
     RuleSeries,
     SeriesQuery,
@@ -68,12 +70,6 @@ A_CHANGE_MINUTE = "2026-08-20T11:05:00Z"
 # The file an error's traceback names, which the line announcing it does not.
 SOME_FAULTING_FILE = "/app/pricing_service.py"
 A_WHILE = timedelta(hours=1)
-
-# How the read tier says it could not afford the window it was asked for. Spelt
-# here as the caller reads it rather than imported: a model is told this in
-# prose, and a test sharing the constant would pass on a message that had
-# stopped being a sentence.
-A_CLAMP_WARNING = "WARN argus-read-mcp: requested window exceeded"
 
 # The windows these retrievals run against, stated rather than read from
 # the environment. The clamp tests are arithmetic on the ceiling, and a
@@ -176,11 +172,14 @@ def test_get_log_lines_without_a_window_asks_for_the_widest_span_up_to_now() -> 
 
 
 @pytest.mark.unit
-def test_get_log_lines_returns_each_entry_the_source_gives_in_its_order() -> None:
+def test_get_log_lines_returns_each_entry_with_its_time_in_the_source_s_order() -> None:
     # An entry of several lines is one item: chosen or split line by line, an
-    # error would come back without its traceback.
+    # error would come back without its traceback. And two of one second are in
+    # the order they were logged, which nothing in them says.
     some_minute = _an_alert_time(seed=SOME_SEED)
     some_entries = [_an_error_with_a_traceback(some_minute),
+                    _an_entry(some_minute, saying="the first of one second"),
+                    _an_entry(some_minute, saying="the second of it"),
                     _an_entry(some_minute - timedelta(minutes=1))]
 
     Scenario() \
@@ -193,27 +192,30 @@ def test_get_log_lines_returns_each_entry_the_source_gives_in_its_order() -> Non
             )
         ) \
         .then(
-            _the_lines_are([entry.text for entry in some_entries])
+            _the_entries_are(some_entries)
         )
 
 
 @pytest.mark.unit
-def test_get_log_lines_clamps_an_over_span_window_and_reports_it() -> None:
-    some_window_start = _an_alert_time(seed=SOME_SEED)
+def test_get_log_lines_says_the_window_it_served() -> None:
+    some_window_end = _an_alert_time(seed=SOME_SEED)
     the_widest_a_read_may_be = timedelta(minutes=CONFIGURED_WINDOWS.log_max_window_minutes)
-    an_over_span_window_end = some_window_start + the_widest_a_read_may_be + timedelta(minutes=1)
-    some_entry = _an_entry(some_window_start)
+    the_start_served = some_window_end - the_widest_a_read_may_be
+    an_over_span_window_start = the_start_served - timedelta(minutes=1)
+    some_entry = _an_entry(some_window_end)
     log_source = _a_log_source_holding([some_entry])
 
+    # In the window and not in words of the tier's own: whoever asked knows what it
+    # asked for, and says what it was not served.
     Scenario() \
         .given(
-            some_window_start, an_over_span_window_end
+            an_over_span_window_start, some_window_end
         ) \
         .when(
             lambda: get_log_lines(
                 SOME_SERVICE,
-                window_start=an_iso_minute(some_window_start),
-                window_end=an_iso_minute(an_over_span_window_end),
+                window_start=an_iso_minute(an_over_span_window_start),
+                window_end=an_iso_minute(some_window_end),
                 fetch=log_source,
                 settings=CONFIGURED_WINDOWS
             )
@@ -222,12 +224,12 @@ def test_get_log_lines_clamps_an_over_span_window_and_reports_it() -> None:
             _the_log_source_was_asked_for(
                 log_source,
                 SOME_SERVICE,
-                started_at=some_window_start,
-                ended_at=some_window_start + the_widest_a_read_may_be
+                started_at=the_start_served,
+                ended_at=some_window_end
             ),
-            _the_clamp_was_reported_first(),
-            # Saying so costs the caller none of the evidence.
-            _the_lines_after_the_warning_are([some_entry.text])
+            _the_window_served_was(the_start_served, some_window_end),
+            _the_remarks_are([]),
+            _the_entries_are([some_entry])
         ))
 
 
@@ -251,13 +253,13 @@ def test_get_log_lines_leaves_out_entries_nothing_dates_and_says_how_many() -> N
                 settings=CONFIGURED_WINDOWS
             )
         ) \
-        .then(
-            _the_lines_are([
-                "WARN argus-read-mcp: 2 log lines have no timestamp and no line above them "
-                "that has one, so nothing says when they were written and they are not shown",
-                some_entry.text
-            ])
-        )
+        .then(all_of(
+            _the_remarks_are([
+                "2 log lines have no timestamp and no line above them that has one, so "
+                "nothing says when they were written and they are not shown."
+            ]),
+            _the_entries_are([some_entry])
+        ))
 
 
 @pytest.mark.unit
@@ -281,13 +283,13 @@ def test_get_log_lines_counts_only_the_undated_entries_the_read_asked_for() -> N
                 settings=CONFIGURED_WINDOWS
             )
         ) \
-        .then(
-            _the_lines_are([
-                f'WARN argus-read-mcp: 1 log line containing "{some_error}" has no timestamp and '
-                f"no line above it that has one, so nothing says when it was written and it is "
-                f"not shown"
-            ])
-        )
+        .then(all_of(
+            _the_remarks_are([
+                f'1 log line containing "{some_error}" has no timestamp and no line above it '
+                f"that has one, so nothing says when it was written and it is not shown."
+            ]),
+            _the_entries_are([])
+        ))
 
 
 @pytest.mark.unit
@@ -310,7 +312,7 @@ def test_get_log_lines_narrowed_to_a_text_in_a_traceback_returns_the_whole_entry
             )
         ) \
         .then(
-            _the_lines_are([some_error.text])
+            _the_entries_are([some_error])
         )
 
 
@@ -335,40 +337,34 @@ def test_get_log_lines_keeps_the_entries_containing_the_text_in_any_case() -> No
             )
         ) \
         .then(
-            _the_lines_are([an_entry_saying_it.text, an_entry_shouting_it.text])
+            _the_entries_are([an_entry_saying_it, an_entry_shouting_it])
         )
 
 
 @pytest.mark.unit
-def test_get_log_lines_reports_the_clamp_where_no_entry_contains_the_text() -> None:
-    # The notice is the read tier's own word about the window, not a line of
-    # the service's, so narrowing never drops it - least of all where nothing
-    # matched, since a narrowed read of a shortened window that came back empty
-    # is exactly the absence a caller would otherwise take for evidence.
-    some_window_start = _an_alert_time(seed=SOME_SEED)
-    some_text_no_entry_says = "OutOfStockError"
-    an_over_span_window_end = some_window_start + timedelta(
-        minutes=CONFIGURED_WINDOWS.log_max_window_minutes + 1
-    )
+def test_get_log_lines_narrowed_to_a_time_keeps_the_entries_of_that_time() -> None:
+    # Whoever asks was shown each entry with its time first, and narrows by what it
+    # saw. Matched against the service's words alone, a minute would name nothing.
+    some_minute = _an_alert_time(seed=SOME_SEED)
+    an_entry_of_that_minute = _an_entry(some_minute)
+    that_minute_s_hour_and_minute = f"T{some_minute:%H:%M}"
 
     Scenario() \
-        .given(
-            some_window_start, some_text_no_entry_says, an_over_span_window_end
-        ) \
         .when(
             lambda: get_log_lines(
                 SOME_SERVICE,
-                window_start=an_iso_minute(some_window_start),
-                window_end=an_iso_minute(an_over_span_window_end),
-                containing=some_text_no_entry_says,
-                fetch=_a_log_source_holding([_an_entry(some_window_start)]),
+                alert_time=an_iso_minute(some_minute),
+                containing=that_minute_s_hour_and_minute,
+                fetch=_a_log_source_holding([
+                    _an_entry(some_minute - timedelta(minutes=1)),
+                    an_entry_of_that_minute
+                ]),
                 settings=CONFIGURED_WINDOWS
             )
         ) \
-        .then(all_of(
-            _the_clamp_was_reported_first(),
-            _the_lines_after_the_warning_are([])
-        ))
+        .then(
+            _the_entries_are([an_entry_of_that_minute])
+        )
 
 
 @pytest.mark.unit
@@ -777,46 +773,46 @@ def test_an_unreachable_source_surfaces_as_a_failure() -> None:
         )
 
 
-def _the_lines_are(expected: list[str]) -> Assertion[list[str]]:
-    """Exactly these lines, in this order.
+def _the_entries_are(expected: list[LogEntry]) -> Assertion[LogsRead]:
+    """Exactly what the source handed over, in this order, each with its time.
 
-    Order matters because a reader takes log lines as a sequence of events, and
-    exactness because the lines deliberately left out are half of what each of
+    Order matters because a reader takes a log as a sequence of events, and
+    exactness because the entries deliberately left out are half of what each of
     these tests is about.
     """
-    def assertion(served: list[str]) -> bool:
-        if served != expected:
-            raise AssertionError(f"Expected lines {expected}, got {served}.")
+    def assertion(served: LogsRead) -> bool:
+        wanted = [DatedEntry(at=entry.at, text=entry.text)
+                  for entry in expected if entry.at is not None]
+
+        if served.entries != wanted:
+            raise AssertionError(f"Expected the entries {[str(entry) for entry in wanted]}, got "
+                                 f"{[str(entry) for entry in served.entries]}")
 
         return True
 
     return assertion
 
 
-def _the_clamp_was_reported_first() -> Assertion[list[str]]:
-    """That the caller is told before it is shown anything.
-
-    First rather than anywhere, because a model that asked for three hours,
-    silently got one, and found nothing would read the absence of evidence as
-    evidence of absence - and a warning after the lines is one it has already
-    drawn a conclusion past.
-    """
-    def assertion(served: list[str]) -> bool:
-        if not served:
-            raise AssertionError("Expected a clamp warning, got nothing at all.")
-
-        if not served[0].startswith(A_CLAMP_WARNING):
-            raise AssertionError(f"Expected a clamp warning first, got [{served[0]}].")
+def _the_remarks_are(expected: list[str]) -> Assertion[LogsRead]:
+    """What the tier says of the read, apart from what the service said."""
+    def assertion(served: LogsRead) -> bool:
+        if served.remarks != expected:
+            raise AssertionError(f"Expected the remarks {expected}, got {served.remarks}")
 
         return True
 
     return assertion
 
 
-def _the_lines_after_the_warning_are(expected: list[str]) -> Assertion[list[str]]:
-    def assertion(served: list[str]) -> bool:
-        if served[1:] != expected:
-            raise AssertionError(f"Expected lines {expected} after it, got {served[1:]}.")
+def _the_window_served_was(since: datetime, until: datetime) -> Assertion[LogsRead]:
+    """The minutes the answer says it is about: told of more, a reader takes the
+    ones it was not served for minutes the service said nothing in."""
+    def assertion(served: LogsRead) -> bool:
+        if (served.since, served.until) != (since, until):
+            raise AssertionError(
+                f"Expected the window [{since}..{until}] served, got "
+                f"[{served.since}..{served.until}]."
+            )
 
         return True
 
@@ -849,7 +845,7 @@ def _an_alert_time(*, seed: int) -> datetime:
 
 
 def _an_entry(at: datetime, saying: str = "some log line") -> LogEntry:
-    return LogEntry(at=at, text=f"{an_iso_minute(at)} INFO target-service: {saying}")
+    return LogEntry(at=at, text=f"INFO target-service: {saying}")
 
 
 def _an_undated_entry(text: str) -> LogEntry:
@@ -857,10 +853,9 @@ def _an_undated_entry(text: str) -> LogEntry:
 
 
 def _an_error_with_a_traceback(at: datetime) -> LogEntry:
-    """One error as a service logs it: a stamped line, and a traceback whose
-    lines carry no time of their own."""
+    """One error as a service logs it: the line announcing it, and its traceback."""
     return LogEntry(at=at, text="\n".join((
-        f"{an_iso_minute(at)} ERROR target-service: request failed",
+        "ERROR target-service: request failed",
         "Traceback (most recent call last):",
         f'  File "{SOME_FAULTING_FILE}", line 41, in average',
         "ZeroDivisionError: division by zero"

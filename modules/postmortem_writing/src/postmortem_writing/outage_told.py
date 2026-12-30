@@ -137,7 +137,7 @@ def the_outage_told(evidence: IncidentEvidence, measured: Measurements) -> list[
             f"nothing of it anywhere else. Where the chain's first step says nobody "
             f"using the service saw anything wrong, cite those log lines for it "
             f"without saying what they show."
-            if labels_reaching_into(evidence.log_lines, stopped,
+            if labels_reaching_into(evidence.log_entries, stopped,
                                     measured.metrics_resumed_at) else
             "Nothing is known of how the service did over that stretch: say nothing of it."
         ]
@@ -246,11 +246,11 @@ def _the_logs_reaching_into(evidence: IncidentEvidence,
     Up to where they reach and no further - where they end before the reading
     did, the service may have stopped with its metrics.
     """
-    if (not evidence.log_lines and evidence.log_reading_ended is None
+    if (not evidence.log_entries and evidence.log_reading_ended is None
             and not evidence.logs_narrowed_to):
         return "No logs were read."
 
-    labels = labels_reaching_into(evidence.log_lines, metrics_stopped_at, metrics_resumed_at)
+    labels = labels_reaching_into(evidence.log_entries, metrics_stopped_at, metrics_resumed_at)
     reached = (
         f"Log lines read reach into it until {figure_named(LOGS_REACH_UNTIL_FIGURE, figures)}: "
         f"{', '.join(f'[{label}]' for label in labels)}. They are the service's own account "

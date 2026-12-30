@@ -51,9 +51,7 @@ CONFIGURED_WINDOWS = as_handed(EvidenceWindows)(
 
 @pytest.mark.unit
 def test_logs_read_for_no_alert_and_no_window_span_the_ceiling_up_to_now() -> None:
-    # A source answers for a window, so a read naming none is given one - and
-    # nothing longer was asked for, so it is no clamp and there is nothing to
-    # warn the caller about.
+    # A source answers for a window, so a read naming none is given one.
     some_now = _a_minute_ago(0)
 
     Scenario() \
@@ -66,8 +64,7 @@ def test_logs_read_for_no_alert_and_no_window_span_the_ceiling_up_to_now() -> No
         .then(
             _the_window_resolved_to(ResolvedWindow(
                 start=some_now - timedelta(minutes=CONFIGURED_WINDOWS.log_max_window_minutes),
-                end=some_now,
-                clamped=False
+                end=some_now
             ))
         )
 
@@ -86,8 +83,7 @@ def test_metrics_read_for_no_alert_and_no_window_span_their_own_ceiling_up_to_no
         .then(
             _the_window_resolved_to(ResolvedWindow(
                 start=some_now - timedelta(minutes=CONFIGURED_WINDOWS.metrics_window_minutes),
-                end=some_now,
-                clamped=False
+                end=some_now
             ))
         )
 
@@ -111,8 +107,7 @@ def test_a_log_window_spans_the_configured_lookback_and_lookahead() -> None:
                 ),
                 end=some_alert_time + timedelta(
                     minutes=CONFIGURED_WINDOWS.log_initial_lookahead_minutes
-                ),
-                clamped=False
+                )
             ))
         )
 
@@ -123,8 +118,6 @@ def test_a_log_window_whose_lookahead_runs_past_now_ends_at_now() -> None:
         minutes=CONFIGURED_WINDOWS.log_initial_lookahead_minutes - 1
     )
 
-    # Stopping at "now" is not the span clamp, so there is nothing to warn the
-    # caller about.
     Scenario() \
         .given(
             now_before_the_lookahead_ends
@@ -141,8 +134,7 @@ def test_a_log_window_whose_lookahead_runs_past_now_ends_at_now() -> None:
                 start=SOME_ALERT_TIME - timedelta(
                     minutes=CONFIGURED_WINDOWS.log_initial_lookback_minutes
                 ),
-                end=now_before_the_lookahead_ends,
-                clamped=False
+                end=now_before_the_lookahead_ends
             ))
         )
 
@@ -168,8 +160,7 @@ def test_an_explicit_log_window_exactly_on_the_ceiling_is_used_as_given() -> Non
         .then(
             _the_window_resolved_to(ResolvedWindow(
                 start=some_window_start,
-                end=window_end_exactly_on_the_ceiling,
-                clamped=False
+                end=window_end_exactly_on_the_ceiling
             ))
         )
 
@@ -195,39 +186,37 @@ def test_an_explicit_window_overrides_the_alert_time() -> None:
         .then(
             _the_window_resolved_to(ResolvedWindow(
                 start=some_unrelated_window_start,
-                end=some_unrelated_window_end,
-                clamped=False
+                end=some_unrelated_window_end
             ))
         )
 
 
 @pytest.mark.unit
-def test_an_over_span_log_window_is_clamped_forward_from_its_start() -> None:
-    some_window_start = _an_alert_time(seed=SOME_SEED)
-    window_end_past_the_ceiling = some_window_start + timedelta(
+def test_an_over_span_log_window_is_clamped_back_from_its_end() -> None:
+    some_window_end = _an_alert_time(seed=SOME_SEED)
+    window_start_past_the_ceiling = some_window_end - timedelta(
         minutes=CONFIGURED_WINDOWS.log_max_window_minutes + 1
     )
 
-    # Anchored at the start: the earliest minutes are the ones that explain
-    # onset, so an over-wide request loses its tail, never its head.
+    # Anchored at the end: the last minutes are the ones certainly inside the
+    # incident, so an over-wide request loses its head, never its tail.
     Scenario() \
         .given(
-            some_window_start, window_end_past_the_ceiling
+            window_start_past_the_ceiling, some_window_end
         ) \
         .when(
             lambda: resolve_log_window(
-                window_start=an_iso_minute(some_window_start),
-                window_end=an_iso_minute(window_end_past_the_ceiling),
+                window_start=an_iso_minute(window_start_past_the_ceiling),
+                window_end=an_iso_minute(some_window_end),
                 settings=CONFIGURED_WINDOWS
             )
         ) \
         .then(
             _the_window_resolved_to(ResolvedWindow(
-                start=some_window_start,
-                end=some_window_start + timedelta(
+                start=some_window_end - timedelta(
                     minutes=CONFIGURED_WINDOWS.log_max_window_minutes
                 ),
-                clamped=True
+                end=some_window_end
             ))
         )
 
@@ -249,8 +238,7 @@ def test_a_log_window_with_only_a_start_is_clamped_forward_from_it() -> None:
                 start=some_window_start,
                 end=some_window_start + timedelta(
                     minutes=CONFIGURED_WINDOWS.log_max_window_minutes
-                ),
-                clamped=True
+                )
             ))
         )
 
@@ -272,8 +260,7 @@ def test_a_log_window_with_only_an_end_is_clamped_back_from_it() -> None:
                 start=some_window_end - timedelta(
                     minutes=CONFIGURED_WINDOWS.log_max_window_minutes
                 ),
-                end=some_window_end,
-                clamped=True
+                end=some_window_end
             ))
         )
 
@@ -296,8 +283,7 @@ def test_a_metrics_window_spans_the_metrics_window_on_both_sides_of_the_alert() 
         .then(
             _the_window_resolved_to(ResolvedWindow(
                 start=some_alert_time - metrics_window,
-                end=some_alert_time + metrics_window,
-                clamped=False
+                end=some_alert_time + metrics_window
             ))
         )
 
@@ -324,8 +310,7 @@ def test_a_metrics_window_that_runs_past_now_ends_at_now() -> None:
                 start=SOME_ALERT_TIME - timedelta(
                     minutes=CONFIGURED_WINDOWS.metrics_window_minutes
                 ),
-                end=now_before_the_window_ends,
-                clamped=False
+                end=now_before_the_window_ends
             ))
         )
 
@@ -353,8 +338,7 @@ def test_a_metrics_window_wider_than_the_log_ceiling_is_not_clamped() -> None:
         .then(
             _the_window_resolved_to(ResolvedWindow(
                 start=some_window_start,
-                end=window_end_past_only_the_log_ceiling,
-                clamped=False
+                end=window_end_past_only_the_log_ceiling
             ))
         )
 
@@ -382,8 +366,7 @@ def test_an_over_span_metrics_window_is_clamped_to_the_metrics_span() -> None:
                 start=some_window_start,
                 end=some_window_start + timedelta(
                     minutes=CONFIGURED_WINDOWS.metrics_window_minutes
-                ),
-                clamped=True
+                )
             ))
         )
 
@@ -391,9 +374,9 @@ def test_an_over_span_metrics_window_is_clamped_to_the_metrics_span() -> None:
 def _the_window_resolved_to(expected: ResolvedWindow) -> Assertion[ResolvedWindow]:
     """The whole window, compared as one value.
 
-    Whole rather than field by field, because the three answers are one
-    decision: a resolver that got the start right and the clamp flag wrong has
-    not half-passed, it has told the caller something untrue about what it read.
+    Whole rather than field by field, because the two answers are one decision: a
+    resolver that got the start right and the end wrong has not half-passed, it
+    has read another window.
     """
     def assertion(resolved: ResolvedWindow) -> bool:
         if resolved != expected:

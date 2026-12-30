@@ -2,10 +2,10 @@
 
 Built from a `LogsState`. Everything it says is what the port promises and the
 port's suite pins over both adapters: what the service logged in the window, both
-ends included, as written and in the order logged; an entry with no time whatever
-the window; a service that logged nothing in it an empty answer, and only that;
-and a source nothing reaches, or one asked about a service whose log it does not
-hold, `LogSourceUnavailable`, never an empty answer.
+ends included, as written but for the time it opened with and in the order logged;
+an entry with no time whatever the window; a service that logged nothing in it an
+empty answer, and only that; and a source nothing reaches, or one asked about a
+service whose log it does not hold, `LogSourceUnavailable`, never an empty answer.
 """
 
 from __future__ import annotations

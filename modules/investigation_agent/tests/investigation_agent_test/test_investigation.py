@@ -15,7 +15,7 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Callable, Collection, Mapping
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 from typing import Any
 from unittest.mock import Mock, call, create_autospec
 
@@ -51,6 +51,7 @@ from core import new_id, parse_iso, the_minute, to_iso
 from core.models import AlarmClaim, Alert
 from core.still_wanted import StillWanted
 from evidence_contract import (
+    DatedEntry,
     DeploymentChanges,
     FileRead,
     MetricBucket,
@@ -4110,7 +4111,10 @@ def test_what_a_retrieval_returned_is_published_with_it() -> None:
     # The lines themselves, not a reference to fetch them again: the log store
     # moves on, and a page that re-asked would show what the service says now
     # rather than what Argus read.
-    some_lines = ["11:02 ERROR checkout failed", "11:03 ERROR checkout failed"]
+    some_entries = [
+        DatedEntry(at=datetime(2026, 8, 20, 11, minute, tzinfo=UTC), text="ERROR checkout failed")
+        for minute in (2, 3)
+    ]
     published: list[IncidentEvent] = []
     investigation = an_investigation(
         a_model_that_says(
@@ -4122,13 +4126,13 @@ def test_what_a_retrieval_returned_is_published_with_it() -> None:
     Scenario() \
         .given(
             calling(investigation.metrics_showed(a_window_that_starts_calm())),
-            calling(investigation.logs_showed(some_lines))
+            calling(investigation.logs_showed(some_entries))
         ) \
         .when(
             lambda: investigation.investigate(publisher=published.append)
         ) \
         .then(
-            _the_lines_published_were(published, some_lines)
+            _the_entries_published_were(published, some_entries)
         )
 
 
@@ -4608,7 +4612,10 @@ def test_a_log_read_too_large_for_the_room_left_is_withheld_and_said_to_be() -> 
     # of two turns' cost and a little leaves the little for what it is sent.
     a_turn_worth_of_tokens = 1000
     some_room_for_what_it_is_sent = 500
-    a_line_larger_than_the_room = "11:02 ERROR checkout failed " * some_room_for_what_it_is_sent
+    an_entry_larger_than_the_room = DatedEntry(
+        at=datetime(2026, 8, 20, 11, 2, tzinfo=UTC),
+        text="ERROR checkout failed " * some_room_for_what_it_is_sent
+    )
     published: list[IncidentEvent] = []
     investigation = an_investigation(
         a_model_that_says(
@@ -4621,7 +4628,7 @@ def test_a_log_read_too_large_for_the_room_left_is_withheld_and_said_to_be() -> 
     Scenario() \
         .given(
             calling(investigation.metrics_showed(a_window_that_starts_calm())),
-            calling(investigation.logs_showed([a_line_larger_than_the_room]))
+            calling(investigation.logs_showed([an_entry_larger_than_the_room]))
         ) \
         .when(
             lambda: investigation.investigate(publisher=published.append)
@@ -4631,7 +4638,7 @@ def test_a_log_read_too_large_for_the_room_left_is_withheld_and_said_to_be() -> 
                 _what_the_model_saw_on_turn(investigation.model, turn=1,
                                             mentions=THE_ANSWER_WITHHELD),
                 _what_the_model_saw_on_turn_avoids(investigation.model, turn=1,
-                                                   forbidden=a_line_larger_than_the_room),
+                                                   forbidden=an_entry_larger_than_the_room.text),
                 _no_lines_were_published(published),
                 _the_reads_said_to_have_been_withheld(published, LOGS_TOOL)
             )
@@ -4921,18 +4928,19 @@ def _the_windows_asked_about_were(published: list[IncidentEvent],
     return assertion
 
 
-def _the_lines_published_were(published: list[IncidentEvent],
-                              lines: list[str]) -> Assertion[Findings]:
+def _the_entries_published_were(published: list[IncidentEvent],
+                                entries: list[DatedEntry]) -> Assertion[Findings]:
     def assertion(dont_care_findings: Findings) -> bool:
         retrieved = [event for event in published if isinstance(event, LogsRetrieved)]
         if not retrieved:
             raise AssertionError(
-                "Expected the lines that came back to be published, and none were."
+                "Expected the entries that came back to be published, and none were."
             )
 
-        retrieved_lines = retrieved[0].lines
-        if retrieved_lines != lines:
-            raise AssertionError(f"Expected the lines {lines}, got {retrieved_lines}.")
+        if retrieved[0].entries != entries:
+            raise AssertionError(
+                f"Expected the entries {entries} published, got {retrieved[0].entries}."
+            )
 
         return True
 

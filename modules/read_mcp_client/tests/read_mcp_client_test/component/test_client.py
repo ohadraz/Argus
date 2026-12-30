@@ -48,11 +48,12 @@ from argus_testkit.assertions import (
     the_error_mentioned,
 )
 from argus_testkit.scenario import Scenario, attempting, calling
-from core import to_iso
+from core import the_minute, to_iso
 from core.replay import Receipts
 from evidence_contract import (
     ChangeEvent,
     EvidenceWindows,
+    LogsRead,
     MetricBucket,
     PodPlacement,
     RuleLine,
@@ -106,9 +107,13 @@ def test_get_log_lines_reaches_the_real_read_mcp_server(
                 service=SOME_SERVICE, alert_time=an_iso_minute(some_minute)
             ))
         ) \
-        .then(
-            _the_returned_lines_are(some_logs)
-        )
+        .then(all_of(
+            _the_returned_lines_are(some_logs),
+            _the_window_served_was(
+                some_minute - timedelta(minutes=EvidenceWindows().log_initial_lookback_minutes),
+                some_minute + timedelta(minutes=EvidenceWindows().log_initial_lookahead_minutes)
+            )
+        ))
 
 
 @pytest.mark.component
@@ -317,15 +322,15 @@ def test_one_session_serves_every_call_made_over_it(
     identically. What it rules out is the failure that matters: a second call
     over a held session raising rather than answering.
     """
-    some_logs = ["INFO some line"]
+    # Recent enough to be inside the window each read takes up to now.
+    some_recent_minute = the_minute(datetime.now(UTC)) - timedelta(minutes=5)
     the_target_service_has = partial(_the_target_service_has, running_read_mcp)
 
     Scenario() \
         .given(
             calling(the_target_service_has(
-                metrics=[a_metric_at(
-                    datetime.now(UTC).replace(second=0, microsecond=0) - timedelta(minutes=5))],
-                logs=some_logs
+                metrics=[a_metric_at(some_recent_minute)],
+                logs=[a_success_line_at(some_recent_minute)]
             )),
             calling(_the_platform_deployed(argo_cd, []))
         ) \
@@ -632,7 +637,7 @@ def _the_placements_are(expected: list[PodPlacement]) -> Assertion[list[PodPlace
 class _ThreeAnswers(NamedTuple):
     """What each of three tools said, over one session."""
 
-    lines: list[str]
+    read: LogsRead
     buckets: list[MetricBucket]
     changes: list[ChangeEvent]
 
@@ -641,7 +646,7 @@ def _every_channel_in_turn(read: ReadTier) -> _ThreeAnswers:
     some_window = datetime(2026, 8, 20, 11, 45, 0, tzinfo=UTC)
 
     return _ThreeAnswers(
-        lines=read.get_log_lines(service=SOME_SERVICE),
+        read=read.get_log_lines(service=SOME_SERVICE),
         buckets=read.get_metrics_summary(service=SOME_SERVICE),
         changes=read.get_change_events(
             SOME_SERVICE,
@@ -653,10 +658,10 @@ def _every_channel_in_turn(read: ReadTier) -> _ThreeAnswers:
 
 def _every_call_was_answered() -> Assertion[_ThreeAnswers]:
     def assertion(answers: _ThreeAnswers) -> bool:
-        if not answers.lines:
+        if not answers.read.entries:
             raise AssertionError(
-                f"Expected the first call over the session to return lines, "
-                f"got {answers.lines}."
+                f"Expected the first call over the session to return entries, "
+                f"got [{answers.read}]."
             )
 
         if not answers.buckets:
@@ -800,11 +805,11 @@ def _drilling_down_from_metrics_to_logs(endpoint: ReadMcpEndpoint,
 
         return _DrillDown(
             onset=to_iso(onset),
-            lines=read.get_log_lines(
+            lines=_the_lines_of(read.get_log_lines(
                 service=SOME_SERVICE,
                 window_start=window_start,
                 window_end=window_end
-            )
+            ))
         )
 
     return _asking_the_server(endpoint, both_phases)
@@ -857,9 +862,26 @@ def _the_onset_is(expected: str) -> Assertion[_DrillDown]:
     return assertion
 
 
-def _the_returned_lines_are(expected: list[str]) -> Assertion[list[str]]:
-    def assertion(lines: list[str]) -> bool:
-        return _lines_match(lines, expected)
+def _the_lines_of(read: LogsRead) -> list[str]:
+    """Each entry as it is said, its time first: for this service, the line it
+    logged."""
+    return [str(entry) for entry in read.entries]
+
+
+def _the_returned_lines_are(expected: list[str]) -> Assertion[LogsRead]:
+    def assertion(read: LogsRead) -> bool:
+        return _lines_match(_the_lines_of(read), expected)
+
+    return assertion
+
+
+def _the_window_served_was(since: datetime, until: datetime) -> Assertion[LogsRead]:
+    def assertion(read: LogsRead) -> bool:
+        if (read.since, read.until) != (since, until):
+            raise AssertionError(f"Expected the window served to be [{since}..{until}], got "
+                                 f"[{read.since}..{read.until}].")
+
+        return True
 
     return assertion
 

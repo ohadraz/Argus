@@ -115,7 +115,7 @@ def the_executive_summary(evidence: IncidentEvidence,
 
     return " ".join([
         *_when_and_for_how_long(measured,
-                                read=(bool(evidence.log_lines)
+                                read=(bool(evidence.log_entries)
                                       or evidence.log_reading_ended is not None
                                       or bool(evidence.logs_narrowed_to)),
                                 narrowed_to=evidence.logs_narrowed_to,

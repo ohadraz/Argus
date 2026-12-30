@@ -77,6 +77,7 @@ from postmortem_writing_test.framework.builders import (
     a_candidate,
     a_change,
     a_lead,
+    a_log_of,
     a_measured_incident,
     a_resolution,
     a_submission_of,
@@ -146,7 +147,7 @@ def test_the_brief_carries_every_section_whole_and_in_order() -> None:
     # incident with no word of it, and nothing after this would notice.
     Scenario() \
         .given(
-            evidence := an_evidence_bundle(log_lines=["dont care"]),
+            evidence := an_evidence_bundle(),
             measured := a_measured_incident()
         ) \
         .when(
@@ -170,6 +171,7 @@ def test_the_model_is_told_everything_the_walk_produced() -> None:
     some_candidate = "flag toggle on checkout-fallback - confirmed"
     some_action = "disabled checkout-fallback restored - confirmed"
     some_log_line = "ERROR checkout: fallback unavailable"
+    some_logged_at = to_iso(ONSET)
 
     Scenario() \
         .given(
@@ -177,7 +179,7 @@ def test_the_model_is_told_everything_the_walk_produced() -> None:
                                            timeline=[a_timeline_entry(some_timeline_line)],
                                            candidates=[a_candidate(some_candidate)],
                                            actions=[an_action(some_action)],
-                                           log_lines=[some_log_line])
+                                           log_lines=[f"{some_logged_at} {some_log_line}"])
         ) \
         .when(
             lambda: opening_ask(evidence, a_measured_incident())
@@ -292,7 +294,7 @@ def test_a_log_group_s_minute_off_the_day_it_began_is_written_in_with_its_day() 
         ) \
         .when(
             lambda: figures_shown(evidence, a_measured_incident())[
-                f"{grouped([some_line], None, ONSET.date())[0].label}.3"]
+                f"{grouped(a_log_of(some_line), None, ONSET.date())[0].label}.3"]
         ) \
         .then(
             the_answer_was(Figure(given="12:00", written="Sep 03, 12:00 UTC"))
@@ -905,6 +907,7 @@ def test_a_metrics_gap_names_the_log_lines_read_that_reach_into_it() -> None:
     # the shop was doing. Told only which lines reached in, one wrote that
     # nothing was known after the onset - so how far they reach is said too.
     some_line_inside = f"{to_iso(ONSET + timedelta(minutes=5))} WARN io-shop: some warning"
+    its_label = grouped(a_log_of(some_line_inside), None, ONSET.date())[0].label
 
     Scenario() \
         .given(
@@ -916,7 +919,7 @@ def test_a_metrics_gap_names_the_log_lines_read_that_reach_into_it() -> None:
         ) \
         .then(all_of(
             says_on_one_line("reach into it until", f"{{{LOGS_REACH_UNTIL_FIGURE}}}",
-                             f"[{grouped([some_line_inside], None, ONSET.date())[0].label}]"),
+                             f"[{its_label}]"),
             does_not_say("nobody could see"),
             does_not_say("unobserved")))
 

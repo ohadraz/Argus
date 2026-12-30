@@ -26,6 +26,7 @@ from postmortem_writing_test.framework.builders import (
     AN_HOUR,
     ONSET,
     RECOVERED_AT,
+    a_log_of,
     a_measured_incident,
     a_resolution,
     an_action,
@@ -189,6 +190,7 @@ def test_a_log_line_logged_once_the_metrics_resumed_is_not_named_as_reaching_int
     some_line_inside = f"{to_iso(ONSET + timedelta(minutes=3))} WARN io-shop: some warning"
     some_line_after = f"{to_iso(ONSET + timedelta(minutes=8))} ERROR io-shop: some failure"
     some_resumption = ONSET + timedelta(minutes=5)
+    its_label = grouped(a_log_of(some_line_inside), None, ONSET.date())[0].label
 
     Scenario() \
         .given(
@@ -201,8 +203,7 @@ def test_a_log_line_logged_once_the_metrics_resumed_is_not_named_as_reaching_int
             lambda: the_outage_told(evidence, measured)
         ) \
         .then(
-            says(f": [{grouped([some_line_inside], None, ONSET.date())[0].label}]. They are "
-                 f"the service's own account")
+            says(f": [{its_label}]. They are the service's own account")
         )
 
 
@@ -335,6 +336,35 @@ def test_the_log_lines_reaching_into_a_metrics_gap_are_the_service_s_account_of_
         .then(
             says_on_one_line("reach into it until", "the service's own account of that stretch")
         )
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("some_text", [
+    "2026-09-02 12:0{minute}:00,123 ERROR checkout: fallback unavailable",
+    '{{"asctime": "2026-09-02 12:0{minute}:00,123", "level": "ERROR", "message": "unavailable"}}'
+], ids=["pythons-default-format", "json"])
+def test_logs_reach_into_the_stretch_by_their_entries_times_whatever_their_text(
+        some_text: str) -> None:
+    # A store that dates its entries hands the text over as the service wrote it.
+    # With the time looked for in the text, every one of these was logged at no
+    # time, and the document said no log line reached in.
+    minutes_into_it = range(1, 9)
+    the_last_logged_at = ONSET + timedelta(minutes=minutes_into_it[-1])
+
+    Scenario() \
+        .given(
+            evidence := an_evidence_bundle(log_lines=[
+                f"{to_iso(ONSET + timedelta(minutes=minute))} {some_text.format(minute=minute)}"
+                for minute in minutes_into_it]),
+            measured := a_measured_incident(back_to_normal_at=None, metrics_stopped_at=ONSET)
+        ) \
+        .when(
+            lambda: the_outage_told(evidence, measured)
+        ) \
+        .then(all_of(
+            says_on_one_line("reach into it until", to_iso(the_last_logged_at)),
+            does_not_say("No log line read reaches into it")
+        ))
 
 
 @pytest.mark.unit
@@ -487,7 +517,7 @@ def test_a_line_a_narrowed_read_returned_past_the_whole_reading_is_said_beside_i
     Scenario() \
         .given(
             evidence := some_evidence.model_copy(
-                update={"log_lines": [some_line_past_it],
+                update={"log_entries": a_log_of(some_line_past_it),
                         "log_reading_ended": some_whole_reading_end}),
             measured := a_measured_incident(back_to_normal_at=None, metrics_stopped_at=ONSET)
         ) \

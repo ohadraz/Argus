@@ -30,9 +30,11 @@ from core.replay import Recorder
 from evidence_contract import (
     ChangeEvent,
     ChangeKind,
+    DatedEntry,
     DeploymentChanges,
     EvidenceWindows,
     FlagChange,
+    LogsRead,
     MetricBucket,
     Ownership,
     PodPlacement,
@@ -3942,20 +3944,33 @@ def _the_logs_of(incident: Incident) -> LogFetcher:
     A read narrowed to a text keeps only the lines containing it, matched
     without regard to case, as the read tier keeps them - so the eval measures
     the tool a deployment runs, and a narrowing that hides the cause hides it
-    here too.
+    here too. A window wider than the ceiling is served its end, as there.
     """
     def fetch(*, service: str, window_start: str, window_end: str,
-              containing: str | None) -> list[str]:
-        start = parse_iso(window_start)
-        end = parse_iso(window_end)
+              containing: str | None) -> LogsRead:
+        start, end = EvidenceWindows().the_log_window_served(parse_iso(window_start),
+                                                             parse_iso(window_end))
 
-        return [
-            line for line in incident.log_lines
-            if start <= _when(line) <= end
-            and (containing is None or containing.casefold() in line.casefold())
-        ]
+        return LogsRead(
+            since=start,
+            until=end,
+            entries=[
+                entry for entry in map(_as_an_entry, incident.log_lines)
+                if start <= entry.at <= end
+                and (containing is None or containing.casefold() in str(entry).casefold())
+            ],
+            remarks=[]
+        )
 
     return fetch
+
+
+def _as_an_entry(log_line: str) -> DatedEntry:
+    """A line of the incident's log as the read tier hands it over: the time it
+    opens with apart from what it says."""
+    stamp, _, said = log_line.partition(" ")
+
+    return DatedEntry(at=parse_iso(stamp), text=said)
 
 
 def _the_changes_of(incident: Incident) -> Callable[[str, str, str], list[ChangeEvent]]:
@@ -3971,11 +3986,6 @@ def _the_changes_of(incident: Incident) -> Callable[[str, str, str], list[Change
         ]
 
     return fetch
-
-
-def _when(log_line: str) -> datetime:
-    """The instant a log line reports, read off its own prefix."""
-    return parse_iso(log_line.split(" ", 1)[0])
 
 
 def _scored(case: str, bar: Fraction, satisfy: Assertion[Run]) -> Assertion[list[Run]]:

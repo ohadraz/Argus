@@ -128,7 +128,7 @@ def figures_shown(evidence: IncidentEvidence, measured: Measurements) -> dict[st
     listed = the_evidence_listed(evidence, measured)
     walked = _the_walk_s_labels(evidence)
     day = the_day_it_began(evidence, measured)
-    groups = the_groups_of(evidence.log_lines, measured.metrics_stopped_at, day,
+    groups = the_groups_of(evidence.log_entries, measured.metrics_stopped_at, day,
                            acted_at=evidence.first_acted_at,
                            metrics_resumed_at=measured.metrics_resumed_at)
     in_a_group = {group.cited.label for group in groups}

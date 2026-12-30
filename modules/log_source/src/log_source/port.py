@@ -2,9 +2,9 @@
 
 Named for the role, and answered by one adapter named for whose wire it reads.
 What is asked is what one service logged over one window, and what crosses is the
-entries themselves, as the service wrote them - so a source holding many services'
-logs, or years of one, is asked for the part an incident is about. What a reader
-narrows them to is the read tier's.
+entries themselves, as the service wrote them but for the time each opened with - so
+a source holding many services' logs, or years of one, is asked for the part an
+incident is about. What a reader narrows them to is the read tier's.
 """
 
 from __future__ import annotations
@@ -40,6 +40,9 @@ class LogSource(Protocol):
                  /) -> list[LogEntry]:
         """What `service` logged from `started_at` to `ended_at`, both included,
         in the order it was logged.
+
+        An adapter that reads an entry's time out of its text hands the text on
+        without it, so the time is said once, in `at`.
 
         An entry with no time is handed over whatever the window is, since nobody
         can say it is outside it. Nothing at all means the service logged nothing in

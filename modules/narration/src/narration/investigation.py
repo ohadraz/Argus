@@ -167,8 +167,8 @@ def _said_of_metrics_retrieved(event: MetricsRetrieved) -> Said:
 
 def _said_of_logs_retrieved(event: LogsRetrieved) -> Said:
     who = INVESTIGATOR
-    # An item is an entry, and one entry may run over several lines.
-    read = sum(entry.count("\n") + 1 for entry in event.lines)
+    # One entry may run over several lines.
+    read = sum(entry.text.count("\n") + 1 for entry in event.entries)
     text = f"Read back {read} log line{'s' if read != 1 else ''}{_narrowed(event.containing)}"
 
     return Said(who=who, text=text)

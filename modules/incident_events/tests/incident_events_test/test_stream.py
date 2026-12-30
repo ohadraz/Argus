@@ -25,6 +25,7 @@ from core import new_id
 from core.models import IncidentStatus, Reference
 from core.stored import FIRST_SHAPE, NewerShape, Shapes, Stored, Upcaster
 from evidence_contract import (
+    DatedEntry,
     DeploymentChanges,
     FileRead,
     PodPlacement,
@@ -82,7 +83,7 @@ from mitigation_contract import (
 
 from incident_events_test.framework.assertions import it_carries, it_reports, it_was_refused
 from incident_events_test.framework.events import (
-    SOME_LOG_LINE,
+    SOME_LOG_ENTRY,
     SOME_WINDOW_END,
     SOME_WINDOW_START,
 )
@@ -101,9 +102,13 @@ SOME_DIFF = DeploymentChanges(
     lists_every_file=True
 )
 # What a step from an event's shape to the next one adds, where no release has
-# shipped a step: a line no event here is published with, so an event carrying
+# shipped a step: an entry no event here is published with, so an event carrying
 # it was brought up through the step and not read as it was stored.
-A_LINE_A_STEP_WROTE = "written by the step to the next shape"
+AN_ENTRY_A_STEP_WROTE = DatedEntry(at=SOME_LOG_ENTRY.at,
+                                   text="written by the step to the next shape")
+# The shape a log read was stored in while its entries were lines of text, each
+# opening with its time.
+THE_SHAPE_OF_LINES = FIRST_SHAPE + 1
 # A kind of event no release of this one publishes - as a newer release's
 # would read to it.
 SOME_KIND_NO_RELEASE_PUBLISHES = "some-kind-of-event-yet-to-come"
@@ -117,14 +122,14 @@ A_REQUEST_FOR_EVERY_LINE = RetrievalRequested(incident_id=new_id(),
                                               window_start=SOME_WINDOW_START,
                                               window_end=SOME_WINDOW_END)
 A_READ_OF_EVERY_LINE = LogsRetrieved(incident_id=new_id(), window_start=SOME_WINDOW_START,
-                                     window_end=SOME_WINDOW_END, lines=[SOME_LOG_LINE])
+                                     window_end=SOME_WINDOW_END, entries=[SOME_LOG_ENTRY])
 A_NARROWED_REQUEST = RetrievalRequested(incident_id=new_id(),
                                         channel=RetrievalChannel.LOGS,
                                         window_start=SOME_WINDOW_START,
                                         window_end=SOME_WINDOW_END,
                                         containing=SOME_TEXT_TO_NARROW_TO)
 A_NARROWED_READ = LogsRetrieved(incident_id=new_id(), window_start=SOME_WINDOW_START,
-                                window_end=SOME_WINDOW_END, lines=[SOME_LOG_LINE],
+                                window_end=SOME_WINDOW_END, entries=[SOME_LOG_ENTRY],
                                 containing=SOME_TEXT_TO_NARROW_TO)
 
 
@@ -146,11 +151,11 @@ def test_a_stored_event_in_an_older_shape_is_brought_up_before_it_is_read() -> N
     Scenario() \
         .given(
             published := _some_logs_retrieved(),
-            one_step_on := _a_release_one_step_on(published.kind, _a_step_adding_a_line)
+            one_step_on := _a_release_one_step_on(published.kind, _a_step_adding_an_entry)
         ) \
         .when(lambda: parse_stored_event(published.kind, EVENT_SHAPES.current(published.kind),
                                          published.model_dump(mode="json"), one_step_on)) \
-        .then(it_carries([SOME_LOG_LINE, A_LINE_A_STEP_WROTE]))
+        .then(it_carries([SOME_LOG_ENTRY, AN_ENTRY_A_STEP_WROTE]))
 
 
 @pytest.mark.unit
@@ -209,16 +214,98 @@ def test_an_event_whose_kind_has_taken_no_step_is_written_in_the_first_shape() -
 
 
 @pytest.mark.unit
-@pytest.mark.parametrize("published", [A_REQUEST_FOR_EVERY_LINE, A_READ_OF_EVERY_LINE],
-                         ids=["the-request", "the-read"])
+@pytest.mark.parametrize(("published", "stored"), [
+    (A_REQUEST_FOR_EVERY_LINE,
+     A_REQUEST_FOR_EVERY_LINE.model_dump(mode="json", exclude={"containing"})),
+    (A_READ_OF_EVERY_LINE,
+     {**A_READ_OF_EVERY_LINE.model_dump(mode="json", exclude={"containing", "entries"}),
+      "lines": [str(SOME_LOG_ENTRY)]})
+], ids=["the-request", "the-read"])
 def test_a_log_read_stored_before_one_could_be_narrowed_is_read_as_asking_for_every_line(
-        published: RetrievalRequested | LogsRetrieved) -> None:
+        published: RetrievalRequested | LogsRetrieved, stored: Stored) -> None:
     # Stored in the first shape, which had no `containing`: every read then
     # asked for every line, and is read back as having asked for them.
     Scenario() \
-        .given(stored := published.model_dump(mode="json", exclude={"containing"})) \
+        .given(stored) \
         .when(lambda: parse_stored_event(published.kind, FIRST_SHAPE, stored)) \
-        .then(_it_was_narrowed_to(None))
+        .then(all_of(_it_was_narrowed_to(None),
+                     _it_is(published)))
+
+
+@pytest.mark.unit
+def test_a_log_read_stored_as_lines_is_read_as_its_entries() -> None:
+    # Each line opened with its time, and one held the traceback under it: the time
+    # is read once, here, and what is said of the entry is the line it was.
+    some_lines = [
+        "2026-08-30T10:03:00Z ERROR io-shop: checkout failed\nTraceback (most recent call last):"
+        "\n  ZeroDivisionError: division by zero",
+        "2026-08-30T10:04:00Z INFO io-shop: monthly-spend-feature=on",
+        "2026-08-30T10:04:00Z ERROR io-shop: checkout failed"
+    ]
+
+    Scenario() \
+        .given(stored := _a_log_read_stored_as(some_lines)) \
+        .when(lambda: _the_log_read_stored_at(THE_SHAPE_OF_LINES, stored)) \
+        .then(all_of(_its_entries_say(some_lines),
+                     it_carries([
+                         DatedEntry(at=datetime(2026, 8, 30, 10, 3, tzinfo=UTC),
+                                    text="ERROR io-shop: checkout failed\n"
+                                         "Traceback (most recent call last):\n"
+                                         "  ZeroDivisionError: division by zero"),
+                         DatedEntry(at=datetime(2026, 8, 30, 10, 4, tzinfo=UTC),
+                                    text="INFO io-shop: monthly-spend-feature=on"),
+                         DatedEntry(at=datetime(2026, 8, 30, 10, 4, tzinfo=UTC),
+                                    text="ERROR io-shop: checkout failed")
+                     ])))
+
+
+@pytest.mark.unit
+def test_the_read_tier_s_word_stored_among_the_lines_is_no_entry() -> None:
+    # What the read tier said of a read was stored as the first of its lines. It is
+    # not a thing the service logged, so it is in no account of what was.
+    Scenario() \
+        .given(
+            stored := _a_log_read_stored_as([
+                "WARN argus-read-mcp: log window clamped to 180 minutes",
+                str(SOME_LOG_ENTRY)
+            ])
+        ) \
+        .when(lambda: _the_log_read_stored_at(THE_SHAPE_OF_LINES, stored)) \
+        .then(it_carries([SOME_LOG_ENTRY]))
+
+
+@pytest.mark.unit
+def test_a_stored_line_nothing_dates_joins_the_entry_above_or_is_left_out() -> None:
+    # As the read tier has a line under an entry belong to it, and leaves out one
+    # with no entry above it.
+    some_line_under_it = "  ZeroDivisionError: division by zero"
+
+    Scenario() \
+        .given(
+            stored := _a_log_read_stored_as([
+                "a line nothing dates", str(SOME_LOG_ENTRY), some_line_under_it
+            ])
+        ) \
+        .when(lambda: _the_log_read_stored_at(THE_SHAPE_OF_LINES, stored)) \
+        .then(it_carries([
+            DatedEntry(at=SOME_LOG_ENTRY.at, text=f"{SOME_LOG_ENTRY.text}\n{some_line_under_it}")
+        ]))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("lines", ["one line and not a list", [None]],
+                         ids=["no-list", "a-line-that-is-no-text"])
+def test_a_log_read_stored_as_anything_but_lines_of_text_is_refused_as_it_stands(
+        lines: Stored) -> None:
+    # Handed on by the step for the event to refuse, so a row nobody can read says
+    # so as every other does rather than failing inside a step.
+    Scenario() \
+        .given(
+            stored := {**_some_logs_retrieved().model_dump(mode="json", exclude={"entries"}),
+                       "lines": lines}
+        ) \
+        .when(attempting(lambda: _the_log_read_stored_at(THE_SHAPE_OF_LINES, stored))) \
+        .then(it_was_refused())
 
 
 @pytest.mark.unit
@@ -334,7 +421,7 @@ def test_an_event_read_back_is_the_event_that_was_published() -> None:
                 incident_id=new_id(),
                 window_start=SOME_WINDOW_START,
                 window_end=SOME_WINDOW_END,
-                lines=["some log line"]
+                entries=[SOME_LOG_ENTRY]
             )
         ) \
         .when(lambda: parse_event(published.model_dump(mode="json"))) \
@@ -791,15 +878,29 @@ def _a_rollout_read(*, awaiting_the_platform: bool, unavailable: int = 0,
 
 def _some_logs_retrieved() -> LogsRetrieved:
     return LogsRetrieved(incident_id=new_id(), window_start=SOME_WINDOW_START,
-                         window_end=SOME_WINDOW_END, lines=[SOME_LOG_LINE])
+                         window_end=SOME_WINDOW_END, entries=[SOME_LOG_ENTRY])
 
 
-def _a_step_adding_a_line(raw: Stored) -> Stored:
-    """Passes on anything it cannot add a line to, as a shipped step does."""
-    if not isinstance(raw, dict) or not isinstance(lines := raw["lines"], list):
+def _a_step_adding_an_entry(raw: Stored) -> Stored:
+    """Passes on anything it cannot add an entry to, as a shipped step does."""
+    if not isinstance(raw, dict) or not isinstance(entries := raw["entries"], list):
         return raw
 
-    return {**raw, "lines": [*lines, A_LINE_A_STEP_WROTE]}
+    return {**raw, "entries": [*entries, AN_ENTRY_A_STEP_WROTE.model_dump(mode="json")]}
+
+
+def _a_log_read_stored_as(lines: list[str]) -> dict[str, Stored]:
+    """A log read's row while its entries were stored as the lines they were."""
+    return {**_some_logs_retrieved().model_dump(mode="json", exclude={"entries"}),
+            "lines": [*lines]}
+
+
+def _the_log_read_stored_at(shape: int, stored: Stored) -> LogsRetrieved:
+    read_back = parse_stored_event(LogsRetrieved.model_fields["kind"].default, shape, stored)
+    if not isinstance(read_back, LogsRetrieved):
+        raise AssertionError(f"Expected a log read, got [{type(read_back).__name__}].")
+
+    return read_back
 
 
 def _a_release_one_step_on(kind: str, step: Upcaster) -> Shapes:
@@ -807,6 +908,17 @@ def _a_release_one_step_on(kind: str, step: Upcaster) -> Shapes:
     would read with - so a row this release writes is one step behind there."""
     return Shapes(upcasters={**EVENT_SHAPES.upcasters,
                              kind: [*EVENT_SHAPES.steps_of(kind), step]})
+
+
+def _its_entries_say(lines: list[str]) -> Assertion[LogsRetrieved]:
+    def assertion(retrieved: LogsRetrieved) -> bool:
+        said = [str(entry) for entry in retrieved.entries]
+        if said != lines:
+            raise AssertionError(f"Expected its entries said as {lines}, they are said as {said}.")
+
+        return True
+
+    return assertion
 
 
 def _it_is_past_the_first_shape() -> Assertion[int]:

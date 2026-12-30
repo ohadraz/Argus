@@ -1,15 +1,10 @@
 from __future__ import annotations
 
-from typing import Final, Self
+from datetime import datetime, timedelta
+from typing import Self
 
 from core import DeclaredSettings
 from pydantic import Field, model_validator
-
-# What the read tier's own word about a windowed read of the logs opens with,
-# ahead of the service's lines. A reader tells the two apart by it, and cannot
-# be fooled by a service writing the same: what a windowed read returns of the
-# service's opens with the time it was written.
-READ_TIER_NOTICE: Final = "WARN argus-read-mcp: "
 
 
 class EvidenceWindows(DeclaredSettings):
@@ -20,7 +15,8 @@ class EvidenceWindows(DeclaredSettings):
     span metrics are summarised over with how long after a minute ends its source
     reports it, and how far back changes are looked for.
     The read tier serves them and the Investigator asks for them, so they are
-    the contract between the two, and the three relationships between them
+    the contract between the two, with the one rule for what is served of a log
+    window too wide (`the_log_window_served`). The three relationships between them
     (`_windows_must_be_consistent`) are checked in one place, since no field can
     check them alone. A reader of these is handed this class, by its process's
     root, as a parameter of whatever uses it.
@@ -97,3 +93,9 @@ class EvidenceWindows(DeclaredSettings):
             )
 
         return self
+
+    def the_log_window_served(self, start: datetime, end: datetime) -> tuple[datetime, datetime]:
+        """What is served of a log window from `start` to `end`: all of it, or its
+        last `log_max_window_minutes` where it is wider. The end is kept, since it is
+        the half certainly inside the incident."""
+        return max(start, end - timedelta(minutes=self.log_max_window_minutes)), end

@@ -25,6 +25,7 @@ from postmortem_writing_test.framework.builders import (
     ONSET,
     a_candidate,
     a_change,
+    a_log_of,
     a_measured_incident,
     a_timeline_entry,
     an_action,
@@ -46,7 +47,9 @@ SOME_DEPLOYED_REVISION = "53f02e9f6cb774f7f5869637bcc879941dcbc82d"
 
 @pytest.mark.unit
 def test_the_model_is_shown_each_piece_of_evidence_under_its_label() -> None:
-    some_log_line = "ERROR checkout"
+    some_message = "ERROR checkout"
+    some_log_line = f"{to_iso(ONSET)} {some_message}"
+    its_label = grouped(a_log_of(some_log_line), None, ONSET.date())[0].label
 
     Scenario() \
         .given(
@@ -56,7 +59,7 @@ def test_the_model_is_shown_each_piece_of_evidence_under_its_label() -> None:
             lambda: the_evidence_told(evidence, a_measured_incident())
         ) \
         .then(
-            says(f"[{grouped([some_log_line], None, ONSET.date())[0].label}] {some_log_line}")
+            says(f"[{its_label}] {some_message}")
         )
 
 
@@ -1129,7 +1132,7 @@ def test_a_message_logged_both_sides_of_where_the_metrics_stopped_is_shown_in_tw
             lambda: the_evidence_told(evidence, measured)
         ) \
         .then(
-            says_on_one_line(f"[{grouped(some_lines, None, ONSET.date())[0].label}]",
+            says_on_one_line(f"[{grouped(a_log_of(*some_lines), None, ONSET.date())[0].label}]",
                              "before the metrics stopped", "After they stopped")
         )
 
@@ -1157,7 +1160,7 @@ def test_a_message_logged_after_argus_first_acted_is_shown_with_the_minutes_it_w
             lambda: the_evidence_told(evidence, a_measured_incident())
         ) \
         .then(
-            says_on_one_line(f"[{grouped(some_lines, None, ONSET.date())[0].label}]",
+            says_on_one_line(f"[{grouped(a_log_of(*some_lines), None, ONSET.date())[0].label}]",
                              "After Argus first acted, logged in")
         )
 
@@ -1212,7 +1215,7 @@ def test_the_minutes_after_the_act_are_counted_from_the_first_action_performed(
             lambda: the_evidence_told(evidence, a_measured_incident())
         ) \
         .then(
-            says_on_one_line(f"[{grouped(some_lines, None, ONSET.date())[0].label}]",
+            says_on_one_line(f"[{grouped(a_log_of(*some_lines), None, ONSET.date())[0].label}]",
                              f"After Argus first acted, logged in "
                              f"{ONSET + timedelta(minutes=5):%H:%M}")
         )

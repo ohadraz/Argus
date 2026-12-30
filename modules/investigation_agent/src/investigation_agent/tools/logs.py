@@ -1,10 +1,10 @@
 """The log channel: what the service itself said, over one window.
 
 The expensive channel, and the only one with a ceiling. A window wider than
-the maximum is clamped at its start rather than its end, because the tail is
-the half certainly inside the incident - and the clamp is said out loud, since
-a model that asked for three hours, silently got one, and found nothing would
-read the absence of evidence as evidence of absence.
+the maximum is served its end, because the tail is the half certainly inside the
+incident - the read tier cuts it, and the model is told, since one that asked for
+three hours, silently got one, and found nothing would read the absence of
+evidence as evidence of absence.
 """
 
 from __future__ import annotations
@@ -15,7 +15,7 @@ from typing import Final, NamedTuple
 
 from agent_runtime import ToolCall, ToolDefinition
 from core import the_second, to_iso
-from evidence_contract import READ_TIER_NOTICE, EvidenceWindows
+from evidence_contract import DatedEntry, EvidenceWindows, LogsRead
 from incident_events import LogsRetrieved, Narrator, RetrievalRequested
 from investigation_contract import Reading, RetrievalChannel
 
@@ -109,15 +109,14 @@ def read_logs(call: ToolCall,
     if isinstance(window, str):
         return could_not_serve(call, window)
 
-    start, end = window
-    earliest_affordable = end - timedelta(minutes=windows.log_max_window_minutes)
-    was_clamped = start < earliest_affordable
-    start = max(start, earliest_affordable)
-
-    reading = Reading(RetrievalChannel.LOGS, the_second(start), the_second(end), containing)
-    if was_already_read(reading, already_read):
+    asked_from, end = window
+    # What the read tier will serve of it, by the rule it serves by: a read is
+    # announced, and told from one already made, by the minutes it brings back.
+    start, end = windows.the_log_window_served(asked_from, end)
+    announced = Reading(RetrievalChannel.LOGS, the_second(start), the_second(end), containing)
+    if was_already_read(announced, already_read):
         return could_not_serve(call, (
-            f"you already read the log lines for {reading} in this investigation, and "
+            f"you already read the log lines for {announced} in this investigation, and "
             f"nothing further would come back. Ask for a window you have not read, or "
             f"answer from what you have."
         ))
@@ -131,8 +130,8 @@ def read_logs(call: ToolCall,
         containing=containing
     )
     try:
-        returned = fetch_logs(service=service, window_start=to_iso(start),
-                              window_end=to_iso(end), containing=containing)
+        read = fetch_logs(service=service, window_start=to_iso(asked_from),
+                          window_end=to_iso(end), containing=containing)
     except Exception as error:
         # Reported rather than raised, for the reason an inverted window is:
         # everything already retrieved has been paid for, and the model has
@@ -154,18 +153,15 @@ def read_logs(call: ToolCall,
             failure=error
         )
 
-    # What the read tier says of the read is neither shown as the service's nor
-    # published as it: only what the service logged is evidence.
-    notices = [item.removeprefix(READ_TIER_NOTICE) for item in returned
-               if item.startswith(READ_TIER_NOTICE)]
-    lines = [item for item in returned if not item.startswith(READ_TIER_NOTICE)]
-    shown = _the_tail_within(lines, settings.log_most_characters)
+    # What the read tier says of the read is said before the fence, and never
+    # published: only what the service logged is evidence.
+    shown = _the_tail_within(read.entries, settings.log_most_characters)
     narrator.say(
         LogsRetrieved,
         incident_id=narrator.incident_id,
-        window_start=to_iso(start),
-        window_end=to_iso(end),
-        lines=shown.lines,
+        window_start=to_iso(read.since),
+        window_end=to_iso(read.until),
+        entries=shown.entries,
         containing=containing
     )
     # A narrowed read that found nothing says what it looked for: no line
@@ -176,71 +172,88 @@ def read_logs(call: ToolCall,
     # Argus's own lines about the read before the fence, and only the service's
     # lines inside it - or, where it logged none, Argus's sentence saying so.
     said = [
-        *(f"{notice}." for notice in notices),
-        f"Log lines from {to_iso(start)} to {to_iso(end)}{narrowed}.",
-        *([] if shown.lines else [nothing])
+        *read.remarks,
+        f"Log lines from {to_iso(read.since)} to {to_iso(read.until)}{narrowed}.",
+        *([] if shown.entries else [nothing])
     ]
 
     if shown.left_out or shown.last_line_cut:
         said.insert(0, _what_was_left_out(shown, settings.log_most_characters))
 
-    if was_clamped:
-        said.insert(0, (
-            f"The window you asked for was wider than the maximum of "
-            f"{windows.log_max_window_minutes} minutes, so it was clamped at its "
-            f"start. What follows is the last {windows.log_max_window_minutes} "
-            f"minutes of it, and nothing before that."
-        ))
+    if read.since > the_second(asked_from):
+        said.insert(0, _the_start_left_out(read))
 
-    return served(call, "\n".join(shown.lines) if shown.lines else None, reading,
-                  said_first=said)
+    return served(
+        call,
+        "\n".join(str(entry) for entry in shown.entries) if shown.entries else None,
+        Reading(RetrievalChannel.LOGS, read.since, read.until, containing),
+        said_first=said
+    )
+
+
+def _the_start_left_out(read: LogsRead) -> str:
+    """The model told, before anything else, that the window it asked for was not
+    served whole - from the window that was, whichever ceiling cut it."""
+    minutes = int((read.until - read.since).total_seconds()) // 60
+
+    return (f"The window you asked for was wider than the maximum of {minutes} minutes, so it "
+            f"was clamped at its start. What follows is the last {minutes} minutes of it, and "
+            f"nothing before that.")
 
 
 class _Shown(NamedTuple):
-    """What of a window's lines one read shows: its last lines, how many before
-    them were left out, and whether the last line itself was cut short.
+    """What of a window's entries one read shows: its last ones, how many lines
+    before them were left out, and whether the last entry itself was cut short.
 
-    An item of `lines` is an entry, which may run over several lines. `left_out`
-    counts lines, as the sentence said of it does.
+    An entry may run over several lines, and `left_out` counts lines, as the
+    sentence said of it does.
     """
 
-    lines: list[str]
+    entries: list[DatedEntry]
     left_out: int
     last_line_cut: bool
 
 
-def _the_tail_within(lines: Sequence[str], most_characters: int) -> _Shown:
-    """The window's last lines, as many whole ones as fit in `most_characters`.
+def _the_tail_within(entries: Sequence[DatedEntry], most_characters: int) -> _Shown:
+    """The window's last entries, as many whole ones as fit in `most_characters`,
+    each counted as it is said: its time included.
 
     The tail rather than the head, for the reason a clamped window keeps its
-    end: the end is the half certainly inside the incident. A last line longer
-    than the whole ceiling is shown cut to it, from its start - which holds
-    the instant it was written - since showing nothing of the window would say
-    less than showing that.
+    end: the end is the half certainly inside the incident. A last entry longer
+    than the whole ceiling is shown cut to it, from its start, since showing
+    nothing of the window would say less than showing that.
     """
-    kept: list[str] = []
+    kept: list[DatedEntry] = []
     used = 0
 
-    for line in reversed(lines):
-        if used + len(line) > most_characters:
+    for entry in reversed(entries):
+        if used + len(str(entry)) > most_characters:
             break
 
-        kept.append(line)
-        used += len(line)
+        kept.append(entry)
+        used += len(str(entry))
 
-    if not kept and lines:
-        return _Shown(lines=[lines[-1][:most_characters]],
-                      left_out=_lines_in(lines[:-1]),
+    if not kept and entries:
+        return _Shown(entries=[_cut_to(most_characters, entries[-1])],
+                      left_out=_lines_in(entries[:-1]),
                       last_line_cut=True)
 
-    return _Shown(lines=list(reversed(kept)),
-                  left_out=_lines_in(lines[:len(lines) - len(kept)]),
+    return _Shown(entries=list(reversed(kept)),
+                  left_out=_lines_in(entries[:len(entries) - len(kept)]),
                   last_line_cut=False)
 
 
-def _lines_in(entries: Sequence[str]) -> int:
+def _cut_to(most_characters: int, entry: DatedEntry) -> DatedEntry:
+    """`entry` with as much of its text as fits in `most_characters` beside its
+    time, which is never cut."""
+    its_time = len(str(entry)) - len(entry.text)
+
+    return DatedEntry(at=entry.at, text=entry.text[:max(0, most_characters - its_time)])
+
+
+def _lines_in(entries: Sequence[DatedEntry]) -> int:
     """How many lines the entries run over, all together."""
-    return sum(entry.count("\n") + 1 for entry in entries)
+    return sum(entry.text.count("\n") + 1 for entry in entries)
 
 
 def _what_was_left_out(shown: _Shown, most_characters: int) -> str:

@@ -7,14 +7,19 @@ and `stream`, which knows them all, says so of each (`EVENT_SHAPES`).
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from typing import Final
 
+from core import parse_iso, to_iso
 from core.stored import Stored, Upcaster
 
 from incident_events.event import Event
 from incident_events.investigation import LogsRetrieved, RetrievalRequested, RolloutRead
 from incident_events.mitigation import ActionRefused
+
+# What the read tier's own word about a read opened with, where it was stored among
+# the lines the service logged.
+_THE_READ_TIER_S_WORD: Final = "WARN argus-read-mcp: "
 
 
 def read_whole(raw: Stored) -> Stored:
@@ -25,6 +30,45 @@ def read_whole(raw: Stored) -> Stored:
         return raw
 
     return {**raw, "containing": None}
+
+
+def with_its_lines_dated(raw: Stored) -> Stored:
+    """A log read stored as lines of text, each opening with its time, as the entries
+    those lines were.
+
+    A line is dated as the read tier dated it when it returned it: by what stands
+    before its first space. One nothing dates belongs to the entry above it, or is
+    left out where there is none. What the read tier said of the read is left out
+    too, since the service never logged it. Anything but lines of text is passed on
+    as it stands, for the event to refuse.
+    """
+    if not isinstance(raw, dict) or not isinstance(lines := raw.get("lines"), list):
+        return raw
+
+    texts = [line for line in lines if isinstance(line, str)]
+    if len(texts) != len(lines):
+        return raw
+
+    kept = {name: value for name, value in raw.items() if name != "lines"}
+
+    return {**kept, "entries": _the_entries_of(texts)}
+
+
+def _the_entries_of(lines: Iterable[str]) -> list[Stored]:
+    entries: list[tuple[str, list[str]]] = []
+    for line in lines:
+        if line.startswith(_THE_READ_TIER_S_WORD):
+            continue
+
+        first, *under_it = line.split("\n")
+        when, _, said = first.partition(" ")
+        try:
+            entries.append((to_iso(parse_iso(when)), [said, *under_it]))
+        except ValueError:
+            if entries:
+                entries[-1][1].append(line)
+
+    return [{"at": at, "text": "\n".join(held)} for at, held in entries]
 
 
 def looked_at(raw: Stored) -> Stored:
@@ -66,7 +110,7 @@ def with_no_metrics_unread(raw: Stored) -> Stored:
 # under a name no event has.
 STEPS_TAKEN: Final[Mapping[type[Event], tuple[Upcaster, ...]]] = {
     RetrievalRequested: (read_whole,),
-    LogsRetrieved: (read_whole,),
+    LogsRetrieved: (read_whole, with_its_lines_dated),
     RolloutRead: (looked_at, with_none_unavailable, with_none_replaced_alike),
     ActionRefused: (with_no_record_unread, with_no_metrics_unread)
 }
@@ -83,7 +127,7 @@ HELD_AT: Final[Mapping[str, tuple[int, str]]] = {
     "status-changed": (1, "1435a6bbcfd9"),
     "retrieval-requested": (2, "96fe716b993b"),
     "metrics-retrieved": (1, "2fc12a06d8b3"),
-    "logs-retrieved": (2, "dfa5bdb8a9dc"),
+    "logs-retrieved": (3, "66a09ec2d455"),
     "changes-retrieved": (1, "809c2d171942"),
     "deployment-changes-read": (1, "4945de4fde23"),
     "rollout-read": (4, "8e0da19d6278"),
