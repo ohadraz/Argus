@@ -1,10 +1,9 @@
 from __future__ import annotations
 
 import time
-from collections.abc import Callable
 
 from agent_runtime import DEFAULT_EFFORT, Budget, Reasoning
-from core import DeclaredSettings
+from core import DeclaredSettings, Stopwatch
 from pydantic import Field
 
 
@@ -119,7 +118,7 @@ class InvestigationSettings(DeclaredSettings):
 
 
 def a_budget_for(settings: InvestigationSettings,
-                 now: Callable[[], float] = time.monotonic) -> Budget:
+                 now: Stopwatch = time.monotonic) -> Budget:
     """The budget one investigation gets, as this deployment configures it.
 
     Here rather than on `Budget` itself, which is the agent runtime's, since

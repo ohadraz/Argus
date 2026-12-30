@@ -36,7 +36,7 @@ from typing import Final, Protocol
 
 from agent_runtime import LLMClient
 from conversation_contract import FailedSoFar, ThreadMessage
-from core import utc_now
+from core import Now, utc_now
 from core.models import IncidentStatus, Reference
 from core.replay import Recorder, Replay
 from core.telemetry import ARGUS_INCIDENT_ID
@@ -121,7 +121,7 @@ def watch_once(not_understood: NotUnderstood,
                not_understood_yet: KeepFailure,
                give_up: GiveUp,
                *,
-               now: Callable[[], datetime] = utc_now,
+               now: Now = utc_now,
                batch: int = _A_BATCH) -> int:
     """One look: understands each message due to be, oldest first, and says
     how many it is done with - understood, or given up on.
@@ -148,7 +148,7 @@ def answer_once(awaiting: AwaitingAnAnswer,
                 not_answered_yet: KeepFailure,
                 give_up: GiveUp,
                 *,
-                now: Callable[[], datetime] = utc_now,
+                now: Now = utc_now,
                 batch: int = _A_BATCH) -> int:
     """One look: answers each question due to be, oldest first, and says how
     many it is done with - answered, or given up on. Each is put off before it
@@ -169,7 +169,7 @@ def _tried(owed: ThreadMessage,
            do: Callable[[ThreadMessage], None],
            keep_failure: KeepFailure,
            give_up: GiveUp,
-           now: Callable[[], datetime],
+           now: Now,
            *,
            counts: Counts,
            failing: str,

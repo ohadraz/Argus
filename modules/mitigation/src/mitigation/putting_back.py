@@ -10,9 +10,10 @@ import logging
 from datetime import timedelta
 from typing import Final, assert_never
 
+from core import Now, Sleep
 from core.still_wanted import StillWanted
 
-from mitigation.arriving import Clock, HasArrived, NotArrived, Sleeper, when_it_arrived
+from mitigation.arriving import HasArrived, NotArrived, when_it_arrived
 
 __all__ = ["why_the_put_back_is_not_in_force"]
 
@@ -36,8 +37,8 @@ _NOBODY_COULD_READ_IT: Final = (
 
 def why_the_put_back_is_not_in_force(has_arrived: HasArrived,
                                      *,
-                                     now: Clock,
-                                     sleep: Sleeper,
+                                     now: Now,
+                                     sleep: Sleep,
                                      still_wanted: StillWanted,
                                      no_longer_than: timedelta) -> str | None:
     """Waits for the put-back, and answers `None` once it is in force - or why it is

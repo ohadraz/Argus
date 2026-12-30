@@ -25,7 +25,7 @@ beside it. A bare `record` in the kernel's namespace would say nothing.
 
 from core.addresses import AddressStr, PasswordlessAddressStr, an_address_over, without_a_password
 from core.answers import text_under
-from core.clock import Clock, the_clock_named_by
+from core.clock import Clock, Now, Sleep, Stopwatch, the_clock_named_by
 from core.config import AdapterSettings, DeclaredSettings, TelemetrySettings
 from core.declared import WrittenStr, services_left_out
 from core.failures import (
@@ -60,8 +60,11 @@ __all__ = [
     "Fence",
     "Holding",
     "Moment",
+    "Now",
     "PasswordlessAddressStr",
     "RunLost",
+    "Sleep",
+    "Stopwatch",
     "TelemetrySettings",
     "UNREADABLE",
     "UuidStr",

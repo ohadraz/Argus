@@ -26,7 +26,7 @@ from __future__ import annotations
 
 import logging
 import time
-from collections.abc import Callable, Collection, Mapping, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass
 from enum import StrEnum
 from typing import Final, NamedTuple, Protocol
@@ -61,6 +61,7 @@ from agent_runtime import (
 )
 from code_reading import the_language_of
 from conversation_contract import Leads, ThreadMessage, not_yet_shown
+from core import Stopwatch
 from core.replay import Recorder
 from core.still_wanted import StillWanted
 from fix_contract import (
@@ -310,7 +311,7 @@ class CodeFix:
     branch_head: BranchHead
     write_branch: BranchWriter
     open_pull_request: PullRequestOpener
-    now: Callable[[], float] = time.monotonic
+    now: Stopwatch = time.monotonic
     rejected: CountsRejections = count_rejections
 
     def propose_fix(self,
@@ -577,7 +578,7 @@ def _what_the_model_submitted(hypothesis: Hypothesis | None,
                               still_wanted: StillWanted,
                               leads: Leads,
                               done: Sequence[WhatArgusDid],
-                              now: Callable[[], float],
+                              now: Stopwatch,
                               judge: ExplanationJudge,
                               rejected: CountsRejections
                               ) -> _HowItEnded:

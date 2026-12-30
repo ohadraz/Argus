@@ -22,9 +22,9 @@ from __future__ import annotations
 
 import json
 import time
-from collections.abc import Callable
 from typing import Any
 
+from core import Stopwatch
 from core.telemetry import (
     ARGUS_AGENT,
     ARGUS_BRIEF_DIGEST,
@@ -93,11 +93,6 @@ from agent_runtime.tool_definition import ToolDefinition
 from agent_runtime.transcript import Ask, Exchange, Notice, ToolResults, Transcript
 from agent_runtime.turn import Turn
 
-# Reading the clock the duration metric is measured on, so a test can hand
-# over one that reads exactly what it says. A `Callable` rather than a Protocol
-# because it takes no arguments.
-Clock = Callable[[], float]
-
 # The instrumentation scope every span and instrument here is reported under.
 _SCOPE = __name__
 
@@ -126,7 +121,7 @@ class TracedLLMClient:
                  provider: str,
                  tracer: Tracer | None = None,
                  meter: Meter | None = None,
-                 clock: Clock = time.monotonic) -> None:
+                 clock: Stopwatch = time.monotonic) -> None:
         self._client = client
         self._policy = policy
         self._provider = provider

@@ -19,7 +19,7 @@ from __future__ import annotations
 
 import logging
 import time
-from collections.abc import Callable, Generator
+from collections.abc import Generator
 from contextlib import AbstractContextManager, contextmanager
 from dataclasses import dataclass
 from datetime import timedelta
@@ -34,7 +34,7 @@ from agent_runtime import (
 )
 from anomaly import AnomalySettings, AnomalyThresholds
 from codefix_agent import FixSettings, explanation_judge_over
-from core import DeclaredSettings, Holding
+from core import DeclaredSettings, Holding, Sleep
 from core.embedding import collection_for
 from core.replay import Recorder, Replay
 from core.vector_store import VectorSearch
@@ -267,7 +267,7 @@ def the_pools_for(database: DatabaseSettings,
                   pause: float,
                   opens_the_record: OpensAPool[Pool] = open_pool,
                   opens_the_checkpoints: OpensAPool[CheckpointPool] = open_checkpoint_pool,
-                  sleep: Callable[[float], None] = time.sleep) -> Generator[Pools]:
+                  sleep: Sleep = time.sleep) -> Generator[Pools]:
     """This process's pools onto `database`, both fenced by what it is
     `holding`, for as long as it runs - each closed when they are let go.
 

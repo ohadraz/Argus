@@ -46,6 +46,7 @@ from collections.abc import Callable, Mapping
 from typing import Any, Final
 
 import httpx2
+from core import Sleep
 from http_applying import raise_for_status
 from pydantic import Field
 
@@ -55,7 +56,6 @@ from code_host.github.headers import write_headers_for
 from code_host.github.retries import (
     HttpGet,
     HttpPost,
-    Sleep,
     TakenByOtherWork,
     said_of,
     what_the_repository_said,

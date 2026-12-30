@@ -12,7 +12,7 @@ from collections.abc import Callable
 from typing import Final, NoReturn
 
 from background_loop import pass_forever
-from core import Holding, TelemetrySettings, the_clock
+from core import Holding, Sleep, TelemetrySettings, the_clock
 from core.replay import Receipts
 from incident_record import calls_into, ended_by_a_person_via
 from langgraph.checkpoint.postgres import PostgresSaver
@@ -183,7 +183,7 @@ def main() -> None:
 def keep_taking_runs(pass_once: Callable[[], bool],
                      *,
                      pause: float,
-                     sleep: Callable[[float], None] = time.sleep) -> NoReturn:
+                     sleep: Sleep = time.sleep) -> NoReturn:
     """Takes runs for as long as the process lives. The database out of reach is
     waited out, and nothing else is: whatever a walk fails with is its run's,
     and is settled with it."""

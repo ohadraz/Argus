@@ -18,7 +18,8 @@ from __future__ import annotations
 
 import logging
 import time
-from collections.abc import Callable
+
+from core import Stopwatch
 
 from agent_runtime.client import AnswerMalformed, LLMClient, ModelDidNotAnswer
 from agent_runtime.tool_definition import ToolDefinition
@@ -41,7 +42,7 @@ class RetriedLLMClient:
     of those, what the first was billed is in the receipts alone.
     """
 
-    def __init__(self, client: LLMClient, *, now: Callable[[], float] = time.monotonic) -> None:
+    def __init__(self, client: LLMClient, *, now: Stopwatch = time.monotonic) -> None:
         self._client = client
         self._now = now
 

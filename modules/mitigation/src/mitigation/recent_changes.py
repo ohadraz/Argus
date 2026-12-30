@@ -8,10 +8,9 @@ from datetime import datetime, timedelta
 from typing import NamedTuple, Protocol
 
 from anomaly import the_end_of_the_onset
-from core import to_iso, utc_now
+from core import Now, to_iso, utc_now
 from evidence_contract import ChangeEvent, FlagChange, FlagHistory
 
-from mitigation.arriving import Clock
 from mitigation.settings import MitigationSettings
 
 
@@ -47,7 +46,7 @@ class _Span(NamedTuple):
 
 def _the_span_looked_back_over(settings: MitigationSettings,
                                onset: datetime | None,
-                               now: Clock) -> _Span:
+                               now: Now) -> _Span:
     """The configured lookback, ending with the onset where the alert stated one and now
     where it did not.
 
@@ -67,7 +66,7 @@ def fetch_recent_flag_changes(
     settings: MitigationSettings,
     fetch: FlagChangesSince,
     service: str,
-    now: Clock = utc_now,
+    now: Now = utc_now,
     *,
     onset: datetime | None
 ) -> FlagHistory:
@@ -132,7 +131,7 @@ def fetch_recent_deployments(
     settings: MitigationSettings,
     fetch: DeploymentsBetween,
     service: str,
-    now: Clock = utc_now,
+    now: Now = utc_now,
     *,
     onset: datetime | None
 ) -> list[ChangeEvent]:

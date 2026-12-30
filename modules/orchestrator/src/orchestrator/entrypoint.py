@@ -15,6 +15,7 @@ import time
 from collections.abc import Callable
 from typing import Any, Final
 
+from core import Stopwatch
 from core.models import IncidentStatus
 from core.stored import NewerShape
 from core.telemetry import (
@@ -57,10 +58,6 @@ logger = logging.getLogger(__name__)
 # makes a resume a resume, and it is not assertable through a module-level
 # builder that wants a database, a checkpointer and a model behind it.
 type GraphOf = Callable[[], CompiledStateGraph[IncidentState]]
-
-# Reading the clock a walk's duration is measured on, so a test can hand over
-# one that reads exactly what it says.
-type Clock = Callable[[], float]
 
 # What one walk is called in a trace: the root every step of it hangs from.
 WALK_SPAN: Final = "walk"
@@ -126,7 +123,7 @@ def run_incident(incident_id: str,
                  state_shape: int = WALK_STATE_SHAPE,
                  tracer: Tracer | None = None,
                  meter: Meter | None = None,
-                 clock: Clock = time.monotonic) -> None:
+                 clock: Stopwatch = time.monotonic) -> None:
     """Walks one incident's graph to whatever end it reaches.
 
     Called by the worker that claimed the run, never by the alert endpoint.

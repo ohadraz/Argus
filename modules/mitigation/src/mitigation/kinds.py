@@ -28,7 +28,7 @@ from datetime import datetime, timedelta
 from functools import partial
 from typing import Any, NamedTuple, Protocol, assert_never, override
 
-from core import said_in_its_words, utc_now
+from core import Now, said_in_its_words, utc_now
 from evidence_contract import PlatformSync, RolloutProgress, flag_state_name
 from mitigation_contract import (
     ACCELERATOR_PINS,
@@ -71,7 +71,7 @@ from mitigation_contract import (
 from pydantic import BaseModel
 
 from mitigation.actions import Action, UndoAttempt, Undone
-from mitigation.arriving import Arrival, Clock, HasArrived, an_action_in_force_at_once
+from mitigation.arriving import Arrival, HasArrived, an_action_in_force_at_once
 from mitigation.tier_ports import PerformingWrites, PuttingBack, RolloutReader
 
 __all__ = [
@@ -426,7 +426,7 @@ class RevertFeatureFlagKind(_LeavesAChange[RevertFeatureFlag, OnAFlag, FlagUndo]
 
     its = FLAG_CHANGES
 
-    def __init__(self, takes: timedelta = timedelta(0), now: Clock = utc_now) -> None:
+    def __init__(self, takes: timedelta = timedelta(0), now: Now = utc_now) -> None:
         self._takes = takes
         self._now = now
 
@@ -1053,7 +1053,7 @@ def kind_of(action: Action) -> ActionKind[Any, Any]:
             assert_never(action)
 
 
-def kind_of_where_a_flag_takes(takes: timedelta, *, now: Clock = utc_now) -> KindOf:
+def kind_of_where_a_flag_takes(takes: timedelta, *, now: Now = utc_now) -> KindOf:
     """`kind_of`, for a deployment whose service has a flag in force `takes` after it is
     written: the flag's kind waits that long, and every other is `kind_of`'s own."""
     a_flag_held = RevertFeatureFlagKind(takes, now)
@@ -1062,7 +1062,7 @@ def kind_of_where_a_flag_takes(takes: timedelta, *, now: Clock = utc_now) -> Kin
                               else kind_of(action))
 
 
-def undoing_kind_where_a_flag_takes(takes: timedelta, *, now: Clock = utc_now) -> UndoingKindOf:
+def undoing_kind_where_a_flag_takes(takes: timedelta, *, now: Now = utc_now) -> UndoingKindOf:
     """`kind_undoing`, for the same deployment: a flag put back is in force `takes` after
     it is written, and every other change's kind is `kind_undoing`'s own."""
     a_flag_held = RevertFeatureFlagKind(takes, now)

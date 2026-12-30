@@ -10,30 +10,25 @@ is asked for one (`HasArrived`), are here too; which one a kind of action waits 
 from __future__ import annotations
 
 import logging
-from collections.abc import Callable
 from datetime import datetime, timedelta
 from enum import Enum, StrEnum, auto
 from typing import Final, Protocol
 
+from core import Now, Sleep
 from core.still_wanted import StillWanted
 from mitigation_contract import Action, UndoDescriptor
 
 __all__ = [
     "Arrival",
     "ArrivalFor",
-    "Clock",
     "HasArrived",
     "NotArrived",
     "PutBackArrivalFor",
-    "Sleeper",
     "an_action_in_force_at_once",
     "when_it_arrived"
 ]
 
 logger = logging.getLogger(__name__)
-
-Clock = Callable[[], datetime]
-Sleeper = Callable[[float], None]
 
 
 class Arrival(StrEnum):
@@ -141,8 +136,8 @@ class NotArrived(Enum):
 
 def when_it_arrived(has_arrived: HasArrived,
                     *,
-                    now: Clock,
-                    sleep: Sleeper,
+                    now: Now,
+                    sleep: Sleep,
                     still_wanted: StillWanted,
                     started_at: datetime,
                     no_later_than: datetime) -> datetime | NotArrived:

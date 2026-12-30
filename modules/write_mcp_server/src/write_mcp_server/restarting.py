@@ -28,9 +28,9 @@ from __future__ import annotations
 
 import logging
 import time
-from collections.abc import Callable
 from typing import Final
 
+from core import Sleep
 from deployment_platform import (
     DeploymentPlatformError,
     DeploymentPlatformWrites,
@@ -46,11 +46,6 @@ logger = logging.getLogger(__name__)
 # than a value propagating.
 _START_TIME_ATTEMPTS: Final = 60
 _SECONDS_BETWEEN_ATTEMPTS: Final = 1.0
-
-# How the wait between looks is spent. Injected for the reason the metrics
-# reading is: a rollout that never arrives is a case worth a test, and one
-# spending a real minute of it is a case nobody runs.
-Sleeper = Callable[[float], None]
 
 
 class ServiceNotRestarted(ChangeRefused):
@@ -91,7 +86,7 @@ def _not_restarted(said: str, error: DeploymentPlatformError, *,
 def restart_service(service: str,
                     platform: DeploymentPlatformWrites,
                     *,
-                    sleep: Sleeper = time.sleep) -> RestartedService:
+                    sleep: Sleep = time.sleep) -> RestartedService:
     """Restarts `service` and waits until a new process is serving it.
 
     Returns the new process start time, which is the only evidence that the
@@ -131,7 +126,7 @@ def restart_service(service: str,
 def _wait_until_a_new_process_serves(service: str,
                                      was_started_at: float | None,
                                      platform: DeploymentPlatformWrites,
-                                     sleep: Sleeper) -> float:
+                                     sleep: Sleep) -> float:
     """The start time of the process now serving, once it differs from the one
     that was serving before.
 

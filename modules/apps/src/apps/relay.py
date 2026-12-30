@@ -24,7 +24,7 @@ from communication import (
     a_destination_per_register,
     saying_record_over,
 )
-from core import TelemetrySettings, the_clock
+from core import Sleep, TelemetrySettings, the_clock
 from incident_record import CHAT_RELAY, events_since, place_for
 from narration import ArgusAddressSettings
 from postgres import (
@@ -126,7 +126,7 @@ def the_relays_pass(connections: Connections, say_what_is_new: Callable[[], bool
 def keep_relaying(pass_once: Callable[[], bool],
                   *,
                   pause: float,
-                  sleep: Callable[[float], None] = time.sleep) -> NoReturn:
+                  sleep: Sleep = time.sleep) -> NoReturn:
     """Says what is new for as long as the process lives. The database out of
     reach is waited out, and nothing else is: the chat platform's failures are
     answers, which `Relay` keeps a line's place over."""

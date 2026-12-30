@@ -18,11 +18,11 @@ things said.
 from __future__ import annotations
 
 from collections import Counter
-from collections.abc import Callable, Iterable, Mapping, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from datetime import datetime
 from hashlib import sha256
 
-from core import UuidStr, to_iso, utc_now
+from core import Now, UuidStr, to_iso, utc_now
 from core.models import Alert, IncidentStatus
 from evidence_contract import (
     ChangeEvent,
@@ -208,7 +208,7 @@ def build_story(events: Sequence[IncidentEvent]) -> Story:
 
 def build_live_incident(incident: Incident,
                         events: Sequence[IncidentEvent],
-                        now: Callable[[], datetime] = utc_now,
+                        now: Now = utc_now,
                         *,
                         still_at_work: bool) -> LiveIncident:
     """Arranges one incident into the screen somebody watches it on.

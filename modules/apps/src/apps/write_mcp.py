@@ -16,7 +16,7 @@ from typing import Final
 
 from cache_store.redis import RedisSettings, RedisStore
 from code_host.github import GitHub, GitHubSettings
-from core import TelemetrySettings, the_clock
+from core import Sleep, TelemetrySettings, the_clock
 from deployment_platform import DeployedServiceSettings
 from deployment_platform.argocd import ArgoCd, ArgoCdSettings
 from flag_provider.unleash import Unleash, UnleashSettings
@@ -71,7 +71,7 @@ def holds_once_the_database_answers(
     *,
     asks: Callable[[DatabaseSettings], None] = require_schema_at,
     pause: float = BETWEEN_ASKS,
-    sleep: Callable[[float], None] = time.sleep
+    sleep: Sleep = time.sleep
 ) -> AbstractContextManager[HoldForAChange]:
     """The database's own holds, opened once it has answered `asks`, asked again
     every `pause` seconds while it is out of reach. Nothing else is waited for: a

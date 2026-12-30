@@ -5,13 +5,13 @@ recording what came of it on its claim and its candidate."""
 from __future__ import annotations
 
 import logging
-from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime
 from enum import StrEnum
 from functools import partial
 from typing import Any, Final
 
+from core import Now
 from core.models import AlarmClaim, Alert
 from core.still_wanted import StillWanted
 from incident_events import (
@@ -417,7 +417,7 @@ def whose_dependency_was_acted_on(action: Action,
 def the_change_was_made(ledger: AttemptLedger,
                         announced: list[ActionTaken],
                         publisher: Publisher,
-                        now: Callable[[], datetime],
+                        now: Now,
                         undo_descriptor: UndoDescriptor | None,
                         *,
                         incident_id: str,
@@ -506,7 +506,7 @@ class AttemptCollaborators:
     still_wanted: StillWanted
     acting_for: ActingFor
     publisher: Publisher
-    now: Callable[[], datetime]
+    now: Now
 
 
 def the_claim_is_told_made(attempt: AttemptFor,

@@ -18,11 +18,10 @@ written here would be a message kept and never told of.
 from __future__ import annotations
 
 from collections.abc import Callable
-from datetime import datetime
 
 import psycopg
 from conversation_contract import ThreadMessage
-from core import utc_now
+from core import Now, utc_now
 from core.models import Reference
 from incident_events import IncidentEvent, PersonWrote
 from postgres import Connections
@@ -39,7 +38,7 @@ def ingest_a_message(incident_id: str,
                      person_id: str,
                      text: str,
                      connections: Connections,
-                     now: Callable[[], datetime] = utc_now,
+                     now: Now = utc_now,
                      record_event: RecordEvent = events.record) -> bool:
     """Records that the person wrote this about the incident, and says whether
     it was ingested for the first time.

@@ -1,10 +1,9 @@
 from __future__ import annotations
 
-from collections.abc import Callable
 from datetime import datetime, timedelta
 from typing import NamedTuple
 
-from core import parse_iso, utc_now
+from core import Now, parse_iso, utc_now
 from evidence_contract import EvidenceWindows
 
 
@@ -28,7 +27,7 @@ def _resolve_window(alert_time: str | None,
                     lookback_minutes: int,
                     lookahead_minutes: int,
                     max_span_minutes: int,
-                    now: Callable[[], datetime]) -> ResolvedWindow:
+                    now: Now) -> ResolvedWindow:
     """Works out which time window a retrieval call should run against.
 
     An explicit `window_start`/`window_end` wins; otherwise an `alert_time`
@@ -79,7 +78,7 @@ def resolve_log_window(alert_time: str | None = None,
                        window_end: str | None = None,
                        *,
                        settings: EvidenceWindows,
-                       now: Callable[[], datetime] = utc_now) -> ResolvedWindow:
+                       now: Now = utc_now) -> ResolvedWindow:
     """The window a `get_log_lines` call runs against.
 
     Log lines are the expensive phase, so the configured lookback/lookahead
@@ -103,7 +102,7 @@ def resolve_metrics_window(alert_time: str | None = None,
                            window_end: str | None = None,
                            *,
                            settings: EvidenceWindows,
-                           now: Callable[[], datetime] = utc_now) -> ResolvedWindow:
+                           now: Now = utc_now) -> ResolvedWindow:
     """The window a `get_metrics_summary` call runs against.
 
     One fixed, wide span rather than something that narrows and widens:

@@ -32,7 +32,7 @@ from __future__ import annotations
 
 import logging
 import time
-from collections.abc import Callable, Iterator, Sequence
+from collections.abc import Iterator, Sequence
 from contextlib import contextmanager
 from datetime import datetime
 from itertools import takewhile
@@ -44,6 +44,7 @@ from core import (
     UNREADABLE,
     AdapterSettings,
     AddressStr,
+    Sleep,
     WrittenStr,
     parse_iso,
     said_in_its_words,
@@ -134,10 +135,6 @@ REQUEST_TIMEOUT_SECONDS: Final = 10.0
 # wait.
 _EVALUATION_ATTEMPTS: Final = 25
 _SECONDS_BETWEEN_ATTEMPTS: Final = 0.2
-
-# How the wait between looks is spent. Injected so that a change which never
-# becomes visible is a case a test can afford, rather than five real seconds.
-Sleeper = Callable[[float], None]
 
 
 class ServiceProject(BaseModel):
@@ -270,7 +267,7 @@ class Unleash:
     def __init__(self,
                  settings: UnleashSettings,
                  transport: httpx2.BaseTransport | None = None,
-                 sleep: Sleeper = time.sleep) -> None:
+                 sleep: Sleep = time.sleep) -> None:
         self._settings = settings
         # The provider's address, as a failure says it.
         self._at = without_a_password(settings.base_url, configured_in="UNLEASH_BASE_URL")

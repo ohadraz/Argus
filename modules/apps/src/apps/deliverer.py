@@ -13,7 +13,7 @@ from collections.abc import Callable
 from typing import Final, NoReturn
 
 from background_loop import pass_forever
-from core import TelemetrySettings, new_id, the_clock
+from core import Sleep, TelemetrySettings, new_id, the_clock
 from core.embedding import collection_for
 from core.vector_store import VectorStoreUnavailable, VectorStoreUnreachable
 from incident_memory import IncidentMemorySettings
@@ -109,7 +109,7 @@ def main() -> None:
 def keep_delivering(pass_once: Callable[[], bool],
                     *,
                     pause: float,
-                    sleep: Callable[[float], None] = time.sleep) -> NoReturn:
+                    sleep: Sleep = time.sleep) -> NoReturn:
     """Delivers for as long as the process lives. The database and the vector
     store out of reach are waited out, and nothing else is: an answer of the
     store's that nothing here can read is the same one on every pass."""

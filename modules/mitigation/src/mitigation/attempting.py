@@ -5,11 +5,10 @@ taken and watched, and what came of it recorded on its claim and its candidate
 from __future__ import annotations
 
 import logging
-from collections.abc import Callable
 from dataclasses import dataclass
-from datetime import datetime, timedelta
+from datetime import timedelta
 
-from core import sleep_on_the_clock, utc_now
+from core import Now, Sleep, sleep_on_the_clock, utc_now
 from core.still_wanted import StillWanted
 from incident_events import (
     ActionRefused,
@@ -31,7 +30,7 @@ from mitigation_contract import (
     why_it_was_refused,
 )
 
-from mitigation.arriving import PutBackArrivalFor, Sleeper
+from mitigation.arriving import PutBackArrivalFor
 from mitigation.attempt_ledger import AttemptLedger
 from mitigation.attempt_steps import (
     AttemptAnswer,
@@ -91,8 +90,8 @@ class Attempts:
     publisher: Publisher
     put_back_arrivals: PutBackArrivalFor
     put_back_waited_for: timedelta
-    now: Callable[[], datetime] = utc_now
-    sleep: Sleeper = sleep_on_the_clock
+    now: Now = utc_now
+    sleep: Sleep = sleep_on_the_clock
     resume_with: ResumeTheAttempt = the_earlier_attempt_resumed
 
     def attempt(self,

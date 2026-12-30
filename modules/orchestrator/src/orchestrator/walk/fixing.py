@@ -5,11 +5,10 @@ from __future__ import annotations
 import logging
 from collections.abc import Callable
 from dataclasses import dataclass, replace
-from datetime import datetime
 from functools import partial
 from typing import Final, assert_never
 
-from core import said_in_its_words, utc_now
+from core import Now, said_in_its_words, utc_now
 from evidence_contract import ChangeKind
 from fix_contract import (
     Declined,
@@ -79,7 +78,7 @@ def codefix_node(state: IncidentState,
                  claimed_fix: FixClaimedIn,
                  claim_fix: ClaimFixFor,
                  last_try: Callable[[], bool],
-                 now: Callable[[], datetime] = utc_now) -> StateDelta:
+                 now: Now = utc_now) -> StateDelta:
     """Looks for a permanent fix, once mitigation has done what it can (spec §7.4).
 
     What the agent answered is what this reports, and where the proposal can be

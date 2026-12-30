@@ -26,6 +26,7 @@ import time
 from typing import Any, Final
 
 import httpx2
+from core import Sleep
 from fix_contract import OpenedPullRequest
 from http_applying import raise_for_status
 
@@ -35,7 +36,6 @@ from code_host.github.headers import write_headers_for
 from code_host.github.retries import (
     HttpGet,
     HttpPost,
-    Sleep,
     said_of,
     what_the_repository_said,
     with_retries,

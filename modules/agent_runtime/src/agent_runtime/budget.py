@@ -18,8 +18,10 @@ arithmetic over them is shared.
 from __future__ import annotations
 
 import time
-from collections.abc import Callable, Collection
+from collections.abc import Collection
 from enum import StrEnum
+
+from core import Stopwatch
 
 from agent_runtime.turn import Turn
 
@@ -63,7 +65,7 @@ class Budget:
                  max_tool_calls: int,
                  max_tokens: int,
                  max_seconds: float,
-                 now: Callable[[], float] = time.monotonic) -> None:
+                 now: Stopwatch = time.monotonic) -> None:
         self._max_tool_calls = max_tool_calls
         self._max_tokens = max_tokens
         self._max_seconds = max_seconds

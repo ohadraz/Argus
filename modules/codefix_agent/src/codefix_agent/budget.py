@@ -9,10 +9,9 @@ the provider's catalogue's: each reaches the loop as a parameter of its own.
 from __future__ import annotations
 
 import time
-from collections.abc import Callable
 
 from agent_runtime import DEFAULT_EFFORT, Budget, Reasoning
-from core import DeclaredSettings
+from core import DeclaredSettings, Stopwatch
 from pydantic import Field
 
 
@@ -105,7 +104,7 @@ class FixSettings(DeclaredSettings):
 
 
 def a_budget_for(settings: FixSettings,
-                 now: Callable[[], float] = time.monotonic) -> Budget:
+                 now: Stopwatch = time.monotonic) -> Budget:
     """What one attempt at a fix may spend, as this deployment configures it.
 
     Beside the settings it reads rather than on `Budget`, which is

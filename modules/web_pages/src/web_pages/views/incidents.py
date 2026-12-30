@@ -11,12 +11,12 @@ explanation?" is the question a reader has while looking at one.
 
 from __future__ import annotations
 
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Mapping, Sequence
 from datetime import datetime, timedelta
 from types import MappingProxyType
 from typing import Final
 
-from core import UuidStr, to_iso, utc_now
+from core import Now, UuidStr, to_iso, utc_now
 from core.models import Alert, IncidentStatus
 from incident_events import IncidentEvent, when_it_was_taken
 from incident_record import Incident
@@ -156,7 +156,7 @@ def build_incident_detail(
     minutes: Sequence[str] = (),
     logged: Sequence[str] = (),
     revisions: Mapping[str, ShownRevision] = _NO_REVISIONS,
-    now: Callable[[], datetime] = utc_now,
+    now: Now = utc_now,
     *,
     still_at_work: bool
 ) -> IncidentDetail:

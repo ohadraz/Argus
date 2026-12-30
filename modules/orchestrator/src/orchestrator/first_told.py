@@ -17,6 +17,8 @@ import time
 from collections.abc import Callable
 from typing import Final
 
+from core import Sleep, Stopwatch
+
 # How often the reader's place is asked again while it is behind. Well under
 # the relay's own pace, so a wait ends within a moment of the line landing,
 # and a single cheap read each time.
@@ -26,8 +28,8 @@ ASKED_EVERY_SECONDS: Final = 0.25
 def waiting_to_have_told(passed: Callable[[str], bool],
                          within_seconds: float,
                          *,
-                         now: Callable[[], float] = time.monotonic,
-                         sleep: Callable[[float], None] = time.sleep) -> Callable[[str], None]:
+                         now: Stopwatch = time.monotonic,
+                         sleep: Sleep = time.sleep) -> Callable[[str], None]:
     """A wait, per incident, until `passed` says the reader has dealt with it.
 
     `passed` is a reader's place asked about one incident

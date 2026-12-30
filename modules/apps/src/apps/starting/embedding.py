@@ -10,6 +10,7 @@ import time
 from collections.abc import Callable
 
 from background_loop import once_it_answers
+from core import Sleep
 
 from apps.adapters.embedding import ModelNotFetched, load_the_model
 
@@ -18,7 +19,7 @@ def the_model_once_it_loads(model: str,
                             *,
                             pause: float,
                             load: Callable[[str], None] = load_the_model,
-                            sleep: Callable[[float], None] = time.sleep) -> None:
+                            sleep: Sleep = time.sleep) -> None:
     """Has `model` ready before the first text, asked for again every `pause`
     seconds while it cannot be downloaded.
 

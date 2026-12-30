@@ -30,7 +30,7 @@ from collections.abc import Callable
 from typing import Any, Final
 
 import httpx2
-from core import UNREADABLE
+from core import UNREADABLE, Sleep
 from http_applying import the_status_said
 
 from code_host.github.answers import what_went_wrong
@@ -39,7 +39,6 @@ logger = logging.getLogger(__name__)
 
 HttpGet = Callable[..., httpx2.Response]
 HttpPost = Callable[..., httpx2.Response]
-Sleep = Callable[[float], None]
 
 # The first status a server answers its own fault with, rather than the
 # request's.

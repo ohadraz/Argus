@@ -19,7 +19,7 @@ import time
 from collections.abc import Callable
 from typing import Protocol
 
-from core import said_in_its_words
+from core import Stopwatch, said_in_its_words
 
 from agent_runtime.client import LLMClient, ModelDidNotAnswer, ModelRefused
 from agent_runtime.tool_definition import ToolDefinition
@@ -52,7 +52,7 @@ def ask_until_answered[T](llm: LLMClient,
                           *,
                           attempts: int,
                           within: float,
-                          now: Callable[[], float] = time.monotonic) -> T | None:
+                          now: Stopwatch = time.monotonic) -> T | None:
     """The first usable answer `read` finds in the model's turn, asking
     `transcript` with `tools` up to `attempts` times - or `None` where no
     attempt gave one, or the model did not answer.

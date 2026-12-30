@@ -7,6 +7,7 @@ from collections.abc import Callable
 from typing import Final
 
 from background_loop import once_it_answers
+from core import Sleep
 from postgres import StoreUnavailable
 
 # How long a server waits between two asks, in seconds. One that makes one pass
@@ -18,7 +19,7 @@ def once_the_database_answers[T](ask: Callable[[], T],
                                  *,
                                  pause: float,
                                  called: str = "opening the database",
-                                 sleep: Callable[[float], None] = time.sleep) -> T:
+                                 sleep: Sleep = time.sleep) -> T:
     """What `ask` answers of the database - a pool opened over it, or nothing but
     that its schema is there - asked again every `pause` seconds while the database
     is out of reach.

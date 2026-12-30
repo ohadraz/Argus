@@ -20,7 +20,7 @@ from argus_testkit import (
     one_record_was_logged,
     the_answer_was,
 )
-from core import new_id, the_minute, to_iso
+from core import Now, Sleep, new_id, the_minute, to_iso
 from core.still_wanted import StillWanted
 from evidence_contract import AlertRuleStanding, MetricBucket, ServiceUnderRule
 from incident_events import (
@@ -33,7 +33,7 @@ from incident_events import (
 )
 from investigation_contract import EstablishedOnset, HowTheMinuteIsKnown
 from mitigation import Verdict
-from mitigation.arriving import Arrival, Clock, HasArrived, Sleeper, an_action_in_force_at_once
+from mitigation.arriving import Arrival, HasArrived, an_action_in_force_at_once
 from mitigation.settings import MitigationSettings
 from mitigation.watching import Settled, what_watching_the_service_settled
 from mitigation_contract import (
@@ -167,7 +167,7 @@ class _WatchedWith(TypedDict):
     """What the watch is handed in every case beside its readings, the action's
     arrival and the clock it reads by."""
 
-    sleep: Sleeper
+    sleep: Sleep
     still_wanted: StillWanted
     settings: MitigationSettings
     reporting_lag_minutes: int
@@ -183,7 +183,7 @@ class _WatchedWith(TypedDict):
 class _Instead(TypedDict, total=False):
     """Any of `_WatchedWith`, named by a case that watches with it instead."""
 
-    sleep: Sleeper
+    sleep: Sleep
     still_wanted: StillWanted
     settings: MitigationSettings
     reporting_lag_minutes: int
@@ -2310,7 +2310,7 @@ class _AWatchOf(_WatchedWith):
 
     fetch_metrics: _ReadTheService
     has_arrived: HasArrived
-    now: Clock
+    now: Now
 
 
 def _a_watch_of(incident: _ALongIncident, **instead: Unpack[_Instead]) -> _AWatchOf:

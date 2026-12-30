@@ -15,7 +15,7 @@ from typing import Final, NoReturn
 
 from agent_runtime import ModelPolicy, ModelProvider, build_llm_client
 from background_loop import pass_forever, side_by_side
-from core import TelemetrySettings, the_clock
+from core import Sleep, TelemetrySettings, the_clock
 from incident_record import calls_into, incident_conversation_over, incident_reads_over
 from message_intent import IntentReader, IntentSettings, ModelFor, answering_policy
 from postgres import DatabaseSettings, StoreUnavailable, open_pool
@@ -115,7 +115,7 @@ def keep_looking(pass_once: Callable[[], bool],
                  *,
                  called: str,
                  pause: float,
-                 sleep: Callable[[float], None] = time.sleep) -> NoReturn:
+                 sleep: Sleep = time.sleep) -> NoReturn:
     """Repeats one of the reader's two looks, said as `called`, for as long as the
     process lives. The database out of reach is waited out, and nothing else
     is: a model's failure stays with the message it was met in."""

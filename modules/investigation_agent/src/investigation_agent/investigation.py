@@ -65,7 +65,7 @@ from conversation_contract import (
     labelled,
     not_yet_shown,
 )
-from core import said_in_its_words, the_second, to_iso
+from core import Sleep, said_in_its_words, the_second, to_iso
 from core.models import Alert
 from core.replay import Recorder
 from core.still_wanted import StillWanted
@@ -332,7 +332,7 @@ class Investigator:
     fetch_what_a_deployment_changed: DeploymentDiffFetcher
     fetch_rollout: RolloutFetcher
     fetch_placements: PlacementFetcher
-    sleep: Callable[[float], None] = time.sleep
+    sleep: Sleep = time.sleep
     open_with: OpeningMessage = the_opening_message
     budget_for: Callable[[InvestigationSettings], Budget] = a_budget_for
     rejected: CountsRejections = count_rejections
@@ -1485,7 +1485,7 @@ def _read_until_the_alarms_minute(alert: Alert,
                                   metric_buckets: list[MetricBucket],
                                   fetch_metrics: MetricsFetcher,
                                   settings: InvestigationSettings,
-                                  sleep: Callable[[float], None]) -> list[MetricBucket]:
+                                  sleep: Sleep) -> list[MetricBucket]:
     """The metrics, read again until they reach the minute the alarm fired in.
 
     Every `metrics_recheck_interval_seconds`, for at most
@@ -1526,7 +1526,7 @@ def _the_metrics_read(alert: Alert,
                       thresholds: AnomalyThresholds,
                       established_onset: EstablishedOnset | None,
                       narrator: Narrator,
-                      sleep: Callable[[float], None]) -> tuple[list[MetricBucket], bool]:
+                      sleep: Sleep) -> tuple[list[MetricBucket], bool]:
     """The service's metrics, read before the model is asked anything, and
     whether the read answered - said, as every read the investigation makes
     is."""

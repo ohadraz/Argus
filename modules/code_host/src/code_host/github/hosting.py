@@ -28,6 +28,7 @@ from collections.abc import Mapping
 from http import HTTPMethod
 
 import httpx2
+from core import Sleep, Stopwatch
 from evidence_contract import RevisionSource
 from fix_contract import OpenedPullRequest
 
@@ -42,8 +43,8 @@ from code_host.github import (
     pull_requests,
     reading,
 )
-from code_host.github.rate_limits import Now, RateLimit
-from code_host.github.retries import HttpGet, HttpPost, Sleep
+from code_host.github.rate_limits import RateLimit
+from code_host.github.retries import HttpGet, HttpPost
 from code_host.github.settings import GitHubReadSettings, GitHubSettings
 from code_host.port import SourceDifference
 
@@ -59,7 +60,7 @@ class GitHubReads:
     def __init__(self,
                  settings: GitHubReadSettings,
                  get: HttpGet = httpx2.get,
-                 now: Now = time.monotonic) -> None:
+                 now: Stopwatch = time.monotonic) -> None:
         self._settings = settings
         self._get = RateLimit(now).kept_by(HTTPMethod.GET, get)
 
@@ -126,7 +127,7 @@ class GitHub:
                  get: HttpGet = httpx2.get,
                  post: HttpPost = httpx2.post,
                  sleep: Sleep = time.sleep,
-                 now: Now = time.monotonic) -> None:
+                 now: Stopwatch = time.monotonic) -> None:
         limit = RateLimit(now)
 
         self._settings = settings

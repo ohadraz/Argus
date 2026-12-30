@@ -24,7 +24,7 @@ import time
 from collections.abc import Callable, Mapping, Sequence
 from typing import Any, Final
 
-from core import said_in_its_words
+from core import Sleep, said_in_its_words
 from core.embedding import Embedder
 from core.stored import FIRST_SHAPE, Shapes, Unreadable, up_to_date
 from core.vector_store import Equals, VectorSearch, VectorStoreUnavailable
@@ -56,7 +56,7 @@ def recalled(store: VectorSearch,
              floor: float,
              attempts: int = 1,
              retry_seconds: float = 0.0,
-             sleep: Callable[[float], None] = time.sleep,
+             sleep: Sleep = time.sleep,
              shapes: Shapes = MEMORY_SHAPES) -> list[RememberedIncident]:
     """The incidents most like this one, nearest first, at most `limit` of them.
 

@@ -22,7 +22,7 @@ from argus_testkit import (
     one_record_was_logged,
     the_answer_was,
 )
-from core import RunLost, new_id, the_minute, to_iso
+from core import Now, RunLost, Sleep, new_id, the_minute, to_iso
 from core.still_wanted import StillWanted
 from evidence_contract import AlertRuleStanding, MetricBucket, ServiceUnderRule
 from incident_events import IncidentEvent, Narrator, Publisher, RecoveryChecked
@@ -39,7 +39,7 @@ from mitigation import (
     Undone,
     Verdict,
 )
-from mitigation.arriving import ArrivalFor, Clock, HasArrived, Sleeper
+from mitigation.arriving import ArrivalFor, HasArrived
 from mitigation.kinds import (
     ActionKind,
     KindOf,
@@ -262,8 +262,8 @@ class _Ports(TypedDict, total=False):
     writes: PerformingWrites
     undo: UndoChange
     publisher: Publisher
-    now: Clock
-    sleep: Sleeper
+    now: Now
+    sleep: Sleep
     kinds: KindOf
     undoing_kinds: UndoingKindOf
     watch_the_service: WatchTheService

@@ -18,7 +18,7 @@ from typing import Final, NoReturn
 
 from background_loop import pass_forever
 from code_host import CodeHostUnavailable
-from core import TelemetrySettings, the_clock
+from core import Sleep, TelemetrySettings, the_clock
 from core.vector_store import VectorStoreUnavailable, VectorStoreUnreachable
 from postgres import (
     Alone,
@@ -200,7 +200,7 @@ def the_pool_to_start_with(opens: Callable[[], Pool],
                            *,
                            once: bool,
                            pause: float,
-                           sleep: Callable[[float], None] = time.sleep) -> Pool:
+                           sleep: Sleep = time.sleep) -> Pool:
     """The process's pool, waited for while the database is out of reach. A process
     making its one pass, `once`, asks one time and fails with what it was told."""
     if once:
@@ -269,7 +269,7 @@ def the_pass_over_all(catch_up: Callable[[], None], *, declared: int, once: bool
 def keep_catching_up(pass_once: Callable[[], bool],
                      *,
                      pause: float,
-                     sleep: Callable[[float], None] = time.sleep) -> NoReturn:
+                     sleep: Sleep = time.sleep) -> NoReturn:
     """Catches up for as long as the process lives, on a timer rather than when
     told: a push only ever saves the question of where the branch is. The
     database, the vector store and the code host out of reach are waited out, and

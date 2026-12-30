@@ -24,6 +24,16 @@ from typing import Final
 CLOCK_EPOCH_VARIABLE: Final = "SIM_CLOCK_EPOCH"
 CLOCK_SPEED_VARIABLE: Final = "SIM_CLOCK_SPEED"
 
+# What time it is: a moment, for whatever is dated or compared with one.
+type Now = Callable[[], datetime]
+
+# Seconds that only go up, from nowhere in particular: two readings of it are how long
+# something took, and one says nothing.
+type Stopwatch = Callable[[], float]
+
+# A wait of so many seconds. Which clock they are of is the one's who hands it over.
+type Sleep = Callable[[float], None]
+
 
 @dataclass(frozen=True)
 class Clock:

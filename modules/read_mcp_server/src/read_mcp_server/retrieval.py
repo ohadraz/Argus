@@ -1,10 +1,8 @@
 from __future__ import annotations
 
-from collections.abc import Callable
-from datetime import datetime
 from typing import Protocol
 
-from core import to_iso, utc_now
+from core import Now, to_iso, utc_now
 from evidence_contract import (
     READ_TIER_NOTICE,
     ChangeEvent,
@@ -66,7 +64,7 @@ def get_log_lines(service: str,
                   *,
                   settings: EvidenceWindows,
                   fetch: LogSource,
-                  now: Callable[[], datetime] = utc_now) -> list[str]:
+                  now: Now = utc_now) -> list[str]:
     """Returns what `service` logged over one window of an incident, one item for
     each entry with all of its lines inside it.
 
@@ -125,7 +123,7 @@ def get_metrics_summary(service: str,
                         settings: EvidenceWindows,
                         source: MetricsSource,
                         series_of: SeriesTheRuleWatches,
-                        now: Callable[[], datetime] = utc_now) -> list[MetricBucket]:
+                        now: Now = utc_now) -> list[MetricBucket]:
     """Returns `service`'s per-minute aggregated metrics for one window of an
     incident.
 

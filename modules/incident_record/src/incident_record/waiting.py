@@ -17,11 +17,11 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Callable
-from datetime import datetime, timedelta
+from datetime import timedelta
 from typing import Final, Protocol
 
 from conversation_contract import Meaning, ThreadMessage
-from core import sleep_on_the_clock, utc_now
+from core import Now, Sleep, sleep_on_the_clock, utc_now
 from core.models import IncidentStatus, Reference
 from incident_events import OfferExpired
 from postgres import Connections, unit_of_work
@@ -81,8 +81,8 @@ def waiting_for_people(messages_of: Callable[[str], list[ThreadMessage]],
                        ended_by_a_person: EndedByAPerson,
                        status_of: Callable[[str], IncidentStatus],
                        expire: Callable[[str, Reference], None],
-                       now: Callable[[], datetime] = utc_now,
-                       sleep: Callable[[float], None] = sleep_on_the_clock) -> WaitForPeople:
+                       now: Now = utc_now,
+                       sleep: Sleep = sleep_on_the_clock) -> WaitForPeople:
     """The wait, over whatever reads what people wrote in an incident's thread,
     its ending and its status, and whatever keeps that an offer made in it has
     expired and says so.
@@ -132,8 +132,8 @@ def waiting_for_people(messages_of: Callable[[str], list[ThreadMessage]],
 
 def waiting_for_people_via(connections: Connections,
                            publisher_for: PublisherFor,
-                           now: Callable[[], datetime] = utc_now,
-                           sleep: Callable[[float], None] = sleep_on_the_clock) -> WaitForPeople:
+                           now: Now = utc_now,
+                           sleep: Sleep = sleep_on_the_clock) -> WaitForPeople:
     """The real wait, bound to the connections that can answer it.
 
     Each offer's expiry and the line telling of it are one unit of work: the

@@ -11,11 +11,10 @@ worse than one never marked.
 
 from __future__ import annotations
 
-from collections.abc import Callable, Mapping
-from datetime import datetime
+from collections.abc import Mapping
 from typing import Any
 
-from core import utc_now
+from core import Now, utc_now
 from deployment_platform import Mark
 from mcp_transport import ACTION_META_KEY
 
@@ -34,7 +33,7 @@ def the_action_in(meta: Mapping[str, Any] | None) -> str | None:
 
 
 def the_mark_in(meta: Mapping[str, Any] | None,
-                now: Callable[[], datetime] = utc_now) -> Mark:
+                now: Now = utc_now) -> Mark:
     """The action `meta` names, marked at `now()`, or a `ValueError` where it
     names none.
 

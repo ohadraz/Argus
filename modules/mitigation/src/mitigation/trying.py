@@ -17,7 +17,7 @@ from functools import partial
 from typing import Any, Protocol, TypeIs, assert_never
 
 from anomaly import AnomalyThresholds
-from core import said_in_its_words, sleep_on_the_clock, utc_now
+from core import Now, Sleep, said_in_its_words, sleep_on_the_clock, utc_now
 from core.still_wanted import StillWanted
 from evidence_contract import AlertRuleStanding, MetricBucket
 from incident_events import Narrator, Publisher
@@ -42,7 +42,7 @@ from mitigation.actions import (
     Undone,
     Verdict,
 )
-from mitigation.arriving import ArrivalFor, Clock, HasArrived, Sleeper
+from mitigation.arriving import ArrivalFor, HasArrived
 from mitigation.autonomy import Admitted
 from mitigation.kinds import (
     KindOf,
@@ -120,8 +120,8 @@ class WatchTheService(Protocol):
                  has_arrived: HasArrived,
                  /,
                  *,
-                 now: Clock,
-                 sleep: Sleeper,
+                 now: Now,
+                 sleep: Sleep,
                  still_wanted: StillWanted,
                  settings: MitigationSettings,
                  reporting_lag_minutes: int,
@@ -245,8 +245,8 @@ class Mitigator:
     writes: PerformingWrites
     undo: UndoChange
     publisher: Publisher
-    now: Clock = utc_now
-    sleep: Sleeper = sleep_on_the_clock
+    now: Now = utc_now
+    sleep: Sleep = sleep_on_the_clock
     kinds: KindOf = kind_of
     undoing_kinds: UndoingKindOf = kind_undoing
     watch_the_service: WatchTheService = what_watching_the_service_settled

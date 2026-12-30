@@ -17,10 +17,9 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Callable, Mapping
-from datetime import datetime
 from typing import Any, Final
 
-from core import AdapterSettings, PasswordlessAddressStr, utc_now
+from core import AdapterSettings, Now, PasswordlessAddressStr, utc_now
 from core.models import the_place_of
 from pydantic import Field
 from slack_sdk import WebClient
@@ -59,7 +58,6 @@ _TIMEOUT_SECONDS: Final = 5
 _A_CHANNEL_ID: Final = r"^([CG][A-Z0-9]+)?$"
 
 type ClientOf = Callable[..., Any]
-type Clock = Callable[[], datetime]
 
 
 class SlackSettings(AdapterSettings):
@@ -144,7 +142,7 @@ class Slack:
                  settings: SlackSettings,
                  signing_secret: str,
                  client_of: ClientOf,
-                 clock: Clock) -> None:
+                 clock: Now) -> None:
         self._secret = signing_secret
         self._clock = clock
         # The SDK wants no trailing slash and appends `/api/...` itself, so a
@@ -215,7 +213,7 @@ def _the_button_for(offer: Offer, said: str) -> list[dict[str, Any]]:
 def slack_from(settings: SlackSettings,
                signing_secret: str,
                client_of: ClientOf = WebClient,
-               clock: Clock = utc_now) -> Slack | None:
+               clock: Now = utc_now) -> Slack | None:
     """Slack as the chat platform, or `None` where the deployment has none.
 
     Slack is optional, and a deployment holding no token has no chat platform

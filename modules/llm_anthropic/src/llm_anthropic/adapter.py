@@ -63,7 +63,14 @@ from anthropic.types import (
     ToolParam,
 )
 from anthropic.types.message_create_params import MessageCreateParamsBase
-from core import AdapterSettings, AddressStr, said_in_its_words, without_a_password
+from core import (
+    AdapterSettings,
+    AddressStr,
+    Sleep,
+    Stopwatch,
+    said_in_its_words,
+    without_a_password,
+)
 from pydantic import Field
 
 from llm_anthropic.bounding import within_the_time
@@ -658,9 +665,9 @@ class AnthropicLLMClient:
                  policy: ModelPolicy,
                  client: anthropic.Anthropic | None = None,
                  *,
-                 now: Callable[[], float] = time.monotonic,
+                 now: Stopwatch = time.monotonic,
                  wall_clock: Callable[[], float] = time.time,
-                 sleep: Callable[[float], None] = time.sleep,
+                 sleep: Sleep = time.sleep,
                  jitter: Callable[[], float] = random.random,
                  bounded: Bounded = within_the_time,
                  echo_thinking: bool = False) -> None:

@@ -22,6 +22,7 @@ from typing import Any, Final
 import httpx2
 from core import (
     UNREADABLE,
+    Now,
     said_in_its_words,
     said_with_its_type,
     to_iso,
@@ -294,7 +295,7 @@ def buckets_between(service: str,
                     *,
                     rule_series: RuleSeries | None,
                     reported_by: str | None,
-                    now: Callable[[], datetime] = utc_now) -> list[MetricBucket]:
+                    now: Now = utc_now) -> list[MetricBucket]:
     """The minute buckets of `service` between two instants, as Prometheus
     reports them.
 
@@ -410,7 +411,7 @@ def _refuse_figures_that_never_were(get: Get,
                                     queries: _Queries,
                                     service: str,
                                     settings: PrometheusSettings,
-                                    now: Callable[[], datetime]) -> None:
+                                    now: Now) -> None:
     """Raises `MetricsSourceUnavailable` where a figure every service has had is in
     none of the minutes read nor in the day before `until`, and another of them is - or,
     where none is, where the day up to `now` has another and not it.

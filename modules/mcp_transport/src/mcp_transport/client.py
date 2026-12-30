@@ -46,7 +46,7 @@ from typing import Any, Final, Protocol, Self
 from urllib.parse import urlsplit
 
 import httpx2
-from core import Holding, RunLost, said_in_its_words
+from core import Holding, RunLost, Stopwatch, said_in_its_words
 from core.replay import Receipts
 from core.telemetry import (
     ERROR_TYPE,
@@ -94,10 +94,6 @@ logger = logging.getLogger(__name__)
 
 # MCP's method for listing a server's tools, as a refusal names what was asked.
 _TOOLS_LIST_METHOD: Final = "tools/list"
-
-# Reading the clock a call's duration is measured on, so a test can hand over
-# one that reads exactly what it says.
-Clock = Callable[[], float]
 
 # The instrumentation scope a call's span and duration are reported under.
 _SCOPE = __name__
@@ -291,7 +287,7 @@ class McpClient:
                  receipts: Receipts,
                  tracer: Tracer | None = None,
                  meter: Meter | None = None,
-                 clock: Clock = time.monotonic,
+                 clock: Stopwatch = time.monotonic,
                  http_client_waiting: Callable[[float], httpx2.AsyncClient] = (
                      an_http_client_waiting
                  ),

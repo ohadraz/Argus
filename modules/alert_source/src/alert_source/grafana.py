@@ -7,13 +7,13 @@ import hashlib
 import hmac
 import json
 import logging
-from collections.abc import Callable, Iterator, Mapping
+from collections.abc import Iterator, Mapping
 from contextlib import contextmanager
-from datetime import datetime, timedelta
+from datetime import timedelta
 from typing import Any, Final
 from urllib.parse import urlsplit
 
-from core import UNREADABLE, AdapterSettings, utc_now
+from core import UNREADABLE, AdapterSettings, Now, utc_now
 from core.models import ALERT_FIRING, NOTIFICATION_KEY, AlarmClaim, Alert, Reference
 from pydantic import ValidationError
 from signed_delivery import is_the_signature, the_header
@@ -187,7 +187,7 @@ class SignedGrafanaAlerts:
                  webhook_secret: str,
                  *,
                  timestamp_header: str = "",
-                 now: Callable[[], datetime] = utc_now) -> None:
+                 now: Now = utc_now) -> None:
         if not webhook_secret:
             raise ValueError("Grafana's signature cannot be verified under an empty secret")
 

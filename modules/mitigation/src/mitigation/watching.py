@@ -33,7 +33,7 @@ from anomaly import (
     persists_above_its_calm,
     rises_above_its_calm,
 )
-from core import said_in_its_words, the_minute, to_iso
+from core import Now, Sleep, said_in_its_words, the_minute, to_iso
 from core.still_wanted import StillWanted
 from evidence_contract import AlertRuleStanding, MetricBucket, ServiceUnderRule
 from incident_events import (
@@ -46,7 +46,7 @@ from investigation_contract import EstablishedOnset
 from mitigation_contract import RESTART_SERVICE, ActionType, the_kind
 
 from mitigation.actions import Verdict
-from mitigation.arriving import Clock, HasArrived, NotArrived, Sleeper, when_it_arrived
+from mitigation.arriving import HasArrived, NotArrived, when_it_arrived
 from mitigation.settings import MitigationSettings
 
 __all__ = ["Settled", "what_watching_the_service_settled"]
@@ -268,8 +268,8 @@ _A_NEW_PROCESS_MAY_FAIL_FOR: Final = 5
 def what_watching_the_service_settled(fetch_metrics: Callable[[], list[MetricBucket]],
                                       has_arrived: HasArrived,
                                       *,
-                                      now: Clock,
-                                      sleep: Sleeper,
+                                      now: Now,
+                                      sleep: Sleep,
                                       still_wanted: StillWanted,
                                       settings: MitigationSettings,
                                       reporting_lag_minutes: int,
@@ -1426,8 +1426,8 @@ class _ByTheWindow:
 
 
 def _when_the_change_reached_the_service(has_arrived: HasArrived,
-                                         now: Clock,
-                                         sleep: Sleeper,
+                                         now: Now,
+                                         sleep: Sleep,
                                          still_wanted: StillWanted,
                                          started_at: datetime,
                                          no_later_than: datetime

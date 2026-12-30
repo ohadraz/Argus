@@ -23,12 +23,11 @@ from http import HTTPStatus
 from typing import Any, Final
 
 import httpx2
-from core import UNREADABLE
+from core import UNREADABLE, Stopwatch
 
 logger = logging.getLogger(__name__)
 
 Asks = Callable[..., httpx2.Response]
-Now = Callable[[], float]
 
 # How GitHub says a limit on its answers was reached. The status is a refusal's
 # own, "a `403` or `429` response", and what tells the two apart is beside it:
@@ -80,7 +79,7 @@ class RateLimit:
     the time from: GitHub counts real seconds, whatever time a stack is kept at.
     """
 
-    def __init__(self, now: Now = time.monotonic) -> None:
+    def __init__(self, now: Stopwatch = time.monotonic) -> None:
         self._now = now
         self._answered: httpx2.Response | None = None
         self._over_at = 0.0
