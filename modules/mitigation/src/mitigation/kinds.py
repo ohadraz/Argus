@@ -52,8 +52,8 @@ from mitigation_contract import (
     Made,
     NotMade,
     OnAFlag,
-    OnAnApplication,
-    OnAnApplicationsCard,
+    OnAService,
+    OnAServicesCard,
     PinAutoscaler,
     PinToAccelerator,
     Planned,
@@ -66,6 +66,7 @@ from mitigation_contract import (
     RollBackDeployment,
     ScaleOut,
     UndoDescriptor,
+    as_the_platform_calls_it,
     said_of_its_sync,
 )
 from pydantic import BaseModel
@@ -380,15 +381,15 @@ class _PutBackByOneTool[Act, Asked: BaseModel, Record: PlatformUndo, Answer: Put
         are said: a deployment that receives nothing anybody ships to it looks
         right to whoever puts only the kind's half back by hand.
         """
-        application = descriptor.application
+        service = descriptor.service
 
         try:
             answer = putting_back.put_back(self.its, descriptor)
         except Exception as error:
-            logger.warning("restore failed", exc_info=True, extra={"subject": application})
+            logger.warning("restore failed", exc_info=True, extra={"subject": service})
 
             return UndoAttempt(
-                subject=application,
+                subject=service,
                 outcome=Undone.NOT_ESTABLISHED,
                 detail=f"{self.could_not(descriptor)}{said_of_its_sync(descriptor)}: "
                        f"{said_in_its_words(error)}"
@@ -396,7 +397,8 @@ class _PutBackByOneTool[Act, Asked: BaseModel, Record: PlatformUndo, Answer: Put
 
         if answer.left_because is not None:
             return _left_as_somebody_set_it(
-                application, answer.left_because,
+                service, answer.left_because,
+                its_sync_is_of=as_the_platform_calls_it(descriptor),
                 reconciliation_still_suspended=answer.reconciliation_still_suspended
             )
 
@@ -404,14 +406,15 @@ class _PutBackByOneTool[Act, Asked: BaseModel, Record: PlatformUndo, Answer: Put
             restored = self.restored(descriptor, answer)
 
             return UndoAttempt(
-                subject=application,
+                subject=service,
                 outcome=Undone.RESTORED,
                 reconciliation_put_back=answer.reconciliation_put_back,
                 detail=restored.detail,
                 said_as=restored.said_as
             )
 
-        return _only_partly_put_back(application, self.its_own_half,
+        return _only_partly_put_back(service, self.its_own_half,
+                                     its_sync_is_of=as_the_platform_calls_it(descriptor),
                                      its_own_half_put_back=answer.its_own_half_put_back,
                                      reconciliation_put_back=answer.reconciliation_put_back)
 
@@ -627,7 +630,7 @@ class RestartServiceKind:
 
 class RollBackDeploymentKind(
     _PutBackByOneTool[
-        RollBackDeployment, OnAnApplication, DeploymentRollbackUndo, DeploymentRestored
+        RollBackDeployment, OnAService, DeploymentRollbackUndo, DeploymentRestored
     ]
 ):
     """Returning a deployment to the revision it ran before, and putting it back
@@ -637,8 +640,8 @@ class RollBackDeploymentKind(
     its_own_half = "the revision it was running"
 
     @override
-    def asks(self, action: RollBackDeployment, /) -> OnAnApplication:
-        return OnAnApplication(application=action.application)
+    def asks(self, action: RollBackDeployment, /) -> OnAService:
+        return OnAService(service=action.service)
 
     @override
     def could_not(self, descriptor: DeploymentRollbackUndo, /) -> str:
@@ -662,11 +665,11 @@ class RollBackDeploymentKind(
         # can look up, and not by the platform's entry for it, which is an
         # address nobody can read once the history moves on. Where it went is
         # "the one before", by construction.
-        return (f"rolled [{action.application}] back off revision "
+        return (f"rolled [{action.service}] back off revision "
                 f"[{descriptor.was_on.revision}]")
 
     def intent(self, action: RollBackDeployment, /) -> str:
-        return f"roll [{action.application}] back to its previous revision"
+        return f"roll [{action.service}] back to its previous revision"
 
     def arrival(self, action: RollBackDeployment, rollouts: RolloutReader, /) -> HasArrived:
         """Whether the revision a rollback returned to has reached every replica,
@@ -676,12 +679,12 @@ class RollBackDeploymentKind(
         a count to wait on - the revision reaching every replica, which is not the
         count a scale-out waits on.
         """
-        return partial(self._how_the_revision_is_arriving, rollouts, action.application)
+        return partial(self._how_the_revision_is_arriving, rollouts, action.service)
 
     def put_back_arrival(self, descriptor: DeploymentRollbackUndo, rollouts: RolloutReader, /
                          ) -> HasArrived:
         """The rollback's own count: putting it back is a sync to a revision too."""
-        return partial(self._how_the_revision_is_arriving, rollouts, descriptor.application)
+        return partial(self._how_the_revision_is_arriving, rollouts, descriptor.service)
 
     def _how_the_revision_is_arriving(self, rollouts: RolloutReader, service: str) -> Arrival:
         """A sync to a revision, and then the revision's counts, read as a state of
@@ -705,7 +708,7 @@ class RollBackDeploymentKind(
         return f"to revision [{descriptor.was_on.revision}]"
 
 
-class ScaleOutKind(_PutBackByOneTool[ScaleOut, OnAnApplication, ReplicaUndo, CapacityRestored]):
+class ScaleOutKind(_PutBackByOneTool[ScaleOut, OnAService, ReplicaUndo, CapacityRestored]):
     """Giving a deployment more replicas than it has, and putting it back to the
     count it was running."""
 
@@ -713,8 +716,8 @@ class ScaleOutKind(_PutBackByOneTool[ScaleOut, OnAnApplication, ReplicaUndo, Cap
     its_own_half = "the number of replicas it was running"
 
     @override
-    def asks(self, action: ScaleOut, /) -> OnAnApplication:
-        return OnAnApplication(application=action.application)
+    def asks(self, action: ScaleOut, /) -> OnAService:
+        return OnAService(service=action.service)
 
     @override
     def could_not(self, descriptor: ReplicaUndo, /) -> str:
@@ -755,11 +758,11 @@ class ScaleOutKind(_PutBackByOneTool[ScaleOut, OnAnApplication, ReplicaUndo, Cap
         # between the two as a matter of course, the write scales out from the
         # count it finds, and the plan's figure is one the deployment was no
         # longer running when Argus changed it.
-        return (f"scaled [{action.application}] out from "
+        return (f"scaled [{action.service}] out from "
                 f"[{descriptor.was_replicas}] {_replicas(descriptor.was_replicas)}")
 
     def intent(self, action: ScaleOut, /) -> str:
-        return f"scale [{action.application}] out"
+        return f"scale [{action.service}] out"
 
     def arrival(self, action: ScaleOut, rollouts: RolloutReader, /) -> HasArrived:
         """Whether the replicas a scale-out asked for are available.
@@ -769,7 +772,7 @@ class ScaleOutKind(_PutBackByOneTool[ScaleOut, OnAnApplication, ReplicaUndo, Cap
         for have yet to be created, so one answer would be wrong for one of the two actions
         - see `RolloutProgress`.
         """
-        return partial(self._how_the_capacity_is_arriving, rollouts, action.application)
+        return partial(self._how_the_capacity_is_arriving, rollouts, action.service)
 
     def put_back_arrival(self, descriptor: ReplicaUndo, rollouts: RolloutReader, /) -> HasArrived:
         """Whether the replicas a scale-out added have gone.
@@ -777,7 +780,7 @@ class ScaleOutKind(_PutBackByOneTool[ScaleOut, OnAnApplication, ReplicaUndo, Cap
         The scale-out's own count is met before one of them has: there are enough
         replicas from the moment fewer are asked for.
         """
-        return partial(self._how_the_capacity_is_leaving, rollouts, descriptor.application)
+        return partial(self._how_the_capacity_is_leaving, rollouts, descriptor.service)
 
     def _how_the_capacity_is_leaving(self, rollouts: RolloutReader, service: str) -> Arrival:
         """The surplus read as a state of arrival: gone, or still going.
@@ -821,7 +824,7 @@ class ScaleOutKind(_PutBackByOneTool[ScaleOut, OnAnApplication, ReplicaUndo, Cap
 
 
 class PinAutoscalerKind(
-    _PutBackByOneTool[PinAutoscaler, OnAnApplication, AutoscalerUndo, AutoscalingRestored]
+    _PutBackByOneTool[PinAutoscaler, OnAService, AutoscalerUndo, AutoscalingRestored]
 ):
     """Stopping a deployment's autoscaler scaling it down, and letting it move
     again."""
@@ -830,8 +833,8 @@ class PinAutoscalerKind(
     its_own_half = "the floor its autoscaler was holding"
 
     @override
-    def asks(self, action: PinAutoscaler, /) -> OnAnApplication:
-        return OnAnApplication(application=action.application)
+    def asks(self, action: PinAutoscaler, /) -> OnAService:
+        return OnAService(service=action.service)
 
     @override
     def could_not(self, descriptor: AutoscalerUndo, /) -> str:
@@ -868,12 +871,12 @@ class PinAutoscalerKind(
         # figure belonging to somebody else's declaration rather than to
         # anything Argus wrote. The tier records what it asked for, which is why
         # this can say it.
-        return (f"raised [{action.application}]'s autoscaler floor from "
+        return (f"raised [{action.service}]'s autoscaler floor from "
                 f"[{descriptor.was_min_replicas}] {_replicas(descriptor.was_min_replicas)} "
                 f"to [{descriptor.min_replicas_asked_for}]")
 
     def intent(self, action: PinAutoscaler, /) -> str:
-        return f"stop [{action.application}]'s autoscaler scaling it down"
+        return f"stop [{action.service}]'s autoscaler scaling it down"
 
     def arrival(self, action: PinAutoscaler, rollouts: RolloutReader, /) -> HasArrived:
         """Nothing to wait for: an autoscaler's floor is a field on its own object
@@ -940,7 +943,7 @@ class DiscardCacheEntriesKind:
 
 class PinToAcceleratorKind(
     _PutBackByOneTool[
-        PinToAccelerator, OnAnApplicationsCard, AcceleratorPinUndo, AcceleratorPinRestored
+        PinToAccelerator, OnAServicesCard, AcceleratorPinUndo, AcceleratorPinRestored
     ]
 ):
     """Holding a deployment's pods to one card, and letting them off it."""
@@ -949,9 +952,9 @@ class PinToAcceleratorKind(
     its_own_half = "the card its pods are held to"
 
     @override
-    def asks(self, action: PinToAccelerator, /) -> OnAnApplicationsCard:
-        return OnAnApplicationsCard(application=action.application,
-                                    accelerator=action.accelerator)
+    def asks(self, action: PinToAccelerator, /) -> OnAServicesCard:
+        return OnAServicesCard(service=action.service,
+                               accelerator=action.accelerator)
 
     @override
     def could_not(self, descriptor: AcceleratorPinUndo, /) -> str:
@@ -978,12 +981,12 @@ class PinToAcceleratorKind(
         # Where the pods were held before, because that is what a withdrawal
         # puts back - and "held to the V100" alone reads as though they had been
         # held to something else.
-        return (f"held [{action.application}]'s pods to [{action.accelerator}], "
+        return (f"held [{action.service}]'s pods to [{action.accelerator}], "
                 f"where they had been held to "
                 f"{_the_card_in_words(descriptor.was_pinned_to)}")
 
     def intent(self, action: PinToAccelerator, /) -> str:
-        return f"hold [{action.application}]'s pods to [{action.accelerator}]"
+        return f"hold [{action.service}]'s pods to [{action.accelerator}]"
 
     def arrival(self, action: PinToAccelerator, rollouts: RolloutReader, /) -> HasArrived:
         """Nothing to wait for: a pin to a card is in force once the platform holds
@@ -999,7 +1002,7 @@ class PinToAcceleratorKind(
         and where the change itself is watched for by the rule that paged, nothing
         watches its put-back.
         """
-        return partial(self._how_the_pods_are_being_replaced, rollouts, descriptor.application)
+        return partial(self._how_the_pods_are_being_replaced, rollouts, descriptor.service)
 
     def _how_the_pods_are_being_replaced(self, rollouts: RolloutReader, service: str) -> Arrival:
         """The pods' own counts, however the last sync stands: a card is written on the
@@ -1263,6 +1266,7 @@ def _how_the_pods_are_arriving(progress: RolloutProgress) -> Arrival:
 def _left_as_somebody_set_it(subject: str,
                              found: str,
                              *,
+                             its_sync_is_of: str,
                              reconciliation_still_suspended: bool) -> UndoAttempt:
     """A change to a deployment the write tier found no longer Argus's, and so
     wrote nothing to - said in the tier's own words for what it found, and
@@ -1281,6 +1285,9 @@ def _left_as_somebody_set_it(subject: str,
     Argus's stands - reconciliation was off before Argus came, or the person turned it
     back on themselves - the change is left as found, as a flag somebody changed
     is.
+
+    `its_sync_is_of` follows the words for the suspension that still stands: what
+    the platform calls the service, where that is another name.
     """
     if reconciliation_still_suspended:
         return UndoAttempt(
@@ -1288,8 +1295,8 @@ def _left_as_somebody_set_it(subject: str,
             outcome=Undone.LEFT_STANDING,
             detail=(
                 f"was left as it was found ({found}) - and the reconciliation Argus "
-                f"suspended still stands, because resuming it would overwrite what was "
-                f"found"
+                f"suspended{its_sync_is_of} still stands, because resuming it would "
+                f"overwrite what was found"
             ),
             reconciliation_put_back=False
         )
@@ -1307,11 +1314,14 @@ def _left_as_somebody_set_it(subject: str,
 def _only_partly_put_back(subject: str,
                           its_own_half: str,
                           *,
+                          its_sync_is_of: str,
                           its_own_half_put_back: bool,
                           reconciliation_put_back: bool) -> UndoAttempt:
     """The answer for a change the write tier put back only half of, naming the
     half that remains as Argus left it: its own (`its_own_half`, said as what
-    remains) or the reconciliation Argus suspended (said as its automated sync).
+    remains) or the reconciliation Argus suspended (said as its automated sync, with
+    `its_sync_is_of` after it: what the platform calls the service, where that is
+    another name).
     Every kind that changes the deployment platform puts back these two halves.
 
     Carries whether reconciliation is back, which the outcome cannot say: a
@@ -1321,7 +1331,7 @@ def _only_partly_put_back(subject: str,
     still_changed = ", ".join(
         what for what, put_back in (
             (its_own_half, its_own_half_put_back),
-            ("automated sync", reconciliation_put_back)
+            (f"automated sync{its_sync_is_of}", reconciliation_put_back)
         ) if not put_back
     )
     logger.warning("change only partly put back",

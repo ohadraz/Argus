@@ -17,6 +17,7 @@ from typing import Annotated, Any, ClassVar, Final, Literal, get_args, override
 from pydantic import BaseModel, Field, GetCoreSchemaHandler, ValidationError, model_validator
 from pydantic_core import CoreSchema, core_schema
 
+from mitigation_contract.named_service import KEPT_UNDER_ITS_KEY, TheService
 from mitigation_contract.undo_descriptor import FlagUndo, UndoDescriptor
 from mitigation_contract.undone import Undone
 
@@ -308,7 +309,7 @@ class ActionKind(BaseModel):
         pins nothing to a card.
 
         Asked of the action rather than read off its subject, because the
-        subject of a pin is the application: that a deployment was held to a
+        subject of a pin is the service: that a deployment was held to a
         card is half of what was done, and which card is the half a reader
         checks against the placement recorded at the onset.
         """
@@ -440,7 +441,7 @@ class RollBackDeployment(ActionKind,
     Argus is replaying somebody's change rather than authoring one. Writing to
     the repository would be the opposite, and is not this.
 
-    The application, and nothing else. Which revision to return to is not
+    The service, and nothing else. Which revision to return to is not
     named here because nothing that proposes this action could name it
     honestly: a strategy reads a hypothesis, the recorded flag changes and a
     service name, none of which carry a deployment platform's history. The
@@ -459,20 +460,21 @@ class RollBackDeployment(ActionKind,
     a change nobody accounted for.
     """
 
+    model_config = KEPT_UNDER_ITS_KEY
+
     action_type: Literal["roll-back-deployment"] = "roll-back-deployment"
-    application: str
+    service: TheService
 
     @property
     @override
     def subject(self) -> str:
-        return self.application
+        return self.service
 
     @property
     @override
     def service_addressed(self) -> str | None:
-        # A service under the platform's word for it, so it has an address
-        # like a restart does.
-        return self.application
+        # It has an address, like a restart does.
+        return self.service
 
     @property
     @override
@@ -498,7 +500,7 @@ class ScaleOut(ActionKind,
     generic mitigations names adding capacity beside draining, rolling back and
     restarting.
 
-    The application, and no count. Which count to scale to is named nowhere here
+    The service, and no count. Which count to scale to is named nowhere here
     for a stronger version of the reason a rollback names no revision: a target
     is meaningless without the count it replaces, that count is live state the
     platform holds, and a strategy asserting "six" would be asserting the
@@ -518,18 +520,20 @@ class ScaleOut(ActionKind,
     an outage.
     """
 
+    model_config = KEPT_UNDER_ITS_KEY
+
     action_type: Literal["scale-out"] = "scale-out"
-    application: str
+    service: TheService
 
     @property
     @override
     def subject(self) -> str:
-        return self.application
+        return self.service
 
     @property
     @override
     def service_addressed(self) -> str | None:
-        return self.application
+        return self.service
 
     @property
     @override
@@ -561,7 +565,7 @@ class PinAutoscaler(ActionKind,
     meets the ceiling it was already allowed to reach - and the deployment's own
     replica count is not written at all.
 
-    The application, and no count, for a stronger version of the reason a
+    The service, and no count, for a stronger version of the reason a
     scale-out carries none. A floor is meaningless without the ceiling it is
     raised to meet, that ceiling is on a live resource only the write tier can
     read, and it is a bound somebody declared for this deployment rather than a
@@ -580,18 +584,20 @@ class PinAutoscaler(ActionKind,
     being wrong about removing it costs an outage.
     """
 
+    model_config = KEPT_UNDER_ITS_KEY
+
     action_type: Literal["pin-autoscaler"] = "pin-autoscaler"
-    application: str
+    service: TheService
 
     @property
     @override
     def subject(self) -> str:
-        return self.application
+        return self.service
 
     @property
     @override
     def service_addressed(self) -> str | None:
-        return self.application
+        return self.service
 
     @property
     @override
@@ -705,21 +711,23 @@ class PinToAccelerator(ActionKind,
     work.
     """
 
+    model_config = KEPT_UNDER_ITS_KEY
+
     action_type: Literal["pin-to-accelerator"] = "pin-to-accelerator"
-    application: str
+    service: TheService
     accelerator: str
 
     @property
     @override
     def subject(self) -> str:
-        # The application rather than the card: which card is half of what was
+        # The service rather than the card: which card is half of what was
         # done, and not what the action is known by across attempts.
-        return self.application
+        return self.service
 
     @property
     @override
     def service_addressed(self) -> str | None:
-        return self.application
+        return self.service
 
     @property
     @override

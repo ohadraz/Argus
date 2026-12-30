@@ -67,7 +67,7 @@ from mitigation_contract import (
     DiscardCacheEntries,
     Made,
     NotMade,
-    OnAnApplication,
+    OnAService,
     OutcomeUnknown,
     PinAutoscaler,
     Planned,
@@ -173,7 +173,7 @@ type _Unjudged = Literal[Verdict.ESCALATED, Verdict.STOPPED]
 # window is built around is the action's own, whatever plan it was taken on.
 _CLAIMED_AT = ACTION_TIME - timedelta(seconds=1)
 
-SOME_APPLICATION = "io-shop"
+SOME_SERVICE = "io-shop"
 THE_REVISION_IT_WAS_ON = "0d8e826225f0de73958a8a8dd3d867b2ae249e72"
 THE_REVISION_IT_ROLLED_BACK_TO = "9b1c4e7a2f3d5c6b8a9e0f1d2c3b4a5e6f7d8c9b"
 
@@ -184,7 +184,7 @@ THE_REVISION_IT_ROLLED_BACK_TO = "9b1c4e7a2f3d5c6b8a9e0f1d2c3b4a5e6f7d8c9b"
 # and an escalation with no reason on it is indistinguishable from a platform
 # that fell over.
 THE_CEILING_REFUSED = (
-    f"[{SOME_APPLICATION}] is running [12] replicas, which is as large as Argus "
+    f"[{SOME_SERVICE}] is running [12] replicas, which is as large as Argus "
     f"may make it ([12])"
 )
 # The two refusals a pin can meet, in the words the write tier raises them with,
@@ -194,12 +194,12 @@ THE_CEILING_REFUSED = (
 # their wording, so a case matching on the words would pass whichever verdict it
 # got.
 THE_AUTOSCALER_HAS_NO_ROOM_LEFT = (
-    f"[{SOME_APPLICATION}]'s autoscaler may fall to [6] replicas and rise to "
+    f"[{SOME_SERVICE}]'s autoscaler may fall to [6] replicas and rise to "
     f"[6], and the highest floor Argus may ask for is [6] - so there is no room "
     f"left between the two and nothing here for a pin to stop"
 )
 THE_PATCH_WAS_REFUSED = (
-    f"the platform would not patch [{SOME_APPLICATION}]'s autoscaler"
+    f"the platform would not patch [{SOME_SERVICE}]'s autoscaler"
 )
 # What the tier says when the platform was not there to be asked, and what it
 # says when the platform answered and said no. Two constants because the pair of
@@ -207,14 +207,14 @@ THE_PATCH_WAS_REFUSED = (
 # one string for both would pass with the branches swapped.
 THE_PLATFORM_DID_NOT_ANSWER = "the deployment platform did not answer"
 THE_ROLLBACK_WAS_REFUSED = (
-    f"the platform would not roll [{SOME_APPLICATION}] back"
+    f"the platform would not roll [{SOME_SERVICE}] back"
 )
 # What a rollback leaves behind when the platform goes after the suspension
 # landed: reconciliation suspended, the revision unmoved. A real descriptor
 # rather than an invented shape, because what is asserted is that this exact
 # value reaches the outcome.
 WHAT_THE_ROLLBACK_LEFT = DeploymentRollbackUndo(
-    application=SOME_APPLICATION,
+    service=SOME_SERVICE,
     was_on=DeploymentRef(id="41", revision="0f1e2d3"),
     rolled_back_to=DeploymentRef(id="40", revision="9e8d7c6"),
     was_reconciling_itself=True
@@ -223,7 +223,7 @@ WHAT_THE_ROLLBACK_LEFT = DeploymentRollbackUndo(
 # A count somebody set since the plan, in the words the write tier refuses it
 # with. Quoted rather than paraphrased for the reason the ceiling's refusal is.
 SOMEBODY_SCALED_IT = (
-    f"[{SOME_APPLICATION}] is running [5] replicas, where the plan found [3] and "
+    f"[{SOME_SERVICE}] is running [5] replicas, where the plan found [3] and "
     f"asked for [6] - somebody has scaled it since"
 )
 # A flag the plan found already as the action asks, in the tier's words.
@@ -450,12 +450,12 @@ def test_the_change_is_told_as_made_before_the_service_is_first_looked_at() -> N
                                   DONT_CARE_FLAG, was_enabled=False)),
                               nobody_wanted_it_before_it_was_taken()),
                      id="stopped-before-the-write"),
-        pytest.param(lambda: (_a_pin_of(SOME_APPLICATION),
+        pytest.param(lambda: (_a_pin_of(SOME_SERVICE),
                               the_writes(make=_a_pinner_with_no_room_left(
                                   THE_AUTOSCALER_HAS_NO_ROOM_LEFT)),
                               wanted_all_along()),
                      id="nowhere-left-to-go"),
-        pytest.param(lambda: (_a_rollback_of(SOME_APPLICATION),
+        pytest.param(lambda: (_a_rollback_of(SOME_SERVICE),
                               the_writes(make=_a_roller_that_cannot_reach_the_platform(
                                   THE_PLATFORM_DID_NOT_ANSWER)),
                               wanted_all_along()),
@@ -516,14 +516,14 @@ def test_an_action_refused_because_the_run_was_lost_is_raised_rather_than_escala
 @pytest.mark.parametrize(
     "an_action_lost_after_it_was_sent",
     [
-        pytest.param(lambda: (an_action_restarting(SOME_APPLICATION), None,
+        pytest.param(lambda: (an_action_restarting(SOME_SERVICE), None,
                               the_writes(restart_service=_a_restarter_whose_answer_was_lost())),
                      id="restart"),
-        pytest.param(lambda: (_a_discard_of(SOME_APPLICATION, (SOME_CACHE_KEY,)), None,
+        pytest.param(lambda: (_a_discard_of(SOME_SERVICE, (SOME_CACHE_KEY,)), None,
                               the_writes(discard_cache_entries=_a_discard_whose_answer_was_lost())),
                      id="discard"),
-        pytest.param(lambda: (_a_rollback_of(SOME_APPLICATION),
-                              a_plan_of(_a_rollback_descriptor_for(SOME_APPLICATION)),
+        pytest.param(lambda: (_a_rollback_of(SOME_SERVICE),
+                              a_plan_of(_a_rollback_descriptor_for(SOME_SERVICE)),
                               the_writes(make=_a_roller_whose_answer_was_lost())),
                      id="rollback-on-its-plan")
     ]
@@ -1078,7 +1078,7 @@ def test_a_restart_that_could_not_be_taken_escalates_without_a_verdict() -> None
         ) \
         .when(
             lambda: _a_mitigator(kinds=_every_action_is(restart_could_not_be_taken)).take(
-                an_admission_of(an_action_restarting(SOME_APPLICATION)),
+                an_admission_of(an_action_restarting(SOME_SERVICE)),
                 **_asked_with(plan=None)
             )
         ) \
@@ -1126,7 +1126,7 @@ def test_a_scale_out_at_the_ceiling_reaches_the_walk_as_the_refusal_it_is() -> N
     # any other failure to act: "Argus has run out of room to grow this
     # deployment" is a sentence somebody can do something about, where a bare
     # escalation reads as a platform that could not be reached.
-    some_intent = f"scale [{SOME_APPLICATION}] out"
+    some_intent = f"scale [{SOME_SERVICE}] out"
 
     Scenario() \
         .given(
@@ -1138,7 +1138,7 @@ def test_a_scale_out_at_the_ceiling_reaches_the_walk_as_the_refusal_it_is() -> N
             lambda: _a_mitigator(
                 kinds=_every_action_is(the_deployment_is_as_large_as_it_may_get)
             ).take(
-                an_admission_of(_a_scale_out_of(SOME_APPLICATION)),
+                an_admission_of(_a_scale_out_of(SOME_SERVICE)),
                 **_asked_with()
             )
         ) \
@@ -1163,7 +1163,7 @@ def test_an_autoscaler_with_no_room_left_is_not_attempted_rather_than_escalated(
     # about: `REFUTED` says an explanation was tested and did not hold, where
     # nothing was tested - a record carrying it would have the postmortem report
     # that the evidence ruled a cause out when nothing ruled it out.
-    some_intent = f"stop [{SOME_APPLICATION}]'s autoscaler scaling it down"
+    some_intent = f"stop [{SOME_SERVICE}]'s autoscaler scaling it down"
 
     Scenario() \
         .given(
@@ -1174,7 +1174,7 @@ def test_an_autoscaler_with_no_room_left_is_not_attempted_rather_than_escalated(
         ) \
         .when(
             lambda: _a_mitigator(kinds=_every_action_is(the_autoscaler_is_already_held_still)).take(
-                an_admission_of(_a_pin_of(SOME_APPLICATION)),
+                an_admission_of(_a_pin_of(SOME_SERVICE)),
                 **_asked_with()
             )
         ) \
@@ -1203,7 +1203,7 @@ def test_a_pin_refused_otherwise_than_as_exhausted_still_escalates() -> None:
     # after sync was already suspended, so the estate is in a state nobody can
     # name and a human has to look. Reading that as "nothing left to do" would
     # move the walk on from a deployment it has half-changed.
-    some_intent = f"stop [{SOME_APPLICATION}]'s autoscaler scaling it down"
+    some_intent = f"stop [{SOME_SERVICE}]'s autoscaler scaling it down"
 
     Scenario() \
         .given(
@@ -1214,7 +1214,7 @@ def test_a_pin_refused_otherwise_than_as_exhausted_still_escalates() -> None:
         ) \
         .when(
             lambda: _a_mitigator(kinds=_every_action_is(the_platform_would_not_patch_it)).take(
-                an_admission_of(_a_pin_of(SOME_APPLICATION)),
+                an_admission_of(_a_pin_of(SOME_SERVICE)),
                 **_asked_with()
             )
         ) \
@@ -1250,7 +1250,7 @@ def test_a_rollback_whose_platform_was_not_there_is_neither_escalated_nor_exhaus
         ) \
         .when(
             lambda: _a_mitigator(writes=the_writes(make=the_platform_was_not_answering)).take(
-                an_admission_of(_a_rollback_of(SOME_APPLICATION)),
+                an_admission_of(_a_rollback_of(SOME_SERVICE)),
                 **_asked_with()
             )
         ) \
@@ -1280,7 +1280,7 @@ def test_a_rollback_refused_by_a_platform_that_answered_still_escalates() -> Non
         ) \
         .when(
             lambda: _a_mitigator(writes=the_writes(make=the_platform_refused_it)).take(
-                an_admission_of(_a_rollback_of(SOME_APPLICATION)),
+                an_admission_of(_a_rollback_of(SOME_SERVICE)),
                 **_asked_with()
             )
         ) \
@@ -1305,7 +1305,7 @@ def test_a_rollback_refused_before_anything_changed_says_nothing_was_changed() -
         ) \
         .when(
             lambda: _a_mitigator(writes=the_writes(make=the_platform_refused_it)).take(
-                an_admission_of(_a_rollback_of(SOME_APPLICATION)),
+                an_admission_of(_a_rollback_of(SOME_SERVICE)),
                 **_asked_with()
             )
         ) \
@@ -1331,7 +1331,7 @@ def test_a_rollback_refused_after_the_suspension_carries_what_it_left() -> None:
         ) \
         .when(
             lambda: _a_mitigator(writes=the_writes(make=the_platform_refused_it)).take(
-                an_admission_of(_a_rollback_of(SOME_APPLICATION)),
+                an_admission_of(_a_rollback_of(SOME_SERVICE)),
                 **_asked_with()
             )
         ) \
@@ -1355,7 +1355,7 @@ def test_a_rollback_whose_answer_was_lost_carries_the_suspension_and_is_not_know
         ) \
         .when(
             lambda: _a_mitigator(writes=the_writes(make=the_answer_was_lost)).take(
-                an_admission_of(_a_rollback_of(SOME_APPLICATION)),
+                an_admission_of(_a_rollback_of(SOME_SERVICE)),
                 **_asked_with()
             )
         ) \
@@ -1377,7 +1377,7 @@ def test_a_write_that_failed_outside_the_tier_is_not_known_to_have_changed_nothi
         .given(roll_back) \
         .when(
             lambda: _a_mitigator(writes=the_writes(make=roll_back)).take(
-                an_admission_of(_a_rollback_of(SOME_APPLICATION)),
+                an_admission_of(_a_rollback_of(SOME_SERVICE)),
                 **_asked_with()
             )
         ) \
@@ -1403,7 +1403,7 @@ def test_a_pin_whose_platform_was_not_there_is_reported_the_same_way() -> None:
         ) \
         .when(
             lambda: _a_mitigator(writes=the_writes(make=the_platform_was_not_answering)).take(
-                an_admission_of(_a_pin_of(SOME_APPLICATION)),
+                an_admission_of(_a_pin_of(SOME_SERVICE)),
                 **_asked_with()
             )
         ) \
@@ -1434,7 +1434,7 @@ def test_a_platform_lost_after_the_suspension_still_narrows_and_says_what_it_lef
         ) \
         .when(
             lambda: _a_mitigator(writes=the_writes(make=the_platform_went_mid_rollback)).take(
-                an_admission_of(_a_rollback_of(SOME_APPLICATION)),
+                an_admission_of(_a_rollback_of(SOME_SERVICE)),
                 **_asked_with()
             )
         ) \
@@ -1459,7 +1459,7 @@ def test_what_a_person_reads_of_a_lost_platform_is_the_refusal_s_words() -> None
         ) \
         .when(
             lambda: _a_mitigator(writes=the_writes(make=the_platform_went_mid_rollback)).take(
-                an_admission_of(_a_rollback_of(SOME_APPLICATION)),
+                an_admission_of(_a_rollback_of(SOME_SERVICE)),
                 **_asked_with()
             )
         ) \
@@ -1480,13 +1480,13 @@ def test_a_planned_action_is_written_from_the_plan_it_was_handed() -> None:
     # nothing recorded, compared against a state nobody wrote down.
     Scenario() \
         .given(
-            some_plan := a_plan_of(_a_rollback_descriptor_for(SOME_APPLICATION)),
-            roll_back := _a_roller_returning(SOME_APPLICATION)
+            some_plan := a_plan_of(_a_rollback_descriptor_for(SOME_SERVICE)),
+            roll_back := _a_roller_returning(SOME_SERVICE)
         ) \
         .when(
             lambda: _a_mitigator(writes=the_writes(make=roll_back),
                                  watch_the_service=_a_watch_settling(Verdict.CONFIRMED)).take(
-                an_admission_of(_a_rollback_of(SOME_APPLICATION)),
+                an_admission_of(_a_rollback_of(SOME_SERVICE)),
                 **_asked_with(plan=some_plan)
             )
         ) \
@@ -1514,7 +1514,7 @@ def test_a_change_made_since_the_plan_escalates_without_a_verdict() -> None:
             lambda: _a_mitigator(undo=undo,
                                  writes=the_writes(make=somebody_scaled_it),
                                  watch_the_service=watch).take(
-                an_admission_of(_a_scale_out_of(SOME_APPLICATION)),
+                an_admission_of(_a_scale_out_of(SOME_SERVICE)),
                 **_asked_with(change_made=_each_change_kept_in(happened))
             )
         ) \
@@ -1545,13 +1545,13 @@ def test_what_a_person_reads_of_a_change_made_since_is_the_refusal_s_words(
     Scenario() \
         .given(
             somebody_scaled_it := _a_scaler_finding_it_changed_since(
-                SOMEBODY_SCALED_IT, left_behind=_a_resize_descriptor_for(SOME_APPLICATION),
+                SOMEBODY_SCALED_IT, left_behind=_a_resize_descriptor_for(SOME_SERVICE),
                 performed=performed
             )
         ) \
         .when(
             lambda: _a_mitigator(writes=the_writes(make=somebody_scaled_it)).take(
-                an_admission_of(_a_scale_out_of(SOME_APPLICATION)),
+                an_admission_of(_a_scale_out_of(SOME_SERVICE)),
                 **_asked_with()
             )
         ) \
@@ -1571,14 +1571,14 @@ def test_a_change_made_since_with_only_this_claims_suspension_standing_carries_i
 
     Scenario() \
         .given(
-            what_an_earlier_asking_left := _a_resize_descriptor_for(SOME_APPLICATION),
+            what_an_earlier_asking_left := _a_resize_descriptor_for(SOME_SERVICE),
             somebody_scaled_it := _a_scaler_finding_it_changed_since(
                 SOMEBODY_SCALED_IT, left_behind=what_an_earlier_asking_left
             )
         ) \
         .when(
             lambda: _a_mitigator(writes=the_writes(make=somebody_scaled_it)).take(
-                an_admission_of(_a_scale_out_of(SOME_APPLICATION)),
+                an_admission_of(_a_scale_out_of(SOME_SERVICE)),
                 **_asked_with(change_made=_each_change_kept_in(happened))
             )
         ) \
@@ -1603,7 +1603,7 @@ def test_a_change_made_since_this_claims_own_change_landed_is_recorded_as_perfor
 
     Scenario() \
         .given(
-            what_an_earlier_asking_left := _a_resize_descriptor_for(SOME_APPLICATION),
+            what_an_earlier_asking_left := _a_resize_descriptor_for(SOME_SERVICE),
             somebody_moved_it_after := _a_scaler_finding_it_changed_since(
                 SOMEBODY_SCALED_IT, left_behind=what_an_earlier_asking_left, performed=True
             ),
@@ -1614,7 +1614,7 @@ def test_a_change_made_since_this_claims_own_change_landed_is_recorded_as_perfor
             lambda: _a_mitigator(undo=undo,
                                  writes=the_writes(make=somebody_moved_it_after),
                                  watch_the_service=watch).take(
-                an_admission_of(_a_scale_out_of(SOME_APPLICATION)),
+                an_admission_of(_a_scale_out_of(SOME_SERVICE)),
                 **_asked_with(change_made=_each_change_kept_in(happened))
             )
         ) \
@@ -1638,25 +1638,25 @@ def test_an_undoable_action_is_planned_by_its_kind_through_the_write_tier() -> N
     # worked out here.
     Scenario() \
         .given(
-            some_plan := a_plan_of(_a_resize_descriptor_for(SOME_APPLICATION)),
+            some_plan := a_plan_of(_a_resize_descriptor_for(SOME_SERVICE)),
             planning := _a_scale_out_planner_answering(some_plan)
         ) \
         .when(
             lambda: _a_mitigator(writes=the_writes(plan=planning)).plan(
-                _a_scale_out_of(SOME_APPLICATION)
+                _a_scale_out_of(SOME_SERVICE)
             )
         ) \
         .then(all_of(
             _the_plan_is(some_plan),
             _the_write_was_handed(planning, SCALE_OUTS,
-                                  OnAnApplication(application=SOME_APPLICATION))
+                                  OnAService(service=SOME_SERVICE))
         ))
 
 
 @pytest.mark.unit
 @pytest.mark.parametrize("an_action", [
-    pytest.param(lambda: an_action_restarting(SOME_APPLICATION), id="restart"),
-    pytest.param(lambda: _a_discard_of(SOME_APPLICATION, (SOME_CACHE_KEY,)), id="discard")
+    pytest.param(lambda: an_action_restarting(SOME_SERVICE), id="restart"),
+    pytest.param(lambda: _a_discard_of(SOME_SERVICE, (SOME_CACHE_KEY,)), id="discard")
 ])
 def test_an_action_that_leaves_nothing_to_put_back_has_no_plan(
     an_action: Callable[[], Action]
@@ -1678,8 +1678,8 @@ def test_an_action_that_leaves_nothing_to_put_back_has_no_plan(
 
 @pytest.mark.unit
 @pytest.mark.parametrize(("an_action", "its", "refusal", "intent"), [
-    pytest.param(lambda: _a_scale_out_of(SOME_APPLICATION), SCALE_OUTS,
-                 THE_CEILING_REFUSED, f"scale [{SOME_APPLICATION}] out", id="at-the-ceiling"),
+    pytest.param(lambda: _a_scale_out_of(SOME_SERVICE), SCALE_OUTS,
+                 THE_CEILING_REFUSED, f"scale [{SOME_SERVICE}] out", id="at-the-ceiling"),
     pytest.param(lambda: an_action_setting(DONT_CARE_FLAG, enabled=True), FLAG_CHANGES,
                  THE_FLAG_IS_ALREADY_AS_ASKED, f"set flag [{DONT_CARE_FLAG}] ON",
                  id="flag-already-as-asked")
@@ -1734,7 +1734,7 @@ def test_a_plan_whose_platform_was_not_there_narrows_the_walk_as_a_write_s_did()
             lambda: _a_mitigator(
                 writes=the_writes(plan=the_platform_was_not_answering)
             ).plan(
-                _a_rollback_of(SOME_APPLICATION)
+                _a_rollback_of(SOME_SERVICE)
             )
         ) \
         .then(all_of(
@@ -1766,7 +1766,7 @@ def test_a_plan_that_failed_otherwise_escalates_knowing_it_left_nothing(
         ) \
         .when(
             lambda: _a_mitigator(writes=the_writes(plan=the_plan_failed)).plan(
-                _a_rollback_of(SOME_APPLICATION)
+                _a_rollback_of(SOME_SERVICE)
             )
         ) \
         .then(all_of(
@@ -1945,7 +1945,7 @@ def test_a_refuted_discard_puts_nothing_back_and_says_no_undo_was_owed() -> None
                                  writes=the_writes(
                                      discard_cache_entries=a_discard_removing(dont_care_count)),
                                  watch_the_service=_a_watch_settling(Verdict.REFUTED)).take(
-                an_admission_of(_a_discard_of(SOME_APPLICATION, (SOME_CACHE_KEY,))),
+                an_admission_of(_a_discard_of(SOME_SERVICE, (SOME_CACHE_KEY,))),
                 **_asked_with(plan=None)
             )
         ) \
@@ -2315,21 +2315,21 @@ def _some_thresholds() -> AnomalyThresholds:
     )
 
 
-def _a_rollback_of(application: str) -> RollBackDeployment:
-    return RollBackDeployment(application=application)
+def _a_rollback_of(service: str) -> RollBackDeployment:
+    return RollBackDeployment(service=service)
 
 
-def _a_rollback_descriptor_for(application: str,
+def _a_rollback_descriptor_for(service: str,
                                *, was_reconciling_itself: bool = True) -> DeploymentRollbackUndo:
     return DeploymentRollbackUndo(
-        application=application,
+        service=service,
         was_on=DeploymentRef(id="2", revision=THE_REVISION_IT_WAS_ON),
         rolled_back_to=DeploymentRef(id="1", revision=THE_REVISION_IT_ROLLED_BACK_TO),
         was_reconciling_itself=was_reconciling_itself
     )
 
 
-def _a_roller_returning(application: str) -> MagicMock:
+def _a_roller_returning(service: str) -> MagicMock:
     """Answers as the real roller does - with the descriptor recording both
     things it changed.
 
@@ -2337,7 +2337,7 @@ def _a_roller_returning(application: str) -> MagicMock:
     own reconciliation first: it refuses otherwise, and would re-apply the
     revision being rolled away from at the next pass.
     """
-    return a_call_answering(ROLLBACKS, _a_rollback_descriptor_for(application))
+    return a_call_answering(ROLLBACKS, _a_rollback_descriptor_for(service))
 
 
 def _a_roller_that_cannot_reach_the_platform(failure: str) -> MagicMock:
@@ -2371,13 +2371,13 @@ def _a_pinner_that_cannot_reach_the_platform(failure: str) -> MagicMock:
     )))
 
 
-def _a_scale_out_of(application: str) -> ScaleOut:
-    return ScaleOut(application=application)
+def _a_scale_out_of(service: str) -> ScaleOut:
+    return ScaleOut(service=service)
 
 
-def _a_resize_descriptor_for(application: str) -> ReplicaUndo:
+def _a_resize_descriptor_for(service: str) -> ReplicaUndo:
     return ReplicaUndo(
-        application=application,
+        service=service,
         was_replicas=3,
         replicas_asked_for=6,
         was_reconciling_itself=True
@@ -2499,8 +2499,8 @@ def _the_flag_was_never_set(set_state: MagicMock) -> Assertion[Outcome]:
     return assertion
 
 
-def _a_pin_of(application: str) -> PinAutoscaler:
-    return PinAutoscaler(application=application)
+def _a_pin_of(service: str) -> PinAutoscaler:
+    return PinAutoscaler(service=service)
 
 
 def _a_pinner_with_no_room_left(refusal: str) -> MagicMock:
@@ -2963,7 +2963,7 @@ def test_a_platform_that_was_not_there_is_logged_as_a_warning(
     # platform even though the walk carries on to the other two.
     Scenario() \
         .given(
-            a_rollback := _a_rollback_of(SOME_APPLICATION)
+            a_rollback := _a_rollback_of(SOME_SERVICE)
         ) \
         .when(
             lambda: _a_mitigator(
@@ -3070,7 +3070,7 @@ def test_a_change_left_standing_is_logged_as_one_error(caplog: pytest.LogCapture
             one_record_was_logged(caplog, THE_TRYING, logging.ERROR,
                                   "change left standing",
                                   values={"action_type": an_action.action_type,
-                                          "subject": SOME_APPLICATION}),
+                                          "subject": SOME_SERVICE}),
             _nothing_else_was_logged_as_wrong(caplog, "change left standing")
         ))
 
@@ -3192,7 +3192,7 @@ def test_a_refuted_change_that_left_nothing_to_put_back_is_owed_back_by_nobody()
             kinds=_every_action_is(_a_kind_that_did(DONT_CARE_WHAT_IT_DID, None)),
             watch_the_service=_a_watch_settling(Verdict.REFUTED)
         ).take(
-            an_admission_of(an_action_restarting(SOME_APPLICATION)),
+            an_admission_of(an_action_restarting(SOME_SERVICE)),
             **_asked_with(
                 plan=None,
                 put_back_owed=a_listener,
@@ -3415,7 +3415,7 @@ def _the_undo_was_never_asked(undo: MagicMock) -> Assertion[Exception | None]:
 SOME_MOMENT_IT_WAS_MADE = ACTION_TIME
 # What a read could not establish, in the tier's own words - which are the whole
 # of what a resumed walk escalating on it can say.
-SOME_READ_NOBODY_COULD_ANSWER = f"could not read what [{SOME_APPLICATION}] is now"
+SOME_READ_NOBODY_COULD_ANSWER = f"could not read what [{SOME_SERVICE}] is now"
 # What the write tier can answer about a claim's change on its plan, built from
 # the plan: made - the plan's change, and when - or not made, carrying nothing,
 # or carrying the plan where the suspension before the change landed alone.
@@ -3436,7 +3436,7 @@ def test_what_the_write_tier_found_of_a_claim_s_change_is_the_answer(
     # Made, with when, is the walk's to record as made and carry on from; not
     # made is the walk's to act on as a live walk would, with what it left - the
     # suspension alone, where that landed. Neither is worked out again here.
-    the_plan = a_plan_of(_a_resize_descriptor_for(SOME_APPLICATION))
+    the_plan = a_plan_of(_a_resize_descriptor_for(SOME_SERVICE))
     the_answer = an_answer(the_plan)
 
     Scenario() \
@@ -3447,7 +3447,7 @@ def test_what_the_write_tier_found_of_a_claim_s_change_is_the_answer(
             lambda: _a_mitigator(
                 writes=the_writes(was_made=reading)
             ).whether_it_was_made(
-                _a_scale_out_of(SOME_APPLICATION),
+                _a_scale_out_of(SOME_SERVICE),
                 the_plan,
                 change_made=_dont_care_change_made
             )
@@ -3465,7 +3465,7 @@ def test_what_the_write_tier_found_of_a_claim_s_change_tells_nobody_it_was_made(
     # Made is the walk's to record from the answer itself - the change it
     # describes and when - so telling it as made here as well would record it
     # twice; not made is no change at all, whatever it left.
-    the_plan = a_plan_of(_a_resize_descriptor_for(SOME_APPLICATION))
+    the_plan = a_plan_of(_a_resize_descriptor_for(SOME_SERVICE))
     happened: list[tuple[str, UndoDescriptor | None]] = []
 
     Scenario() \
@@ -3476,7 +3476,7 @@ def test_what_the_write_tier_found_of_a_claim_s_change_tells_nobody_it_was_made(
             lambda: _a_mitigator(
                 writes=the_writes(was_made=reading)
             ).whether_it_was_made(
-                _a_scale_out_of(SOME_APPLICATION),
+                _a_scale_out_of(SOME_SERVICE),
                 the_plan,
                 change_made=_each_change_kept_in(happened)
             )
@@ -3504,7 +3504,7 @@ def test_a_claim_s_change_made_since_is_answered_as_the_live_write_s_refusal_is(
     # change told as made where this claim's own change had landed - and only
     # there. A resumed walk and a live one finding somebody acting on the
     # service read it the same way, by construction.
-    what_an_earlier_asking_left = _a_resize_descriptor_for(SOME_APPLICATION)
+    what_an_earlier_asking_left = _a_resize_descriptor_for(SOME_SERVICE)
     the_plan = a_plan_of(what_an_earlier_asking_left)
     happened: list[tuple[str, UndoDescriptor | None]] = []
     the_live_walk_s_answer = _a_mitigator(
@@ -3512,7 +3512,7 @@ def test_a_claim_s_change_made_since_is_answered_as_the_live_write_s_refusal_is(
             SOMEBODY_SCALED_IT, left_behind=what_an_earlier_asking_left, performed=performed
         ))
     ).take(
-        an_admission_of(_a_scale_out_of(SOME_APPLICATION)),
+        an_admission_of(_a_scale_out_of(SOME_SERVICE)),
         **_asked_with(plan=the_plan)
     )
 
@@ -3526,7 +3526,7 @@ def test_a_claim_s_change_made_since_is_answered_as_the_live_write_s_refusal_is(
             lambda: _a_mitigator(
                 writes=the_writes(was_made=reading)
             ).whether_it_was_made(
-                _a_scale_out_of(SOME_APPLICATION),
+                _a_scale_out_of(SOME_SERVICE),
                 the_plan,
                 change_made=_each_change_kept_in(happened)
             )
@@ -3563,8 +3563,8 @@ def test_a_read_that_could_not_say_whether_a_claim_s_change_was_made_says_nobody
             lambda: _a_mitigator(
                 writes=the_writes(was_made=reading)
             ).whether_it_was_made(
-                _a_scale_out_of(SOME_APPLICATION),
-                a_plan_of(_a_resize_descriptor_for(SOME_APPLICATION)),
+                _a_scale_out_of(SOME_SERVICE),
+                a_plan_of(_a_resize_descriptor_for(SOME_SERVICE)),
                 change_made=_each_change_kept_in(happened)
             )
         ) \
@@ -3579,7 +3579,7 @@ def test_a_read_refused_saying_what_it_left_says_nobody_can_and_carries_it() -> 
     # The platform in a sync of its own: the read cannot say whether the change
     # was made, and the suspension this claim left found standing is kept on the
     # answer - a read that could not answer has not said nothing is out there.
-    what_the_suspension_left = _a_resize_descriptor_for(SOME_APPLICATION)
+    what_the_suspension_left = _a_resize_descriptor_for(SOME_SERVICE)
     happened: list[tuple[str, UndoDescriptor | None]] = []
 
     Scenario() \
@@ -3592,7 +3592,7 @@ def test_a_read_refused_saying_what_it_left_says_nobody_can_and_carries_it() -> 
             lambda: _a_mitigator(
                 writes=the_writes(was_made=reading)
             ).whether_it_was_made(
-                _a_scale_out_of(SOME_APPLICATION),
+                _a_scale_out_of(SOME_SERVICE),
                 a_plan_of(what_the_suspension_left),
                 change_made=_each_change_kept_in(happened)
             )
@@ -3616,8 +3616,8 @@ def test_a_read_refused_because_the_run_was_lost_is_raised_rather_than_said() ->
             lambda: _a_mitigator(
                 writes=the_writes(was_made=reading)
             ).whether_it_was_made(
-                _a_scale_out_of(SOME_APPLICATION),
-                a_plan_of(_a_resize_descriptor_for(SOME_APPLICATION)),
+                _a_scale_out_of(SOME_SERVICE),
+                a_plan_of(_a_resize_descriptor_for(SOME_SERVICE)),
                 change_made=_dont_care_change_made
             ),
             even=RunLost
@@ -3630,11 +3630,11 @@ def test_a_read_refused_because_the_run_was_lost_is_raised_rather_than_said() ->
 @pytest.mark.unit
 @pytest.mark.parametrize("a_read", [
     pytest.param(lambda: _a_made_read_answering(Made(
-        descriptor=_a_resize_descriptor_for(SOME_APPLICATION), made_at=SOME_MOMENT_IT_WAS_MADE
+        descriptor=_a_resize_descriptor_for(SOME_SERVICE), made_at=SOME_MOMENT_IT_WAS_MADE
     )), id="made"),
     pytest.param(lambda: _a_made_read_answering(NotMade(left_behind=None)), id="nothing-landed"),
     pytest.param(lambda: _a_made_read_raising(_a_change_made_since_by_somebody(
-        left_behind=_a_resize_descriptor_for(SOME_APPLICATION), performed=True
+        left_behind=_a_resize_descriptor_for(SOME_SERVICE), performed=True
     )), id="changed-since"),
     pytest.param(lambda: _a_made_read_raising(ChangeRefused(
         with_what_it_left(SOME_READ_NOBODY_COULD_ANSWER, None)
@@ -3651,8 +3651,8 @@ def test_asking_whether_a_claim_s_change_was_made_writes_nothing(
         ) \
         .when(
             lambda: _a_mitigator(writes=writes).whether_it_was_made(
-                _a_scale_out_of(SOME_APPLICATION),
-                a_plan_of(_a_resize_descriptor_for(SOME_APPLICATION)),
+                _a_scale_out_of(SOME_SERVICE),
+                a_plan_of(_a_resize_descriptor_for(SOME_SERVICE)),
                 change_made=_dont_care_change_made
             )
         ) \

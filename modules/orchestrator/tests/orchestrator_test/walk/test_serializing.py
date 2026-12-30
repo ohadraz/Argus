@@ -76,7 +76,7 @@ from pydantic import BaseModel
 
 SOME_INCIDENT_ID = "some-incident"
 SOME_SERVICE = "some-service"
-SOME_APPLICATION = "some-application"
+SOME_OTHER_SERVICE = "some-application"
 SOME_FLAG = "some-flag"
 SOME_PATH = "src/some_module.py"
 SOME_MOMENT = datetime(2026, 12, 23, 9, 30, tzinfo=UTC)
@@ -94,11 +94,11 @@ SOME_REVERT = RevertFeatureFlag(
 # holding them between them holds every type a walk can save.
 EVERY_ACTION: Sequence[Action] = (
     SOME_REVERT,
-    RollBackDeployment(application=SOME_APPLICATION),
+    RollBackDeployment(service=SOME_OTHER_SERVICE),
     RestartService(service=SOME_SERVICE),
-    ScaleOut(application=SOME_APPLICATION),
-    PinAutoscaler(application=SOME_APPLICATION),
-    PinToAccelerator(application=SOME_APPLICATION, accelerator="some-card"),
+    ScaleOut(service=SOME_OTHER_SERVICE),
+    PinAutoscaler(service=SOME_OTHER_SERVICE),
+    PinToAccelerator(service=SOME_OTHER_SERVICE, accelerator="some-card"),
     DiscardCacheEntries(service=SOME_SERVICE, keys=("some-key", "another-key"))
 )
 EVERY_ENDING: Sequence[Ending] = (

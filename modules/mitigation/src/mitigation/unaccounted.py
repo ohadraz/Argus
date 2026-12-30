@@ -193,6 +193,6 @@ def _what_was_to_be_changed(descriptor: UndoDescriptor) -> _Subject:
             return _Subject(name=descriptor.flag, reconciliation_put_back=None)
         case (DeploymentRollbackUndo() | ReplicaUndo() | AutoscalerUndo()
               | AcceleratorPinUndo()):
-            return _Subject(name=descriptor.application, reconciliation_put_back=True)
+            return _Subject(name=descriptor.service, reconciliation_put_back=True)
         case _:
             assert_never(descriptor)

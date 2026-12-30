@@ -64,7 +64,7 @@ in costs an outage.
 
 ### Requirement: The replica count to scale to is the tier's to resolve
 The system SHALL NOT carry a target replica count on the proposed action. The
-action SHALL name the application alone, and the tier that performs it SHALL
+action SHALL name the service alone, and the tier that performs it SHALL
 read the count that is running, derive the target from it, and report both back.
 
 A target count is meaningless without the count it replaces; the count it
@@ -80,7 +80,7 @@ as one scale-out has happened.
 
 #### Scenario: The action carries no number
 - **WHEN** a scale-out is proposed
-- **THEN** it names the application and carries no replica count
+- **THEN** it names the service and carries no replica count
 
 #### Scenario: Both counts are reported back
 - **GIVEN** a deployment running three replicas

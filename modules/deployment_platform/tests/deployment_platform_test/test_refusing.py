@@ -31,7 +31,7 @@ from deployment_platform_test.framework.refusals import (
 SOME_REFUSAL = "[io-shop] could not be rolled back to history entry [1]"
 
 A_SUSPENSION = DeploymentRollbackUndo(
-    application="io-shop",
+    service="io-shop",
     was_on=DeploymentRef(id="2", revision="0d8e826225f0de73958a8a8dd3d867b2ae249e72"),
     rolled_back_to=DeploymentRef(id="1", revision="544cef36a8eaf45c5b030c3d5c21473d8176cef3"),
     was_reconciling_itself=True

@@ -70,7 +70,7 @@ from mitigation_contract import (
     ActionType,
     Claimed,
     OnAFlag,
-    OnAnApplication,
+    OnAService,
     Planned,
     Undone,
 )
@@ -87,7 +87,7 @@ from unleash_double import HeldByUnleash
 from unleash_double import serving as serving_a_provider
 from write_mcp_client import WriteTier, write_mcp
 
-SOME_APPLICATION: Final = "io-shop"
+SOME_SERVICE: Final = "io-shop"
 SOME_FLAG: Final = "monthly-spend-feature"
 SOME_COUNT: Final = 3
 SOME_REVISION: Final = "0d8e826225f0de73958a8a8dd3d867b2ae249e72"
@@ -142,7 +142,7 @@ class _Estate:
 
     @property
     def application(self) -> Application:
-        return self.platform.application(SOME_APPLICATION)
+        return self.platform.application(SOME_SERVICE)
 
 
 @pytest.fixture(scope="module")
@@ -179,9 +179,9 @@ def test_a_scale_out_that_landed_unanswered_is_put_back_with_the_sync_it_stopped
     Scenario() \
         .given(
             incident_id := _a_withdrawn_incident_whose_worker_went(
-                estate, SCALE_OUT, SOME_APPLICATION,
+                estate, SCALE_OUT, SOME_SERVICE,
                 plans=lambda: estate.write.plan(SCALE_OUTS,
-                                                OnAnApplication(application=SOME_APPLICATION)),
+                                                OnAService(service=SOME_SERVICE)),
                 before_it_went=lambda planned: estate.write.make(SCALE_OUTS, planned)
             ),
             calling(lambda: _argus_s_scale_out_stands(estate))
@@ -192,7 +192,7 @@ def test_a_scale_out_that_landed_unanswered_is_put_back_with_the_sync_it_stopped
             _the_count_is(estate, SOME_COUNT),
             _it_syncs_itself(estate, expected=True),
             _the_row_and_the_account_say(
-                incident_id, SOME_APPLICATION, Undone.RESTORED,
+                incident_id, SOME_SERVICE, Undone.RESTORED,
                 f"was put back to [{SOME_COUNT}] replicas, and its automated sync was restored"
             )
         ))
@@ -206,9 +206,9 @@ def test_every_call_that_made_and_put_back_a_change_is_in_the_log_once(estate: _
     Scenario() \
         .given(
             incident_id := _a_withdrawn_incident_whose_worker_went(
-                estate, SCALE_OUT, SOME_APPLICATION,
+                estate, SCALE_OUT, SOME_SERVICE,
                 plans=lambda: estate.write.plan(SCALE_OUTS,
-                                                OnAnApplication(application=SOME_APPLICATION)),
+                                                OnAService(service=SOME_SERVICE)),
                 before_it_went=lambda planned: estate.write.make(SCALE_OUTS, planned)
             )
         ) \
@@ -228,9 +228,9 @@ def test_a_sync_a_person_switched_off_is_left_off_where_the_scale_out_never_land
     Scenario() \
         .given(
             incident_id := _a_withdrawn_incident_whose_worker_went(
-                estate, SCALE_OUT, SOME_APPLICATION,
+                estate, SCALE_OUT, SOME_SERVICE,
                 plans=lambda: estate.write.plan(SCALE_OUTS,
-                                                OnAnApplication(application=SOME_APPLICATION)),
+                                                OnAService(service=SOME_SERVICE)),
                 before_it_went=_nothing_was_written
             ),
             # Since the plan, which found the application syncing itself.
@@ -243,7 +243,7 @@ def test_a_sync_a_person_switched_off_is_left_off_where_the_scale_out_never_land
             _the_count_is(estate, SOME_COUNT),
             _it_syncs_itself(estate, expected=False),
             _the_row_and_the_account_say(
-                incident_id, SOME_APPLICATION, Undone.LEFT_AS_FOUND, "was left as found"
+                incident_id, SOME_SERVICE, Undone.LEFT_AS_FOUND, "was left as found"
             )
         ))
 
@@ -255,7 +255,7 @@ def test_a_flag_switched_off_unanswered_is_switched_back_on(estate: _Estate) -> 
             incident_id := _a_withdrawn_incident_whose_worker_went(
                 estate, REVERT_FEATURE_FLAG, SOME_FLAG,
                 plans=lambda: estate.write.plan(FLAG_CHANGES,
-                                                OnAFlag(flag=SOME_FLAG, service=SOME_APPLICATION,
+                                                OnAFlag(flag=SOME_FLAG, service=SOME_SERVICE,
                                                         enabled=False)),
                 before_it_went=lambda planned: estate.write.make(FLAG_CHANGES, planned)
             ),
@@ -283,7 +283,7 @@ def _a_withdrawn_incident_whose_worker_went(estate: _Estate,
     `before_it_went`'s, and the row holds the plan alone."""
     with connect_from_env() as conn:
         incident_id = incidents.create(
-            conn, Alert(service=SOME_APPLICATION, alert_name="HighErrorRate"), at=utc_now()
+            conn, Alert(service=SOME_SERVICE, alert_name="HighErrorRate"), at=utc_now()
         )
         candidate = Hypothesis(incident_id=incident_id, summary="dont care",
                                failure_mode=FailureMode.FEATURE_FLAG_TOGGLE, confidence=0.9,
@@ -502,13 +502,13 @@ def _a_platform() -> HeldByArgoCd:
     once for the provider's reason."""
     return HeldByArgoCd(
         Application(
-            SOME_APPLICATION,
+            SOME_SERVICE,
             history=[Deployed(id=1, revision=SOME_REVISION, deployed_at=BEFORE_THE_INCIDENT,
                               source=DONT_CARE_SOURCE)],
-            renderings={SOME_REVISION: [Container(name=SOME_APPLICATION,
-                                                  image=f"{SOME_APPLICATION}:dont-care")]},
+            renderings={SOME_REVISION: [Container(name=SOME_SERVICE,
+                                                  image=f"{SOME_SERVICE}:dont-care")]},
             replicas=SOME_COUNT,
-            pods=[Pod(name=f"{SOME_APPLICATION}-dont-care", node="dont-care-node",
+            pods=[Pod(name=f"{SOME_SERVICE}-dont-care", node="dont-care-node",
                       created_at=BEFORE_THE_INCIDENT)],
             sync_policy=SYNCING_ITSELF
         ),

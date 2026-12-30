@@ -1767,18 +1767,23 @@ def test_a_change_nobody_tried_to_put_back_is_said_as_one_that_may_still_stand(
     pytest.param(ActionProgress.CLAIMED, False,
                  "may have been changed, and the change may still stand", id="claimed")
 ])
-@pytest.mark.parametrize(("was_reconciling_itself", "of_its_sync"), [
-    pytest.param(True, ", and its automated sync may still be suspended", id="syncing-itself"),
+@pytest.mark.parametrize(("was_reconciling_itself", "deployed_as", "of_its_sync"), [
+    pytest.param(True, None, ", and its automated sync may still be suspended",
+                 id="syncing-itself"),
+    # Said by the name whoever turns it back on finds it under.
+    pytest.param(True, "prod-checkout",
+                 ", and its automated sync (of [prod-checkout], as the platform calls it) may "
+                 "still be suspended", id="under-another-name"),
     # Stopped by somebody else, before Argus came.
-    pytest.param(False, "", id="stopped-already")
+    pytest.param(False, None, "", id="stopped-already")
 ])
 def test_a_change_to_a_deployment_that_may_still_stand_is_said_with_the_sync_stopped_for_it(
-    progress: ActionProgress, said: str, of_its_sync: str, published: list[IncidentEvent],
-    *, left_behind_known: bool, was_reconciling_itself: bool
+    progress: ActionProgress, said: str, deployed_as: str | None, of_its_sync: str,
+    published: list[IncidentEvent], *, left_behind_known: bool, was_reconciling_itself: bool
 ) -> None:
     # Whoever puts the change back by hand sees it fixed, and nothing shipped
     # afterwards arrives. No write-up follows, so nothing else tells them why.
-    some_change = ReplicaUndo(application=_DONT_CARE_FLAG, was_replicas=1,
+    some_change = ReplicaUndo(service=_DONT_CARE_FLAG, deployed_as=deployed_as, was_replicas=1,
                               was_reconciling_itself=was_reconciling_itself,
                               replicas_asked_for=2)
 
@@ -1802,12 +1807,18 @@ def test_a_change_to_a_deployment_that_may_still_stand_is_said_with_the_sync_sto
 
 
 @pytest.mark.unit
+@pytest.mark.parametrize(("deployed_as", "the_sync"), [
+    pytest.param(None, "its automated sync", id="under-its-own-name"),
+    pytest.param("prod-checkout",
+                 "its automated sync (of [prod-checkout], as the platform calls it)",
+                 id="under-another-name")
+])
 def test_an_action_never_performed_that_left_its_sync_suspended_is_said_as_that(
-    published: list[IncidentEvent]
+    deployed_as: str | None, the_sync: str, published: list[IncidentEvent]
 ) -> None:
     # The platform was lost after the suspension. The deployment is as it was, and
     # receives nothing anybody ships to it, which is what somebody has to look at.
-    what_it_left = ReplicaUndo(application=_DONT_CARE_FLAG, was_replicas=1,
+    what_it_left = ReplicaUndo(service=_DONT_CARE_FLAG, deployed_as=deployed_as, was_replicas=1,
                                was_reconciling_itself=True, replicas_asked_for=2)
 
     Scenario() \
@@ -1824,7 +1835,7 @@ def test_an_action_never_performed_that_left_its_sync_suspended_is_said_as_that(
         ) \
         .then(all_of(
             _the_report_names(published, Undone.NOT_ESTABLISHED),
-            _the_report_says(published, f"was not changed, but its automated sync may still be "
+            _the_report_says(published, f"was not changed, but {the_sync} may still be "
                                         f"suspended: {_NOT_TRIED}")
         ))
 

@@ -78,7 +78,7 @@ NO_FLAGS_CHANGED: Sequence[FlagChange] = []
 # A record that was read and holds nothing, where what it holds is not the question.
 SOME_CIRCUMSTANCES = Circumstances(service=DONT_CARE_SERVICE, flag_changes=NO_FLAGS_CHANGED)
 
-SOME_APPLICATION_THE_ALERT_NAMES = "io-shop"
+SOME_SERVICE_THE_ALERT_NAMES = "io-shop"
 
 # A neighbour the investigation blamed, and the entries an alert named, for the answers
 # worked out from them.
@@ -559,7 +559,7 @@ def test_the_deploy_that_changed_the_source_code_blamed_is_rolled_back(
     blaming_the_code = a_hypothesis_blaming(FailureMode.SILENT_DATA_CORRUPTION, subject=subject,
                                             from_state=from_state, to_state=to_state)
     a_round = Circumstances(
-        service=SOME_APPLICATION_THE_ALERT_NAMES,
+        service=SOME_SERVICE_THE_ALERT_NAMES,
         flag_changes=NO_FLAGS_CHANGED,
         deployments=[_a_deploy_of(SOME_REVISION, IN_THE_ONSET_S_MINUTE)],
         deployment_changes={SOME_REVISION: DeploymentChanges(sides=[Side(files=[FileRead(
@@ -572,7 +572,7 @@ def test_the_deploy_that_changed_the_source_code_blamed_is_rolled_back(
     Scenario() \
         .given(a_round) \
         .when(lambda: propose_action(blaming_the_code, a_round)) \
-        .then(_it_rolls_back(SOME_APPLICATION_THE_ALERT_NAMES))
+        .then(_it_rolls_back(SOME_SERVICE_THE_ALERT_NAMES))
 
 
 @pytest.mark.unit
@@ -586,7 +586,7 @@ def test_one_revision_deployed_twice_is_one_change_to_roll_back() -> None:
         .when(lambda: propose_action(
             naming_the_setting, _a_round_whose_deploys_each_moved_the_port(
                 [(SOME_REVISION, BEFORE_THE_ONSET), (SOME_REVISION, IN_THE_ONSET_S_MINUTE)]))) \
-        .then(_it_rolls_back(SOME_APPLICATION_THE_ALERT_NAMES))
+        .then(_it_rolls_back(SOME_SERVICE_THE_ALERT_NAMES))
 
 
 @pytest.mark.unit
@@ -625,24 +625,24 @@ def test_what_no_strategy_can_see_is_answered_before_one_is_asked(
 
 @pytest.mark.unit
 @pytest.mark.parametrize(("mode", "its_answer"), [
-    (FailureMode.BAD_DEPLOYMENT, RollBackDeployment(application=SOME_APPLICATION_THE_ALERT_NAMES)),
+    (FailureMode.BAD_DEPLOYMENT, RollBackDeployment(service=SOME_SERVICE_THE_ALERT_NAMES)),
     (FailureMode.CONFIG_INDUCED_FAILURE,
-     RollBackDeployment(application=SOME_APPLICATION_THE_ALERT_NAMES)),
+     RollBackDeployment(service=SOME_SERVICE_THE_ALERT_NAMES)),
     (FailureMode.IN_FLIGHT_COMPATIBILITY_BREAK,
-     RollBackDeployment(application=SOME_APPLICATION_THE_ALERT_NAMES)),
+     RollBackDeployment(service=SOME_SERVICE_THE_ALERT_NAMES)),
     (FailureMode.MONITORING_BLIND_SPOT,
-     RollBackDeployment(application=SOME_APPLICATION_THE_ALERT_NAMES)),
+     RollBackDeployment(service=SOME_SERVICE_THE_ALERT_NAMES)),
     (FailureMode.OUTPUT_QUALITY_DEGRADATION,
-     RollBackDeployment(application=SOME_APPLICATION_THE_ALERT_NAMES)),
-    (FailureMode.RESOURCE_LEAK, RestartService(service=SOME_APPLICATION_THE_ALERT_NAMES)),
+     RollBackDeployment(service=SOME_SERVICE_THE_ALERT_NAMES)),
+    (FailureMode.RESOURCE_LEAK, RestartService(service=SOME_SERVICE_THE_ALERT_NAMES)),
     (FailureMode.INTERNAL_DEPENDENCY_FAILURE, RestartService(service=SOME_DEPENDENCY)),
-    (FailureMode.DEMAND_SATURATION, ScaleOut(application=SOME_APPLICATION_THE_ALERT_NAMES)),
+    (FailureMode.DEMAND_SATURATION, ScaleOut(service=SOME_SERVICE_THE_ALERT_NAMES)),
     (FailureMode.AUTOSCALING_PATHOLOGY,
-     PinAutoscaler(application=SOME_APPLICATION_THE_ALERT_NAMES)),
+     PinAutoscaler(service=SOME_SERVICE_THE_ALERT_NAMES)),
     (FailureMode.STATE_DIVERGENCE,
-     DiscardCacheEntries(service=SOME_APPLICATION_THE_ALERT_NAMES, keys=SOME_STALE_ENTRIES)),
+     DiscardCacheEntries(service=SOME_SERVICE_THE_ALERT_NAMES, keys=SOME_STALE_ENTRIES)),
     (FailureMode.ACCELERATOR_HETEROGENEITY,
-     PinToAccelerator(application=SOME_APPLICATION_THE_ALERT_NAMES, accelerator=THE_FLEETS_CARD))
+     PinToAccelerator(service=SOME_SERVICE_THE_ALERT_NAMES, accelerator=THE_FLEETS_CARD))
 ], ids=lambda value: value.value if isinstance(value, FailureMode) else "")
 def test_a_mode_that_reads_no_history_is_answered_though_neither_was_read(
         mode: FailureMode, its_answer: Action) -> None:
@@ -653,7 +653,7 @@ def test_a_mode_that_reads_no_history_is_answered_though_neither_was_read(
             a_candidate := a_hypothesis_blaming(mode, faulting_service=SOME_DEPENDENCY)
         ) \
         .when(lambda: propose_action(a_candidate, Circumstances(
-            service=SOME_APPLICATION_THE_ALERT_NAMES,
+            service=SOME_SERVICE_THE_ALERT_NAMES,
             flag_changes=None,
             deployments=None,
             stale_entry_keys=SOME_STALE_ENTRIES,
@@ -699,7 +699,7 @@ def test_a_corruption_a_recorded_deploy_made_is_rolled_back_though_the_flags_wer
             _a_round_whose_deploys_each_moved_the_port([(SOME_REVISION, IN_THE_ONSET_S_MINUTE)]),
             flag_changes=None
         ))) \
-        .then(_it_rolls_back(SOME_APPLICATION_THE_ALERT_NAMES))
+        .then(_it_rolls_back(SOME_SERVICE_THE_ALERT_NAMES))
 
 
 @pytest.mark.unit
@@ -923,10 +923,10 @@ def test_a_config_induced_failure_is_answered_by_rolling_the_configuration_back(
         .given(a_hypothesis_blaming(FailureMode.CONFIG_INDUCED_FAILURE)) \
         .when(lambda: propose_action(
             a_hypothesis_blaming(FailureMode.CONFIG_INDUCED_FAILURE),
-            Circumstances(service=SOME_APPLICATION_THE_ALERT_NAMES,
+            Circumstances(service=SOME_SERVICE_THE_ALERT_NAMES,
                           flag_changes=NO_FLAGS_CHANGED)
         )) \
-        .then(_it_rolls_back(SOME_APPLICATION_THE_ALERT_NAMES))
+        .then(_it_rolls_back(SOME_SERVICE_THE_ALERT_NAMES))
 
 
 @pytest.mark.unit
@@ -941,10 +941,10 @@ def test_a_bad_deployment_is_answered_by_rolling_the_deployment_back() -> None:
         .given(a_hypothesis_blaming(FailureMode.BAD_DEPLOYMENT)) \
         .when(lambda: propose_action(
             a_hypothesis_blaming(FailureMode.BAD_DEPLOYMENT),
-            Circumstances(service=SOME_APPLICATION_THE_ALERT_NAMES,
+            Circumstances(service=SOME_SERVICE_THE_ALERT_NAMES,
                           flag_changes=NO_FLAGS_CHANGED)
         )) \
-        .then(_it_rolls_back(SOME_APPLICATION_THE_ALERT_NAMES))
+        .then(_it_rolls_back(SOME_SERVICE_THE_ALERT_NAMES))
 
 
 @pytest.mark.unit
@@ -1046,11 +1046,11 @@ def test_silent_data_corruption_a_deployment_caused_is_answered_by_rolling_it_ba
         .given(naming_its_revision) \
         .when(lambda: propose_action(
             naming_its_revision,
-            Circumstances(service=SOME_APPLICATION_THE_ALERT_NAMES,
+            Circumstances(service=SOME_SERVICE_THE_ALERT_NAMES,
                           flag_changes=NO_FLAGS_CHANGED,
                           deployments=[the_deployment])
         )) \
-        .then(_it_rolls_back(SOME_APPLICATION_THE_ALERT_NAMES))
+        .then(_it_rolls_back(SOME_SERVICE_THE_ALERT_NAMES))
 
 
 @pytest.mark.unit
@@ -1063,7 +1063,7 @@ def test_silent_data_corruption_naming_no_change_proposes_nothing_beside_a_deplo
         .given(naming_nothing := a_hypothesis_blaming(FailureMode.SILENT_DATA_CORRUPTION)) \
         .when(lambda: propose_action(
             naming_nothing,
-            Circumstances(service=SOME_APPLICATION_THE_ALERT_NAMES,
+            Circumstances(service=SOME_SERVICE_THE_ALERT_NAMES,
                           flag_changes=NO_FLAGS_CHANGED,
                           deployments=[a_deployment()])
         )) \
@@ -1078,7 +1078,7 @@ def test_silent_data_corruption_naming_no_change_proposes_nothing_beside_one_fla
         .given(naming_nothing := a_hypothesis_blaming(FailureMode.SILENT_DATA_CORRUPTION)) \
         .when(lambda: propose_action(
             naming_nothing,
-            Circumstances(service=SOME_APPLICATION_THE_ALERT_NAMES,
+            Circumstances(service=SOME_SERVICE_THE_ALERT_NAMES,
                           flag_changes=[an_enabling_of(DONT_CARE_FLAG)])
         )) \
         .then(nothing_was_proposed())
@@ -1098,7 +1098,7 @@ def test_silent_data_corruption_naming_a_revision_nobody_recorded_proposes_nothi
         .given(naming_it) \
         .when(lambda: propose_action(
             naming_it,
-            Circumstances(service=SOME_APPLICATION_THE_ALERT_NAMES,
+            Circumstances(service=SOME_SERVICE_THE_ALERT_NAMES,
                           flag_changes=NO_FLAGS_CHANGED,
                           deployments=[a_deployment()])
         )) \
@@ -1115,7 +1115,7 @@ def test_silent_data_corruption_with_no_change_recorded_proposes_nothing() -> No
         .given(a_hypothesis_blaming(FailureMode.SILENT_DATA_CORRUPTION)) \
         .when(lambda: propose_action(
             a_hypothesis_blaming(FailureMode.SILENT_DATA_CORRUPTION),
-            Circumstances(service=SOME_APPLICATION_THE_ALERT_NAMES,
+            Circumstances(service=SOME_SERVICE_THE_ALERT_NAMES,
                           flag_changes=NO_FLAGS_CHANGED,
                           deployments=[])
         )) \
@@ -1136,7 +1136,7 @@ def test_a_flag_the_corruption_names_wins_over_a_deployment_beside_it() -> None:
         .given(naming_a_flag) \
         .when(lambda: propose_action(
             naming_a_flag,
-            Circumstances(service=SOME_APPLICATION_THE_ALERT_NAMES,
+            Circumstances(service=SOME_SERVICE_THE_ALERT_NAMES,
                           flag_changes=[an_enabling_of(the_flag_it_names)],
                           deployments=[a_deployment()])
         )) \
@@ -1161,7 +1161,7 @@ def test_corruption_naming_a_file_one_deploy_changed_is_answered_by_rolling_it_b
             naming_its_file,
             _circumstances_where_the_file_was_changed_by([(SOME_REVISION, IN_THE_ONSET_S_MINUTE)])
         )) \
-        .then(_it_rolls_back(SOME_APPLICATION_THE_ALERT_NAMES))
+        .then(_it_rolls_back(SOME_SERVICE_THE_ALERT_NAMES))
 
 
 @pytest.mark.unit
@@ -1205,7 +1205,7 @@ def test_corruption_a_moved_setting_left_is_answered_by_rolling_its_one_deploy_b
     Scenario() \
         .given(naming_the_setting) \
         .when(lambda: propose_action(naming_the_setting, _a_round_whose_deploys_made(patches))) \
-        .then(_it_rolls_back(SOME_APPLICATION_THE_ALERT_NAMES))
+        .then(_it_rolls_back(SOME_SERVICE_THE_ALERT_NAMES))
 
 
 @pytest.mark.unit
@@ -1241,7 +1241,7 @@ def test_corruption_that_moved_to_a_deployed_revision_is_answered_by_rolling_it_
             naming_the_revision_it_moved_to,
             _circumstances_where_the_file_was_changed_by([(SOME_REVISION, IN_THE_ONSET_S_MINUTE)])
         )) \
-        .then(_it_rolls_back(SOME_APPLICATION_THE_ALERT_NAMES))
+        .then(_it_rolls_back(SOME_SERVICE_THE_ALERT_NAMES))
 
 
 @pytest.mark.unit
@@ -1272,7 +1272,7 @@ def test_corruption_whose_subject_is_a_revision_is_rolled_back_whenever_it_was_d
             naming_the_revision,
             _circumstances_where_the_file_was_changed_by([(SOME_REVISION, AFTER_THE_ONSET)])
         )) \
-        .then(_it_rolls_back(SOME_APPLICATION_THE_ALERT_NAMES))
+        .then(_it_rolls_back(SOME_SERVICE_THE_ALERT_NAMES))
 
 
 @pytest.mark.unit
@@ -1339,10 +1339,10 @@ def test_a_monitoring_blind_spot_is_answered_by_rolling_the_deployment_back() ->
         .given(a_hypothesis_blaming(FailureMode.MONITORING_BLIND_SPOT)) \
         .when(lambda: propose_action(
             a_hypothesis_blaming(FailureMode.MONITORING_BLIND_SPOT),
-            Circumstances(service=SOME_APPLICATION_THE_ALERT_NAMES,
+            Circumstances(service=SOME_SERVICE_THE_ALERT_NAMES,
                           flag_changes=[an_enabling_of(DONT_CARE_FLAG)])
         )) \
-        .then(_it_rolls_back(SOME_APPLICATION_THE_ALERT_NAMES))
+        .then(_it_rolls_back(SOME_SERVICE_THE_ALERT_NAMES))
 
 
 @pytest.mark.unit
@@ -1357,10 +1357,10 @@ def test_an_in_flight_compatibility_break_is_answered_by_rolling_the_deployment_
         .given(a_hypothesis_blaming(FailureMode.IN_FLIGHT_COMPATIBILITY_BREAK)) \
         .when(lambda: propose_action(
             a_hypothesis_blaming(FailureMode.IN_FLIGHT_COMPATIBILITY_BREAK),
-            Circumstances(service=SOME_APPLICATION_THE_ALERT_NAMES,
+            Circumstances(service=SOME_SERVICE_THE_ALERT_NAMES,
                           flag_changes=NO_FLAGS_CHANGED)
         )) \
-        .then(_it_rolls_back(SOME_APPLICATION_THE_ALERT_NAMES))
+        .then(_it_rolls_back(SOME_SERVICE_THE_ALERT_NAMES))
 
 
 @pytest.mark.unit
@@ -1378,10 +1378,10 @@ def test_an_output_quality_degradation_is_answered_by_rolling_the_deployment_bac
         .given(a_hypothesis_blaming(FailureMode.OUTPUT_QUALITY_DEGRADATION)) \
         .when(lambda: propose_action(
             a_hypothesis_blaming(FailureMode.OUTPUT_QUALITY_DEGRADATION),
-            Circumstances(service=SOME_APPLICATION_THE_ALERT_NAMES,
+            Circumstances(service=SOME_SERVICE_THE_ALERT_NAMES,
                           flag_changes=NO_FLAGS_CHANGED)
         )) \
-        .then(_it_rolls_back(SOME_APPLICATION_THE_ALERT_NAMES))
+        .then(_it_rolls_back(SOME_SERVICE_THE_ALERT_NAMES))
 
 
 @pytest.mark.unit
@@ -1399,10 +1399,10 @@ def test_the_deployment_rolled_back_is_the_one_the_alert_names() -> None:
         .given(describing_a_symptom) \
         .when(lambda: propose_action(
             describing_a_symptom,
-            Circumstances(service=SOME_APPLICATION_THE_ALERT_NAMES,
+            Circumstances(service=SOME_SERVICE_THE_ALERT_NAMES,
                           flag_changes=NO_FLAGS_CHANGED)
         )) \
-        .then(_it_rolls_back(SOME_APPLICATION_THE_ALERT_NAMES))
+        .then(_it_rolls_back(SOME_SERVICE_THE_ALERT_NAMES))
 
 
 @pytest.mark.unit
@@ -1414,10 +1414,10 @@ def test_a_rollback_names_no_revision_to_return_to() -> None:
         .given(a_hypothesis_blaming(FailureMode.CONFIG_INDUCED_FAILURE)) \
         .when(lambda: propose_action(
             a_hypothesis_blaming(FailureMode.CONFIG_INDUCED_FAILURE),
-            Circumstances(service=SOME_APPLICATION_THE_ALERT_NAMES,
+            Circumstances(service=SOME_SERVICE_THE_ALERT_NAMES,
                           flag_changes=NO_FLAGS_CHANGED)
         )) \
-        .then(_it_carries_nothing_but_the_application())
+        .then(_it_carries_nothing_but_the_service())
 
 
 @pytest.mark.unit
@@ -1521,11 +1521,11 @@ def test_demand_saturation_is_answered_by_scaling_the_deployment_out() -> None:
         .when(
             lambda: ScaleOutStrategy().propose(
                 a_deployment_that_outgrew_its_size,
-                Circumstances(service=SOME_APPLICATION_THE_ALERT_NAMES,
+                Circumstances(service=SOME_SERVICE_THE_ALERT_NAMES,
                               flag_changes=NO_FLAGS_CHANGED)
             )
         ) \
-        .then(_it_scales_out(SOME_APPLICATION_THE_ALERT_NAMES))
+        .then(_it_scales_out(SOME_SERVICE_THE_ALERT_NAMES))
 
 
 @pytest.mark.unit
@@ -1547,7 +1547,7 @@ def test_a_leak_and_a_saturated_service_reach_different_mitigations() -> None:
             lambda: [
                 propose_action(
                     hypothesis,
-                    Circumstances(service=SOME_APPLICATION_THE_ALERT_NAMES,
+                    Circumstances(service=SOME_SERVICE_THE_ALERT_NAMES,
                                   flag_changes=NO_FLAGS_CHANGED)
                 )
                 for hypothesis in the_two_halves_of_resource_exhaustion
@@ -1555,7 +1555,7 @@ def test_a_leak_and_a_saturated_service_reach_different_mitigations() -> None:
         ) \
         .then(
             _the_leak_restarts_and_the_saturation_scales(
-                SOME_APPLICATION_THE_ALERT_NAMES
+                SOME_SERVICE_THE_ALERT_NAMES
             )
         )
 
@@ -1578,11 +1578,11 @@ def test_the_deployment_scaled_out_is_the_one_the_alert_names() -> None:
         .when(
             lambda: ScaleOutStrategy().propose(
                 describing_what_ran_out,
-                Circumstances(service=SOME_APPLICATION_THE_ALERT_NAMES,
+                Circumstances(service=SOME_SERVICE_THE_ALERT_NAMES,
                               flag_changes=a_flag_that_moved_meanwhile)
             )
         ) \
-        .then(_it_scales_out(SOME_APPLICATION_THE_ALERT_NAMES))
+        .then(_it_scales_out(SOME_SERVICE_THE_ALERT_NAMES))
 
 
 @pytest.mark.unit
@@ -1596,10 +1596,10 @@ def test_a_scale_out_names_no_count_to_scale_to() -> None:
         .given(a_hypothesis_blaming(FailureMode.DEMAND_SATURATION)) \
         .when(lambda: propose_action(
             a_hypothesis_blaming(FailureMode.DEMAND_SATURATION),
-            Circumstances(service=SOME_APPLICATION_THE_ALERT_NAMES,
+            Circumstances(service=SOME_SERVICE_THE_ALERT_NAMES,
                           flag_changes=NO_FLAGS_CHANGED)
         )) \
-        .then(_the_scale_out_carries_nothing_but_the_application())
+        .then(_the_scale_out_carries_nothing_but_the_service())
 
 
 @pytest.mark.unit
@@ -1616,12 +1616,12 @@ def test_accelerator_heterogeneity_is_answered_by_holding_the_fleet_to_its_card(
         .when(
             lambda: propose_action(
                 a_replica_on_another_card,
-                Circumstances(service=SOME_APPLICATION_THE_ALERT_NAMES,
+                Circumstances(service=SOME_SERVICE_THE_ALERT_NAMES,
                               flag_changes=NO_FLAGS_CHANGED,
                               placement=_a_replica_moved_onto_another_card())
             )
         ) \
-        .then(_it_pins(SOME_APPLICATION_THE_ALERT_NAMES, THE_FLEETS_CARD))
+        .then(_it_pins(SOME_SERVICE_THE_ALERT_NAMES, THE_FLEETS_CARD))
 
 
 @pytest.mark.unit
@@ -1640,12 +1640,12 @@ def test_the_card_comes_from_the_placement_and_not_from_the_hypothesis_or_a_flag
         .when(
             lambda: PinToAcceleratorStrategy().propose(
                 a_hypothesis_naming_the_wrong_card,
-                Circumstances(service=SOME_APPLICATION_THE_ALERT_NAMES,
+                Circumstances(service=SOME_SERVICE_THE_ALERT_NAMES,
                               flag_changes=[an_enabling_of(DONT_CARE_FLAG)],
                               placement=_a_replica_moved_onto_another_card())
             )
         ) \
-        .then(_it_pins(SOME_APPLICATION_THE_ALERT_NAMES, THE_FLEETS_CARD))
+        .then(_it_pins(SOME_SERVICE_THE_ALERT_NAMES, THE_FLEETS_CARD))
 
 
 def _a_replica_moved_onto_another_card() -> RecordedPlacement:
@@ -1669,11 +1669,11 @@ def _a_replica_moved_onto_another_card() -> RecordedPlacement:
     )
 
 
-def _it_pins(application: str, card: str) -> Assertion[Action | Refusal]:
+def _it_pins(service: str, card: str) -> Assertion[Action | Refusal]:
     def assertion(action: Action | Refusal) -> bool:
-        if action != PinToAccelerator(application=application, accelerator=card):
+        if action != PinToAccelerator(service=service, accelerator=card):
             raise AssertionError(
-                f"Expected [{application}] to be held to [{card}], and the "
+                f"Expected [{service}] to be held to [{card}], and the "
                 f"strategy proposed {action!r}."
             )
 
@@ -1847,7 +1847,7 @@ def _circumstances_where_the_file_was_changed_by(deploys: list[tuple[str, str]],
     when it went out - changed `SOME_FILE`, and the platform recorded every one
     of them unless `recorded` is false."""
     return Circumstances(
-        service=SOME_APPLICATION_THE_ALERT_NAMES,
+        service=SOME_SERVICE_THE_ALERT_NAMES,
         flag_changes=NO_FLAGS_CHANGED,
         deployments=[_a_deploy_of(revision, at) for revision, at in deploys] if recorded else [],
         deployment_changes={revision: _a_diff_changing(SOME_FILE) for revision, _ in deploys},
@@ -1873,7 +1873,7 @@ def _a_round_whose_deploys_each_moved_the_port(deploys: list[tuple[str, str]]) -
 
 def _a_round_of(patches: dict[str, list[str]], deploys: list[tuple[str, str]]) -> Circumstances:
     return Circumstances(
-        service=SOME_APPLICATION_THE_ALERT_NAMES,
+        service=SOME_SERVICE_THE_ALERT_NAMES,
         flag_changes=NO_FLAGS_CHANGED,
         deployments=[_a_deploy_of(revision, at) for revision, at in deploys],
         deployment_changes={
@@ -1987,15 +1987,15 @@ def _no_mode_is_in_neither_table_or_both() -> Assertion[list[FailureMode]]:
     return assertion
 
 
-def _it_scales_out(application: str) -> Assertion[Action | Refusal]:
+def _it_scales_out(service: str) -> Assertion[Action | Refusal]:
     def assertion(action: Action | Refusal) -> bool:
         if not isinstance(action, ScaleOut):
             raise AssertionError(f"Expected a scale-out, got [{action}].")
 
-        if action.application != application:
+        if action.service != service:
             raise AssertionError(
-                f"Expected [{application}] to be scaled out, and "
-                f"[{action.application}] was."
+                f"Expected [{service}] to be scaled out, and "
+                f"[{action.service}] was."
             )
 
         return True
@@ -2034,7 +2034,7 @@ def _the_leak_restarts_and_the_saturation_scales(
     return assertion
 
 
-def _the_scale_out_carries_nothing_but_the_application() -> Assertion[Action | Refusal]:
+def _the_scale_out_carries_nothing_but_the_service() -> Assertion[Action | Refusal]:
     def assertion(action: Action | Refusal) -> bool:
         if not isinstance(action, ScaleOut):
             raise AssertionError(f"Expected a scale-out, got [{action}].")
@@ -2043,7 +2043,7 @@ def _the_scale_out_carries_nothing_but_the_application() -> Assertion[Action | R
 
         if carried:
             raise AssertionError(
-                f"Expected a scale-out naming only the application, and it also "
+                f"Expected a scale-out naming only the service, and it also "
                 f"carried {sorted(carried)}."
             )
 
@@ -2066,15 +2066,15 @@ def _it_is_not_a_restart_of(service: str) -> Assertion[Action | Refusal]:
     return assertion
 
 
-def _it_rolls_back(application: str) -> Assertion[Action | Refusal]:
+def _it_rolls_back(service: str) -> Assertion[Action | Refusal]:
     def assertion(action: Action | Refusal) -> bool:
         if not isinstance(action, RollBackDeployment):
             raise AssertionError(f"Expected a rollback, got [{action}].")
 
-        if action.application != application:
+        if action.service != service:
             raise AssertionError(
-                f"Expected [{application}] to be rolled back, and "
-                f"[{action.application}] was."
+                f"Expected [{service}] to be rolled back, and "
+                f"[{action.service}] was."
             )
 
         return True
@@ -2082,7 +2082,7 @@ def _it_rolls_back(application: str) -> Assertion[Action | Refusal]:
     return assertion
 
 
-def _it_carries_nothing_but_the_application() -> Assertion[Action | Refusal]:
+def _it_carries_nothing_but_the_service() -> Assertion[Action | Refusal]:
     def assertion(action: Action | Refusal) -> bool:
         if not isinstance(action, RollBackDeployment):
             raise AssertionError(f"Expected a rollback, got [{action}].")
@@ -2091,7 +2091,7 @@ def _it_carries_nothing_but_the_application() -> Assertion[Action | Refusal]:
 
         if carried:
             raise AssertionError(
-                f"Expected a rollback naming only the application, and it also "
+                f"Expected a rollback naming only the service, and it also "
                 f"carried {sorted(carried)}."
             )
 

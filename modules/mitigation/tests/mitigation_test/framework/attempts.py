@@ -58,7 +58,7 @@ from mitigation_contract import (
 THE_SERVICE_THAT_ALERTED = "kuki-service"
 DONT_CARE_FLAG = "dont-care-flag"
 SOME_MOMENT_THE_CLAIM_WAS_WRITTEN = datetime(2026, 9, 4, 22, 15, tzinfo=UTC)
-SOME_APPLICATION = "io-shop"
+SOME_SERVICE = "io-shop"
 # What a write refused for a lost run says.
 A_NEWER_CLAIM_HOLDS_THE_RUN = "a newer claim holds this run"
 # What the transport says of a call it sent and got no answer to.
@@ -72,7 +72,7 @@ THE_ACTION_AN_EARLIER_ATTEMPT_CLAIMED = "6f1c1d2e-0000-4000-8000-0000000000a0"
 SOME_MOMENT_THE_PLAN_WAS_READ = SOME_MOMENT_THE_CLAIM_WAS_WRITTEN - timedelta(seconds=2)
 # A refusal the write tier raised at the plan, in its own words.
 SOME_REFUSAL_AT_THE_PLAN = (
-    f"[{SOME_APPLICATION}] is running [12] replicas, which is as large as Argus may make it"
+    f"[{SOME_SERVICE}] is running [12] replicas, which is as large as Argus may make it"
 )
 # How far back the metrics are kept (`metrics_window_minutes`), for a resumed
 # attempt asking whether they still reach back to when the incident began. The
@@ -248,7 +248,7 @@ def a_plan_refused_as(verdict: Verdict) -> Outcome:
     same refusal from the write was recorded as - nothing performed, nothing
     judged, nothing left behind."""
     return Outcome(verdict=verdict,
-                   detail=f"did not scale [{SOME_APPLICATION}] out - {SOME_REFUSAL_AT_THE_PLAN}",
+                   detail=f"did not scale [{SOME_SERVICE}] out - {SOME_REFUSAL_AT_THE_PLAN}",
                    not_performed_because=SOME_REFUSAL_AT_THE_PLAN,
                    judged=False,
                    performed=False,
@@ -321,18 +321,18 @@ def a_plan_for(action: Action) -> Planned[Any]:
                                                   was_enabled=not action.enabled)
         case RollBackDeployment():
             descriptor = DeploymentRollbackUndo(
-                application=action.application,
+                service=action.service,
                 was_on=DeploymentRef(id="7", revision="b2"),
                 rolled_back_to=DeploymentRef(id="6", revision="a1"),
                 was_reconciling_itself=True)
         case ScaleOut():
-            descriptor = ReplicaUndo(application=action.application, was_replicas=3,
+            descriptor = ReplicaUndo(service=action.service, was_replicas=3,
                                      replicas_asked_for=6, was_reconciling_itself=True)
         case PinAutoscaler():
-            descriptor = AutoscalerUndo(application=action.application, was_min_replicas=2,
+            descriptor = AutoscalerUndo(service=action.service, was_min_replicas=2,
                                         min_replicas_asked_for=8, was_reconciling_itself=True)
         case PinToAccelerator():
-            descriptor = AcceleratorPinUndo(application=action.application,
+            descriptor = AcceleratorPinUndo(service=action.service,
                                             was_pinned_to=None, pinned_to=action.accelerator,
                                             was_reconciling_itself=True)
         case _:

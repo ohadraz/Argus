@@ -76,8 +76,8 @@ from mitigation_contract import (
     DeploymentRollbackUndo,
     Made,
     NotMade,
-    OnAnApplication,
-    OnAnApplicationsCard,
+    OnAService,
+    OnAServicesCard,
     PinAutoscaler,
     PinToAccelerator,
     Planned,
@@ -105,7 +105,10 @@ from deployment_platform_test.framework import (
     argo_cd_settings,
 )
 
-SOME_APPLICATION = "io-shop"
+# The service the cases ask for, and what the platform calls it: one name, as of every
+# service nobody declares under another.
+SOME_SERVICE = "io-shop"
+SOME_APPLICATION = SOME_SERVICE
 NO_SUCH_APPLICATION = "kuki-shop"
 
 # The account Argus is configured to recognise as its own, and the one the
@@ -206,11 +209,11 @@ SOME_MARK = Mark(action_id="6f1c1d2e-0000-4000-8000-0000000000a1",
                  written_at=datetime(2026, 11, 25, 9, 30, 1, 417000, tzinfo=UTC))
 THE_MOMENT_THE_MARK_SAYS = SOME_MARK.written_at.replace(microsecond=0)
 
-# What an intent is asked for with: the application alone, or with the card its
+# What an intent is asked for with: the service alone, or with the card its
 # pods are to be held to.
-FOR_THE_APPLICATION = OnAnApplication(application=SOME_APPLICATION)
-FOR_THE_APPLICATION_S_CARD = OnAnApplicationsCard(application=SOME_APPLICATION,
-                                                  accelerator=SOME_CARD)
+FOR_THE_SERVICE = OnAService(service=SOME_SERVICE)
+FOR_THE_SERVICE_S_CARD = OnAServicesCard(service=SOME_SERVICE,
+                                         accelerator=SOME_CARD)
 
 
 @dataclass(frozen=True)
@@ -285,13 +288,13 @@ EVERY_WAY_WHOSE_A_CHANGE_IS_TOLD = [
     pytest.param(None, THE_ACCOUNT_ARGUS_SIGNS_IN_AS, None, id="no-account-configured")
 ]
 
-# Every intent's plan, of an application each can be planned for.
+# Every intent's plan, of a service each can be planned for.
 EVERY_PLAN = [
-    pytest.param(lambda platform: platform.rollbacks.plan(FOR_THE_APPLICATION), id="rollback"),
-    pytest.param(lambda platform: platform.scale_outs.plan(FOR_THE_APPLICATION), id="scale-out"),
-    pytest.param(lambda platform: platform.autoscaler_pins.plan(FOR_THE_APPLICATION),
+    pytest.param(lambda platform: platform.rollbacks.plan(FOR_THE_SERVICE), id="rollback"),
+    pytest.param(lambda platform: platform.scale_outs.plan(FOR_THE_SERVICE), id="scale-out"),
+    pytest.param(lambda platform: platform.autoscaler_pins.plan(FOR_THE_SERVICE),
                  id="autoscaler-pin"),
-    pytest.param(lambda platform: platform.accelerator_pins.plan(FOR_THE_APPLICATION_S_CARD),
+    pytest.param(lambda platform: platform.accelerator_pins.plan(FOR_THE_SERVICE_S_CARD),
                  id="accelerator-pin")
 ]
 
@@ -304,30 +307,30 @@ CALLED_SOMETHING_ELSE = DeployedService(service=A_SERVICE_CALLED_SOMETHING_ELSE,
 # Each kind's change of it: which of the platform's intents, and what it is asked with.
 EVERY_CHANGE_OF_THAT_SERVICE = [
     pytest.param(lambda platform: platform.scale_outs,
-                 OnAnApplication(application=A_SERVICE_CALLED_SOMETHING_ELSE), id="scale-out"),
+                 OnAService(service=A_SERVICE_CALLED_SOMETHING_ELSE), id="scale-out"),
     pytest.param(lambda platform: platform.autoscaler_pins,
-                 OnAnApplication(application=A_SERVICE_CALLED_SOMETHING_ELSE),
+                 OnAService(service=A_SERVICE_CALLED_SOMETHING_ELSE),
                  id="autoscaler-pin"),
     pytest.param(lambda platform: platform.accelerator_pins,
-                 OnAnApplicationsCard(application=A_SERVICE_CALLED_SOMETHING_ELSE,
-                                      accelerator=SOME_CARD), id="accelerator-pin"),
+                 OnAServicesCard(service=A_SERVICE_CALLED_SOMETHING_ELSE,
+                                 accelerator=SOME_CARD), id="accelerator-pin"),
     pytest.param(lambda platform: platform.rollbacks,
-                 OnAnApplication(application=A_SERVICE_CALLED_SOMETHING_ELSE), id="rollback")
+                 OnAService(service=A_SERVICE_CALLED_SOMETHING_ELSE), id="rollback")
 ]
 
 # What Argus recorded of a change of each kind that it made, and the entry the
 # platform recorded its rollback as.
-A_SCALE_OUT_MADE = ReplicaUndo(application=SOME_APPLICATION, was_replicas=THE_COUNT_RUNNING,
+A_SCALE_OUT_MADE = ReplicaUndo(service=SOME_SERVICE, was_replicas=THE_COUNT_RUNNING,
                                replicas_asked_for=2 * THE_COUNT_RUNNING,
                                was_reconciling_itself=True)
-A_PIN_MADE = AutoscalerUndo(application=SOME_APPLICATION,
+A_PIN_MADE = AutoscalerUndo(service=SOME_SERVICE,
                             was_min_replicas=BOUNDS_WITH_ROOM_UNDER_THE_CAP.floor,
                             min_replicas_asked_for=BOUNDS_WITH_ROOM_UNDER_THE_CAP.ceiling,
                             was_reconciling_itself=True)
-A_PIN_TO_A_CARD_MADE = AcceleratorPinUndo(application=SOME_APPLICATION, was_pinned_to=None,
+A_PIN_TO_A_CARD_MADE = AcceleratorPinUndo(service=SOME_SERVICE, was_pinned_to=None,
                                           pinned_to=SOME_CARD, was_reconciling_itself=True)
 A_ROLLBACK_MADE = DeploymentRollbackUndo(
-    application=SOME_APPLICATION,
+    service=SOME_SERVICE,
     was_on=DeploymentRef(id=str(THE_ENTRY_RUNNING.history_id), revision=SOME_REVISION),
     rolled_back_to=DeploymentRef(id=str(THE_EARLIER_ENTRY.history_id),
                                  revision=SOME_EARLIER_REVISION),
@@ -343,7 +346,7 @@ EVERY_PLAN_THE_RULE_WOULD_NOT_GIVE = [
     pytest.param(
         lambda platform, since: platform.scale_outs.make(
             Planned(since=since, descriptor=ReplicaUndo(
-                application=SOME_APPLICATION, was_replicas=THE_COUNT_RUNNING,
+                service=SOME_SERVICE, was_replicas=THE_COUNT_RUNNING,
                 replicas_asked_for=2 * THE_COUNT_RUNNING + 1, was_reconciling_itself=True
             )), SOME_MARK
         ),
@@ -352,7 +355,7 @@ EVERY_PLAN_THE_RULE_WOULD_NOT_GIVE = [
     pytest.param(
         lambda platform, since: platform.autoscaler_pins.make(
             Planned(since=since, descriptor=AutoscalerUndo(
-                application=SOME_APPLICATION,
+                service=SOME_SERVICE,
                 was_min_replicas=BOUNDS_WITH_ROOM_UNDER_THE_CAP.floor,
                 min_replicas_asked_for=BOUNDS_WITH_ROOM_UNDER_THE_CAP.ceiling + 1,
                 was_reconciling_itself=True
@@ -363,7 +366,7 @@ EVERY_PLAN_THE_RULE_WOULD_NOT_GIVE = [
     pytest.param(
         lambda platform, since: platform.accelerator_pins.make(
             Planned(since=since, descriptor=AcceleratorPinUndo(
-                application=SOME_APPLICATION, was_pinned_to=SOME_CARD, pinned_to=SOME_CARD,
+                service=SOME_SERVICE, was_pinned_to=SOME_CARD, pinned_to=SOME_CARD,
                 was_reconciling_itself=True
             )), SOME_MARK
         ),
@@ -481,7 +484,7 @@ def test_the_history_is_every_deployment_in_the_order_the_platform_serves_it(
         .given(a_standing := stand_up(_a_platform_holding(_an_application(
             history=(THE_EARLIER_ENTRY, THE_ENTRY_RUNNING, later_but_numbered_lower)
         )))) \
-        .when(lambda: a_standing.platform.deployments_of(SOME_APPLICATION)) \
+        .when(lambda: a_standing.platform.deployments_of(SOME_SERVICE)) \
         .then(the_answer_was([
             _as_recorded(THE_EARLIER_ENTRY, made_by_argus=False),
             _as_recorded(THE_ENTRY_RUNNING, made_by_argus=False),
@@ -503,7 +506,7 @@ def test_whose_a_deployment_is_is_told_by_the_account_that_started_it(
     Scenario() \
         .given(a_standing := stand_up(_a_platform_holding(_an_application(history=(started,))),
                                     argus_account=configured)) \
-        .when(lambda: a_standing.platform.deployments_of(SOME_APPLICATION)[0].made_by_argus) \
+        .when(lambda: a_standing.platform.deployments_of(SOME_SERVICE)[0].made_by_argus) \
         .then(the_answer_was(made_by_argus))
 
 
@@ -520,7 +523,7 @@ def test_a_rollout_is_read_as_far_as_the_platform_says_it_has_got(
             replicas=SOME_OTHER_COUNT, serving=THE_COUNT_RUNNING, updated=some_updated_count,
             paused=True, has_failed=True
         )))) \
-        .when(lambda: a_standing.platform.rollout_of(SOME_APPLICATION)) \
+        .when(lambda: a_standing.platform.rollout_of(SOME_SERVICE)) \
         .then(the_answer_was(RolloutProgress(replicas_wanted=SOME_OTHER_COUNT,
                                              replicas_serving=THE_COUNT_RUNNING,
                                              replicas_updated=some_updated_count,
@@ -552,7 +555,7 @@ def test_a_rollout_says_how_many_replicas_are_replaced_by_ones_alike(
                               replicas=some_updated_count, restarted_at=SOME_MOMENT)
             )
         )))) \
-        .when(lambda: a_reading.platform.compared_rollout_of(SOME_APPLICATION)) \
+        .when(lambda: a_reading.platform.compared_rollout_of(SOME_SERVICE)) \
         .then(the_answer_was(ComparedRollout(
             progress=RolloutProgress(replicas_wanted=THE_COUNT_RUNNING,
                                      replicas_serving=THE_COUNT_RUNNING,
@@ -575,7 +578,7 @@ def test_each_placed_pod_runs_on_its_node_with_its_node_s_card(
             Pod(name="io-shop-2", node=SOME_OTHER_NODE, started_at=AN_EARLIER_START),
             Pod(name="io-shop-3", node=None, started_at=A_LATER_START)
         ))))) \
-        .when(lambda: a_standing.platform.placements_of(SOME_APPLICATION)) \
+        .when(lambda: a_standing.platform.placements_of(SOME_SERVICE)) \
         .then(the_answer_was([
             PodPlacement(pod="io-shop-1", node=SOME_NODE, accelerator=SOME_CARD,
                          started_at=AN_EARLIER_START),
@@ -590,7 +593,7 @@ def test_an_application_never_deployed_has_nothing_placed(stand_up: _StandsUpToR
     # No Deployment, no autoscaler and no pod: a tree with nothing in it at all.
     Scenario() \
         .given(a_reading := stand_up(_a_platform_holding(_an_application(history=(), pods=())))) \
-        .when(lambda: a_reading.platform.placements_of(SOME_APPLICATION)) \
+        .when(lambda: a_reading.platform.placements_of(SOME_SERVICE)) \
         .then(the_answer_was([]))
 
 
@@ -615,7 +618,7 @@ def test_a_platform_nothing_reaches_is_unreachable_and_applied_nothing(
 ) -> None:
     Scenario() \
         .given(a_reading := stand_up(_a_platform_holding(_an_application()), unreachable=True)) \
-        .when(attempting(lambda: a_reading.platform.deployments_of(SOME_APPLICATION))) \
+        .when(attempting(lambda: a_reading.platform.deployments_of(SOME_SERVICE))) \
         .then(all_of(
             an_error_was_raised(DeploymentPlatformUnavailable),
             _known_not_applied()
@@ -632,7 +635,7 @@ def test_the_newest_start_counts_a_process_still_waiting_for_a_node() -> None:
             Pod(name="io-shop-1", node=SOME_NODE, started_at=AN_EARLIER_START),
             Pod(name="io-shop-2", node=None, started_at=A_LATER_START_MID_SECOND)
         ))))) \
-        .when(lambda: a_standing.platform.newest_pod_started_at(SOME_APPLICATION)) \
+        .when(lambda: a_standing.platform.newest_pod_started_at(SOME_SERVICE)) \
         .then(the_answer_was(A_LATER_START.timestamp()))
 
 
@@ -641,7 +644,7 @@ def test_an_application_never_deployed_has_no_newest_start() -> None:
     Scenario() \
         .given(a_standing := _argo_cd(_a_platform_holding(_an_application(history=(),
                                                                         pods=())))) \
-        .when(lambda: a_standing.platform.newest_pod_started_at(SOME_APPLICATION)) \
+        .when(lambda: a_standing.platform.newest_pod_started_at(SOME_SERVICE)) \
         .then(the_answer_was(None))
 
 
@@ -649,19 +652,19 @@ def test_an_application_never_deployed_has_no_newest_start() -> None:
 def test_an_application_running_nothing_has_no_newest_start() -> None:
     Scenario() \
         .given(a_standing := _argo_cd(_a_platform_holding(_an_application(pods=())))) \
-        .when(lambda: a_standing.platform.newest_pod_started_at(SOME_APPLICATION)) \
+        .when(lambda: a_standing.platform.newest_pod_started_at(SOME_SERVICE)) \
         .then(the_answer_was(None))
 
 
 @pytest.mark.integration
 def test_a_finished_restart_leaves_no_process_from_before_it() -> None:
     def restarted() -> tuple[float | None, list[datetime]]:
-        a_standing.platform.restart(SOME_APPLICATION)
+        a_standing.platform.restart(SOME_SERVICE)
         a_standing.finished()
 
-        return (a_standing.platform.newest_pod_started_at(SOME_APPLICATION),
+        return (a_standing.platform.newest_pod_started_at(SOME_SERVICE),
                 [placed.started_at
-                 for placed in a_standing.platform.placements_of(SOME_APPLICATION)])
+                 for placed in a_standing.platform.placements_of(SOME_SERVICE)])
 
     Scenario() \
         .given(a_standing := _argo_cd(_a_platform_holding(_an_application(pods=(
@@ -698,9 +701,9 @@ def test_a_plan_changes_nothing_on_the_platform(
     def planned() -> tuple[bool, list[object], SyncOperations]:
         plan(a_standing.platform)
 
-        return (a_standing.server.is_syncing_itself(SOME_APPLICATION),
-                [a_standing.server.mark_on(SOME_APPLICATION, kind) for kind in MarkedObject],
-                a_standing.server.sync_operations_of(SOME_APPLICATION))
+        return (a_standing.server.is_syncing_itself(SOME_SERVICE),
+                [a_standing.server.mark_on(SOME_SERVICE, kind) for kind in MarkedObject],
+                a_standing.server.sync_operations_of(SOME_SERVICE))
 
     Scenario() \
         .given(a_standing := _argo_cd(_a_platform_holding(_an_application(
@@ -718,10 +721,10 @@ def test_a_rollback_made_from_its_plan_is_found_made_and_still_argus_s() -> None
     # Argus's - and a walk resumed after its worker died finds what the write
     # answered, dated by the entry the platform recorded.
     def rolled_back() -> _Made:
-        planned = a_standing.platform.rollbacks.plan(FOR_THE_APPLICATION)
+        planned = a_standing.platform.rollbacks.plan(FOR_THE_SERVICE)
         answered = a_standing.platform.rollbacks.make(planned, SOME_MARK)
         a_standing.finished()
-        newest = a_standing.platform.deployments_of(SOME_APPLICATION)[-1]
+        newest = a_standing.platform.deployments_of(SOME_SERVICE)[-1]
 
         return _Made(answered=answered,
                      found=a_standing.platform.rollbacks.was_made(planned, SOME_MARK.action_id),
@@ -742,15 +745,15 @@ def test_a_rollback_made_from_its_plan_is_found_made_and_still_argus_s() -> None
 def test_a_rollback_put_back_runs_what_it_left_and_syncs_itself_again() -> None:
     def rolled_back_and_put_back() -> _PutBack:
         answered = a_standing.platform.rollbacks.make(
-            a_standing.platform.rollbacks.plan(FOR_THE_APPLICATION), SOME_MARK
+            a_standing.platform.rollbacks.plan(FOR_THE_SERVICE), SOME_MARK
         )
         a_standing.finished()
         restored = a_standing.platform.rollbacks.put_back(answered, SOME_MARK)
         a_standing.finished()
 
         return _PutBack(answered=restored,
-                        holds=a_standing.platform.deployments_of(SOME_APPLICATION)[-1].revision,
-                        syncing_itself=a_standing.server.is_syncing_itself(SOME_APPLICATION))
+                        holds=a_standing.platform.deployments_of(SOME_SERVICE)[-1].revision,
+                        syncing_itself=a_standing.server.is_syncing_itself(SOME_SERVICE))
 
     Scenario() \
         .given(a_standing := _argo_cd(_a_platform_holding(_an_application()))) \
@@ -766,14 +769,14 @@ def test_a_rollback_put_back_runs_what_it_left_and_syncs_itself_again() -> None:
 def test_a_scale_out_made_from_its_plan_is_found_made_and_still_argus_s() -> None:
     # Twice the count running, which is under the most Argus may ask for.
     def scaled_out() -> _Made:
-        planned = a_standing.platform.scale_outs.plan(FOR_THE_APPLICATION)
+        planned = a_standing.platform.scale_outs.plan(FOR_THE_SERVICE)
         answered = a_standing.platform.scale_outs.make(planned, SOME_MARK)
 
         return _Made(answered=answered,
                      found=a_standing.platform.scale_outs.was_made(planned, SOME_MARK.action_id),
                      still=a_standing.platform.scale_outs.still_argus_s(answered,
                                                                       SOME_MARK.action_id),
-                     holds=a_standing.platform.rollout_of(SOME_APPLICATION).replicas_wanted)
+                     holds=a_standing.platform.rollout_of(SOME_SERVICE).replicas_wanted)
 
     Scenario() \
         .given(a_standing := _argo_cd(_a_platform_holding(_an_application(
@@ -791,13 +794,13 @@ def test_a_scale_out_made_from_its_plan_is_found_made_and_still_argus_s() -> Non
 def test_a_scale_out_put_back_asks_for_the_count_it_found_and_syncs_itself_again() -> None:
     def scaled_out_and_put_back() -> _PutBack:
         answered = a_standing.platform.scale_outs.make(
-            a_standing.platform.scale_outs.plan(FOR_THE_APPLICATION), SOME_MARK
+            a_standing.platform.scale_outs.plan(FOR_THE_SERVICE), SOME_MARK
         )
         restored = a_standing.platform.scale_outs.put_back(answered, SOME_MARK)
 
         return _PutBack(answered=restored,
-                        holds=a_standing.platform.rollout_of(SOME_APPLICATION).replicas_wanted,
-                        syncing_itself=a_standing.server.is_syncing_itself(SOME_APPLICATION))
+                        holds=a_standing.platform.rollout_of(SOME_SERVICE).replicas_wanted,
+                        syncing_itself=a_standing.server.is_syncing_itself(SOME_SERVICE))
 
     Scenario() \
         .given(a_standing := _argo_cd(_a_platform_holding(_an_application(
@@ -816,7 +819,7 @@ def test_an_autoscaler_pin_made_from_its_plan_is_found_made_and_still_argus_s() 
     # The floor raised to the ceiling, which is under the most Argus may ask
     # for, and the ceiling left where a person declared it.
     def pinned() -> _Made:
-        planned = a_standing.platform.autoscaler_pins.plan(FOR_THE_APPLICATION)
+        planned = a_standing.platform.autoscaler_pins.plan(FOR_THE_SERVICE)
         answered = a_standing.platform.autoscaler_pins.make(planned, SOME_MARK)
 
         return _Made(answered=answered,
@@ -824,7 +827,7 @@ def test_an_autoscaler_pin_made_from_its_plan_is_found_made_and_still_argus_s() 
                                                                       SOME_MARK.action_id),
                      still=a_standing.platform.autoscaler_pins.still_argus_s(answered,
                                                                            SOME_MARK.action_id),
-                     holds=a_standing.server.autoscaler_bounds(SOME_APPLICATION, SOME_AUTOSCALER))
+                     holds=a_standing.server.autoscaler_bounds(SOME_SERVICE, SOME_AUTOSCALER))
 
     Scenario() \
         .given(a_standing := _argo_cd(_a_platform_holding(_an_application(
@@ -844,14 +847,14 @@ def test_an_autoscaler_pin_made_from_its_plan_is_found_made_and_still_argus_s() 
 def test_an_autoscaler_pin_put_back_lowers_the_floor_it_found_and_syncs_itself_again() -> None:
     def pinned_and_put_back() -> _PutBack:
         answered = a_standing.platform.autoscaler_pins.make(
-            a_standing.platform.autoscaler_pins.plan(FOR_THE_APPLICATION), SOME_MARK
+            a_standing.platform.autoscaler_pins.plan(FOR_THE_SERVICE), SOME_MARK
         )
         restored = a_standing.platform.autoscaler_pins.put_back(answered, SOME_MARK)
 
         return _PutBack(answered=restored,
-                        holds=a_standing.server.autoscaler_bounds(SOME_APPLICATION,
+                        holds=a_standing.server.autoscaler_bounds(SOME_SERVICE,
                                                                 SOME_AUTOSCALER),
-                        syncing_itself=a_standing.server.is_syncing_itself(SOME_APPLICATION))
+                        syncing_itself=a_standing.server.is_syncing_itself(SOME_SERVICE))
 
     Scenario() \
         .given(a_standing := _argo_cd(_a_platform_holding(_an_application(
@@ -869,7 +872,7 @@ def test_an_autoscaler_pin_put_back_lowers_the_floor_it_found_and_syncs_itself_a
 @pytest.mark.integration
 def test_a_pin_to_a_card_made_from_its_plan_is_found_made_and_still_argus_s() -> None:
     def pinned() -> _Made:
-        planned = a_standing.platform.accelerator_pins.plan(FOR_THE_APPLICATION_S_CARD)
+        planned = a_standing.platform.accelerator_pins.plan(FOR_THE_SERVICE_S_CARD)
         answered = a_standing.platform.accelerator_pins.make(planned, SOME_MARK)
 
         return _Made(answered=answered,
@@ -877,7 +880,7 @@ def test_a_pin_to_a_card_made_from_its_plan_is_found_made_and_still_argus_s() ->
                                                                        SOME_MARK.action_id),
                      still=a_standing.platform.accelerator_pins.still_argus_s(answered,
                                                                             SOME_MARK.action_id),
-                     holds=a_standing.server.accelerator_pin_of(SOME_APPLICATION))
+                     holds=a_standing.server.accelerator_pin_of(SOME_SERVICE))
 
     Scenario() \
         .given(a_standing := _argo_cd(_a_platform_holding(_an_application()))) \
@@ -895,13 +898,13 @@ def test_a_pin_to_a_card_put_back_holds_the_pods_to_none_and_syncs_itself_again(
     # put-back that read it as "nothing recorded" would leave the pin on.
     def pinned_and_put_back() -> _PutBack:
         answered = a_standing.platform.accelerator_pins.make(
-            a_standing.platform.accelerator_pins.plan(FOR_THE_APPLICATION_S_CARD), SOME_MARK
+            a_standing.platform.accelerator_pins.plan(FOR_THE_SERVICE_S_CARD), SOME_MARK
         )
         restored = a_standing.platform.accelerator_pins.put_back(answered, SOME_MARK)
 
         return _PutBack(answered=restored,
-                        holds=a_standing.server.accelerator_pin_of(SOME_APPLICATION),
-                        syncing_itself=a_standing.server.is_syncing_itself(SOME_APPLICATION))
+                        holds=a_standing.server.accelerator_pin_of(SOME_SERVICE),
+                        syncing_itself=a_standing.server.is_syncing_itself(SOME_SERVICE))
 
     Scenario() \
         .given(a_standing := _argo_cd(_a_platform_holding(_an_application(accelerator_pin=None)))) \
@@ -920,10 +923,10 @@ def test_a_scale_out_asks_for_no_more_than_the_most_argus_may_ask_for() -> None:
 
     def scaled_out() -> int:
         a_standing.platform.scale_outs.make(
-            a_standing.platform.scale_outs.plan(FOR_THE_APPLICATION), SOME_MARK
+            a_standing.platform.scale_outs.plan(FOR_THE_SERVICE), SOME_MARK
         )
 
-        return a_standing.platform.rollout_of(SOME_APPLICATION).replicas_wanted
+        return a_standing.platform.rollout_of(SOME_SERVICE).replicas_wanted
 
     Scenario() \
         .given(a_standing := _argo_cd(_a_platform_holding(_an_application(
@@ -941,7 +944,7 @@ def test_a_scale_out_asks_for_no_more_than_the_most_argus_may_ask_for() -> None:
 def test_a_deployment_as_large_as_argus_may_make_it_is_not_scaled_out(running: int) -> None:
     Scenario() \
         .given(a_standing := _argo_cd(_a_platform_holding(_an_application(replicas=running)))) \
-        .when(attempting(lambda: a_standing.platform.scale_outs.plan(FOR_THE_APPLICATION))) \
+        .when(attempting(lambda: a_standing.platform.scale_outs.plan(FOR_THE_SERVICE))) \
         .then(_refused_as(ChangeRefusalKind.EXHAUSTED))
 
 
@@ -953,10 +956,10 @@ def test_an_autoscaler_pin_raises_the_floor_no_higher_than_the_most_argus_may_as
 
     def pinned() -> AutoscalerBounds:
         a_standing.platform.autoscaler_pins.make(
-            a_standing.platform.autoscaler_pins.plan(FOR_THE_APPLICATION), SOME_MARK
+            a_standing.platform.autoscaler_pins.plan(FOR_THE_SERVICE), SOME_MARK
         )
 
-        return a_standing.server.autoscaler_bounds(SOME_APPLICATION, SOME_AUTOSCALER)
+        return a_standing.server.autoscaler_bounds(SOME_SERVICE, SOME_AUTOSCALER)
 
     Scenario() \
         .given(a_standing := _argo_cd(_a_platform_holding(_an_application(
@@ -978,7 +981,7 @@ def test_an_autoscaler_with_no_room_for_a_pin_is_not_pinned(floor: int, ceiling:
         .given(a_standing := _argo_cd(_a_platform_holding(_an_application(
             autoscaler=_an_autoscaler_between(floor, ceiling)
         )))) \
-        .when(attempting(lambda: a_standing.platform.autoscaler_pins.plan(FOR_THE_APPLICATION))) \
+        .when(attempting(lambda: a_standing.platform.autoscaler_pins.plan(FOR_THE_SERVICE))) \
         .then(_refused_as(ChangeRefusalKind.EXHAUSTED))
 
 
@@ -991,7 +994,7 @@ def test_each_service_is_scaled_out_as_far_as_it_is_declared_it_may_be() -> None
 
     def scaled_out() -> dict[str, int]:
         return {service: a_standing.platform.scale_outs.plan(
-                    OnAnApplication(application=service)).descriptor.replicas_asked_for or 0
+                    OnAService(service=service)).descriptor.replicas_asked_for or 0
                 for service in (a_small_service, a_large_service)}
 
     Scenario() \
@@ -1013,7 +1016,7 @@ def test_each_service_s_floor_is_raised_as_far_as_it_is_declared_it_may_be() -> 
 
     def raised() -> dict[str, int]:
         return {service: a_standing.platform.autoscaler_pins.plan(
-                    OnAnApplication(application=service)).descriptor.min_replicas_asked_for
+                    OnAService(service=service)).descriptor.min_replicas_asked_for
                 for service in (a_small_service, a_large_service)}
 
     Scenario() \
@@ -1030,11 +1033,12 @@ def test_each_service_s_floor_is_raised_as_far_as_it_is_declared_it_may_be() -> 
 @pytest.mark.integration
 @pytest.mark.parametrize(("intent", "asked"), EVERY_CHANGE_OF_THAT_SERVICE)
 def test_a_change_of_a_service_is_made_and_put_back_where_the_platform_has_it(
-    intent: Callable[[DeploymentPlatformWrites], Any], asked: OnAnApplication
+    intent: Callable[[DeploymentPlatformWrites], Any], asked: OnAService
 ) -> None:
     # Every change switches the platform's own sync off while it stands, so which of the
     # two applications still syncs itself says which was changed. And the record names the
-    # service, because it is by the service that a put-back asks.
+    # service, because it is by the service that a put-back asks, with the platform's name
+    # beside it for whoever looks the change up there.
     def made_and_put_back() -> dict[str, object]:
         change = intent(a_standing.platform)
         answered = change.make(change.plan(asked), SOME_MARK)
@@ -1043,7 +1047,8 @@ def test_a_change_of_a_service_is_made_and_put_back_where_the_platform_has_it(
         change.put_back(answered, SOME_MARK)
         a_standing.finished()
 
-        return {"recorded of": answered.application, "while it stands": while_it_stands,
+        return {"recorded of": answered.service, "called there": answered.deployed_as,
+                "while it stands": while_it_stands,
                 "once put back": _which_sync_themselves(a_standing)}
 
     an_application_with_room = {"autoscaler": AutoscalerState(
@@ -1061,9 +1066,24 @@ def test_a_change_of_a_service_is_made_and_put_back_where_the_platform_has_it(
         .when(made_and_put_back) \
         .then(the_answer_was({
             "recorded of": A_SERVICE_CALLED_SOMETHING_ELSE,
+            "called there": SOME_APPLICATION,
             "while it stands": {SOME_APPLICATION: False, A_SERVICE_CALLED_SOMETHING_ELSE: True},
             "once put back": {SOME_APPLICATION: True, A_SERVICE_CALLED_SOMETHING_ELSE: True}
         }))
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize("plan", EVERY_PLAN)
+def test_a_plan_says_nothing_of_the_platform_s_name_where_it_is_the_service_s_own(
+    plan: Callable[[DeploymentPlatformWrites], Planned[PlatformUndo]]
+) -> None:
+    Scenario() \
+        .given(a_standing := _argo_cd(_a_platform_holding(_an_application(
+            autoscaler=AutoscalerState(autoscaler=SOME_AUTOSCALER,
+                                       bounds=BOUNDS_WITH_ROOM_UNDER_THE_CAP)
+        )))) \
+        .when(lambda: plan(a_standing.platform).descriptor.deployed_as) \
+        .then(the_answer_was(None))
 
 
 @pytest.mark.integration
@@ -1098,7 +1118,7 @@ def test_pods_already_held_to_the_card_asked_for_are_not_pinned() -> None:
             accelerator_pin=SOME_CARD
         )))) \
         .when(attempting(lambda: a_standing.platform.accelerator_pins.plan(
-            FOR_THE_APPLICATION_S_CARD
+            FOR_THE_SERVICE_S_CARD
         ))) \
         .then(_refused_as(ChangeRefusalKind.EXHAUSTED))
 
@@ -1126,7 +1146,7 @@ def test_a_deployment_with_nothing_to_return_to_is_not_rolled_back(
     # the bad one, and bringing it back would undo whoever took it away.
     Scenario() \
         .given(a_standing := _argo_cd(_a_platform_holding(_an_application(history=history)))) \
-        .when(attempting(lambda: a_standing.platform.rollbacks.plan(FOR_THE_APPLICATION))) \
+        .when(attempting(lambda: a_standing.platform.rollbacks.plan(FOR_THE_SERVICE))) \
         .then(_refused_as(ChangeRefusalKind.EXHAUSTED))
 
 
@@ -1148,10 +1168,10 @@ def test_a_rollback_returns_to_what_ran_until_the_deployment_running(
     # last is what ran until the next. A source edited is a deployment of its own,
     # though its revision never moved.
     def rolled_back() -> tuple[DeploymentRef, str, str | None]:
-        planned = a_standing.platform.rollbacks.plan(FOR_THE_APPLICATION)
+        planned = a_standing.platform.rollbacks.plan(FOR_THE_SERVICE)
         a_standing.platform.rollbacks.make(planned, SOME_MARK)
         a_standing.finished()
-        newest = a_standing.platform.deployments_of(SOME_APPLICATION)[-1]
+        newest = a_standing.platform.deployments_of(SOME_SERVICE)[-1]
 
         return planned.descriptor.rolled_back_to, newest.revision, newest.path
 
@@ -1281,19 +1301,19 @@ def _which_sync_themselves(standing: _Standing) -> dict[str, bool]:
 
 
 def _what_it_holds(standing: _Standing) -> dict[str, object]:
-    """Everything of `SOME_APPLICATION` that a change of Argus's could write, as
+    """Everything of `SOME_SERVICE` that a change of Argus's could write, as
     the server holds it now."""
     server = standing.server
 
     return {
-        "count": server.rollout_of(SOME_APPLICATION).replicas_wanted,
-        "bounds": (None if server.autoscaler_of(SOME_APPLICATION) is None
-                   else server.autoscaler_bounds(SOME_APPLICATION, SOME_AUTOSCALER)),
-        "card": server.accelerator_pin_of(SOME_APPLICATION),
-        "deployments": standing.platform.deployments_of(SOME_APPLICATION),
-        "syncing itself": server.is_syncing_itself(SOME_APPLICATION),
-        "syncs asked for": server.sync_operations_of(SOME_APPLICATION),
-        "marks": [server.mark_on(SOME_APPLICATION, kind) for kind in MarkedObject]
+        "count": server.rollout_of(SOME_SERVICE).replicas_wanted,
+        "bounds": (None if server.autoscaler_of(SOME_SERVICE) is None
+                   else server.autoscaler_bounds(SOME_SERVICE, SOME_AUTOSCALER)),
+        "card": server.accelerator_pin_of(SOME_SERVICE),
+        "deployments": standing.platform.deployments_of(SOME_SERVICE),
+        "syncing itself": server.is_syncing_itself(SOME_SERVICE),
+        "syncs asked for": server.sync_operations_of(SOME_SERVICE),
+        "marks": [server.mark_on(SOME_SERVICE, kind) for kind in MarkedObject]
     }
 
 

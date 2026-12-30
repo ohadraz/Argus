@@ -65,7 +65,7 @@ from mitigation_test.framework.builders import (
 )
 
 SOME_FLAG = "monthly-spend-feature"
-SOME_APPLICATION = "io-shop"
+SOME_SERVICE = "io-shop"
 
 THE_COUNT_IT_WAS_RUNNING = 3
 THE_COUNT_ARGUS_ASKED_FOR = 6
@@ -111,7 +111,7 @@ EVERY_CHANGE_TO_THE_PLATFORM = [
 # of the reconciliation where nothing of Argus's stops it: a flag suspends none,
 # so nothing is said of one.
 A_CHANGE_OF_EACH_SORT = [
-    pytest.param(SCALE_OUTS, lambda: a_scale_out(), SOME_APPLICATION, True, id="platform"),
+    pytest.param(SCALE_OUTS, lambda: a_scale_out(), SOME_SERVICE, True, id="platform"),
     pytest.param(FLAG_CHANGES, lambda: a_flag_change(), SOME_FLAG, None, id="flag")
 ]
 
@@ -400,7 +400,7 @@ def test_what_the_row_keeps_is_put_back_though_nobody_can_say_the_change_was_mad
                      f"could not be read ({WHY_NOBODY_CAN_SAY})"),
             one_record_was_logged(caplog, ASKING_AFTER_IT, logging.WARNING,
                                   "whether an unaccounted change was made could not be read",
-                                  values={"subject": SOME_APPLICATION}, failure=RuntimeError)
+                                  values={"subject": SOME_SERVICE}, failure=RuntimeError)
         ))
 
 
@@ -428,11 +428,16 @@ def test_what_the_row_keeps_left_as_somebody_set_it_is_said_in_the_put_back_s_wo
 
 @pytest.mark.unit
 @pytest.mark.parametrize(("its", "as_planned", "subject", "of_its_sync"), [
-    pytest.param(SCALE_OUTS, lambda: a_scale_out(), SOME_APPLICATION,
+    pytest.param(SCALE_OUTS, lambda: a_scale_out(), SOME_SERVICE,
                  ", and its automated sync may still be suspended", id="syncing-itself"),
+    # Said by the name whoever turns it back on finds it under.
+    pytest.param(SCALE_OUTS, lambda: a_scale_out(deployed_as="prod-some-application"),
+                 SOME_SERVICE,
+                 ", and its automated sync (of [prod-some-application], as the platform calls it) "
+                 "may still be suspended", id="under-another-name"),
     # Stopped by somebody else, before Argus came.
     pytest.param(SCALE_OUTS, lambda: a_scale_out(was_reconciling_itself=False),
-                 SOME_APPLICATION, "", id="stopped-already"),
+                 SOME_SERVICE, "", id="stopped-already"),
     pytest.param(FLAG_CHANGES, lambda: a_flag_change(), SOME_FLAG, "", id="flag")
 ])
 def test_a_change_nobody_can_say_was_made_with_nothing_known_left_is_not_put_back(
@@ -490,15 +495,16 @@ def test_a_question_refused_because_the_run_was_lost_is_raised_rather_than_answe
 
 
 def a_scale_out(*, was_replicas: int = THE_COUNT_IT_WAS_RUNNING,
-                was_reconciling_itself: bool = True) -> ReplicaUndo:
-    return ReplicaUndo(application=SOME_APPLICATION, was_replicas=was_replicas,
+                was_reconciling_itself: bool = True,
+                deployed_as: str | None = None) -> ReplicaUndo:
+    return ReplicaUndo(service=SOME_SERVICE, deployed_as=deployed_as, was_replicas=was_replicas,
                        was_reconciling_itself=was_reconciling_itself,
                        replicas_asked_for=THE_COUNT_ARGUS_ASKED_FOR)
 
 
 def a_rollback(*, written_at: datetime | None = None) -> DeploymentRollbackUndo:
     return DeploymentRollbackUndo(
-        application=SOME_APPLICATION,
+        service=SOME_SERVICE,
         was_on=DeploymentRef(id="2", revision="0d8e826225f0de73958a8a8dd3d867b2ae249e72"),
         rolled_back_to=DeploymentRef(id="1",
                                      revision="544cef36a8eaf45c5b030c3d5c21473d8176cef3"),
@@ -508,14 +514,14 @@ def a_rollback(*, written_at: datetime | None = None) -> DeploymentRollbackUndo:
 
 
 def an_autoscaler_pin(*, written_at: datetime | None = None) -> AutoscalerUndo:
-    return AutoscalerUndo(application=SOME_APPLICATION,
+    return AutoscalerUndo(service=SOME_SERVICE,
                           was_min_replicas=THE_COUNT_IT_WAS_RUNNING,
                           min_replicas_asked_for=THE_COUNT_ARGUS_ASKED_FOR,
                           was_reconciling_itself=True, written_at=written_at)
 
 
 def a_card_pin(*, written_at: datetime | None = None) -> AcceleratorPinUndo:
-    return AcceleratorPinUndo(application=SOME_APPLICATION, was_pinned_to=None,
+    return AcceleratorPinUndo(service=SOME_SERVICE, was_pinned_to=None,
                               pinned_to="Tesla-V100-SXM2-16GB", was_reconciling_itself=True,
                               written_at=written_at)
 

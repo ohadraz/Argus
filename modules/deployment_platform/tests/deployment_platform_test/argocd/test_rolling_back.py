@@ -125,6 +125,13 @@ from deployment_platform_test.framework.assertions import (
     it_was_asked_in_order,
     the_sync_policy_was_not_touched,
 )
+from deployment_platform_test.framework.deploying import (
+    EVERY_NAME_IT_MAY_HAVE_THERE,
+    SOME_NAME_OF_THE_PLATFORM_S,
+    called_something_else,
+    every_service_deployed,
+    its_record_says_it_is_called,
+)
 from deployment_platform_test.framework.marks import (
     ANOTHER_CLAIM,
     THIS_CLAIM,
@@ -157,7 +164,7 @@ from deployment_platform_test.framework.resuming import (
     what_was_found_does_not_say,
 )
 
-SOME_APPLICATION = "io-shop"
+SOME_SERVICE = "io-shop"
 # What every rollback and restore here is made under. One for the file: which
 # action a write is for is the caller's, and what is asserted is only that the
 # writes carry it.
@@ -217,11 +224,14 @@ AN_IMAGE_SET_BY_HAND = "io-shop:hand-built"
 # What a rollback leaves where it suspended the sync and the revision never moved:
 # the plan it was made from, whole.
 THE_SUSPENSION = DeploymentRollbackUndo(
-    application=SOME_APPLICATION,
+    service=SOME_SERVICE,
     was_on=DeploymentRef(id=str(THE_ENTRY_RUNNING), revision=THE_REVISION_RUNNING),
     rolled_back_to=DeploymentRef(id=str(THE_ENTRY_BEFORE_IT), revision=THE_REVISION_BEFORE_IT),
     was_reconciling_itself=True
 )
+
+# How every service of these cases is deployed.
+DEPLOYED_AS = every_service_deployed()
 
 # Where the change under test logs its records.
 ITS_LOGGER = "deployment_platform.argocd.rolling_back"
@@ -826,6 +836,22 @@ def a_platform(history: list[HistoryEntry] | None = None,
 
 
 @pytest.mark.unit
+@pytest.mark.parametrize("some_name", EVERY_NAME_IT_MAY_HAVE_THERE)
+def test_a_plan_records_what_the_platform_calls_the_service_where_that_differs(
+    some_name: str | None
+) -> None:
+    # Whoever turns the sync back on by hand looks for it under the platform's name.
+    platform = a_platform()
+
+    Scenario() \
+        .given(platform) \
+        .when(lambda: plan_rollback(
+            SOME_SERVICE, platform, every_service_deployed(called=some_name)
+        )) \
+        .then(its_record_says_it_is_called(some_name))
+
+
+@pytest.mark.unit
 def test_a_plan_returns_to_the_entry_before_the_one_running() -> None:
     # The choice `argocd app rollback APPNAME` makes with its id omitted, where
     # the history has nothing more to it than two deployments.
@@ -833,9 +859,9 @@ def test_a_plan_returns_to_the_entry_before_the_one_running() -> None:
 
     Scenario() \
         .given(platform) \
-        .when(lambda: plan_rollback(SOME_APPLICATION, platform)) \
+        .when(lambda: plan_rollback(SOME_SERVICE, platform, DEPLOYED_AS)) \
         .then(_it_planned(DeploymentRollbackUndo(
-            application=SOME_APPLICATION,
+            service=SOME_SERVICE,
             was_on=DeploymentRef(id=str(THE_ENTRY_RUNNING), revision=THE_REVISION_RUNNING),
             rolled_back_to=DeploymentRef(id=str(THE_ENTRY_BEFORE_IT),
                                          revision=THE_REVISION_BEFORE_IT),
@@ -853,7 +879,7 @@ def test_a_plan_records_whether_the_platform_was_syncing_itself(*, syncing_itsel
 
     Scenario() \
         .given(platform) \
-        .when(lambda: plan_rollback(SOME_APPLICATION, platform)) \
+        .when(lambda: plan_rollback(SOME_SERVICE, platform, DEPLOYED_AS)) \
         .then(_the_plan_records_sync_was(syncing=syncing_itself))
 
 
@@ -865,7 +891,7 @@ def test_a_plan_changes_nothing() -> None:
 
     Scenario() \
         .given(platform) \
-        .when(lambda: plan_rollback(SOME_APPLICATION, platform)) \
+        .when(lambda: plan_rollback(SOME_SERVICE, platform, DEPLOYED_AS)) \
         .then(_no_write_was_asked(platform))
 
 
@@ -877,7 +903,7 @@ def test_a_plan_is_dated_by_the_platform_s_own_clock() -> None:
 
     Scenario() \
         .given(platform) \
-        .when(lambda: plan_rollback(SOME_APPLICATION, platform)) \
+        .when(lambda: plan_rollback(SOME_SERVICE, platform, DEPLOYED_AS)) \
         .then(_it_is_dated(SOME_PLATFORM_TIME))
 
 
@@ -891,9 +917,9 @@ def test_a_plan_does_not_return_to_a_re_sync_of_the_revision_running() -> None:
 
     Scenario() \
         .given(platform) \
-        .when(lambda: plan_rollback(SOME_APPLICATION, platform)) \
+        .when(lambda: plan_rollback(SOME_SERVICE, platform, DEPLOYED_AS)) \
         .then(_it_planned(DeploymentRollbackUndo(
-            application=SOME_APPLICATION,
+            service=SOME_SERVICE,
             was_on=DeploymentRef(id=str(history[-1].id), revision=THE_REVISION_RUNNING),
             rolled_back_to=DeploymentRef(id=str(history[0].id), revision=THE_REVISION_BEFORE_IT),
             was_reconciling_itself=True
@@ -911,9 +937,9 @@ def test_a_plan_returns_to_the_last_entry_of_the_run_before_the_one_running() ->
 
     Scenario() \
         .given(platform) \
-        .when(lambda: plan_rollback(SOME_APPLICATION, platform)) \
+        .when(lambda: plan_rollback(SOME_SERVICE, platform, DEPLOYED_AS)) \
         .then(_it_planned(DeploymentRollbackUndo(
-            application=SOME_APPLICATION,
+            service=SOME_SERVICE,
             was_on=DeploymentRef(id=str(history[-1].id), revision=THE_REVISION_RUNNING),
             rolled_back_to=DeploymentRef(id=str(the_last_entry_of_the_run_before.id),
                                          revision=THE_REVISION_BEFORE_IT),
@@ -935,9 +961,9 @@ def test_a_plan_rolls_back_a_source_edited_at_an_unchanged_revision(
 
     Scenario() \
         .given(platform) \
-        .when(lambda: plan_rollback(SOME_APPLICATION, platform)) \
+        .when(lambda: plan_rollback(SOME_SERVICE, platform, DEPLOYED_AS)) \
         .then(_it_planned(DeploymentRollbackUndo(
-            application=SOME_APPLICATION,
+            service=SOME_SERVICE,
             was_on=DeploymentRef(id=str(history[-1].id), revision=history[-1].revision),
             rolled_back_to=DeploymentRef(id=str(history[-2].id), revision=history[-2].revision),
             was_reconciling_itself=True
@@ -957,7 +983,7 @@ def test_a_history_whose_newest_run_is_a_return_is_refused(
 
     Scenario() \
         .given(platform) \
-        .when(attempting(lambda: plan_rollback(SOME_APPLICATION, platform))) \
+        .when(attempting(lambda: plan_rollback(SOME_SERVICE, platform, DEPLOYED_AS))) \
         .then(all_of(
             an_error_was_raised(NoEarlierRevision),
             its_kind_is(ChangeRefusalKind.EXHAUSTED),
@@ -974,7 +1000,7 @@ def test_an_application_with_no_earlier_entry_is_refused_before_anything_changes
 
     Scenario() \
         .given(platform) \
-        .when(attempting(lambda: plan_rollback(SOME_APPLICATION, platform))) \
+        .when(attempting(lambda: plan_rollback(SOME_SERVICE, platform, DEPLOYED_AS))) \
         .then(all_of(
             an_error_was_raised(NoEarlierRevision),
             _nothing_was_changed(platform)
@@ -988,7 +1014,7 @@ def test_an_application_only_ever_synced_to_one_revision_is_refused() -> None:
 
     Scenario() \
         .given(platform) \
-        .when(attempting(lambda: plan_rollback(SOME_APPLICATION, platform))) \
+        .when(attempting(lambda: plan_rollback(SOME_SERVICE, platform, DEPLOYED_AS))) \
         .then(all_of(
             an_error_was_raised(NoEarlierRevision),
             _no_write_was_asked(platform)
@@ -1001,7 +1027,7 @@ def test_an_application_that_has_never_deployed_is_refused() -> None:
 
     Scenario() \
         .given(platform) \
-        .when(attempting(lambda: plan_rollback(SOME_APPLICATION, platform))) \
+        .when(attempting(lambda: plan_rollback(SOME_SERVICE, platform, DEPLOYED_AS))) \
         .then(all_of(
             an_error_was_raised(NoEarlierRevision),
             _nothing_was_changed(platform)
@@ -1019,7 +1045,7 @@ def test_an_application_with_no_earlier_entry_refuses_in_a_way_a_caller_can_reco
 
     Scenario() \
         .given(platform) \
-        .when(attempting(lambda: plan_rollback(SOME_APPLICATION, platform))) \
+        .when(attempting(lambda: plan_rollback(SOME_SERVICE, platform, DEPLOYED_AS))) \
         .then(its_kind_is(ChangeRefusalKind.EXHAUSTED))
 
 
@@ -1033,7 +1059,7 @@ def test_a_platform_that_never_answered_the_read_is_reported_as_unreachable() ->
 
     Scenario() \
         .given(platform) \
-        .when(attempting(lambda: plan_rollback(SOME_APPLICATION, platform))) \
+        .when(attempting(lambda: plan_rollback(SOME_SERVICE, platform, DEPLOYED_AS))) \
         .then(_it_is_reported_as_an_unreachable_platform())
 
 
@@ -1047,7 +1073,7 @@ def test_a_history_the_platform_would_not_give_is_known_to_have_changed_nothing(
 
     Scenario() \
         .given(platform) \
-        .when(attempting(lambda: plan_rollback(SOME_APPLICATION, platform))) \
+        .when(attempting(lambda: plan_rollback(SOME_SERVICE, platform, DEPLOYED_AS))) \
         .then(all_of(
             it_was_refused_as(RollbackRefused),
             it_is_refused_as_unreachable(expected=False),
@@ -1107,7 +1133,7 @@ def test_asking_whether_it_syncs_itself_is_a_read_and_changes_nothing() -> None:
 
     Scenario() \
         .given(platform) \
-        .when(attempting(lambda: plan_rollback(SOME_APPLICATION, platform))) \
+        .when(attempting(lambda: plan_rollback(SOME_SERVICE, platform, DEPLOYED_AS))) \
         .then(all_of(
             it_is_refused_as_unreachable(expected=True),
             what_it_left_is_known(expected=True),
@@ -3027,8 +3053,28 @@ def test_a_rollback_is_logged(caplog: pytest.LogCaptureFixture) -> None:
         .then(
             one_record_was_logged(caplog, ITS_LOGGER, logging.INFO,
                                   "deployment rolled back",
-                                  values={"application": SOME_APPLICATION,
+                                  values={"service": SOME_SERVICE,
                                           "to_history_id": THE_ENTRY_BEFORE_IT})
+        )
+
+
+@pytest.mark.unit
+def test_a_rollback_is_logged_under_both_names_where_the_platform_s_differs(
+    caplog: pytest.LogCaptureFixture
+) -> None:
+    platform = a_platform()
+
+    Scenario() \
+        .given(
+            calling(lambda: caplog.set_level(logging.INFO)),
+            planned := called_something_else(_a_plan(was_reconciling_itself=True))
+        ) \
+        .when(lambda: roll_back_deployment(planned, platform, SOME_MARK, SOME_ARGUS_ACCOUNT)) \
+        .then(
+            one_record_was_logged(caplog, ITS_LOGGER, logging.INFO,
+                                  "deployment rolled back",
+                                  values={"service": SOME_SERVICE,
+                                          "application": SOME_NAME_OF_THE_PLATFORM_S})
         )
 
 
@@ -3052,7 +3098,7 @@ def test_a_rollback_refused_after_sync_was_suspended_is_logged_as_a_warning(
         .then(
             one_record_was_logged(caplog, ITS_LOGGER, logging.WARNING,
                                   "rollback refused",
-                                  values={"application": SOME_APPLICATION,
+                                  values={"service": SOME_SERVICE,
                                           "sync_suspended": True,
                                           "failure": some_failure})
         )
@@ -3072,7 +3118,7 @@ def test_a_complete_restore_is_logged(caplog: pytest.LogCaptureFixture) -> None:
         .then(
             one_record_was_logged(caplog, ITS_LOGGER, logging.INFO,
                                   "deployment restored",
-                                  values={"application": SOME_APPLICATION})
+                                  values={"service": SOME_SERVICE})
         )
 
 
@@ -3091,7 +3137,7 @@ def test_a_restore_that_only_managed_the_revision_is_logged_as_a_warning(
         .then(
             one_record_was_logged(caplog, ITS_LOGGER, logging.WARNING,
                                   "deployment not fully restored",
-                                  values={"application": SOME_APPLICATION,
+                                  values={"service": SOME_SERVICE,
                                           "revision_put_back": True,
                                           "reconciliation_put_back": False})
         )
@@ -3112,7 +3158,7 @@ def test_a_restore_step_that_failed_is_logged_as_an_error(
         .then(
             one_record_was_logged(caplog, ITS_LOGGER, logging.ERROR,
                                   "restore step failed",
-                                  values={"application": SOME_APPLICATION,
+                                  values={"service": SOME_SERVICE,
                                           "step": "automated sync"},
                                   failure=DeploymentPlatformUnavailable)
         )
@@ -3160,7 +3206,7 @@ def _a_descriptor(*, was_reconciling_itself: bool) -> DeploymentRollbackUndo:
     """The plan for rolling the two deployments back: from the one running to
     the one before it - which is also the record a restore puts back from."""
     return DeploymentRollbackUndo(
-        application=SOME_APPLICATION,
+        service=SOME_SERVICE,
         was_on=DeploymentRef(id=str(THE_ENTRY_RUNNING), revision=THE_REVISION_RUNNING),
         rolled_back_to=DeploymentRef(id=str(THE_ENTRY_BEFORE_IT), revision=THE_REVISION_BEFORE_IT),
         was_reconciling_itself=was_reconciling_itself
@@ -3281,9 +3327,9 @@ def _the_images_were_read_at(platform: Any, revision: str) -> Assertion[Deployme
     def assertion(dont_care: DeploymentRestored) -> bool:
         asked = [call.args for call in platform.images_at.call_args_list]
 
-        if (SOME_APPLICATION, revision) not in asked:
+        if (SOME_SERVICE, revision) not in asked:
             raise AssertionError(
-                f"Expected the images of [{SOME_APPLICATION}] at [{revision}] read, and "
+                f"Expected the images of [{SOME_SERVICE}] at [{revision}] read, and "
                 f"the platform was asked {asked}."
             )
 
@@ -3296,9 +3342,9 @@ def _it_rolled_back_to(platform: Any, entry: int) -> Assertion[object]:
     def assertion(dont_care: object) -> bool:
         asked = [call.args for call in platform.roll_back.call_args_list]
 
-        if asked != [(SOME_APPLICATION, entry)]:
+        if asked != [(SOME_SERVICE, entry)]:
             raise AssertionError(
-                f"Expected one rollback of [{SOME_APPLICATION}] to history entry "
+                f"Expected one rollback of [{SOME_SERVICE}] to history entry "
                 f"[{entry}], and the platform was asked {asked}."
             )
 
@@ -3620,7 +3666,7 @@ def test_a_rollback_somebody_changed_since_is_a_change_since(
         .given(a_descriptor := _a_descriptor(was_reconciling_itself=True)) \
         .when(lambda: still_argus_s(a_descriptor, platform, SOME_ARGUS_ACCOUNT)) \
         .then(it_was_changed_since(
-            f"[{SOME_APPLICATION}]",
+            f"[{SOME_SERVICE}]",
             *(["is syncing itself again, and "] if syncing_now else [])
         ))
 

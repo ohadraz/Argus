@@ -31,7 +31,7 @@ from pydantic import ValidationError
 SOME_WORDS = "the platform said no"
 SOME_PLATFORM = "some-deployment-platform"
 SOME_SUSPENSION = DeploymentRollbackUndo(
-    application="some-application",
+    service="some-application",
     was_on=DeploymentRef(id="41", revision="0f1e2d3"),
     rolled_back_to=DeploymentRef(id="40", revision="9e8d7c6"),
     was_reconciling_itself=True

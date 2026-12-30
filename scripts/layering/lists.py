@@ -485,8 +485,13 @@ ARGUS_S_OWN_ON_THE_WIRE: dict[str, tuple[frozenset[str], str]] = {
         "what the pin to a card is called in the log, and the field its card is logged "
         "under, handed to `marked_change` to log; the card's label is the server's to name"
     ),
+    "deployment_platform.argocd.logged": (
+        frozenset({"service", "application"}),
+        "the fields a log line names a change's service by: Argus's name for it, and beside "
+        "it Argo CD's where that is another - logged, and never sent to Argo CD"
+    ),
     "deployment_platform.argocd.marked_change": (
-        frozenset({"application", "reconciliation_put_back", "reconciliation_still_suspended"}),
+        frozenset({"reconciliation_put_back", "reconciliation_still_suspended"}),
         "the fields it logs under, on the logger the kind of change hands it; it asks "
         "Argo CD nothing itself, only the adapter's own server"
     ),

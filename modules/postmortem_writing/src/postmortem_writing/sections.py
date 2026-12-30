@@ -107,10 +107,10 @@ SYNC_GOES_BACK_ON: Final = "once its repository says what should run"
 UNTIL_SYNC_IS_BACK_ON: Final = ("until then nothing merged reaches it, and turned on sooner "
                                 "it puts back what the repository says, undoing what Argus "
                                 "changed by hand")
-TURN_SYNC_BACK_ON: Final = (f"Turn automatic sync of {{application}} back on "
+TURN_SYNC_BACK_ON: Final = (f"Turn automatic sync of {{deployed_as}} back on "
                             f"{SYNC_GOES_BACK_ON} - {UNTIL_SYNC_IS_BACK_ON}")
 # And where nobody can say whether it was turned off at all: looking comes first.
-SEE_WHETHER_SYNC_IS_OFF: Final = (f"See whether automatic sync of {{application}} is off - Argus "
+SEE_WHETHER_SYNC_IS_OFF: Final = (f"See whether automatic sync of {{deployed_as}} is off - Argus "
                                   f"may have turned it off, and nobody can say - and turn it back "
                                   f"on {SYNC_GOES_BACK_ON}: {UNTIL_SYNC_IS_BACK_ON}")
 
@@ -723,15 +723,15 @@ def causes_of(candidates: list[CandidateRecord]) -> list[OneCause]:
 
 
 def whose_sync_was_left_off(evidence: IncidentEvidence) -> list[str]:
-    """Each application whose automatic sync an action left off, once, in the
-    order they were first left so."""
+    """What the platform calls each service whose automatic sync an action left off,
+    once, in the order they were first left so."""
     return list(dict.fromkeys(action.paused_sync_of for action in evidence.actions
                               if action.paused_sync_of is not None))
 
 
 def whose_sync_may_be_off(evidence: IncidentEvidence) -> list[str]:
-    """Each application whose automatic sync an action may have left off and
-    nobody can say, once - and none another action is known to have left off,
+    """What the platform calls each service whose automatic sync an action may have
+    left off and nobody can say, once - and none another action is known to have left off,
     which is said as that."""
     known = whose_sync_was_left_off(evidence)
 
@@ -758,7 +758,7 @@ def record_action_items_of(evidence: IncidentEvidence,
     incident. Not read off a confirmed action, because an incident can be over
     without one - a flap back before a refuted action, or a person's report.
 
-    Automatic sync an action left off is open too, once for each application:
+    Automatic sync an action left off is open too, once for each service:
     until somebody turns it back on, nothing merged reaches the service. After
     the fix, because the fix is what should arrive when it is. Where nobody can
     say whether an action left it off, seeing whether it did is the item.
@@ -778,11 +778,11 @@ def record_action_items_of(evidence: IncidentEvidence,
         *([_an_item(the_fix_is, WRITE_THE_FIX_AGAIN)]
           if evidence.fix_needs_code_outside else []),
         *([_an_item(the_fix_is, unproposed)] if unproposed is not None else []),
-        *(_an_item(ActionItemType.MITIGATE, TURN_SYNC_BACK_ON.format(application=application))
-          for application in whose_sync_was_left_off(evidence)),
+        *(_an_item(ActionItemType.MITIGATE, TURN_SYNC_BACK_ON.format(deployed_as=deployed_as))
+          for deployed_as in whose_sync_was_left_off(evidence)),
         *(_an_item(ActionItemType.MITIGATE,
-                   SEE_WHETHER_SYNC_IS_OFF.format(application=application))
-          for application in whose_sync_may_be_off(evidence)),
+                   SEE_WHETHER_SYNC_IS_OFF.format(deployed_as=deployed_as))
+          for deployed_as in whose_sync_may_be_off(evidence)),
         *([_an_item(ActionItemType.MITIGATE, the_owner_item(evidence.whose_service_failed))]
           if evidence.whose_service_failed is not None else []),
         *([_an_item(ActionItemType.MITIGATE, evidence.recommended_action)]

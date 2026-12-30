@@ -43,8 +43,8 @@ from mitigation_contract import (
     DeploymentRollbackUndo,
     Made,
     NotMade,
-    OnAnApplication,
-    OnAnApplicationsCard,
+    OnAService,
+    OnAServicesCard,
     Planned,
     PlatformUndo,
     PutBack,
@@ -135,11 +135,11 @@ class DeploymentPlatformReads(Protocol):
     incident.
     """
 
-    def deployments_of(self, application: str, /) -> list[DeploymentRecord]:
+    def deployments_of(self, service: str, /) -> list[DeploymentRecord]:
         """Every deployment the platform recorded, in the order it serves them."""
         ...
 
-    def rollout_of(self, application: str, /) -> RolloutProgress:
+    def rollout_of(self, service: str, /) -> RolloutProgress:
         """How far the running Deployment has got towards what it was asked for.
 
         Beside the counts, how the last sync stands where it is under way or was not
@@ -147,14 +147,14 @@ class DeploymentPlatformReads(Protocol):
         one before it."""
         ...
 
-    def compared_rollout_of(self, application: str, /) -> ComparedRollout:
+    def compared_rollout_of(self, service: str, /) -> ComparedRollout:
         """The same, and how many of the replicas still to be replaced are replaced
         by ones alike. Raised, never guessed, where the two cannot be compared: a
         new revision read as a restart is an incident said not to be there."""
         ...
 
-    def placements_of(self, application: str, /) -> list[PodPlacement]:
-        """Where each of the application's pods is running, and since when.
+    def placements_of(self, service: str, /) -> list[PodPlacement]:
+        """Where each of the service's pods is running, and since when.
 
         A pod whose node or start the platform does not say is left out, and a
         node whose card it does not say has none - never a guess at either.
@@ -178,7 +178,8 @@ class PlatformChange[Asked, Record: PlatformUndo, Answer: PutBack](Protocol):
 
     def plan(self, asked: Asked, /) -> Planned[Record]:
         """The change to make, worked out and dated by the platform's own clock -
-        and nothing changed."""
+        and nothing changed. Its record says what the platform calls the service
+        (`deployed_as`), where that is not the service's own name."""
         ...
 
     def make(self, planned: Planned[Record], mark: Mark, /) -> Record:
@@ -266,7 +267,7 @@ class DeploymentPlatformWrites(DeploymentPlatformReads, Protocol):
     #
     # Exhausted where there is nothing earlier to return to, and where the one
     # running is a return.
-    rollbacks: ToldByTheAccount[OnAnApplication, DeploymentRollbackUndo, DeploymentRestored]
+    rollbacks: ToldByTheAccount[OnAService, DeploymentRollbackUndo, DeploymentRestored]
 
     # A deployment given more replicas than it is running, and put back.
     #
@@ -281,7 +282,7 @@ class DeploymentPlatformWrites(DeploymentPlatformReads, Protocol):
     # is still arriving, and the repository still asks for the size too small.
     #
     # Exhausted where the deployment is already as large as Argus may make it.
-    scale_outs: ToldByItsMark[OnAnApplication, ReplicaUndo, CapacityRestored]
+    scale_outs: ToldByItsMark[OnAService, ReplicaUndo, CapacityRestored]
 
     # A deployment's autoscaler held still, and let go.
     #
@@ -298,7 +299,7 @@ class DeploymentPlatformWrites(DeploymentPlatformReads, Protocol):
     # and one refusal more: an application with no autoscaler is refused, since a
     # pin reported as made on a controller that does not exist would be confirmed
     # against a world that does not exist either.
-    autoscaler_pins: ToldByItsMark[OnAnApplication, AutoscalerUndo, AutoscalingRestored]
+    autoscaler_pins: ToldByItsMark[OnAService, AutoscalerUndo, AutoscalingRestored]
 
     # A deployment's pods held to one accelerator card, and let go.
     #
@@ -311,7 +312,7 @@ class DeploymentPlatformWrites(DeploymentPlatformReads, Protocol):
     # other card is still there.
     #
     # Exhausted where the pods are already held to the card asked for.
-    accelerator_pins: ToldByItsMark[OnAnApplicationsCard, AcceleratorPinUndo,
+    accelerator_pins: ToldByItsMark[OnAServicesCard, AcceleratorPinUndo,
                                     AcceleratorPinRestored]
 
     def restart(self, service: str, /) -> None:

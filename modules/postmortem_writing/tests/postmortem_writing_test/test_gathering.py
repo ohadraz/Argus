@@ -153,7 +153,7 @@ SOME_OTHER_FLAG = "legacy-checkout-fallback"
 # A rollback that suspended the sync of an application that had been syncing
 # itself - the change a person can make their own while the suspension stands.
 A_ROLLBACK_THAT_SUSPENDED_SYNC = DeploymentRollbackUndo(
-    application="io-shop",
+    service="io-shop",
     was_on=DeploymentRef(id="2", revision="7c3ca00c7528df68d533f6e87acd4f23a55ab342"),
     rolled_back_to=DeploymentRef(id="1", revision="544cef36a8eaf45c5b030c3d5c21473d8176cef3"),
     was_reconciling_itself=True
@@ -2689,7 +2689,7 @@ def test_a_change_nobody_can_account_for_left_standing_is_not_said_to_have_been_
                              "not known whether it was made; left as it was found, changed since "
                              "Argus planned its change, and the automated sync Argus suspended is "
                              "still suspended: resuming it would overwrite what was found",
-                             A_ROLLBACK_THAT_SUSPENDED_SYNC.application)])
+                             A_ROLLBACK_THAT_SUSPENDED_SYNC.service)])
         )
 
 
@@ -3075,7 +3075,7 @@ def test_an_action_whose_answer_was_lost_after_a_suspension_says_both() -> None:
             an_incident := _an_incident_that_attempted(
                 _an_action_taken(
                     ROLL_BACK_DEPLOYMENT, Verdict.ESCALATED,
-                    DeploymentRollbackUndo(application=SOME_FLAG,
+                    DeploymentRollbackUndo(service=SOME_FLAG,
                                            was_on=DeploymentRef(id="41", revision="0f1e2d3"),
                                            rolled_back_to=DeploymentRef(id="40",
                                                                         revision="9e8d7c6"),
@@ -3147,7 +3147,7 @@ def test_an_action_never_performed_that_left_something_on_the_way_says_it_is_in_
             an_incident := _an_incident_that_attempted(
                 _an_action_taken(
                     ROLL_BACK_DEPLOYMENT, Verdict.PLATFORM_UNREACHABLE,
-                    DeploymentRollbackUndo(application=SOME_FLAG,
+                    DeploymentRollbackUndo(service=SOME_FLAG,
                                            was_on=DeploymentRef(id="41", revision="0f1e2d3"),
                                            rolled_back_to=DeploymentRef(id="40",
                                                                         revision="9e8d7c6"),
@@ -3206,7 +3206,7 @@ def test_an_action_standing_with_automatic_sync_stopped_says_whose(
                 _an_action_taken(
                     ROLL_BACK_DEPLOYMENT, outcome,
                     DeploymentRollbackUndo(
-                        application="io-shop",
+                        service="io-shop",
                         was_on=DeploymentRef(
                             id="2", revision="7c3ca00c7528df68d533f6e87acd4f23a55ab342"
                         ),
@@ -4084,7 +4084,7 @@ def test_an_action_the_incident_ended_before_it_was_put_back_is_said_to_stand_no
                      for action in gather_evidence(DONT_CARE_INCIDENT_ID, an_incident).actions]
         ) \
         .then(
-            the_answer_was([(NOT_PUT_BACK, False, A_ROLLBACK_THAT_SUSPENDED_SYNC.application)])
+            the_answer_was([(NOT_PUT_BACK, False, A_ROLLBACK_THAT_SUSPENDED_SYNC.service)])
         )
 
 
@@ -4111,10 +4111,10 @@ def test_an_action_the_cleanup_put_back_after_the_walk_never_did_is_said_to_be_p
 
 @pytest.mark.unit
 @pytest.mark.parametrize(("undone", "paused"), [
-    pytest.param(None, A_ROLLBACK_THAT_SUSPENDED_SYNC.application, id="never-put-back"),
-    pytest.param(Undone.LEFT_STANDING, A_ROLLBACK_THAT_SUSPENDED_SYNC.application,
+    pytest.param(None, A_ROLLBACK_THAT_SUSPENDED_SYNC.service, id="never-put-back"),
+    pytest.param(Undone.LEFT_STANDING, A_ROLLBACK_THAT_SUSPENDED_SYNC.service,
                  id="left-standing"),
-    pytest.param(Undone.NOT_ESTABLISHED, A_ROLLBACK_THAT_SUSPENDED_SYNC.application,
+    pytest.param(Undone.NOT_ESTABLISHED, A_ROLLBACK_THAT_SUSPENDED_SYNC.service,
                  id="not-established"),
     pytest.param(Undone.RESTORED, None, id="restored"),
     pytest.param(Undone.LEFT_AS_FOUND, None, id="left-as-found"),
@@ -4147,9 +4147,9 @@ def test_a_refuted_action_s_sync_is_said_stopped_unless_its_put_back_resumed_it(
 @pytest.mark.unit
 @pytest.mark.parametrize(("reconciliation_put_back", "paused"), [
     pytest.param(True, None, id="its-reconciliation-came-back"),
-    pytest.param(False, A_ROLLBACK_THAT_SUSPENDED_SYNC.application,
+    pytest.param(False, A_ROLLBACK_THAT_SUSPENDED_SYNC.service,
                  id="its-reconciliation-did-not"),
-    pytest.param(None, A_ROLLBACK_THAT_SUSPENDED_SYNC.application, id="nobody-can-say")
+    pytest.param(None, A_ROLLBACK_THAT_SUSPENDED_SYNC.service, id="nobody-can-say")
 ])
 def test_a_put_back_not_established_names_a_stopped_sync_only_where_it_did_not_come_back(
         *, reconciliation_put_back: bool | None, paused: str | None) -> None:
@@ -4198,20 +4198,20 @@ def test_a_change_nobody_can_account_for_may_have_left_the_sync_off_that_its_pla
                      for action in gather_evidence(DONT_CARE_INCIDENT_ID, an_incident).actions]
         ) \
         .then(
-            the_answer_was([(None, A_ROLLBACK_THAT_SUSPENDED_SYNC.application)])
+            the_answer_was([(None, A_ROLLBACK_THAT_SUSPENDED_SYNC.service)])
         )
 
 
 @pytest.mark.unit
 @pytest.mark.parametrize(("action_type", "planned"), [
-    pytest.param(SCALE_OUT, ReplicaUndo(application="io-shop", was_replicas=3,
+    pytest.param(SCALE_OUT, ReplicaUndo(service="io-shop", was_replicas=3,
                                         replicas_asked_for=6, was_reconciling_itself=True),
                  id="scale-out"),
-    pytest.param(PIN_AUTOSCALER, AutoscalerUndo(application="io-shop", was_min_replicas=2,
+    pytest.param(PIN_AUTOSCALER, AutoscalerUndo(service="io-shop", was_min_replicas=2,
                                                 min_replicas_asked_for=9,
                                                 was_reconciling_itself=True),
                  id="autoscaler-pin"),
-    pytest.param(PIN_TO_ACCELERATOR, AcceleratorPinUndo(application="io-shop",
+    pytest.param(PIN_TO_ACCELERATOR, AcceleratorPinUndo(service="io-shop",
                                                         was_pinned_to=None, pinned_to="h100",
                                                         was_reconciling_itself=True),
                  id="accelerator-pin")
@@ -4228,7 +4228,34 @@ def test_every_kind_that_stops_the_sync_may_have_left_it_off(
                      for action in gather_evidence(DONT_CARE_INCIDENT_ID, an_incident).actions]
         ) \
         .then(
-            the_answer_was([(None, planned.application)])
+            the_answer_was([(None, planned.service)])
+        )
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("left_behind", "named"), [
+    pytest.param(True, ("prod-shop", None), id="left-off"),
+    pytest.param(False, (None, "prod-shop"), id="nobody-can-say")
+])
+def test_a_sync_to_turn_back_on_is_named_as_the_platform_calls_it(
+        named: tuple[str | None, str | None], *, left_behind: bool) -> None:
+    # Whoever turns it back on looks for it there, and the platform has nothing
+    # under the service's own name.
+    a_rollback = A_ROLLBACK_THAT_SUSPENDED_SYNC.model_copy(update={"deployed_as": "prod-shop"})
+
+    Scenario() \
+        .given(
+            an_incident := _an_incident_that_attempted(_an_action_planned(
+                ROLL_BACK_DEPLOYMENT, a_rollback,
+                left_behind=a_rollback if left_behind else None,
+                progress=ActionProgress.UNKNOWN, left_behind_known=left_behind))
+        ) \
+        .when(
+            lambda: [(action.paused_sync_of, action.may_have_paused_sync_of)
+                     for action in gather_evidence(DONT_CARE_INCIDENT_ID, an_incident).actions]
+        ) \
+        .then(
+            the_answer_was([named])
         )
 
 
@@ -4253,7 +4280,7 @@ def test_a_sync_somebody_said_was_left_off_is_never_one_that_only_may_be(
                      for action in gather_evidence(DONT_CARE_INCIDENT_ID, an_incident).actions]
         ) \
         .then(
-            the_answer_was([(A_ROLLBACK_THAT_SUSPENDED_SYNC.application, None)])
+            the_answer_was([(A_ROLLBACK_THAT_SUSPENDED_SYNC.service, None)])
         )
 
 
@@ -4293,11 +4320,11 @@ def test_a_change_that_cannot_have_stopped_the_sync_sends_nobody_to_look(
     pytest.param(Undone.LEFT_AS_FOUND, True, None, None, id="left-as-found"),
     pytest.param(Undone.NOT_ESTABLISHED, True, None, None,
                  id="not-established-with-the-sync-back"),
-    pytest.param(Undone.NOT_ESTABLISHED, False, A_ROLLBACK_THAT_SUSPENDED_SYNC.application, None,
+    pytest.param(Undone.NOT_ESTABLISHED, False, A_ROLLBACK_THAT_SUSPENDED_SYNC.service, None,
                  id="not-established-with-the-sync-still-off"),
-    pytest.param(Undone.LEFT_STANDING, False, A_ROLLBACK_THAT_SUSPENDED_SYNC.application, None,
+    pytest.param(Undone.LEFT_STANDING, False, A_ROLLBACK_THAT_SUSPENDED_SYNC.service, None,
                  id="left-standing"),
-    pytest.param(Undone.NOT_ESTABLISHED, None, None, A_ROLLBACK_THAT_SUSPENDED_SYNC.application,
+    pytest.param(Undone.NOT_ESTABLISHED, None, None, A_ROLLBACK_THAT_SUSPENDED_SYNC.service,
                  id="nobody-could-say")
 ])
 def test_a_sync_that_may_be_off_is_said_until_an_undo_answers_for_it(
@@ -4482,7 +4509,7 @@ def _an_action_the_cleanup_settled(undone: Undone, outcome: Verdict | None) -> _
     candidate = _a_candidate(failure_mode=FailureMode.BAD_DEPLOYMENT)
 
     return _Attempt(candidate, _an_action_for(
-        candidate, ROLL_BACK_DEPLOYMENT, A_ROLLBACK_THAT_SUSPENDED_SYNC.application,
+        candidate, ROLL_BACK_DEPLOYMENT, A_ROLLBACK_THAT_SUSPENDED_SYNC.service,
         outcome=outcome,
         undo_descriptor=A_ROLLBACK_THAT_SUSPENDED_SYNC,
         # Only completing an action says what it left.
@@ -4496,7 +4523,7 @@ def _a_pin_taken(application: str, card: str, *, announced: bool) -> _Attempt:
     with the account's line announcing it, where `announced`."""
     candidate = _a_candidate()
     the_pin = _an_action_for(candidate, PIN_TO_ACCELERATOR, application, Verdict.CONFIRMED,
-                             AcceleratorPinUndo(application=application,
+                             AcceleratorPinUndo(service=application,
                                                 was_pinned_to=None,
                                                 pinned_to=card,
                                                 was_reconciling_itself=True))
@@ -5504,7 +5531,7 @@ def _an_action_owed_back(completed_as: Verdict | None) -> _Attempt:
     candidate = _a_candidate(failure_mode=FailureMode.BAD_DEPLOYMENT)
 
     return _Attempt(candidate, _an_action_for(
-        candidate, ROLL_BACK_DEPLOYMENT, A_ROLLBACK_THAT_SUSPENDED_SYNC.application,
+        candidate, ROLL_BACK_DEPLOYMENT, A_ROLLBACK_THAT_SUSPENDED_SYNC.service,
         outcome=completed_as,
         undo_descriptor=A_ROLLBACK_THAT_SUSPENDED_SYNC,
         progress=ActionProgress.PUTTING_BACK,

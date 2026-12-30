@@ -127,7 +127,7 @@ def restarting(service: str) -> ActionIdentity:
     return an_identity(RESTART_SERVICE, service)
 
 
-def rolling_back(application: str) -> ActionIdentity:
+def rolling_back(service: str) -> ActionIdentity:
     """Rolling a deployment back, as the walk identifies it.
 
     Here beside the other two because the same rule is asked about it: what the
@@ -135,17 +135,17 @@ def rolling_back(application: str) -> ActionIdentity:
     through - and a suite naming the identity its own way would be testing
     neither.
     """
-    return an_identity(ROLL_BACK_DEPLOYMENT, application)
+    return an_identity(ROLL_BACK_DEPLOYMENT, service)
 
 
-def holding_to_a_card(application: str) -> ActionIdentity:
+def holding_to_a_card(service: str) -> ActionIdentity:
     """Holding a deployment's pods to one card, as the walk identifies it.
 
-    Addressed to the application and never to the card, which is what the
+    Addressed to the service and never to the card, which is what the
     action kind's own subject says: a pin to one card refuted and a pin to
     another is the same experiment on the same fleet.
     """
-    return an_identity(PIN_TO_ACCELERATOR, application)
+    return an_identity(PIN_TO_ACCELERATOR, service)
 
 
 def discarding(service: str) -> ActionIdentity:
@@ -340,7 +340,6 @@ def a_lead(words: str,
 # The service every incident these builders make was paged about.
 THE_SERVICE_THAT_ALERTED = "kuki-service"
 DONT_CARE_FLAG = "dont-care-flag"
-SOME_APPLICATION = "io-shop"
 
 
 def an_incident_in(status: IncidentStatus) -> IncidentState:

@@ -47,7 +47,7 @@ from mitigation_test.framework.assertions import (
 )
 from mitigation_test.framework.attempts import (
     DONT_CARE_FLAG,
-    SOME_APPLICATION,
+    SOME_SERVICE,
     THE_SERVICE_THAT_ALERTED,
     a_determined_hypothesis,
     a_measured_onset,
@@ -482,7 +482,7 @@ def test_the_attempt_says_which_card_it_held_the_deployment_to(
         .given(
             a_pinning_attempt := an_attempt_at(
                 proposing=PinToAccelerator(
-                    application=SOME_APPLICATION, accelerator=SOME_ACCELERATOR
+                    service=SOME_SERVICE, accelerator=SOME_ACCELERATOR
                 )
             )
         ) \

@@ -810,8 +810,8 @@ def _nobody_can_say_what_is_left(taken_action: TakenAction) -> bool:
 
 
 def _whose_sync_it_left_stopped(taken_action: TakenAction) -> str | None:
-    """The application whose reconciliation the action stopped, where it is
-    still stopped: the change stands, and reconciliation was on when Argus
+    """What the platform calls the service whose reconciliation the action stopped,
+    where it is still stopped: the change stands, and reconciliation was on when Argus
     found it.
 
     A change put back puts reconciliation back with it, and so does one left as
@@ -845,8 +845,8 @@ def _whose_sync_it_left_stopped(taken_action: TakenAction) -> str | None:
 
 
 def _whose_sync_it_may_have_left_stopped(taken_action: TakenAction) -> str | None:
-    """The application whose reconciliation the action may have stopped, where
-    nobody can say: its change is one nobody can account for, its plan would
+    """What the platform calls the service whose reconciliation the action may have
+    stopped, where nobody can say: its change is one nobody can account for, its plan would
     have stopped it, and nothing that put it back has said whether the
     reconciliation is on. Said either way, it is known: come back, or
     `_whose_sync_it_left_stopped`'s.

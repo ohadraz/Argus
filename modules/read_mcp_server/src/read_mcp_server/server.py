@@ -167,12 +167,12 @@ def _register_telemetry(mcp: TracedMCPServer,
     # channels that read the platform are handed it as well, so one object decides where
     # it is for all of them - and the code host likewise, which says where each revision
     # can be read.
-    def deploys(application: str,
+    def deploys(service: str,
                 *,
                 window: Window,
                 excluding_argus_s_own: bool) -> list[ChangeEvent]:
         return fetch_deploys(
-            application,
+            service,
             window=window,
             platform=platform,
             code=code,

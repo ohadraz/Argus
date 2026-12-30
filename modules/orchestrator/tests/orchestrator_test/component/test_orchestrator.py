@@ -1898,11 +1898,11 @@ def _a_rollback_of_the_alerting_service_was_recommended() -> Assertion[Walked]:
                 f"it recommends [{recommended!r}]."
             )
 
-        if recommended.application != final.alert.service:
+        if recommended.service != final.alert.service:
             raise AssertionError(
                 f"Expected the rollback to be addressed to the alerting service "
                 f"[{final.alert.service}], it is addressed to "
-                f"[{recommended.application}]."
+                f"[{recommended.service}]."
             )
 
         return True

@@ -119,11 +119,11 @@ from mitigation_test.framework.assertions import (
 from mitigation_test.framework.attempts import (
     A_NEWER_CLAIM_HOLDS_THE_RUN,
     DONT_CARE_FLAG,
-    SOME_APPLICATION,
     SOME_MOMENT_THE_CLAIM_WAS_WRITTEN,
     SOME_MOMENT_THE_PLAN_WAS_READ,
     SOME_NOW,
     SOME_RECENT_ONSET,
+    SOME_SERVICE,
     THE_ACTION_AN_EARLIER_ATTEMPT_CLAIMED,
     THE_METRICS_KEPT,
     THE_WAY_BACK_THE_ROW_KEPT,
@@ -327,7 +327,7 @@ def test_a_resumed_attempt_reports_the_earlier_outcome_whatever_its_own_plan_fou
         .given(
             an_earlier_claim := an_earlier_attempt_s_claim(
                 the_outcome_the_first_attempt_recorded),
-            an_attempt := an_attempt_at(ScaleOut(application=SOME_APPLICATION))
+            an_attempt := an_attempt_at(ScaleOut(service=SOME_SERVICE))
         ) \
         .when(lambda: the_earlier_attempt_resumed(
             an_attempt,
@@ -402,7 +402,7 @@ def test_a_resumed_refutation_carries_the_reason_its_change_was_owed_back_for(
 
 @pytest.mark.unit
 @pytest.mark.parametrize(("some_action", "platform"), [
-    pytest.param(RollBackDeployment(application=SOME_APPLICATION), DEPLOYMENT_PLATFORM,
+    pytest.param(RollBackDeployment(service=SOME_SERVICE), DEPLOYMENT_PLATFORM,
                  id="a-rollback"),
     pytest.param(an_action_with_an_undo_descriptor(), FLAG_PROVIDER, id="a-flag-revert")
 ])
@@ -655,7 +655,7 @@ def test_a_resumed_claim_taken_again_whose_answer_was_lost_keeps_what_was_found_
     # write found there: the sync Argus had suspended for the change, or
     # nothing. Never the plan because it is the plan - the claim holds that
     # already, and it says what was set out to be done and not what was.
-    a_rollback = RollBackDeployment(application=SOME_APPLICATION)
+    a_rollback = RollBackDeployment(service=SOME_SERVICE)
     the_plan = a_plan_for(a_rollback)
     what_stood = the_plan.descriptor if its_suspension_stood else None
 
@@ -726,7 +726,7 @@ THE_POLICY_S_REFUSAL = Refusal.OUTSIDE_WHAT_ARGUS_MAY_TOUCH
 WHY_IT_WAS_OUT_OF_REACH = why_it_was_refused(THE_POLICY_S_REFUSAL)
 # An action aimed there that has a plan, for the resumed cases: a claim's change
 # is asked after on its plan, and one with none is never asked after at all.
-A_ROLLBACK_NOBODY_LISTED = RollBackDeployment(application=SOME_SERVICE_NOBODY_LISTED)
+A_ROLLBACK_NOBODY_LISTED = RollBackDeployment(service=SOME_SERVICE_NOBODY_LISTED)
 
 
 @pytest.mark.unit
@@ -1655,10 +1655,10 @@ SOME_UNDOABLE_ACTIONS = [
                                    undo_descriptor=FlagUndo(flag=DONT_CARE_FLAG,
                                                             was_enabled=True)),
                  id="flag-revert"),
-    pytest.param(RollBackDeployment(application=SOME_APPLICATION), id="rollback"),
-    pytest.param(ScaleOut(application=SOME_APPLICATION), id="scale-out"),
-    pytest.param(PinAutoscaler(application=SOME_APPLICATION), id="autoscaler-pin"),
-    pytest.param(PinToAccelerator(application=SOME_APPLICATION, accelerator=SOME_ACCELERATOR),
+    pytest.param(RollBackDeployment(service=SOME_SERVICE), id="rollback"),
+    pytest.param(ScaleOut(service=SOME_SERVICE), id="scale-out"),
+    pytest.param(PinAutoscaler(service=SOME_SERVICE), id="autoscaler-pin"),
+    pytest.param(PinToAccelerator(service=SOME_SERVICE, accelerator=SOME_ACCELERATOR),
                  id="card-pin")
 ]
 
@@ -1965,7 +1965,7 @@ def test_a_rollback_found_made_while_its_operation_is_pending_is_dated_by_its_cl
     # by. The row is told it was made at no moment - never this attempt's clock,
     # which would put it minutes after it happened - and the walk is told the
     # claim's, the nearest the row has.
-    a_rollback = RollBackDeployment(application=SOME_APPLICATION)
+    a_rollback = RollBackDeployment(service=SOME_SERVICE)
     the_plan = a_plan_for(a_rollback)
 
     Scenario() \
@@ -2295,7 +2295,7 @@ def test_a_claimed_change_nothing_of_which_landed_is_not_taken_once_the_metrics_
 # A change whose kind suspends the platform's own sync before it writes - so a
 # claim of it can leave the suspension out there with the change itself never
 # made - and the plan its claim was written with.
-A_CHANGE_THAT_SUSPENDS_FIRST = ScaleOut(application=SOME_APPLICATION)
+A_CHANGE_THAT_SUSPENDS_FIRST = ScaleOut(service=SOME_SERVICE)
 ITS_PLAN = a_plan_for(A_CHANGE_THAT_SUSPENDS_FIRST)
 
 # Every way taking a claimed change found not made ends before its change is
@@ -2384,7 +2384,7 @@ def test_a_claim_s_suspension_left_out_there_is_recorded_when_taking_it_ends_unm
 # The same kind of change aimed somewhere the register does not list, so the
 # autonomy policy refuses to take it again - and the plan its claim was written
 # with.
-A_CHANGE_THAT_SUSPENDS_FIRST_NOBODY_LISTED = ScaleOut(application=SOME_SERVICE_NOBODY_LISTED)
+A_CHANGE_THAT_SUSPENDS_FIRST_NOBODY_LISTED = ScaleOut(service=SOME_SERVICE_NOBODY_LISTED)
 ITS_CLAIM_S_PLAN = a_plan_for(A_CHANGE_THAT_SUSPENDS_FIRST_NOBODY_LISTED)
 
 
@@ -3447,7 +3447,7 @@ def test_a_change_made_with_no_way_back_is_handed_over_with_nobody_told_of_it_ag
             an_earlier_claim := an_earlier_attempt_s_claim(
                 nothing_recorded=None, progress=ActionProgress.PERFORMED,
                 performed_at=SOME_MOMENT_IT_WAS_MADE),
-            an_attempt := a_resumed_attempt(proposing=RestartService(service=SOME_APPLICATION))
+            an_attempt := a_resumed_attempt(proposing=RestartService(service=SOME_SERVICE))
         ) \
         .when(lambda: the_earlier_attempt_resumed(
             an_attempt,

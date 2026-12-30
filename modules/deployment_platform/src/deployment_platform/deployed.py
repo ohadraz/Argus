@@ -48,6 +48,14 @@ class DeployedAsOf(Protocol):
     def __call__(self, service: str, /) -> DeployedAs: ...
 
 
+def called_there(service: str, deployed_as: DeployedAsOf) -> str | None:
+    """What the platform calls `service`, where that is not the service's own name - what
+    a change's record says beside it - and `None` where the two are one."""
+    application = deployed_as(service).application
+
+    return application if application != service else None
+
+
 class DeployedService(BaseModel):
     """One service, as this deployment of Argus writes it down: only what differs from
     a service nobody declared.

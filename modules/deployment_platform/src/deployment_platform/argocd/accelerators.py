@@ -45,7 +45,7 @@ from mitigation_contract import (
     ChangeRefused,
     Made,
     NotMade,
-    OnAnApplicationsCard,
+    OnAServicesCard,
     Planned,
     an_exhausted_action,
 )
@@ -58,6 +58,7 @@ from deployment_platform.argocd.marked_change import (
     Words,
 )
 from deployment_platform.argocd.server import ArgoCdServer, MarkedObject
+from deployment_platform.deployed import DeployedAsOf, called_there
 from deployment_platform.failures import DeploymentPlatformError
 from deployment_platform.policy import may_ask_for_the_card
 from deployment_platform.port import Mark
@@ -83,19 +84,19 @@ class _TheCard:
     """The card the Deployment's pods are held to, read and written - `None` where they
     are held to none, which is a value to put back like any other."""
 
-    def the_place(self, application: str, server: ArgoCdServer, /) -> Place:
+    def the_place(self, service: str, server: ArgoCdServer, /) -> Place:
         """The Deployment itself, which nothing has to look for."""
         return Place()
 
     def the_value_at(self,
-                     application: str,
+                     service: str,
                      place: Place,
                      server: ArgoCdServer,
                      /) -> Reading[str | None]:
-        return Reading(place=place, value=server.accelerator_pin_of(application))
+        return Reading(place=place, value=server.accelerator_pin_of(service))
 
     def write(self,
-              application: str,
+              service: str,
               place: Place,
               value: str | None,
               mark: Mark,
@@ -104,7 +105,7 @@ class _TheCard:
         """Holds the pods to `value`, or takes the pin off where it is `None`. Either
         way every pod is replaced: the card is named in the template they are made
         from."""
-        return server.set_accelerator_pin(application, value, mark)
+        return server.set_accelerator_pin(service, value, mark)
 
 
 class _WhatAPinDecides:
@@ -124,7 +125,7 @@ class _WhatAPinDecides:
         if may_ask_for_the_card(record.pinned_to, found=record.was_pinned_to):
             return None
 
-        return (f"{_named(record.application)} asks to hold its pods to "
+        return (f"{_named(record.service)} asks to hold its pods to "
                 f"[{record.pinned_to}], where it found them held already")
 
     def what_to_write(self,
@@ -146,8 +147,8 @@ class _WhatAPinDecides:
                                       reconciliation_still_suspended=sync_still_suspended)
 
 
-def _named(application: str) -> str:
-    return f"the pin of [{application}]"
+def _named(service: str) -> str:
+    return f"the pin of [{service}]"
 
 
 def _the_card(card: str | None) -> str:
@@ -169,18 +170,18 @@ _WORDS: Final = Words[AcceleratorPinUndo, str | None](
         f"the pin from {_the_card(record.was_pinned_to)} to [{record.pinned_to}]"
     ),
     named=_named,
-    as_it_reads=lambda application, reading: (
-        f"[{application}]'s pods are held to {_the_card(reading.value)}"
+    as_it_reads=lambda service, reading: (
+        f"[{service}]'s pods are held to {_the_card(reading.value)}"
     ),
     neither=lambda record: (
         f"neither {_the_card(record.was_pinned_to)} Argus found nor "
         f"{_the_card(record.pinned_to)} it pinned them to"
     ),
-    could_not_read=lambda application: (
-        f"could not read which card [{application}] is held to now"
+    could_not_read=lambda service: (
+        f"could not read which card [{service}] is held to now"
     ),
     could_not_write=lambda record: (
-        f"[{record.application}] could not be held to [{record.pinned_to}]"
+        f"[{record.service}] could not be held to [{record.pinned_to}]"
     )
 )
 
@@ -206,43 +207,45 @@ def _refusing_the_plan(said: str, error: DeploymentPlatformError) -> Accelerator
                                                     left_behind=None))
 
 
-def plan_accelerator_pin(application: str,
+def plan_accelerator_pin(service: str,
                          accelerator: str,
-                         platform: ArgoCdServer) -> Planned[AcceleratorPinUndo]:
-    """The pin of `application`'s pods to `accelerator` to make, worked out and
+                         platform: ArgoCdServer,
+                         deployed_as: DeployedAsOf) -> Planned[AcceleratorPinUndo]:
+    """The pin of `service`'s pods to `accelerator` to make, worked out and
     dated - and nothing changed.
 
     Dated by the platform's clock, read before anything it dates. A deployment
     already held to the card raises here, before a claim is written for it.
     """
     try:
-        since = platform.now(application)
-        was_pinned_to = platform.accelerator_pin_of(application)
+        since = platform.now(service)
+        was_pinned_to = platform.accelerator_pin_of(service)
     except DeploymentPlatformError as error:
         raise _refusing_the_plan(
-            f"could not read which card [{application}] is held to: "
+            f"could not read which card [{service}] is held to: "
             f"{said_in_its_words(error)}", error
         ) from error
 
     if not may_ask_for_the_card(accelerator, found=was_pinned_to):
         raise AlreadyPinned(
             an_exhausted_action(
-                f"[{application}] is already held to [{accelerator}], so there "
+                f"[{service}] is already held to [{accelerator}], so there "
                 f"is nothing here for a pin to move"
             )
         )
 
     try:
-        was_reconciling_itself = platform.is_syncing_itself(application)
+        was_reconciling_itself = platform.is_syncing_itself(service)
     except DeploymentPlatformError as error:
         raise _refusing_the_plan(
-            f"could not read whether [{application}] syncs itself: "
+            f"could not read whether [{service}] syncs itself: "
             f"{said_in_its_words(error)}", error
         ) from error
 
     return Planned(
         descriptor=AcceleratorPinUndo(
-            application=application,
+            service=service,
+            deployed_as=called_there(service, deployed_as),
             was_pinned_to=was_pinned_to,
             pinned_to=accelerator,
             was_reconciling_itself=was_reconciling_itself
@@ -253,14 +256,17 @@ def plan_accelerator_pin(application: str,
 
 class AcceleratorPinsOnArgoCd:
     """The port's `accelerator_pins` on one Argo CD server: the plan worked out here, and
-    the rest what `MarkedChange` answers of every change that carries a mark."""
+    the rest what `MarkedChange` answers of every change that carries a mark.
+    `deployed_as` says what the server calls each service, for the record of a pin."""
 
-    def __init__(self, server: ArgoCdServer) -> None:
+    def __init__(self, server: ArgoCdServer, deployed_as: DeployedAsOf) -> None:
         self._server = server
+        self._deployed_as = deployed_as
         self._change = MarkedChange(_a_pin_to_a_card(), server)
 
-    def plan(self, asked: OnAnApplicationsCard, /) -> Planned[AcceleratorPinUndo]:
-        return plan_accelerator_pin(asked.application, asked.accelerator, self._server)
+    def plan(self, asked: OnAServicesCard, /) -> Planned[AcceleratorPinUndo]:
+        return plan_accelerator_pin(asked.service, asked.accelerator, self._server,
+                                    self._deployed_as)
 
     def make(self, planned: Planned[AcceleratorPinUndo], mark: Mark, /) -> AcceleratorPinUndo:
         """Holds the Deployment's pods to the card of `planned` (`MarkedChange.make`). A

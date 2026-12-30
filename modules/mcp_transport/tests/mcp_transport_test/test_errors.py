@@ -28,7 +28,7 @@ PLATFORM = "some-deployment-platform"
 # shape production never produces would prove nothing about the one it does.
 WHAT_THE_TIER_SAID = "stopped answering after reconciliation was suspended"
 WHAT_WAS_LEFT_BEHIND = DeploymentRollbackUndo(
-    application="some-application",
+    service="some-application",
     was_on=DeploymentRef(id="41", revision="0f1e2d3"),
     rolled_back_to=DeploymentRef(id="40", revision="9e8d7c6"),
     was_reconciling_itself=True
@@ -43,7 +43,7 @@ def test_a_descriptor_recording_that_there_was_nothing_before_survives_the_cross
     # the far side, and a suspension it records arrives as nothing left behind -
     # an application sitting un-reconciled that no withdrawal will put back.
     left_behind = AcceleratorPinUndo(
-        application="some-application",
+        service="some-application",
         was_pinned_to=None,
         pinned_to="some-card",
         was_reconciling_itself=True

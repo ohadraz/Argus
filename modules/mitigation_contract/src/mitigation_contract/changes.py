@@ -47,6 +47,7 @@ from mitigation_contract.action import (
     ScaleOut,
     the_kind,
 )
+from mitigation_contract.named_service import KEPT_UNDER_ITS_KEY, TheService
 from mitigation_contract.planned import Planned
 from mitigation_contract.undo_descriptor import (
     AcceleratorPinUndo,
@@ -71,34 +72,35 @@ _PLANNED: Final = "planned"
 _ENABLED: Final = "enabled"
 
 
-class OnAnApplication(BaseModel):
-    """A change asked for by the application it is to be made to, and nothing else.
+class OnAService(BaseModel):
+    """A change asked for by the service it is to be made to, and nothing else.
 
     Everything more such a change needs - the revision to return to, the count
     or the floor to ask for - is worked out by the write tier from the platform
     as it stands, so a caller has nothing else to say.
 
-    The fields of each of these values are named as the plan's tool names its
-    arguments: the value is what crosses the wire, and a field renamed is an
-    argument renamed.
+    Each of these values is what crosses the wire, and the plan's tool names its
+    arguments by the keys the value is written under. So a field renamed is an
+    argument renamed, unless it keeps its key, as the service does
+    (`named_service`).
     """
 
-    model_config = ConfigDict(frozen=True)
+    model_config = ConfigDict(**KEPT_UNDER_ITS_KEY, frozen=True)
 
-    application: str
+    service: TheService
 
 
-class OnAnApplicationsCard(BaseModel):
-    """A change asked for by the application and the accelerator card its pods
-    are to be held to.
+class OnAServicesCard(BaseModel):
+    """A change asked for by the service and the accelerator card its pods are to be
+    held to.
 
     The card is the caller's to say, because it is read off where the pods ran
     before the incident and the platform holds no history of that.
     """
 
-    model_config = ConfigDict(frozen=True)
+    model_config = ConfigDict(**KEPT_UNDER_ITS_KEY, frozen=True)
 
-    application: str
+    service: TheService
     accelerator: str
 
 
@@ -208,13 +210,13 @@ class ChangeKind[Asked: BaseModel, Record: UndoDescriptor]:
     def to_plan(self, asked: Asked) -> dict[str, object]:
         """What the plan's tool is asked with, by its own names for it.
 
-        A method here rather than `dict(asked)` at each caller for more than the
-        one spelling. Taking the value is what ties a row to the one it is asked
+        A method here rather than a dump at each caller for more than the one
+        spelling. Taking the value is what ties a row to the one it is asked
         for with: a row that only held its `type` would pass, to a type checker,
         for a row asked for with any model at all, and a pin to a card planned
         with no card would be found out by the tier, during an incident.
         """
-        return dict(asked)
+        return asked.model_dump()
 
     def to_make(self, planned: Planned[Record]) -> dict[str, object]:
         """What the write's tool is asked with, by its own names for it: the plan,
@@ -263,7 +265,7 @@ FLAG_CHANGES: Final = FlagChangeKind(
 
 ROLLBACKS: Final = PlatformChangeKind(
     action=RollBackDeployment,
-    asked=OnAnApplication,
+    asked=OnAService,
     record=DeploymentRollbackUndo,
     answer=DeploymentRestored,
     plan=ReadTool("plan_rollback"),
@@ -275,7 +277,7 @@ ROLLBACKS: Final = PlatformChangeKind(
 
 SCALE_OUTS: Final = PlatformChangeKind(
     action=ScaleOut,
-    asked=OnAnApplication,
+    asked=OnAService,
     record=ReplicaUndo,
     answer=CapacityRestored,
     plan=ReadTool("plan_scale_out"),
@@ -287,7 +289,7 @@ SCALE_OUTS: Final = PlatformChangeKind(
 
 AUTOSCALER_PINS: Final = PlatformChangeKind(
     action=PinAutoscaler,
-    asked=OnAnApplication,
+    asked=OnAService,
     record=AutoscalerUndo,
     answer=AutoscalingRestored,
     plan=ReadTool("plan_autoscaler_pin"),
@@ -299,7 +301,7 @@ AUTOSCALER_PINS: Final = PlatformChangeKind(
 
 ACCELERATOR_PINS: Final = PlatformChangeKind(
     action=PinToAccelerator,
-    asked=OnAnApplicationsCard,
+    asked=OnAServicesCard,
     record=AcceleratorPinUndo,
     answer=AcceleratorPinRestored,
     plan=ReadTool("plan_accelerator_pin"),

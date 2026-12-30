@@ -24,7 +24,7 @@ from argocd_double import (
     Source,
 )
 
-SOME_APPLICATION = "io-shop"
+SOME_SERVICE = "io-shop"
 
 # The account the platform writes on every history entry a rollback through the
 # write server adds - as a real Argo CD writes the account the credential
@@ -105,14 +105,14 @@ def an_application(name: str) -> Application:
 
 
 def a_platform_as_it_starts() -> HeldByArgoCd:
-    """A deployment platform holding `SOME_APPLICATION` and nothing any test did to
+    """A deployment platform holding `SOME_SERVICE` and nothing any test did to
     it, for a test to stage what somebody did, say when a sync it accepted has
     finished, and read back what it was asked to do and what it is now.
 
     Restarted pods land at once: the server is a process of its own, so its wait
     between looks would be real time.
     """
-    return HeldByArgoCd(an_application(SOME_APPLICATION),
+    return HeldByArgoCd(an_application(SOME_SERVICE),
                         signed_in_as=THE_ACCOUNT_ARGUS_SIGNS_IN_AS,
                         now=THE_PLATFORM_S_TIME, rollouts_land_at_once=True)
 

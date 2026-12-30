@@ -1,8 +1,8 @@
 """Making a deployment larger through the platform (spec §7.3, §12.1, §13).
 
 The Argo CD adapter's scale-out, the port's `scale_outs` - the write tier's only action
-that adds something rather than restoring something. Everything above the port sees an
-application name going in and a record of what changed coming back.
+that adds something rather than restoring something. Everything above the port sees a
+service's name going in and a record of what changed coming back.
 
 A merge patch of the Deployment's count through Argo CD's own resource route, with
 Argus's mark beside it. Not the `scale` action Argo CD builds in, which writes the
@@ -73,7 +73,7 @@ from mitigation_contract import (
     ChangeRefused,
     Made,
     NotMade,
-    OnAnApplication,
+    OnAService,
     Planned,
     ReplicaUndo,
     a_refusal_saying_what_it_left,
@@ -88,7 +88,7 @@ from deployment_platform.argocd.marked_change import (
     Words,
 )
 from deployment_platform.argocd.server import ArgoCdServer, MarkedObject
-from deployment_platform.deployed import DeployedAsOf
+from deployment_platform.deployed import DeployedAsOf, called_there
 from deployment_platform.failures import DeploymentPlatformError
 from deployment_platform.policy import (
     is_as_large_as_it_may_be,
@@ -121,26 +121,26 @@ class _TheCount:
     alone does, and nothing is written for it by a put-back.
     """
 
-    def the_place(self, application: str, server: ArgoCdServer, /) -> Place:
-        autoscaler = server.autoscaler_of(application)
+    def the_place(self, service: str, server: ArgoCdServer, /) -> Place:
+        autoscaler = server.autoscaler_of(service)
 
         return Place(autoscaler=autoscaler, says_nothing=autoscaler is not None)
 
     def the_value_at(self,
-                     application: str,
+                     service: str,
                      place: Place,
                      server: ArgoCdServer,
                      /) -> Reading[int]:
-        return Reading(place=place, value=server.rollout_of(application).replicas_wanted)
+        return Reading(place=place, value=server.rollout_of(service).replicas_wanted)
 
     def write(self,
-              application: str,
+              service: str,
               place: Place,
               value: int,
               mark: Mark,
               server: ArgoCdServer,
               /) -> datetime | None:
-        return server.scale(application, value, mark)
+        return server.scale(service, value, mark)
 
 
 class _WhatAScaleOutDecides:
@@ -164,13 +164,13 @@ class _WhatAScaleOutDecides:
                                         /) -> str | None:
         """Held against the count the plan found, not the one read now: an
         autoscaler may have moved that, and it is doubled again from there."""
-        most = self._deployed_as(record.application).most_replicas
+        most = self._deployed_as(record.service).most_replicas
 
         if may_ask_for_the_count(record.replicas_asked_for, found=record.was_replicas,
                                  most=most):
             return None
 
-        return (f"{_named(record.application)} asks for "
+        return (f"{_named(record.service)} asks for "
                 f"[{record.replicas_asked_for}] replicas from [{record.was_replicas}], which is "
                 f"not twice that within the [{most}] Argus may ask for")
 
@@ -186,15 +186,15 @@ class _WhatAScaleOutDecides:
         it - and plainly, carrying `left_behind`, where this claim's suspension
         stands: an exhausted action says it left nothing.
         """
-        most = self._deployed_as(record.application).most_replicas
+        most = self._deployed_as(record.service).most_replicas
         running = record.was_replicas if reading.value is None else reading.value
 
         if left_behind is not None and is_as_large_as_it_may_be(running, most=most):
             raise ScaleRefused(a_refusal_saying_what_it_left(
-                _as_large_as_it_may_be(record.application, running, most=most), left_behind
+                _as_large_as_it_may_be(record.service, running, most=most), left_behind
             ))
 
-        _refuse_where_it_is_as_large_as_it_may_be(record.application, running, most=most)
+        _refuse_where_it_is_as_large_as_it_may_be(record.service, running, most=most)
 
         asked_for = the_count_to_ask_for(running, most=most)
 
@@ -214,8 +214,8 @@ class _WhatAScaleOutDecides:
                                 count_left_to_its_autoscaler=left_to_what_moves_it)
 
 
-def _named(application: str) -> str:
-    return f"the scale-out of [{application}]"
+def _named(service: str) -> str:
+    return f"the scale-out of [{service}]"
 
 
 _WORDS: Final = Words[ReplicaUndo, int](
@@ -233,16 +233,16 @@ _WORDS: Final = Words[ReplicaUndo, int](
         f"the scale-out from [{record.was_replicas}] to [{record.replicas_asked_for}]"
     ),
     named=_named,
-    as_it_reads=lambda application, reading: (
-        f"[{application}] is asked to run [{reading.value}] replicas"
+    as_it_reads=lambda service, reading: (
+        f"[{service}] is asked to run [{reading.value}] replicas"
     ),
     neither=lambda record: (
         f"neither the [{record.was_replicas}] Argus found nor the "
         f"[{record.replicas_asked_for}] it asked for"
     ),
-    could_not_read=lambda application: f"could not read what [{application}] is now",
+    could_not_read=lambda service: f"could not read what [{service}] is now",
     could_not_write=lambda record: (
-        f"[{record.application}] could not be scaled to "
+        f"[{record.service}] could not be scaled to "
         f"[{record.replicas_asked_for}] replicas"
     )
 )
@@ -268,17 +268,17 @@ def _refusing_the_plan(said: str, error: DeploymentPlatformError) -> ScaleRefuse
                                            left_behind=None))
 
 
-def plan_scale_out(application: str,
+def plan_scale_out(service: str,
                    platform: ArgoCdServer,
-                   *,
-                   most: int) -> Planned[ReplicaUndo]:
-    """The scale-out of `application` to make, worked out and dated - and
+                   deployed_as: DeployedAsOf) -> Planned[ReplicaUndo]:
+    """The scale-out of `service` to make, worked out and dated - and
     nothing changed.
 
     Doubling rather than a figure somebody chose: what a saturated deployment
     needs is more capacity than it has, and the multiple of its current size is
     the only expression of that which does not need to know what the traffic is
-    doing. Bounded by `most`, which it reaches rather than exceeds.
+    doing. Bounded by the most Argus may ask for of the service (`deployed_as`), which it
+    reaches rather than exceeds.
 
     The count is the one the Deployment is asked to run, read from the live
     resource and not from the repository: after one scale-out the two disagree,
@@ -287,29 +287,32 @@ def plan_scale_out(application: str,
     halve a shop serving three.
 
     Dated by the platform's clock, read before anything it dates. A deployment
-    already at `most` raises here, before a claim is written for it.
+    already at that most raises here, before a claim is written for it.
     """
+    most = deployed_as(service).most_replicas
+
     try:
-        since = platform.now(application)
-        running = platform.rollout_of(application).replicas_wanted
+        since = platform.now(service)
+        running = platform.rollout_of(service).replicas_wanted
     except DeploymentPlatformError as error:
         raise _refusing_the_plan(
-            f"could not read what [{application}] is running: {said_in_its_words(error)}", error
+            f"could not read what [{service}] is running: {said_in_its_words(error)}", error
         ) from error
 
-    _refuse_where_it_is_as_large_as_it_may_be(application, running, most=most)
+    _refuse_where_it_is_as_large_as_it_may_be(service, running, most=most)
 
     try:
-        was_reconciling_itself = platform.is_syncing_itself(application)
+        was_reconciling_itself = platform.is_syncing_itself(service)
     except DeploymentPlatformError as error:
         raise _refusing_the_plan(
-            f"could not read whether [{application}] syncs itself: "
+            f"could not read whether [{service}] syncs itself: "
             f"{said_in_its_words(error)}", error
         ) from error
 
     return Planned(
         descriptor=ReplicaUndo(
-            application=application,
+            service=service,
+            deployed_as=called_there(service, deployed_as),
             was_replicas=running,
             replicas_asked_for=the_count_to_ask_for(running, most=most),
             was_reconciling_itself=was_reconciling_itself
@@ -318,19 +321,19 @@ def plan_scale_out(application: str,
     )
 
 
-def _refuse_where_it_is_as_large_as_it_may_be(application: str,
+def _refuse_where_it_is_as_large_as_it_may_be(service: str,
                                               running: int,
                                               *,
                                               most: int) -> None:
     """Raises `AlreadyAtItsLargest` where `running` is at `most` or past it."""
     if is_as_large_as_it_may_be(running, most=most):
         raise AlreadyAtItsLargest(
-            an_exhausted_action(_as_large_as_it_may_be(application, running, most=most))
+            an_exhausted_action(_as_large_as_it_may_be(service, running, most=most))
         )
 
 
-def _as_large_as_it_may_be(application: str, running: int, *, most: int) -> str:
-    return (f"[{application}] is running [{running}] replicas, which is as "
+def _as_large_as_it_may_be(service: str, running: int, *, most: int) -> str:
+    return (f"[{service}] is running [{running}] replicas, which is as "
             f"large as Argus may make it ([{most}])")
 
 
@@ -344,9 +347,8 @@ class ScaleOutsOnArgoCd:
         self._deployed_as = deployed_as
         self._change = MarkedChange(_a_scale_out(deployed_as), server)
 
-    def plan(self, asked: OnAnApplication, /) -> Planned[ReplicaUndo]:
-        return plan_scale_out(asked.application, self._server,
-                              most=self._deployed_as(asked.application).most_replicas)
+    def plan(self, asked: OnAService, /) -> Planned[ReplicaUndo]:
+        return plan_scale_out(asked.service, self._server, self._deployed_as)
 
     def make(self, planned: Planned[ReplicaUndo], mark: Mark, /) -> ReplicaUndo:
         """Asks the Deployment for the count of `planned` (`MarkedChange.make`). Under an

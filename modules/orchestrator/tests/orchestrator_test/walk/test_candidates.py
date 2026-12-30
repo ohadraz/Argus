@@ -1092,7 +1092,7 @@ def _answered_by_a_rollback_each(applications: list[str],
     """
     return [
         _a_candidate_answered_by(
-            a_candidate_blaming(incident_id, application), rolling_back(application)
+            a_candidate_blaming(incident_id, service), rolling_back(service)
         )
-        for application in applications
+        for service in applications
     ]

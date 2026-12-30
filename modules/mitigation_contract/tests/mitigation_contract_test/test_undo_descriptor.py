@@ -22,7 +22,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from datetime import UTC, datetime
-from typing import Any
+from typing import Any, Final
 
 import pytest
 from argus_testkit import Assertion, Scenario, all_of, an_error_was_raised, attempting
@@ -33,6 +33,7 @@ from mitigation_contract import (
     DeploymentRef,
     DeploymentRollbackUndo,
     FlagUndo,
+    PlatformUndo,
     ReplicaUndo,
     UndoDescriptor,
     parse_undo_descriptor,
@@ -46,7 +47,7 @@ DONT_CARE_FLAG = "dont-care-flag"
 SOME_SERVICE = "monthly-spend"
 A_FLAG_CHANGE = "feature-flag"
 A_CONFIG_ROLLBACK = "deployment-revision"
-SOME_APPLICATION = "io-shop"
+SOME_OTHER_SERVICE = "io-shop"
 SOME_ENVIRONMENT = "production"
 A_RESIZE = "replica-count"
 A_PIN_TO_A_CARD = "accelerator-pin"
@@ -582,26 +583,30 @@ def test_an_accelerator_pin_descriptor_goes_back_to_the_wire_as_it_came_off_it()
         )
 
 
+# What the platform calls a service it does not have under the service's own name.
+THE_PLATFORM_S_NAME_FOR_IT: Final = "prod-some-application"
+SYNCING_ITSELF: Final = True
+
 # Every change to the deployment platform, Argus having found it syncing itself
 # or not.
 EVERY_CHANGE_TO_THE_PLATFORM = [
     pytest.param(lambda syncing: DeploymentRollbackUndo(
-        application=SOME_APPLICATION,
+        service=SOME_OTHER_SERVICE,
         was_on=DeploymentRef(id=THE_DEPLOYMENT_IT_WAS_ON, revision=THE_REVISION_IT_WAS_ON),
         rolled_back_to=DeploymentRef(id=THE_DEPLOYMENT_IT_ROLLED_BACK_TO,
                                      revision=THE_REVISION_IT_ROLLED_BACK_TO),
         was_reconciling_itself=syncing
     ), id="rollback"),
     pytest.param(lambda syncing: ReplicaUndo(
-        application=SOME_APPLICATION, was_replicas=THE_COUNT_IT_WAS_RUNNING,
+        service=SOME_OTHER_SERVICE, was_replicas=THE_COUNT_IT_WAS_RUNNING,
         was_reconciling_itself=syncing
     ), id="scale-out"),
     pytest.param(lambda syncing: AutoscalerUndo(
-        application=SOME_APPLICATION, was_min_replicas=THE_COUNT_IT_WAS_RUNNING,
+        service=SOME_OTHER_SERVICE, was_min_replicas=THE_COUNT_IT_WAS_RUNNING,
         min_replicas_asked_for=THE_COUNT_IT_WAS_RUNNING + 1, was_reconciling_itself=syncing
     ), id="autoscaler-pin"),
     pytest.param(lambda syncing: AcceleratorPinUndo(
-        application=SOME_APPLICATION, was_pinned_to=None, pinned_to=SOME_CARD,
+        service=SOME_OTHER_SERVICE, was_pinned_to=None, pinned_to=SOME_CARD,
         was_reconciling_itself=syncing
     ), id="card-pin")
 ]
@@ -610,7 +615,7 @@ EVERY_CHANGE_TO_THE_PLATFORM = [
 @pytest.mark.unit
 @pytest.mark.parametrize("a_change", EVERY_CHANGE_TO_THE_PLATFORM)
 @pytest.mark.parametrize(("syncing", "whose"), [
-    pytest.param(True, SOME_APPLICATION, id="syncing-itself"),
+    pytest.param(True, SOME_OTHER_SERVICE, id="syncing-itself"),
     # Somebody else stopped it, before Argus came.
     pytest.param(False, None, id="stopped-already")
 ])
@@ -626,6 +631,27 @@ def test_a_change_to_a_deployment_stops_the_sync_of_one_that_was_syncing_itself(
         ) \
         .then(
             _the_sync_stopped_is(whose)
+        )
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("a_change", EVERY_CHANGE_TO_THE_PLATFORM)
+def test_the_sync_stopped_is_the_one_the_platform_has_under_another_name(
+    a_change: Callable[[bool], PlatformUndo]
+) -> None:
+    # Whoever turns it back on looks for it on the platform, which has nothing under the
+    # service's own name.
+    Scenario() \
+        .given(
+            the_change := a_change(SYNCING_ITSELF).model_copy(
+                update={"deployed_as": THE_PLATFORM_S_NAME_FOR_IT}
+            )
+        ) \
+        .when(
+            lambda: whose_sync_is_stopped_for(the_change)
+        ) \
+        .then(
+            _the_sync_stopped_is(THE_PLATFORM_S_NAME_FOR_IT)
         )
 
 
@@ -648,11 +674,19 @@ def test_a_change_to_no_deployment_stops_no_sync(
 
 @pytest.mark.unit
 @pytest.mark.parametrize(("change", "of_its_sync"), [
-    pytest.param(ReplicaUndo(application=SOME_APPLICATION, was_replicas=THE_COUNT_IT_WAS_RUNNING,
+    pytest.param(ReplicaUndo(service=SOME_OTHER_SERVICE, was_replicas=THE_COUNT_IT_WAS_RUNNING,
                              was_reconciling_itself=True),
                  ", and its automated sync may still be suspended", id="syncing-itself"),
+    pytest.param(ReplicaUndo(service=SOME_OTHER_SERVICE, deployed_as=THE_PLATFORM_S_NAME_FOR_IT,
+                             was_replicas=THE_COUNT_IT_WAS_RUNNING, was_reconciling_itself=True),
+                 f", and its automated sync (of [{THE_PLATFORM_S_NAME_FOR_IT}], as the platform "
+                 f"calls it) may still be suspended", id="syncing-under-another-name"),
+    # Declared under the service's own name: one name, and nothing to add.
+    pytest.param(ReplicaUndo(service=SOME_OTHER_SERVICE, deployed_as=SOME_OTHER_SERVICE,
+                             was_replicas=THE_COUNT_IT_WAS_RUNNING, was_reconciling_itself=True),
+                 ", and its automated sync may still be suspended", id="one-name-said-twice"),
     # Somebody else stopped it, before Argus came.
-    pytest.param(ReplicaUndo(application=SOME_APPLICATION, was_replicas=THE_COUNT_IT_WAS_RUNNING,
+    pytest.param(ReplicaUndo(service=SOME_OTHER_SERVICE, was_replicas=THE_COUNT_IT_WAS_RUNNING,
                              was_reconciling_itself=False), "", id="stopped-already"),
     pytest.param(FlagUndo(flag=SOME_FLAG, was_enabled=True), "", id="flag"),
     pytest.param(None, "", id="nothing-to-put-back")
@@ -696,7 +730,8 @@ def _the_wire_shape_of_an_accelerator_pin(was_pinned_to: str | None) -> dict[str
     it."""
     return {
         "kind": A_PIN_TO_A_CARD,
-        "application": SOME_APPLICATION,
+        "application": SOME_OTHER_SERVICE,
+        "deployed_as": None,
         "was_pinned_to": was_pinned_to,
         "pinned_to": SOME_CARD,
         "was_reconciling_itself": True,
@@ -727,7 +762,8 @@ def _the_wire_shape_of_a_rollback(*, was_reconciling_itself: bool) -> dict[str, 
     """One rollback as the write tier reports it, before anything has read it."""
     return {
         "kind": A_CONFIG_ROLLBACK,
-        "application": SOME_APPLICATION,
+        "application": SOME_OTHER_SERVICE,
+        "deployed_as": None,
         "was_on": {"id": THE_DEPLOYMENT_IT_WAS_ON, "revision": THE_REVISION_IT_WAS_ON},
         "rolled_back_to": {"id": THE_DEPLOYMENT_IT_ROLLED_BACK_TO,
                            "revision": THE_REVISION_IT_ROLLED_BACK_TO},
@@ -740,7 +776,8 @@ def _the_wire_shape_of_a_scale_out(*, was_reconciling_itself: bool) -> dict[str,
     """One scale-out as the write tier reports it, before anything has read it."""
     return {
         "kind": A_RESIZE,
-        "application": SOME_APPLICATION,
+        "application": SOME_OTHER_SERVICE,
+        "deployed_as": None,
         "was_replicas": THE_COUNT_IT_WAS_RUNNING,
         "replicas_asked_for": THE_COUNT_IT_ASKED_FOR,
         "was_reconciling_itself": was_reconciling_itself,

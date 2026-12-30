@@ -34,7 +34,7 @@ class ChangeSource(Protocol):
 
     def __call__(
         self,
-        application: str,
+        service: str,
         *,
         window: Window,
         excluding_argus_s_own: bool

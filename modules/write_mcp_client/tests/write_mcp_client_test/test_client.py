@@ -55,8 +55,8 @@ from mitigation_contract import (
     FlagUndo,
     Made,
     OnAFlag,
-    OnAnApplication,
-    OnAnApplicationsCard,
+    OnAService,
+    OnAServicesCard,
     OutcomeUnknown,
     PinAutoscaler,
     PinToAccelerator,
@@ -74,7 +74,9 @@ from pydantic import BaseModel
 from write_mcp_client import WriteTier, write_mcp
 
 from write_mcp_client_test.a_running_deployment_platform import (
-    SOME_APPLICATION,
+    SOME_SERVICE as SOME_OTHER_SERVICE,
+)
+from write_mcp_client_test.a_running_deployment_platform import (
     THE_AUTOSCALER_CEILING,
     THE_AUTOSCALER_FLOOR,
     THE_COUNT_RUNNING,
@@ -93,17 +95,17 @@ SOME_CARD = "Tesla-V100-SXM2-16GB"
 SOME_FLAG = "monthly-spend-feature"
 WHOSE_FLAG_IT_IS = "monthly-spend"
 
-# What a change to the platform is asked for with: the application, and for a
+# What a change to the platform is asked for with: the service, and for a
 # pin to a card the card beside it.
-THE_APPLICATION = OnAnApplication(application=SOME_APPLICATION)
-THE_APPLICATION_ON_SOME_CARD = OnAnApplicationsCard(application=SOME_APPLICATION,
-                                                    accelerator=SOME_CARD)
+THE_SERVICE = OnAService(service=SOME_OTHER_SERVICE)
+THE_SERVICE_ON_SOME_CARD = OnAServicesCard(service=SOME_OTHER_SERVICE,
+                                           accelerator=SOME_CARD)
 
 
 # The rollback the platform's history plans: from the entry running back to the
 # one before it, from a platform reconciling the application itself.
 THE_ROLLBACK_PLANNED = DeploymentRollbackUndo(
-    application=SOME_APPLICATION,
+    service=SOME_OTHER_SERVICE,
     was_on=DeploymentRef(id=str(THE_HISTORY_RUNNING_NOW), revision=THE_REVISION_RUNNING_NOW),
     rolled_back_to=DeploymentRef(id=str(THE_HISTORY_BEFORE_IT), revision=THE_REVISION_BEFORE_IT),
     was_reconciling_itself=True
@@ -112,7 +114,7 @@ THE_ROLLBACK_PLANNED = DeploymentRollbackUndo(
 
 # Twice the count running, under the most replicas Argus may ask for.
 THE_SCALE_OUT_PLANNED = ReplicaUndo(
-    application=SOME_APPLICATION,
+    service=SOME_OTHER_SERVICE,
     was_replicas=THE_COUNT_RUNNING,
     replicas_asked_for=2 * THE_COUNT_RUNNING,
     was_reconciling_itself=True
@@ -121,7 +123,7 @@ THE_SCALE_OUT_PLANNED = ReplicaUndo(
 
 # The floor raised to the ceiling, which is under the most Argus may ask for.
 THE_AUTOSCALER_PIN_PLANNED = AutoscalerUndo(
-    application=SOME_APPLICATION,
+    service=SOME_OTHER_SERVICE,
     was_min_replicas=THE_AUTOSCALER_FLOOR,
     min_replicas_asked_for=THE_AUTOSCALER_CEILING,
     was_reconciling_itself=True
@@ -130,7 +132,7 @@ THE_AUTOSCALER_PIN_PLANNED = AutoscalerUndo(
 
 # From a Deployment held to no card.
 THE_ACCELERATOR_PIN_PLANNED = AcceleratorPinUndo(
-    application=SOME_APPLICATION,
+    service=SOME_OTHER_SERVICE,
     was_pinned_to=None,
     pinned_to=SOME_CARD,
     was_reconciling_itself=True
@@ -228,13 +230,13 @@ DONT_CARE_PLANNED_ACCELERATOR_PIN = Planned(descriptor=THE_ACCELERATOR_PIN_PLANN
 EVERY_READ_OF_THE_WRITE_TIER = [
     pytest.param(lambda tier: tier.plan(
         FLAG_CHANGES, OnAFlag(flag=SOME_FLAG, enabled=False)), id="plan-flag"),
-    pytest.param(lambda tier: tier.plan(ROLLBACKS, THE_APPLICATION),
+    pytest.param(lambda tier: tier.plan(ROLLBACKS, THE_SERVICE),
                  id="plan-rollback"),
-    pytest.param(lambda tier: tier.plan(SCALE_OUTS, THE_APPLICATION),
+    pytest.param(lambda tier: tier.plan(SCALE_OUTS, THE_SERVICE),
                  id="plan-scale-out"),
-    pytest.param(lambda tier: tier.plan(AUTOSCALER_PINS, THE_APPLICATION),
+    pytest.param(lambda tier: tier.plan(AUTOSCALER_PINS, THE_SERVICE),
                  id="plan-autoscaler-pin"),
-    pytest.param(lambda tier: tier.plan(ACCELERATOR_PINS, THE_APPLICATION_ON_SOME_CARD),
+    pytest.param(lambda tier: tier.plan(ACCELERATOR_PINS, THE_SERVICE_ON_SOME_CARD),
                  id="plan-accelerator-pin"),
     pytest.param(lambda tier: tier.was_made(FLAG_CHANGES, DONT_CARE_PLANNED_FLAG),
                  id="whether-flag-was-made"),
@@ -303,8 +305,8 @@ WRITTEN_HERE: Final[Mapping[type[ActionKind], _Written]] = {
         }
     ),
     RollBackDeployment: _Written(
-        asked=THE_APPLICATION,
-        asked_with={"application": SOME_APPLICATION},
+        asked=THE_SERVICE,
+        asked_with={"application": SOME_OTHER_SERVICE},
         undo=THE_ROLLBACK_PLANNED,
         beside_the_plan={},
         tools={
@@ -316,8 +318,8 @@ WRITTEN_HERE: Final[Mapping[type[ActionKind], _Written]] = {
         }
     ),
     ScaleOut: _Written(
-        asked=THE_APPLICATION,
-        asked_with={"application": SOME_APPLICATION},
+        asked=THE_SERVICE,
+        asked_with={"application": SOME_OTHER_SERVICE},
         undo=THE_SCALE_OUT_PLANNED,
         beside_the_plan={},
         tools={
@@ -329,8 +331,8 @@ WRITTEN_HERE: Final[Mapping[type[ActionKind], _Written]] = {
         }
     ),
     PinAutoscaler: _Written(
-        asked=THE_APPLICATION,
-        asked_with={"application": SOME_APPLICATION},
+        asked=THE_SERVICE,
+        asked_with={"application": SOME_OTHER_SERVICE},
         undo=THE_AUTOSCALER_PIN_PLANNED,
         beside_the_plan={},
         tools={
@@ -342,8 +344,8 @@ WRITTEN_HERE: Final[Mapping[type[ActionKind], _Written]] = {
         }
     ),
     PinToAccelerator: _Written(
-        asked=THE_APPLICATION_ON_SOME_CARD,
-        asked_with={"application": SOME_APPLICATION, "accelerator": SOME_CARD},
+        asked=THE_SERVICE_ON_SOME_CARD,
+        asked_with={"application": SOME_OTHER_SERVICE, "accelerator": SOME_CARD},
         undo=THE_ACCELERATOR_PIN_PLANNED,
         beside_the_plan={},
         tools={

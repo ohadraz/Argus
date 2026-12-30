@@ -53,7 +53,7 @@ from deployment_platform_test.framework.refusals import (
 )
 from deployment_platform_test.framework.resuming import it_was_made
 
-SOME_APPLICATION = "io-shop"
+SOME_SERVICE = "io-shop"
 SOME_CARD = "Tesla-T4"
 SOME_OTHER_CARD = "Tesla-V100-SXM2-16GB"
 SOME_MARK = a_mark()
@@ -67,7 +67,7 @@ GONE = Place(taken_away=WHAT_TOOK_IT_AWAY)
 MOVED_BY_SOMETHING_ELSE = Place(says_nothing=True)
 
 # From no card at all: a value that is really there, and really nothing.
-A_CHANGE_FROM_NOTHING = AcceleratorPinUndo(application=SOME_APPLICATION, was_pinned_to=None,
+A_CHANGE_FROM_NOTHING = AcceleratorPinUndo(service=SOME_SERVICE, was_pinned_to=None,
                                            pinned_to=SOME_CARD, was_reconciling_itself=True)
 A_PLAN_FROM_NOTHING = Planned(descriptor=A_CHANGE_FROM_NOTHING, since=DONT_CARE_SINCE)
 
@@ -86,7 +86,7 @@ SOME_WORDS: Words[AcceleratorPinUndo, str | None] = Words(
     as_it_reads=lambda application, reading: f"{application} is held to {reading.value}",
     neither=lambda record: f"neither {record.was_pinned_to} nor {record.pinned_to}",
     could_not_read=lambda application: f"could not read {application}",
-    could_not_write=lambda record: f"could not pin {record.application}"
+    could_not_write=lambda record: f"could not pin {record.service}"
 )
 
 type _AChange = MarkedChange[AcceleratorPinUndo, AcceleratorPinRestored, str | None]

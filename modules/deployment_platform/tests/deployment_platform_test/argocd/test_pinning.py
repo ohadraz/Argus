@@ -95,7 +95,13 @@ from deployment_platform_test.framework.assertions import (
     the_sync_policy_was_not_touched,
     the_time_was_read_first,
 )
-from deployment_platform_test.framework.deploying import every_service_deployed
+from deployment_platform_test.framework.deploying import (
+    EVERY_NAME_IT_MAY_HAVE_THERE,
+    SOME_NAME_OF_THE_PLATFORM_S,
+    called_something_else,
+    every_service_deployed,
+    its_record_says_it_is_called,
+)
 from deployment_platform_test.framework.marks import (
     ANOTHER_CLAIM,
     THE_MOMENT_A_MARK_SAYS,
@@ -127,7 +133,7 @@ from deployment_platform_test.framework.resuming import (
     nothing_landed,
 )
 
-SOME_APPLICATION = "io-shop"
+SOME_SERVICE = "io-shop"
 
 # The most replicas Argus may ask for of it.
 THE_MOST = 12
@@ -165,11 +171,14 @@ A_FLOOR_SOMEBODY_SET = THE_FLOOR + 1
 # `min_replicas_asked_for` is the ceiling only while the ceiling is at or below
 # the most replicas Argus may ask for, which six is.
 THE_SUSPENSION = AutoscalerUndo(
-    application=SOME_APPLICATION,
+    service=SOME_SERVICE,
     was_min_replicas=THE_FLOOR,
     min_replicas_asked_for=THE_CEILING,
     was_reconciling_itself=True
 )
+
+# How every service of these cases is deployed.
+DEPLOYED_AS = every_service_deployed(most_replicas=THE_MOST)
 
 # Where the change under test logs its records.
 ITS_LOGGER = "deployment_platform.argocd.pinning"
@@ -232,6 +241,22 @@ def a_platform_as_the_pin_left_it(floor: int = THE_CEILING,
 
 
 @pytest.mark.unit
+@pytest.mark.parametrize("some_name", EVERY_NAME_IT_MAY_HAVE_THERE)
+def test_a_plan_records_what_the_platform_calls_the_service_where_that_differs(
+    some_name: str | None
+) -> None:
+    # Whoever turns the sync back on by hand looks for it under the platform's name.
+    platform = a_platform()
+
+    Scenario() \
+        .given(platform) \
+        .when(lambda: plan_autoscaler_pin(
+            SOME_SERVICE, platform, every_service_deployed(called=some_name)
+        )) \
+        .then(its_record_says_it_is_called(some_name))
+
+
+@pytest.mark.unit
 def test_a_plan_raises_the_floor_to_the_ceiling() -> None:
     # To the ceiling and no further, because the ceiling is a bound a human
     # declared. The count is not Argus's to choose even in principle: what it is
@@ -240,7 +265,7 @@ def test_a_plan_raises_the_floor_to_the_ceiling() -> None:
 
     Scenario() \
         .given(platform) \
-        .when(lambda: plan_autoscaler_pin(SOME_APPLICATION, platform, most=THE_MOST)) \
+        .when(lambda: plan_autoscaler_pin(SOME_SERVICE, platform, DEPLOYED_AS)) \
         .then(_the_plan_records_the_floor_it_asks_for(THE_CEILING))
 
 
@@ -253,7 +278,7 @@ def test_the_bounds_a_plan_reads_are_the_autoscaler_the_platform_named() -> None
 
     Scenario() \
         .given(platform) \
-        .when(lambda: plan_autoscaler_pin(SOME_APPLICATION, platform, most=THE_MOST)) \
+        .when(lambda: plan_autoscaler_pin(SOME_SERVICE, platform, DEPLOYED_AS)) \
         .then(_the_bounds_were_read_of(platform, SOME_AUTOSCALER))
 
 
@@ -266,7 +291,7 @@ def test_an_application_with_no_autoscaler_is_refused_by_the_plan() -> None:
 
     Scenario() \
         .given(platform) \
-        .when(attempting(lambda: plan_autoscaler_pin(SOME_APPLICATION, platform, most=THE_MOST))) \
+        .when(attempting(lambda: plan_autoscaler_pin(SOME_SERVICE, platform, DEPLOYED_AS))) \
         .then(all_of(
             an_error_was_raised(PinRefused),
             _nothing_was_changed(platform)
@@ -286,7 +311,7 @@ def test_a_ceiling_past_what_argus_may_ask_for_is_clamped_to_it() -> None:
 
     Scenario() \
         .given(platform) \
-        .when(lambda: plan_autoscaler_pin(SOME_APPLICATION, platform, most=THE_MOST)) \
+        .when(lambda: plan_autoscaler_pin(SOME_SERVICE, platform, DEPLOYED_AS)) \
         .then(_the_plan_records_the_floor_it_asks_for(THE_MOST))
 
 
@@ -296,7 +321,7 @@ def test_a_plan_records_the_floor_and_the_policy_it_found() -> None:
 
     Scenario() \
         .given(platform) \
-        .when(lambda: plan_autoscaler_pin(SOME_APPLICATION, platform, most=THE_MOST)) \
+        .when(lambda: plan_autoscaler_pin(SOME_SERVICE, platform, DEPLOYED_AS)) \
         .then(all_of(
             _the_plan_records_the_floor(THE_FLOOR),
             _the_plan_records_sync_was(syncing=True)
@@ -312,7 +337,7 @@ def test_a_plan_records_sync_as_it_was_found_off() -> None:
 
     Scenario() \
         .given(platform) \
-        .when(lambda: plan_autoscaler_pin(SOME_APPLICATION, platform, most=THE_MOST)) \
+        .when(lambda: plan_autoscaler_pin(SOME_SERVICE, platform, DEPLOYED_AS)) \
         .then(_the_plan_records_sync_was(syncing=False))
 
 
@@ -323,7 +348,7 @@ def test_a_plan_is_dated_by_the_platforms_own_clock() -> None:
 
     Scenario() \
         .given(platform) \
-        .when(lambda: plan_autoscaler_pin(SOME_APPLICATION, platform, most=THE_MOST)) \
+        .when(lambda: plan_autoscaler_pin(SOME_SERVICE, platform, DEPLOYED_AS)) \
         .then(the_plan_is_dated(SOME_TIME_ON_THE_PLATFORM))
 
 
@@ -335,7 +360,7 @@ def test_a_plan_reads_the_platforms_clock_before_the_state_it_dates() -> None:
 
     Scenario() \
         .given(platform) \
-        .when(lambda: plan_autoscaler_pin(SOME_APPLICATION, platform, most=THE_MOST)) \
+        .when(lambda: plan_autoscaler_pin(SOME_SERVICE, platform, DEPLOYED_AS)) \
         .then(the_time_was_read_first(platform))
 
 
@@ -347,7 +372,7 @@ def test_a_plan_changes_nothing() -> None:
 
     Scenario() \
         .given(platform) \
-        .when(lambda: plan_autoscaler_pin(SOME_APPLICATION, platform, most=THE_MOST)) \
+        .when(lambda: plan_autoscaler_pin(SOME_SERVICE, platform, DEPLOYED_AS)) \
         .then(_nothing_was_written(platform))
 
 
@@ -361,7 +386,7 @@ def test_an_autoscaler_already_held_still_is_refused_by_the_plan() -> None:
 
     Scenario() \
         .given(platform) \
-        .when(attempting(lambda: plan_autoscaler_pin(SOME_APPLICATION, platform, most=THE_MOST))) \
+        .when(attempting(lambda: plan_autoscaler_pin(SOME_SERVICE, platform, DEPLOYED_AS))) \
         .then(all_of(
             an_error_was_raised(AlreadyHeldStill),
             _nothing_was_changed(platform)
@@ -375,7 +400,7 @@ def test_an_autoscaler_held_at_one_replica_is_refused_in_the_singular() -> None:
 
     Scenario() \
         .given(platform) \
-        .when(attempting(lambda: plan_autoscaler_pin(SOME_APPLICATION, platform, most=THE_MOST))) \
+        .when(attempting(lambda: plan_autoscaler_pin(SOME_SERVICE, platform, DEPLOYED_AS))) \
         .then(all_of(
             an_error_was_raised(AlreadyHeldStill),
             the_error_mentioned("may fall to [1] replica and")
@@ -394,7 +419,7 @@ def test_a_floor_already_past_what_argus_may_ask_for_is_refused() -> None:
 
     Scenario() \
         .given(platform) \
-        .when(attempting(lambda: plan_autoscaler_pin(SOME_APPLICATION, platform, most=THE_MOST))) \
+        .when(attempting(lambda: plan_autoscaler_pin(SOME_SERVICE, platform, DEPLOYED_AS))) \
         .then(all_of(
             an_error_was_raised(AlreadyHeldStill),
             _nothing_was_changed(platform)
@@ -411,7 +436,7 @@ def test_an_autoscaler_with_no_room_refuses_in_a_way_a_caller_can_recognise() ->
 
     Scenario() \
         .given(platform) \
-        .when(attempting(lambda: plan_autoscaler_pin(SOME_APPLICATION, platform, most=THE_MOST))) \
+        .when(attempting(lambda: plan_autoscaler_pin(SOME_SERVICE, platform, DEPLOYED_AS))) \
         .then(its_kind_is(ChangeRefusalKind.EXHAUSTED))
 
 
@@ -422,7 +447,7 @@ def test_a_platform_that_will_not_answer_is_not_planned_on() -> None:
 
     Scenario() \
         .given(platform) \
-        .when(attempting(lambda: plan_autoscaler_pin(SOME_APPLICATION, platform, most=THE_MOST))) \
+        .when(attempting(lambda: plan_autoscaler_pin(SOME_SERVICE, platform, DEPLOYED_AS))) \
         .then(all_of(
             an_error_was_raised(PinRefused),
             _nothing_was_changed(platform)
@@ -441,7 +466,7 @@ def test_bounds_the_platform_would_not_report_are_not_planned_on() -> None:
 
     Scenario() \
         .given(platform) \
-        .when(attempting(lambda: plan_autoscaler_pin(SOME_APPLICATION, platform, most=THE_MOST))) \
+        .when(attempting(lambda: plan_autoscaler_pin(SOME_SERVICE, platform, DEPLOYED_AS))) \
         .then(all_of(
             an_error_was_raised(PinRefused),
             _nothing_was_changed(platform)
@@ -458,7 +483,7 @@ def test_a_platform_that_never_answered_the_read_is_reported_as_unreachable() ->
 
     Scenario() \
         .given(platform) \
-        .when(attempting(lambda: plan_autoscaler_pin(SOME_APPLICATION, platform, most=THE_MOST))) \
+        .when(attempting(lambda: plan_autoscaler_pin(SOME_SERVICE, platform, DEPLOYED_AS))) \
         .then(_it_is_reported_as_an_unreachable_platform())
 
 
@@ -470,7 +495,7 @@ def test_a_platform_that_would_not_say_its_time_is_not_planned_on() -> None:
 
     Scenario() \
         .given(platform) \
-        .when(attempting(lambda: plan_autoscaler_pin(SOME_APPLICATION, platform, most=THE_MOST))) \
+        .when(attempting(lambda: plan_autoscaler_pin(SOME_SERVICE, platform, DEPLOYED_AS))) \
         .then(all_of(
             _it_is_reported_as_an_unreachable_platform(),
             it_left_behind(None),
@@ -486,7 +511,7 @@ def test_bounds_the_platform_would_not_give_are_known_to_have_changed_nothing() 
 
     Scenario() \
         .given(platform) \
-        .when(attempting(lambda: plan_autoscaler_pin(SOME_APPLICATION, platform, most=THE_MOST))) \
+        .when(attempting(lambda: plan_autoscaler_pin(SOME_SERVICE, platform, DEPLOYED_AS))) \
         .then(all_of(
             it_was_refused_as(PinRefused),
             it_is_refused_as_unreachable(expected=False),
@@ -504,7 +529,7 @@ def test_asking_whether_it_syncs_itself_is_a_read_and_changes_nothing() -> None:
 
     Scenario() \
         .given(platform) \
-        .when(attempting(lambda: plan_autoscaler_pin(SOME_APPLICATION, platform, most=THE_MOST))) \
+        .when(attempting(lambda: plan_autoscaler_pin(SOME_SERVICE, platform, DEPLOYED_AS))) \
         .then(all_of(
             it_is_refused_as_unreachable(expected=True),
             what_it_left_is_known(expected=True),
@@ -1460,9 +1485,29 @@ def test_a_pin_is_logged(caplog: pytest.LogCaptureFixture) -> None:
         .then(
             one_record_was_logged(caplog, ITS_LOGGER, logging.INFO,
                                   "autoscaler floor raised",
-                                  values={"application": SOME_APPLICATION,
+                                  values={"service": SOME_SERVICE,
                                           "from_floor": THE_FLOOR,
                                           "to_floor": THE_CEILING})
+        )
+
+
+@pytest.mark.unit
+def test_a_pin_is_logged_under_both_names_where_the_platform_s_differs(
+    caplog: pytest.LogCaptureFixture
+) -> None:
+    platform = a_platform()
+
+    Scenario() \
+        .given(
+            calling(lambda: caplog.set_level(logging.INFO)),
+            a_plan := called_something_else(_a_plan(was_reconciling_itself=True))
+        ) \
+        .when(lambda: _pins(platform).make(a_plan, SOME_MARK)) \
+        .then(
+            one_record_was_logged(caplog, ITS_LOGGER, logging.INFO,
+                                  "autoscaler floor raised",
+                                  values={"service": SOME_SERVICE,
+                                          "application": SOME_NAME_OF_THE_PLATFORM_S})
         )
 
 
@@ -1484,7 +1529,7 @@ def test_a_pin_refused_after_sync_was_suspended_is_logged_as_a_warning(
         .then(
             one_record_was_logged(caplog, ITS_LOGGER, logging.WARNING,
                                   "autoscaler pin refused",
-                                  values={"application": SOME_APPLICATION,
+                                  values={"service": SOME_SERVICE,
                                           "sync_suspended": True,
                                           "failure": some_failure})
         )
@@ -1504,7 +1549,7 @@ def test_a_complete_restore_is_logged(caplog: pytest.LogCaptureFixture) -> None:
         .then(
             one_record_was_logged(caplog, ITS_LOGGER, logging.INFO,
                                   "change restored",
-                                  values={"application": SOME_APPLICATION,
+                                  values={"service": SOME_SERVICE,
                                           "put_back_of": "autoscaler floor"})
         )
 
@@ -1524,7 +1569,7 @@ def test_a_restore_that_only_managed_the_floor_is_logged_as_a_warning(
         .then(
             one_record_was_logged(caplog, ITS_LOGGER, logging.WARNING,
                                   "change not fully restored",
-                                  values={"application": SOME_APPLICATION,
+                                  values={"service": SOME_SERVICE,
                                           "put_back_of": "autoscaler floor",
                                           "its_own_half_put_back": True,
                                           "reconciliation_put_back": False})
@@ -1546,7 +1591,7 @@ def test_a_restore_step_that_failed_is_logged_as_an_error(
         .then(
             one_record_was_logged(caplog, ITS_LOGGER, logging.ERROR,
                                   "restore step failed",
-                                  values={"application": SOME_APPLICATION,
+                                  values={"service": SOME_SERVICE,
                                           "step": "automated sync"},
                                   failure=DeploymentPlatformUnavailable)
         )
@@ -1626,7 +1671,7 @@ def _where_somebody_sets_a_floor_while_the_sync_is_read(platform: Any, floor: in
 
 def _a_descriptor(*, was_reconciling_itself: bool) -> AutoscalerUndo:
     return AutoscalerUndo(
-        application=SOME_APPLICATION,
+        service=SOME_SERVICE,
         was_min_replicas=THE_FLOOR,
         min_replicas_asked_for=THE_CEILING,
         was_reconciling_itself=was_reconciling_itself
@@ -1742,10 +1787,10 @@ def _it_asked_for_a_floor_of(platform: Any, floor: int) -> Assertion[object]:
     def assertion(dont_care_result: object) -> bool:
         asked = [call.args[:3] for call in platform.set_autoscaler_floor.call_args_list]
 
-        if asked != [(SOME_APPLICATION, SOME_AUTOSCALER, floor)]:
+        if asked != [(SOME_SERVICE, SOME_AUTOSCALER, floor)]:
             raise AssertionError(
                 f"Expected one floor of [{floor}] written to {SOME_AUTOSCALER} of "
-                f"[{SOME_APPLICATION}], and the platform was asked {asked}."
+                f"[{SOME_SERVICE}], and the platform was asked {asked}."
             )
 
         return True
@@ -1757,7 +1802,7 @@ def _the_bounds_were_read_of(platform: Any, autoscaler: Autoscaler) -> Assertion
     def assertion(dont_care_result: object) -> bool:
         asked = [call.args for call in platform.autoscaler_bounds.call_args_list]
 
-        if asked != [(SOME_APPLICATION, autoscaler)]:
+        if asked != [(SOME_SERVICE, autoscaler)]:
             raise AssertionError(
                 f"Expected the bounds of {autoscaler} to be read, as the platform "
                 f"named it, and the platform was asked {asked}."
@@ -1772,9 +1817,9 @@ def _the_autoscaler_was_asked_for(platform: Any) -> Assertion[object]:
     def assertion(dont_care_result: object) -> bool:
         asked = [call.args for call in platform.autoscaler_of.call_args_list]
 
-        if asked != [(SOME_APPLICATION,)]:
+        if asked != [(SOME_SERVICE,)]:
             raise AssertionError(
-                f"Expected the platform to be asked where [{SOME_APPLICATION}]'s "
+                f"Expected the platform to be asked where [{SOME_SERVICE}]'s "
                 f"autoscaler is, and it was asked {asked}."
             )
 

@@ -26,6 +26,27 @@ the platform.
 - **WHEN** the read server is built
 - **THEN** what it is handed offers only the platform's reads
 
+### Requirement: A change is asked for by the service, and its record says what the platform calls it
+The port SHALL be asked for a change by the service's name, and the record a plan
+and a change answer with SHALL name the service, since a put-back asks by it.
+Where a deployment declares that the platform calls the service something else, the
+record SHALL say that name beside the service's, and where it does not the record
+SHALL say none. Whatever asks a person to turn the platform's own reconciliation
+back on SHALL name it as the platform does.
+
+The key the service is written under - in the tools' arguments, in a stored record
+and in a saved walk - SHALL be `application`, whatever the code calls it.
+
+#### Scenario: A service the platform has under another name
+- **GIVEN** a service declared as deployed under another application name
+- **WHEN** a change of it is planned and made
+- **THEN** the record names the service, and says the platform's name beside it
+
+#### Scenario: A service the platform has under its own name
+- **GIVEN** a service nobody declared under another name
+- **WHEN** a change of it is planned
+- **THEN** the record says no other name
+
 ### Requirement: An unreachable platform is told apart from a refusal
 The adapter SHALL report a request that never got an answer - a transport failure,
 or a status of the server's own fault (5xx) - as the platform being unreachable,

@@ -42,7 +42,7 @@ THE_MOMENT_IT_WAS_CLAIMED = datetime(2026, 9, 19, 11, 4, tzinfo=UTC)
 # The platform's clock, read before the state the plan was worked out from -
 # which is before the claim.
 SOME_MOMENT_THE_STATE_WAS_READ = datetime(2026, 9, 19, 11, 3, 52, tzinfo=UTC)
-SOME_APPLICATION = "io-shop"
+SOME_SERVICE = "io-shop"
 SOME_DEPLOYMENT_IT_WAS_ON = "2"
 SOME_REVISION_IT_WAS_ON = "0d8e826225f0de73958a8a8dd3d867b2ae249e72"
 SOME_DEPLOYMENT_IT_ROLLED_BACK_TO = "1"
@@ -117,7 +117,7 @@ def test_a_row_claimed_with_a_plan_reads_back_the_change_it_planned() -> None:
     # columns become the one value they are: a plan and the moment its state
     # was read, neither of which means anything without the other.
     some_plan = DeploymentRollbackUndo(
-        application=SOME_APPLICATION,
+        service=SOME_SERVICE,
         was_on=DeploymentRef(id=SOME_DEPLOYMENT_IT_WAS_ON, revision=SOME_REVISION_IT_WAS_ON),
         rolled_back_to=DeploymentRef(id=SOME_DEPLOYMENT_IT_ROLLED_BACK_TO,
                                      revision=SOME_REVISION_IT_ROLLED_BACK_TO),
@@ -127,7 +127,7 @@ def test_a_row_claimed_with_a_plan_reads_back_the_change_it_planned() -> None:
         **_a_row_whose_outcome_is(None),
         "plan": {
             "kind": "deployment-revision",
-            "application": some_plan.application,
+            "application": some_plan.service,
             "was_on": {"id": some_plan.was_on.id, "revision": some_plan.was_on.revision},
             "rolled_back_to": {"id": some_plan.rolled_back_to.id,
                                "revision": some_plan.rolled_back_to.revision},

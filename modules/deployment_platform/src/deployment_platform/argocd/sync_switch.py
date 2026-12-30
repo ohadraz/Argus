@@ -36,6 +36,9 @@ import logging
 from collections.abc import Callable
 from enum import Enum, auto
 
+from mitigation_contract import PlatformUndo
+
+from deployment_platform.argocd.logged import whose_it_is
 from deployment_platform.argocd.server import ArgoCdServer, MarkFound
 from deployment_platform.failures import DeploymentPlatformError
 from deployment_platform.port import Mark
@@ -91,7 +94,7 @@ def is_this_claim_s(marked_by: MarkFound | None, claim: Mark | str) -> bool:
     return marked_by is not None and marked_by.action_id == action_id
 
 
-def suspend_where_it_is_to_be(application: str,
+def suspend_where_it_is_to_be(service: str,
                               switch: Switch,
                               platform: ArgoCdServer,
                               mark: Mark,
@@ -108,20 +111,18 @@ def suspend_where_it_is_to_be(application: str,
         return
 
     try:
-        platform.suspend_sync(application, mark)
+        platform.suspend_sync(service, mark)
     except DeploymentPlatformError as error:
         raise refusing(
-            f"could not suspend the sync of [{application}]: {error}", error
+            f"could not suspend the sync of [{service}]: {error}", error
         ) from error
 
 
-def suspension_still_stands(application: str,
+def suspension_still_stands(record: PlatformUndo,
                             platform: ArgoCdServer,
-                            logger: logging.Logger,
-                            *,
-                            was_reconciling_itself: bool) -> bool | None:
-    """Whether the reconciliation Argus suspended still stands, for a change
-    somebody set since - read from the platform, `None` where the read fails.
+                            logger: logging.Logger) -> bool | None:
+    """Whether the reconciliation Argus suspended for the change `record` tells of still
+    stands, where somebody set it since - read from the platform, `None` where the read fails.
 
     Read rather than taken from the descriptor, because only the platform knows:
     a person who reverted in git and turned sync back on has ended Argus's
@@ -130,27 +131,27 @@ def suspension_still_stands(application: str,
     told to the action's own `logger`, as everything else of its put-back is.
     """
     try:
-        syncing_now = platform.is_syncing_itself(application)
+        syncing_now = platform.is_syncing_itself(record.service)
     except DeploymentPlatformError:
         logger.exception("restore check failed",
-                         extra={"application": application, "read": "automated sync"})
+                         extra={**whose_it_is(record), "read": "automated sync"})
         return None
 
-    return was_reconciling_itself and not syncing_now
+    return record.was_reconciling_itself and not syncing_now
 
 
-def tried(application: str,
+def tried(record: PlatformUndo,
           step: str,
           call: Callable[[], object],
           logger: logging.Logger) -> bool:
-    """Whether one step of a put-back - `call` - was made, a failure told to
-    the action's own `logger` with the `step` it was rather than raised, so the
+    """Whether one step of putting back what `record` tells of - `call` - was made, a
+    failure told to the action's own `logger` with the `step` it was rather than raised, so the
     step after it is still tried and the answer says which half is back."""
     try:
         call()
     except Exception:
         logger.exception("restore step failed",
-                         extra={"application": application, "step": step})
+                         extra={**whose_it_is(record), "step": step})
         return False
 
     return True

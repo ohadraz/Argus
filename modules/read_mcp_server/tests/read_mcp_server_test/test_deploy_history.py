@@ -36,7 +36,7 @@ from evidence_contract import ChangeEvent, ChangeKind, RevisionSource, Window
 from read_mcp_server.change_source import ChangeSourceUnavailable
 from read_mcp_server.deploy_history import fetch_deploys, the_revisions_deployed
 
-SOME_APPLICATION = "kukibuki-service"
+SOME_SERVICE = "kukibuki-service"
 A_DEPLOY_MINUTE = "2026-08-20T11:05:00Z"
 # Three deployments by who the platform says started them, told apart by
 # revision.
@@ -68,7 +68,7 @@ def test_a_recorded_deployment_becomes_a_deploy_event() -> None:
             a_deployment_of(some_revision, at=A_DEPLOY_MINUTE)
         )) \
         .when(lambda: fetch_deploys(
-            SOME_APPLICATION,
+            SOME_SERVICE,
             window=A_WINDOW_AROUND_THE_DEPLOY,
             platform=platform,
             code=a_code_host(),
@@ -94,7 +94,7 @@ def test_a_deploy_event_carries_who_deployed_it() -> None:
             )
         )) \
         .when(lambda: fetch_deploys(
-            SOME_APPLICATION,
+            SOME_SERVICE,
             window=A_WINDOW_AROUND_THE_DEPLOY,
             platform=platform,
             code=a_code_host(),
@@ -116,7 +116,7 @@ def test_argus_s_own_deployments_are_left_out_where_asked() -> None:
             a_deployment_of(NOBODY_CAN_SAY_WHOSE, at=A_DEPLOY_MINUTE, made_by_argus=None)
         )) \
         .when(lambda: fetch_deploys(
-            SOME_APPLICATION,
+            SOME_SERVICE,
             window=A_WINDOW_AROUND_THE_DEPLOY,
             platform=platform,
             code=a_code_host(),
@@ -135,7 +135,7 @@ def test_argus_s_own_deployments_are_kept_where_not_asked() -> None:
             a_deployment_of(ARGUS_S_ROLLBACK, at=A_DEPLOY_MINUTE, made_by_argus=True)
         )) \
         .when(lambda: fetch_deploys(
-            SOME_APPLICATION,
+            SOME_SERVICE,
             window=A_WINDOW_AROUND_THE_DEPLOY,
             platform=platform,
             code=a_code_host(),
@@ -165,7 +165,7 @@ def test_a_deploy_says_what_it_shipped_and_not_only_that_it_happened() -> None:
             a_deployment_of("dont-care-revision", at=A_DEPLOY_MINUTE, path=some_path)
         )) \
         .when(lambda: fetch_deploys(
-            SOME_APPLICATION,
+            SOME_SERVICE,
             window=A_WINDOW_AROUND_THE_DEPLOY,
             platform=platform,
             code=a_code_host(),
@@ -199,7 +199,7 @@ def test_a_deploy_says_its_revision_and_which_repository_and_directory_it_came_f
             a_deployment_of("9f4c1e7b", at=A_DEPLOY_MINUTE, repo_url=repo_url, path=path)
         )) \
         .when(lambda: fetch_deploys(
-            SOME_APPLICATION,
+            SOME_SERVICE,
             window=A_WINDOW_AROUND_THE_DEPLOY,
             platform=platform,
             code=a_code_host(),
@@ -225,7 +225,7 @@ def test_a_deploy_carries_where_the_code_host_says_its_revision_can_be_opened() 
                             path=some_path)
         )) \
         .when(lambda: fetch_deploys(
-            SOME_APPLICATION,
+            SOME_SERVICE,
             window=A_WINDOW_AROUND_THE_DEPLOY,
             platform=platform,
             code=code,
@@ -246,7 +246,7 @@ def test_a_deploy_from_no_repository_said_has_no_revision_to_open() -> None:
             a_deployment_of("9f4c1e7b", at=A_DEPLOY_MINUTE, repo_url=None)
         )) \
         .when(lambda: fetch_deploys(
-            SOME_APPLICATION,
+            SOME_SERVICE,
             window=A_WINDOW_AROUND_THE_DEPLOY,
             platform=platform,
             code=code,
@@ -270,7 +270,7 @@ def test_deploys_outside_the_window_are_discarded() -> None:
             a_deployment_of("deployed-after-the-window", at=after_the_window)
         )) \
         .when(lambda: fetch_deploys(
-            SOME_APPLICATION,
+            SOME_SERVICE,
             window=A_WINDOW_AROUND_THE_DEPLOY,
             platform=platform,
             code=a_code_host(),
@@ -284,7 +284,7 @@ def test_an_application_that_never_deployed_yields_no_events() -> None:
     Scenario() \
         .given(platform := _a_platform_that_recorded()) \
         .when(lambda: fetch_deploys(
-            SOME_APPLICATION,
+            SOME_SERVICE,
             window=A_WINDOW_AROUND_THE_DEPLOY,
             platform=platform,
             code=a_code_host(),
@@ -308,7 +308,7 @@ def test_a_platform_that_did_not_answer_raises_rather_than_reporting_no_changes(
     Scenario() \
         .given(platform := _a_platform_failing_with(failure)) \
         .when(attempting(lambda: fetch_deploys(
-            SOME_APPLICATION,
+            SOME_SERVICE,
             window=A_WINDOW_AROUND_THE_DEPLOY,
             platform=platform,
             code=a_code_host(),
@@ -329,7 +329,7 @@ def test_every_revision_deployed_comes_back_with_no_window_applied() -> None:
             a_deployment_of("long-ago", at=a_while_before(A_DEPLOY_MINUTE)),
             a_deployment_of("just-now", at=A_DEPLOY_MINUTE)
         )) \
-        .when(lambda: the_revisions_deployed(SOME_APPLICATION, platform=platform,
+        .when(lambda: the_revisions_deployed(SOME_SERVICE, platform=platform,
                                              code=a_code_host())) \
         .then(_the_deploys_are("long-ago", "just-now"))
 
@@ -344,7 +344,7 @@ def test_the_revisions_deployed_are_answered_oldest_first() -> None:
             a_deployment_of("second", at=A_DEPLOY_MINUTE),
             a_deployment_of("first", at=a_while_before(A_DEPLOY_MINUTE))
         )) \
-        .when(lambda: the_revisions_deployed(SOME_APPLICATION, platform=platform,
+        .when(lambda: the_revisions_deployed(SOME_SERVICE, platform=platform,
                                              code=a_code_host())) \
         .then(_the_deploys_are("first", "second"))
 
@@ -359,7 +359,7 @@ def test_a_revision_deployed_again_with_nothing_between_is_one_deployment() -> N
             a_deployment_of("synced-twice", at=A_DEPLOY_MINUTE),
             a_deployment_of("synced-twice", at=a_while_after(A_DEPLOY_MINUTE))
         )) \
-        .when(lambda: the_revisions_deployed(SOME_APPLICATION, platform=platform,
+        .when(lambda: the_revisions_deployed(SOME_SERVICE, platform=platform,
                                              code=a_code_host())) \
         .then(all_of(
             _the_deploys_are("synced-twice"),
@@ -377,7 +377,7 @@ def test_a_source_edited_at_one_revision_is_a_deployment_of_its_own() -> None:
             a_deployment_of("one-commit", at=a_while_after(A_DEPLOY_MINUTE),
                             source=THE_SOURCE_EDITED)
         )) \
-        .when(lambda: the_revisions_deployed(SOME_APPLICATION, platform=platform,
+        .when(lambda: the_revisions_deployed(SOME_SERVICE, platform=platform,
                                              code=a_code_host())) \
         .then(_the_deploys_are("one-commit", "one-commit"))
 
@@ -392,7 +392,7 @@ def test_a_revision_returned_to_is_a_deployment_of_its_own() -> None:
             a_deployment_of("bad", at=A_DEPLOY_MINUTE),
             a_deployment_of("good", at=a_while_after(A_DEPLOY_MINUTE))
         )) \
-        .when(lambda: the_revisions_deployed(SOME_APPLICATION, platform=platform,
+        .when(lambda: the_revisions_deployed(SOME_SERVICE, platform=platform,
                                              code=a_code_host())) \
         .then(_the_deploys_are("good", "bad", "good"))
 
@@ -401,7 +401,7 @@ def test_a_revision_returned_to_is_a_deployment_of_its_own() -> None:
 def test_an_application_that_never_deployed_has_no_revisions_to_answer_with() -> None:
     Scenario() \
         .given(platform := _a_platform_that_recorded()) \
-        .when(lambda: the_revisions_deployed(SOME_APPLICATION, platform=platform,
+        .when(lambda: the_revisions_deployed(SOME_SERVICE, platform=platform,
                                              code=a_code_host())) \
         .then(_no_deploys_were_returned())
 
@@ -410,9 +410,9 @@ def test_an_application_that_never_deployed_has_no_revisions_to_answer_with() ->
 def test_the_history_is_asked_of_the_application_named() -> None:
     Scenario() \
         .given(platform := _a_platform_that_recorded()) \
-        .when(lambda: the_revisions_deployed(SOME_APPLICATION, platform=platform,
+        .when(lambda: the_revisions_deployed(SOME_SERVICE, platform=platform,
                                              code=a_code_host())) \
-        .then(lambda _: _the_history_was_asked_of(platform, SOME_APPLICATION))
+        .then(lambda _: _the_history_was_asked_of(platform, SOME_SERVICE))
 
 
 @pytest.mark.unit
@@ -424,7 +424,7 @@ def test_a_deploy_is_said_in_the_one_spelling_of_its_moment() -> None:
 
     Scenario() \
         .given(platform := _a_platform_that_recorded(a_deployment)) \
-        .when(lambda: the_revisions_deployed(SOME_APPLICATION, platform=platform,
+        .when(lambda: the_revisions_deployed(SOME_SERVICE, platform=platform,
                                              code=a_code_host())) \
         .then(_the_first_deploy_took_effect_at(A_DEPLOY_MINUTE))
 
@@ -494,12 +494,12 @@ def _a_platform_failing_with(failure: DeploymentPlatformError) -> Any:
     return platform
 
 
-def _the_history_was_asked_of(platform: Any, application: str) -> bool:
+def _the_history_was_asked_of(platform: Any, service: str) -> bool:
     asked = [call.args for call in platform.deployments_of.call_args_list]
 
-    if asked != [(application,)]:
+    if asked != [(service,)]:
         raise AssertionError(
-            f"Expected the history of [{application}] to be asked for once, and "
+            f"Expected the history of [{service}] to be asked for once, and "
             f"the platform was asked {asked}."
         )
 

@@ -423,7 +423,7 @@ def _what_it_left_to_a_person(evidence: IncidentEvidence,
     turns it on reads it - said here as well, the page carried the sentence
     twice, word for word. The when stays, because off the page the item's label
     goes and a channel reading only that it was left off is told neither. Once
-    for each application, after the fix, as the action items take it. And where
+    for each service, after the fix, as the action items take it. And where
     nobody can say whether an action left it off, that, with when it goes back on
     too, and the item that sends somebody to look.
 
@@ -454,14 +454,14 @@ def _what_it_left_to_a_person(evidence: IncidentEvidence,
                f"{numbered[WRITE_THE_FIX_AGAIN]}."]
               if evidence.fix_needs_code_outside else []),
             *_the_fix_left_unproposed(evidence, numbered),
-            *(f"Argus left automatic sync of {application} off, to be turned back on "
+            *(f"Argus left automatic sync of {deployed_as} off, to be turned back on "
               f"{SYNC_GOES_BACK_ON} "
-              f"({numbered[TURN_SYNC_BACK_ON.format(application=application)]})."
-              for application in whose_sync_was_left_off(evidence)),
-            *(f"Argus may have left automatic sync of {application} off, and nobody can say: "
+              f"({numbered[TURN_SYNC_BACK_ON.format(deployed_as=deployed_as)]})."
+              for deployed_as in whose_sync_was_left_off(evidence)),
+            *(f"Argus may have left automatic sync of {deployed_as} off, and nobody can say: "
               f"somebody has to look, and turn it back on {SYNC_GOES_BACK_ON} "
-              f"({numbered[SEE_WHETHER_SYNC_IS_OFF.format(application=application)]})."
-              for application in whose_sync_may_be_off(evidence)),
+              f"({numbered[SEE_WHETHER_SYNC_IS_OFF.format(deployed_as=deployed_as)]})."
+              for deployed_as in whose_sync_may_be_off(evidence)),
             *([f"Argus recommends this and did not take it: "
                f"{as_a_sentence_goes_on(recommended).rstrip('.')}."]
               if recommended else [])]

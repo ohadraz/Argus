@@ -347,13 +347,13 @@ def _nothing_was_proposed() -> Assertion[StateDelta]:
     return assertion
 
 
-def _the_proposed_action_rolls_back(application: str) -> Assertion[StateDelta]:
+def _the_proposed_action_rolls_back(service: str) -> Assertion[StateDelta]:
     def assertion(updates: StateDelta) -> bool:
         proposed = updates.proposed_action
         if not isinstance(proposed, RollBackDeployment) \
-                or proposed.application != application:
+                or proposed.service != service:
             raise AssertionError(
-                f"Expected a rollback of [{application}], got [{proposed!r}]."
+                f"Expected a rollback of [{service}], got [{proposed!r}]."
             )
 
         return True
@@ -361,13 +361,13 @@ def _the_proposed_action_rolls_back(application: str) -> Assertion[StateDelta]:
     return assertion
 
 
-def _the_proposed_action_holds_the_fleet_to(application: str,
+def _the_proposed_action_holds_the_fleet_to(service: str,
                                             card: str) -> Assertion[StateDelta]:
     def assertion(updates: StateDelta) -> bool:
         proposed = updates.proposed_action
-        if proposed != PinToAccelerator(application=application, accelerator=card):
+        if proposed != PinToAccelerator(service=service, accelerator=card):
             raise AssertionError(
-                f"Expected [{application}] to be held to [{card}], got "
+                f"Expected [{service}] to be held to [{card}], got "
                 f"[{proposed!r}]."
             )
 

@@ -53,7 +53,7 @@ NOW: Final = datetime(2026, 11, 25, 11, 45, tzinfo=UTC)
 # Any whole number of looks.
 THE_TIME_ALLOWED: Final = timedelta(seconds=30)
 SOME_FLAG: Final = "monthly-spend-feature"
-SOME_APPLICATION: Final = "io-shop"
+SOME_SERVICE: Final = "io-shop"
 A_FLAG_PUT_BACK: Final = FlagUndo(flag=SOME_FLAG, was_enabled=True)
 SOME_FINDING: Final = "the service was still at the incident's level"
 
@@ -215,7 +215,7 @@ class _AnAttempt:
         return self.attempts.attempt(
             AttemptFor(
                 incident_id=incident_id,
-                alert=Alert(service=SOME_APPLICATION, alert_name="HighErrorRate"),
+                alert=Alert(service=SOME_SERVICE, alert_name="HighErrorRate"),
                 hypothesis=Hypothesis(
                     incident_id=incident_id, summary="kukibuki hypothesis",
                     failure_mode=FailureMode.FEATURE_FLAG_TOGGLE, confidence=0.75,
@@ -223,7 +223,7 @@ class _AnAttempt:
                 ),
                 action=action, incident_began=None
             ),
-            admit(action, alerting_service=SOME_APPLICATION, dependencies=[]),
+            admit(action, alerting_service=SOME_SERVICE, dependencies=[]),
             still_wanted=lambda: self._still_wanted
         )
 

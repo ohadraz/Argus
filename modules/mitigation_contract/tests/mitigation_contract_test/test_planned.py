@@ -36,7 +36,7 @@ from mitigation_contract import (
 )
 from pydantic import ValidationError
 
-SOME_APPLICATION = "io-shop"
+SOME_OTHER_SERVICE = "io-shop"
 SOME_FLAG = "monthly-spend-feature"
 SOME_SERVICE = "monthly-spend"
 SOME_CARD = "Tesla-V100-SXM2-16GB"
@@ -74,7 +74,8 @@ def _the_wire_shape_of_a_planned_rollback() -> dict[str, Any]:
     chosen."""
     return {
         "kind": "deployment-revision",
-        "application": SOME_APPLICATION,
+        "application": SOME_OTHER_SERVICE,
+        "deployed_as": None,
         "was_on": {"id": SOME_DEPLOYMENT_IT_WAS_ON, "revision": SOME_REVISION_IT_WAS_ON},
         "rolled_back_to": {"id": SOME_DEPLOYMENT_TO_ROLL_BACK_TO,
                            "revision": SOME_REVISION_TO_ROLL_BACK_TO},
@@ -87,7 +88,8 @@ def _the_wire_shape_of_a_planned_scale_out() -> dict[str, Any]:
     """A scale-out worked out and not yet made."""
     return {
         "kind": "replica-count",
-        "application": SOME_APPLICATION,
+        "application": SOME_OTHER_SERVICE,
+        "deployed_as": None,
         "was_replicas": SOME_COUNT_IT_WAS_RUNNING,
         "replicas_asked_for": SOME_COUNT_TO_ASK_FOR,
         "was_reconciling_itself": True,
@@ -99,7 +101,8 @@ def _the_wire_shape_of_a_planned_autoscaler_pin() -> dict[str, Any]:
     """An autoscaler's floor raise worked out and not yet made."""
     return {
         "kind": "autoscaler-floor",
-        "application": SOME_APPLICATION,
+        "application": SOME_OTHER_SERVICE,
+        "deployed_as": None,
         "was_min_replicas": SOME_FLOOR_IT_HAD,
         "min_replicas_asked_for": SOME_FLOOR_TO_ASK_FOR,
         "was_reconciling_itself": True,
@@ -111,7 +114,8 @@ def _the_wire_shape_of_a_planned_accelerator_pin() -> dict[str, Any]:
     """A pin to a card worked out and not yet made."""
     return {
         "kind": "accelerator-pin",
-        "application": SOME_APPLICATION,
+        "application": SOME_OTHER_SERVICE,
+        "deployed_as": None,
         "was_pinned_to": None,
         "pinned_to": SOME_CARD,
         "was_reconciling_itself": True,

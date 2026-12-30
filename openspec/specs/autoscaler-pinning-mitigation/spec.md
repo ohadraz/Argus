@@ -101,7 +101,7 @@ Argus authored, which is the thing no generic mitigation does.
 
 ### Requirement: The count to pin at is the tier's to resolve, and it is the ceiling
 The system SHALL NOT carry a replica count on the proposed action. The action
-SHALL name the application alone, and the tier that performs it SHALL read the
+SHALL name the service alone, and the tier that performs it SHALL read the
 autoscaler's own bounds, derive the floor to set from them, and report back what
 the floor was and what it is now.
 
@@ -145,7 +145,7 @@ has asked about its own target before it writes.
 
 #### Scenario: The action carries no number
 - **WHEN** a pin is proposed
-- **THEN** it names the application and carries no replica count
+- **THEN** it names the service and carries no replica count
 
 #### Scenario: Both floors are reported back
 - **GIVEN** an autoscaler with a floor of three and a ceiling of six

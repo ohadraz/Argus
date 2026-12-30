@@ -74,6 +74,13 @@ from deployment_platform_test.framework.assertions import (
     the_sync_policy_was_not_touched,
     the_time_was_read_first,
 )
+from deployment_platform_test.framework.deploying import (
+    EVERY_NAME_IT_MAY_HAVE_THERE,
+    SOME_NAME_OF_THE_PLATFORM_S,
+    called_something_else,
+    every_service_deployed,
+    its_record_says_it_is_called,
+)
 from deployment_platform_test.framework.marks import (
     ANOTHER_CLAIM,
     THE_MOMENT_A_MARK_SAYS,
@@ -105,7 +112,7 @@ from deployment_platform_test.framework.resuming import (
     nothing_landed,
 )
 
-SOME_APPLICATION = "io-shop"
+SOME_SERVICE = "io-shop"
 # What every pin and restore here is made under. One for the file: which action
 # a write is for is the caller's, and what is asserted is only that the writes
 # carry it.
@@ -130,18 +137,21 @@ A_CARD_SOMEBODY_CHOSE = "Tesla-T4"
 # What a pin onto a deployment held to no card leaves, where it suspended the
 # sync and the pods were never moved.
 THE_SUSPENSION = AcceleratorPinUndo(
-    application=SOME_APPLICATION,
+    service=SOME_SERVICE,
     was_pinned_to=None,
     pinned_to=THE_FLEETS_CARD,
     was_reconciling_itself=True
 )
+
+# How every service of these cases is deployed.
+DEPLOYED_AS = every_service_deployed()
 
 # Where the change under test logs its records.
 ITS_LOGGER = "deployment_platform.argocd.accelerators"
 
 
 def _pins(platform: ArgoCdServer) -> AcceleratorPinsOnArgoCd:
-    return AcceleratorPinsOnArgoCd(platform)
+    return AcceleratorPinsOnArgoCd(platform, DEPLOYED_AS)
 
 
 def a_platform(pinned_to: str | None = None,
@@ -185,14 +195,32 @@ def a_platform_as_the_pin_left_it(pinned_to: str | None = THE_FLEETS_CARD,
 
 
 @pytest.mark.unit
+@pytest.mark.parametrize("some_name", EVERY_NAME_IT_MAY_HAVE_THERE)
+def test_a_plan_records_what_the_platform_calls_the_service_where_that_differs(
+    some_name: str | None
+) -> None:
+    # Whoever turns the sync back on by hand looks for it under the platform's name.
+    platform = a_platform()
+
+    Scenario() \
+        .given(platform) \
+        .when(lambda: plan_accelerator_pin(
+            SOME_SERVICE, THE_FLEETS_CARD, platform,
+            every_service_deployed(called=some_name)
+        )) \
+        .then(its_record_says_it_is_called(some_name))
+
+
+@pytest.mark.unit
 def test_a_plan_records_no_pin_where_there_was_none() -> None:
     platform = a_platform(pinned_to=None, reconciling_itself=True)
 
     Scenario() \
         .given(platform) \
-        .when(lambda: plan_accelerator_pin(SOME_APPLICATION, THE_FLEETS_CARD, platform)) \
+        .when(lambda: plan_accelerator_pin(SOME_SERVICE, THE_FLEETS_CARD, platform,
+                                           DEPLOYED_AS)) \
         .then(_the_plan_carries(AcceleratorPinUndo(
-            application=SOME_APPLICATION,
+            service=SOME_SERVICE,
             was_pinned_to=None,
             pinned_to=THE_FLEETS_CARD,
             was_reconciling_itself=True
@@ -205,9 +233,10 @@ def test_a_plan_records_the_pin_it_replaces_and_sync_as_found_off() -> None:
 
     Scenario() \
         .given(platform) \
-        .when(lambda: plan_accelerator_pin(SOME_APPLICATION, THE_FLEETS_CARD, platform)) \
+        .when(lambda: plan_accelerator_pin(SOME_SERVICE, THE_FLEETS_CARD, platform,
+                                           DEPLOYED_AS)) \
         .then(_the_plan_carries(AcceleratorPinUndo(
-            application=SOME_APPLICATION,
+            service=SOME_SERVICE,
             was_pinned_to=SOME_OTHER_CARD,
             pinned_to=THE_FLEETS_CARD,
             was_reconciling_itself=False
@@ -221,7 +250,8 @@ def test_a_plan_is_dated_by_the_platforms_own_clock() -> None:
 
     Scenario() \
         .given(platform) \
-        .when(lambda: plan_accelerator_pin(SOME_APPLICATION, THE_FLEETS_CARD, platform)) \
+        .when(lambda: plan_accelerator_pin(SOME_SERVICE, THE_FLEETS_CARD, platform,
+                                           DEPLOYED_AS)) \
         .then(the_plan_is_dated(SOME_TIME_ON_THE_PLATFORM))
 
 
@@ -233,7 +263,8 @@ def test_a_plan_reads_the_platforms_clock_before_the_state_it_dates() -> None:
 
     Scenario() \
         .given(platform) \
-        .when(lambda: plan_accelerator_pin(SOME_APPLICATION, THE_FLEETS_CARD, platform)) \
+        .when(lambda: plan_accelerator_pin(SOME_SERVICE, THE_FLEETS_CARD, platform,
+                                           DEPLOYED_AS)) \
         .then(the_time_was_read_first(platform))
 
 
@@ -245,7 +276,8 @@ def test_a_plan_changes_nothing() -> None:
 
     Scenario() \
         .given(platform) \
-        .when(lambda: plan_accelerator_pin(SOME_APPLICATION, THE_FLEETS_CARD, platform)) \
+        .when(lambda: plan_accelerator_pin(SOME_SERVICE, THE_FLEETS_CARD, platform,
+                                           DEPLOYED_AS)) \
         .then(_nothing_was_written(platform))
 
 
@@ -259,7 +291,7 @@ def test_a_deployment_already_pinned_to_the_card_is_refused_by_the_plan() -> Non
     Scenario() \
         .given(platform) \
         .when(attempting(
-            lambda: plan_accelerator_pin(SOME_APPLICATION, THE_FLEETS_CARD, platform)
+            lambda: plan_accelerator_pin(SOME_SERVICE, THE_FLEETS_CARD, platform, DEPLOYED_AS)
         )) \
         .then(all_of(
             an_error_was_raised(AlreadyPinned),
@@ -278,7 +310,7 @@ def test_a_platform_that_never_answered_the_read_is_reported_as_unreachable() ->
     Scenario() \
         .given(platform) \
         .when(attempting(
-            lambda: plan_accelerator_pin(SOME_APPLICATION, THE_FLEETS_CARD, platform)
+            lambda: plan_accelerator_pin(SOME_SERVICE, THE_FLEETS_CARD, platform, DEPLOYED_AS)
         )) \
         .then(all_of(
             _it_is_reported_as_an_unreachable_platform(),
@@ -296,7 +328,7 @@ def test_a_platform_that_refused_the_read_is_not_reported_as_unreachable() -> No
     Scenario() \
         .given(platform) \
         .when(attempting(
-            lambda: plan_accelerator_pin(SOME_APPLICATION, THE_FLEETS_CARD, platform)
+            lambda: plan_accelerator_pin(SOME_SERVICE, THE_FLEETS_CARD, platform, DEPLOYED_AS)
         )) \
         .then(all_of(
             _it_is_not_reported_as_an_unreachable_platform(),
@@ -313,7 +345,7 @@ def test_a_platform_that_would_not_say_its_time_is_not_planned_on() -> None:
     Scenario() \
         .given(platform) \
         .when(attempting(
-            lambda: plan_accelerator_pin(SOME_APPLICATION, THE_FLEETS_CARD, platform)
+            lambda: plan_accelerator_pin(SOME_SERVICE, THE_FLEETS_CARD, platform, DEPLOYED_AS)
         )) \
         .then(all_of(
             _it_is_reported_as_an_unreachable_platform(),
@@ -331,7 +363,7 @@ def test_a_card_the_platform_would_not_name_is_known_to_have_changed_nothing() -
     Scenario() \
         .given(platform) \
         .when(attempting(
-            lambda: plan_accelerator_pin(SOME_APPLICATION, THE_FLEETS_CARD, platform)
+            lambda: plan_accelerator_pin(SOME_SERVICE, THE_FLEETS_CARD, platform, DEPLOYED_AS)
         )) \
         .then(all_of(
             it_was_refused_as(AcceleratorPinRefused),
@@ -351,7 +383,7 @@ def test_asking_whether_it_syncs_itself_is_a_read_and_changes_nothing() -> None:
     Scenario() \
         .given(platform) \
         .when(attempting(
-            lambda: plan_accelerator_pin(SOME_APPLICATION, THE_FLEETS_CARD, platform)
+            lambda: plan_accelerator_pin(SOME_SERVICE, THE_FLEETS_CARD, platform, DEPLOYED_AS)
         )) \
         .then(all_of(
             it_is_refused_as_unreachable(expected=True),
@@ -718,7 +750,7 @@ def test_a_plan_pinning_the_pods_where_it_found_them_is_refused_by_the_write(
     # plainly, before the sync switch is touched.
     platform = a_platform(pinned_to=found_on)
     pinning_where_found = Planned[AcceleratorPinUndo](
-        descriptor=AcceleratorPinUndo(application=SOME_APPLICATION, was_pinned_to=found_on,
+        descriptor=AcceleratorPinUndo(service=SOME_SERVICE, was_pinned_to=found_on,
                                       pinned_to=found_on, was_reconciling_itself=True),
         since=DONT_CARE_SINCE
     )
@@ -1200,8 +1232,28 @@ def test_a_pin_is_logged(caplog: pytest.LogCaptureFixture) -> None:
         .then(
             one_record_was_logged(caplog, ITS_LOGGER, logging.INFO,
                                   "deployment pinned to accelerator",
-                                  values={"application": SOME_APPLICATION,
+                                  values={"service": SOME_SERVICE,
                                           "accelerator": THE_FLEETS_CARD})
+        )
+
+
+@pytest.mark.unit
+def test_a_pin_is_logged_under_both_names_where_the_platform_s_differs(
+    caplog: pytest.LogCaptureFixture
+) -> None:
+    platform = a_platform()
+
+    Scenario() \
+        .given(
+            calling(lambda: caplog.set_level(logging.INFO)),
+            a_plan := called_something_else(_a_plan(was_reconciling_itself=True))
+        ) \
+        .when(lambda: _pins(platform).make(a_plan, SOME_MARK)) \
+        .then(
+            one_record_was_logged(caplog, ITS_LOGGER, logging.INFO,
+                                  "deployment pinned to accelerator",
+                                  values={"service": SOME_SERVICE,
+                                          "application": SOME_NAME_OF_THE_PLATFORM_S})
         )
 
 
@@ -1223,7 +1275,7 @@ def test_a_pin_refused_after_sync_was_suspended_is_logged_as_a_warning(
         .then(
             one_record_was_logged(caplog, ITS_LOGGER, logging.WARNING,
                                   "accelerator pin refused",
-                                  values={"application": SOME_APPLICATION,
+                                  values={"service": SOME_SERVICE,
                                           "sync_suspended": True,
                                           "failure": some_failure})
         )
@@ -1243,7 +1295,7 @@ def test_a_complete_restore_is_logged(caplog: pytest.LogCaptureFixture) -> None:
         .then(
             one_record_was_logged(caplog, ITS_LOGGER, logging.INFO,
                                   "change restored",
-                                  values={"application": SOME_APPLICATION,
+                                  values={"service": SOME_SERVICE,
                                           "put_back_of": "accelerator pin"})
         )
 
@@ -1263,7 +1315,7 @@ def test_a_restore_that_only_managed_the_pin_is_logged_as_a_warning(
         .then(
             one_record_was_logged(caplog, ITS_LOGGER, logging.WARNING,
                                   "change not fully restored",
-                                  values={"application": SOME_APPLICATION,
+                                  values={"service": SOME_SERVICE,
                                           "put_back_of": "accelerator pin",
                                           "its_own_half_put_back": True,
                                           "reconciliation_put_back": False})
@@ -1285,7 +1337,7 @@ def test_a_restore_step_that_failed_is_logged_as_an_error(
         .then(
             one_record_was_logged(caplog, ITS_LOGGER, logging.ERROR,
                                   "restore step failed",
-                                  values={"application": SOME_APPLICATION,
+                                  values={"service": SOME_SERVICE,
                                           "step": "automated sync"},
                                   failure=DeploymentPlatformUnavailable)
         )
@@ -1324,7 +1376,7 @@ def _where_somebody_sets_a_card_while_the_sync_is_read(platform: Any, card: str)
 def _a_descriptor(was_pinned_to: str | None = None,
                   *, was_reconciling_itself: bool = True) -> AcceleratorPinUndo:
     return AcceleratorPinUndo(
-        application=SOME_APPLICATION,
+        service=SOME_SERVICE,
         was_pinned_to=was_pinned_to,
         pinned_to=THE_FLEETS_CARD,
         was_reconciling_itself=was_reconciling_itself
@@ -1365,7 +1417,7 @@ def _it_pinned(platform: Any, cards: list[str | None]) -> Assertion[object]:
     `every_write_carried`'s to say."""
     def assertion(dont_care_result: object) -> bool:
         asked = [call.args[:2] for call in platform.set_accelerator_pin.call_args_list]
-        expected = [(SOME_APPLICATION, card) for card in cards]
+        expected = [(SOME_SERVICE, card) for card in cards]
 
         if asked != expected:
             raise AssertionError(

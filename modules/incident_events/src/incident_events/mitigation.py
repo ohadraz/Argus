@@ -101,7 +101,7 @@ class ActionTaken(Event):
     a_dependency_of: str | None = None
     # The card a pin held the deployment to, and `None` for every other kind.
     # Carried beside the subject rather than in it, because the subject of a pin
-    # is the application: which card is the half a reader checks against the
+    # is the service: which card is the half a reader checks against the
     # placement recorded at the onset, and nothing else on the line says it.
     accelerator: str | None = None
 
@@ -402,7 +402,7 @@ class ChangeUndone(Event):
     # `flag` because it is the word the rest of the model already uses for
     # this - `ActionIdentity.subject`, `ActionKind.subject` - and a flag was only
     # ever one of the things an action acts on. A rolled-back deployment is
-    # put back by application.
+    # put back by service.
     subject: str
     outcome: Undone
     detail: str

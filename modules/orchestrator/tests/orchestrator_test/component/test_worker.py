@@ -3529,7 +3529,7 @@ def test_a_settle_stops_only_the_changes_with_no_way_back_being_open(
             ) \
             .then(all_of(
                 _a_later_claim_on(REVERT_FEATURE_FLAG, SOME_FLAG, is_refused_for=incident_id),
-                _a_later_claim_on(SCALE_OUT, SOME_APPLICATION, is_refused_for=NOBODY)
+                _a_later_claim_on(SCALE_OUT, SOME_SERVICE, is_refused_for=NOBODY)
             ))
 
 
@@ -3565,7 +3565,7 @@ def test_a_failed_run_s_settle_reads_its_incident_withdrawn_during_the_unwind(
             .then(all_of(
                 _the_incident_is(conn, incident_id, IncidentStatus.WITHDRAWN),
                 _a_later_claim_on(REVERT_FEATURE_FLAG, SOME_FLAG, is_refused_for=NOBODY),
-                _a_later_claim_on(SCALE_OUT, SOME_APPLICATION, is_refused_for=NOBODY)
+                _a_later_claim_on(SCALE_OUT, SOME_SERVICE, is_refused_for=NOBODY)
             ))
 
 
@@ -3598,13 +3598,13 @@ def test_a_restart_a_failed_walk_left_made_holds_its_application_open_no_longer(
                 )
             ) \
             .then(
-                _a_later_claim_on(SCALE_OUT, SOME_APPLICATION, is_refused_for=NOBODY)
+                _a_later_claim_on(SCALE_OUT, SOME_SERVICE, is_refused_for=NOBODY)
             )
 
 
-# The flag and the application the walks here change.
+# The flag and the service the walks here change.
 SOME_FLAG = "kuki-flag"
-SOME_APPLICATION = "io-shop"
+SOME_SERVICE = "io-shop"
 # No incident holds a subject open: a later claim on it is claimed.
 NOBODY = None
 
@@ -3632,7 +3632,7 @@ def _a_walk_that_changes_a_flag_and_restarts(*, fails: bool) -> Callable[[str], 
     def walk(incident_id: str) -> None:
         with connect_from_env() as walking:
             _a_change_made_on(walking, incident_id, REVERT_FEATURE_FLAG, SOME_FLAG)
-            _a_change_made_on(walking, incident_id, RESTART_SERVICE, SOME_APPLICATION)
+            _a_change_made_on(walking, incident_id, RESTART_SERVICE, SOME_SERVICE)
 
         if fails:
             raise RuntimeError(DONT_CARE_WHAT_WENT_WRONG)
@@ -3643,7 +3643,7 @@ def _a_walk_that_changes_a_flag_and_restarts(*, fails: bool) -> Callable[[str], 
 def _a_walk_that_restarts_and_fails() -> Callable[[str], None]:
     def walk(incident_id: str) -> None:
         with connect_from_env() as walking:
-            _a_change_made_on(walking, incident_id, RESTART_SERVICE, SOME_APPLICATION)
+            _a_change_made_on(walking, incident_id, RESTART_SERVICE, SOME_SERVICE)
 
         raise RuntimeError(DONT_CARE_WHAT_WENT_WRONG)
 

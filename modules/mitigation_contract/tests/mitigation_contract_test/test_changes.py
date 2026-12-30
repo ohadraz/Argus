@@ -40,8 +40,8 @@ from mitigation_contract import (
     FlagUndo,
     Leaves,
     OnAFlag,
-    OnAnApplication,
-    OnAnApplicationsCard,
+    OnAService,
+    OnAServicesCard,
     Planned,
     PlatformChangeKind,
     ReadTool,
@@ -53,7 +53,7 @@ from mitigation_contract import (
 from mitigation_contract.changes import refuse_a_table_that_differs
 from pydantic import BaseModel
 
-SOME_APPLICATION = "io-shop"
+SOME_OTHER_SERVICE = "io-shop"
 SOME_ACCELERATOR = "Tesla-V100-SXM2-16GB"
 SOME_FLAG = "kuki-flag"
 SOME_SERVICE = "kuki-service"
@@ -96,10 +96,10 @@ WRITTEN_HERE: Final[Mapping[str, _Written]] = {
         }
     ),
     ROLL_BACK_DEPLOYMENT: _Written(
-        asked=OnAnApplication(application=SOME_APPLICATION),
-        asked_with={"application": SOME_APPLICATION},
+        asked=OnAService(service=SOME_OTHER_SERVICE),
+        asked_with={"application": SOME_OTHER_SERVICE},
         undo=DeploymentRollbackUndo(
-            application=SOME_APPLICATION,
+            service=SOME_OTHER_SERVICE,
             was_on=DeploymentRef(id="7", revision="kuki-revision"),
             was_reconciling_itself=True,
             rolled_back_to=DeploymentRef(id="6", revision="buki-revision")
@@ -115,10 +115,10 @@ WRITTEN_HERE: Final[Mapping[str, _Written]] = {
         }
     ),
     SCALE_OUT: _Written(
-        asked=OnAnApplication(application=SOME_APPLICATION),
-        asked_with={"application": SOME_APPLICATION},
+        asked=OnAService(service=SOME_OTHER_SERVICE),
+        asked_with={"application": SOME_OTHER_SERVICE},
         undo=ReplicaUndo(
-            application=SOME_APPLICATION, was_replicas=2, was_reconciling_itself=True
+            service=SOME_OTHER_SERVICE, was_replicas=2, was_reconciling_itself=True
         ),
         beside_the_plan={},
         answer=CapacityRestored,
@@ -131,10 +131,10 @@ WRITTEN_HERE: Final[Mapping[str, _Written]] = {
         }
     ),
     PIN_AUTOSCALER: _Written(
-        asked=OnAnApplication(application=SOME_APPLICATION),
-        asked_with={"application": SOME_APPLICATION},
+        asked=OnAService(service=SOME_OTHER_SERVICE),
+        asked_with={"application": SOME_OTHER_SERVICE},
         undo=AutoscalerUndo(
-            application=SOME_APPLICATION,
+            service=SOME_OTHER_SERVICE,
             was_min_replicas=1,
             min_replicas_asked_for=4,
             was_reconciling_itself=True
@@ -150,12 +150,12 @@ WRITTEN_HERE: Final[Mapping[str, _Written]] = {
         }
     ),
     PIN_TO_ACCELERATOR: _Written(
-        asked=OnAnApplicationsCard(
-            application=SOME_APPLICATION, accelerator=SOME_ACCELERATOR
+        asked=OnAServicesCard(
+            service=SOME_OTHER_SERVICE, accelerator=SOME_ACCELERATOR
         ),
-        asked_with={"application": SOME_APPLICATION, "accelerator": SOME_ACCELERATOR},
+        asked_with={"application": SOME_OTHER_SERVICE, "accelerator": SOME_ACCELERATOR},
         undo=AcceleratorPinUndo(
-            application=SOME_APPLICATION,
+            service=SOME_OTHER_SERVICE,
             was_pinned_to=None,
             pinned_to=SOME_ACCELERATOR,
             was_reconciling_itself=True

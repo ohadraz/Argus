@@ -82,7 +82,7 @@ would make the sentence a human reads about a rolled-back code deploy false.
   recorded as taken
 
 ### Requirement: The revision to return to is the platform's to resolve
-The system SHALL name only the application when proposing a rollback, and the
+The system SHALL name only the service when proposing a rollback, and the
 tier performing it SHALL resolve which revision to return to - the deployment
 before the running one, a run of history entries of one revision being one
 deployment. Where the running revision appears earlier in the history, the
@@ -97,9 +97,9 @@ commit found in a diff is not necessarily a revision this application ever ran,
 and rolling onto one would be shipping an untested state under the name of a
 rollback.
 
-#### Scenario: A proposed rollback names the application and nothing else
+#### Scenario: A proposed rollback names the service and nothing else
 - **WHEN** a rollback is proposed for either deployment mode
-- **THEN** it carries the application, and carries no revision, history entry
+- **THEN** it carries the service, and carries no revision, history entry
   or undo descriptor
 
 #### Scenario: The entry returned to is the one before the running one

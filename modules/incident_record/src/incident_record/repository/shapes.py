@@ -36,6 +36,15 @@ def of_no_recorded_service(raw: Stored) -> Stored:
     return raw
 
 
+def under_no_other_name(raw: Stored) -> Stored:
+    """A change stored before one said what the platform calls its service. It is passed on
+    as it stands: absent, the name is read as `None`, and the change is spoken of by the
+    service's own. The step is for the reader of the release before, which would pass over
+    the name in a newer one, and send whoever turns the sync back on to an application the
+    platform does not have."""
+    return raw
+
+
 def narrowed_to_nothing(raw: Stored) -> Stored:
     """A postmortem stored before log reads could be narrowed: where it says
     what the logs show of a stretch the metrics missed, none of the reads
@@ -115,7 +124,7 @@ def _with_its_path(cited: Stored) -> Stored:
 RECORD_SHAPES: Final = Shapes(upcasters={
     ALERT: (),
     EVIDENCE: (),
-    UNDO_DESCRIPTOR: (of_no_recorded_service,),
+    UNDO_DESCRIPTOR: (of_no_recorded_service, under_no_other_name),
     POSTMORTEM: (narrowed_to_nothing, with_no_record_unread, with_no_metrics_unread,
                  with_its_facts_as_fields),
     EXECUTIVE_SYNOPSIS: (),
@@ -128,7 +137,7 @@ RECORD_SHAPES: Final = Shapes(upcasters={
 HELD_AT: Final[Mapping[str, tuple[int, str]]] = {
     ALERT: (1, "416933662f94"),
     EVIDENCE: (1, "28e32a4597a3"),
-    UNDO_DESCRIPTOR: (2, "55a5742f6c78"),
+    UNDO_DESCRIPTOR: (3, "a26e5837ebdc"),
     POSTMORTEM: (5, "259d6752d99c"),
     EXECUTIVE_SYNOPSIS: (1, "55d5a18a4419"),
     FIX_CLAIM: (1, "a63010f6f5a1")

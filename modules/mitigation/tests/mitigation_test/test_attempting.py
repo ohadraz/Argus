@@ -127,11 +127,11 @@ from mitigation_test.framework.assertions import (
 )
 from mitigation_test.framework.attempts import (
     DONT_CARE_FLAG,
-    SOME_APPLICATION,
     SOME_MOMENT_THE_CLAIM_WAS_WRITTEN,
     SOME_MOMENT_THE_PLAN_WAS_READ,
     SOME_NOW,
     SOME_REFUSAL_AT_THE_PLAN,
+    SOME_SERVICE,
     THE_ACTION_THIS_ATTEMPT_CLAIMED,
     Acting,
     a_candidate_blaming,
@@ -945,7 +945,7 @@ def test_the_plan_is_made_before_the_claim_and_written_on_it(
             calling(lambda: _noting_when_it_is_claimed(ledger, happened)),
             calling(lambda: the_action_came_back(take, Verdict.CONFIRMED)),
             planning := _planning_answering(some_plan, happened),
-            an_attempt := an_attempt_at(ScaleOut(application=SOME_APPLICATION))
+            an_attempt := an_attempt_at(ScaleOut(service=SOME_SERVICE))
         ) \
         .when(lambda: Attempts(**stand_ins(plan=planning)).attempt(
             an_attempt, an_admission_of(an_attempt.action),
@@ -972,7 +972,7 @@ def test_the_action_is_taken_on_the_plan_its_claim_carries(
         .given(
             calling(lambda: _this_attempt_holds_the_claim(ledger)),
             calling(lambda: the_action_came_back(take, Verdict.CONFIRMED)),
-            an_attempt := an_attempt_at(ScaleOut(application=SOME_APPLICATION))
+            an_attempt := an_attempt_at(ScaleOut(service=SOME_SERVICE))
         ) \
         .when(lambda: Attempts(**stand_ins(plan=_planning_answering(some_plan))).attempt(
             an_attempt, an_admission_of(an_attempt.action),
@@ -993,7 +993,7 @@ def test_an_action_with_nothing_to_plan_is_claimed_and_taken_with_no_plan(
         .given(
             calling(lambda: _this_attempt_holds_the_claim(ledger)),
             calling(lambda: the_action_came_back(take, Verdict.CONFIRMED)),
-            an_attempt := an_attempt_at(RestartService(service=SOME_APPLICATION))
+            an_attempt := an_attempt_at(RestartService(service=SOME_SERVICE))
         ) \
         .when(lambda: Attempts(**stand_ins(plan=_planning_answering(None))).attempt(
             an_attempt, an_admission_of(an_attempt.action),
@@ -1024,7 +1024,7 @@ def test_an_action_on_a_plan_is_dated_from_its_claim_not_from_the_plan_s_read(
         .given(
             calling(lambda: _this_attempt_holds_the_claim(ledger)),
             calling(lambda: the_action_came_back(take, Verdict.CONFIRMED)),
-            an_attempt := an_attempt_at(ScaleOut(application=SOME_APPLICATION))
+            an_attempt := an_attempt_at(ScaleOut(service=SOME_SERVICE))
         ) \
         .when(lambda: Attempts(**stand_ins(
             plan=_planning_answering(some_plan),
@@ -1057,7 +1057,7 @@ def test_a_plan_refused_is_recorded_as_the_attempt_and_the_action_is_not_taken(
     Scenario() \
         .given(
             calling(lambda: _this_attempt_holds_the_claim(ledger)),
-            an_attempt := an_attempt_at(ScaleOut(application=SOME_APPLICATION))
+            an_attempt := an_attempt_at(ScaleOut(service=SOME_SERVICE))
         ) \
         .when(lambda: Attempts(**stand_ins(
             plan=_planning_answering(a_plan_refused_as(verdict))
@@ -1089,7 +1089,7 @@ def test_a_plan_refused_as_spent_passes_the_candidate_over_untested_saying_why(
     Scenario() \
         .given(
             calling(lambda: _this_attempt_holds_the_claim(ledger)),
-            an_attempt := an_attempt_at(ScaleOut(application=SOME_APPLICATION),
+            an_attempt := an_attempt_at(ScaleOut(service=SOME_SERVICE),
                                         about=some_candidate)
         ) \
         .when(lambda: Attempts(**stand_ins(
@@ -1149,7 +1149,7 @@ def test_a_plan_refused_after_a_person_ended_the_incident_is_recorded_as_the_sto
         .given(
             calling(lambda: _this_attempt_holds_the_claim(ledger)),
             calling(lambda: no_longer_wanted(still_wanted)),
-            an_attempt := an_attempt_at(ScaleOut(application=SOME_APPLICATION))
+            an_attempt := an_attempt_at(ScaleOut(service=SOME_SERVICE))
         ) \
         .when(lambda: Attempts(**stand_ins(
             plan=_planning_answering(a_plan_refused_as(Verdict.NOT_ATTEMPTED))
@@ -1305,11 +1305,11 @@ DONT_CARE_CACHE_KEY = "kuki:1"
 @pytest.mark.unit
 @pytest.mark.parametrize(("some_action", "its_plan"), [
     # Lambdas, so the builders they call can be defined further down.
-    pytest.param(RestartService(service=SOME_APPLICATION), lambda dont_care_action: None,
+    pytest.param(RestartService(service=SOME_SERVICE), lambda dont_care_action: None,
                  id="restart"),
-    pytest.param(DiscardCacheEntries(service=SOME_APPLICATION, keys=(DONT_CARE_CACHE_KEY,)),
+    pytest.param(DiscardCacheEntries(service=SOME_SERVICE, keys=(DONT_CARE_CACHE_KEY,)),
                  lambda dont_care_action: None, id="discard"),
-    pytest.param(RollBackDeployment(application=SOME_APPLICATION),
+    pytest.param(RollBackDeployment(service=SOME_SERVICE),
                  lambda action: a_plan_for(action), id="rollback-on-its-plan")
 ])
 def test_an_action_whose_answer_was_lost_after_it_was_sent_is_kept_as_nobody_can_say(
@@ -1935,7 +1935,7 @@ def _a_resume_nobody_checks() -> MagicMock:
 
 
 def _a_scale_out_of_three() -> ReplicaUndo:
-    return ReplicaUndo(application=SOME_APPLICATION, was_replicas=3, replicas_asked_for=6,
+    return ReplicaUndo(service=SOME_SERVICE, was_replicas=3, replicas_asked_for=6,
                        was_reconciling_itself=True)
 
 
@@ -1947,7 +1947,7 @@ def _a_rollback_action() -> RollBackDeployment:
     action acts through, and a suite that only ever attempted flag reverts would
     pass with the platform hardcoded.
     """
-    return RollBackDeployment(application="dont-care-application")
+    return RollBackDeployment(service="dont-care-application")
 
 
 def _an_agent_that_tells_of_the_change(undo_descriptor: UndoDescriptor,

@@ -43,6 +43,7 @@ from mitigation_contract import (
     UndoDescriptor,
     Undone,
     UnreadableAction,
+    as_the_platform_calls_it,
     said_of_its_sync,
     the_identity_recorded,
     the_kind,
@@ -416,7 +417,8 @@ def _left_as_it_stands(taken_action: TakenAction, way_back: _WayBack) -> UndoAtt
     if taken_action.nobody_can_account_for_it():
         said = f"may have been changed, and the change may still stand{its_sync}"
     elif taken_action.its_change_was_made() is False and not isinstance(change, FlagUndo):
-        said = "was not changed, but its automated sync may still be suspended"
+        said = (f"was not changed, but its automated sync{as_the_platform_calls_it(change)} "
+                f"may still be suspended")
     else:
         said = f"was changed, and the change may still stand{its_sync}"
 

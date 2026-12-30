@@ -24,11 +24,11 @@ from evidence_contract import ChangeEvent, ChangeKind, Window
 from read_mcp_server.change_source import ChangeSourceUnavailable
 
 
-def the_revisions_deployed(application: str,
+def the_revisions_deployed(service: str,
                            *,
                            platform: DeploymentPlatformReads,
                            code: CodeHostReads) -> list[ChangeEvent]:
-    """Every deploy of one application, oldest first, with no window applied -
+    """Every deploy of one service, oldest first, with no window applied -
     one for each stretch of entries applying the same, dated by the first of
     them.
 
@@ -53,20 +53,20 @@ def the_revisions_deployed(application: str,
     The code host says where each revision can be read, as pages a person
     opens; it reads nothing to say so.
     """
-    recorded = _the_history_of(application, platform=platform)
+    recorded = _the_history_of(service, platform=platform)
 
     return [_a_deploy_from(record, code) for record in the_first_of_each_stretch(recorded)]
 
 
 def fetch_deploys(
-    application: str,
+    service: str,
     *,
     window: Window,
     platform: DeploymentPlatformReads,
     code: CodeHostReads,
     excluding_argus_s_own: bool
 ) -> list[ChangeEvent]:
-    """The deploys of one application within one window, as `ChangeEvent`s.
+    """The deploys of one service within one window, as `ChangeEvent`s.
 
     The window is applied here rather than asked of the platform because Argo CD,
     the one behind the port today, takes no time parameters at all - it answers
@@ -91,21 +91,21 @@ def fetch_deploys(
     """
     return [
         _a_deploy_from(record, code)
-        for record in _the_history_of(application, platform=platform)
+        for record in _the_history_of(service, platform=platform)
         if record.deployed_at in window
         and not (excluding_argus_s_own and record.made_by_argus is True)
     ]
 
 
-def _the_history_of(application: str,
+def _the_history_of(service: str,
                     *,
                     platform: DeploymentPlatformReads) -> list[DeploymentRecord]:
     """Every deployment the platform recorded, oldest first."""
     try:
-        recorded = platform.deployments_of(application)
+        recorded = platform.deployments_of(service)
     except DeploymentPlatformError as error:
         raise ChangeSourceUnavailable(
-            f"could not read deploy history for [{application}]: {error}"
+            f"could not read deploy history for [{service}]: {error}"
         ) from error
 
     return sorted(recorded, key=lambda record: record.deployed_at)

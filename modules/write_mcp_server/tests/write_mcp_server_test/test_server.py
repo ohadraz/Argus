@@ -75,8 +75,8 @@ from mitigation_contract import (
     FlagUndo,
     Made,
     NotMade,
-    OnAnApplication,
-    OnAnApplicationsCard,
+    OnAService,
+    OnAServicesCard,
     Planned,
     ReplicaUndo,
     a_change_made_since,
@@ -247,7 +247,7 @@ ARGUS_S_FLIP_IN_THE_HISTORY = FlagChange(
 
 SOME_FENCE = Fence(run_id="6f1c1d2e-0000-4000-8000-000000000001", epoch=3)
 SOME_ACTION_ID = "6f1c1d2e-0000-4000-8000-0000000000a1"
-SOME_APPLICATION = "io-shop"
+SOME_OTHER_SERVICE = "io-shop"
 SOME_CARD = "Tesla-V100-SXM2-16GB"
 
 # The platform's own clock when a plan reads it - a plan's `since` - and a
@@ -348,17 +348,17 @@ def test_a_plan_takes_what_its_caller_holds_and_its_write_takes_the_plan(
 @pytest.mark.parametrize(
     ("tool", "asked_for", "a_plan", "planned_as"),
     [
-        pytest.param(PLAN_ROLLBACK, OnAnApplication(application=SOME_APPLICATION),
+        pytest.param(PLAN_ROLLBACK, OnAService(service=SOME_OTHER_SERVICE),
                      lambda: _a_rollback_plan(),
                      Planned[DeploymentRollbackUndo], id="rollback"),
-        pytest.param(PLAN_SCALE_OUT, OnAnApplication(application=SOME_APPLICATION),
+        pytest.param(PLAN_SCALE_OUT, OnAService(service=SOME_OTHER_SERVICE),
                      lambda: _a_plan_of(_a_scale_out()),
                      Planned[ReplicaUndo], id="scale-out"),
-        pytest.param(PLAN_AUTOSCALER_PIN, OnAnApplication(application=SOME_APPLICATION),
+        pytest.param(PLAN_AUTOSCALER_PIN, OnAService(service=SOME_OTHER_SERVICE),
                      lambda: _a_plan_of(_an_autoscaler_pin()),
                      Planned[AutoscalerUndo], id="autoscaler-pin"),
         pytest.param(PLAN_ACCELERATOR_PIN,
-                     OnAnApplicationsCard(application=SOME_APPLICATION, accelerator=SOME_CARD),
+                     OnAServicesCard(service=SOME_OTHER_SERVICE, accelerator=SOME_CARD),
                      lambda: _a_plan_of(_an_accelerator_pin()),
                      Planned[AcceleratorPinUndo], id="accelerator-pin")
     ]
@@ -381,7 +381,7 @@ def test_a_platform_plan_is_the_port_s_read_holding_no_run_and_changes_nothing(
             a_server := _a_server(platform=a_platform)
         ) \
         .when(
-            lambda: _the_plan_answered(a_server, tool, planned_as, **dict(asked_for))
+            lambda: _the_plan_answered(a_server, tool, planned_as, **asked_for.model_dump())
         ) \
         .then(all_of(
             the_answer_was(a_plan()),
@@ -692,7 +692,7 @@ def _a_rollback() -> DeploymentRollbackUndo:
     """A rollback from the entry it was on to the one before, that suspended
     reconciliation."""
     return DeploymentRollbackUndo(
-        application=SOME_APPLICATION,
+        service=SOME_OTHER_SERVICE,
         was_on=DeploymentRef(id=str(THE_ENTRY_IT_WAS_ON), revision=THE_REVISION_IT_WAS_ON),
         rolled_back_to=DeploymentRef(id=str(THE_ENTRY_ROLLED_BACK_TO),
                                      revision=THE_REVISION_ROLLED_BACK_TO),
@@ -706,19 +706,19 @@ def _a_rollback_plan() -> Planned[DeploymentRollbackUndo]:
 
 def _a_scale_out() -> ReplicaUndo:
     """A scale-out of `SOME_COUNT` to one doubling of it, that suspended sync."""
-    return ReplicaUndo(application=SOME_APPLICATION, was_replicas=SOME_COUNT,
+    return ReplicaUndo(service=SOME_OTHER_SERVICE, was_replicas=SOME_COUNT,
                        replicas_asked_for=2 * SOME_COUNT, was_reconciling_itself=True)
 
 
 def _an_autoscaler_pin() -> AutoscalerUndo:
     """A pin of `SOME_FLOOR` to `SOME_CEILING`, that suspended sync."""
-    return AutoscalerUndo(application=SOME_APPLICATION, was_min_replicas=SOME_FLOOR,
+    return AutoscalerUndo(service=SOME_OTHER_SERVICE, was_min_replicas=SOME_FLOOR,
                           min_replicas_asked_for=SOME_CEILING, was_reconciling_itself=True)
 
 
 def _an_accelerator_pin() -> AcceleratorPinUndo:
     """A pin to `SOME_CARD` of pods held to none, that suspended sync."""
-    return AcceleratorPinUndo(application=SOME_APPLICATION, was_pinned_to=None,
+    return AcceleratorPinUndo(service=SOME_OTHER_SERVICE, was_pinned_to=None,
                               pinned_to=SOME_CARD, was_reconciling_itself=True)
 
 
@@ -1208,21 +1208,21 @@ def test_a_check_on_a_marked_change_naming_no_claim_is_nobody_can_say_without_as
     ("tool", "arguments", "the_change"),
     [
         pytest.param(WHETHER_ROLLBACK_WAS_MADE, lambda: {"planned": _a_rollback_plan()},
-                     f"the rollback of [{SOME_APPLICATION}]", id="rollback-made"),
+                     f"the rollback of [{SOME_OTHER_SERVICE}]", id="rollback-made"),
         pytest.param(WHETHER_SCALE_OUT_WAS_MADE, lambda: {"planned": _a_plan_of(_a_scale_out())},
-                     f"the scale-out of [{SOME_APPLICATION}]", id="scale-out-made"),
+                     f"the scale-out of [{SOME_OTHER_SERVICE}]", id="scale-out-made"),
         pytest.param(WHETHER_AUTOSCALER_PIN_WAS_MADE,
                      lambda: {"planned": _a_plan_of(_an_autoscaler_pin())},
-                     f"the pin of [{SOME_APPLICATION}]'s autoscaler", id="autoscaler-pin-made"),
+                     f"the pin of [{SOME_OTHER_SERVICE}]'s autoscaler", id="autoscaler-pin-made"),
         pytest.param(WHETHER_ACCELERATOR_PIN_WAS_MADE,
                      lambda: {"planned": _a_plan_of(_an_accelerator_pin())},
-                     f"the pin of [{SOME_APPLICATION}] to a card", id="accelerator-pin-made"),
+                     f"the pin of [{SOME_OTHER_SERVICE}] to a card", id="accelerator-pin-made"),
         pytest.param(SCALE_OUT_STILL_ARGUS_S, lambda: {"descriptor": _a_scale_out()},
-                     f"the scale-out of [{SOME_APPLICATION}]", id="scale-out-still"),
+                     f"the scale-out of [{SOME_OTHER_SERVICE}]", id="scale-out-still"),
         pytest.param(AUTOSCALER_PIN_STILL_ARGUS_S, lambda: {"descriptor": _an_autoscaler_pin()},
-                     f"the pin of [{SOME_APPLICATION}]'s autoscaler", id="autoscaler-pin-still"),
+                     f"the pin of [{SOME_OTHER_SERVICE}]'s autoscaler", id="autoscaler-pin-still"),
         pytest.param(ACCELERATOR_PIN_STILL_ARGUS_S, lambda: {"descriptor": _an_accelerator_pin()},
-                     f"the pin of [{SOME_APPLICATION}] to a card", id="accelerator-pin-still")
+                     f"the pin of [{SOME_OTHER_SERVICE}] to a card", id="accelerator-pin-still")
     ]
 )
 def test_a_read_naming_no_claim_says_which_change_nobody_could_be_asked_about(

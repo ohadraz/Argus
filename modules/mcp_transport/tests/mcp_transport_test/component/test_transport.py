@@ -204,7 +204,7 @@ PLATFORM = "some-deployment-platform"
 # shape production never produces would prove nothing about the one it does.
 WHAT_THE_TIER_SAID = "stopped answering after reconciliation was suspended"
 WHAT_WAS_LEFT_BEHIND = DeploymentRollbackUndo(
-    application="some-application",
+    service="some-application",
     was_on=DeploymentRef(id="41", revision="0f1e2d3"),
     rolled_back_to=DeploymentRef(id="40", revision="9e8d7c6"),
     was_reconciling_itself=True

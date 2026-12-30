@@ -74,8 +74,8 @@ _DESCRIPTOR: Final = "descriptor"
 _CTX: Final = "ctx"
 
 # What a tool's description says a change is made to, where a refusal names the
-# application itself.
-_AN_APPLICATION: Final = "an application"
+# service itself.
+_A_SERVICE: Final = "a service"
 
 
 def serve_a_change_told_by_its_mark[Asked: BaseModel, Record: PlatformUndo, Answer: PutBack](
@@ -107,7 +107,7 @@ def serve_a_change_told_by_its_mark[Asked: BaseModel, Record: PlatformUndo, Answ
     mcp.tool()(_spelled(
         still_argus_s,
         its.still_argus_s.name,
-        f"Answers whether {the_change.format(_AN_APPLICATION)} that Argus made is still as "
+        f"Answers whether {the_change.format(_A_SERVICE)} that Argus made is still as "
         f"Argus left it, under the claim the call names. A read, asked holding no run, and "
         f"answered that nobody can say, without asking the platform, where the call names "
         f"no claim.",
@@ -136,7 +136,7 @@ def serve_a_change_told_by_the_account[Asked: BaseModel, Record: PlatformUndo, A
     mcp.tool()(_spelled(
         still_argus_s,
         its.still_argus_s.name,
-        f"Answers whether {the_change.format(_AN_APPLICATION)} that Argus made is still as "
+        f"Answers whether {the_change.format(_A_SERVICE)} that Argus made is still as "
         f"Argus left it, against the account Argus signs in as. A read, asked holding no "
         f"run.",
         takes={_DESCRIPTOR: its.record},
@@ -172,7 +172,7 @@ def _serve_all_but_the_check[Asked: BaseModel, Record: PlatformUndo, Answer: Put
 ) -> None:
     """Registers the four tools every platform change is asked through alike: its
     plan, the write, whether a claim's was made, and the put-back."""
-    said = the_change.format(_AN_APPLICATION)
+    said = the_change.format(_A_SERVICE)
     # Built from the row as the server is, which mypy cannot follow: `Any` where
     # the types are handed to the SDK, and the functions below keep them.
     a_plan: Any = Planned.__class_getitem__(its.record)
@@ -203,7 +203,9 @@ def _serve_all_but_the_check[Asked: BaseModel, Record: PlatformUndo, Answer: Put
         its.plan.name,
         f"Plans {said}, worked out from the deployment platform as it stands and dated by "
         f"the platform's own clock. A read, asked holding no run, and changes nothing.",
-        takes={name: field.annotation for name, field in its.asked.model_fields.items()},
+        # By the key each is written under, which the caller asks with (`to_plan`).
+        takes={field.serialization_alias or name: field.annotation
+               for name, field in its.asked.model_fields.items()},
         answers=a_plan
     ))
     mcp.change(marked=its.make.marked)(_spelled(
@@ -265,8 +267,8 @@ def _spelled[Tool: Callable[..., Any]](tool: Tool,
 
 
 def _said_of(record: PlatformUndo, the_change: str) -> str:
-    """`the_change`, of the application `record` names."""
-    return the_change.format(f"[{record.application}]")
+    """`the_change`, of the service `record` names."""
+    return the_change.format(f"[{record.service}]")
 
 
 def _the_mark_of(ctx: _Call) -> Mark:

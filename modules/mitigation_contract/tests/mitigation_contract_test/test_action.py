@@ -90,7 +90,7 @@ from pydantic import ValidationError
 
 SOME_SPELLING_NO_VERDICT_HAS = "dissolved"
 A_SPELLING_A_VERDICT_HAS = Verdict.CONFIRMED.value
-SOME_APPLICATION = "io-shop"
+SOME_OTHER_SERVICE = "io-shop"
 SOME_SERVICE = "kuki-service"
 DONT_CARE_FLAG = "dont-care-flag"
 SOME_ACCELERATOR = "Tesla-V100-SXM2-16GB"
@@ -286,10 +286,10 @@ def test_an_outcome_says_whether_it_was_judged_and_performed_as_it_was_told(
 def test_the_identity_of_a_rollback_is_its_kind_and_its_application() -> None:
     Scenario() \
         .given(
-            a_rollback := _a_rollback_of(SOME_APPLICATION)
+            a_rollback := _a_rollback_of(SOME_OTHER_SERVICE)
         ) \
         .when(lambda: the_identity_of(a_rollback)) \
-        .then(_it_identifies(ROLL_BACK_DEPLOYMENT, SOME_APPLICATION))
+        .then(_it_identifies(ROLL_BACK_DEPLOYMENT, SOME_OTHER_SERVICE))
 
 
 @pytest.mark.unit
@@ -299,12 +299,12 @@ def test_a_rollback_and_a_restart_on_one_name_are_different_identities() -> None
     # is wrong, and the gate counts them separately for that reason.
     Scenario() \
         .given([
-            _a_rollback_of(SOME_APPLICATION),
-            RestartService(service=SOME_APPLICATION)
+            _a_rollback_of(SOME_OTHER_SERVICE),
+            RestartService(service=SOME_OTHER_SERVICE)
         ]) \
         .when(lambda: [
-            the_identity_of(_a_rollback_of(SOME_APPLICATION)),
-            the_identity_of(RestartService(service=SOME_APPLICATION))
+            the_identity_of(_a_rollback_of(SOME_OTHER_SERVICE)),
+            the_identity_of(RestartService(service=SOME_OTHER_SERVICE))
         ]) \
         .then(_they_are_different_identities())
 
@@ -316,7 +316,7 @@ def test_a_rollback_has_no_direction_to_report() -> None:
     # moved something to `true` would be a field invented to keep a shape.
     Scenario() \
         .given(
-            a_rollback := _a_rollback_of(SOME_APPLICATION)
+            a_rollback := _a_rollback_of(SOME_OTHER_SERVICE)
         ) \
         .when(lambda: a_rollback.direction) \
         .then(_it_has_no_direction())
@@ -345,10 +345,10 @@ def test_a_restart_leaves_nothing_to_put_back() -> None:
 def test_the_identity_of_a_scale_out_is_its_kind_and_its_application() -> None:
     Scenario() \
         .given(
-            a_scale_out := _a_scale_out_of(SOME_APPLICATION)
+            a_scale_out := _a_scale_out_of(SOME_OTHER_SERVICE)
         ) \
         .when(lambda: the_identity_of(a_scale_out)) \
-        .then(_it_identifies(SCALE_OUT, SOME_APPLICATION))
+        .then(_it_identifies(SCALE_OUT, SOME_OTHER_SERVICE))
 
 
 @pytest.mark.unit
@@ -358,7 +358,7 @@ def test_a_scale_out_carries_the_application_and_no_count() -> None:
     # running now - a fact nothing that proposes one has in front of it.
     Scenario() \
         .given(
-            a_scale_out := _a_scale_out_of(SOME_APPLICATION)
+            a_scale_out := _a_scale_out_of(SOME_OTHER_SERVICE)
         ) \
         .when(lambda: set(a_scale_out.model_dump())) \
         .then(_it_carries_no_replica_count())
@@ -371,12 +371,12 @@ def test_a_scale_out_and_a_rollback_on_one_name_are_different_identities() -> No
     # for its traffic, and the gate counts them separately for that reason.
     Scenario() \
         .given([
-            _a_scale_out_of(SOME_APPLICATION),
-            _a_rollback_of(SOME_APPLICATION)
+            _a_scale_out_of(SOME_OTHER_SERVICE),
+            _a_rollback_of(SOME_OTHER_SERVICE)
         ]) \
         .when(lambda: [
-            the_identity_of(_a_scale_out_of(SOME_APPLICATION)),
-            the_identity_of(_a_rollback_of(SOME_APPLICATION))
+            the_identity_of(_a_scale_out_of(SOME_OTHER_SERVICE)),
+            the_identity_of(_a_rollback_of(SOME_OTHER_SERVICE))
         ]) \
         .then(_they_are_different_identities())
 
@@ -385,7 +385,7 @@ def test_a_scale_out_and_a_rollback_on_one_name_are_different_identities() -> No
 def test_a_scale_out_has_no_direction_to_report() -> None:
     Scenario() \
         .given(
-            a_scale_out := _a_scale_out_of(SOME_APPLICATION)
+            a_scale_out := _a_scale_out_of(SOME_OTHER_SERVICE)
         ) \
         .when(lambda: a_scale_out.direction) \
         .then(_it_has_no_direction())
@@ -497,10 +497,10 @@ def test_the_identity_of_a_discard_is_its_kind_and_its_service() -> None:
     # would never be reached.
     Scenario() \
         .given(
-            a_discard := _a_discard_of(SOME_APPLICATION)
+            a_discard := _a_discard_of(SOME_OTHER_SERVICE)
         ) \
         .when(lambda: the_identity_of(a_discard)) \
-        .then(_it_identifies(DISCARD_CACHE_ENTRIES, SOME_APPLICATION))
+        .then(_it_identifies(DISCARD_CACHE_ENTRIES, SOME_OTHER_SERVICE))
 
 
 @pytest.mark.unit
@@ -510,10 +510,10 @@ def test_a_discard_naming_no_entries_is_refused() -> None:
     # is indistinguishable from entries somebody else had already discarded -
     # so the attempt would be confirmed by a receipt saying nothing happened.
     Scenario() \
-        .given(SOME_APPLICATION) \
+        .given(SOME_OTHER_SERVICE) \
         .when(
             attempting(
-                lambda: DiscardCacheEntries(service=SOME_APPLICATION, keys=())
+                lambda: DiscardCacheEntries(service=SOME_OTHER_SERVICE, keys=())
             )
         ) \
         .then(an_error_was_raised(ValidationError))
@@ -560,7 +560,7 @@ def test_a_discard_has_no_direction_to_report() -> None:
     # the incident is narrated as.
     Scenario() \
         .given(
-            a_discard := _a_discard_of(SOME_APPLICATION)
+            a_discard := _a_discard_of(SOME_OTHER_SERVICE)
         ) \
         .when(lambda: a_discard.direction) \
         .then(_it_has_no_direction())
@@ -649,11 +649,11 @@ def test_the_identity_of_a_pin_to_an_accelerator_is_its_kind_and_its_application
     Scenario() \
         .given(
             a_pin := PinToAccelerator(
-                application=SOME_APPLICATION, accelerator="Tesla-V100-SXM2-16GB"
+                service=SOME_OTHER_SERVICE, accelerator="Tesla-V100-SXM2-16GB"
             )
         ) \
         .when(lambda: the_identity_of(a_pin)) \
-        .then(_it_identifies(PIN_TO_ACCELERATOR, SOME_APPLICATION))
+        .then(_it_identifies(PIN_TO_ACCELERATOR, SOME_OTHER_SERVICE))
 
 
 @pytest.mark.unit
@@ -673,7 +673,7 @@ def test_a_pin_to_an_accelerator_has_no_direction_to_report() -> None:
     Scenario() \
         .given(
             a_pin := PinToAccelerator(
-                application=SOME_APPLICATION, accelerator="Tesla-V100-SXM2-16GB"
+                service=SOME_OTHER_SERVICE, accelerator="Tesla-V100-SXM2-16GB"
             )
         ) \
         .when(lambda: a_pin.direction) \
@@ -688,7 +688,7 @@ def test_a_pin_to_an_accelerator_names_the_card_it_pinned_to() -> None:
     Scenario() \
         .given(
             a_pin := PinToAccelerator(
-                application=SOME_APPLICATION, accelerator=SOME_ACCELERATOR
+                service=SOME_OTHER_SERVICE, accelerator=SOME_ACCELERATOR
             )
         ) \
         .when(lambda: a_pin.pinned_to) \
@@ -698,7 +698,7 @@ def test_a_pin_to_an_accelerator_names_the_card_it_pinned_to() -> None:
 @pytest.mark.unit
 def test_an_action_that_pins_nothing_to_a_card_names_no_accelerator() -> None:
     Scenario() \
-        .given(a_rollback := _a_rollback_of(SOME_APPLICATION)) \
+        .given(a_rollback := _a_rollback_of(SOME_OTHER_SERVICE)) \
         .when(lambda: a_rollback.pinned_to) \
         .then(_it_names_the_accelerator(None))
 
@@ -853,7 +853,7 @@ def _it_carries_no_replica_count() -> Assertion[set[str]]:
 
         if counts:
             raise AssertionError(
-                f"Expected a scale-out to name the application alone, and it "
+                f"Expected a scale-out to name the service alone, and it "
                 f"carries {sorted(counts)} - a figure whatever proposed it "
                 f"could not have known."
             )
@@ -1047,12 +1047,12 @@ def _it_says(*, judged: bool, performed: bool) -> Assertion[Outcome]:
     return assertion
 
 
-def _a_rollback_of(application: str) -> RollBackDeployment:
-    return RollBackDeployment(application=application)
+def _a_rollback_of(service: str) -> RollBackDeployment:
+    return RollBackDeployment(service=service)
 
 
-def _a_scale_out_of(application: str) -> ScaleOut:
-    return ScaleOut(application=application)
+def _a_scale_out_of(service: str) -> ScaleOut:
+    return ScaleOut(service=service)
 
 
 def _it_has_no_direction() -> Assertion[bool | None]:

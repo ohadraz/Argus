@@ -105,7 +105,7 @@ def test_pinning_an_autoscaler_may_be_taken_unasked() -> None:
     # This one stops a controller, and it is admitted on the same ground as the
     # rest: somebody declared it, which is the whole of what the gate asks.
     Scenario() \
-        .given(a_pin := PinAutoscaler(application=SOME_SERVICE)) \
+        .given(a_pin := PinAutoscaler(service=SOME_SERVICE)) \
         .when(lambda: is_a_generic_mitigation(a_pin)) \
         .then(_it_is_a_declared_kind())
 
@@ -117,7 +117,7 @@ def test_holding_a_deployment_to_one_card_may_be_taken_unasked() -> None:
     # move off a class of hardware and nothing deployed changes, and it is
     # admitted on the ground every other member is - somebody declared it.
     Scenario() \
-        .given(a_pin := PinToAccelerator(application=SOME_SERVICE, accelerator=SOME_ACCELERATOR)) \
+        .given(a_pin := PinToAccelerator(service=SOME_SERVICE, accelerator=SOME_ACCELERATOR)) \
         .when(lambda: is_a_generic_mitigation(a_pin)) \
         .then(_it_is_a_declared_kind())
 
@@ -152,7 +152,7 @@ def test_rolling_a_deployment_back_may_be_taken_unasked() -> None:
     # do about it now, so admitting the kind admits both. A set that named the
     # mode would be the gate keeping a second copy of the strategy mapping.
     Scenario() \
-        .given(a_rollback := RollBackDeployment(application=SOME_SERVICE)) \
+        .given(a_rollback := RollBackDeployment(service=SOME_SERVICE)) \
         .when(lambda: is_a_generic_mitigation(a_rollback)) \
         .then(_it_is_a_declared_kind())
 
@@ -166,7 +166,7 @@ def test_scaling_a_deployment_out_may_be_taken_unasked() -> None:
     # capacity beside draining, rolling back and restarting, and what makes it
     # applicable before the cause is understood is that it is routine.
     Scenario() \
-        .given(a_scale_out := ScaleOut(application=SOME_SERVICE)) \
+        .given(a_scale_out := ScaleOut(service=SOME_SERVICE)) \
         .when(lambda: is_a_generic_mitigation(a_scale_out)) \
         .then(_it_is_a_declared_kind())
 
@@ -392,7 +392,7 @@ def test_rolling_back_an_application_the_register_never_named_is_out_of_reach() 
         .given(ours := _a_dependency(SOME_DEPENDENCY, Ownership.INTERNAL)) \
         .when(
             lambda: is_within_reach(
-                RollBackDeployment(application=SOME_SERVICE_NOBODY_LISTED),
+                RollBackDeployment(service=SOME_SERVICE_NOBODY_LISTED),
                 alerting_service=SOME_SERVICE,
                 dependencies=[ours]
             )
@@ -410,7 +410,7 @@ def test_scaling_out_an_application_the_register_never_named_is_out_of_reach() -
         .given(ours := _a_dependency(SOME_DEPENDENCY, Ownership.INTERNAL)) \
         .when(
             lambda: is_within_reach(
-                ScaleOut(application=SOME_SERVICE_NOBODY_LISTED),
+                ScaleOut(service=SOME_SERVICE_NOBODY_LISTED),
                 alerting_service=SOME_SERVICE,
                 dependencies=[ours]
             )
@@ -429,7 +429,7 @@ def test_holding_an_application_the_register_never_named_to_a_card_is_out_of_rea
         .when(
             lambda: is_within_reach(
                 PinToAccelerator(
-                    application=SOME_SERVICE_NOBODY_LISTED, accelerator=SOME_ACCELERATOR
+                    service=SOME_SERVICE_NOBODY_LISTED, accelerator=SOME_ACCELERATOR
                 ),
                 alerting_service=SOME_SERVICE,
                 dependencies=[ours]

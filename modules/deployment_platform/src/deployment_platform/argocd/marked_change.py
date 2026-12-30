@@ -57,6 +57,7 @@ from mitigation_contract import (
     a_refusal_saying_what_it_left,
 )
 
+from deployment_platform.argocd.logged import whose_it_is
 from deployment_platform.argocd.server import ArgoCdServer, Autoscaler, MarkedObject, MarkFound
 from deployment_platform.argocd.sync_switch import (
     Switch,
@@ -128,7 +129,7 @@ class Words[Record, V]:
     only where a record may lack it.
 
     Of the sentences, `the_change` names the change of a record from one value to the
-    other, and `named` the change of an application without its values. `as_it_reads` is
+    other, and `named` the change of a service without its values. `as_it_reads` is
     the value now, as a sentence opens with it, and `neither` the two values a third one
     is neither of. `could_not_read` and `could_not_write` open what is said of a
     platform that failed.
@@ -155,12 +156,12 @@ class Words[Record, V]:
 class WhereItIsKept[V](Protocol):
     """What a kind of change reads and writes, each only when it is asked to."""
 
-    def the_place(self, application: str, server: ArgoCdServer, /) -> Place:
+    def the_place(self, service: str, server: ArgoCdServer, /) -> Place:
         """Where the value is. Asked first, before any mark is read."""
         ...
 
     def the_value_at(self,
-                     application: str,
+                     service: str,
                      place: Place,
                      server: ArgoCdServer,
                      /) -> Reading[V]:
@@ -169,7 +170,7 @@ class WhereItIsKept[V](Protocol):
         ...
 
     def write(self,
-              application: str,
+              service: str,
               place: Place,
               value: V,
               mark: Mark,
@@ -308,26 +309,26 @@ class MarkedChange[Record: (ReplicaUndo, AutoscalerUndo, AcceleratorPinUndo), An
         """
         kind, words = self._kind, self._kind.words
         record = planned.descriptor
-        application = record.application
+        service = record.service
         found, compared = self._compared_with_the_plan(planned, mark)
 
         if compared.made:
             kind.logger.info(words.already_made, extra={
-                "application": application, words.to_field: kind.decides.asked_for(record)
+                **whose_it_is(record), words.to_field: kind.decides.asked_for(record)
             })
             return record.model_copy(update={"written_at": None})
 
         undo, value = kind.decides.what_to_write(record, found.reading, compared.left_behind)
 
-        suspend_where_it_is_to_be(application, compared.switch, self._server, mark,
+        suspend_where_it_is_to_be(service, compared.switch, self._server, mark,
                                   self._refusing_the_suspension)
 
         try:
-            answered_at = kind.kept.write(application, found.reading.place, value, mark,
+            answered_at = kind.kept.write(service, found.reading.place, value, mark,
                                           self._server)
         except DeploymentPlatformError as error:
             kind.logger.warning(words.refused, extra={
-                "application": application, "sync_suspended": undo.was_reconciling_itself,
+                **whose_it_is(record), "sync_suspended": undo.was_reconciling_itself,
                 "failure": said_in_its_words(error)
             })
             raise self._refusing(
@@ -337,7 +338,7 @@ class MarkedChange[Record: (ReplicaUndo, AutoscalerUndo, AcceleratorPinUndo), An
             ) from error
 
         kind.logger.info(words.made, extra={
-            "application": application,
+            **whose_it_is(record),
             **({} if words.from_field is None else {words.from_field: kind.decides.found_at(undo)}),
             words.to_field: value
         })
@@ -382,23 +383,23 @@ class MarkedChange[Record: (ReplicaUndo, AutoscalerUndo, AcceleratorPinUndo), An
         questions nobody can answer. Writes nothing.
         """
         kind = self._kind
-        application = record.application
+        service = record.service
 
         if kind.decides.asked_for(record) is None:
             return ChangeFound(
                 still_argus_s=None,
-                found=f"{kind.words.named(application)} was recorded without the "
+                found=f"{kind.words.named(service)} was recorded without the "
                       f"{kind.words.noun} it asked for"
             )
 
         try:
-            found = self._what_is_there(application)
+            found = self._what_is_there(service)
         except DeploymentPlatformError as error:
             kind.logger.warning("change ownership check failed", exc_info=True,
-                                extra={"application": application})
+                                extra=whose_it_is(record))
             return ChangeFound(
                 still_argus_s=None,
-                found=f"{kind.words.could_not_read(application)}: {said_in_its_words(error)}"
+                found=f"{kind.words.could_not_read(service)}: {said_in_its_words(error)}"
             )
 
         compared = self._compared(record, found, action_id)
@@ -433,28 +434,28 @@ class MarkedChange[Record: (ReplicaUndo, AutoscalerUndo, AcceleratorPinUndo), An
         prevent.
         """
         kind, words = self._kind, self._kind.words
-        application = record.application
+        service = record.service
         asked_for, found_at = kind.decides.asked_for(record), kind.decides.found_at(record)
 
         if asked_for is None:
             kind.logger.error(
                 "change not restored: whose it is cannot be told",
-                extra={"application": application, "put_back_of": words.put_back_of,
+                extra={**whose_it_is(record), "put_back_of": words.put_back_of,
                        "missing": words.record_field}
             )
-            return self._nothing_established(application)
+            return self._nothing_established(record)
 
         try:
-            place = kind.kept.the_place(application, self._server)
+            place = kind.kept.the_place(service, self._server)
         except DeploymentPlatformError:
-            return self._nothing_established(application, unread="the autoscaler")
+            return self._nothing_established(record, unread="the autoscaler")
 
         if place.taken_away is not None:
             return self._left_as_somebody_set_it(place.taken_away, record)
 
         if place.says_nothing:
             kind.logger.info("change left to its autoscaler", extra={
-                "application": application,
+                **whose_it_is(record),
                 "put_back_of": words.put_back_of,
                 "autoscaler": None if place.autoscaler is None else place.autoscaler.name
             })
@@ -462,10 +463,10 @@ class MarkedChange[Record: (ReplicaUndo, AutoscalerUndo, AcceleratorPinUndo), An
                                                 left_to_what_moves_it=True)
 
         try:
-            marked_by = self._server.mark_on(application, kind.marked)
-            reading = kind.kept.the_value_at(application, place, self._server)
+            marked_by = self._server.mark_on(service, kind.marked)
+            reading = kind.kept.the_value_at(service, place, self._server)
         except DeploymentPlatformError:
-            return self._nothing_established(application, unread=f"the {words.half} and its mark")
+            return self._nothing_established(record, unread=f"the {words.half} and its mark")
 
         as_asked = reading.is_at(asked_for)
 
@@ -473,8 +474,8 @@ class MarkedChange[Record: (ReplicaUndo, AutoscalerUndo, AcceleratorPinUndo), An
                                    as_found=reading.is_at(found_at)):
             case WhatAPutBackDoes.WRITES_IT_BACK:
                 return self._with_the_sync_put_back(record, mark, half=tried(
-                    application, words.half,
-                    lambda: kind.kept.write(application, place, found_at, mark, self._server),
+                    record, words.half,
+                    lambda: kind.kept.write(service, place, found_at, mark, self._server),
                     kind.logger
                 ))
             case WhatAPutBackDoes.FINDS_IT_BACK:
@@ -484,21 +485,21 @@ class MarkedChange[Record: (ReplicaUndo, AutoscalerUndo, AcceleratorPinUndo), An
                          if as_asked else words.neither(record))
 
                 return self._left_as_somebody_set_it(
-                    f"{words.as_it_reads(application, reading)}, which is {which}", record
+                    f"{words.as_it_reads(service, reading)}, which is {which}", record
                 )
 
-    def _what_is_there(self, application: str) -> _Found[V]:
+    def _what_is_there(self, service: str) -> _Found[V]:
         """The reads a change is compared with, in the one order they may be made:
         where the value is, each mark before what it speaks for, and the value last.
         Raises `DeploymentPlatformError` where any of them fails."""
         kind, server = self._kind, self._server
-        place = kind.kept.the_place(application, server)
-        switch_marked_by = server.mark_on(application, MarkedObject.APPLICATION)
-        marked_by = server.mark_on(application, kind.marked)
-        syncing_now = server.is_syncing_itself(application)
+        place = kind.kept.the_place(service, server)
+        switch_marked_by = server.mark_on(service, MarkedObject.APPLICATION)
+        marked_by = server.mark_on(service, kind.marked)
+        syncing_now = server.is_syncing_itself(service)
 
         return _Found(
-            reading=kind.kept.the_value_at(application, place, server),
+            reading=kind.kept.the_value_at(service, place, server),
             syncing_now=syncing_now,
             marked_by=marked_by,
             switch_marked_by=switch_marked_by
@@ -553,13 +554,13 @@ class MarkedChange[Record: (ReplicaUndo, AutoscalerUndo, AcceleratorPinUndo), An
         """
         kind = self._kind
         record = planned.descriptor
-        application = record.application
+        service = record.service
 
         try:
-            found = self._what_is_there(application)
+            found = self._what_is_there(service)
         except DeploymentPlatformError as error:
             raise self._refusing(
-                f"{kind.words.could_not_read(application)}: {said_in_its_words(error)}", error,
+                f"{kind.words.could_not_read(service)}: {said_in_its_words(error)}", error,
                 asked_to_change=False, left_behind=None
             ) from error
 
@@ -606,7 +607,7 @@ class MarkedChange[Record: (ReplicaUndo, AutoscalerUndo, AcceleratorPinUndo), An
         """What was found, for a change that was made and is no longer as Argus left
         it: the mark that is missing where all else stands as it was left, and
         otherwise that it does not."""
-        as_it_stands = self._as_it_stands(record.application, found)
+        as_it_stands = self._as_it_stands(record.service, found)
 
         if self._is_where_the_change_leaves_it(record, found):
             return f"{as_it_stands}, {self._the_missing_mark(record, compared)}"
@@ -623,7 +624,7 @@ class MarkedChange[Record: (ReplicaUndo, AutoscalerUndo, AcceleratorPinUndo), An
         say who put them there, so the one that is missing is what is said. Where
         they stand as the plan found them, this action's mark says it was here before
         somebody put them back. Anywhere else is where neither would have them."""
-        as_it_stands = self._as_it_stands(record.application, found)
+        as_it_stands = self._as_it_stands(record.service, found)
         the_change = self._kind.words.the_change(record)
 
         if self._is_where_the_change_leaves_it(record, found):
@@ -652,9 +653,9 @@ class MarkedChange[Record: (ReplicaUndo, AutoscalerUndo, AcceleratorPinUndo), An
         return (f"which is where {self._kind.words.the_change(record)} leaves it, without this "
                 f"action's mark on the {' or the '.join(unmarked)}")
 
-    def _as_it_stands(self, application: str, found: _Found[V]) -> str:
+    def _as_it_stands(self, service: str, found: _Found[V]) -> str:
         """The value and the application's reconciliation, as a sentence says them."""
-        return (f"{self._kind.words.as_it_reads(application, found.reading)} and "
+        return (f"{self._kind.words.as_it_reads(service, found.reading)} and "
                 f"{self._kind.words.whose_sync}{'is' if found.syncing_now else 'is not'} "
                 f"syncing itself")
 
@@ -669,69 +670,63 @@ class MarkedChange[Record: (ReplicaUndo, AutoscalerUndo, AcceleratorPinUndo), An
         Sync that was already off when Argus found it is left off, and that *is* the
         restore. Turning it on because that is the usual arrangement would be Argus
         starting something it did not stop."""
-        application = record.application
-
         return self._said(self._kind.decides.answered(
             half=half,
             sync=not record.was_reconciling_itself or tried(
-                application, "automated sync",
-                lambda: self._server.resume_sync(application, mark),
+                record, "automated sync",
+                lambda: self._server.resume_sync(record.service, mark),
                 self._kind.logger
             ),
             left_because=None, sync_still_suspended=False,
             left_to_what_moves_it=left_to_what_moves_it
-        ), application)
+        ), record)
 
     def _left_as_somebody_set_it(self, because: str, record: Record) -> Answer:
         """The answer for a value somebody changed since: nothing written, sync not
         resumed, `because` said - and whether the reconciliation Argus suspended
         still stands (`suspension_still_stands`). Where that cannot be read, the
         answer claims nothing."""
-        application = record.application
-        still_suspended = suspension_still_stands(
-            application, self._server, self._kind.logger,
-            was_reconciling_itself=record.was_reconciling_itself
-        )
+        still_suspended = suspension_still_stands(record, self._server, self._kind.logger)
 
         if still_suspended is None:
-            return self._nothing_established(application)
+            return self._nothing_established(record)
 
         return self._said(self._kind.decides.answered(
             half=False, sync=False, left_because=because,
             sync_still_suspended=still_suspended, left_to_what_moves_it=False
-        ), application)
+        ), record)
 
-    def _nothing_established(self, application: str, *, unread: str | None = None) -> Answer:
+    def _nothing_established(self, record: Record, *, unread: str | None = None) -> Answer:
         """The answer where whose the value is could not be found out: nothing
         written, neither half back, nothing found. `unread` is the read that failed,
         where one did, told to the log from inside the failure's own handler."""
         if unread is not None:
             self._kind.logger.exception("restore check failed",
-                                        extra={"application": application, "read": unread})
+                                        extra={**whose_it_is(record), "read": unread})
 
         return self._said(self._kind.decides.answered(
             half=False, sync=False, left_because=None, sync_still_suspended=False,
             left_to_what_moves_it=False
-        ), application)
+        ), record)
 
-    def _said(self, answer: Answer, application: str) -> Answer:
+    def _said(self, answer: Answer, record: Record) -> Answer:
         """`answer`, once the log has been told how much of it there is."""
         words, logger = self._kind.words, self._kind.logger
 
         if answer.left_because is not None:
             logger.warning("change left as somebody set it", extra={
-                "application": application,
+                **whose_it_is(record),
                 "put_back_of": words.put_back_of,
                 "found": answer.left_because,
                 "reconciliation_still_suspended": answer.reconciliation_still_suspended
             })
         elif answer.its_own_half_put_back and answer.reconciliation_put_back:
             logger.info("change restored", extra={
-                "application": application, "put_back_of": words.put_back_of
+                **whose_it_is(record), "put_back_of": words.put_back_of
             })
         else:
             logger.warning("change not fully restored", extra={
-                "application": application,
+                **whose_it_is(record),
                 "put_back_of": words.put_back_of,
                 "its_own_half_put_back": answer.its_own_half_put_back,
                 "reconciliation_put_back": answer.reconciliation_put_back

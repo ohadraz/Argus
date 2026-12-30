@@ -808,7 +808,7 @@ def _a_walk_that_rolled_back(incident_id: str,
     """
     return _a_walk_at(
         incident_id, candidates, index,
-        proposing=RollBackDeployment(application=DONT_CARE_ALERT.service)
+        proposing=RollBackDeployment(service=DONT_CARE_ALERT.service)
     ).model_copy(
         update={
             "evidence": RoundEvidence(
@@ -839,7 +839,7 @@ def _a_walk_that_held_the_fleet_to_its_card(incident_id: str,
     return _a_walk_at(
         incident_id, candidates, index,
         proposing=PinToAccelerator(
-            application=DONT_CARE_ALERT.service,
+            service=DONT_CARE_ALERT.service,
             accelerator="Tesla-V100-SXM2-16GB"
         )
     ).model_copy(

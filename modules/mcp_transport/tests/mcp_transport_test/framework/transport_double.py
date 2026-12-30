@@ -142,7 +142,7 @@ _RESET_PATH: Final = "/double-control/reset"
 # What the refusals that changed something leave behind: one suspension, as the
 # rollback's shape leaves it.
 _A_SUSPENSION = DeploymentRollbackUndo(
-    application="some-application",
+    service="some-application",
     was_on=DeploymentRef(id="41", revision="0f1e2d3"),
     rolled_back_to=DeploymentRef(id="40", revision="9e8d7c6"),
     was_reconciling_itself=True

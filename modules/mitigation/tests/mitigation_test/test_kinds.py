@@ -32,7 +32,7 @@ from __future__ import annotations
 import logging
 from collections.abc import Callable
 from datetime import datetime, timedelta
-from typing import Any, Protocol, cast
+from typing import Any, Final, Protocol, cast
 from unittest.mock import MagicMock, call, create_autospec
 
 import pytest
@@ -97,8 +97,8 @@ from mitigation_contract import (
     Made,
     NotMade,
     OnAFlag,
-    OnAnApplication,
-    OnAnApplicationsCard,
+    OnAService,
+    OnAServicesCard,
     PinAutoscaler,
     PinToAccelerator,
     Planned,
@@ -134,7 +134,7 @@ from mitigation_test.framework.builders import (
 
 SOME_FLAG = "monthly-spend-feature"
 
-SOME_APPLICATION = "io-shop"
+SOME_OTHER_SERVICE = "io-shop"
 SOME_SERVICE = "kuki-service"
 THE_REVISION_IT_WAS_ON = "0d8e826225f0de73958a8a8dd3d867b2ae249e72"
 THE_REVISION_IT_ROLLED_BACK_TO = "544cef36a8eaf45c5b030c3d5c21473d8176cef3"
@@ -186,10 +186,10 @@ EVERY_KIND_OF_ACTION = [
     pytest.param(lambda: an_action_setting(SOME_FLAG, enabled=True),
                  RevertFeatureFlagKind, id="flag"),
     pytest.param(lambda: an_action_restarting(SOME_SERVICE), RestartServiceKind, id="restart"),
-    pytest.param(lambda: RollBackDeployment(application=SOME_APPLICATION),
+    pytest.param(lambda: RollBackDeployment(service=SOME_OTHER_SERVICE),
                  RollBackDeploymentKind, id="rollback"),
-    pytest.param(lambda: ScaleOut(application=SOME_APPLICATION), ScaleOutKind, id="scale-out"),
-    pytest.param(lambda: PinAutoscaler(application=SOME_APPLICATION),
+    pytest.param(lambda: ScaleOut(service=SOME_OTHER_SERVICE), ScaleOutKind, id="scale-out"),
+    pytest.param(lambda: PinAutoscaler(service=SOME_OTHER_SERVICE),
                  PinAutoscalerKind, id="autoscaler-pin"),
     pytest.param(lambda: a_pin_to(THE_CARD_IT_WAS_HELD_TO), PinToAcceleratorKind,
                  id="card-pin"),
@@ -199,13 +199,13 @@ EVERY_KIND_OF_ACTION = [
 # Every kind of change, one of each, with the kind that puts it back.
 EVERY_KIND_OF_CHANGE = [
     pytest.param(lambda: an_undo_descriptor_for(SOME_FLAG), RevertFeatureFlagKind, id="flag"),
-    pytest.param(lambda: a_rollback_descriptor_for(SOME_APPLICATION),
+    pytest.param(lambda: a_rollback_descriptor_for(SOME_OTHER_SERVICE),
                  RollBackDeploymentKind, id="rollback"),
-    pytest.param(lambda: a_resize_descriptor_for(SOME_APPLICATION), ScaleOutKind,
+    pytest.param(lambda: a_resize_descriptor_for(SOME_OTHER_SERVICE), ScaleOutKind,
                  id="scale-out"),
-    pytest.param(lambda: a_pin_descriptor_for(SOME_APPLICATION), PinAutoscalerKind,
+    pytest.param(lambda: a_pin_descriptor_for(SOME_OTHER_SERVICE), PinAutoscalerKind,
                  id="autoscaler-pin"),
-    pytest.param(lambda: a_card_pin_descriptor_for(SOME_APPLICATION), PinToAcceleratorKind,
+    pytest.param(lambda: a_card_pin_descriptor_for(SOME_OTHER_SERVICE), PinToAcceleratorKind,
                  id="card-pin")
 ]
 
@@ -215,17 +215,17 @@ EVERY_KIND_OF_PLANNED_WRITE = [
     pytest.param(RevertFeatureFlagKind(), lambda: an_action_setting(SOME_FLAG, enabled=True),
                  lambda: a_plan_of(a_planned_flag_change_for(SOME_FLAG, was_enabled=False)),
                  FLAG_CHANGES, id="flag"),
-    pytest.param(RollBackDeploymentKind(), lambda: RollBackDeployment(application=SOME_APPLICATION),
-                 lambda: a_plan_of(a_rollback_descriptor_for(SOME_APPLICATION)),
+    pytest.param(RollBackDeploymentKind(), lambda: RollBackDeployment(service=SOME_OTHER_SERVICE),
+                 lambda: a_plan_of(a_rollback_descriptor_for(SOME_OTHER_SERVICE)),
                  ROLLBACKS, id="rollback"),
-    pytest.param(ScaleOutKind(), lambda: ScaleOut(application=SOME_APPLICATION),
-                 lambda: a_plan_of(a_resize_descriptor_for(SOME_APPLICATION)),
+    pytest.param(ScaleOutKind(), lambda: ScaleOut(service=SOME_OTHER_SERVICE),
+                 lambda: a_plan_of(a_resize_descriptor_for(SOME_OTHER_SERVICE)),
                  SCALE_OUTS, id="scale-out"),
-    pytest.param(PinAutoscalerKind(), lambda: PinAutoscaler(application=SOME_APPLICATION),
-                 lambda: a_plan_of(a_pin_descriptor_for(SOME_APPLICATION)),
+    pytest.param(PinAutoscalerKind(), lambda: PinAutoscaler(service=SOME_OTHER_SERVICE),
+                 lambda: a_plan_of(a_pin_descriptor_for(SOME_OTHER_SERVICE)),
                  AUTOSCALER_PINS, id="autoscaler-pin"),
     pytest.param(PinToAcceleratorKind(), lambda: a_pin_to(THE_CARD_IT_WAS_HELD_TO),
-                 lambda: a_plan_of(a_card_pin_descriptor_for(SOME_APPLICATION)),
+                 lambda: a_plan_of(a_card_pin_descriptor_for(SOME_OTHER_SERVICE)),
                  ACCELERATOR_PINS, id="card-pin")
 ]
 
@@ -249,17 +249,17 @@ EVERY_KIND_OF_PLAN = [
                  FLAG_CHANGES,
                  OnAFlag(flag=SOME_FLAG, service=SOME_SERVICE,
                          enabled=THE_STATE_THE_FLAG_IS_ASKED_INTO), id="flag"),
-    pytest.param(RollBackDeploymentKind(), lambda: RollBackDeployment(application=SOME_APPLICATION),
-                 ROLLBACKS, OnAnApplication(application=SOME_APPLICATION), id="rollback"),
-    pytest.param(ScaleOutKind(), lambda: ScaleOut(application=SOME_APPLICATION),
-                 SCALE_OUTS, OnAnApplication(application=SOME_APPLICATION), id="scale-out"),
-    pytest.param(PinAutoscalerKind(), lambda: PinAutoscaler(application=SOME_APPLICATION),
-                 AUTOSCALER_PINS, OnAnApplication(application=SOME_APPLICATION),
+    pytest.param(RollBackDeploymentKind(), lambda: RollBackDeployment(service=SOME_OTHER_SERVICE),
+                 ROLLBACKS, OnAService(service=SOME_OTHER_SERVICE), id="rollback"),
+    pytest.param(ScaleOutKind(), lambda: ScaleOut(service=SOME_OTHER_SERVICE),
+                 SCALE_OUTS, OnAService(service=SOME_OTHER_SERVICE), id="scale-out"),
+    pytest.param(PinAutoscalerKind(), lambda: PinAutoscaler(service=SOME_OTHER_SERVICE),
+                 AUTOSCALER_PINS, OnAService(service=SOME_OTHER_SERVICE),
                  id="autoscaler-pin"),
     pytest.param(PinToAcceleratorKind(), lambda: a_pin_to(THE_CARD_IT_WAS_HELD_TO),
                  ACCELERATOR_PINS,
-                 OnAnApplicationsCard(application=SOME_APPLICATION,
-                                      accelerator=THE_CARD_IT_WAS_HELD_TO),
+                 OnAServicesCard(service=SOME_OTHER_SERVICE,
+                                 accelerator=THE_CARD_IT_WAS_HELD_TO),
                  id="card-pin")
 ]
 
@@ -271,35 +271,35 @@ EVERY_INTENT = [
                  f"set flag [{SOME_FLAG}] ON", id="flag"),
     pytest.param(RestartServiceKind(), lambda: an_action_restarting(SOME_SERVICE),
                  f"restart [{SOME_SERVICE}]", id="restart"),
-    pytest.param(RollBackDeploymentKind(), lambda: RollBackDeployment(application=SOME_APPLICATION),
-                 f"roll [{SOME_APPLICATION}] back to its previous revision", id="rollback"),
-    pytest.param(ScaleOutKind(), lambda: ScaleOut(application=SOME_APPLICATION),
-                 f"scale [{SOME_APPLICATION}] out", id="scale-out"),
-    pytest.param(PinAutoscalerKind(), lambda: PinAutoscaler(application=SOME_APPLICATION),
-                 f"stop [{SOME_APPLICATION}]'s autoscaler scaling it down", id="autoscaler-pin"),
+    pytest.param(RollBackDeploymentKind(), lambda: RollBackDeployment(service=SOME_OTHER_SERVICE),
+                 f"roll [{SOME_OTHER_SERVICE}] back to its previous revision", id="rollback"),
+    pytest.param(ScaleOutKind(), lambda: ScaleOut(service=SOME_OTHER_SERVICE),
+                 f"scale [{SOME_OTHER_SERVICE}] out", id="scale-out"),
+    pytest.param(PinAutoscalerKind(), lambda: PinAutoscaler(service=SOME_OTHER_SERVICE),
+                 f"stop [{SOME_OTHER_SERVICE}]'s autoscaler scaling it down", id="autoscaler-pin"),
     pytest.param(PinToAcceleratorKind(), lambda: a_pin_to(THE_CARD_IT_WAS_HELD_TO),
-                 f"hold [{SOME_APPLICATION}]'s pods to [{THE_CARD_IT_WAS_HELD_TO}]",
+                 f"hold [{SOME_OTHER_SERVICE}]'s pods to [{THE_CARD_IT_WAS_HELD_TO}]",
                  id="card-pin"),
     # Figures thrown away, never data deleted or a cache cleared: what goes is a
     # copy, and a verb suggesting otherwise would describe an action a reader
     # should be alarmed by.
     pytest.param(DiscardCacheEntriesKind(), lambda: a_discard_of(SOME_CACHE_KEY),
-                 f"discard [{SOME_APPLICATION}]'s stale cached figures", id="discard")
+                 f"discard [{SOME_OTHER_SERVICE}]'s stale cached figures", id="discard")
 ]
 
 # Every kind of change, with the kind that puts it back, the call and the row it
 # puts it back through, and what the answer is about. One case each, because each
 # kind's restore is its own.
 EVERY_KIND_OF_RESTORE = [
-    pytest.param(RollBackDeploymentKind(), lambda: a_rollback_descriptor_for(SOME_APPLICATION),
-                 "put_back", ROLLBACKS, SOME_APPLICATION, id="rollback"),
-    pytest.param(ScaleOutKind(), lambda: a_resize_descriptor_for(SOME_APPLICATION),
-                 "put_back", SCALE_OUTS, SOME_APPLICATION, id="scale-out"),
-    pytest.param(PinAutoscalerKind(), lambda: a_pin_descriptor_for(SOME_APPLICATION),
-                 "put_back", AUTOSCALER_PINS, SOME_APPLICATION,
+    pytest.param(RollBackDeploymentKind(), lambda: a_rollback_descriptor_for(SOME_OTHER_SERVICE),
+                 "put_back", ROLLBACKS, SOME_OTHER_SERVICE, id="rollback"),
+    pytest.param(ScaleOutKind(), lambda: a_resize_descriptor_for(SOME_OTHER_SERVICE),
+                 "put_back", SCALE_OUTS, SOME_OTHER_SERVICE, id="scale-out"),
+    pytest.param(PinAutoscalerKind(), lambda: a_pin_descriptor_for(SOME_OTHER_SERVICE),
+                 "put_back", AUTOSCALER_PINS, SOME_OTHER_SERVICE,
                  id="autoscaler-pin"),
-    pytest.param(PinToAcceleratorKind(), lambda: a_card_pin_descriptor_for(SOME_APPLICATION),
-                 "put_back", ACCELERATOR_PINS, SOME_APPLICATION,
+    pytest.param(PinToAcceleratorKind(), lambda: a_card_pin_descriptor_for(SOME_OTHER_SERVICE),
+                 "put_back", ACCELERATOR_PINS, SOME_OTHER_SERVICE,
                  id="card-pin"),
     pytest.param(RevertFeatureFlagKind(),
                  lambda: an_undo_descriptor_for(SOME_FLAG, was_enabled=True),
@@ -309,15 +309,15 @@ EVERY_KIND_OF_RESTORE = [
 # Every kind of change, with the call that writes its put-back, and that call
 # putting the whole of it back.
 EVERY_WHOLE_RESTORE = [
-    pytest.param(RollBackDeploymentKind(), lambda: a_rollback_descriptor_for(SOME_APPLICATION),
+    pytest.param(RollBackDeploymentKind(), lambda: a_rollback_descriptor_for(SOME_OTHER_SERVICE),
                  "put_back", lambda: _a_restorer_that_puts_back(), id="rollback"),
-    pytest.param(ScaleOutKind(), lambda: a_resize_descriptor_for(SOME_APPLICATION),
+    pytest.param(ScaleOutKind(), lambda: a_resize_descriptor_for(SOME_OTHER_SERVICE),
                  "put_back", lambda: _a_capacity_restorer_that_puts_back(),
                  id="scale-out"),
-    pytest.param(PinAutoscalerKind(), lambda: a_pin_descriptor_for(SOME_APPLICATION),
+    pytest.param(PinAutoscalerKind(), lambda: a_pin_descriptor_for(SOME_OTHER_SERVICE),
                  "put_back", lambda: _an_autoscaling_restorer_that_puts_back(),
                  id="autoscaler-pin"),
-    pytest.param(PinToAcceleratorKind(), lambda: a_card_pin_descriptor_for(SOME_APPLICATION),
+    pytest.param(PinToAcceleratorKind(), lambda: a_card_pin_descriptor_for(SOME_OTHER_SERVICE),
                  "put_back",
                  lambda: _an_accelerator_pin_restorer_that_puts_back(), id="card-pin"),
     pytest.param(RevertFeatureFlagKind(),
@@ -327,38 +327,41 @@ EVERY_WHOLE_RESTORE = [
 
 # Every kind that restores two things, answering that only the first went back.
 EVERY_HALF_RESTORE = [
-    pytest.param(RollBackDeploymentKind(), lambda: a_rollback_descriptor_for(SOME_APPLICATION),
+    pytest.param(RollBackDeploymentKind(), lambda: a_rollback_descriptor_for(SOME_OTHER_SERVICE),
                  lambda: _a_restorer_that_puts_back(revision=True, automated_sync=False),
                  id="rollback"),
-    pytest.param(ScaleOutKind(), lambda: a_resize_descriptor_for(SOME_APPLICATION),
+    pytest.param(ScaleOutKind(), lambda: a_resize_descriptor_for(SOME_OTHER_SERVICE),
                  lambda: _a_capacity_restorer_that_puts_back(count=True, automated_sync=False),
                  id="scale-out"),
-    pytest.param(PinAutoscalerKind(), lambda: a_pin_descriptor_for(SOME_APPLICATION),
+    pytest.param(PinAutoscalerKind(), lambda: a_pin_descriptor_for(SOME_OTHER_SERVICE),
                  lambda: _an_autoscaling_restorer_that_puts_back(floor=True,
                                                                  automated_sync=False),
                  id="autoscaler-pin"),
-    pytest.param(PinToAcceleratorKind(), lambda: a_card_pin_descriptor_for(SOME_APPLICATION),
+    pytest.param(PinToAcceleratorKind(), lambda: a_card_pin_descriptor_for(SOME_OTHER_SERVICE),
                  lambda: _an_accelerator_pin_restorer_that_puts_back(pin=True,
                                                                      automated_sync=False),
                  id="card-pin")
 ]
 
+# What the platform calls a service it does not have under the service's own name.
+THE_PLATFORM_S_NAME_FOR_IT: Final = "prod-some-application"
+
 # Every kind that restores two things, with a way to build its restorer from
 # whether each half went back - its own change first, the sync second.
 EVERY_TWO_HALVED_RESTORE = [
-    pytest.param(RollBackDeploymentKind(), lambda: a_rollback_descriptor_for(SOME_APPLICATION),
+    pytest.param(RollBackDeploymentKind(), lambda: a_rollback_descriptor_for(SOME_OTHER_SERVICE),
                  lambda change, sync: _a_restorer_that_puts_back(revision=change,
                                                                  automated_sync=sync),
                  id="rollback"),
-    pytest.param(ScaleOutKind(), lambda: a_resize_descriptor_for(SOME_APPLICATION),
+    pytest.param(ScaleOutKind(), lambda: a_resize_descriptor_for(SOME_OTHER_SERVICE),
                  lambda change, sync: _a_capacity_restorer_that_puts_back(count=change,
                                                                           automated_sync=sync),
                  id="scale-out"),
-    pytest.param(PinAutoscalerKind(), lambda: a_pin_descriptor_for(SOME_APPLICATION),
+    pytest.param(PinAutoscalerKind(), lambda: a_pin_descriptor_for(SOME_OTHER_SERVICE),
                  lambda change, sync: _an_autoscaling_restorer_that_puts_back(
                      floor=change, automated_sync=sync),
                  id="autoscaler-pin"),
-    pytest.param(PinToAcceleratorKind(), lambda: a_card_pin_descriptor_for(SOME_APPLICATION),
+    pytest.param(PinToAcceleratorKind(), lambda: a_card_pin_descriptor_for(SOME_OTHER_SERVICE),
                  lambda change, sync: _an_accelerator_pin_restorer_that_puts_back(
                      pin=change, automated_sync=sync),
                  id="card-pin")
@@ -366,37 +369,37 @@ EVERY_TWO_HALVED_RESTORE = [
 
 # Every answer but a restore, with the way back that brings it about.
 EVERY_ANSWER_BUT_A_RESTORE = [
-    pytest.param(RollBackDeploymentKind(), lambda: a_rollback_descriptor_for(SOME_APPLICATION),
+    pytest.param(RollBackDeploymentKind(), lambda: a_rollback_descriptor_for(SOME_OTHER_SERVICE),
                  lambda: the_way_back(
                      put_back=_a_restorer_that_puts_back(automated_sync=False)),
                  id="rollback-partly"),
-    pytest.param(RollBackDeploymentKind(), lambda: a_rollback_descriptor_for(SOME_APPLICATION),
+    pytest.param(RollBackDeploymentKind(), lambda: a_rollback_descriptor_for(SOME_OTHER_SERVICE),
                  lambda: the_way_back(
                      put_back=_a_call_not_answered(ROLLBACKS)),
                  id="rollback-refused"),
-    pytest.param(ScaleOutKind(), lambda: a_resize_descriptor_for(SOME_APPLICATION),
+    pytest.param(ScaleOutKind(), lambda: a_resize_descriptor_for(SOME_OTHER_SERVICE),
                  lambda: the_way_back(
                      put_back=_a_capacity_restorer_that_puts_back(automated_sync=False)),
                  id="scale-out-partly"),
-    pytest.param(ScaleOutKind(), lambda: a_resize_descriptor_for(SOME_APPLICATION),
+    pytest.param(ScaleOutKind(), lambda: a_resize_descriptor_for(SOME_OTHER_SERVICE),
                  lambda: the_way_back(
                      put_back=_a_call_not_answered(SCALE_OUTS)),
                  id="scale-out-refused"),
-    pytest.param(PinAutoscalerKind(), lambda: a_pin_descriptor_for(SOME_APPLICATION),
+    pytest.param(PinAutoscalerKind(), lambda: a_pin_descriptor_for(SOME_OTHER_SERVICE),
                  lambda: the_way_back(
                      put_back=_an_autoscaling_restorer_that_puts_back(
                          automated_sync=False)),
                  id="autoscaler-pin-partly"),
-    pytest.param(PinAutoscalerKind(), lambda: a_pin_descriptor_for(SOME_APPLICATION),
+    pytest.param(PinAutoscalerKind(), lambda: a_pin_descriptor_for(SOME_OTHER_SERVICE),
                  lambda: the_way_back(
                      put_back=_a_call_not_answered(AUTOSCALER_PINS)),
                  id="autoscaler-pin-refused"),
-    pytest.param(PinToAcceleratorKind(), lambda: a_card_pin_descriptor_for(SOME_APPLICATION),
+    pytest.param(PinToAcceleratorKind(), lambda: a_card_pin_descriptor_for(SOME_OTHER_SERVICE),
                  lambda: the_way_back(
                      put_back=_an_accelerator_pin_restorer_that_puts_back(
                          automated_sync=False)),
                  id="card-pin-partly"),
-    pytest.param(PinToAcceleratorKind(), lambda: a_card_pin_descriptor_for(SOME_APPLICATION),
+    pytest.param(PinToAcceleratorKind(), lambda: a_card_pin_descriptor_for(SOME_OTHER_SERVICE),
                  lambda: the_way_back(
                      put_back=_a_call_not_answered(ACCELERATOR_PINS)),
                  id="card-pin-refused"),
@@ -416,11 +419,11 @@ EVERY_ANSWER_BUT_A_RESTORE = [
                  lambda: an_undo_descriptor_for(SOME_FLAG, was_enabled=True),
                  lambda: the_way_back(make=_a_call_not_answered(FLAG_CHANGES)),
                  id="flag-refused"),
-    pytest.param(RollBackDeploymentKind(), lambda: a_rollback_descriptor_for(SOME_APPLICATION),
+    pytest.param(RollBackDeploymentKind(), lambda: a_rollback_descriptor_for(SOME_OTHER_SERVICE),
                  lambda: the_way_back(put_back=a_call_answering(
                      ROLLBACKS, _a_deployment_left(SOME_FINDING, still_suspended=True))),
                  id="rollback-left-standing"),
-    pytest.param(PinToAcceleratorKind(), lambda: a_card_pin_descriptor_for(SOME_APPLICATION),
+    pytest.param(PinToAcceleratorKind(), lambda: a_card_pin_descriptor_for(SOME_OTHER_SERVICE),
                  lambda: the_way_back(put_back=a_call_answering(
                      ACCELERATOR_PINS,
                      _an_accelerator_pin_left(SOME_FINDING, still_suspended=False))),
@@ -449,25 +452,25 @@ class _AnAnswerLeavingIt(Protocol):
 # it found, and whether Argus's suspension still stands.
 EVERY_CHANGE_SOMEBODY_COULD_MAKE_THEIR_OWN = [
     pytest.param(RollBackDeploymentKind(),
-                 lambda syncing: a_rollback_descriptor_for(SOME_APPLICATION,
+                 lambda syncing: a_rollback_descriptor_for(SOME_OTHER_SERVICE,
                                                            was_reconciling_itself=syncing),
                  ROLLBACKS,
                  lambda found, suspended: _a_deployment_left(found, still_suspended=suspended),
                  id="rollback"),
     pytest.param(ScaleOutKind(),
-                 lambda syncing: a_resize_descriptor_for(SOME_APPLICATION,
+                 lambda syncing: a_resize_descriptor_for(SOME_OTHER_SERVICE,
                                                          was_reconciling_itself=syncing),
                  SCALE_OUTS,
                  lambda found, suspended: _a_capacity_left(found, still_suspended=suspended),
                  id="scale-out"),
     pytest.param(PinAutoscalerKind(),
-                 lambda syncing: a_pin_descriptor_for(SOME_APPLICATION,
+                 lambda syncing: a_pin_descriptor_for(SOME_OTHER_SERVICE,
                                                       was_reconciling_itself=syncing),
                  AUTOSCALER_PINS,
                  lambda found, suspended: _an_autoscaling_left(found, still_suspended=suspended),
                  id="autoscaler-pin"),
     pytest.param(PinToAcceleratorKind(),
-                 lambda syncing: a_card_pin_descriptor_for(SOME_APPLICATION,
+                 lambda syncing: a_card_pin_descriptor_for(SOME_OTHER_SERVICE,
                                                            was_reconciling_itself=syncing),
                  ACCELERATOR_PINS,
                  lambda found, suspended: _an_accelerator_pin_left(found,
@@ -480,22 +483,22 @@ EVERY_CHANGE_SOMEBODY_COULD_MAKE_THEIR_OWN = [
 # whole of it back, and what is said of the change's own half.
 EVERY_PUT_BACK_IN_WORDS = [
     pytest.param(RollBackDeploymentKind(),
-                 lambda syncing: a_rollback_descriptor_for(SOME_APPLICATION,
+                 lambda syncing: a_rollback_descriptor_for(SOME_OTHER_SERVICE,
                                                            was_reconciling_itself=syncing),
                  lambda: _a_restorer_that_puts_back(),
                  "was put back on revision", id="rollback"),
     pytest.param(ScaleOutKind(),
-                 lambda syncing: a_resize_descriptor_for(SOME_APPLICATION,
+                 lambda syncing: a_resize_descriptor_for(SOME_OTHER_SERVICE,
                                                          was_reconciling_itself=syncing),
                  lambda: _a_capacity_restorer_that_puts_back(),
                  "was put back to", id="scale-out"),
     pytest.param(PinAutoscalerKind(),
-                 lambda syncing: a_pin_descriptor_for(SOME_APPLICATION,
+                 lambda syncing: a_pin_descriptor_for(SOME_OTHER_SERVICE,
                                                       was_reconciling_itself=syncing),
                  lambda: _an_autoscaling_restorer_that_puts_back(),
                  "had its autoscaler floor put back to", id="autoscaler-pin"),
     pytest.param(PinToAcceleratorKind(),
-                 lambda syncing: a_card_pin_descriptor_for(SOME_APPLICATION,
+                 lambda syncing: a_card_pin_descriptor_for(SOME_OTHER_SERVICE,
                                                            was_reconciling_itself=syncing),
                  lambda: _an_accelerator_pin_restorer_that_puts_back(),
                  "had its pods let off", id="card-pin")
@@ -504,8 +507,8 @@ EVERY_PUT_BACK_IN_WORDS = [
 # The two kinds with a count to wait on, each with the action that asks it.
 EVERY_KIND_WITH_SOMETHING_TO_WAIT_FOR = [
     pytest.param(RollBackDeploymentKind(),
-                 lambda: RollBackDeployment(application=SOME_APPLICATION), id="rollback"),
-    pytest.param(ScaleOutKind(), lambda: ScaleOut(application=SOME_APPLICATION),
+                 lambda: RollBackDeployment(service=SOME_OTHER_SERVICE), id="rollback"),
+    pytest.param(ScaleOutKind(), lambda: ScaleOut(service=SOME_OTHER_SERVICE),
                  id="scale-out")
 ]
 
@@ -557,7 +560,7 @@ def test_each_kind_is_planned_by_the_write_tier_for_what_its_action_names(
     # plan would do, and one shape stands in for all five.
     Scenario() \
         .given(
-            the_plan_answered := a_plan_of(a_resize_descriptor_for(SOME_APPLICATION)),
+            the_plan_answered := a_plan_of(a_resize_descriptor_for(SOME_OTHER_SERVICE)),
             planning := a_call_answering(its, the_plan_answered)
         ) \
         .when(
@@ -581,7 +584,7 @@ def test_a_plan_writes_nothing(
     Scenario() \
         .given(
             writes := the_writes(plan=a_call_answering(
-                its, a_plan_of(a_resize_descriptor_for(SOME_APPLICATION))
+                its, a_plan_of(a_resize_descriptor_for(SOME_OTHER_SERVICE))
             ))
         ) \
         .when(
@@ -706,12 +709,12 @@ def test_a_rollback_is_written_from_the_plan_it_was_handed() -> None:
     # may have moved since.
     Scenario() \
         .given(
-            the_plan := a_plan_of(a_rollback_descriptor_for(SOME_APPLICATION)),
+            the_plan := a_plan_of(a_rollback_descriptor_for(SOME_OTHER_SERVICE)),
             roll_back := a_call_answering(ROLLBACKS, the_plan.descriptor)
         ) \
         .when(
             lambda: RollBackDeploymentKind().perform(
-                RollBackDeployment(application=SOME_APPLICATION), the_plan,
+                RollBackDeployment(service=SOME_OTHER_SERVICE), the_plan,
                 the_writes(make=roll_back)
             )
         ) \
@@ -724,12 +727,12 @@ def test_a_rollback_names_the_revision_it_rolled_off_rather_than_the_platform_s_
     # a reader once the history has moved on; the commit is what they look up.
     Scenario() \
         .given(
-            the_plan := a_plan_of(a_rollback_descriptor_for(SOME_APPLICATION)),
+            the_plan := a_plan_of(a_rollback_descriptor_for(SOME_OTHER_SERVICE)),
             roll_back := a_call_answering(ROLLBACKS, the_plan.descriptor)
         ) \
         .when(
             lambda: RollBackDeploymentKind().perform(
-                RollBackDeployment(application=SOME_APPLICATION), the_plan,
+                RollBackDeployment(service=SOME_OTHER_SERVICE), the_plan,
                 the_writes(make=roll_back)
             )
         ) \
@@ -749,14 +752,14 @@ def test_a_rollback_leaves_the_way_back_the_write_answered_with() -> None:
     # undated, since nothing yet says when a deployment's write landed.
     Scenario() \
         .given(
-            the_plan := a_plan_of(a_rollback_descriptor_for(SOME_APPLICATION)),
+            the_plan := a_plan_of(a_rollback_descriptor_for(SOME_OTHER_SERVICE)),
             roll_back := a_call_answering(
                 ROLLBACKS, what_it_left := the_plan.descriptor
             )
         ) \
         .when(
             lambda: RollBackDeploymentKind().perform(
-                RollBackDeployment(application=SOME_APPLICATION), the_plan,
+                RollBackDeployment(service=SOME_OTHER_SERVICE), the_plan,
                 the_writes(make=roll_back)
             )
         ) \
@@ -771,12 +774,12 @@ def test_a_scale_out_is_written_from_the_plan_it_was_handed() -> None:
     # read.
     Scenario() \
         .given(
-            the_plan := a_plan_of(a_resize_descriptor_for(SOME_APPLICATION)),
+            the_plan := a_plan_of(a_resize_descriptor_for(SOME_OTHER_SERVICE)),
             scale_out := a_call_answering(SCALE_OUTS, the_plan.descriptor)
         ) \
         .when(
             lambda: ScaleOutKind().perform(
-                ScaleOut(application=SOME_APPLICATION), the_plan,
+                ScaleOut(service=SOME_OTHER_SERVICE), the_plan,
                 the_writes(make=scale_out)
             )
         ) \
@@ -790,14 +793,14 @@ def test_a_scale_out_says_the_count_it_scaled_from_and_leaves_it_to_put_back() -
     # decided, and the tier reports that figure nowhere a sentence can quote it.
     Scenario() \
         .given(
-            the_plan := a_plan_of(a_resize_descriptor_for(SOME_APPLICATION)),
+            the_plan := a_plan_of(a_resize_descriptor_for(SOME_OTHER_SERVICE)),
             scale_out := a_call_answering(
                 SCALE_OUTS, what_it_left := the_plan.descriptor
             )
         ) \
         .when(
             lambda: ScaleOutKind().perform(
-                ScaleOut(application=SOME_APPLICATION), the_plan,
+                ScaleOut(service=SOME_OTHER_SERVICE), the_plan,
                 the_writes(make=scale_out)
             )
         ) \
@@ -816,16 +819,16 @@ def test_a_scale_out_says_the_count_the_write_found_rather_than_the_one_planned(
     # a withdrawal putting it back would be putting back a number nobody left.
     Scenario() \
         .given(
-            the_plan := a_plan_of(a_resize_descriptor_for(SOME_APPLICATION)),
+            the_plan := a_plan_of(a_resize_descriptor_for(SOME_OTHER_SERVICE)),
             scale_out := a_call_answering(
                 SCALE_OUTS, what_it_left := a_resize_descriptor_for(
-                    SOME_APPLICATION, was_replicas=THE_COUNT_THE_AUTOSCALER_MOVED_IT_TO
+                    SOME_OTHER_SERVICE, was_replicas=THE_COUNT_THE_AUTOSCALER_MOVED_IT_TO
                 )
             )
         ) \
         .when(
             lambda: ScaleOutKind().perform(
-                ScaleOut(application=SOME_APPLICATION), the_plan,
+                ScaleOut(service=SOME_OTHER_SERVICE), the_plan,
                 the_writes(make=scale_out)
             )
         ) \
@@ -842,13 +845,13 @@ def test_a_scale_out_from_one_replica_says_one_replica() -> None:
     Scenario() \
         .given(
             the_plan := a_plan_of(
-                a_resize_descriptor_for(SOME_APPLICATION, was_replicas=ONE_REPLICA)
+                a_resize_descriptor_for(SOME_OTHER_SERVICE, was_replicas=ONE_REPLICA)
             ),
             scale_out := a_call_answering(SCALE_OUTS, the_plan.descriptor)
         ) \
         .when(
             lambda: ScaleOutKind().perform(
-                ScaleOut(application=SOME_APPLICATION), the_plan,
+                ScaleOut(service=SOME_OTHER_SERVICE), the_plan,
                 the_writes(make=scale_out)
             )
         ) \
@@ -869,12 +872,12 @@ def test_an_autoscaler_pin_says_which_floor_it_raised_and_to_what() -> None:
     # anything Argus wrote.
     Scenario() \
         .given(
-            the_plan := a_plan_of(a_pin_descriptor_for(SOME_APPLICATION)),
+            the_plan := a_plan_of(a_pin_descriptor_for(SOME_OTHER_SERVICE)),
             pin := a_call_answering(AUTOSCALER_PINS, the_plan.descriptor)
         ) \
         .when(
             lambda: PinAutoscalerKind().perform(
-                PinAutoscaler(application=SOME_APPLICATION), the_plan, the_writes(make=pin)
+                PinAutoscaler(service=SOME_OTHER_SERVICE), the_plan, the_writes(make=pin)
             )
         ) \
         .then(all_of(
@@ -889,13 +892,13 @@ def test_an_autoscaler_pin_from_a_floor_of_one_replica_says_one_replica() -> Non
     Scenario() \
         .given(
             the_plan := a_plan_of(
-                a_pin_descriptor_for(SOME_APPLICATION, was_min_replicas=ONE_REPLICA)
+                a_pin_descriptor_for(SOME_OTHER_SERVICE, was_min_replicas=ONE_REPLICA)
             ),
             pin := a_call_answering(AUTOSCALER_PINS, the_plan.descriptor)
         ) \
         .when(
             lambda: PinAutoscalerKind().perform(
-                PinAutoscaler(application=SOME_APPLICATION), the_plan, the_writes(make=pin)
+                PinAutoscaler(service=SOME_OTHER_SERVICE), the_plan, the_writes(make=pin)
             )
         ) \
         .then(all_of(
@@ -911,12 +914,12 @@ def test_an_autoscaler_pin_is_written_from_the_plan_it_was_handed() -> None:
     # the plan before it touches it.
     Scenario() \
         .given(
-            the_plan := a_plan_of(a_pin_descriptor_for(SOME_APPLICATION)),
+            the_plan := a_plan_of(a_pin_descriptor_for(SOME_OTHER_SERVICE)),
             pin := a_call_answering(AUTOSCALER_PINS, the_plan.descriptor)
         ) \
         .when(
             lambda: PinAutoscalerKind().perform(
-                PinAutoscaler(application=SOME_APPLICATION), the_plan, the_writes(make=pin)
+                PinAutoscaler(service=SOME_OTHER_SERVICE), the_plan, the_writes(make=pin)
             )
         ) \
         .then(_the_write_was_asked(pin, AUTOSCALER_PINS, the_plan))
@@ -929,14 +932,14 @@ def test_an_autoscaler_pin_leaves_the_way_back_the_write_answered_with() -> None
     # and undated, is the record of them the row keeps.
     Scenario() \
         .given(
-            the_plan := a_plan_of(a_pin_descriptor_for(SOME_APPLICATION)),
+            the_plan := a_plan_of(a_pin_descriptor_for(SOME_OTHER_SERVICE)),
             pin := a_call_answering(
                 AUTOSCALER_PINS, what_it_left := the_plan.descriptor
             )
         ) \
         .when(
             lambda: PinAutoscalerKind().perform(
-                PinAutoscaler(application=SOME_APPLICATION), the_plan, the_writes(make=pin)
+                PinAutoscaler(service=SOME_OTHER_SERVICE), the_plan, the_writes(make=pin)
             )
         ) \
         .then(_it_leaves(what_it_left))
@@ -950,7 +953,7 @@ def test_a_pin_to_a_card_is_written_from_the_plan_it_was_handed() -> None:
     # the claim recorded rather than to one it is told a second time.
     Scenario() \
         .given(
-            the_plan := a_plan_of(a_card_pin_descriptor_for(SOME_APPLICATION)),
+            the_plan := a_plan_of(a_card_pin_descriptor_for(SOME_OTHER_SERVICE)),
             pin_to_accelerator := a_call_answering(ACCELERATOR_PINS, the_plan.descriptor)
         ) \
         .when(
@@ -970,7 +973,7 @@ def test_a_pin_to_a_card_says_which_card_and_what_it_replaced() -> None:
     Scenario() \
         .given(
             the_plan := a_plan_of(
-                a_card_pin_descriptor_for(SOME_APPLICATION, was_pinned_to=None)
+                a_card_pin_descriptor_for(SOME_OTHER_SERVICE, was_pinned_to=None)
             ),
             pin_to_accelerator := a_call_answering(ACCELERATOR_PINS, the_plan.descriptor)
         ) \
@@ -981,7 +984,7 @@ def test_a_pin_to_a_card_says_which_card_and_what_it_replaced() -> None:
             )
         ) \
         .then(all_of(
-            _it_says(f"[{SOME_APPLICATION}]'s pods to [{THE_CARD_IT_WAS_HELD_TO}]"),
+            _it_says(f"[{SOME_OTHER_SERVICE}]'s pods to [{THE_CARD_IT_WAS_HELD_TO}]"),
             _it_says("no card")
         ))
 
@@ -994,7 +997,7 @@ def test_a_pin_over_another_card_names_the_card_it_replaced() -> None:
     Scenario() \
         .given(
             the_plan := a_plan_of(a_card_pin_descriptor_for(
-                SOME_APPLICATION, was_pinned_to=A_CARD_SOMEBODY_ELSE_CHOSE
+                SOME_OTHER_SERVICE, was_pinned_to=A_CARD_SOMEBODY_ELSE_CHOSE
             )),
             pin_to_accelerator := a_call_answering(ACCELERATOR_PINS, the_plan.descriptor)
         ) \
@@ -1015,7 +1018,7 @@ def test_a_pin_to_a_card_leaves_the_way_back_the_write_answered_with() -> None:
     Scenario() \
         .given(
             the_plan := a_plan_of(a_card_pin_descriptor_for(
-                SOME_APPLICATION, was_pinned_to=A_CARD_SOMEBODY_ELSE_CHOSE
+                SOME_OTHER_SERVICE, was_pinned_to=A_CARD_SOMEBODY_ELSE_CHOSE
             )),
             pin_to_accelerator := a_call_answering(
                 ACCELERATOR_PINS, what_it_left := the_plan.descriptor
@@ -1072,7 +1075,7 @@ def test_a_discard_is_made_in_the_cache_of_the_service_the_action_names() -> Non
                 a_discard_of(SOME_CACHE_KEY), None, the_writes(discard_cache_entries=discarding)
             )
         ) \
-        .then(_the_write_was_asked(discarding, SOME_APPLICATION, (SOME_CACHE_KEY,)))
+        .then(_the_write_was_asked(discarding, SOME_OTHER_SERVICE, (SOME_CACHE_KEY,)))
 
 
 @pytest.mark.unit
@@ -1193,7 +1196,7 @@ def test_each_kind_says_what_it_would_have_done(
 @pytest.mark.unit
 def test_a_rollback_put_back_says_the_revision_it_was_put_back_to() -> None:
     Scenario() \
-        .given(descriptor := a_rollback_descriptor_for(SOME_APPLICATION)) \
+        .given(descriptor := a_rollback_descriptor_for(SOME_OTHER_SERVICE)) \
         .when(lambda: RollBackDeploymentKind().put_back_as(descriptor)) \
         .then(the_answer_was(f"to revision [{THE_REVISION_IT_WAS_ON}]"))
 
@@ -1205,7 +1208,7 @@ def test_a_scale_out_put_back_says_which_count_it_was_put_back_to() -> None:
     # platform to ask, and the figure the tier read is the only honest one -
     # nothing else here ever knew it.
     Scenario() \
-        .given(descriptor := a_resize_descriptor_for(SOME_APPLICATION)) \
+        .given(descriptor := a_resize_descriptor_for(SOME_OTHER_SERVICE)) \
         .when(lambda: ScaleOutKind().put_back_as(descriptor)) \
         .then(the_answer_was(f"to [{THE_COUNT_IT_WAS_RUNNING}] replicas"))
 
@@ -1213,7 +1216,8 @@ def test_a_scale_out_put_back_says_which_count_it_was_put_back_to() -> None:
 @pytest.mark.unit
 def test_a_scale_out_put_back_to_one_replica_says_one_replica() -> None:
     Scenario() \
-        .given(descriptor := a_resize_descriptor_for(SOME_APPLICATION, was_replicas=ONE_REPLICA)) \
+        .given(descriptor := a_resize_descriptor_for(SOME_OTHER_SERVICE,
+                                                     was_replicas=ONE_REPLICA)) \
         .when(lambda: ScaleOutKind().put_back_as(descriptor)) \
         .then(the_answer_was(f"to [{ONE_REPLICA}] replica"))
 
@@ -1221,7 +1225,8 @@ def test_a_scale_out_put_back_to_one_replica_says_one_replica() -> None:
 @pytest.mark.unit
 def test_an_autoscaler_pin_put_back_to_a_floor_of_one_replica_says_one_replica() -> None:
     Scenario() \
-        .given(descriptor := a_pin_descriptor_for(SOME_APPLICATION, was_min_replicas=ONE_REPLICA)) \
+        .given(descriptor := a_pin_descriptor_for(SOME_OTHER_SERVICE,
+                                                  was_min_replicas=ONE_REPLICA)) \
         .when(lambda: PinAutoscalerKind().put_back_as(descriptor)) \
         .then(the_answer_was(f"to an autoscaler floor of [{ONE_REPLICA}] replica"))
 
@@ -1244,7 +1249,7 @@ def test_a_pin_to_a_card_put_back_says_what_it_was_put_back_to(
     # saying "let go" would misreport as a pin removed.
     Scenario() \
         .given(
-            descriptor := a_card_pin_descriptor_for(SOME_APPLICATION, was_pinned_to=was_pinned_to)
+            descriptor := a_card_pin_descriptor_for(SOME_OTHER_SERVICE, was_pinned_to=was_pinned_to)
         ) \
         .when(lambda: PinToAcceleratorKind().put_back_as(descriptor)) \
         .then(the_answer_was(expected))
@@ -1278,12 +1283,12 @@ def test_each_kind_of_action_waits_for_what_it_actually_changes() -> None:
     )
     every_kind: dict[str, tuple[ActionKind[Any, Any], Action]] = {
         "a rollback": (RollBackDeploymentKind(),
-                       RollBackDeployment(application=SOME_APPLICATION)),
-        "a scale-out": (ScaleOutKind(), ScaleOut(application=SOME_APPLICATION)),
+                       RollBackDeployment(service=SOME_OTHER_SERVICE)),
+        "a scale-out": (ScaleOutKind(), ScaleOut(service=SOME_OTHER_SERVICE)),
         "a flag": (RevertFeatureFlagKind(), an_action_setting(SOME_FLAG, enabled=True)),
         "a restart": (RestartServiceKind(), an_action_restarting(SOME_SERVICE)),
         "an autoscaler pin": (PinAutoscalerKind(),
-                              PinAutoscaler(application=SOME_APPLICATION)),
+                              PinAutoscaler(service=SOME_OTHER_SERVICE)),
         "a pin to a card": (PinToAcceleratorKind(), a_pin_to(THE_CARD_IT_WAS_HELD_TO)),
         "a discard": (DiscardCacheEntriesKind(), a_discard_of(SOME_CACHE_KEY))
     }
@@ -1326,7 +1331,7 @@ def test_an_action_arrives_as_its_own_kind_says() -> None:
         .given(a_split_fleet) \
         .when(lambda: {
             "a rollback": arrival_of(
-                RollBackDeployment(application=SOME_APPLICATION),
+                RollBackDeployment(service=SOME_OTHER_SERVICE),
                 rollouts=a_split_fleet
             )(),
             "a flag": arrival_of(
@@ -1414,19 +1419,19 @@ def test_a_flag_and_no_other_kind_waits_as_long_as_the_deployment_says() -> None
 # Each change that leaves something behind, as its put-back is waited for.
 A_FLAG_PUT_BACK = FlagUndo(flag=SOME_FLAG, was_enabled=True)
 A_ROLLBACK_PUT_BACK = DeploymentRollbackUndo(
-    application=SOME_APPLICATION, was_on=DeploymentRef(id="7", revision="b2"),
+    service=SOME_OTHER_SERVICE, was_on=DeploymentRef(id="7", revision="b2"),
     rolled_back_to=DeploymentRef(id="6", revision="a1"), was_reconciling_itself=True
 )
 A_SCALE_OUT_PUT_BACK = ReplicaUndo(
-    application=SOME_APPLICATION, was_replicas=THE_COUNT_IT_WAS_RUNNING,
+    service=SOME_OTHER_SERVICE, was_replicas=THE_COUNT_IT_WAS_RUNNING,
     replicas_asked_for=2 * THE_COUNT_IT_WAS_RUNNING, was_reconciling_itself=True
 )
 AN_AUTOSCALER_PUT_BACK = AutoscalerUndo(
-    application=SOME_APPLICATION, was_min_replicas=2, min_replicas_asked_for=8,
+    service=SOME_OTHER_SERVICE, was_min_replicas=2, min_replicas_asked_for=8,
     was_reconciling_itself=True
 )
 A_CARD_LET_GO = AcceleratorPinUndo(
-    application=SOME_APPLICATION, was_pinned_to=None, pinned_to="V100",
+    service=SOME_OTHER_SERVICE, was_pinned_to=None, pinned_to="V100",
     was_reconciling_itself=True
 )
 # Before the last of the replicas a scale-out added has gone.
@@ -1481,7 +1486,7 @@ def test_a_put_back_a_deployment_carries_waits_for_its_own_count(
         .given(rollouts := _a_fleet_s_rollout(**rollout)) \
         .when(lambda: put_back_arrival_of(put_back, rollouts=rollouts)()) \
         .then(all_of(the_answer_was(arrival),
-                     was_asked(rollouts, [call(SOME_APPLICATION)])))
+                     was_asked(rollouts, [call(SOME_OTHER_SERVICE)])))
 
 
 @pytest.mark.unit
@@ -1534,7 +1539,7 @@ def test_the_rollout_asked_about_is_the_one_the_action_changed(
             lambda: kind.arrival(an_action(), rollouts)()
         ) \
         .then(
-            _the_rollout_was_asked_about(rollouts, SOME_APPLICATION)
+            _the_rollout_was_asked_about(rollouts, SOME_OTHER_SERVICE)
         )
 
 
@@ -1586,7 +1591,7 @@ def test_a_rollback_has_arrived_once_every_replica_runs_the_revision() -> None:
         ) \
         .when(
             lambda: RollBackDeploymentKind().arrival(
-                RollBackDeployment(application=SOME_APPLICATION), every_replica_has_it
+                RollBackDeployment(service=SOME_OTHER_SERVICE), every_replica_has_it
             )()
         ) \
         .then(
@@ -1607,7 +1612,7 @@ def test_a_rollback_is_still_arriving_while_the_fleet_is_split() -> None:
         ) \
         .when(
             lambda: RollBackDeploymentKind().arrival(
-                RollBackDeployment(application=SOME_APPLICATION), half_of_them_have_it
+                RollBackDeployment(service=SOME_OTHER_SERVICE), half_of_them_have_it
             )()
         ) \
         .then(
@@ -1702,7 +1707,7 @@ def test_a_rolling_update_the_platform_holds_will_not_arrive() -> None:
         ) \
         .when(
             lambda: RollBackDeploymentKind().arrival(
-                RollBackDeployment(application=SOME_APPLICATION), the_platform_has_stopped
+                RollBackDeployment(service=SOME_OTHER_SERVICE), the_platform_has_stopped
             )()
         ) \
         .then(
@@ -1725,7 +1730,7 @@ def test_a_rolling_update_the_platform_reports_failed_will_not_arrive() -> None:
         ) \
         .when(
             lambda: RollBackDeploymentKind().arrival(
-                RollBackDeployment(application=SOME_APPLICATION), the_platform_has_given_up
+                RollBackDeployment(service=SOME_OTHER_SERVICE), the_platform_has_given_up
             )()
         ) \
         .then(
@@ -1755,7 +1760,7 @@ def test_a_change_already_in_force_when_the_update_was_paused_has_arrived() -> N
         ) \
         .when(
             lambda: RollBackDeploymentKind().arrival(
-                RollBackDeployment(application=SOME_APPLICATION),
+                RollBackDeployment(service=SOME_OTHER_SERVICE),
                 the_whole_fleet_updated_then_held
             )()
         ) \
@@ -1782,7 +1787,7 @@ def test_added_capacity_has_not_arrived_until_the_replicas_are_running() -> None
         ) \
         .when(
             lambda: ScaleOutKind().arrival(
-                ScaleOut(application=SOME_APPLICATION), half_the_capacity_asked_for
+                ScaleOut(service=SOME_OTHER_SERVICE), half_the_capacity_asked_for
             )()
         ) \
         .then(
@@ -1808,7 +1813,7 @@ def test_added_capacity_is_still_arriving_while_the_rollout_is_paused() -> None:
         ) \
         .when(
             lambda: ScaleOutKind().arrival(
-                ScaleOut(application=SOME_APPLICATION),
+                ScaleOut(service=SOME_OTHER_SERVICE),
                 short_of_what_it_asked_for_and_paused
             )()
         ) \
@@ -1833,7 +1838,7 @@ def test_added_capacity_the_platform_reports_it_cannot_create_will_not_arrive() 
         ) \
         .when(
             lambda: ScaleOutKind().arrival(
-                ScaleOut(application=SOME_APPLICATION), the_platform_cannot_create_them
+                ScaleOut(service=SOME_OTHER_SERVICE), the_platform_cannot_create_them
             )()
         ) \
         .then(
@@ -1855,7 +1860,7 @@ def test_added_capacity_has_arrived_once_the_replicas_are_up() -> None:
         ) \
         .when(
             lambda: ScaleOutKind().arrival(
-                ScaleOut(application=SOME_APPLICATION), the_capacity_is_there
+                ScaleOut(service=SOME_OTHER_SERVICE), the_capacity_is_there
             )()
         ) \
         .then(
@@ -2060,7 +2065,7 @@ def test_a_rollback_is_put_back_by_the_restorer_rather_than_the_flag_setter() ->
 
     Scenario() \
         .given(
-            descriptor := a_rollback_descriptor_for(SOME_APPLICATION)
+            descriptor := a_rollback_descriptor_for(SOME_OTHER_SERVICE)
         ) \
         .when(
             lambda: RollBackDeploymentKind().undo(
@@ -2084,7 +2089,7 @@ def test_a_rollback_put_back_reports_the_application_as_its_subject() -> None:
     # A rollback is about an application, where a flag revert is about a flag.
     Scenario() \
         .given(
-            descriptor := a_rollback_descriptor_for(SOME_APPLICATION)
+            descriptor := a_rollback_descriptor_for(SOME_OTHER_SERVICE)
         ) \
         .when(
             lambda: RollBackDeploymentKind().undo(
@@ -2092,7 +2097,7 @@ def test_a_rollback_put_back_reports_the_application_as_its_subject() -> None:
             )
         ) \
         .then(
-            _it_is_about(SOME_APPLICATION)
+            _it_is_about(SOME_OTHER_SERVICE)
         )
 
 
@@ -2104,7 +2109,7 @@ def test_a_rollback_whose_reconciliation_could_not_be_restored_is_not_counted_as
     # as not established, which is what escalates it to somebody.
     Scenario() \
         .given(
-            descriptor := a_rollback_descriptor_for(SOME_APPLICATION)
+            descriptor := a_rollback_descriptor_for(SOME_OTHER_SERVICE)
         ) \
         .when(
             lambda: RollBackDeploymentKind().undo(
@@ -2129,7 +2134,7 @@ def test_a_restorer_that_raises_leaves_the_rollback_not_established() -> None:
 
     Scenario() \
         .given(
-            descriptor := a_rollback_descriptor_for(SOME_APPLICATION)
+            descriptor := a_rollback_descriptor_for(SOME_OTHER_SERVICE)
         ) \
         .when(
             lambda: RollBackDeploymentKind().undo(
@@ -2157,7 +2162,7 @@ def test_a_scale_out_is_put_back_by_the_capacity_restorer_and_nothing_else() -> 
 
     Scenario() \
         .given(
-            descriptor := a_resize_descriptor_for(SOME_APPLICATION)
+            descriptor := a_resize_descriptor_for(SOME_OTHER_SERVICE)
         ) \
         .when(
             lambda: ScaleOutKind().undo(
@@ -2176,7 +2181,7 @@ def test_a_scale_out_is_put_back_by_the_capacity_restorer_and_nothing_else() -> 
 def test_a_scale_out_put_back_reports_the_application_as_its_subject() -> None:
     Scenario() \
         .given(
-            descriptor := a_resize_descriptor_for(SOME_APPLICATION)
+            descriptor := a_resize_descriptor_for(SOME_OTHER_SERVICE)
         ) \
         .when(
             lambda: ScaleOutKind().undo(
@@ -2184,7 +2189,7 @@ def test_a_scale_out_put_back_reports_the_application_as_its_subject() -> None:
             )
         ) \
         .then(
-            _it_is_about(SOME_APPLICATION)
+            _it_is_about(SOME_OTHER_SERVICE)
         )
 
 
@@ -2197,7 +2202,7 @@ def test_a_scale_out_put_back_says_the_count_and_the_reconciliation_both_went() 
     # every angle and receives nothing anybody ships to it.
     Scenario() \
         .given(
-            descriptor := a_resize_descriptor_for(SOME_APPLICATION)
+            descriptor := a_resize_descriptor_for(SOME_OTHER_SERVICE)
         ) \
         .when(
             lambda: ScaleOutKind().undo(
@@ -2217,7 +2222,7 @@ def test_a_resize_whose_reconciliation_could_not_be_restored_is_not_counted_as_u
     # receives nothing anybody ships to it.
     Scenario() \
         .given(
-            descriptor := a_resize_descriptor_for(SOME_APPLICATION)
+            descriptor := a_resize_descriptor_for(SOME_OTHER_SERVICE)
         ) \
         .when(
             lambda: ScaleOutKind().undo(
@@ -2239,7 +2244,7 @@ def test_a_capacity_restorer_that_raises_leaves_the_resize_not_established() -> 
 
     Scenario() \
         .given(
-            descriptor := a_resize_descriptor_for(SOME_APPLICATION)
+            descriptor := a_resize_descriptor_for(SOME_OTHER_SERVICE)
         ) \
         .when(
             lambda: ScaleOutKind().undo(
@@ -2260,7 +2265,8 @@ def test_a_scale_out_from_one_replica_put_back_says_one_replica() -> None:
     # The count agrees with its noun: "[1] replicas" is the line a reader
     # stops at.
     Scenario() \
-        .given(descriptor := a_resize_descriptor_for(SOME_APPLICATION, was_replicas=ONE_REPLICA)) \
+        .given(descriptor := a_resize_descriptor_for(SOME_OTHER_SERVICE,
+                                                     was_replicas=ONE_REPLICA)) \
         .when(
             lambda: ScaleOutKind().undo(
                 descriptor, the_way_back(put_back=_a_capacity_restorer_that_puts_back())
@@ -2272,7 +2278,8 @@ def test_a_scale_out_from_one_replica_put_back_says_one_replica() -> None:
 @pytest.mark.unit
 def test_a_scale_out_from_one_replica_that_could_not_be_put_back_says_one_replica() -> None:
     Scenario() \
-        .given(descriptor := a_resize_descriptor_for(SOME_APPLICATION, was_replicas=ONE_REPLICA)) \
+        .given(descriptor := a_resize_descriptor_for(SOME_OTHER_SERVICE,
+                                                     was_replicas=ONE_REPLICA)) \
         .when(
             lambda: ScaleOutKind().undo(
                 descriptor,
@@ -2292,7 +2299,7 @@ def test_a_pin_is_put_back_by_the_autoscaling_restorer_and_nothing_else() -> Non
 
     Scenario() \
         .given(
-            descriptor := a_pin_descriptor_for(SOME_APPLICATION)
+            descriptor := a_pin_descriptor_for(SOME_OTHER_SERVICE)
         ) \
         .when(
             lambda: PinAutoscalerKind().undo(
@@ -2313,7 +2320,7 @@ def test_a_pin_put_back_reports_the_application_as_its_subject() -> None:
     # pin is about an application, as a rollback and a resize are.
     Scenario() \
         .given(
-            descriptor := a_pin_descriptor_for(SOME_APPLICATION)
+            descriptor := a_pin_descriptor_for(SOME_OTHER_SERVICE)
         ) \
         .when(
             lambda: PinAutoscalerKind().undo(
@@ -2322,7 +2329,7 @@ def test_a_pin_put_back_reports_the_application_as_its_subject() -> None:
             )
         ) \
         .then(
-            _it_is_about(SOME_APPLICATION)
+            _it_is_about(SOME_OTHER_SERVICE)
         )
 
 
@@ -2334,7 +2341,7 @@ def test_a_pin_whose_reconciliation_could_not_be_restored_is_not_counted_as_undo
     # the reconciliation Argus suspended is still suspended.
     Scenario() \
         .given(
-            descriptor := a_pin_descriptor_for(SOME_APPLICATION)
+            descriptor := a_pin_descriptor_for(SOME_OTHER_SERVICE)
         ) \
         .when(
             lambda: PinAutoscalerKind().undo(
@@ -2356,7 +2363,7 @@ def test_an_autoscaling_restorer_that_raises_leaves_the_pin_not_established() ->
 
     Scenario() \
         .given(
-            descriptor := a_pin_descriptor_for(SOME_APPLICATION)
+            descriptor := a_pin_descriptor_for(SOME_OTHER_SERVICE)
         ) \
         .when(
             lambda: PinAutoscalerKind().undo(
@@ -2381,7 +2388,7 @@ def test_a_pin_to_a_card_is_put_back_by_its_own_restorer_and_nothing_else() -> N
 
     Scenario() \
         .given(
-            descriptor := a_card_pin_descriptor_for(SOME_APPLICATION)
+            descriptor := a_card_pin_descriptor_for(SOME_OTHER_SERVICE)
         ) \
         .when(
             lambda: PinToAcceleratorKind().undo(
@@ -2391,7 +2398,7 @@ def test_a_pin_to_a_card_is_put_back_by_its_own_restorer_and_nothing_else() -> N
         ) \
         .then(all_of(
             _it_reports(Undone.RESTORED),
-            _it_is_about(SOME_APPLICATION),
+            _it_is_about(SOME_OTHER_SERVICE),
             _it_was_put_back_through(put_back, ACCELERATOR_PINS, descriptor)
         ))
 
@@ -2404,7 +2411,7 @@ def test_a_pin_to_a_card_whose_reconciliation_could_not_be_restored_is_not_count
     # nothing anybody ships to it.
     Scenario() \
         .given(
-            descriptor := a_card_pin_descriptor_for(SOME_APPLICATION)
+            descriptor := a_card_pin_descriptor_for(SOME_OTHER_SERVICE)
         ) \
         .when(
             lambda: PinToAcceleratorKind().undo(
@@ -2428,7 +2435,7 @@ def test_an_accelerator_pin_restorer_that_raises_leaves_the_pin_not_established(
 
     Scenario() \
         .given(
-            descriptor := a_card_pin_descriptor_for(SOME_APPLICATION)
+            descriptor := a_card_pin_descriptor_for(SOME_OTHER_SERVICE)
         ) \
         .when(
             lambda: PinToAcceleratorKind().undo(
@@ -2504,8 +2511,8 @@ def test_a_rollback_whose_sync_was_stopped_is_left_standing_and_said_to_be_nobod
     # The platform stops a sync past its own time limit in the words it has for
     # one a person stopped, so the tier says it may have been either. Told in the
     # thread as somebody's change, a reader goes looking for who made it.
-    the_sync_was_stopped = (f"the sync of [{SOME_APPLICATION}] that Argus's rollback asked for was "
-                            f"terminated, by somebody or by the platform's own sync timeout "
+    the_sync_was_stopped = (f"the sync of [{SOME_OTHER_SERVICE}] that Argus's rollback asked for "
+                            f"was terminated, by somebody or by the platform's own sync timeout "
                             f"where one is set")
 
     Scenario() \
@@ -2517,7 +2524,7 @@ def test_a_rollback_whose_sync_was_stopped_is_left_standing_and_said_to_be_nobod
         ) \
         .when(
             lambda: RollBackDeploymentKind().undo(
-                a_rollback_descriptor_for(SOME_APPLICATION), putting_back)
+                a_rollback_descriptor_for(SOME_OTHER_SERVICE), putting_back)
         ) \
         .then(all_of(
             _it_reports(Undone.LEFT_STANDING),
@@ -2558,20 +2565,20 @@ def test_a_change_somebody_made_their_own_with_nothing_of_argus_s_standing_is_le
 
 @pytest.mark.unit
 @pytest.mark.parametrize(("kind", "a_descriptor", "its", "nothing_back"), [
-    pytest.param(RollBackDeploymentKind(), lambda: a_rollback_descriptor_for(SOME_APPLICATION),
+    pytest.param(RollBackDeploymentKind(), lambda: a_rollback_descriptor_for(SOME_OTHER_SERVICE),
                  ROLLBACKS,
                  lambda: DeploymentRestored(revision_put_back=False,
                                             reconciliation_put_back=False),
                  id="rollback"),
-    pytest.param(ScaleOutKind(), lambda: a_resize_descriptor_for(SOME_APPLICATION),
+    pytest.param(ScaleOutKind(), lambda: a_resize_descriptor_for(SOME_OTHER_SERVICE),
                  SCALE_OUTS,
                  lambda: CapacityRestored(count_put_back=False, reconciliation_put_back=False),
                  id="scale-out"),
-    pytest.param(PinAutoscalerKind(), lambda: a_pin_descriptor_for(SOME_APPLICATION),
+    pytest.param(PinAutoscalerKind(), lambda: a_pin_descriptor_for(SOME_OTHER_SERVICE),
                  AUTOSCALER_PINS,
                  lambda: AutoscalingRestored(floor_put_back=False, reconciliation_put_back=False),
                  id="autoscaler-pin"),
-    pytest.param(PinToAcceleratorKind(), lambda: a_card_pin_descriptor_for(SOME_APPLICATION),
+    pytest.param(PinToAcceleratorKind(), lambda: a_card_pin_descriptor_for(SOME_OTHER_SERVICE),
                  ACCELERATOR_PINS,
                  lambda: AcceleratorPinRestored(pin_put_back=False, reconciliation_put_back=False),
                  id="card-pin")
@@ -2624,6 +2631,47 @@ def test_a_change_only_partly_put_back_keeps_whether_its_reconciliation_came_bac
             _it_reports(Undone.NOT_ESTABLISHED),
             _its_reconciliation_was_put_back(expected=reconciliation_put_back)
         ))
+
+
+@pytest.mark.unit
+def test_a_sync_left_off_is_said_by_the_platform_s_name_where_that_is_another() -> None:
+    # Whoever turns it back on looks for it on the platform, which has nothing under
+    # the service's own name.
+    Scenario() \
+        .given(
+            a_change := _called_something_else(a_resize_descriptor_for(SOME_OTHER_SERVICE)),
+            putting_back := the_way_back(put_back=_a_capacity_restorer_that_puts_back(
+                count=True, automated_sync=False
+            ))
+        ) \
+        .when(
+            lambda: ScaleOutKind().undo(a_change, putting_back)
+        ) \
+        .then(
+            _it_says_exactly(f"was only partly put back - automated sync (of "
+                             f"[{THE_PLATFORM_S_NAME_FOR_IT}], as the platform calls it) "
+                             f"remains as Argus left it")
+        )
+
+
+@pytest.mark.unit
+def test_a_suspension_left_standing_is_said_by_the_platform_s_name_where_that_is_another() -> None:
+    Scenario() \
+        .given(
+            a_change := _called_something_else(a_resize_descriptor_for(SOME_OTHER_SERVICE)),
+            putting_back := the_way_back(put_back=a_call_answering(
+                SCALE_OUTS, _a_capacity_left(SOME_FINDING, still_suspended=True)
+            ))
+        ) \
+        .when(
+            lambda: ScaleOutKind().undo(a_change, putting_back)
+        ) \
+        .then(
+            _it_says_exactly(f"was left as it was found ({SOME_FINDING}) - and the reconciliation "
+                             f"Argus suspended (of [{THE_PLATFORM_S_NAME_FOR_IT}], as the platform "
+                             f"calls it) still stands, because resuming it would overwrite what "
+                             f"was found")
+        )
 
 
 @pytest.mark.unit
@@ -2707,7 +2755,7 @@ def test_a_count_left_to_its_autoscaler_is_put_back_and_says_so(
     # autoscaler rather than naming a number nobody wrote.
     Scenario() \
         .given(
-            descriptor := a_resize_descriptor_for(SOME_APPLICATION,
+            descriptor := a_resize_descriptor_for(SOME_OTHER_SERVICE,
                                                   was_reconciling_itself=was_reconciling_itself)
         ) \
         .when(
@@ -2845,7 +2893,7 @@ def test_a_change_only_partly_put_back_is_logged_as_a_warning(
         .then(
             one_record_was_logged(caplog, THE_KINDS, logging.WARNING,
                                   "change only partly put back",
-                                  values={"subject": SOME_APPLICATION,
+                                  values={"subject": SOME_OTHER_SERVICE,
                                           "still_changed": "automated sync"})
         )
 
@@ -2925,11 +2973,11 @@ class _ARecordAskedAbout:
 
 
 def a_pin_to(card: str) -> PinToAccelerator:
-    return PinToAccelerator(application=SOME_APPLICATION, accelerator=card)
+    return PinToAccelerator(service=SOME_OTHER_SERVICE, accelerator=card)
 
 
 def a_discard_of(*keys: str) -> DiscardCacheEntries:
-    return DiscardCacheEntries(service=SOME_APPLICATION, keys=keys)
+    return DiscardCacheEntries(service=SOME_OTHER_SERVICE, keys=keys)
 
 
 def an_undated_flag_change_for(flag: str) -> FlagUndo:
@@ -2953,47 +3001,52 @@ def _as_written(planned: FlagUndo) -> FlagUndo:
     return planned.model_copy(update={"written_at": THE_WRITE_LANDED_AT})
 
 
-def a_rollback_descriptor_for(application: str,
+def a_rollback_descriptor_for(service: str,
                               *, was_reconciling_itself: bool = True) -> DeploymentRollbackUndo:
     return DeploymentRollbackUndo(
-        application=application,
+        service=service,
         was_on=DeploymentRef(id="2", revision=THE_REVISION_IT_WAS_ON),
         rolled_back_to=DeploymentRef(id="1", revision=THE_REVISION_IT_ROLLED_BACK_TO),
         was_reconciling_itself=was_reconciling_itself
     )
 
 
-def a_resize_descriptor_for(application: str,
+def a_resize_descriptor_for(service: str,
                             *, was_reconciling_itself: bool = True,
                             was_replicas: int = THE_COUNT_IT_WAS_RUNNING) -> ReplicaUndo:
     return ReplicaUndo(
-        application=application,
+        service=service,
         was_replicas=was_replicas,
         replicas_asked_for=was_replicas * 2,
         was_reconciling_itself=was_reconciling_itself
     )
 
 
-def a_pin_descriptor_for(application: str,
+def a_pin_descriptor_for(service: str,
                          *, was_reconciling_itself: bool = True,
                          was_min_replicas: int = THE_FLOOR_IT_WAS_HOLDING) -> AutoscalerUndo:
     return AutoscalerUndo(
-        application=application,
+        service=service,
         was_min_replicas=was_min_replicas,
         min_replicas_asked_for=THE_CEILING_IT_WAS_HELD_AT,
         was_reconciling_itself=was_reconciling_itself
     )
 
 
-def a_card_pin_descriptor_for(application: str,
+def a_card_pin_descriptor_for(service: str,
                               was_pinned_to: str | None = None,
                               *, was_reconciling_itself: bool = True) -> AcceleratorPinUndo:
     return AcceleratorPinUndo(
-        application=application,
+        service=service,
         was_pinned_to=was_pinned_to,
         pinned_to=THE_CARD_IT_WAS_HELD_TO,
         was_reconciling_itself=was_reconciling_itself
     )
+
+
+def _called_something_else(change: ReplicaUndo) -> ReplicaUndo:
+    """`change`, to a service the platform has under `THE_PLATFORM_S_NAME_FOR_IT`."""
+    return change.model_copy(update={"deployed_as": THE_PLATFORM_S_NAME_FOR_IT})
 
 
 def _left_standing_on(found: str) -> str:
@@ -3675,18 +3728,18 @@ EVERY_KIND_OF_CHECK = [
                  lambda planned, change: None if planned is None else (planned, change),
                  id="flag"),
     pytest.param(RollBackDeploymentKind(),
-                 lambda: a_plan_of(a_rollback_descriptor_for(SOME_APPLICATION)),
+                 lambda: a_plan_of(a_rollback_descriptor_for(SOME_OTHER_SERVICE)),
                  "still_argus_s",
                  lambda dont_care_planned, change: (ROLLBACKS, change), id="rollback"),
-    pytest.param(ScaleOutKind(), lambda: a_plan_of(a_resize_descriptor_for(SOME_APPLICATION)),
+    pytest.param(ScaleOutKind(), lambda: a_plan_of(a_resize_descriptor_for(SOME_OTHER_SERVICE)),
                  "still_argus_s",
                  lambda dont_care_planned, change: (SCALE_OUTS, change), id="scale-out"),
-    pytest.param(PinAutoscalerKind(), lambda: a_plan_of(a_pin_descriptor_for(SOME_APPLICATION)),
+    pytest.param(PinAutoscalerKind(), lambda: a_plan_of(a_pin_descriptor_for(SOME_OTHER_SERVICE)),
                  "still_argus_s",
                  lambda dont_care_planned, change: (AUTOSCALER_PINS, change),
                  id="autoscaler-pin"),
     pytest.param(PinToAcceleratorKind(),
-                 lambda: a_plan_of(a_card_pin_descriptor_for(SOME_APPLICATION)),
+                 lambda: a_plan_of(a_card_pin_descriptor_for(SOME_OTHER_SERVICE)),
                  "still_argus_s",
                  lambda dont_care_planned, change: (ACCELERATOR_PINS, change), id="card-pin")
 ]
@@ -3858,16 +3911,16 @@ EVERY_KIND_OF_MADE_READ = [
                  lambda: a_plan_of(a_planned_flag_change_for(SOME_FLAG, was_enabled=False)),
                  FLAG_CHANGES, id="flag"),
     pytest.param(RollBackDeploymentKind(),
-                 lambda: a_plan_of(a_rollback_descriptor_for(SOME_APPLICATION)),
+                 lambda: a_plan_of(a_rollback_descriptor_for(SOME_OTHER_SERVICE)),
                  ROLLBACKS, id="rollback"),
     pytest.param(ScaleOutKind(),
-                 lambda: a_plan_of(a_resize_descriptor_for(SOME_APPLICATION)),
+                 lambda: a_plan_of(a_resize_descriptor_for(SOME_OTHER_SERVICE)),
                  SCALE_OUTS, id="scale-out"),
     pytest.param(PinAutoscalerKind(),
-                 lambda: a_plan_of(a_pin_descriptor_for(SOME_APPLICATION)),
+                 lambda: a_plan_of(a_pin_descriptor_for(SOME_OTHER_SERVICE)),
                  AUTOSCALER_PINS, id="autoscaler-pin"),
     pytest.param(PinToAcceleratorKind(),
-                 lambda: a_plan_of(a_card_pin_descriptor_for(SOME_APPLICATION)),
+                 lambda: a_plan_of(a_card_pin_descriptor_for(SOME_OTHER_SERVICE)),
                  ACCELERATOR_PINS, id="card-pin")
 ]
 

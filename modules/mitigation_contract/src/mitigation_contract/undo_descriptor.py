@@ -6,6 +6,8 @@ from typing import Annotated, Any, Literal, assert_never
 
 from pydantic import BaseModel, Field, TypeAdapter
 
+from mitigation_contract.named_service import KEPT_UNDER_ITS_KEY, TheService
+
 
 class FlagUndo(BaseModel):
     """The record of one change, in the shape that puts it back (spec §7.3, §13).
@@ -103,10 +105,18 @@ class DeploymentRollbackUndo(BaseModel):
     the one the claim recorded rather than one worked out from a history that
     may have moved since, and a withdrawal asks the platform whether the newest
     deployment is still Argus's return to it.
+
+    `deployed_as` is what the platform calls the service, where that is not the
+    service's own name: whoever is sent to the platform by hand has to be told the
+    name it knows. `None` says the two are the same, and of a change recorded before
+    this was kept, that nobody wrote down whether they are.
     """
 
+    model_config = KEPT_UNDER_ITS_KEY
+
     kind: Literal["deployment-revision"] = "deployment-revision"
-    application: str
+    service: TheService
+    deployed_as: str | None = None
     was_on: DeploymentRef
     was_reconciling_itself: bool
     rolled_back_to: DeploymentRef
@@ -133,10 +143,15 @@ class ReplicaUndo(BaseModel):
     to put back. `None` only on a row recorded before it was kept, which the
     put-back answers as not established rather than guessing whose the count
     now is.
+
+    `deployed_as` is as `DeploymentRollbackUndo` has it.
     """
 
+    model_config = KEPT_UNDER_ITS_KEY
+
     kind: Literal["replica-count"] = "replica-count"
-    application: str
+    service: TheService
+    deployed_as: str | None = None
     was_replicas: int
     was_reconciling_itself: bool
     replicas_asked_for: int | None = None
@@ -179,10 +194,15 @@ class AutoscalerUndo(BaseModel):
     the floor in force to find out whether anybody has been in the estate since
     Argus wrote. Both floors together are also what makes the record a transition
     rather than half of one.
+
+    `deployed_as` is as `DeploymentRollbackUndo` has it.
     """
 
+    model_config = KEPT_UNDER_ITS_KEY
+
     kind: Literal["autoscaler-floor"] = "autoscaler-floor"
-    application: str
+    service: TheService
+    deployed_as: str | None = None
     was_min_replicas: int
     min_replicas_asked_for: int
     was_reconciling_itself: bool
@@ -204,10 +224,15 @@ class AcceleratorPinUndo(BaseModel):
     `pinned_to` is the card this pin asked for, which is what lets a withdrawal
     hours later find out whether anybody has moved the deployment since Argus
     did.
+
+    `deployed_as` is as `DeploymentRollbackUndo` has it.
     """
 
+    model_config = KEPT_UNDER_ITS_KEY
+
     kind: Literal["accelerator-pin"] = "accelerator-pin"
-    application: str
+    service: TheService
+    deployed_as: str | None = None
     was_pinned_to: str | None
     pinned_to: str
     was_reconciling_itself: bool
@@ -235,16 +260,30 @@ _descriptors = TypeAdapter[UndoDescriptor](UndoDescriptor)
 
 
 def whose_sync_is_stopped_for(change: UndoDescriptor | None) -> str | None:
-    """The application whose reconciliation making `change` stops - `None` for
-    one nobody had reconciling, and for a flag, which has none."""
+    """What the platform calls the service whose reconciliation making `change` stops -
+    the name to turn it back on by - and `None` for one nobody had reconciling, and for a
+    flag, which has none."""
     match change:
         case (DeploymentRollbackUndo() | ReplicaUndo() | AutoscalerUndo()
               | AcceleratorPinUndo()):
-            return change.application if change.was_reconciling_itself else None
+            return ((change.deployed_as or change.service) if change.was_reconciling_itself
+                    else None)
         case FlagUndo() | None:
             return None
         case _:
             assert_never(change)
+
+
+def as_the_platform_calls_it(change: UndoDescriptor | None) -> str:
+    """What follows the words for the sync `change` stops, where the platform calls its
+    service something else: that name, since whoever turns the sync back on looks for it
+    there - and nothing where the two are one name, or no sync was stopped."""
+    whose = whose_sync_is_stopped_for(change)
+
+    if whose is None or change is None or whose == change.service:
+        return ""
+
+    return f" (of [{whose}], as the platform calls it)"
 
 
 def said_of_its_sync(change: UndoDescriptor | None) -> str:
@@ -256,7 +295,7 @@ def said_of_its_sync(change: UndoDescriptor | None) -> str:
     if whose_sync_is_stopped_for(change) is None:
         return ""
 
-    return ", and its automated sync may still be suspended"
+    return f", and its automated sync{as_the_platform_calls_it(change)} may still be suspended"
 
 
 def parse_undo_descriptor(stored: Mapping[str, Any]) -> UndoDescriptor:

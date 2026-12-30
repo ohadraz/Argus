@@ -1,7 +1,7 @@
 """Rolling a deployment back through the platform (spec §7.3, §12.1).
 
 The Argo CD adapter's rollback, the port's `rollbacks`. Everything above the port sees
-an application name going in and a record of what changed coming back.
+a service's name going in and a record of what changed coming back.
 
 The deployment rather than its configuration, because a revision carries the
 code and the configuration it shipped with and the platform returns both
@@ -71,7 +71,7 @@ from mitigation_contract import (
     DeploymentRollbackUndo,
     Made,
     NotMade,
-    OnAnApplication,
+    OnAService,
     Planned,
     a_change_made_since,
     a_refusal_saying_what_it_left,
@@ -79,6 +79,7 @@ from mitigation_contract import (
     with_what_it_left,
 )
 
+from deployment_platform.argocd.logged import whose_it_is
 from deployment_platform.argocd.server import (
     ArgoCdServer,
     HistoryEntry,
@@ -96,6 +97,7 @@ from deployment_platform.argocd.sync_switch import (
     this_claim_s_suspension_stands,
     tried,
 )
+from deployment_platform.deployed import DeployedAsOf, called_there
 from deployment_platform.failures import DeploymentPlatformError
 from deployment_platform.policy import the_deployment_to_return_to
 from deployment_platform.port import Applied, Mark
@@ -168,9 +170,10 @@ def _refusing(said: str, error: DeploymentPlatformError, *,
     ))
 
 
-def plan_rollback(application: str,
-                  platform: ArgoCdServer) -> Planned[DeploymentRollbackUndo]:
-    """The rollback of `application` to make, worked out and dated - and nothing
+def plan_rollback(service: str,
+                  platform: ArgoCdServer,
+                  deployed_as: DeployedAsOf) -> Planned[DeploymentRollbackUndo]:
+    """The rollback of `service` to make, worked out and dated - and nothing
     changed.
 
     The entry returned to is worked out from the history alone, the way
@@ -191,10 +194,10 @@ def plan_rollback(application: str,
     with nothing to return to raises here, before a claim is written for it.
     """
     try:
-        since = platform.now(application)
-        history = platform.history_of(application)
+        since = platform.now(service)
+        history = platform.history_of(service)
     except DeploymentPlatformError as error:
-        raise _refusing(f"could not read [{application}]: {said_in_its_words(error)}", error,
+        raise _refusing(f"could not read [{service}]: {said_in_its_words(error)}", error,
                         asked_to_change=False, left_behind=None) from error
 
     previous = the_deployment_to_return_to(history)
@@ -202,7 +205,7 @@ def plan_rollback(application: str,
     if previous is None:
         raise NoEarlierRevision(
             an_exhausted_action(
-                f"[{application}] has no revision before the one it is running that "
+                f"[{service}] has no revision before the one it is running that "
                 f"a rollback could return to, so there is nothing to roll back to"
             )
         )
@@ -210,17 +213,18 @@ def plan_rollback(application: str,
     running = history[-1]
 
     try:
-        was_reconciling_itself = platform.is_syncing_itself(application)
+        was_reconciling_itself = platform.is_syncing_itself(service)
     except DeploymentPlatformError as error:
         raise _refusing(
-            f"could not read whether [{application}] syncs itself: "
+            f"could not read whether [{service}] syncs itself: "
             f"{said_in_its_words(error)}", error,
             asked_to_change=False, left_behind=None
         ) from error
 
     return Planned(
         descriptor=DeploymentRollbackUndo(
-            application=application,
+            service=service,
+            deployed_as=called_there(service, deployed_as),
             was_on=_ref(running),
             was_reconciling_itself=was_reconciling_itself,
             rolled_back_to=_ref(previous)
@@ -299,27 +303,27 @@ def roll_back_deployment(planned: Planned[DeploymentRollbackUndo],
     quietly restoring it would hide a state somebody has to know about.
     """
     descriptor = planned.descriptor
-    application = descriptor.application
+    service = descriptor.service
     target_entry, compared = _compared_with_the_plan(
         planned, platform, mark, knows_argus_s_account=bool(argus_account))
 
     if compared.made:
         logger.info("deployment already rolled back", extra={
-            "application": application, "to_history_id": target_entry
+            **whose_it_is(descriptor), "to_history_id": target_entry
         })
         return descriptor.model_copy(update={"written_at": compared.made_at})
 
-    suspend_where_it_is_to_be(application, compared.switch, platform, mark, _refusing_a_change)
+    suspend_where_it_is_to_be(service, compared.switch, platform, mark, _refusing_a_change)
 
     try:
-        answered_at = platform.roll_back(application, target_entry)
+        answered_at = platform.roll_back(service, target_entry)
     except DeploymentPlatformError as error:
         logger.warning("rollback refused", extra={
-            "application": application, "sync_suspended": descriptor.was_reconciling_itself,
+            **whose_it_is(descriptor), "sync_suspended": descriptor.was_reconciling_itself,
             "failure": said_in_its_words(error)
         })
         raise _refusing(
-            f"[{application}] could not be rolled back to history entry "
+            f"[{service}] could not be rolled back to history entry "
             f"[{target_entry}]: {said_in_its_words(error)}",
             error,
             asked_to_change=True,
@@ -327,7 +331,7 @@ def roll_back_deployment(planned: Planned[DeploymentRollbackUndo],
         ) from error
 
     logger.info("deployment rolled back", extra={
-        "application": application,
+        **whose_it_is(descriptor),
         "from_history_id": descriptor.was_on.id,
         "to_history_id": target_entry
     })
@@ -596,7 +600,7 @@ def _refs_or_refused(descriptor: DeploymentRollbackUndo) -> _Refs:
                    if _entry_ref_of(descriptor.rolled_back_to) is None
                    else (descriptor.was_on, "found running"))
     raise RollbackRefused(a_refusal_saying_what_it_left(
-        f"the rollback of [{descriptor.application}] {what} [{named.id}], which "
+        f"the rollback of [{descriptor.service}] {what} [{named.id}], which "
         f"names no entry of the platform's history",
         left_behind=None
     ))
@@ -609,7 +613,7 @@ def _read_since_the_plan(planned: Planned[DeploymentRollbackUndo],
     """Every read the comparison makes, in the one order it may make them -
     refused where one never came back."""
     descriptor = planned.descriptor
-    application = descriptor.application
+    service = descriptor.service
 
     # The mark before the switch it speaks for, and the deployment last of all: a
     # person's edit leaves the mark in place, and one of their deployments that
@@ -621,13 +625,13 @@ def _read_since_the_plan(planned: Planned[DeploymentRollbackUndo],
     # finishing between the two reads would show in neither, and the rollback
     # would be written over what it just deployed.
     try:
-        switch_marked_by = platform.mark_on(application, MarkedObject.APPLICATION)
-        syncing_now = platform.is_syncing_itself(application)
-        operations = platform.sync_operations_of(application)
-        history = platform.history_of(application)
+        switch_marked_by = platform.mark_on(service, MarkedObject.APPLICATION)
+        syncing_now = platform.is_syncing_itself(service)
+        operations = platform.sync_operations_of(service)
+        history = platform.history_of(service)
     except DeploymentPlatformError as error:
         raise _refusing(
-            f"could not read what [{application}] is now: {said_in_its_words(error)}", error,
+            f"could not read what [{service}] is now: {said_in_its_words(error)}", error,
             asked_to_change=False, left_behind=None
         ) from error
 
@@ -662,7 +666,7 @@ def _refuse_beside_the_platform_s_own_sync(found: _SinceThePlan) -> None:
         return
 
     raise RollbackRefused(a_refusal_saying_what_it_left(
-        f"[{found.descriptor.application}] is in the middle of a sync of its own, to revision "
+        f"[{found.descriptor.service}] is in the middle of a sync of its own, to revision "
         f"[{found.requested.revision}], and a rollback asked beside it could not be "
         f"told apart from it",
         found.left_behind
@@ -676,7 +680,7 @@ def _refuse_where_a_named_account_acted(found: _SinceThePlan) -> None:
         return
 
     raise RollbackRefused(with_what_it_left(
-        f"[{found.descriptor.application}] has {_who_deployed(found.named)} since the plan"
+        f"[{found.descriptor.service}] has {_who_deployed(found.named)} since the plan"
         f"{_and_who_asked(found.requested)}, and with no account of Argus's to look "
         f"for, nobody can say whether any of it was this rollback",
         found.left_behind
@@ -694,7 +698,7 @@ def _refuse_what_changed_since(found: _SinceThePlan) -> None:
 
     newest = found.newest
     raise RollbackRefused(a_change_made_since(
-        f"[{found.descriptor.application}] is running revision "
+        f"[{found.descriptor.service}] is running revision "
         f"[{newest.revision if newest is not None else None}] with "
         f"{_who_deployed(found.somebody_s)} since the plan"
         f"{_and_who_asked(found.requested) if found.somebody_asked else ''}"
@@ -722,7 +726,7 @@ def _refuse_another_entry_than_the_rule_s(found: _SinceThePlan) -> None:
 
     was_on, rolled_back_to = found.descriptor.was_on, found.descriptor.rolled_back_to
     raise RollbackRefused(a_refusal_saying_what_it_left(
-        f"the rollback of [{found.descriptor.application}] asks to return to entry "
+        f"the rollback of [{found.descriptor.service}] asks to return to entry "
         f"[{rolled_back_to.id}] of revision [{rolled_back_to.revision}], which is not "
         f"the entry before entry [{was_on.id}] of revision "
         f"[{was_on.revision}] that it found running",
@@ -976,29 +980,29 @@ def restore_deployment(descriptor: DeploymentRollbackUndo,
     before returning to the earlier entry would make the second step
     impossible.
     """
-    application = descriptor.application
+    service = descriptor.service
     refs = _refs_of(descriptor)
 
     if refs is None:
         logger.error("deployment not restored: whose change it is cannot be told", extra={
-            "application": application, "unreadable": "a deployment's id"
+            **whose_it_is(descriptor), "unreadable": "a deployment's id"
         })
-        return _said(_nothing_established(), application)
+        return _said(_nothing_established(), descriptor)
 
     # No history entry is ever made by nobody, so with no account to look for,
     # Argus's own rollback would read as somebody else's and be left standing.
     if not argus_account:
         logger.error("deployment not restored: whose change it is cannot be told", extra={
-            "application": application, "missing": "argus_account"
+            **whose_it_is(descriptor), "missing": "argus_account"
         })
-        return _said(_nothing_established(), application)
+        return _said(_nothing_established(), descriptor)
 
     try:
         found = _in_words_where_said(_read_what_became_of(descriptor, refs, platform).found)
     except DeploymentPlatformError:
         logger.exception("restore check failed",
-                         extra={"application": application, "read": "the deployment"})
-        return _said(_nothing_established(), application)
+                         extra={**whose_it_is(descriptor), "read": "the deployment"})
+        return _said(_nothing_established(), descriptor)
 
     # Every standing by name, so the one branch that writes is reached by the one
     # standing that is Argus's to put back, and a standing added later is a type
@@ -1010,21 +1014,21 @@ def restore_deployment(descriptor: DeploymentRollbackUndo,
             # Nobody else's change, and nothing that can be put back while it
             # runs: the put-back goes to a person, as one that could not be made
             # does.
-            logger.warning("restore impossible mid-sync", extra={"application": application})
-            return _said(_nothing_established(), application)
+            logger.warning("restore impossible mid-sync", extra=whose_it_is(descriptor))
+            return _said(_nothing_established(), descriptor)
         case RollbackStanding.NOT_ESTABLISHED:
             logger.error("deployment not restored: what it ran before cannot be read", extra={
-                "application": application, "missing": "the entry found running"
+                **whose_it_is(descriptor), "missing": "the entry found running"
             })
-            return _said(_nothing_established(), application)
+            return _said(_nothing_established(), descriptor)
         case RollbackStanding.ALREADY_BACK:
             # Already where Argus found it, whoever put it there: nothing is
             # written for the revision, and it counts as put back.
             revision = True
         case RollbackStanding.STILL_ARGUS_S:
             revision = tried(
-                application, "revision",
-                lambda: platform.roll_back(application, refs.was_on.entry_id),
+                descriptor, "revision",
+                lambda: platform.roll_back(service, refs.was_on.entry_id),
                 logger
             )
         case _:
@@ -1036,19 +1040,19 @@ def restore_deployment(descriptor: DeploymentRollbackUndo,
         # Argus starting something it did not stop.
         return _said(
             DeploymentRestored(revision_put_back=revision, reconciliation_put_back=True),
-            application
+            descriptor
         )
 
     return _said(
         DeploymentRestored(
             revision_put_back=revision,
             reconciliation_put_back=tried(
-                application, "automated sync",
-                lambda: platform.resume_sync(application, mark),
+                descriptor, "automated sync",
+                lambda: platform.resume_sync(service, mark),
                 logger
             )
         ),
-        application
+        descriptor
     )
 
 
@@ -1108,12 +1112,12 @@ def _read_what_became_of(descriptor: DeploymentRollbackUndo,
     applying anything else is not this rollback, and is said so. Whose an entry
     or a sync is, the platform says (`made_by_argus`), and with no account of
     Argus's configured nothing is Argus's."""
-    application = descriptor.application
+    service = descriptor.service
     rendered: dict[str, dict[str, str]] = {}
 
     while True:
-        operations = platform.sync_operations_of(application)
-        history = platform.history_of(application)
+        operations = platform.sync_operations_of(service)
+        history = platform.history_of(service)
         found = _what_became_of(descriptor, refs, operations, history)
 
         if not isinstance(found, _ForItsImagesToSettle):
@@ -1121,12 +1125,12 @@ def _read_what_became_of(descriptor: DeploymentRollbackUndo,
 
         if found.revision in rendered:
             return _WhatBecame(
-                _by_its_images(application, found, rendered[found.revision],
-                               platform.images_running(application)),
+                _by_its_images(service, found, rendered[found.revision],
+                               platform.images_running(service)),
                 operations, history
             )
 
-        rendered[found.revision] = platform.images_at(application, found.revision)
+        rendered[found.revision] = platform.images_at(service, found.revision)
 
 
 def _in_words_where_said(found: RollbackStanding | str | _ArgusSAccountElsewhere
@@ -1156,7 +1160,7 @@ def still_argus_s(descriptor: DeploymentRollbackUndo,
     back, no account of Argus's to look for, and a deployment named by an id
     that names no entry are questions nobody can answer. Writes nothing.
     """
-    application = descriptor.application
+    service = descriptor.service
 
     # No history entry is ever made by nobody, so with no account to look for,
     # Argus's own rollback would read as somebody else's.
@@ -1164,7 +1168,7 @@ def still_argus_s(descriptor: DeploymentRollbackUndo,
         return ChangeFound(
             still_argus_s=None,
             found=f"with no account of Argus's to look for, whose the newest deployment "
-                  f"of [{application}] is cannot be said"
+                  f"of [{service}] is cannot be said"
         )
 
     refs = _refs_of(descriptor)
@@ -1172,19 +1176,19 @@ def still_argus_s(descriptor: DeploymentRollbackUndo,
     if refs is None:
         return ChangeFound(
             still_argus_s=None,
-            found=f"the rollback of [{application}] names a deployment by an id that "
+            found=f"the rollback of [{service}] names a deployment by an id that "
                   f"names no entry of the platform's history, so whether it is still "
                   f"Argus's cannot be said"
         )
 
     try:
         became = _read_what_became_of(descriptor, refs, platform)
-        syncing_now = platform.is_syncing_itself(application)
+        syncing_now = platform.is_syncing_itself(service)
     except DeploymentPlatformError as error:
         logger.warning("change ownership check failed", exc_info=True,
-                       extra={"application": application})
+                       extra=whose_it_is(descriptor))
         return ChangeFound(still_argus_s=None,
-                           found=f"could not read what [{application}] is now: "
+                           found=f"could not read what [{service}] is now: "
                                  f"{said_in_its_words(error)}")
 
     found = became.found
@@ -1197,7 +1201,7 @@ def still_argus_s(descriptor: DeploymentRollbackUndo,
 
         return ChangeFound(
             still_argus_s=False,
-            found=f"[{application}] is syncing itself again"
+            found=f"[{service}] is syncing itself again"
                   f"{'' if isinstance(said, RollbackStanding) else f', and {said}'}"
         )
 
@@ -1212,7 +1216,7 @@ def still_argus_s(descriptor: DeploymentRollbackUndo,
         case RollbackStanding.MID_SYNC:
             return ChangeFound(
                 still_argus_s=None,
-                found=f"[{application}] is in the middle of a sync that is not this rollback, "
+                found=f"[{service}] is in the middle of a sync that is not this rollback, "
                       f"and what it lands is not known yet"
             )
         case _ArgusSAccountElsewhere():
@@ -1220,7 +1224,7 @@ def still_argus_s(descriptor: DeploymentRollbackUndo,
         case RollbackStanding.NOT_ESTABLISHED:
             return ChangeFound(
                 still_argus_s=None,
-                found=f"[{application}]'s history no longer holds entry "
+                found=f"[{service}]'s history no longer holds entry "
                       f"[{descriptor.was_on.id}] of revision [{descriptor.was_on.revision}], "
                       f"which the rollback found running, so whether it is back there "
                       f"cannot be said"
@@ -1229,7 +1233,7 @@ def still_argus_s(descriptor: DeploymentRollbackUndo,
             return ChangeFound(
                 still_argus_s=False,
                 found=f"the rollback's run failed: the platform's last sync of "
-                      f"[{application}] to revision [{descriptor.rolled_back_to.revision}], "
+                      f"[{service}] to revision [{descriptor.rolled_back_to.revision}], "
                       f"asked by Argus, ended [{failed.phase.name.lower()}], and no "
                       f"deployment of it was made"
             )
@@ -1238,7 +1242,7 @@ def still_argus_s(descriptor: DeploymentRollbackUndo,
         case RollbackStanding.ALREADY_BACK:
             return ChangeFound(
                 still_argus_s=False,
-                found=f"[{application}] is already back on revision "
+                found=f"[{service}] is already back on revision "
                       f"[{descriptor.was_on.revision}], where Argus found it"
             )
         case _:
@@ -1255,7 +1259,7 @@ def _what_became_of(descriptor: DeploymentRollbackUndo,
     `history` already read say it, which is all but the images - with a newest
     entry by Argus's account of another deployment kept apart from somebody's
     change, for `still_argus_s` to say nobody can answer it."""
-    application = descriptor.application
+    service = descriptor.service
     rolled_back_to = descriptor.rolled_back_to
     requested, run = operations.requested, operations.last_run
     found = _the_entry_of(refs.was_on, history)
@@ -1271,13 +1275,13 @@ def _what_became_of(descriptor: DeploymentRollbackUndo,
                  or (run.phase is SyncPhase.TERMINATED and requested is None))):
         if returned_to.is_applied_by(run):
             return (
-                f"the sync of [{application}] to revision [{rolled_back_to.revision}] that "
+                f"the sync of [{service}] to revision [{rolled_back_to.revision}] that "
                 f"Argus's rollback asked for was {_stopped(run.phase)}, {_STOPPED_BY}"
             )
 
         if was_on.is_applied_by(run):
             return (
-                f"the sync of [{application}] back to revision "
+                f"the sync of [{service}] back to revision "
                 f"[{descriptor.was_on.revision}] that Argus's put-back asked for was "
                 f"{_stopped(run.phase)}, {_STOPPED_BY}"
             )
@@ -1299,7 +1303,7 @@ def _what_became_of(descriptor: DeploymentRollbackUndo,
             return RollbackStanding.MID_SYNC
 
         return (
-            f"a sync of [{application}] to revision [{requested.revision}], asked by "
+            f"a sync of [{service}] to revision [{requested.revision}], asked by "
             f"[{requested.initiated_by}], is still being run"
         )
 
@@ -1321,7 +1325,7 @@ def _what_became_of(descriptor: DeploymentRollbackUndo,
             return _ForItsImagesToSettle(RollbackStanding.STILL_ARGUS_S, newest.revision)
 
         return (
-            f"the newest deployment of [{application}] is Argus's return to revision "
+            f"the newest deployment of [{service}] is Argus's return to revision "
             f"[{newest.revision}], but the one before it is not entry "
             f"[{descriptor.was_on.id}] of revision [{descriptor.was_on.revision}], which "
             f"the rollback found running"
@@ -1329,13 +1333,13 @@ def _what_became_of(descriptor: DeploymentRollbackUndo,
 
     if newest.made_by_argus:
         return _ArgusSAccountElsewhere(
-            said=f"the newest deployment of [{application}] is by "
+            said=f"the newest deployment of [{service}] is by "
                  f"{_ARGUS_S_ACCOUNT_ELSEWHERE}: revision [{newest.revision}], where the "
                  f"rollback went to [{rolled_back_to.revision}]"
         )
 
     return (
-        f"the newest deployment of [{application}] is of revision "
+        f"the newest deployment of [{service}] is of revision "
         f"[{newest.revision}], made by {_whose(newest)} rather than by Argus's own "
         f"rollback"
     )
@@ -1386,7 +1390,7 @@ def _argus_s_failed_run(operations: SyncOperations,
     return run
 
 
-def _by_its_images(application: str,
+def _by_its_images(service: str,
                    to_settle: _ForItsImagesToSettle,
                    rendered: dict[str, str],
                    running: dict[str, str]) -> RollbackStanding | str:
@@ -1397,7 +1401,7 @@ def _by_its_images(application: str,
         return to_settle.standing
 
     return (
-        f"[{application}] runs {_listed(running)}, where revision [{to_settle.revision}] "
+        f"[{service}] runs {_listed(running)}, where revision [{to_settle.revision}] "
         f"renders {_listed(rendered)} - images set since by no deployment its history showed"
     )
 
@@ -1413,13 +1417,10 @@ def _left_as_somebody_set_it(because: str,
     """The answer for a rollback somebody changed since, `because` said, with what
     `marked_change` answers of a value somebody changed.
     """
-    application = descriptor.application
-    still_suspended = suspension_still_stands(
-        application, platform, logger,
-        was_reconciling_itself=descriptor.was_reconciling_itself)
+    still_suspended = suspension_still_stands(descriptor, platform, logger)
 
     if still_suspended is None:
-        return _said(_nothing_established(), application)
+        return _said(_nothing_established(), descriptor)
 
     return _said(
         DeploymentRestored(
@@ -1428,7 +1429,7 @@ def _left_as_somebody_set_it(because: str,
             left_because=because,
             reconciliation_still_suspended=still_suspended
         ),
-        application
+        descriptor
     )
 
 
@@ -1438,19 +1439,19 @@ def _nothing_established() -> DeploymentRestored:
     return DeploymentRestored(revision_put_back=False, reconciliation_put_back=False)
 
 
-def _said(restored: DeploymentRestored, application: str) -> DeploymentRestored:
+def _said(restored: DeploymentRestored, descriptor: DeploymentRollbackUndo) -> DeploymentRestored:
     """`restored`, once the log has been told how much of it there is."""
     if restored.left_because is not None:
         logger.warning("deployment left as somebody set it", extra={
-            "application": application,
+            **whose_it_is(descriptor),
             "found": restored.left_because,
             "reconciliation_still_suspended": restored.reconciliation_still_suspended
         })
     elif restored.revision_put_back and restored.reconciliation_put_back:
-        logger.info("deployment restored", extra={"application": application})
+        logger.info("deployment restored", extra=whose_it_is(descriptor))
     else:
         logger.warning("deployment not fully restored", extra={
-            "application": application,
+            **whose_it_is(descriptor),
             "revision_put_back": restored.revision_put_back,
             "reconciliation_put_back": restored.reconciliation_put_back
         })
@@ -1463,15 +1464,17 @@ class RollbacksOnArgoCd:
     function of this module that asks the server.
 
     `argus_account` is the account the server records Argus's own changes under,
-    which is how a rollback's entry in the history is told to be Argus's.
+    which is how a rollback's entry in the history is told to be Argus's. `deployed_as`
+    says what the server calls each service, for the record of a rollback of it.
     """
 
-    def __init__(self, server: ArgoCdServer, argus_account: str) -> None:
+    def __init__(self, server: ArgoCdServer, argus_account: str, deployed_as: DeployedAsOf) -> None:
         self._server = server
+        self._deployed_as = deployed_as
         self._argus_account = argus_account
 
-    def plan(self, asked: OnAnApplication, /) -> Planned[DeploymentRollbackUndo]:
-        return plan_rollback(asked.application, self._server)
+    def plan(self, asked: OnAService, /) -> Planned[DeploymentRollbackUndo]:
+        return plan_rollback(asked.service, self._server, self._deployed_as)
 
     def make(self,
              planned: Planned[DeploymentRollbackUndo],

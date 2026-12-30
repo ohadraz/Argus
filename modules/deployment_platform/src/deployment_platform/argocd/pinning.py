@@ -55,7 +55,7 @@ from mitigation_contract import (
     ChangeRefused,
     Made,
     NotMade,
-    OnAnApplication,
+    OnAService,
     Planned,
     an_exhausted_action,
     with_what_it_left,
@@ -69,7 +69,7 @@ from deployment_platform.argocd.marked_change import (
     Words,
 )
 from deployment_platform.argocd.server import ArgoCdServer, Autoscaler, MarkedObject
-from deployment_platform.deployed import DeployedAsOf
+from deployment_platform.deployed import DeployedAsOf, called_there
 from deployment_platform.failures import DeploymentPlatformError, DeploymentPlatformRefused
 from deployment_platform.policy import may_ask_for_the_floor, the_highest_floor_within
 from deployment_platform.port import Mark
@@ -99,28 +99,28 @@ class _TheFloor:
     the moment it is asked. One no longer there is gone, which no floor says.
     """
 
-    def the_place(self, application: str, server: ArgoCdServer, /) -> Place:
-        autoscaler = server.autoscaler_of(application)
+    def the_place(self, service: str, server: ArgoCdServer, /) -> Place:
+        autoscaler = server.autoscaler_of(service)
 
         return Place(autoscaler=autoscaler, taken_away=None if autoscaler is not None else (
-            f"[{application}] has no autoscaler among its resources any more, so "
+            f"[{service}] has no autoscaler among its resources any more, so "
             f"the one Argus held still was taken away since"
         ))
 
     def the_value_at(self,
-                     application: str,
+                     service: str,
                      place: Place,
                      server: ArgoCdServer,
                      /) -> Reading[int]:
         if place.autoscaler is None:
             return Reading(place=place, value=None)
 
-        bounds = server.autoscaler_bounds(application, place.autoscaler)
+        bounds = server.autoscaler_bounds(service, place.autoscaler)
 
         return Reading(place=place, value=bounds.floor, ceiling=bounds.ceiling)
 
     def write(self,
-              application: str,
+              service: str,
               place: Place,
               value: int,
               mark: Mark,
@@ -131,7 +131,7 @@ class _TheFloor:
         if place.autoscaler is None:
             raise DeploymentPlatformRefused(f"{place.taken_away}", known_not_applied=True)
 
-        return server.set_autoscaler_floor(application, place.autoscaler, value, mark)
+        return server.set_autoscaler_floor(service, place.autoscaler, value, mark)
 
 
 class _WhatAPinDecides:
@@ -156,10 +156,10 @@ class _WhatAPinDecides:
         the plan."""
         if may_ask_for_the_floor(record.min_replicas_asked_for, found=record.was_min_replicas,
                                  ceiling=reading.ceiling,
-                                 most=self._deployed_as(record.application).most_replicas):
+                                 most=self._deployed_as(record.service).most_replicas):
             return None
 
-        return (f"{_named(record.application)} asks for a floor of "
+        return (f"{_named(record.service)} asks for a floor of "
                 f"[{record.min_replicas_asked_for}] from [{record.was_min_replicas}], which is "
                 f"not a floor raised within what Argus may ask for")
 
@@ -182,8 +182,8 @@ class _WhatAPinDecides:
                                    reconciliation_still_suspended=sync_still_suspended)
 
 
-def _named(application: str) -> str:
-    return f"the pin of [{application}]'s autoscaler"
+def _named(service: str) -> str:
+    return f"the pin of [{service}]'s autoscaler"
 
 
 _WORDS: Final = Words[AutoscalerUndo, int](
@@ -200,19 +200,19 @@ _WORDS: Final = Words[AutoscalerUndo, int](
         f"the pin from [{record.was_min_replicas}] to [{record.min_replicas_asked_for}]"
     ),
     named=_named,
-    as_it_reads=lambda application, reading: (
-        f"[{application}]'s autoscaler "
+    as_it_reads=lambda service, reading: (
+        f"[{service}]'s autoscaler "
         f"{'is gone' if reading.place.gone else f'may fall to [{reading.value}]'}"
     ),
     neither=lambda record: (
         f"neither the [{record.was_min_replicas}] Argus found nor the "
         f"[{record.min_replicas_asked_for}] it asked for"
     ),
-    could_not_read=lambda application: (
-        f"could not read what [{application}]'s autoscaler is now"
+    could_not_read=lambda service: (
+        f"could not read what [{service}]'s autoscaler is now"
     ),
     could_not_write=lambda record: (
-        f"[{record.application}]'s autoscaler floor could not be raised to "
+        f"[{record.service}]'s autoscaler floor could not be raised to "
         f"[{record.min_replicas_asked_for}]"
     )
 )
@@ -241,15 +241,15 @@ def _refusing_the_plan(said: str, error: DeploymentPlatformError) -> PinRefused:
                                          left_behind=None))
 
 
-def plan_autoscaler_pin(application: str,
+def plan_autoscaler_pin(service: str,
                         platform: ArgoCdServer,
-                        *,
-                        most: int) -> Planned[AutoscalerUndo]:
-    """The pin of `application`'s autoscaler to make, worked out and dated - and
+                        deployed_as: DeployedAsOf) -> Planned[AutoscalerUndo]:
+    """The pin of `service`'s autoscaler to make, worked out and dated - and
     nothing changed.
 
     Its floor raised to its ceiling and no further, because the ceiling is a
-    bound a human declared - and no further than `most`, where that is lower. What
+    bound a human declared - and no further than the most Argus may ask for of the
+    service (`deployed_as`), where that is lower. What
     Argus is choosing here is not how many replicas should run - that is not its
     to choose even in principle - but that the count should stop moving, and equal
     bounds are how a controller is stopped without being taken away.
@@ -259,21 +259,22 @@ def plan_autoscaler_pin(application: str,
     before a claim is written for it.
     """
     try:
-        since = platform.now(application)
-        autoscaler = _where_the_autoscaler_is(application, platform)
-        bounds = platform.autoscaler_bounds(application, autoscaler)
+        since = platform.now(service)
+        autoscaler = _where_the_autoscaler_is(service, platform)
+        bounds = platform.autoscaler_bounds(service, autoscaler)
     except DeploymentPlatformError as error:
         raise _refusing_the_plan(
-            f"could not read [{application}]'s autoscaler: {said_in_its_words(error)}", error
+            f"could not read [{service}]'s autoscaler: {said_in_its_words(error)}", error
         ) from error
 
+    most = deployed_as(service).most_replicas
     the_floor_to_ask_for = the_highest_floor_within(bounds.ceiling, most=most)
 
     if not may_ask_for_the_floor(the_floor_to_ask_for, found=bounds.floor,
                                  ceiling=bounds.ceiling, most=most):
         raise AlreadyHeldStill(
             an_exhausted_action(
-                f"[{application}]'s autoscaler may fall to [{bounds.floor}] "
+                f"[{service}]'s autoscaler may fall to [{bounds.floor}] "
                 f"replica{'' if bounds.floor == 1 else 's'} and rise to "
                 f"[{bounds.ceiling}], and the highest floor "
                 f"Argus may ask for is [{the_floor_to_ask_for}] - so there is no "
@@ -282,16 +283,17 @@ def plan_autoscaler_pin(application: str,
         )
 
     try:
-        was_reconciling_itself = platform.is_syncing_itself(application)
+        was_reconciling_itself = platform.is_syncing_itself(service)
     except DeploymentPlatformError as error:
         raise _refusing_the_plan(
-            f"could not read whether [{application}] syncs itself: "
+            f"could not read whether [{service}] syncs itself: "
             f"{said_in_its_words(error)}", error
         ) from error
 
     return Planned(
         descriptor=AutoscalerUndo(
-            application=application,
+            service=service,
+            deployed_as=called_there(service, deployed_as),
             was_min_replicas=bounds.floor,
             min_replicas_asked_for=the_floor_to_ask_for,
             was_reconciling_itself=was_reconciling_itself
@@ -300,20 +302,20 @@ def plan_autoscaler_pin(application: str,
     )
 
 
-def _where_the_autoscaler_is(application: str,
+def _where_the_autoscaler_is(service: str,
                              platform: ArgoCdServer) -> Autoscaler:
-    """The autoscaler the platform names for `application`, or a refusal.
+    """The autoscaler the platform names for `service`, or a refusal.
 
     Refused where it names none, which is the one thing a caller reading this
     cannot check for itself: a pin performed against a controller that does not
     exist would be reported as done and then confirmed against a world that does
     not exist either.
     """
-    autoscaler = platform.autoscaler_of(application)
+    autoscaler = platform.autoscaler_of(service)
 
     if autoscaler is None:
         raise PinRefused(with_what_it_left(
-            f"[{application}] has no autoscaler among its resources, so there is "
+            f"[{service}] has no autoscaler among its resources, so there is "
             f"no autoscaler here to hold still",
             None
         ))
@@ -331,9 +333,8 @@ class AutoscalerPinsOnArgoCd:
         self._deployed_as = deployed_as
         self._change = MarkedChange(_a_raised_floor(deployed_as), server)
 
-    def plan(self, asked: OnAnApplication, /) -> Planned[AutoscalerUndo]:
-        return plan_autoscaler_pin(asked.application, self._server,
-                                   most=self._deployed_as(asked.application).most_replicas)
+    def plan(self, asked: OnAService, /) -> Planned[AutoscalerUndo]:
+        return plan_autoscaler_pin(asked.service, self._server, self._deployed_as)
 
     def make(self, planned: Planned[AutoscalerUndo], mark: Mark, /) -> AutoscalerUndo:
         """Raises the autoscaler's floor as `planned` says (`MarkedChange.make`). An

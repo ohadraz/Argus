@@ -94,7 +94,13 @@ from deployment_platform_test.framework.assertions import (
     the_sync_policy_was_not_touched,
     the_time_was_read_first,
 )
-from deployment_platform_test.framework.deploying import every_service_deployed
+from deployment_platform_test.framework.deploying import (
+    EVERY_NAME_IT_MAY_HAVE_THERE,
+    SOME_NAME_OF_THE_PLATFORM_S,
+    called_something_else,
+    every_service_deployed,
+    its_record_says_it_is_called,
+)
 from deployment_platform_test.framework.marks import (
     ANOTHER_CLAIM,
     THE_MOMENT_A_MARK_SAYS,
@@ -127,7 +133,7 @@ from deployment_platform_test.framework.resuming import (
     what_was_found_does_not_say,
 )
 
-SOME_APPLICATION = "io-shop"
+SOME_SERVICE = "io-shop"
 
 # The most replicas Argus may ask for of it.
 THE_MOST = 12
@@ -164,11 +170,14 @@ TWICE_THE_AUTOSCALER_S_COUNT = 8
 
 # What a scale-out leaves where it suspended the sync and the count never moved.
 THE_SUSPENSION = ReplicaUndo(
-    application=SOME_APPLICATION,
+    service=SOME_SERVICE,
     was_replicas=THE_COUNT_RUNNING,
     replicas_asked_for=TWICE_THAT,
     was_reconciling_itself=True
 )
+
+# How every service of these cases is deployed.
+DEPLOYED_AS = every_service_deployed(most_replicas=THE_MOST)
 
 # Where the change under test logs its records.
 ITS_LOGGER = "deployment_platform.argocd.scaling"
@@ -243,11 +252,27 @@ def test_a_plan_doubles_the_count_that_is_running() -> None:
 
     Scenario() \
         .given(platform) \
-        .when(lambda: plan_scale_out(SOME_APPLICATION, platform, most=THE_MOST)) \
+        .when(lambda: plan_scale_out(SOME_SERVICE, platform, DEPLOYED_AS)) \
         .then(all_of(
             _the_plan_records_the_count(THE_COUNT_RUNNING),
             _the_plan_records_it_asks_for(TWICE_THAT)
         ))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("some_name", EVERY_NAME_IT_MAY_HAVE_THERE)
+def test_a_plan_records_what_the_platform_calls_the_service_where_that_differs(
+    some_name: str | None
+) -> None:
+    # Whoever turns the sync back on by hand looks for it under the platform's name.
+    platform = a_platform()
+
+    Scenario() \
+        .given(platform) \
+        .when(lambda: plan_scale_out(
+            SOME_SERVICE, platform, every_service_deployed(called=some_name)
+        )) \
+        .then(its_record_says_it_is_called(some_name))
 
 
 @pytest.mark.unit
@@ -256,7 +281,7 @@ def test_a_plan_records_the_policy_it_found() -> None:
 
     Scenario() \
         .given(platform) \
-        .when(lambda: plan_scale_out(SOME_APPLICATION, platform, most=THE_MOST)) \
+        .when(lambda: plan_scale_out(SOME_SERVICE, platform, DEPLOYED_AS)) \
         .then(_the_plan_records_sync_was(syncing=True))
 
 
@@ -269,7 +294,7 @@ def test_a_plan_records_sync_as_it_was_found_off() -> None:
 
     Scenario() \
         .given(platform) \
-        .when(lambda: plan_scale_out(SOME_APPLICATION, platform, most=THE_MOST)) \
+        .when(lambda: plan_scale_out(SOME_SERVICE, platform, DEPLOYED_AS)) \
         .then(_the_plan_records_sync_was(syncing=False))
 
 
@@ -285,7 +310,7 @@ def test_a_plan_that_doubling_would_take_past_the_ceiling_asks_for_the_ceiling()
 
     Scenario() \
         .given(platform) \
-        .when(lambda: plan_scale_out(SOME_APPLICATION, platform, most=THE_MOST)) \
+        .when(lambda: plan_scale_out(SOME_SERVICE, platform, DEPLOYED_AS)) \
         .then(_the_plan_records_it_asks_for(THE_MOST))
 
 
@@ -298,7 +323,7 @@ def test_a_plan_is_dated_by_the_platforms_own_clock() -> None:
 
     Scenario() \
         .given(platform) \
-        .when(lambda: plan_scale_out(SOME_APPLICATION, platform, most=THE_MOST)) \
+        .when(lambda: plan_scale_out(SOME_SERVICE, platform, DEPLOYED_AS)) \
         .then(the_plan_is_dated(SOME_TIME_ON_THE_PLATFORM))
 
 
@@ -311,7 +336,7 @@ def test_a_plan_reads_the_platforms_clock_before_the_state_it_dates() -> None:
 
     Scenario() \
         .given(platform) \
-        .when(lambda: plan_scale_out(SOME_APPLICATION, platform, most=THE_MOST)) \
+        .when(lambda: plan_scale_out(SOME_SERVICE, platform, DEPLOYED_AS)) \
         .then(the_time_was_read_first(platform))
 
 
@@ -323,7 +348,7 @@ def test_a_plan_changes_nothing() -> None:
 
     Scenario() \
         .given(platform) \
-        .when(lambda: plan_scale_out(SOME_APPLICATION, platform, most=THE_MOST)) \
+        .when(lambda: plan_scale_out(SOME_SERVICE, platform, DEPLOYED_AS)) \
         .then(_nothing_was_written(platform))
 
 
@@ -336,7 +361,7 @@ def test_a_deployment_already_at_the_ceiling_is_refused_by_the_plan() -> None:
 
     Scenario() \
         .given(platform) \
-        .when(attempting(lambda: plan_scale_out(SOME_APPLICATION, platform, most=THE_MOST))) \
+        .when(attempting(lambda: plan_scale_out(SOME_SERVICE, platform, DEPLOYED_AS))) \
         .then(all_of(
             an_error_was_raised(AlreadyAtItsLargest),
             _nothing_was_changed(platform)
@@ -354,7 +379,7 @@ def test_a_deployment_at_the_ceiling_refuses_in_a_way_a_caller_can_recognise() -
 
     Scenario() \
         .given(platform) \
-        .when(attempting(lambda: plan_scale_out(SOME_APPLICATION, platform, most=THE_MOST))) \
+        .when(attempting(lambda: plan_scale_out(SOME_SERVICE, platform, DEPLOYED_AS))) \
         .then(its_kind_is(ChangeRefusalKind.EXHAUSTED))
 
 
@@ -365,7 +390,7 @@ def test_a_platform_that_will_not_answer_is_not_planned_on() -> None:
 
     Scenario() \
         .given(platform) \
-        .when(attempting(lambda: plan_scale_out(SOME_APPLICATION, platform, most=THE_MOST))) \
+        .when(attempting(lambda: plan_scale_out(SOME_SERVICE, platform, DEPLOYED_AS))) \
         .then(all_of(
             an_error_was_raised(ScaleRefused),
             _nothing_was_changed(platform)
@@ -381,7 +406,7 @@ def test_a_count_the_platform_could_not_say_is_refused() -> None:
 
     Scenario() \
         .given(platform) \
-        .when(attempting(lambda: plan_scale_out(SOME_APPLICATION, platform, most=THE_MOST))) \
+        .when(attempting(lambda: plan_scale_out(SOME_SERVICE, platform, DEPLOYED_AS))) \
         .then(all_of(
             an_error_was_raised(ScaleRefused),
             _nothing_was_changed(platform)
@@ -398,7 +423,7 @@ def test_a_platform_that_never_answered_the_read_is_reported_as_unreachable() ->
 
     Scenario() \
         .given(platform) \
-        .when(attempting(lambda: plan_scale_out(SOME_APPLICATION, platform, most=THE_MOST))) \
+        .when(attempting(lambda: plan_scale_out(SOME_SERVICE, platform, DEPLOYED_AS))) \
         .then(_it_is_reported_as_an_unreachable_platform())
 
 
@@ -410,7 +435,7 @@ def test_a_platform_that_would_not_say_its_time_is_not_planned_on() -> None:
 
     Scenario() \
         .given(platform) \
-        .when(attempting(lambda: plan_scale_out(SOME_APPLICATION, platform, most=THE_MOST))) \
+        .when(attempting(lambda: plan_scale_out(SOME_SERVICE, platform, DEPLOYED_AS))) \
         .then(all_of(
             _it_is_reported_as_an_unreachable_platform(),
             it_left_behind(None),
@@ -426,7 +451,7 @@ def test_a_count_the_platform_would_not_give_is_known_to_have_changed_nothing() 
 
     Scenario() \
         .given(platform) \
-        .when(attempting(lambda: plan_scale_out(SOME_APPLICATION, platform, most=THE_MOST))) \
+        .when(attempting(lambda: plan_scale_out(SOME_SERVICE, platform, DEPLOYED_AS))) \
         .then(all_of(
             it_was_refused_as(ScaleRefused),
             it_is_refused_as_unreachable(expected=False),
@@ -444,7 +469,7 @@ def test_asking_whether_it_syncs_itself_is_a_read_and_changes_nothing() -> None:
 
     Scenario() \
         .given(platform) \
-        .when(attempting(lambda: plan_scale_out(SOME_APPLICATION, platform, most=THE_MOST))) \
+        .when(attempting(lambda: plan_scale_out(SOME_SERVICE, platform, DEPLOYED_AS))) \
         .then(all_of(
             it_is_refused_as_unreachable(expected=True),
             what_it_left_is_known(expected=True),
@@ -968,7 +993,7 @@ def test_a_count_an_autoscaler_moved_since_the_plan_is_scaled_out_from_where_it_
         .then(all_of(
             _it_asked_for(platform, replicas=TWICE_THE_AUTOSCALER_S_COUNT),
             _it_answered_with(ReplicaUndo(
-                application=SOME_APPLICATION,
+                service=SOME_SERVICE,
                 was_replicas=A_COUNT_THE_AUTOSCALER_SET,
                 replicas_asked_for=TWICE_THE_AUTOSCALER_S_COUNT,
                 was_reconciling_itself=True
@@ -1518,9 +1543,29 @@ def test_a_scale_out_is_logged(caplog: pytest.LogCaptureFixture) -> None:
         .then(
             one_record_was_logged(caplog, ITS_LOGGER, logging.INFO,
                                   "deployment scaled out",
-                                  values={"application": SOME_APPLICATION,
+                                  values={"service": SOME_SERVICE,
                                           "from_replicas": THE_COUNT_RUNNING,
                                           "to_replicas": TWICE_THAT})
+        )
+
+
+@pytest.mark.unit
+def test_a_scale_out_is_logged_under_both_names_where_the_platform_s_differs(
+    caplog: pytest.LogCaptureFixture
+) -> None:
+    platform = a_platform()
+
+    Scenario() \
+        .given(
+            calling(lambda: caplog.set_level(logging.INFO)),
+            a_plan := called_something_else(_a_plan(was_reconciling_itself=True))
+        ) \
+        .when(lambda: _scale_outs(platform).make(a_plan, SOME_MARK)) \
+        .then(
+            one_record_was_logged(caplog, ITS_LOGGER, logging.INFO,
+                                  "deployment scaled out",
+                                  values={"service": SOME_SERVICE,
+                                          "application": SOME_NAME_OF_THE_PLATFORM_S})
         )
 
 
@@ -1542,7 +1587,7 @@ def test_a_scale_out_refused_after_sync_was_suspended_is_logged_as_a_warning(
         .then(
             one_record_was_logged(caplog, ITS_LOGGER, logging.WARNING,
                                   "scale-out refused",
-                                  values={"application": SOME_APPLICATION,
+                                  values={"service": SOME_SERVICE,
                                           "sync_suspended": True,
                                           "failure": some_failure})
         )
@@ -1562,7 +1607,7 @@ def test_a_complete_restore_is_logged(caplog: pytest.LogCaptureFixture) -> None:
         .then(
             one_record_was_logged(caplog, ITS_LOGGER, logging.INFO,
                                   "change restored",
-                                  values={"application": SOME_APPLICATION,
+                                  values={"service": SOME_SERVICE,
                                           "put_back_of": "replica count"})
         )
 
@@ -1582,7 +1627,7 @@ def test_a_restore_that_only_managed_the_count_is_logged_as_a_warning(
         .then(
             one_record_was_logged(caplog, ITS_LOGGER, logging.WARNING,
                                   "change not fully restored",
-                                  values={"application": SOME_APPLICATION,
+                                  values={"service": SOME_SERVICE,
                                           "put_back_of": "replica count",
                                           "its_own_half_put_back": True,
                                           "reconciliation_put_back": False})
@@ -1604,7 +1649,7 @@ def test_a_restore_step_that_failed_is_logged_as_an_error(
         .then(
             one_record_was_logged(caplog, ITS_LOGGER, logging.ERROR,
                                   "restore step failed",
-                                  values={"application": SOME_APPLICATION,
+                                  values={"service": SOME_SERVICE,
                                           "step": "automated sync"},
                                   failure=DeploymentPlatformUnavailable)
         )
@@ -1680,7 +1725,7 @@ def _where_somebody_sets_a_count_while_the_sync_is_read(platform: Any, replicas:
 
 def _a_descriptor(*, was_reconciling_itself: bool) -> ReplicaUndo:
     return ReplicaUndo(
-        application=SOME_APPLICATION,
+        service=SOME_SERVICE,
         was_replicas=THE_COUNT_RUNNING,
         replicas_asked_for=TWICE_THAT,
         was_reconciling_itself=was_reconciling_itself
@@ -1808,10 +1853,10 @@ def _it_asked_for(platform: Any, replicas: int) -> Assertion[object]:
     def assertion(dont_care_result: object) -> bool:
         asked = [call.args[:2] for call in platform.scale.call_args_list]
 
-        if asked != [(SOME_APPLICATION, replicas)]:
+        if asked != [(SOME_SERVICE, replicas)]:
             raise AssertionError(
                 f"Expected the platform to be asked once for [{replicas}] "
-                f"replicas of [{SOME_APPLICATION}], and it was asked {asked}."
+                f"replicas of [{SOME_SERVICE}], and it was asked {asked}."
             )
 
         return True

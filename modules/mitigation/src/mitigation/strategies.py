@@ -233,7 +233,7 @@ class RollBackDeploymentStrategy:
         words for is still a fault in a deployment the alert names, and there is
         nothing left for this to fail to identify.
         """
-        return RollBackDeployment(application=circumstances.service)
+        return RollBackDeployment(service=circumstances.service)
 
 
 class RestartDependencyStrategy:
@@ -330,7 +330,7 @@ class ScaleOutStrategy:
         shortfall in a deployment the alert names, and there is nothing left for
         this to fail to identify.
         """
-        return ScaleOut(application=circumstances.service)
+        return ScaleOut(service=circumstances.service)
 
 
 class PinAutoscalerStrategy:
@@ -378,7 +378,7 @@ class PinAutoscalerStrategy:
         control loop on a deployment the alert names, and there is nothing left for
         this to fail to identify.
         """
-        return PinAutoscaler(application=circumstances.service)
+        return PinAutoscaler(service=circumstances.service)
 
 
 class DiscardCacheEntriesStrategy:
@@ -538,7 +538,7 @@ class PinToAcceleratorStrategy:
         if card is None:
             return Refusal.NO_MITIGATION_PROPOSED
 
-        return PinToAccelerator(application=circumstances.service, accelerator=card)
+        return PinToAccelerator(service=circumstances.service, accelerator=card)
 
 
 Strategies = Mapping[FailureMode, MitigationStrategy]

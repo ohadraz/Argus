@@ -33,7 +33,7 @@ from deployment_platform import DeployedServiceSettings, Mark
 from deployment_platform.argocd import ArgoCd, ArgoCdReads, ArgoCdReadSettings, ArgoCdSettings
 from fastapi.testclient import TestClient
 from mitigation import Action, Arrival, arrival_of
-from mitigation_contract import OnAnApplication, RollBackDeployment, ScaleOut
+from mitigation_contract import OnAService, RollBackDeployment, ScaleOut
 
 SOME_SERVICE: Final = "kuki-service"
 THE_REVISION_BEFORE: Final = "53f02e9f6cb774f7f5869637bcc879941dcbc82d"
@@ -42,7 +42,7 @@ ARGUS: Final = "argus"
 NAMESPACE: Final = "production"
 NOW: Final = datetime(2026, 11, 25, 11, 45, tzinfo=UTC)
 NOWHERE: Final = "http://argocd.invalid"
-A_ROLLBACK: Final = RollBackDeployment(application=SOME_SERVICE)
+A_ROLLBACK: Final = RollBackDeployment(service=SOME_SERVICE)
 
 
 @pytest.mark.integration
@@ -119,7 +119,7 @@ def test_a_sync_that_failed_before_a_scale_out_does_not_stop_it(
             calling(lambda: _its_sync_ended(platform, "Failed",
                                             "one or more objects failed to apply"))
         ) \
-        .when(lambda: _how_it_is_arriving(platform, ScaleOut(application=SOME_SERVICE))) \
+        .when(lambda: _how_it_is_arriving(platform, ScaleOut(service=SOME_SERVICE))) \
         .then(the_answer_was(expected))
 
 
@@ -139,7 +139,7 @@ def test_a_sync_under_way_beside_a_scale_out_does_not_hold_it(
             }),
             calling(lambda: _somebody_syncs(platform))
         ) \
-        .when(lambda: _how_it_is_arriving(platform, ScaleOut(application=SOME_SERVICE))) \
+        .when(lambda: _how_it_is_arriving(platform, ScaleOut(service=SOME_SERVICE))) \
         .then(the_answer_was(expected))
 
 
@@ -184,7 +184,7 @@ def _rolled_back(platform: HeldByArgoCd) -> None:
         transport=_asked_in_process(platform)
     )
     mark = Mark(action_id="6f1c1d2e-0000-4000-8000-0000000000a1", written_at=NOW)
-    asked = OnAnApplication(application=SOME_SERVICE)
+    asked = OnAService(service=SOME_SERVICE)
 
     writes.rollbacks.make(writes.rollbacks.plan(asked), mark)
 

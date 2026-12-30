@@ -19,8 +19,8 @@ from mitigation_contract import (
     CapacityRestored,
     DeploymentRestored,
     DeploymentRollbackUndo,
-    OnAnApplication,
-    OnAnApplicationsCard,
+    OnAService,
+    OnAServicesCard,
     ReplicaUndo,
 )
 
@@ -55,10 +55,10 @@ class ArgoCd:
     where the port is asked for.
     """
 
-    rollbacks: ToldByTheAccount[OnAnApplication, DeploymentRollbackUndo, DeploymentRestored]
-    scale_outs: ToldByItsMark[OnAnApplication, ReplicaUndo, CapacityRestored]
-    autoscaler_pins: ToldByItsMark[OnAnApplication, AutoscalerUndo, AutoscalingRestored]
-    accelerator_pins: ToldByItsMark[OnAnApplicationsCard, AcceleratorPinUndo,
+    rollbacks: ToldByTheAccount[OnAService, DeploymentRollbackUndo, DeploymentRestored]
+    scale_outs: ToldByItsMark[OnAService, ReplicaUndo, CapacityRestored]
+    autoscaler_pins: ToldByItsMark[OnAService, AutoscalerUndo, AutoscalingRestored]
+    accelerator_pins: ToldByItsMark[OnAServicesCard, AcceleratorPinUndo,
                                     AcceleratorPinRestored]
 
     def __init__(self,
@@ -66,22 +66,22 @@ class ArgoCd:
                  deployed_as: DeployedAsOf,
                  transport: httpx2.BaseTransport | None = None) -> None:
         self._server = ArgoCdClient(settings, deployed_as, transport)
-        self.rollbacks = RollbacksOnArgoCd(self._server, settings.argocd_actor)
+        self.rollbacks = RollbacksOnArgoCd(self._server, settings.argocd_actor, deployed_as)
         self.scale_outs = ScaleOutsOnArgoCd(self._server, deployed_as)
         self.autoscaler_pins = AutoscalerPinsOnArgoCd(self._server, deployed_as)
-        self.accelerator_pins = AcceleratorPinsOnArgoCd(self._server)
+        self.accelerator_pins = AcceleratorPinsOnArgoCd(self._server, deployed_as)
 
-    def deployments_of(self, application: str, /) -> list[DeploymentRecord]:
-        return self._server.deployments_of(application)
+    def deployments_of(self, service: str, /) -> list[DeploymentRecord]:
+        return self._server.deployments_of(service)
 
-    def rollout_of(self, application: str, /) -> RolloutProgress:
-        return self._server.rollout_of(application)
+    def rollout_of(self, service: str, /) -> RolloutProgress:
+        return self._server.rollout_of(service)
 
-    def compared_rollout_of(self, application: str, /) -> ComparedRollout:
-        return self._server.compared_rollout_of(application)
+    def compared_rollout_of(self, service: str, /) -> ComparedRollout:
+        return self._server.compared_rollout_of(service)
 
-    def placements_of(self, application: str, /) -> list[PodPlacement]:
-        return self._server.placements_of(application)
+    def placements_of(self, service: str, /) -> list[PodPlacement]:
+        return self._server.placements_of(service)
 
     def restart(self, service: str, /) -> None:
         self._server.restart(service)

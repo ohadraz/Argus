@@ -60,7 +60,7 @@ SOME_ENTRY_IT_WAS_ON = 2
 # A rollback worked out and not yet made: the entry it returns to chosen, and
 # no moment to date a write by.
 SOME_ROLLBACK_PLAN = DeploymentRollbackUndo(
-    application="io-shop",
+    service="io-shop",
     was_on=DeploymentRef(id=str(SOME_ENTRY_IT_WAS_ON),
                          revision="0d8e826225f0de73958a8a8dd3d867b2ae249e72"),
     rolled_back_to=DeploymentRef(id=str(SOME_ENTRY_IT_WAS_ON - 1),
@@ -730,7 +730,7 @@ def test_a_completed_action_keeps_whether_its_own_putting_back_restored_its_reco
                     incident_id,
                     hypothesis_id=dont_care_hypothesis_id,
                     action_type=ROLL_BACK_DEPLOYMENT,
-                    subject=THE_ROLLBACK_AS_MADE.application,
+                    subject=THE_ROLLBACK_AS_MADE.service,
                     outcome=Verdict.ESCALATED,
                     undo_descriptor=THE_ROLLBACK_AS_MADE,
                     at=DONT_CARE_INSTANT,
@@ -767,7 +767,7 @@ def test_an_action_nothing_put_back_says_nothing_of_whether_its_reconciliation_c
                     incident_id,
                     hypothesis_id=dont_care_hypothesis_id,
                     action_type=ROLL_BACK_DEPLOYMENT,
-                    subject=THE_ROLLBACK_AS_MADE.application,
+                    subject=THE_ROLLBACK_AS_MADE.service,
                     outcome=Verdict.STOPPED,
                     undo_descriptor=THE_ROLLBACK_AS_MADE,
                     at=DONT_CARE_INSTANT,
@@ -1497,7 +1497,7 @@ def test_a_completed_action_leaves_no_column_of_its_row_empty() -> None:
         def claimed_made_and_owing_its_put_back() -> None:
             taken_actions.claim(conn, incident_id, hypothesis_id=hypothesis_id,
                                 action_type=ROLL_BACK_DEPLOYMENT,
-                                subject=THE_ROLLBACK_AS_MADE.application, at=DONT_CARE_INSTANT,
+                                subject=THE_ROLLBACK_AS_MADE.service, at=DONT_CARE_INSTANT,
                                 planned=SOME_PLANNED_ROLLBACK)
             taken_actions.advance(conn, incident_id, hypothesis_id=hypothesis_id,
                                   to=ActionProgress.PERFORMED,

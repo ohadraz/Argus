@@ -44,7 +44,7 @@ def test_a_flag_put_back_waits_as_long_as_the_deployment_says_a_flag_takes() -> 
 @pytest.mark.unit
 def test_a_rollback_put_back_is_looked_for_on_the_read_tier() -> None:
     a_rollback_put_back = DeploymentRollbackUndo(
-        application="io-shop", was_on=DeploymentRef(id="7", revision="b2"),
+        service="io-shop", was_on=DeploymentRef(id="7", revision="b2"),
         rolled_back_to=DeploymentRef(id="6", revision="a1"), was_reconciling_itself=True
     )
 

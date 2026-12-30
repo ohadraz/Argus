@@ -179,49 +179,49 @@ class ArgoCdServer(DeploymentPlatformReads, Protocol):
     Failures raise a `DeploymentPlatformError`, as the port's do.
     """
 
-    def now(self, application: str, /) -> datetime:
-        """The platform's own clock, as it dates its answer about `application`.
+    def now(self, service: str, /) -> datetime:
+        """The platform's own clock, as it dates its answer about `service`.
 
         What a change is planned `since`, read before the state it dates: a
         change the platform records is then put either side of it on one clock.
         """
         ...
 
-    def mark_on(self, application: str, kind: MarkedObject, /) -> MarkFound | None:
+    def mark_on(self, service: str, kind: MarkedObject, /) -> MarkFound | None:
         """The mark the application's object `kind` carries - the action it
         names, by its row id, and when it says it was written - or `None` where
         it carries none, or where the application has no such object."""
         ...
 
-    def history_of(self, application: str, /) -> list[HistoryEntry]:
+    def history_of(self, service: str, /) -> list[HistoryEntry]:
         """Every entry of the application's deployment history, in the order the
         platform serves them - what `deployments_of` says of each to a reader,
         with what only the choreography asks of them."""
         ...
 
-    def sync_operations_of(self, application: str, /) -> SyncOperations:
+    def sync_operations_of(self, service: str, /) -> SyncOperations:
         """The application's sync asked and not yet finished, and the last one
         the platform ran."""
         ...
 
-    def is_syncing_itself(self, application: str, /) -> bool:
+    def is_syncing_itself(self, service: str, /) -> bool:
         """Whether the platform reconciles the application on its own."""
         ...
 
-    def suspend_sync(self, application: str, mark: Mark, /) -> None:
+    def suspend_sync(self, service: str, mark: Mark, /) -> None:
         """Stops the platform reconciling the application, keeping its policy."""
         ...
 
-    def resume_sync(self, application: str, mark: Mark, /) -> None:
+    def resume_sync(self, service: str, mark: Mark, /) -> None:
         """Lets the platform reconcile the application again."""
         ...
 
-    def scale(self, application: str, replicas: int, mark: Mark, /) -> datetime | None:
+    def scale(self, service: str, replicas: int, mark: Mark, /) -> datetime | None:
         """Asks for `replicas` of the application's Deployment, and answers
         with when the platform answered, by its own clock - see `roll_back`."""
         ...
 
-    def roll_back(self, application: str, to_entry: int, /) -> datetime | None:
+    def roll_back(self, service: str, to_entry: int, /) -> datetime | None:
         """Returns the application to the history entry numbered, and answers
         with when the platform answered, by its own clock.
 
@@ -231,19 +231,19 @@ class ArgoCdServer(DeploymentPlatformReads, Protocol):
         """
         ...
 
-    def autoscaler_of(self, application: str, /) -> Autoscaler | None:
+    def autoscaler_of(self, service: str, /) -> Autoscaler | None:
         """The application's autoscaler, or `None` where it has none."""
         ...
 
     def autoscaler_bounds(self,
-                          application: str,
+                          service: str,
                           autoscaler: Autoscaler,
                           /) -> AutoscalerBounds:
         """The bounds in force, read from the live resource."""
         ...
 
     def set_autoscaler_floor(self,
-                             application: str,
+                             service: str,
                              autoscaler: Autoscaler,
                              floor: int,
                              mark: Mark,
@@ -252,13 +252,13 @@ class ArgoCdServer(DeploymentPlatformReads, Protocol):
         answering with when the platform answered, as `roll_back` does."""
         ...
 
-    def accelerator_pin_of(self, application: str, /) -> str | None:
+    def accelerator_pin_of(self, service: str, /) -> str | None:
         """The card the live Deployment's pods are held to, or `None` where they
         are held to none."""
         ...
 
     def set_accelerator_pin(self,
-                            application: str,
+                            service: str,
                             accelerator: str | None,
                             mark: Mark,
                             /) -> datetime | None:
@@ -267,12 +267,12 @@ class ArgoCdServer(DeploymentPlatformReads, Protocol):
         Answers with when the platform answered, as `roll_back` does."""
         ...
 
-    def images_running(self, application: str, /) -> dict[str, str]:
+    def images_running(self, service: str, /) -> dict[str, str]:
         """The image each of the live Deployment's containers starts, by
         container name - init containers among them."""
         ...
 
-    def images_at(self, application: str, revision: str, /) -> dict[str, str]:
+    def images_at(self, service: str, revision: str, /) -> dict[str, str]:
         """The image each container of the application's Deployment is started
         from as the platform renders `revision`, by container name - init
         containers among them.

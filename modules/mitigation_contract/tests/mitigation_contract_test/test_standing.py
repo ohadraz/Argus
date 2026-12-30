@@ -36,7 +36,7 @@ from mitigation_contract import (
 DONT_CARE_MOMENT = datetime(2026, 9, 19, 11, 4, tzinfo=UTC)
 A_FLAG_CHANGE = FlagUndo(flag="some-flag", was_enabled=True)
 A_ROLLBACK_THAT_SUSPENDED_SYNC = DeploymentRollbackUndo(
-    application="some-application",
+    service="some-application",
     was_on=DeploymentRef(id="2", revision="some-revision"),
     rolled_back_to=DeploymentRef(id="1", revision="some-earlier-revision"),
     was_reconciling_itself=True

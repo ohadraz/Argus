@@ -162,6 +162,24 @@ def test_a_flag_s_change_from_before_it_said_whose_the_flag_is_is_passed_on_as_i
 
 
 @pytest.mark.unit
+def test_a_change_from_before_it_said_what_the_platform_calls_its_service_is_passed_on_as_it_stands(
+) -> None:
+    # Nothing is made up for it: what the platform called the service is not known, and the
+    # change is spoken of by the service's own name. The step is there for the release
+    # before, which would send a person to turn on the sync of a name the platform has not.
+    before_the_step = FIRST_SHAPE + 1
+    from_before: Stored = {"kind": "replica-count", "application": "some-service",
+                           "was_replicas": 3, "replicas_asked_for": 6,
+                           "was_reconciling_itself": True}
+
+    Scenario() \
+        .given(from_before) \
+        .when(lambda: (RECORD_SHAPES.current(UNDO_DESCRIPTOR) > before_the_step,
+                       up_to_date(UNDO_DESCRIPTOR, before_the_step, from_before, RECORD_SHAPES))) \
+        .then(the_answer_was((True, from_before)))
+
+
+@pytest.mark.unit
 def test_a_postmortem_that_is_no_mapping_is_passed_through_its_steps_as_it_stands() -> None:
     # Not refused by the step: a step that raised over it would say so in its
     # own words, where the repository refuses it in its.

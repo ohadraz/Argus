@@ -35,7 +35,7 @@ SOME_FLAG = "kukibuki"
 SOME_SERVICE = "kuki-service"
 THE_MOMENT_IT_WAS_CLAIMED = datetime(2026, 9, 4, 22, 15, tzinfo=UTC)
 
-SOME_APPLICATION = "io-shop"
+SOME_OTHER_SERVICE = "io-shop"
 
 
 @pytest.mark.unit
@@ -250,14 +250,14 @@ def test_the_deploy_history_is_asked_for_the_lookback_before_a_stated_onset() ->
             lambda: fetch_recent_deployments(
                 _some_mitigation_settings(lookback=some_lookback),
                 fetch=fetch,
-                service=SOME_APPLICATION,
+                service=SOME_OTHER_SERVICE,
                 now=lambda: THE_MOMENT_IT_WAS_CLAIMED,
                 onset=a_week_earlier
             )
         ) \
         .then(
             _it_asked_for_the_window(
-                fetch, SOME_APPLICATION, a_week_earlier - some_lookback,
+                fetch, SOME_OTHER_SERVICE, a_week_earlier - some_lookback,
                 a_week_earlier + timedelta(minutes=1)
             )
         )
@@ -275,7 +275,7 @@ def test_the_deploy_history_window_ends_now_where_no_onset_was_stated() -> None:
             lambda: fetch_recent_deployments(
                 _some_mitigation_settings(lookback=some_lookback),
                 fetch=fetch,
-                service=SOME_APPLICATION,
+                service=SOME_OTHER_SERVICE,
                 now=lambda: THE_MOMENT_IT_WAS_CLAIMED,
                 onset=None
             )
@@ -283,7 +283,7 @@ def test_the_deploy_history_window_ends_now_where_no_onset_was_stated() -> None:
         .then(
             _it_asked_for_the_window(
                 fetch,
-                SOME_APPLICATION,
+                SOME_OTHER_SERVICE,
                 THE_MOMENT_IT_WAS_CLAIMED - some_lookback,
                 THE_MOMENT_IT_WAS_CLAIMED
             )
@@ -302,7 +302,7 @@ def test_the_deployments_the_history_reported_are_what_comes_back() -> None:
             lambda: fetch_recent_deployments(
                 _some_mitigation_settings(),
                 fetch=fetch,
-                service=SOME_APPLICATION,
+                service=SOME_OTHER_SERVICE,
                 now=lambda: THE_MOMENT_IT_WAS_CLAIMED,
                 onset=None
             )
@@ -327,7 +327,7 @@ def test_the_deploy_history_is_asked_to_leave_out_argus_s_own_deployments() -> N
             lambda: fetch_recent_deployments(
                 _some_mitigation_settings(),
                 fetch=fetch,
-                service=SOME_APPLICATION,
+                service=SOME_OTHER_SERVICE,
                 now=lambda: THE_MOMENT_IT_WAS_CLAIMED,
                 onset=None
             )
@@ -375,7 +375,7 @@ def test_a_deploy_history_that_could_not_be_read_is_never_an_empty_one() -> None
             attempting(lambda: fetch_recent_deployments(
                 _some_mitigation_settings(),
                 fetch=fetch,
-                service=SOME_APPLICATION,
+                service=SOME_OTHER_SERVICE,
                 now=lambda: THE_MOMENT_IT_WAS_CLAIMED,
                 onset=None
             ))
