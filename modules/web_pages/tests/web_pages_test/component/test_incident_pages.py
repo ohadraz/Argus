@@ -774,6 +774,47 @@ def test_an_attempt_with_no_verdict_says_whether_one_is_still_coming(
 
 
 @pytest.mark.component
+@pytest.mark.parametrize("address", ["/history", "/incidents/{}"],
+                         ids=["the-history", "its-own-page"])
+def test_a_withdrawn_incidents_postmortem_is_linked_to_from_nowhere(address: str) -> None:
+    # None is ever written, so the link would lead to a page saying so.
+    with connect_from_env() as conn:
+        incident_id = incidents.create(conn, DONT_CARE_ALERT, at=utc_now())
+        incidents.transition(conn, incident_id, IncidentStatus.WITHDRAWN, at=utc_now())
+
+    Scenario() \
+        .given(
+            incident_id
+        ) \
+        .when(
+            lambda: page_at(address.format(incident_id))
+        ) \
+        .then(all_of(
+            the_page_links_to(f"/incidents/{incident_id}"),
+            the_page_does_not_say(f"/incidents/{incident_id}/postmortem")
+        ))
+
+
+@pytest.mark.component
+@pytest.mark.parametrize("address", ["/history", "/incidents/{}"],
+                         ids=["the-history", "its-own-page"])
+def test_any_other_incidents_postmortem_is_linked_to(address: str) -> None:
+    with connect_from_env() as conn:
+        incident_id = incidents.create(conn, DONT_CARE_ALERT, at=utc_now())
+
+    Scenario() \
+        .given(
+            incident_id
+        ) \
+        .when(
+            lambda: page_at(address.format(incident_id))
+        ) \
+        .then(
+            the_page_links_to(f"/incidents/{incident_id}/postmortem")
+        )
+
+
+@pytest.mark.component
 def test_a_running_incident_keeps_asking_for_more() -> None:
     # The point of watching it beside the shop's console: the walk moves on
     # this screen without anybody pressing refresh.

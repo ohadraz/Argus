@@ -8,8 +8,11 @@
    part that can change and nothing around it. #}
 {% include "walk.html" %}
 
+{# None is ever written of a withdrawn incident. #}
 <p class="links">
-  <a href="/history">all incidents</a> ·
+  <a href="/history">all incidents</a>
+  {%- if incident.status != IncidentStatus.WITHDRAWN %} ·
   <a href="/incidents/{{ incident.id }}/postmortem">postmortem</a>
+  {%- endif %}
 </p>
 {% endblock %}

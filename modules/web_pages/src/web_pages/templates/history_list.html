@@ -27,7 +27,10 @@
     on <strong>{{ incident.alert.service }}</strong>
     <span class="status {{ incident.status }}">{{ incident.status }}</span>
     <span class="when">{{ incident.created_at | utc }}</span>
+    {# None is ever written of a withdrawn incident. #}
+    {% if incident.status != IncidentStatus.WITHDRAWN %}
     <a class="postmortem" href="/incidents/{{ incident.id }}/postmortem">postmortem</a>
+    {% endif %}
   </li>
 {% else %}
   <li class="empty">There is no incident to show.</li>
