@@ -350,11 +350,13 @@ class _Happening(NamedTuple):
     # Which incident is the current one, where its record cannot be read.
     unreadable: str | None
     also_open: list[IncidentSummary]
+    # The others that are over and that Argus is still at work on.
+    finishing: list[IncidentSummary]
 
 
 def _what_is_happening(connections: Connections) -> _Happening:
     """The current incident, or which one it is where its record cannot be read, and
-    every other that is open.
+    every other that is open or that Argus is still finishing.
 
     That failure alone is caught. One bad row would otherwise take the page down
     for as long as its incident is the current one, and any other failure - a
@@ -372,8 +374,9 @@ def _what_is_happening(connections: Connections) -> _Happening:
 
         shown = incident.id if incident is not None else unreadable
         also_open = reads.read_open_besides(work, shown) if shown is not None else []
+        finishing = reads.read_being_finished_besides(work, shown) if shown is not None else []
 
-    return _Happening(incident, unreadable, also_open)
+    return _Happening(incident, unreadable, also_open, finishing)
 
 
 @page_router.get("/history", response_class=HTMLResponse)

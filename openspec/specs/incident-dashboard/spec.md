@@ -75,17 +75,22 @@ A request for an incident the database does not hold SHALL be answered as not fo
 
 ### Requirement: Every open incident can be reached from the front page
 
-The front page shows one incident, the newest still open. It SHALL name every other that is open and that Argus can read, say where each stands, and link to its page, and SHALL do so where the incident it would show cannot be read as well.
+The front page shows one incident: the newest being worked on, or, where none is, the newest waiting to be started. It SHALL name every other that is open and that Argus can read, say where each stands, and link to its page, and SHALL do so where the incident it would show cannot be read as well. It SHALL name in the same way, and apart from those, every other incident that has ended while Argus is still at work on it.
 
 #### Scenario: One notification opened several incidents
 
 - **WHEN** the front page is open and more than one incident is
-- **THEN** it shows the newest of them, and names and links to each of the others
+- **THEN** it shows the newest of those being worked on, or the newest of them all where none is yet, and names and links to each of the others
 
 #### Scenario: Another incident ends
 
 - **WHEN** an incident the front page names beside the one it shows ends
-- **THEN** the page no longer names it, without a manual refresh
+- **THEN** the page no longer names it among the open ones, and names it with how it ended for as long as Argus is still at work on it, without a manual refresh
+
+#### Scenario: The incident shown ends while another is open
+
+- **WHEN** the incident the front page shows ends, another is open, and Argus is still at work on the first
+- **THEN** the page shows the one that is open, and names the first with how it ended and a link to its page
 
 ### Requirement: An incident that cannot be read does not take the front page down
 

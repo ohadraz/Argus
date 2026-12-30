@@ -17,7 +17,7 @@
    the page to count from. Beside the version and no part of it, so that time
    passing is not a change. #}
 <section id="now"
-         data-version="{{ incident.version if incident else unreadable or 'nothing-is-happening' }}-{{ also_open | version }}"
+         data-version="{{ incident.version if incident else unreadable or 'nothing-is-happening' }}-{{ also_open | version }}-{{ finishing | version }}"
          data-now="{{ the_clock.now().isoformat() }}"
          data-speed="{{ the_clock.speed }}"
          hx-get="/now"

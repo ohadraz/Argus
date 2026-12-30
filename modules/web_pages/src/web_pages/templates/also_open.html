@@ -1,8 +1,10 @@
-{# The other incidents that are open, where there are any: the page shows the
-   newest alone, and one notification about several services opens an incident
-   for each. Each link has an id of its incident's, because others come and go
-   beside it, and by its place it would become one of them, with the keyboard
-   on it.
+{# The other incidents that are open, where there are any: the page shows one
+   alone, and one notification about several services opens an incident for each.
+   Under them the others that are over and that Argus is still at work on: once
+   the one shown ends, the page moves on to one that is open, and this is where
+   it says how the first ended. Each link has an id of its incident's, because
+   others come and go beside it, and by its place it would become one of them,
+   with the keyboard on it.
 
    Where each stands is said in plain words and not on a badge: the badge on this
    page is the incident's it shows. #}
@@ -10,6 +12,15 @@
 <p class="sub" id="also-open">also open:
   {% for other in also_open %}
   <a id="also-open-{{ other.id }}" data-also-open="{{ other.id }}"
+     href="/incidents/{{ other.id }}">{{ other.alert.alert_name }} on {{ other.alert.service }}</a>
+  ({{ other.status }}){% if not loop.last %},{% endif %}
+  {% endfor %}
+</p>
+{% endif %}
+{% if finishing %}
+<p class="sub" id="being-finished">Argus is finishing:
+  {% for other in finishing %}
+  <a id="being-finished-{{ other.id }}" data-being-finished="{{ other.id }}"
      href="/incidents/{{ other.id }}">{{ other.alert.alert_name }} on {{ other.alert.service }}</a>
   ({{ other.status }}){% if not loop.last %},{% endif %}
   {% endfor %}

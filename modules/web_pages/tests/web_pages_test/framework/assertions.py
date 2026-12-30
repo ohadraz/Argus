@@ -93,6 +93,20 @@ def the_page_keeps_asking() -> Assertion[str]:
     return assertion
 
 
+def it_is_at_another_version_than(earlier: str) -> Assertion[str]:
+    """That the page has moved on from `earlier`, an answer of the same address: a
+    page keeps what it shows at a reply under the version it is at."""
+    def assertion(page: str) -> bool:
+        was_at, now_at = attribute("version", earlier), attribute("version", page)
+
+        if now_at == was_at:
+            raise AssertionError(f"Expected the page at a new version, it is still at {now_at}.")
+
+        return True
+
+    return assertion
+
+
 def no_redraw_takes_away(line: str) -> Assertion[str]:
     """One such line on the page, outside everything a poll replaces."""
     def assertion(page: str) -> bool:

@@ -11,14 +11,14 @@ from datetime import timedelta
 from typing import Final
 
 import pytest
-from argus_testkit import Assertion, Scenario, all_of, calling
+from argus_testkit import Scenario, all_of, calling
 from core import utc_now
 from core.models import IncidentStatus
-from incident_record import Run
-from incident_record.repository import incidents, runs
+from incident_record.repository import incidents
 from postgres import connect_from_env
 
 from web_pages_test.framework.assertions import (
+    it_is_at_another_version_than,
     the_page_does_not_say,
     the_page_keeps_asking,
     the_page_says,
@@ -26,8 +26,9 @@ from web_pages_test.framework.assertions import (
 from web_pages_test.framework.incidents import (
     a_worker_takes_the_run,
     an_incident_waiting_for_a_worker,
+    argus_is_done_with,
 )
-from web_pages_test.framework.reading import attribute, page_at
+from web_pages_test.framework.reading import page_at
 
 FINISHING_UP: Final = "finishing up"
 # Longer than a page asks after an incident that Argus is done with.
@@ -87,14 +88,14 @@ def test_an_incident_argus_is_done_with_is_not_finishing_up(address: str) -> Non
 
     Scenario() \
         .given(
-            calling(lambda: _argus_is_done_with(the_run))
+            calling(lambda: argus_is_done_with(the_run))
         ) \
         .when(
             lambda: page_at(address.format(incident_id))
         ) \
         .then(all_of(
             the_page_does_not_say(FINISHING_UP),
-            _it_is_at_another_version_than(while_it_was_finishing_up)
+            it_is_at_another_version_than(while_it_was_finishing_up)
         ))
 
 
@@ -135,20 +136,3 @@ def test_an_incidents_page_keeps_asking_for_as_long_as_argus_is_at_work_on_it() 
 def _it_ended(incident_id: str, *, ago: timedelta = timedelta(0)) -> None:
     with connect_from_env() as conn:
         incidents.transition(conn, incident_id, IncidentStatus.MITIGATED, at=utc_now() - ago)
-
-
-def _argus_is_done_with(the_run: Run) -> None:
-    with connect_from_env() as conn:
-        runs.finish(conn, the_run)
-
-
-def _it_is_at_another_version_than(earlier: str) -> Assertion[str]:
-    def assertion(page: str) -> bool:
-        was_at, now_at = attribute("version", earlier), attribute("version", page)
-
-        if now_at == was_at:
-            raise AssertionError(f"Expected the page at a new version, it is still at {now_at}.")
-
-        return True
-
-    return assertion

@@ -20,12 +20,12 @@ Argus's front door - the incident happening now, narrated as it happens, with th
 
 ### Requirement: A running incident is headed by what it is and how long it has been going
 
-The live view SHALL show the alert, the service it fired on, when it started, the incident's current status and the time elapsed since it opened. While the incident is running the status SHALL be visibly live rather than static, and it SHALL stop being so once the incident finishes. While Argus is still at work on an incident that has finished, the header SHALL say that it is finishing up.
+The live view SHALL show the alert, the service it fired on, when it started, the incident's current status and the time elapsed since it opened. While the incident is being worked on the status SHALL be visibly live rather than static, and it SHALL stop being so once the incident finishes. An incident no worker has taken yet SHALL be said to be waiting to be started, and not to be live. While Argus is still at work on an incident that has finished, the header SHALL say that it is finishing up.
 
 #### Scenario: An incident that has just opened
 
 - **WHEN** an incident is shown moments after its alert arrived
-- **THEN** the header names the alert and service, shows the status as acknowledged, and counts the elapsed time upward
+- **THEN** the header names the alert and service, shows the status as acknowledged, says that it is waiting to be started, and counts the elapsed time upward
 
 #### Scenario: An incident that has finished
 

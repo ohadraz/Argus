@@ -20,12 +20,15 @@
   <h1 tabindex="-1"><strong>{{ incident.alert.alert_name }}</strong> on
       <strong>{{ incident.alert.service }}</strong></h1>
   <span class="status {{ incident.status }}">{{ incident.status }}</span>
-  {# Live while it runs and static once it has finished, so a glance at the
-     screen answers "is this still going" without reading the status word.
+  {# Live while it is worked on and static once it has finished, so a glance at
+     the screen answers "is this still going" without reading the status word.
+     One no worker has taken yet waits, and says so: nothing is happening to it.
      Argus works on past the ending - a change put back, the code fix, the
      postmortem - so there may be more to come of one that is over, and a run
      that died then has stopped as much as one that died before. #}
-  {% if not incident.status.is_terminal() %}
+  {% if incident.status == IncidentStatus.ACKNOWLEDGED %}
+  <span class="waiting">waiting to be started</span>
+  {% elif not incident.status.is_terminal() %}
   <span class="live">live</span>
   {% elif incident.still_at_work %}
   <span class="finishing">finishing up</span>

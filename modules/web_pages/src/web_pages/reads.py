@@ -92,9 +92,10 @@ def read_live_incident(work: UnitOfWork) -> LiveIncident | None:
     """The incident somebody opening Argus is looking for, or `None` when there
     has never been one.
 
-    Which incident that is belongs to the repository - "the newest one still
-    running, else the newest there is" is a question about the rows, and
-    answering it here would be this page deciding what counts as current.
+    Which incident that is belongs to the repository - "the newest one being
+    worked on, else the newest waiting to be, else the newest there is" is a
+    question about the rows, and answering it here would be this page deciding
+    what counts as current.
 
     Raises `CurrentIncidentUnreadable` where that incident's row, any line of
     its account, or how far its run has got cannot be read.
@@ -116,9 +117,16 @@ def read_live_incident(work: UnitOfWork) -> LiveIncident | None:
 
 
 def read_open_besides(work: UnitOfWork, incident_id: str) -> list[IncidentSummary]:
-    """Every incident still running but the one the front page shows."""
+    """Every incident still open but the one the front page shows."""
     return [build_incident_summary(incident)
             for incident in incidents_on_show_on(work).open_besides(incident_id)]
+
+
+def read_being_finished_besides(work: UnitOfWork, incident_id: str) -> list[IncidentSummary]:
+    """Every incident that is over and that Argus is still at work on, but the
+    one the front page shows."""
+    return [build_incident_summary(incident)
+            for incident in incidents_on_show_on(work).being_finished_besides(incident_id)]
 
 
 def read_postmortem(work: UnitOfWork,

@@ -67,6 +67,11 @@ def a_worker_takes_the_run() -> Run:
     return taken
 
 
+def argus_is_done_with(the_run: Run) -> None:
+    with connect_from_env() as conn:
+        runs.finish(conn, the_run)
+
+
 def an_incident_with_every_table(*,
                                  alerted_at: datetime = SOME_MINUTE,
                                  broken: tuple[datetime, datetime] | None = None) -> str:

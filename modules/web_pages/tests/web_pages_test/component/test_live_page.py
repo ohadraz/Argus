@@ -35,13 +35,20 @@ from postgres import connect_from_env
 
 from web_pages_test.framework.application import app
 from web_pages_test.framework.assertions import (
+    it_is_at_another_version_than,
     the_page_does_not_say,
     the_page_keeps_asking,
     the_page_links_to,
     the_page_says,
     the_page_shows,
 )
-from web_pages_test.framework.incidents import a_running_incident, with_no_readable_alert
+from web_pages_test.framework.incidents import (
+    a_running_incident,
+    a_worker_takes_the_run,
+    an_incident_waiting_for_a_worker,
+    argus_is_done_with,
+    with_no_readable_alert,
+)
 from web_pages_test.framework.reading import page_at
 
 DONT_CARE_SERVICE = "dont-care-service"
@@ -101,6 +108,11 @@ DONT_CARE_CONFIDENCE = 0.9
 DONT_CARE_FLAG = "dont-care-flag"
 DONT_CARE_RANK = 1
 DONT_CARE_NUMBER = 1
+
+# What the header says of an incident no worker has taken, and of one being
+# worked on.
+WAITING: Final = "waiting to be started"
+LIVE: Final = '<span class="live">live</span>'
 
 # What a browser says it can unpack, and what a packed answer says it was packed with.
 WHAT_IT_TAKES: Final = "Accept-Encoding"
@@ -184,6 +196,113 @@ def test_the_front_page_shows_the_incident_that_has_not_finished() -> None:
         .then(
             the_page_shows("live-incident", still_running)
         )
+
+
+@pytest.mark.component
+def test_the_front_page_shows_the_incident_being_worked_on_and_not_a_newer_one_that_waits(
+) -> None:
+    # A worker takes the oldest first, so the newest has nothing to tell yet.
+    with connect_from_env() as conn:
+        _no_incidents_at_all(conn)
+        being_worked_on = incidents.create(conn, _an_alert(DONT_CARE_SERVICE), at=utc_now())
+        waiting = incidents.create(conn, _an_alert(DONT_CARE_SERVICE), at=utc_now())
+        _taken_up(conn, being_worked_on)
+
+    Scenario() \
+        .given(
+            being_worked_on, waiting
+        ) \
+        .when(
+            lambda: page_at("/")
+        ) \
+        .then(all_of(
+            the_page_shows("live-incident", being_worked_on),
+            the_page_shows("also-open", waiting)
+        ))
+
+
+@pytest.mark.component
+def test_an_incident_no_worker_has_taken_is_said_to_wait_and_not_to_be_live() -> None:
+    incident_id = a_running_incident()
+
+    Scenario() \
+        .given(
+            incident_id
+        ) \
+        .when(
+            lambda: page_at("/")
+        ) \
+        .then(all_of(
+            the_page_shows("live-incident", incident_id),
+            the_page_says(WAITING),
+            the_page_does_not_say(LIVE)
+        ))
+
+
+@pytest.mark.component
+def test_an_incident_being_worked_on_is_said_to_be_live_and_not_to_wait() -> None:
+    incident_id = a_running_incident()
+
+    Scenario() \
+        .given(
+            calling(lambda: _was_taken_up(incident_id))
+        ) \
+        .when(
+            lambda: page_at("/")
+        ) \
+        .then(all_of(
+            the_page_shows("live-incident", incident_id),
+            the_page_says(LIVE),
+            the_page_does_not_say(WAITING)
+        ))
+
+
+@pytest.mark.component
+def test_the_front_page_says_how_the_incident_it_showed_ended_while_argus_finishes_it() -> None:
+    # The page has moved on to the one still open, so nothing else on it says how
+    # the first one ended.
+    _no_incidents_recorded()
+    the_one_it_showed = an_incident_waiting_for_a_worker()
+    a_worker_takes_the_run()
+    still_open = an_incident_waiting_for_a_worker()
+
+    Scenario() \
+        .given(
+            calling(lambda: _it_was_mitigated(the_one_it_showed))
+        ) \
+        .when(
+            lambda: page_at("/")
+        ) \
+        .then(all_of(
+            the_page_shows("live-incident", still_open),
+            the_page_shows("being-finished", the_one_it_showed),
+            the_page_links_to(f"/incidents/{the_one_it_showed}"),
+            the_page_says(f"({IncidentStatus.MITIGATED})")
+        ))
+
+
+@pytest.mark.component
+def test_the_front_page_stops_naming_an_ended_incident_once_argus_is_done_with_it() -> None:
+    # At a new version: a page keeps what it shows at a reply under the old one.
+    _no_incidents_recorded()
+    the_one_it_showed = an_incident_waiting_for_a_worker()
+    its_run = a_worker_takes_the_run()
+    still_open = an_incident_waiting_for_a_worker()
+    _it_was_mitigated(the_one_it_showed)
+    while_it_was_being_finished = page_at("/now")
+
+    Scenario() \
+        .given(
+            calling(lambda: argus_is_done_with(its_run))
+        ) \
+        .when(
+            lambda: page_at("/now")
+        ) \
+        .then(all_of(
+            the_page_shows("live-incident", still_open),
+            the_page_shows("being-finished"),
+            it_is_at_another_version_than(while_it_was_being_finished)
+        ))
 
 
 @pytest.mark.component
@@ -795,6 +914,20 @@ def _finished(conn: psycopg.Connection, incident_id: str) -> None:
         IncidentStatus.RESOLVED,
         at=utc_now()
     )
+
+
+def _taken_up(conn: psycopg.Connection, incident_id: str) -> None:
+    incidents.transition(conn, incident_id, IncidentStatus.INVESTIGATING, at=utc_now())
+
+
+def _was_taken_up(incident_id: str) -> None:
+    with connect_from_env() as conn:
+        _taken_up(conn, incident_id)
+
+
+def _it_was_mitigated(incident_id: str) -> None:
+    with connect_from_env() as conn:
+        incidents.transition(conn, incident_id, IncidentStatus.MITIGATED, at=utc_now())
 
 
 def _recorded(conn: psycopg.Connection, event: IncidentEvent) -> None:

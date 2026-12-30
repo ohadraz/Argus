@@ -1,5 +1,6 @@
 """Which incidents a page shows: every one, for the history, the one somebody
-opening Argus is looking for, and the others open beside it.
+opening Argus is looking for, and the others beside it that are open or being
+finished.
 
 The rows decide both - which incidents there are, and which counts as current -
 so the role answers them, on the connection the page reads on.
@@ -9,8 +10,10 @@ from __future__ import annotations
 
 import pytest
 from argus_testkit import Assertion, Scenario, an_error_was_raised, attempting, the_answer_was
-from core.models import Alert
+from core import utc_now
+from core.models import Alert, IncidentStatus
 from incident_record import CurrentIncidentUnreadable, Incident, incidents_on_show_on
+from incident_record.repository import incidents, runs
 from postgres import connect_from_env
 
 from incident_record_test.framework.builders import (
@@ -63,6 +66,19 @@ def test_the_others_still_running_are_shown_beside_the_current_one() -> None:
         Scenario() \
             .when(lambda: incidents_on_show_on(conn).open_besides(the_newest)) \
             .then(_the_incidents_are(some_others))
+
+
+@pytest.mark.integration
+def test_one_that_is_over_and_still_being_finished_is_shown_beside_the_current_one() -> None:
+    with connect_from_env() as conn:
+        being_finished = an_incident_created_for(conn, DONT_CARE_ALERT)
+        runs.enqueue(conn, being_finished)
+        incidents.transition(conn, being_finished, IncidentStatus.MITIGATED, at=utc_now())
+        still_open = an_incident_created_for(conn, DONT_CARE_ALERT)
+
+        Scenario() \
+            .when(lambda: incidents_on_show_on(conn).being_finished_besides(still_open)) \
+            .then(_the_incidents_are({being_finished}))
 
 
 @pytest.mark.integration

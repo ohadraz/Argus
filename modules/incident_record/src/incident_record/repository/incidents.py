@@ -9,6 +9,7 @@ import psycopg
 from core.models import Alert, IncidentStatus
 from core.stored import Shapes, Unreadable, up_to_date
 from core.telemetry import ARGUS_INCIDENT_ID
+from postgres import RunState
 from psycopg.rows import dict_row
 from psycopg.types.json import Jsonb
 
@@ -317,21 +318,26 @@ def get_recent(conn: psycopg.Connection, shapes: Shapes = RECORD_SHAPES) -> list
 
 
 def get_current(conn: psycopg.Connection, shapes: Shapes = RECORD_SHAPES) -> Incident | None:
-    """The incident a live view opens on: the newest one that has not finished,
-    and where none is running, the newest there has ever been.
+    """The incident a live view opens on: the newest one being worked on, where
+    none is, the newest one waiting to be, and where none is open, the newest
+    there has ever been.
 
     No stored pointer to a "current" incident, because a pointer is a second
     thing that can be wrong about which incident is running. The rule is a
-    question the rows already answer. Where several are running it is the newest
-    of them, and `get_open_besides` has the others.
+    question the rows already answer. `get_open_besides` has the others that are
+    open.
+
+    One that waits comes after one being worked on, because a worker takes the
+    oldest first: the newest is the one nothing has happened to yet.
 
     The fallback matters as much as the rule. An incident that vanished from
     the front page the moment it resolved would leave the screen exactly when
     everybody in the room is looking at it.
 
-    Ordering on the terminal statuses rather than filtering by them, so the
-    whole rule is one query: `false` sorts before `true`, which puts every
-    unfinished incident above every finished one, newest first within each.
+    Ordering on the statuses rather than filtering by them, so the whole rule is
+    one query: `false` sorts before `true`, which puts every unfinished incident
+    above every finished one, and those a worker has taken above those still
+    acknowledged, newest first within each.
 
     Raises `CurrentIncidentUnreadable`, from what stopped it, where that
     incident's row cannot be read. The next one is not answered in its place: a
@@ -343,9 +349,9 @@ def get_current(conn: psycopg.Connection, shapes: Shapes = RECORD_SHAPES) -> Inc
         cursor.execute(
             f"SELECT {_INCIDENT_COLUMNS} "
             "  FROM incident "
-            "ORDER BY status = ANY(%s), created_at DESC "
+            "ORDER BY status = ANY(%s), status = %s, created_at DESC "
             " LIMIT 1",
-            (terminal,)
+            (terminal, IncidentStatus.ACKNOWLEDGED)
         )
         row = cursor.fetchone()
 
@@ -381,6 +387,39 @@ def get_open_besides(conn: psycopg.Connection,
             "   AND id <> %s "
             "ORDER BY created_at DESC",
             (terminal, incident_id)
+        )
+        rows = cursor.fetchall()
+
+    return _those_that_can_be_read(rows, shapes)
+
+
+def get_being_finished_besides(conn: psycopg.Connection,
+                               incident_id: str,
+                               shapes: Shapes = RECORD_SHAPES) -> list[Incident]:
+    """Every incident but this one that is over and that Argus is still at work
+    on, newest first.
+
+    An incident ends before its run does: a change put back, the code fix and
+    the write-up come after. A run waiting for a worker is work still to come, as
+    one being walked is.
+
+    One whose row cannot be read is passed over with a warning, as `get_recent`
+    does.
+    """
+    terminal = [status for status in IncidentStatus if status.is_terminal()]
+
+    with conn.cursor(row_factory=dict_row) as cursor:
+        cursor.execute(
+            f"SELECT {_INCIDENT_COLUMNS} "
+            "  FROM incident "
+            " WHERE status = ANY(%s) "
+            "   AND id <> %s "
+            "   AND EXISTS (SELECT 1 "
+            "                 FROM incident_run run "
+            "                WHERE run.incident_id = incident.id "
+            "                  AND run.state IN (%s, %s)) "
+            "ORDER BY created_at DESC",
+            (terminal, incident_id, RunState.QUEUED, RunState.RUNNING)
         )
         rows = cursor.fetchall()
 

@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Callable
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from functools import partial
 from typing import Any, Final
 
@@ -28,8 +28,8 @@ from core.stored import (
     Stored,
 )
 from core.telemetry import ARGUS_INCIDENT_ID
-from incident_record import Incident, IncidentStanding
-from incident_record.repository import incidents, references
+from incident_record import Incident, IncidentStanding, Run
+from incident_record.repository import incidents, references, runs
 from incident_record.repository.shapes import ALERT, RECORD_SHAPES
 from postgres import connect_from_env
 
@@ -53,6 +53,9 @@ SOME_SUMMARY_A_STEP_WROTE = "written by the step to the next shape"
 # A firing an incident holds the name of, and the service it was opened for.
 SOME_FIRING_IT_HOLDS = "some-firing"
 SOME_SERVICE_IT_IS_FOR = "kuki-service"
+
+DONT_CARE_WORKER = "dont-care-worker"
+A_GENEROUS_LEASE = timedelta(minutes=5)
 
 # The shape a release after the first one saves a walk's state in.
 A_LATER_SHAPE = FIRST_SHAPE + 1
@@ -153,6 +156,51 @@ def test_get_current_prefers_an_incident_that_has_not_finished() -> None:
             ) \
             .then(
                 _the_current_incident_was(still_running)
+            )
+
+
+@pytest.mark.integration
+def test_get_current_prefers_an_incident_being_worked_on_to_a_newer_one_that_waits() -> None:
+    # A worker takes the oldest first, so the newest is the one nothing has
+    # happened to yet.
+    some_alert = Alert(service="kuki-service", alert_name="HighErrorRate")
+
+    with connect_from_env() as conn:
+        being_worked_on = an_incident_created_for(conn, some_alert)
+        an_incident_created_for(conn, some_alert)
+
+        Scenario() \
+            .given(
+                calling(lambda: incidents.transition(
+                    conn, being_worked_on, IncidentStatus.INVESTIGATING, at=utc_now()))
+            ) \
+            .when(
+                lambda: incidents.get_current(conn)
+            ) \
+            .then(
+                _the_current_incident_was(being_worked_on)
+            )
+
+
+@pytest.mark.integration
+def test_get_current_is_the_newest_of_those_being_worked_on() -> None:
+    some_alert = Alert(service="kuki-service", alert_name="HighErrorRate")
+
+    with connect_from_env() as conn:
+        an_older = an_incident_created_for(conn, some_alert)
+        a_newer = an_incident_created_for(conn, some_alert)
+        incidents.transition(conn, an_older, IncidentStatus.INVESTIGATING, at=utc_now())
+        incidents.transition(conn, a_newer, IncidentStatus.INVESTIGATING, at=utc_now())
+
+        Scenario() \
+            .given(
+                an_older, a_newer
+            ) \
+            .when(
+                lambda: incidents.get_current(conn)
+            ) \
+            .then(
+                _the_current_incident_was(a_newer)
             )
 
 
@@ -271,6 +319,63 @@ def test_an_incident_at_a_status_only_a_newer_argus_knows_is_not_left_out_withou
                 _the_incidents_are_in_order([]),
                 one_record_was_logged(caplog, THE_REPOSITORY, logging.WARNING, PASSED_OVER,
                                       {ARGUS_INCIDENT_ID: one_moved_on, "newer": True})
+            ))
+
+
+@pytest.mark.integration
+def test_the_incidents_being_finished_besides_one_are_over_with_a_run_still_going() -> None:
+    some_alert = Alert(service="kuki-service", alert_name="HighErrorRate")
+
+    with connect_from_env() as conn:
+        _no_incidents_at_all(conn)
+        done_with = _an_incident_with_a_run(conn, some_alert)
+        runs.finish(conn, _the_run_a_worker_takes(conn))
+        being_walked = _an_incident_with_a_run(conn, some_alert)
+        _the_run_a_worker_takes(conn)
+        waiting_for_a_worker = _an_incident_with_a_run(conn, some_alert)
+        the_one_shown = _an_incident_with_a_run(conn, some_alert)
+        still_open = _an_incident_with_a_run(conn, some_alert)
+        for over in (done_with, being_walked, waiting_for_a_worker, the_one_shown):
+            incidents.transition(conn, over, IncidentStatus.MITIGATED, at=utc_now())
+
+        Scenario() \
+            .given(
+                the_one_shown, still_open
+            ) \
+            .when(
+                lambda: incidents.get_being_finished_besides(conn, the_one_shown)
+            ) \
+            .then(
+                _the_incidents_are_in_order([waiting_for_a_worker, being_walked])
+            )
+
+
+@pytest.mark.integration
+def test_an_incident_being_finished_that_cannot_be_read_is_passed_over(
+    caplog: pytest.LogCaptureFixture
+) -> None:
+    some_alert = Alert(service="kuki-service", alert_name="HighErrorRate")
+
+    with connect_from_env() as conn:
+        _no_incidents_at_all(conn)
+        readable = _an_incident_with_a_run(conn, some_alert)
+        unreadable = an_incident_whose_alert_cannot_be_read(conn, some_alert)
+        runs.enqueue(conn, unreadable)
+        the_one_shown = an_incident_created_for(conn, some_alert)
+        for over in (readable, unreadable):
+            incidents.transition(conn, over, IncidentStatus.MITIGATED, at=utc_now())
+
+        Scenario() \
+            .given(
+                calling(lambda: caplog.set_level(logging.WARNING, logger=THE_REPOSITORY))
+            ) \
+            .when(
+                lambda: incidents.get_being_finished_besides(conn, the_one_shown)
+            ) \
+            .then(all_of(
+                _the_incidents_are_in_order([readable]),
+                one_record_was_logged(caplog, THE_REPOSITORY, logging.WARNING, PASSED_OVER,
+                                      {ARGUS_INCIDENT_ID: unreadable, "newer": False})
             ))
 
 
@@ -815,6 +920,22 @@ def test_an_incident_a_resolution_would_contradict_is_not_resolved(ending: Incid
                 _the_resolution_reported(expected=False),
                 the_incident_is(ending, incident_id=incident_id)
             ))
+
+
+def _an_incident_with_a_run(conn: psycopg.Connection, alert: Alert) -> str:
+    incident_id = an_incident_created_for(conn, alert)
+    runs.enqueue(conn, incident_id)
+
+    return incident_id
+
+
+def _the_run_a_worker_takes(conn: psycopg.Connection) -> Run:
+    taken = runs.claim(conn, DONT_CARE_WORKER, A_GENEROUS_LEASE)
+
+    if taken is None:
+        raise AssertionError("Expected a run waiting to be taken, there was none.")
+
+    return taken
 
 
 def _no_incidents_at_all(conn: psycopg.Connection) -> None:
