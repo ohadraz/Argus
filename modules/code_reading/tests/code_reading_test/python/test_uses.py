@@ -1228,3 +1228,60 @@ def test_what_gives_no_local_a_value_is_read_past(its_body: str) -> None:
                                  _is_a_test)
         ) \
         .then(the_answer_was([]))
+
+
+TWO_CLASSES_WITH_A_METHOD_OF_ONE_NAME = (
+    "class Summary:\n"
+    "    def average(self, account):\n"
+    "        return 'the first'\n"
+    "\n"
+    "\n"
+    "class Forecast:\n"
+    "    def average(self, account):\n"
+    "        return 'the second'\n"
+)
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("changed", ["'the first'", "'the second'"],
+                         ids=["the-first-of-them", "the-second-of-them"])
+def test_a_changed_method_is_found_whichever_class_of_its_file_has_it(changed: str) -> None:
+    # Each is compared with its own: by its name alone, the last class's would stand for
+    # every other, and a change to the first would read as no change.
+    some_page_calling_the_method = (
+        "def render(account, summary):\n"
+        "    return summary.average(account)\n"
+    )
+
+    Scenario() \
+        .when(
+            lambda: uses_outside(
+                {SUMMARY: TWO_CLASSES_WITH_A_METHOD_OF_ONE_NAME,
+                 PAGE: some_page_calling_the_method},
+                {SUMMARY: TWO_CLASSES_WITH_A_METHOD_OF_ONE_NAME.replace(changed, "'another'")},
+                _is_a_test
+            )
+        ) \
+        .then(
+            the_answer_was([Use(name="average", path=PAGE, line=2, function="render",
+                                does="calls it: return summary.average(account)")])
+        )
+
+
+@pytest.mark.unit
+def test_two_methods_of_one_name_neither_of_them_changed_have_no_use_to_say() -> None:
+    some_page_calling_the_method = (
+        "def render(account, summary):\n"
+        "    return summary.average(account)\n"
+    )
+
+    Scenario() \
+        .when(
+            lambda: uses_outside(
+                {SUMMARY: TWO_CLASSES_WITH_A_METHOD_OF_ONE_NAME,
+                 PAGE: some_page_calling_the_method},
+                {SUMMARY: f"{TWO_CLASSES_WITH_A_METHOD_OF_ONE_NAME}\n\nA_CONSTANT = 1\n"},
+                _is_a_test
+            )
+        ) \
+        .then(the_answer_was([]))

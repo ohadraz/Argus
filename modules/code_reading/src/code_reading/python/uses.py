@@ -126,7 +126,8 @@ def _what_it_changes(source: Mapping[str, str],
                     continue
 
                 if are_methods:
-                    changes.methods.add(name)
+                    # A call names the method alone: nothing in the text says whose it is.
+                    changes.methods.add(name.rpartition(".")[2])
                 else:
                     changes.functions.add(Imported(module, name))
 
@@ -187,11 +188,12 @@ def _module_functions(file: Read | None) -> dict[str, ast.AST]:
 
 
 def _methods(file: Read | None) -> dict[str, ast.AST]:
-    """Each method a module's classes define, by name."""
+    """Each method a module's classes define, as `Class.method`: two classes of one
+    file may each have a method of a name, and each is compared with its own."""
     if file is None:
         return {}
 
-    return {node.name: node
+    return {f"{cls.name}.{node.name}": node
             for cls in ast.walk(file.tree) if isinstance(cls, ast.ClassDef)
             for node in cls.body if isinstance(node, FUNCTIONS)}
 
