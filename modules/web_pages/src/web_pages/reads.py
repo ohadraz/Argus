@@ -10,6 +10,7 @@ the beginning of a second opinion about what an incident is.
 from __future__ import annotations
 
 from collections.abc import Callable, Mapping, Sequence
+from typing import Final
 
 from core.models import IncidentStatus
 from core.stored import RowUnreadable
@@ -27,6 +28,7 @@ from postmortem_rendering import (
 
 from web_pages.views import (
     IncidentDetail,
+    IncidentList,
     IncidentSummary,
     LiveIncident,
     build_incident_detail,
@@ -34,11 +36,20 @@ from web_pages.views import (
     build_live_incident,
 )
 
+# How many the history shows at once: more than anybody reads down, and few
+# enough to send again every two seconds.
+INCIDENTS_ON_A_PAGE: Final = 50
 
-def read_history(work: UnitOfWork) -> list[IncidentSummary]:
-    """Every incident, in the order the repository returns them."""
-    return [build_incident_summary(incident)
-            for incident in incidents_on_show_on(work).recent()]
+
+def read_history(work: UnitOfWork, before: str | None = None) -> IncidentList:
+    """The newest page of incidents, or the one that goes on after `before`, in
+    the order the repository returns them."""
+    page = incidents_on_show_on(work).recent(INCIDENTS_ON_A_PAGE, before)
+
+    return IncidentList(
+        incidents=[build_incident_summary(incident) for incident in page.incidents],
+        older=page.older
+    )
 
 
 def read_account(work: UnitOfWork, incident_id: str) -> list[IncidentEvent]:

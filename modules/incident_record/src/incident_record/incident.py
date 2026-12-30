@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from dataclasses import dataclass
 from datetime import datetime
 
 from core import UuidStr
@@ -54,3 +55,15 @@ class CurrentIncidentUnreadable(Exception):
     def __init__(self, incident_id: str) -> None:
         super().__init__(f"the record of incident {incident_id} cannot be read")
         self.incident_id = incident_id
+
+
+@dataclass(frozen=True)
+class HistoryPage:
+    """Some of the incidents there have been, newest first, and where the older
+    ones go on from."""
+
+    incidents: list[Incident]
+    # The incident to ask for those `before`, or `None` where none is older. The
+    # last one read, which is not always the last of `incidents`: one that cannot
+    # be read is passed over, and the pages go on from it all the same.
+    older: str | None

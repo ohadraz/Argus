@@ -28,7 +28,7 @@ from core.stored import (
     Stored,
 )
 from core.telemetry import ARGUS_INCIDENT_ID
-from incident_record import Incident, IncidentStanding, Run
+from incident_record import HistoryPage, Incident, IncidentStanding, Run
 from incident_record.repository import incidents, references, runs
 from incident_record.repository.shapes import ALERT, RECORD_SHAPES
 from postgres import connect_from_env
@@ -43,6 +43,9 @@ from incident_record_test.framework.builders import (
 # list passed over.
 THE_REPOSITORY: Final = "incident_record.repository.incidents"
 PASSED_OVER: Final = "incident passed over: its row cannot be read"
+
+# A page of the history holding every incident a case opens.
+MORE_THAN_THERE_ARE: Final = 1000
 
 # What a step from an alert's shape to the next one writes, where no release
 # has shipped a step: a value no alert here is written with, so an alert
@@ -740,10 +743,99 @@ def test_incidents_come_back_newest_first() -> None:
                 older, newer
             ) \
             .when(
-                lambda: incidents.get_recent(conn)
+                lambda: incidents.get_recent(conn, MORE_THAN_THERE_ARE)
             ) \
             .then(
                 the_incidents_come_back(newest=newer, before=older)
+            )
+
+
+@pytest.mark.integration
+def test_a_page_of_the_history_starts_where_the_one_before_it_ended() -> None:
+    some_alert = Alert(service="kuki-service", alert_name="HighErrorRate")
+    the_first_opened_at = utc_now()
+
+    with connect_from_env() as conn:
+        oldest, middle, newest = [
+            incidents.create(conn, some_alert, at=the_first_opened_at + timedelta(minutes=minute))
+            for minute in range(3)
+        ]
+
+        Scenario() \
+            .given(
+                oldest, middle, newest
+            ) \
+            .when(
+                lambda: _every_page(conn, limit=2)
+            ) \
+            .then(
+                _the_pages_are([[newest, middle], [oldest]])
+            )
+
+
+@pytest.mark.integration
+def test_incidents_opened_in_one_moment_are_each_on_one_page_of_the_history() -> None:
+    # A page that ended at a moment alone would leave out whatever else opened
+    # in it, or show it twice.
+    some_alert = Alert(service="kuki-service", alert_name="HighErrorRate")
+    one_moment = utc_now()
+
+    with connect_from_env() as conn:
+        opened = [incidents.create(conn, some_alert, at=one_moment) for _ in range(3)]
+        by_their_ids = sorted(opened, reverse=True)
+
+        Scenario() \
+            .given(
+                *opened
+            ) \
+            .when(
+                lambda: _every_page(conn, limit=1)
+            ) \
+            .then(
+                _the_pages_are([[incident_id] for incident_id in by_their_ids])
+            )
+
+
+@pytest.mark.integration
+def test_a_page_that_ends_at_an_incident_nobody_can_read_still_leads_to_the_older_ones() -> None:
+    # The page ends at the last row read, not at the last incident shown: from the
+    # last one shown, the row nobody can read would be read over again.
+    some_alert = Alert(service="kuki-service", alert_name="HighErrorRate")
+
+    with connect_from_env() as conn:
+        older = an_incident_created_for(conn, some_alert)
+        unreadable = an_incident_whose_alert_cannot_be_read(conn, some_alert)
+        newer = an_incident_created_for(conn, some_alert)
+
+        Scenario() \
+            .given(
+                older, unreadable, newer
+            ) \
+            .when(
+                lambda: _every_page(conn, limit=2)
+            ) \
+            .then(
+                _the_pages_are([[newer], [older]])
+            )
+
+
+@pytest.mark.integration
+def test_a_page_holding_the_last_of_the_incidents_leads_nowhere() -> None:
+    # As many as the page holds, and no more: a link here would open on nothing.
+    some_alert = Alert(service="kuki-service", alert_name="HighErrorRate")
+
+    with connect_from_env() as conn:
+        some_incidents = [an_incident_created_for(conn, some_alert) for _ in range(2)]
+
+        Scenario() \
+            .given(
+                *some_incidents
+            ) \
+            .when(
+                lambda: incidents.get_recent(conn, limit=len(some_incidents)).older
+            ) \
+            .then(
+                the_answer_was(None)
             )
 
 
@@ -1343,7 +1435,7 @@ def test_an_incident_whose_alert_cannot_be_read_is_passed_over_in_the_list(
                 calling(lambda: caplog.set_level(logging.WARNING, logger=THE_REPOSITORY))
             ) \
             .when(
-                lambda: incidents.get_recent(conn)
+                lambda: incidents.get_recent(conn, MORE_THAN_THERE_ARE)
             ) \
             .then(all_of(
                 _the_incidents_listed_are([readable]),
@@ -1369,7 +1461,7 @@ def test_an_incident_written_by_a_newer_argus_is_passed_over_in_the_list(
                 calling(lambda: caplog.set_level(logging.WARNING, logger=THE_REPOSITORY))
             ) \
             .when(
-                lambda: incidents.get_recent(conn)
+                lambda: incidents.get_recent(conn, MORE_THAN_THERE_ARE)
             ) \
             .then(all_of(
                 _the_incidents_listed_are([readable]),
@@ -1605,9 +1697,36 @@ def _the_incidents_are_in_order(expected: list[str]) -> Assertion[list[Incident]
     return assertion
 
 
-def _the_incidents_listed_are(expected: list[str]) -> Assertion[list[Incident]]:
-    def assertion(listed: list[Incident]) -> bool:
-        listed_ids = [incident.id for incident in listed]
+def _the_pages_are(expected: list[list[str]]) -> Assertion[list[HistoryPage]]:
+    """That these pages were read, each holding these incidents in this order."""
+    def assertion(read: list[HistoryPage]) -> bool:
+        pages = [[incident.id for incident in page.incidents] for page in read]
+
+        if pages != expected:
+            raise AssertionError(f"Expected the pages {expected}, got {pages}.")
+
+        return True
+
+    return assertion
+
+
+def _every_page(conn: psycopg.Connection, limit: int) -> list[HistoryPage]:
+    """Every page of the history, each asked for by what the one before it answered.
+
+    One more than there are incidents is as many as there can be, so a page that
+    leads back to itself fails the case rather than holding it for ever.
+    """
+    pages = [incidents.get_recent(conn, limit)]
+
+    while pages[-1].older is not None and len(pages) <= MORE_THAN_THERE_ARE:
+        pages.append(incidents.get_recent(conn, limit, before=pages[-1].older))
+
+    return pages
+
+
+def _the_incidents_listed_are(expected: list[str]) -> Assertion[HistoryPage]:
+    def assertion(listed: HistoryPage) -> bool:
+        listed_ids = [incident.id for incident in listed.incidents]
 
         if sorted(listed_ids) != sorted(expected):
             raise AssertionError(
@@ -1781,12 +1900,13 @@ def _the_incidents_come_back(conn: psycopg.Connection,
                              before: str) -> Assertion[Any]:
     """That one incident is listed before another, wherever the rest are.
 
-    Relative rather than positional: `get_recent` answers with every incident
-    there has ever been, so pinning the positions would be an assertion about
-    whatever the tests before it left behind.
+    Relative rather than positional: the page asked for holds every incident
+    there is, so pinning the positions would be an assertion about whatever
+    the tests before it left behind.
     """
     def assertion(_result: Any) -> bool:
-        listed = [incident.id for incident in incidents.get_recent(conn)]
+        listed = [incident.id
+                  for incident in incidents.get_recent(conn, MORE_THAN_THERE_ARE).incidents]
 
         for incident_id in (newest, before):
             if incident_id not in listed:

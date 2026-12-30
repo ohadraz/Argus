@@ -86,7 +86,12 @@ from incident_record.following import (
     place_for,
 )
 from incident_record.history import HistoryOnRecord
-from incident_record.incident import CurrentIncidentUnreadable, Incident, IncidentStanding
+from incident_record.incident import (
+    CurrentIncidentUnreadable,
+    HistoryPage,
+    Incident,
+    IncidentStanding,
+)
 from incident_record.incident_conversation import (
     IncidentConversation,
     incident_conversation_on,
@@ -145,6 +150,7 @@ __all__ = [
     "EndedAsSaid",
     "EndedByAPerson",
     "HistoryOnRecord",
+    "HistoryPage",
     "Incident",
     "IncidentConversation",
     "IncidentNames",

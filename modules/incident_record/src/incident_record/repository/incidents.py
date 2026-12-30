@@ -15,6 +15,7 @@ from psycopg.types.json import Jsonb
 
 from incident_record.incident import (
     CurrentIncidentUnreadable,
+    HistoryPage,
     Incident,
     IncidentStanding,
 )
@@ -38,6 +39,12 @@ _INCIDENT_COLUMNS: Final = (
 # What where an incident stands is read from, and nothing a lookup that
 # decides by it does not read.
 _STANDING_COLUMNS: Final = "id, status, created_at, ended_at"
+# The incidents the history lists after one of them. Its moment is asked for apart
+# from the comparison, which is what lets the index answer it.
+_AFTER_THAT_ONE: Final = (
+    "WHERE (created_at, id) < "
+    "      ((SELECT created_at FROM incident WHERE id = %(before)s), %(before)s) "
+)
 
 
 def take_in_alone(conn: psycopg.Connection, service: str) -> None:
@@ -295,26 +302,38 @@ def resolve(conn: psycopg.Connection, incident_id: str, *, at: datetime) -> bool
     return resolved
 
 
-def get_recent(conn: psycopg.Connection, shapes: Shapes = RECORD_SHAPES) -> list[Incident]:
-    """Every incident that can be read, newest first.
+def get_recent(conn: psycopg.Connection,
+               limit: int,
+               before: str | None = None,
+               shapes: Shapes = RECORD_SHAPES) -> HistoryPage:
+    """The newest `limit` incidents, or, given `before`, the newest of those that
+    come after that incident in this order. None where there is no such incident.
 
     A history view opens on what just happened, so the ordering is the whole
     point of the name: oldest-first would put the incident somebody came looking
-    for at the bottom of the page.
+    for at the bottom of the page. By id where two opened in one moment, or a
+    page ending between them would leave one out or show it twice.
 
     One whose row cannot be read - or was written by a newer Argus - is passed
     over with a warning rather than failing the list: one bad row would
-    otherwise take every incident there has ever been off the page.
+    otherwise take every incident on the page with it. It counts towards `limit`,
+    and the older ones are asked for from it where it is the last.
     """
     with conn.cursor(row_factory=dict_row) as cursor:
         cursor.execute(
             f"SELECT {_INCIDENT_COLUMNS} "
             "  FROM incident "
-            "ORDER BY created_at DESC"
+            f"{_AFTER_THAT_ONE if before is not None else ''}"
+            "ORDER BY created_at DESC, id DESC "
+            " LIMIT %(one_more)s",
+            {"before": before, "one_more": limit + 1}
         )
         rows = cursor.fetchall()
 
-    return _those_that_can_be_read(rows, shapes)
+    page = rows[:limit]
+
+    return HistoryPage(incidents=_those_that_can_be_read(page, shapes),
+                       older=str(page[-1]["id"]) if len(rows) > limit else None)
 
 
 def get_current(conn: psycopg.Connection, shapes: Shapes = RECORD_SHAPES) -> Incident | None:

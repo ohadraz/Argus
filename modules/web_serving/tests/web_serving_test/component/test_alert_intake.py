@@ -30,6 +30,9 @@ from web_serving_test.framework.senders import NOT_AN_ALERT
 # this with it.
 QUEUED = runs.RunState.QUEUED
 
+# A page of the history holding every incident a case opens.
+MORE_THAN_THERE_ARE = 1000
+
 # What the span an alert is received in is called.
 RECEIVE_ALERT = "receive alert"
 
@@ -574,7 +577,7 @@ def _incidents_were_opened_for(service: str, count: int) -> Assertion[Any]:
         with connect_from_env() as conn:
             opened = [
                 incident
-                for incident in incidents.get_recent(conn)
+                for incident in incidents.get_recent(conn, MORE_THAN_THERE_ARE).incidents
                 if incident.alert.service == service
             ]
 

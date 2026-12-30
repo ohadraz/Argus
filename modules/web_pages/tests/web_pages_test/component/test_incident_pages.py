@@ -77,6 +77,7 @@ from postmortem_contract import (
     WhyNoTrigger,
 )
 from postmortem_rendering import SectionKey
+from web_pages.reads import INCIDENTS_ON_A_PAGE
 
 from web_pages_test.framework.application import app
 from web_pages_test.framework.assertions import (
@@ -224,6 +225,60 @@ def test_the_history_keeps_asking_for_more() -> None:
         .then(
             the_page_keeps_asking()
         )
+
+
+@pytest.mark.component
+def test_the_history_links_to_the_incidents_older_than_the_ones_it_shows() -> None:
+    a_page_and_one_more = _incidents_opened_a_minute_apart(INCIDENTS_ON_A_PAGE + 1)
+    the_last_shown = a_page_and_one_more[1]
+
+    Scenario() \
+        .given(
+            *a_page_and_one_more
+        ) \
+        .when(
+            lambda: page_at("/history")
+        ) \
+        .then(all_of(
+            _the_incidents_listed_are(list(reversed(a_page_and_one_more[1:]))),
+            the_page_links_to(f"/history?before={the_last_shown}")
+        ))
+
+
+@pytest.mark.component
+def test_the_page_of_the_oldest_incidents_links_to_none_older() -> None:
+    oldest, newer = _incidents_opened_a_minute_apart(2)
+
+    Scenario() \
+        .given(
+            oldest, newer
+        ) \
+        .when(
+            lambda: page_at(f"/history?before={newer}")
+        ) \
+        .then(all_of(
+            _the_incidents_listed_are([oldest]),
+            the_page_does_not_say("/history?before=")
+        ))
+
+
+@pytest.mark.component
+def test_older_incidents_do_not_ask_for_more() -> None:
+    # What the poll answers with is the newest, which would take the place of
+    # the older ones somebody is reading.
+    older, newer = _incidents_opened_a_minute_apart(2)
+
+    Scenario() \
+        .given(
+            older, newer
+        ) \
+        .when(
+            lambda: page_at(f"/history?before={newer}")
+        ) \
+        .then(all_of(
+            _the_page_lists_the_incident(older),
+            the_page_does_not_say("hx-get")
+        ))
 
 
 @pytest.mark.component
@@ -3830,13 +3885,37 @@ def _the_page_shows_no(name: str) -> Assertion[str]:
     return assertion
 
 
+def _incidents_opened_a_minute_apart(count: int) -> list[str]:
+    """This many incidents, oldest first."""
+    the_first_opened_at = utc_now()
+
+    with connect_from_env() as conn:
+        return [
+            incidents.create(conn, DONT_CARE_ALERT,
+                             at=the_first_opened_at + timedelta(minutes=minute))
+            for minute in range(count)
+        ]
+
+
+def _the_incidents_listed_are(expected: list[str]) -> Assertion[str]:
+    """That the page shows these incidents and no other, in this order."""
+    def assertion(page: str) -> bool:
+        listed = attribute("incident", page)
+
+        if listed != expected:
+            raise AssertionError(f"Expected the incidents {expected}, got {listed}.")
+
+        return True
+
+    return assertion
+
+
 def _the_page_lists(this: str, above: str) -> Assertion[str]:
     """That one incident is shown before another, wherever the rest of the
     history put them.
 
-    Relative rather than positional: this page is every incident there has ever
-    been, so an assertion pinning the positions would be an assertion about
-    whatever the tests before it left behind.
+    Relative rather than positional: an assertion pinning the positions would be
+    an assertion about whatever the tests before it left behind.
     """
     def assertion(page: str) -> bool:
         listed = attribute("incident", page)

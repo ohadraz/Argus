@@ -83,6 +83,10 @@ CREATE TABLE IF NOT EXISTS incident (
     trace_context JSONB NOT NULL DEFAULT '{}'
 );
 
+-- What the history asks for, every two seconds a screen shows it: the newest
+-- page. By id where two opened in one moment, as the pages are cut.
+CREATE INDEX IF NOT EXISTS incident_newest_first_idx ON incident (created_at DESC, id DESC);
+
 -- `id` keeps its default for hand-written rows, but the application supplies
 -- one: identity belongs to the entity, not to the table (core.ids).
 CREATE TABLE IF NOT EXISTS hypothesis (
@@ -389,6 +393,9 @@ CREATE TABLE IF NOT EXISTS replay_log (
     at TIMESTAMPTZ NOT NULL
 );
 
+-- One incident's calls, out of every call there has been.
+CREATE INDEX IF NOT EXISTS replay_log_incident_idx ON replay_log (incident_id);
+
 CREATE TABLE IF NOT EXISTS postmortem (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     -- One write-up per incident: a postmortem step run again writes over the
@@ -690,6 +697,8 @@ CREATE TABLE IF NOT EXISTS incident_run (
 
 -- What a worker asks for, every interval, forever: the runs it could take.
 CREATE INDEX IF NOT EXISTS incident_run_state_idx ON incident_run (state);
+-- An incident's own runs, which its page asks for whenever it is drawn.
+CREATE INDEX IF NOT EXISTS incident_run_incident_idx ON incident_run (incident_id);
 
 -- What other tools call an incident. A tool's later word about the incident -
 -- a person resolving it in the paging tool that woke them, or replying in the

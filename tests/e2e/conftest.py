@@ -50,6 +50,9 @@ _THE_DOUBLES: Final = (
     GITHUB_DOUBLE_BASE_URL
 )
 
+# A page of the history holding every incident a run has opened.
+_MORE_THAN_A_RUN_OPENS: Final = 1000
+
 # Set by `-- --hold`, which holds each case's world open once the case is done
 # and before it is put back, so what the case left - the database, the page -
 # can be read. Named in the noxfile too, which sets it; nothing reads it but
@@ -277,7 +280,8 @@ def _every_live_incident_was_withdrawn() -> None:
     with connect_from_env() as conn:
         live = [
             incident
-            for incident in incidents_on_show_on(conn).recent()
+            for incident in incidents_on_show_on(conn).recent(
+                _MORE_THAN_A_RUN_OPENS, None).incidents
             if not incident.status.is_terminal()
         ]
 

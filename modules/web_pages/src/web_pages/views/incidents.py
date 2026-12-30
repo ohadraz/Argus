@@ -110,6 +110,14 @@ class IncidentSummary(BaseModel):
     created_at: datetime
 
 
+class IncidentList(BaseModel):
+    """One page of the history."""
+
+    incidents: list[IncidentSummary]
+    # The incident the page of older ones goes on after, `None` where none is.
+    older: UuidStr | None
+
+
 class IncidentDetail(BaseModel):
     """One incident's whole walk, in one response.
 

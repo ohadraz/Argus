@@ -94,6 +94,9 @@ webhook_app = the_app_for(as_handed(RepositorySettings)(target_repositories=()),
 # The on-call platform's name, as its adapter gives it.
 THE_ON_CALL_PLATFORM = "PagerDuty"
 
+# A page of the history holding every incident a case opens.
+MORE_THAN_THERE_ARE: Final = 1000
+
 ALERTS_WEBHOOK: Final = "/webhooks/alerts"
 ONCALL_WEBHOOK: Final = "/webhooks/oncall"
 
@@ -453,7 +456,8 @@ def _it_was_answered_with_a_new_incident(besides: str) -> Assertion[httpx2.Respo
 def _incidents_were_opened_for(service: str, count: int) -> Assertion[httpx2.Response]:
     def assertion(_response: httpx2.Response) -> bool:
         with connect_from_env() as conn:
-            opened = [incident for incident in incidents.get_recent(conn)
+            opened = [incident
+                      for incident in incidents.get_recent(conn, MORE_THAN_THERE_ARE).incidents
                       if incident.alert.service == service]
 
         if len(opened) != count:

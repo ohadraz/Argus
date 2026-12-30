@@ -39,8 +39,21 @@ def test_the_history_shows_every_incident() -> None:
                           an_incident_created_for(conn, DONT_CARE_ALERT)}
 
         Scenario() \
-            .when(lambda: incidents_on_show_on(conn).recent()) \
+            .when(
+                lambda: incidents_on_show_on(conn).recent(len(some_incidents), None).incidents
+            ) \
             .then(_the_incidents_are(some_incidents))
+
+
+@pytest.mark.integration
+def test_the_history_goes_on_from_the_incident_it_is_asked_to() -> None:
+    with connect_from_env() as conn:
+        older = an_incident_created_for(conn, DONT_CARE_ALERT)
+        newer = an_incident_created_for(conn, DONT_CARE_ALERT)
+
+        Scenario() \
+            .when(lambda: incidents_on_show_on(conn).recent(1, before=newer).incidents) \
+            .then(_the_incidents_are({older}))
 
 
 @pytest.mark.integration

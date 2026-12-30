@@ -385,20 +385,22 @@ def _what_is_happening(connections: Connections) -> _Happening:
 @page_router.get("/history", response_class=HTMLResponse)
 def history_page(request: Request,
                  connections: ReadingAtOneMoment,
-                 clock: TheClock) -> HTMLResponse:
-    """Every incident Argus has been woken for, newest first.
+                 clock: TheClock,
+                 before: UUID | None = None) -> HTMLResponse:
+    """The incidents Argus has been woken for, newest first and a page at a time:
+    the newest, or those that go on after `before`.
 
     The ordering is the repository's. Deciding what "recent" means would be
     this page having an opinion about incidents, which is not its job.
     """
-    return _the_history_in("history.html", request, connections, clock)
+    return _the_history_in("history.html", request, connections, clock, before)
 
 
 @page_router.get("/history/list", response_class=HTMLResponse)
 def history_list(request: Request,
                  connections: ReadingAtOneMoment,
                  clock: TheClock) -> HTMLResponse:
-    """The list on its own, for the history's poll to swap in.
+    """The newest page on its own, for the history's poll to swap in.
 
     It never stops asking, unlike an incident's walk: some time after an
     incident ends there is nothing further to say of it, while the next incident
@@ -410,16 +412,26 @@ def history_list(request: Request,
 def _the_history_in(template: str,
                     request: Request,
                     connections: Connections,
-                    clock: Clock) -> HTMLResponse:
+                    clock: Clock,
+                    before: UUID | None = None) -> HTMLResponse:
     """The history in the template given: the page, or the list its poll swaps
-    in. One context for both, so what the page says its poll says too."""
+    in. One context for both, so what the page says its poll says too.
+
+    Only the newest page asks again. An older one gains no incident, and what the
+    poll answers with is the newest, which would take its place."""
     with connections() as work:
-        incidents = reads.read_history(work)
+        history = reads.read_history(work, str(before) if before is not None else None)
 
     return templates.TemplateResponse(
         request,
         template,
-        {"incidents": incidents, "version": a_version_of(*incidents), "the_clock": clock}
+        {
+            "incidents": history.incidents,
+            "older": history.older,
+            "asks_again": before is None,
+            "version": a_version_of(history),
+            "the_clock": clock
+        }
     )
 
 

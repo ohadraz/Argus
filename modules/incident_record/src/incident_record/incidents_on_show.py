@@ -16,15 +16,16 @@ from typing import Protocol
 from postgres import UnitOfWork
 from postgres.driver import driver_of
 
-from incident_record.incident import Incident
+from incident_record.incident import HistoryPage, Incident
 from incident_record.repository import incidents
 
 
 class IncidentsOnShow(Protocol):
     """The incidents a page shows."""
 
-    def recent(self) -> list[Incident]:
-        """Every incident, in the order the history lists them."""
+    def recent(self, limit: int, before: str | None) -> HistoryPage:
+        """The newest `limit` incidents where `before` is `None`, else the newest of
+        those the history lists after it: the `older` of the page above."""
         ...
 
     def current(self) -> Incident | None:
@@ -51,8 +52,8 @@ class _OnAConnection:
     def __init__(self, work: UnitOfWork) -> None:
         self._conn = driver_of(work)
 
-    def recent(self) -> list[Incident]:
-        return incidents.get_recent(self._conn)
+    def recent(self, limit: int, before: str | None) -> HistoryPage:
+        return incidents.get_recent(self._conn, limit, before)
 
     def current(self) -> Incident | None:
         return incidents.get_current(self._conn)

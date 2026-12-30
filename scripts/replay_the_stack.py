@@ -165,6 +165,9 @@ _EMPTIED_BETWEEN_WALKS: Final = (
     GITHUB_DOUBLE_BASE_URL
 )
 
+# A page of the history holding every incident a stack held open is woken for.
+_MORE_THAN_A_STACK_OPENS: Final = 1000
+
 # What the page is told ended each walked incident. A conflict is a resolution
 # refused because the incident has already ended for its own reason - withdrawn,
 # disproven - which is the end being asked for anyway.
@@ -327,7 +330,8 @@ def _every_walked_incident_was_resolved() -> None:
     incident stays on the page saying who ended it and why.
     """
     with psycopg.connect(DATABASE_URL) as conn:
-        still_open = [incident.id for incident in incidents.get_recent(conn)
+        still_open = [incident.id
+                      for incident in incidents.get_recent(conn, _MORE_THAN_A_STACK_OPENS).incidents
                       if incident.status.accepts_resolution()]
 
     for incident_id in still_open:

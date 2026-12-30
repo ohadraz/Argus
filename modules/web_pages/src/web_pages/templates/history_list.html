@@ -1,8 +1,9 @@
 {# The list itself, and the whole of what the history poll swaps in.
 
-   It always asks again, unlike an incident's walk: some time after an incident
-   ends there is nothing further to say of it, while the next incident is
-   exactly what somebody watching this screen is waiting for.
+   The newest page always asks again, unlike an incident's walk: some time after
+   an incident ends there is nothing further to say of it, while the next incident
+   is exactly what somebody watching this screen is waiting for. A page of older
+   ones never does.
 
    `data-version` is what the page compares a reply against, as on the front
    page: a reply at the version already on screen is not swapped in.
@@ -15,10 +16,13 @@
     data-version="{{ version }}"
     data-now="{{ the_clock.now().isoformat() }}"
     data-speed="{{ the_clock.speed }}"
+    {% if asks_again %}
     hx-get="/history/list"
     hx-trigger="every 2s"
     hx-request='{"timeout": 5000}'
-    hx-swap="morph:outerHTML">
+    hx-swap="morph:outerHTML"
+    {% endif %}
+    >
 {% for incident in incidents %}
   <li id="incident-{{ incident.id }}" class="incident" data-incident="{{ incident.id }}">
     <a class="incident-id" href="/incidents/{{ incident.id }}"
@@ -35,4 +39,7 @@
 {% else %}
   <li class="empty">There is no incident to show.</li>
 {% endfor %}
+{% if older is not none %}
+  <li id="older" class="older"><a href="/history?before={{ older }}">older incidents</a></li>
+{% endif %}
 </ul>

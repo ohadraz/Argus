@@ -61,6 +61,9 @@ SOME_OTHER_TRACE_CONTEXT = {
 SOME_FIRING = Reference(source="some-monitor", kind=ALERT_FIRING,
                         value="fp-1@2026-10-14T15:59:00Z")
 
+# A page of the history holding every incident a case opens.
+MORE_THAN_THERE_ARE = 1000
+
 # How long a delivery caught writing is held, at most, for another to be seen
 # waiting on it. Only a delivery nobody waits for - the failure the case is
 # there to show - is held for all of it.
@@ -761,7 +764,7 @@ def _incidents_were_opened_for(service: str, count: int) -> Assertion[object]:
         with connect_from_env() as conn:
             opened = [
                 incident
-                for incident in incidents.get_recent(conn)
+                for incident in incidents.get_recent(conn, MORE_THAN_THERE_ARE).incidents
                 if incident.alert.service == service
             ]
 

@@ -227,6 +227,16 @@ The view SHALL offer a history of incidents and their outcomes, and the postmort
 - **WHEN** a reader opens Argus and wants an earlier incident
 - **THEN** the history is reachable through the view's navigation, without knowing a URL
 
+#### Scenario: More incidents than a page shows
+
+- **WHEN** there are more past incidents than the history shows at once
+- **THEN** it shows the newest and links to the older ones, a page at a time, and every incident that can be read is on exactly one page
+
+#### Scenario: Reading older incidents while a new one opens
+
+- **WHEN** a page of older incidents is open and a new incident opens
+- **THEN** the page stays as it is, where the page of the newest shows the new one
+
 ### Requirement: Argus is identifiable
 
 The page SHALL carry Argus's own identity - its favicon and name - so a browser tab showing Argus is distinguishable at a glance from one showing the shop it is watching. On a page that follows one incident the title SHALL begin with how the incident stands, name it with the start of its id, and end with Argus's name, and SHALL follow the incident as it moves on, without a manual refresh.
