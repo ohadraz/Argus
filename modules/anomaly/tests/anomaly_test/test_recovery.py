@@ -3040,10 +3040,14 @@ def test_an_action_is_judged_on_the_minutes_that_were_read(read: _ReadAfterwards
         .when(lambda: {
             "recovered": has_recovered_since(a_window, the_action, DEFAULT_THRESHOLDS,
                                              onset=began),
+            "recovered in part": has_recovered_in_part_since(
+                a_window, the_action, DEFAULT_THRESHOLDS, onset=began, acted_in=the_action
+            ),
             "clear": has_been_clear_since(a_window, the_action, DEFAULT_THRESHOLDS, onset=began)
         }) \
         .then(the_answer_was({
             "recovered": read.back_after is not None,
+            "recovered in part": read.back_after is not None,
             "clear": read.back_after is not None
         }))
 
@@ -3068,3 +3072,25 @@ def test_an_incident_unread_in_every_other_minute_is_one_that_goes_on() -> None:
                                                             onset=began)
         }) \
         .then(the_answer_was({"goes on": True, "minutes to hold": 1}))
+
+
+@pytest.mark.unit
+def test_a_small_rise_that_went_unread_is_watched_for_as_long_as_one_that_was_read() -> None:
+    # The paging rule's series, a little over what it usually reads. Read as calm, the
+    # minutes it went unread in made a flap of it, which is watched for less.
+    usually = [thousandths / 1000 for thousandths in _USUALLY]
+    a_little_over = [thousandths / 1000 for thousandths in _A_LITTLE_SLOW]
+    unread = 10
+    readings = [*usually, *a_little_over[:-unread], *[None] * unread]
+    a_window = with_no_cpu_read_in(
+        range(len(readings) - unread, len(readings)),
+        a_window_of([CALM_ERROR_RATE] * len(readings), rule_readings=readings)
+    )
+    the_wait_for_a_small_rise = 10
+
+    Scenario() \
+        .given(a_window) \
+        .when(lambda: minutes_to_wait_for_a_recovery(
+            a_window, DEFAULT_THRESHOLDS, onset=a_window[len(usually)].bucket_id
+        )) \
+        .then(the_answer_was(the_wait_for_a_small_rise))
