@@ -239,7 +239,8 @@ def answer_worth_writing(llm: LLMClient,
     grounding = _the_grounding(grounding_for, judge, given)
     # The answer read last, its faults and what the judge flagged in it, kept if
     # the asking stops: none before the first turn comes back.
-    so_far = Answered(SubmittedPostmortem(), [])
+    nothing_yet = Answered(SubmittedPostmortem(), [])
+    so_far = nothing_yet
     # Every fault the model was sent back with, by the check that found it.
     told: dict[str, list[str]] = {}
     asking = asked
@@ -253,8 +254,10 @@ def answer_worth_writing(llm: LLMClient,
                 read, grounding,
                 may_be_sent_back=attempt < _ANSWERS and _GROUNDING not in told
             )
-            so_far = Answered(read.answer, _every_one_of(read.faults),
-                              doubts=_as_the_page_says(flags, figures, off_the_page))
+            # A turn that called nothing is no answer, and takes no earlier one's place.
+            if so_far is nothing_yet or _NO_CALL not in read.faults:
+                so_far = Answered(read.answer, _every_one_of(read.faults),
+                                  doubts=_as_the_page_says(flags, figures, off_the_page))
             # Each kind of fault is sent back once. By the check that found it, since a
             # fault quotes the answer: one the model was told of in other words is new
             # text and the same fault.

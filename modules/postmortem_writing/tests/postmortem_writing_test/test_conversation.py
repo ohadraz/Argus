@@ -687,6 +687,37 @@ def test_a_model_that_ignores_the_tool_twice_answers_nothing() -> None:
 
 
 @pytest.mark.unit
+def test_a_turn_that_calls_no_tool_leaves_the_answer_before_it_standing() -> None:
+    # A nearly right answer is worth more than none: prose is no answer, so it takes no
+    # earlier one's place, nor its fault's.
+    some_root_cause = "the checkout fallback was disabled"
+    asks: Kept[Transcript] = Kept()
+
+    Scenario() \
+        .given(
+            a_model_that_then_only_writes_prose := a_model_answering_in_turn(
+                an_answer(root_cause=some_root_cause,
+                          cause_in_plain_words=f"the outage cost {SOME_INVENTED_FIGURE}"),
+                None,
+                None,
+                recording_into=asks)
+        ) \
+        .when(
+            lambda: answer_worth_writing(a_model_that_then_only_writes_prose,
+                                         an_evidence_bundle(),
+                                         a_measured_incident(loss=SOME_COMPUTED_LOSS),
+                                         **asked_as_usual())
+        ) \
+        .then(
+            all_of(
+                _was_asked(asks, times=3),
+                _answered_with(ROOT_CAUSE_FIELD, some_root_cause),
+                _its_one_fault_named(SOME_INVENTED_FIGURE)
+            )
+        )
+
+
+@pytest.mark.unit
 def test_an_answer_calling_some_other_tool_is_read_as_no_answer() -> None:
     # Not the same failure as answering in prose, though it lands in the same
     # place: this model did reach for a tool, and reached for the wrong one.
@@ -3271,6 +3302,19 @@ def _the_faults_were(expected: list[str]) -> Assertion[Reading]:
 
         if faults != expected:
             raise AssertionError(f"Expected the faults {expected}, got {faults}.")
+
+        return True
+
+    return assertion
+
+
+def _its_one_fault_named(expected: str) -> Assertion[Reading]:
+    """That one fault is left on the answer kept, and it names `expected`."""
+    def assertion(reading: Reading) -> bool:
+        faults = reading.faults
+
+        if len(faults) != 1 or expected not in faults[0]:
+            raise AssertionError(f"Expected one fault, naming [{expected}], got {faults}.")
 
         return True
 
