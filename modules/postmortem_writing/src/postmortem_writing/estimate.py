@@ -510,9 +510,9 @@ class LoadLevels(BaseModel):
 
 class DemandLevels(BaseModel):
     """What a confirmed demand-saturation rests on: the requests a minute, and
-    the CPU in use as a share of its limit - `None` where no minute read on
-    either side carried a limit, since a use with no limit is a share of
-    nothing.
+    the CPU in use as a share of its limit - `None` where, on either side, no
+    minute read carried both, since a use with no limit is a share of nothing
+    and a use nobody reported is no share at all.
 
     Nothing else the write-up is handed carries either. Told the volume only in
     the candidate's words, which it may not cite, a write-up rested the cause
@@ -547,7 +547,8 @@ def demand_over(buckets: list[MetricBucket],
 
     def shares(minutes: list[MetricBucket]) -> list[float]:
         return [bucket.cpu_used_cores / bucket.cpu_limit_cores
-                for bucket in minutes if bucket.cpu_limit_cores]
+                for bucket in minutes
+                if bucket.cpu_used_cores is not None and bucket.cpu_limit_cores]
 
     shares_before, shares_while_broken = shares(sides.the_hour), shares(sides.broken)
 

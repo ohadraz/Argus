@@ -11,7 +11,9 @@ from argus_testkit import Assertion, Scenario, all_of, the_answer_was
 from core import to_iso
 from evidence_contract import MetricBucket, RuleReading, WorseWhen
 from investigation_agent.minutes import (
+    WHAT_AN_EMPTY_CELL_IS,
     the_minutes_as_rows,
+    what_an_empty_cell_is,
     what_no_minute_means,
     what_the_rules_reading_is,
 )
@@ -70,6 +72,35 @@ def test_a_reading_there_is_none_of_is_an_empty_cell_and_a_zero_is_a_zero() -> N
         .given(a_window) \
         .when(lambda: the_minutes_as_rows(a_window)) \
         .then(_the_column_reads(THE_HIT_RATIO, ["", "0.0"]))
+
+
+@pytest.mark.unit
+def test_a_window_whose_cpu_was_read_throughout_is_told_of_empty_cells_as_it_always_was() -> None:
+    a_window = a_window_of([CALM_ERROR_RATE, CALM_ERROR_RATE])
+
+    Scenario() \
+        .given(a_window) \
+        .when(lambda: what_an_empty_cell_is(a_window)) \
+        .then(the_answer_was(WHAT_AN_EMPTY_CELL_IS))
+
+
+@pytest.mark.unit
+def test_an_empty_cell_for_the_cpu_is_told_as_a_use_nobody_reported() -> None:
+    # Told that the service does not have it, a model reads a service with no CPU in
+    # use, which is an idle one, and rules out the load it may be drowning in.
+    a_minute, a_minute_without_it = a_window_of([CALM_ERROR_RATE, CALM_ERROR_RATE])
+    a_window = [a_minute, a_minute_without_it.model_copy(update={"cpu_used_cores": None})]
+
+    Scenario() \
+        .given(a_window) \
+        .when(lambda: what_an_empty_cell_is(a_window)) \
+        .then(all_of(
+            _it_was_said(WHAT_AN_EMPTY_CELL_IS),
+            _it_was_said("cpu_used_cores"),
+            _it_was_said("a use nobody reported"),
+            # Reported by what reports the use, so where that is missing so may they be.
+            _it_was_said("memory_limit_bytes or cpu_limit_cores may be a limit nobody reported")
+        ))
 
 
 @pytest.mark.unit
@@ -193,6 +224,16 @@ def _it_says(*expected: str) -> Assertion[str | None]:
 
         if missing:
             raise AssertionError(f"Expected it to say {missing}, got [{said}].")
+
+        return True
+
+    return assertion
+
+
+def _it_was_said(expected: str) -> Assertion[str]:
+    def assertion(said: str) -> bool:
+        if expected not in said:
+            raise AssertionError(f"Expected [{expected}] to be said, got [{said}].")
 
         return True
 

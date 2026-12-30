@@ -32,6 +32,7 @@ from anomaly.departing import (
     signals_judged_in,
     the_error_rate_in,
     the_judged_series,
+    the_minutes_that_say,
 )
 
 # How often an incident still going may read clear by luck for as long as a
@@ -118,7 +119,12 @@ def has_recovered_since(buckets: Sequence[MetricBucket],
     jobs, which is already how the quiet stretch and the judged minutes relate.
     See `_the_incidents_own_level` for what the window Mitigation reads does to
     a level computed over the whole of it.
+
+    A minute the CPU went unread in is no minute here of an incident the paging rule
+    sees in the CPU (`_the_minutes_that_say`), so a stretch of nothing else is not
+    recovery either.
     """
+    buckets = _the_minutes_that_say(buckets, thresholds, onset)
     from_index = _first_index_at_or_after(buckets, moment)
 
     if from_index is None:
@@ -154,6 +160,7 @@ def has_recovered_in_part_since(buckets: Sequence[MetricBucket],
     A small rise that is not over has not come back, though minutes of it read clear
     (`_the_small_rise`), and only another series can have.
     """
+    buckets = _the_minutes_that_say(buckets, thresholds, onset)
     from_index = _first_index_at_or_after(buckets, moment)
 
     if from_index is None:
@@ -352,6 +359,8 @@ def persists_above_its_calm(buckets: Sequence[MetricBucket],
     Asked beside `has_a_departure_in_it`, whose rule takes its calm from the
     whole window and so finds nothing in one the incident fills.
     """
+    buckets = _the_minutes_that_say(buckets, thresholds, onset)
+
     return _where_the_incident_persisted_from(buckets, thresholds, onset) is not None
 
 
@@ -388,6 +397,19 @@ def has_a_reading_since(buckets: Sequence[MetricBucket], moment: datetime) -> bo
     minutes or it does not, and that is true whatever anybody's idea of quiet is.
     """
     return _first_index_at_or_after(buckets, moment) is not None
+
+
+def _the_minutes_that_say(buckets: Sequence[MetricBucket],
+                          thresholds: AnomalyThresholds,
+                          onset: datetime | None) -> Sequence[MetricBucket]:
+    """`the_minutes_that_say`, of an incident that began at `onset`: up is above the calm
+    a recovery is measured from."""
+    before_the_onset = _the_minutes_before(buckets, onset)
+
+    return the_minutes_that_say(
+        buckets,
+        lambda series: _against_its_calm(series, thresholds, before_the_onset).departed
+    )
 
 
 def _first_index_at_or_after(buckets: Sequence[MetricBucket],
@@ -441,6 +463,8 @@ def minutes_a_recovery_must_hold(buckets: Sequence[MetricBucket],
     Where the incident's own minutes read clear, a recovery has more to show than
     these (`_the_small_rise`).
     """
+    buckets = _the_minutes_that_say(buckets, thresholds, onset)
+
     return _minutes_to_hold_from(len(buckets), buckets, thresholds, onset)
 
 
@@ -469,6 +493,7 @@ def minutes_to_wait_for_a_recovery(buckets: Sequence[MetricBucket],
     a well service's minutes is as high as one of its own, so it takes more of them to
     tell the two apart.
     """
+    buckets = _the_minutes_that_say(buckets, thresholds, onset)
     at_most = max(_THE_LONGEST_WAIT_TO_RULE_OUT_LUCK,
                   _minutes_its_rhythm_asks_for(buckets, thresholds, onset))
 
@@ -492,6 +517,7 @@ def has_been_clear_since(buckets: Sequence[MetricBucket],
     A small rise's own minutes are clear of it (`_the_small_rise`), so there it is
     `False` too where the service is back in so few of them that the rise goes on.
     """
+    buckets = _the_minutes_that_say(buckets, thresholds, onset)
     from_index = _first_index_at_or_after(buckets, moment)
 
     if from_index is None:
@@ -835,7 +861,12 @@ def find_recovery(buckets: Sequence[MetricBucket],
     a minute is being named; `has_recovered_since` keeps asking for any stretch,
     for the reason its docstring gives. Of a small rise it is the first of the
     minutes the service is back for as well (`_the_small_rise`).
+
+    Of an incident the paging rule sees in the CPU, never a minute the CPU went unread
+    in: the service may have come back in it, and nothing read says so
+    (`_the_minutes_that_say`).
     """
+    buckets = _the_minutes_that_say(buckets, thresholds, onset=since)
     began = _where_the_incident_persisted_from(buckets, thresholds, since)
 
     if began is None:
@@ -920,6 +951,7 @@ def find_back_to_normal(buckets: Sequence[MetricBucket],
     to be. Both, rather than the line alone: a rule drawn well clear of where a
     service runs would otherwise read a minute still far off as back.
     """
+    buckets = _the_minutes_that_say(buckets, thresholds, onset)
     start = next((index for index, bucket in enumerate(buckets)
                   if bucket.bucket_id >= since), None)
     if start is None:

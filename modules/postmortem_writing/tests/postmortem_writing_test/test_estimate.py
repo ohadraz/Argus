@@ -1458,14 +1458,21 @@ def test_the_load_and_the_cpu_it_asked_for_are_measured_before_while_broken_and_
 
 
 @pytest.mark.unit
-def test_cpu_with_no_limit_read_is_no_share_of_one() -> None:
-    # A deployment imposing no CPU limit is ordinary, and its use is a share of
-    # nothing: the load is still measured, and the CPU is said not to be.
+@pytest.mark.parametrize(("used", "limit"), [
+    pytest.param(0.77, None, id="no-limit"),
+    pytest.param(None, 3.0, id="a-use-nobody-reported")
+])
+def test_cpu_read_without_its_use_or_its_limit_is_no_share_of_one(used: float | None,
+                                                                  limit: float | None) -> None:
+    # A deployment imposing no CPU limit is ordinary, and so is a platform reporting
+    # no use: the load is still measured, and the CPU is said not to be.
     Scenario() \
         .given(
             buckets := [
-                _a_bucket(at=INCIDENT_START - timedelta(minutes=2), cpu_limit_cores=None),
-                _a_bucket(at=INCIDENT_START + timedelta(minutes=5), cpu_limit_cores=None)
+                _a_bucket(at=INCIDENT_START - timedelta(minutes=2),
+                          cpu_used_cores=used, cpu_limit_cores=limit),
+                _a_bucket(at=INCIDENT_START + timedelta(minutes=5),
+                          cpu_used_cores=used, cpu_limit_cores=limit)
             ]
         ) \
         .when(
@@ -1556,7 +1563,7 @@ def _a_bucket(at: datetime,
               p50_ms: int = 20,
               p95_ms: int = 40,
               request_volume: int = _THE_BUCKETS_VOLUME,
-              cpu_used_cores: float = 0.77,
+              cpu_used_cores: float | None = 0.77,
               cpu_limit_cores: float | None = 3.0) -> MetricBucket:
     return MetricBucket(
         bucket_id=the_minute(at),

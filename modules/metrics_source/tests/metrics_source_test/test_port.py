@@ -61,8 +61,8 @@ A_RULE_SERIES_NOT_HELD = RuleSeries(query=A_QUERY_THE_SOURCE_CANNOT_READ, worse_
 def _a_minute(at: int) -> MetricBucket:
     """The minute `at` minutes after the first, every figure its own - here
     rather than among the helpers below, since the cases' parameters are built
-    from it. The odd minutes keep no cache and set no limit: absent stays
-    absent."""
+    from it. The odd minutes keep no cache, set no limit and have a CPU use
+    nobody reported: absent stays absent."""
     return MetricBucket(
         bucket_id=MINUTES[at],
         error_rate=0.0125 * (at + 1),
@@ -73,7 +73,7 @@ def _a_minute(at: int) -> MetricBucket:
         memory_used_bytes=200_000_000 + at,
         memory_limit_bytes=None if at % 2 else 512_000_000,
         process_start_time_seconds=1_764_316_800.0 + at,
-        cpu_used_cores=0.25 + at / 100,
+        cpu_used_cores=None if at % 2 else 0.25 + at / 100,
         cpu_limit_cores=None if at % 2 else 2.0,
         cache_hit_ratio=None if at % 2 else 0.875 - at / 100
     )

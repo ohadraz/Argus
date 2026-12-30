@@ -23,6 +23,7 @@ from anomaly_test.framework.anomaly import (
     DEFAULT_THRESHOLDS,
     a_window_departing_from,
     a_window_of,
+    with_no_cpu_read_in,
 )
 from anomaly_test.framework.windows import A_FULL_WINDOW_MINUTES, a_window_failing_at
 
@@ -530,6 +531,60 @@ def test_the_level_the_rules_own_series_left_dates_the_incident_short_of_its_lin
         ) \
         .then(
             _the_onset_is(a_window[calm_minutes].bucket_id)
+        )
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("since_it_rose", [
+    pytest.param([A_RAISED_READING, None, *[A_RAISED_READING] * 8], id="in-its-second-minute"),
+    pytest.param([A_RAISED_READING, None, None], id="in-every-minute-since-its-first")
+])
+def test_an_incident_in_the_cpu_is_dated_from_where_it_rose_though_minutes_of_it_went_unread(
+    since_it_rose: list[float | None]
+) -> None:
+    # Read as calm, the unread minute left the first of the incident standing alone, and
+    # one minute alone is no onset: the incident was dated after it, or not at all.
+    readings = [A_CALM_READING] * FEWEST_CALM_MINUTES + since_it_rose
+    a_window = with_no_cpu_read_in(
+        [minute for minute, reading in enumerate(readings) if reading is None],
+        a_window_of([CALM_ERROR_RATE] * len(readings), rule_readings=readings,
+                    line=A_LINE_NEITHER_PASSES)
+    )
+
+    Scenario() \
+        .given(
+            a_window
+        ) \
+        .when(
+            lambda: find_onset(a_window, DEFAULT_THRESHOLDS)
+        ) \
+        .then(
+            _the_onset_is(a_window[FEWEST_CALM_MINUTES].bucket_id)
+        )
+
+
+@pytest.mark.unit
+def test_an_incident_that_ended_with_its_rules_series_is_not_the_one_dated() -> None:
+    # A rule that counts failures has no series once new replicas serve, so the calm
+    # after a rollback carries none. Left out for that, the two incidents were one.
+    well_since = 140
+    readings = [
+        *[A_CALM_READING] * 60, *[A_RAISED_READING] * MINUTES_OF_AN_INCIDENT,
+        *[None] * well_since, *[A_RAISED_READING] * MINUTES_OF_AN_INCIDENT
+    ]
+    the_new_ones_first = len(readings) - MINUTES_OF_AN_INCIDENT
+    a_window = a_window_of([CALM_ERROR_RATE] * len(readings), rule_readings=readings,
+                           line=A_LINE_NEITHER_PASSES)
+
+    Scenario() \
+        .given(
+            a_window
+        ) \
+        .when(
+            lambda: find_onset(a_window, DEFAULT_THRESHOLDS)
+        ) \
+        .then(
+            _the_onset_is(a_window[the_new_ones_first].bucket_id)
         )
 
 

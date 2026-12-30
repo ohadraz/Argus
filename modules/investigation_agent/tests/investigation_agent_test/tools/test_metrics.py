@@ -20,6 +20,7 @@ from investigation_agent.minutes import (
     HOW_THE_ROWS_ARE_LAID_OUT,
     WHAT_AN_EMPTY_CELL_IS,
     the_minutes_as_rows,
+    what_an_empty_cell_is,
     what_no_minute_means,
 )
 from investigation_agent.retrieval import MetricsFetcher
@@ -129,6 +130,27 @@ def test_the_minutes_are_shown_as_the_opening_shows_them_with_what_the_rows_leav
                 _argus_says_first(HOW_THE_ROWS_ARE_LAID_OUT),
                 _argus_says_first(WHAT_AN_EMPTY_CELL_IS)
             )
+        )
+
+
+@pytest.mark.unit
+def test_cpu_nobody_reported_is_told_as_that_before_the_rows() -> None:
+    some_minutes = [
+        _a_bucket(minute="2026-08-29T22:16:00Z", error_rate=0.02).model_copy(
+            update={"cpu_used_cores": None})
+    ]
+    some_fetch_metrics = create_autospec(MetricsFetcher, instance=True,
+                                         return_value=some_minutes)
+
+    Scenario() \
+        .given(
+            some_dispatcher := a_dispatcher(reads_metrics=some_fetch_metrics)
+        ) \
+        .when(
+            lambda: some_dispatcher.hold(a_call_to(METRICS_TOOL))
+        ) \
+        .then(
+            _argus_says_first(what_an_empty_cell_is(some_minutes))
         )
 
 

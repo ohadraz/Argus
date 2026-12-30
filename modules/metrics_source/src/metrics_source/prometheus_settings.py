@@ -75,9 +75,9 @@ class PrometheusSettings(AdapterSettings):
 
     # The label whose value is a service's name on every series Argus reads. Every
     # exporter asked has to carry it, and not the service's own client alone: the
-    # memory limit and the CPU come from the platform's exporters, and a minute with
-    # no CPU reading is not reported at all. `namespace` is one where each service
-    # has a namespace named after it. Empty reads every series there is, which is
+    # memory limit and the CPU come from the platform's exporters, and are read as not
+    # reported where they do not. `namespace` is one where each service has a
+    # namespace named after it. Empty reads every series there is, which is
     # right only where this Prometheus watches one service.
     prometheus_service_label: str = Field(default="", pattern=r"^([a-zA-Z_][a-zA-Z0-9_]*)?$")
 

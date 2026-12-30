@@ -23,6 +23,26 @@ WHAT_AN_EMPTY_CELL_IS: Final = (
     "same as a reading of zero."
 )
 
+# Said only where such a cell is: the sentence above, alone, would have a service that
+# uses no CPU, and that reads as an idle one - and one with no limit on its memory,
+# where the exporter that would say so is not there.
+_WHAT_AN_EMPTY_CPU_CELL_IS: Final = (
+    "The cpu_used_cores column is the exception: every service uses CPU, so an empty "
+    "cell there is a use nobody reported, and says neither that the service was busy "
+    "nor that it was idle. The limits are not the service's own to report either, so an "
+    "empty cell under memory_limit_bytes or cpu_limit_cores may be a limit nobody "
+    "reported rather than one the service does not have."
+)
+
+
+def what_an_empty_cell_is(metric_buckets: list[MetricBucket]) -> str:
+    """What the empty cells of these minutes' rows say, for beside the rows - and of
+    an empty cell for the CPU in use, where a minute has one, that it is unknown."""
+    if all(bucket.cpu_used_cores is not None for bucket in metric_buckets):
+        return WHAT_AN_EMPTY_CELL_IS
+
+    return f"{WHAT_AN_EMPTY_CELL_IS} {_WHAT_AN_EMPTY_CPU_CELL_IS}"
+
 
 def what_the_rules_reading_is(rule: str | None,
                               metric_buckets: list[MetricBucket]) -> str | None:
@@ -83,7 +103,7 @@ def the_minutes_as_rows(metric_buckets: list[MetricBucket]) -> str:
     The fields are taken from the model rather than listed here, so a reading
     added to a bucket arrives in the header without anyone remembering this.
     An absent reading is an empty cell and a zero is a zero, which is said beside
-    the rows (`WHAT_AN_EMPTY_CELL_IS`): a service consulting no cache has no hit ratio, and a
+    the rows (`what_an_empty_cell_is`): a service consulting no cache has no hit ratio, and a
     cache answering nothing has one of zero, and a reader that could not tell
     them apart would diagnose the second as the first.
 

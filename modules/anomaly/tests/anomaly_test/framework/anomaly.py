@@ -10,7 +10,7 @@ service reports.
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Container, Sequence
 from datetime import UTC, datetime, timedelta
 
 from anomaly import AnomalySettings, AnomalyThresholds
@@ -91,3 +91,10 @@ def a_window_of(error_rates: list[float],
             zip(error_rates, medians, latencies, tails, memory, readings, strict=True)
         )
     ]
+
+
+def with_no_cpu_read_in(minutes: Container[int],
+                        window: Sequence[MetricBucket]) -> list[MetricBucket]:
+    """`window` with the CPU in use unreported in these of its minutes, by position."""
+    return [bucket.model_copy(update={"cpu_used_cores": None}) if minute in minutes else bucket
+            for minute, bucket in enumerate(window)]

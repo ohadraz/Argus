@@ -73,8 +73,9 @@ class BucketRow(BaseModel):
     # Rendered rather than reported for the reason memory is, and with one thing
     # memory does not need: usage clamps at capacity, so a saturated minute is two
     # equal figures - and a reader scanning a column of pairs for equality is being
-    # asked to do arithmetic the column can do for them.
-    cpu: str
+    # asked to do arithmetic the column can do for them. `None` where neither figure
+    # was reported, which is no word on how busy the service was.
+    cpu: str | None = None
     # The share of the minute's lookups the cache answered, said as the error
     # rate is so one page never writes a share two ways. `None` where the
     # service consults no cache, which is not a ratio of zero: zero is what a
@@ -170,7 +171,7 @@ def _memory_said(used_bytes: int, limit_bytes: int | None) -> str:
     return f"{_a_size(used_bytes)} of {_a_size(limit_bytes)}"
 
 
-def _cpu_said(used_cores: float, limit_cores: float | None) -> str:
+def _cpu_said(used_cores: float | None, limit_cores: float | None) -> str | None:
     """What the service was using, against what it had between its replicas.
 
     The capacity is said beside the usage for the reason the memory limit is: a
@@ -184,7 +185,13 @@ def _cpu_said(used_cores: float, limit_cores: float | None) -> str:
     saturated minute is two equal figures and nothing more - and a reader scanning
     a column of pairs for equality is doing work the column can do for them. It is
     also the whole signal of the one incident this series exists to show.
+
+    A use nobody reported is said to be that beside the capacity, which still says
+    whether the deployment was resized, and is `None` where that is unknown too.
     """
+    if used_cores is None:
+        return f"not reported, of {_cores(limit_cores)} cores" if limit_cores is not None else None
+
     if limit_cores is None:
         return f"{_cores(used_cores)} cores"
 

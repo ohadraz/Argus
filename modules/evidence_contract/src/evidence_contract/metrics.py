@@ -138,11 +138,12 @@ class MetricBucket(BaseModel):
     accumulated - so a minute during which the deployment was scaled reports the
     capacity it ended with.
 
-    `cpu_used_cores` is required and `cpu_limit_cores` is not, which is the tail's
-    distinction and the memory limit's respectively: every process uses CPU, so an
-    absent figure would be a measurement that went astray rather than a fact about
-    the service, while a deployment imposing no CPU limit is ordinary and zero
-    would be indistinguishable from having no CPU at all.
+    Both are nullable, and for different reasons. A deployment imposing no CPU
+    limit is ordinary, and zero would be indistinguishable from having no CPU at
+    all. Every process uses CPU, so an absent use says that nobody reported it and
+    nothing of the service: it is the platform's exporter that measures it, and a
+    service whose platform runs none still has its errors, its latencies and its
+    heap to be judged by. No reader may take it for an idle minute.
 
     `cache_hit_ratio` is the share of the minute's lookups a cache answered,
     and it is a ratio where memory is a pair - unlike a limit there is no
@@ -160,10 +161,11 @@ class MetricBucket(BaseModel):
 
     `memory_limit_bytes` is nullable because a deployment imposing no limit is
     ordinary, and zero would make "no limit set" indistinguishable from "no
-    memory available". Usage and limit are carried as absolute byte counts
-    rather than as a ratio: the ratio is derivable from the pair, the pair is
-    not derivable from the ratio, and forecasting when usage reaches the limit
-    needs both.
+    memory available". The platform's exporter reports it too, so where no minute has a
+    CPU use an absent limit may be one nobody reported. Usage and limit are carried
+    as absolute byte counts rather than as a ratio: the ratio is derivable from the
+    pair, the pair is not derivable from the ratio, and forecasting when usage
+    reaches the limit needs both.
     """
 
     bucket_id: Moment
@@ -175,7 +177,7 @@ class MetricBucket(BaseModel):
     memory_used_bytes: int
     memory_limit_bytes: int | None = None
     process_start_time_seconds: float
-    cpu_used_cores: float
+    cpu_used_cores: float | None = None
     cpu_limit_cores: float | None = None
     cache_hit_ratio: float | None = None
     rule_reading: RuleReading | None = None

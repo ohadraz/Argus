@@ -102,14 +102,16 @@ def test_a_deployment_with_no_cpu_limit_reports_no_capacity_rather_than_zero() -
 
 
 @pytest.mark.unit
-def test_a_bucket_reporting_no_cpu_at_all_is_refused() -> None:
-    # Unlike the capacity beside it, and unlike the hit ratio: every process uses
-    # CPU, so an absent figure is a measurement that went astray rather than a
-    # fact about the service - and nothing should be invited to read it as one.
+def test_a_bucket_whose_cpu_nobody_reported_says_so_rather_than_zero() -> None:
+    # The platform's exporter measures it and not the service, so a minute without it
+    # is still a minute of the service. A zero would be an idle one, which nobody saw.
     Scenario() \
         .given(a_minute := _a_minute_without_its_cpu()) \
-        .when(attempting(lambda: MetricBucket.model_validate(a_minute))) \
-        .then(an_error_was_raised(ValidationError))
+        .when(lambda: MetricBucket.model_validate(a_minute)) \
+        .then(all_of(
+            _the_cpu_used_is(None),
+            _the_cpu_capacity_is(3.0)
+        ))
 
 
 @pytest.mark.unit
@@ -217,7 +219,7 @@ def _a_minute_without_its_cpu() -> dict[str, object]:
     return fields
 
 
-def _the_cpu_used_is(expected: float) -> Assertion[MetricBucket]:
+def _the_cpu_used_is(expected: float | None) -> Assertion[MetricBucket]:
     def assertion(bucket: MetricBucket) -> bool:
         if bucket.cpu_used_cores != expected:
             raise AssertionError(

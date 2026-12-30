@@ -234,6 +234,22 @@ def test_a_deployment_with_no_cpu_limit_says_what_it_used_and_nothing_more() -> 
 
 
 @pytest.mark.unit
+@pytest.mark.parametrize(("capacity", "said"), [
+    # Still said beside the capacity, which shows a deployment being resized.
+    pytest.param(SOME_CPU_CAPACITY, "not reported, of 3.0 cores", id="with-a-capacity"),
+    pytest.param(None, None, id="with-none")
+])
+def test_cpu_nobody_reported_is_never_said_as_a_use_of_none(capacity: float | None,
+                                                            said: str | None) -> None:
+    Scenario() \
+        .given(a_minute_nobody_reported_it_for := _a_bucket(
+            cpu_used_cores=None, cpu_limit_cores=capacity
+        )) \
+        .when(lambda: a_bucket_row(a_minute_nobody_reported_it_for)) \
+        .then(_it_says_the_cpu_is(said))
+
+
+@pytest.mark.unit
 def test_a_minute_carrying_the_rules_reading_shows_its_value() -> None:
     # The series the paging rule evaluates, and on an incident in what the
     # service answers the only column that moved. The value alone: which way the
@@ -421,7 +437,7 @@ def _a_bucket(error_rate: float = DONT_CARE_ERROR_RATE,
               minute: str = SOME_MINUTE,
               memory_used_bytes: int = SOME_MEMORY_USED,
               memory_limit_bytes: int | None = SOME_MEMORY_LIMIT,
-              cpu_used_cores: float = SOME_CPU_USED,
+              cpu_used_cores: float | None = SOME_CPU_USED,
               cpu_limit_cores: float | None = SOME_CPU_CAPACITY,
               cache_hit_ratio: float | None = None,
               process_start_time_seconds: float = DONT_CARE_STARTED_AT,
@@ -536,7 +552,7 @@ def _it_shows_the_rules_reading(expected: str | None) -> Assertion[BucketRow]:
     return assertion
 
 
-def _it_says_the_cpu_is(expected: str) -> Assertion[BucketRow]:
+def _it_says_the_cpu_is(expected: str | None) -> Assertion[BucketRow]:
     def assertion(row: BucketRow) -> bool:
         if row.cpu != expected:
             raise AssertionError(

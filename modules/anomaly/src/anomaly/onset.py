@@ -18,6 +18,7 @@ from anomaly.departing import (
     THE_WINDOWS_OPENING,
     AnomalyThresholds,
     CalmStretch,
+    JudgedSeries,
     departure_threshold,
     minutes_above,
     minutes_departed,
@@ -25,6 +26,7 @@ from anomaly.departing import (
     persisted_runs,
     run_length_from,
     the_judged_series,
+    the_minutes_that_say,
     the_rules_series_in,
 )
 from anomaly.levels import where_one_left_its_level, with_short_pauses_joined
@@ -87,7 +89,17 @@ def find_onset(buckets: Sequence[MetricBucket],
     Each answer is followed back to where a series left the level it had kept
     (`_the_onset_against`), since a bar drawn from the incident's own minutes finds
     its last dip and not its start.
+
+    A minute the CPU went unread in is no break in a run the paging rule sees in the CPU
+    (`the_minutes_that_say`).
     """
+    def departed_in(series: JudgedSeries) -> list[bool]:
+        return minutes_above(series.values, min(
+            departure_threshold(series, thresholds, calm)
+            for calm in (THE_QUIETEST_MINUTES, THE_WINDOWS_OPENING)
+        ))
+
+    buckets = the_minutes_that_say(buckets, departed_in)
     found = [
         index
         for index in (_the_onset_against(buckets, thresholds, THE_QUIETEST_MINUTES),

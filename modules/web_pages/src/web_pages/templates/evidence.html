@@ -24,6 +24,8 @@
 {# The cache hit ratio by the same rule: a service consulting no cache has
    none, and a ratio of zero - a cache answering nothing - is a reading. #}
 {% set hit_ratio_was_read = story.metrics|rejectattr('cache_hit_ratio', 'none')|list|length > 0 %}
+{# The same of the CPU, where nothing reports the use or the capacity. #}
+{% set cpu_was_read = story.metrics|rejectattr('cpu', 'none')|list|length > 0 %}
 <section class="metrics-read">
   <h2 id="metrics-read">Metrics it read</h2>
   <div id="metrics-frame" class="scroll" data-scroll="metrics"
@@ -31,7 +33,7 @@
   <table id="metrics-table" data-kept="{{ story.metrics | version }}"
          class="buckets" aria-labelledby="metrics-read">
     <thead>
-      <tr><th scope="col">minute (UTC)</th><th scope="col">errors</th><th scope="col">p50</th><th scope="col">p95</th><th scope="col">p99</th><th scope="col">requests</th><th scope="col">memory</th><th scope="col">CPU</th>{% if hit_ratio_was_read %}<th scope="col">cache hit ratio</th>{% endif %}{% if rule_was_read %}<th scope="col">alert rule's series</th>{% endif %}</tr>
+      <tr><th scope="col">minute (UTC)</th><th scope="col">errors</th><th scope="col">p50</th><th scope="col">p95</th><th scope="col">p99</th><th scope="col">requests</th><th scope="col">memory</th>{% if cpu_was_read %}<th scope="col">CPU</th>{% endif %}{% if hit_ratio_was_read %}<th scope="col">cache hit ratio</th>{% endif %}{% if rule_was_read %}<th scope="col">alert rule's series</th>{% endif %}</tr>
     </thead>
     <tbody>
     {# Marked at the rate the shop's own console reddens a row at. Two screens
@@ -57,7 +59,9 @@
         <td>{{ bucket.p99_ms }}</td>
         <td>{{ bucket.request_volume }}</td>
         <td>{{ bucket.memory }}</td>
-        <td data-cpu="{{ bucket.cpu }}">{{ bucket.cpu }}</td>
+        {% if cpu_was_read %}
+        <td data-cpu="{{ bucket.cpu if bucket.cpu is not none else '' }}">{{ bucket.cpu if bucket.cpu is not none else '' }}</td>
+        {% endif %}
         {% if hit_ratio_was_read %}
         <td data-hit-ratio="{{ bucket.cache_hit_ratio if bucket.cache_hit_ratio is not none else '' }}">
           {{ bucket.cache_hit_ratio if bucket.cache_hit_ratio is not none else '' }}

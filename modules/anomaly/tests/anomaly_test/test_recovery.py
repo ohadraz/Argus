@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from datetime import UTC, datetime, timedelta
-from typing import NamedTuple
+from typing import Literal, NamedTuple
 
 import pytest
 from anomaly import (
@@ -33,6 +33,7 @@ from anomaly_test.framework.anomaly import (
     CALM_P99_MS,
     DEFAULT_THRESHOLDS,
     a_window_of,
+    with_no_cpu_read_in,
 )
 from anomaly_test.framework.windows import (
     a_quiet_window_of,
@@ -2946,3 +2947,124 @@ def test_a_small_rise_that_goes_on_is_no_part_of_the_incident_that_came_back(
             onset=action.onset, acted_in=action.the_minute_it_was_taken_in()
         )) \
         .then(the_answer_was(expected=in_part))
+
+
+# The paging rule's own series, where it alone is in the incident: calm, and up. The
+# rule is on the CPU, unless a case has the CPU read while its series is not.
+_THE_RULES_CALM = 0.1
+_THE_RULES_SERIES_UP = 0.9
+_MINUTES_IT_WAS_UP = 10
+
+
+class _ReadAfterwards(NamedTuple):
+    """What the rule's series read after ten minutes up, and what is to be made of it."""
+
+    readings: list[float | None]
+    # How many minutes after the last of the ten it came back, or `None` where nothing
+    # read says it did.
+    back_after: int | None
+    # Which of the window's minutes the CPU goes unread in: those the rule's series does,
+    # none of them, or all.
+    no_cpu: Literal["where the rule's is not", "nowhere", "anywhere"] = "where the rule's is not"
+
+    def window(self) -> list[MetricBucket]:
+        readings = [*[_THE_RULES_CALM] * _JUST_ENOUGH_CALM,
+                    *[_THE_RULES_SERIES_UP] * _MINUTES_IT_WAS_UP, *self.readings]
+        no_cpu_in = [
+            minute for minute, reading in enumerate(readings)
+            if self.no_cpu == "anywhere"
+            or (self.no_cpu == "where the rule's is not" and reading is None)
+        ]
+
+        return with_no_cpu_read_in(
+            no_cpu_in, a_window_of([CALM_ERROR_RATE] * len(readings), rule_readings=readings)
+        )
+
+
+_WHAT_WAS_READ_AFTERWARDS = pytest.mark.parametrize("read", [
+    pytest.param(_ReadAfterwards([None], None), id="unread-for-a-minute"),
+    pytest.param(_ReadAfterwards([None] * 20, None), id="unread-for-good"),
+    pytest.param(_ReadAfterwards([_THE_RULES_SERIES_UP, None], None), id="up-and-then-unread"),
+    pytest.param(_ReadAfterwards([None, _THE_RULES_CALM], 1), id="unread-and-then-calm"),
+    pytest.param(_ReadAfterwards([_THE_RULES_CALM, None], 0), id="calm-and-then-unread"),
+    # A rule that counts failures: new replicas serve, and nothing alive has failed.
+    pytest.param(_ReadAfterwards([None] * 20, 0, no_cpu="nowhere"),
+                 id="unread-for-good-and-the-cpu-read"),
+    pytest.param(_ReadAfterwards([None] * 20, 0, no_cpu="anywhere"),
+                 id="unread-for-good-where-nobody-reports-the-cpu")
+])
+
+
+@pytest.mark.unit
+@_WHAT_WAS_READ_AFTERWARDS
+def test_an_incident_ends_at_a_minute_that_was_read(read: _ReadAfterwards) -> None:
+    # Read as calm, the first minute nobody could see the rule's series in ended an
+    # incident that was still going on.
+    a_window = read.window()
+    began = a_window[_JUST_ENOUGH_CALM].bucket_id
+    afterwards = _JUST_ENOUGH_CALM + _MINUTES_IT_WAS_UP
+    expected = (a_window[afterwards + read.back_after].bucket_id
+                if read.back_after is not None else None)
+
+    Scenario() \
+        .given(a_window) \
+        .when(lambda: find_recovery(a_window, DEFAULT_THRESHOLDS, since=began)) \
+        .then(the_answer_was(expected))
+
+
+@pytest.mark.unit
+@_WHAT_WAS_READ_AFTERWARDS
+def test_a_service_is_back_to_normal_at_a_minute_that_was_read(read: _ReadAfterwards) -> None:
+    a_window = read.window()
+    began = a_window[_JUST_ENOUGH_CALM].bucket_id
+    afterwards = _JUST_ENOUGH_CALM + _MINUTES_IT_WAS_UP
+    expected = (a_window[afterwards + read.back_after].bucket_id
+                if read.back_after is not None else None)
+
+    Scenario() \
+        .given(a_window) \
+        .when(lambda: find_back_to_normal(a_window, DEFAULT_THRESHOLDS,
+                                          since=a_window[afterwards].bucket_id, onset=began)) \
+        .then(_back_to_normal_at(expected))
+
+
+@pytest.mark.unit
+@_WHAT_WAS_READ_AFTERWARDS
+def test_an_action_is_judged_on_the_minutes_that_were_read(read: _ReadAfterwards) -> None:
+    a_window = read.window()
+    began = a_window[_JUST_ENOUGH_CALM].bucket_id
+    the_action = a_window[_JUST_ENOUGH_CALM + _MINUTES_IT_WAS_UP].bucket_id
+
+    Scenario() \
+        .given(a_window) \
+        .when(lambda: {
+            "recovered": has_recovered_since(a_window, the_action, DEFAULT_THRESHOLDS,
+                                             onset=began),
+            "clear": has_been_clear_since(a_window, the_action, DEFAULT_THRESHOLDS, onset=began)
+        }) \
+        .then(the_answer_was({
+            "recovered": read.back_after is not None,
+            "clear": read.back_after is not None
+        }))
+
+
+@pytest.mark.unit
+def test_an_incident_unread_in_every_other_minute_is_one_that_goes_on() -> None:
+    # Read as calm, those minutes broke it into single ones: no state at all, and a
+    # rhythm its recovery had to outlast.
+    readings = [*[_THE_RULES_CALM] * _JUST_ENOUGH_CALM,
+                *[_THE_RULES_SERIES_UP, None] * _MINUTES_IT_WAS_UP]
+    a_window = with_no_cpu_read_in(
+        [minute for minute, reading in enumerate(readings) if reading is None],
+        a_window_of([CALM_ERROR_RATE] * len(readings), rule_readings=readings)
+    )
+    began = a_window[_JUST_ENOUGH_CALM].bucket_id
+
+    Scenario() \
+        .given(a_window) \
+        .when(lambda: {
+            "goes on": persists_above_its_calm(a_window, DEFAULT_THRESHOLDS, onset=began),
+            "minutes to hold": minutes_a_recovery_must_hold(a_window, DEFAULT_THRESHOLDS,
+                                                            onset=began)
+        }) \
+        .then(the_answer_was({"goes on": True, "minutes to hold": 1}))

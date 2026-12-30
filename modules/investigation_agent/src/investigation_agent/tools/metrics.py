@@ -18,8 +18,8 @@ from investigation_contract import Reading, RetrievalChannel
 
 from investigation_agent.minutes import (
     HOW_THE_ROWS_ARE_LAID_OUT,
-    WHAT_AN_EMPTY_CELL_IS,
     the_minutes_as_rows,
+    what_an_empty_cell_is,
     what_no_minute_means,
     what_the_rules_reading_is,
 )
@@ -134,6 +134,6 @@ def read_metrics(call: ToolCall,
     rules_reading = what_the_rules_reading_is(rule, minutes)
 
     return served(call, the_minutes_as_rows(minutes), reading, said_first=[
-        f"{HOW_THE_ROWS_ARE_LAID_OUT} {WHAT_AN_EMPTY_CELL_IS}",
+        f"{HOW_THE_ROWS_ARE_LAID_OUT} {what_an_empty_cell_is(minutes)}",
         *([rules_reading] if rules_reading is not None else [])
     ])

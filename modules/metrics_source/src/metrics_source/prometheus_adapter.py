@@ -196,17 +196,25 @@ def _the_queries_for(service: str, settings: PrometheusSettings) -> _Queries:
 # `answered_without_failing` is asked only where one of them went unanswered.
 QUERIES: Final[Mapping[str, str]] = _the_queries_over("", DeclaredQueries()).by_field
 
-# The fields a bucket cannot be without. The other three - the two limits and
-# the hit ratio - are absent from a service that sets no limit or keeps no
-# cache, and absent is what `None` says about them.
+# The one figure every service has that another reports: the platform's exporter, as it
+# does the limits, and not the service. A platform that runs none leaves it out for good,
+# and nothing else a minute says of the service is worth less for that.
+_THE_PLATFORM_REPORTS: Final = "cpu_used_cores"
+
+# The fields a bucket cannot be without. Of the others, the two limits and the hit
+# ratio are absent from a service that sets no limit or keeps no cache, and the CPU in
+# use from one whose platform does not report it. Absent is what `None` says about each.
 _EVERY_BUCKET_NEEDS: Final = frozenset(QUERIES) - {
-    "memory_limit_bytes", "cpu_limit_cores", "cache_hit_ratio"
+    "memory_limit_bytes", "cpu_limit_cores", "cache_hit_ratio", _THE_PLATFORM_REPORTS
 }
 
-# Those of them that were there at some time, whatever became of the service. The
-# error rate is not one: a service that has never failed has no series for it, so
-# `_the_minutes_nothing_failed_in` asks after it beside what did not fail.
-_EVERY_SERVICE_HAS_HAD: Final = _EVERY_BUCKET_NEEDS - {"error_rate"}
+# The figures that were there at some time, whatever became of the service, where each
+# is asked for by the right name. The error rate is not one: a service that has never
+# failed has no series for it, so `_the_minutes_nothing_failed_in` asks after it beside
+# what did not fail. The CPU in use is one, though a bucket does without it: every
+# service uses some, so none in a whole day is worth saying, and any is a sign that the
+# service is heard from.
+_EVERY_SERVICE_HAS_HAD: Final = (_EVERY_BUCKET_NEEDS - {"error_rate"}) | {_THE_PLATFORM_REPORTS}
 
 
 def what_the_series_is(service: str,
@@ -302,15 +310,20 @@ def buckets_between(service: str,
     Prometheus refuses, and the refusal would read as a source nobody could
     reach.
 
-    A figure every bucket needs and the window has no reading of is asked for once
-    more, over the day the window ends (`_refuse_figures_that_never_were`). One that
-    is not there either, beside others that are, is `MetricsSourceUnavailable`, naming
-    its query: each of the window's minutes lacks it, and dropped for that they would
-    say that nobody heard from a service that is up. Where that day has none of them,
-    they are looked for in the day up to `now`, and those missing there beside others
-    that are not are named in the same way. Where neither day has any, nobody heard from
-    the service: the window is empty, and a warning says where its names are set, since
-    one whose names are all wrong looks the same.
+    A minute with no reading of the CPU in use is served without it: the platform
+    reports that figure and not the service, and one that reports none leaves
+    everything else the minute says to be read.
+
+    A figure every service has had and the window has no reading of is asked for
+    once more, over the day the window ends (`_refuse_figures_that_never_were`). The
+    CPU in use, where it alone is not there either, is warned of. Any other that is
+    not, beside some that are, is `MetricsSourceUnavailable`, naming its query: each
+    of the window's minutes lacks it, and dropped for that they would say that
+    nobody heard from a service that is up. Where that day has none of them, they
+    are looked for in the day up to `now`, and those missing there beside others
+    that are not are named in the same way. Where neither day has any, nobody heard
+    from the service: the window is empty, and a warning says where its names are
+    set, since one whose names are all wrong looks the same.
 
     `rule_series` is one more query, the paging rule's own, asked the same way
     and set on each minute it answers for - or, where it is a query a field was
@@ -393,6 +406,11 @@ def _refuse_figures_that_never_were(get: Get,
     none of the minutes read nor in the day before `until`, and another of them is - or,
     where none is, where the day up to `now` has another and not it.
 
+    The CPU in use, missing alone, is logged as a warning and not raised: the minutes
+    are served without it, and either the platform reports none or it goes by another
+    name, which only whoever set the names can tell. Missing beside others, it is named
+    with them.
+
     A figure is said to be named wrong only beside one that is named right. Where
     neither day has any, nobody heard from the service, and that is logged as a warning
     and not raised: it is down, or new, or its names are all wrong, and nothing
@@ -434,6 +452,17 @@ def _refuse_figures_that_never_were(get: Get,
             extra={
                 "service": service,
                 "address": _without_a_password(settings.prometheus_base_url),
+                "looked_in_the_days_to": [to_iso(day_to) for day_to in days_to],
+                "names_are_set_in": list(THE_NAMES_ARE_SET_IN)
+            }
+        )
+    elif never_there.keys() == {_THE_PLATFORM_REPORTS}:
+        logger.warning(
+            "no CPU use of the service, which nothing reports, is asked for by the wrong "
+            "name or is scraped too seldom for its query's range",
+            extra={
+                "service": service,
+                "query": never_there[_THE_PLATFORM_REPORTS],
                 "looked_in_the_days_to": [to_iso(day_to) for day_to in days_to],
                 "names_are_set_in": list(THE_NAMES_ARE_SET_IN)
             }

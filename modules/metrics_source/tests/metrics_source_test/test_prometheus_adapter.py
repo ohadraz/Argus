@@ -152,6 +152,12 @@ NO_METRICS_OF_THE_SERVICE = (
     "no metrics of the service, which is down, new or asked for by the wrong names"
 )
 
+# What is logged of a service whose CPU use nothing answers for.
+NO_CPU_USE_OF_THE_SERVICE = (
+    "no CPU use of the service, which nothing reports, is asked for by the wrong "
+    "name or is scraped too seldom for its query's range"
+)
+
 # An IPv6 host left unclosed: what the client refuses as no URL at all.
 A_BASE_URL_THAT_IS_NO_URL = "http://[::1"
 # A host with an empty label, which no name can be spelled as: the client takes the
@@ -624,8 +630,7 @@ def test_a_window_with_an_error_rate_in_every_minute_is_asked_nothing_more() -> 
 
 @pytest.mark.unit
 @pytest.mark.parametrize("field", [
-    field for field in QUERY_FOR
-    if field not in ("error_rate", "memory_limit_bytes", "cpu_limit_cores", "cache_hit_ratio")
+    field for field in EVERY_SERVICE_HAS_HAD if field != "cpu_used_cores"
 ])
 def test_a_figure_that_never_existed_is_an_error_naming_it_and_its_query(field: str) -> None:
     # A service that counts its requests under another name is up and well, and
@@ -654,6 +659,129 @@ def test_a_figure_that_never_existed_is_an_error_naming_it_and_its_query(field: 
             # Prometheus's own interval is a minute, which leaves a rate over one a
             # single sample: named right, reported, and answered with nothing.
             the_error_mentioned("scraped too seldom")
+        ))
+
+
+@pytest.mark.unit
+def test_a_service_whose_cpu_nobody_reports_is_read_by_everything_else(
+    caplog: pytest.LogCaptureFixture
+) -> None:
+    # The platform's exporter reports it and not the service, so a platform that runs
+    # none is no reason to know nothing of the service's errors and its latencies. One
+    # asked for by the wrong name looks the same, and the log alone tells whoever set it.
+    a_minute = datetime(2026, 10, 4, 12, 0, tzinfo=UTC)
+
+    Scenario() \
+        .given(
+            prometheus := _a_prometheus_answering({
+                **_every_fixed_query_answering_for(a_minute),
+                QUERY_FOR["cpu_used_cores"]: []
+            })
+        ) \
+        .when(
+            lambda: buckets_between(
+                SOME_SERVICE, a_minute, a_minute,
+                settings=WATCHING_ONE_SERVICE, reported_by=SOME_SERVICE,
+                get=prometheus, rule_series=None)
+        ) \
+        .then(all_of(
+            _the_only_bucket_left_absent(["cpu_used_cores"]),
+            one_record_was_logged(
+                caplog, "metrics_source.prometheus_adapter", logging.WARNING,
+                NO_CPU_USE_OF_THE_SERVICE,
+                values={
+                    "service": SOME_SERVICE,
+                    "query": QUERY_FOR["cpu_used_cores"],
+                    "looked_in_the_days_to": [to_iso(a_minute + timedelta(minutes=1))],
+                    "names_are_set_in": ["PROMETHEUS_QUERIES", "PROMETHEUS_SERVICE_LABEL"]
+                }
+            )
+        ))
+
+
+@pytest.mark.unit
+def test_a_minute_whose_cpu_went_unreported_is_reported_beside_one_whose_did_not(
+    caplog: pytest.LogCaptureFixture
+) -> None:
+    a_minute = datetime(2026, 10, 4, 12, 0, tzinfo=UTC)
+    a_minute_without_it = a_minute + timedelta(minutes=1)
+    dont_care_reading = "1"
+
+    Scenario() \
+        .given(
+            prometheus := _a_prometheus_answering({
+                **{query: [(_the_end_of(a_minute), dont_care_reading),
+                           (_the_end_of(a_minute_without_it), dont_care_reading)]
+                   for query in QUERY_FOR.values()},
+                QUERY_FOR["cpu_used_cores"]: [(_the_end_of(a_minute), dont_care_reading)]
+            })
+        ) \
+        .when(
+            lambda: buckets_between(
+                SOME_SERVICE, a_minute, a_minute_without_it,
+                settings=WATCHING_ONE_SERVICE, reported_by=SOME_SERVICE,
+                get=prometheus, rule_series=None)
+        ) \
+        .then(all_of(
+            _the_buckets_were_for([to_iso(a_minute), to_iso(a_minute_without_it)]),
+            _the_cpu_uses_were([float(dont_care_reading), None]),
+            _nothing_was_logged(caplog)
+        ))
+
+
+@pytest.mark.unit
+def test_an_old_window_is_empty_and_warned_of_where_today_lacks_the_cpu_alone(
+    caplog: pytest.LogCaptureFixture
+) -> None:
+    a_minute = datetime(2026, 10, 4, 12, 0, tzinfo=UTC)
+    months_later = a_minute + timedelta(days=90)
+
+    Scenario() \
+        .given(
+            prometheus := _a_prometheus_answering({
+                **_every_fixed_query_answering_for(months_later - timedelta(hours=1)),
+                QUERY_FOR["cpu_used_cores"]: []
+            })
+        ) \
+        .when(
+            lambda: buckets_between(
+                SOME_SERVICE, a_minute, a_minute,
+                settings=WATCHING_ONE_SERVICE, reported_by=SOME_SERVICE,
+                get=prometheus, rule_series=None, now=lambda: months_later)
+        ) \
+        .then(all_of(
+            the_answer_was([]),
+            one_record_was_logged(
+                caplog, "metrics_source.prometheus_adapter", logging.WARNING,
+                NO_CPU_USE_OF_THE_SERVICE,
+                values={"looked_in_the_days_to": [to_iso(a_minute + timedelta(minutes=1)),
+                                                  to_iso(months_later)]}
+            )
+        ))
+
+
+@pytest.mark.unit
+def test_a_service_only_whose_cpu_is_reported_is_an_error_naming_everything_else() -> None:
+    # The platform heard from it, so it is up, and every name of its own is wrong.
+    a_minute = datetime(2026, 10, 4, 12, 0, tzinfo=UTC)
+    everything_else = [field for field in EVERY_SERVICE_HAS_HAD if field != "cpu_used_cores"]
+
+    Scenario() \
+        .given(
+            prometheus := _a_prometheus_answering({
+                QUERY_FOR["cpu_used_cores"]: [(_the_end_of(a_minute), "0.75")]
+            })
+        ) \
+        .when(
+            attempting(lambda: buckets_between(
+                SOME_SERVICE, a_minute, a_minute,
+                settings=WATCHING_ONE_SERVICE, reported_by=SOME_SERVICE,
+                get=prometheus, rule_series=None))
+        ) \
+        .then(all_of(
+            an_error_was_raised(MetricsSourceUnavailable),
+            *(the_error_mentioned(QUERY_FOR[field]) for field in everything_else),
+            _the_error_never_mentioned(QUERY_FOR["cpu_used_cores"])
         ))
 
 
@@ -907,13 +1035,13 @@ def test_a_service_scraped_once_a_minute_is_an_error_naming_its_rates() -> None:
 def test_of_a_window_nothing_is_left_of_only_the_figure_today_lacks_is_named() -> None:
     a_minute = datetime(2026, 10, 4, 12, 0, tzinfo=UTC)
     months_later = a_minute + timedelta(days=90)
-    answered_today = [field for field in EVERY_SERVICE_HAS_HAD if field != "cpu_used_cores"]
+    answered_today = [field for field in EVERY_SERVICE_HAS_HAD if field != "memory_used_bytes"]
 
     Scenario() \
         .given(
             prometheus := _a_prometheus_answering({
                 **_every_fixed_query_answering_for(months_later - timedelta(hours=1)),
-                QUERY_FOR["cpu_used_cores"]: []
+                QUERY_FOR["memory_used_bytes"]: []
             })
         ) \
         .when(
@@ -924,7 +1052,7 @@ def test_of_a_window_nothing_is_left_of_only_the_figure_today_lacks_is_named() -
         ) \
         .then(all_of(
             an_error_was_raised(MetricsSourceUnavailable),
-            the_error_mentioned(QUERY_FOR["cpu_used_cores"]),
+            the_error_mentioned(QUERY_FOR["memory_used_bytes"]),
             *(_the_error_never_mentioned(QUERY_FOR[field]) for field in answered_today)
         ))
 
@@ -1376,6 +1504,18 @@ def test_a_reading_that_is_no_number_where_a_series_may_be_absent_is_absent() ->
         .then(
             _the_only_bucket_left_absent(["cache_hit_ratio"])
         )
+
+
+def _the_cpu_uses_were(expected: list[float | None]) -> Assertion[list[MetricBucket]]:
+    def assertion(buckets: list[MetricBucket]) -> bool:
+        read = [bucket.cpu_used_cores for bucket in buckets]
+
+        if read != expected:
+            raise AssertionError(f"Expected the CPU in use to read {expected}, got {read}.")
+
+        return True
+
+    return assertion
 
 
 def _the_only_bucket_left_absent(fields: Sequence[str]) -> Assertion[list[MetricBucket]]:

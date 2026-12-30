@@ -151,15 +151,16 @@ other field on the bucket is already at, and it is what makes the pair say what
 this signal exists to say: capacity that changes when the deployment is scaled,
 so the incident and its mitigation are both visible in the same series.
 
-`cpu_used_cores` SHALL be required and `cpu_limit_cores` SHALL be nullable, for
-the reasons already stated for the tail and the memory limit: every process uses
-CPU, so an absent figure would be a measurement that went astray rather than a
-fact about the service, while a deployment imposing no CPU limit is ordinary and
-zero would be indistinguishable from having no CPU at all.
+Both SHALL be nullable. A deployment imposing no CPU limit is ordinary, and zero
+would be indistinguishable from having no CPU at all. Every process uses CPU, so an
+absent `cpu_used_cores` SHALL mean that nobody reported it and never that the
+service was idle: the platform's exporter measures it and not the service, and a
+minute without it SHALL be served with everything else it carries.
 
 #### Scenario: Usage and capacity both reach the model
 - **WHEN** a metrics summary is retrieved for a window
-- **THEN** every bucket in it carries `cpu_used_cores` and `cpu_limit_cores`
+- **THEN** every bucket in it carries `cpu_used_cores` and `cpu_limit_cores`, each
+  absent where nobody reported it
 
 #### Scenario: A service under no capacity condition still reports usage
 - **GIVEN** a window over a service with ample headroom

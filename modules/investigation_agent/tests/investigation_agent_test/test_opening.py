@@ -26,6 +26,7 @@ from conversation_contract import (
 from core import parse_iso, the_minute, to_iso
 from core.models import AlarmClaim
 from evidence_contract import MetricBucket, PodPlacement, RecordedPlacement, RuleReading
+from investigation_agent.minutes import what_an_empty_cell_is
 from investigation_agent.opening import the_opening_message
 from investigation_contract import EstablishedOnset, HowTheMinuteIsKnown, Reading, RetrievalChannel
 from mitigation_contract import (
@@ -515,6 +516,24 @@ def test_the_minutes_are_carried_as_rows_rather_than_as_an_object_each() -> None
                 _the_message_names_each_metric_once(),
                 _the_message_mentions(*(to_iso(bucket.bucket_id) for bucket in a_window))
             )
+        )
+
+
+@pytest.mark.unit
+def test_cpu_nobody_reported_is_told_as_that_beside_the_rows() -> None:
+    a_window = [bucket.model_copy(update={"cpu_used_cores": None})
+                for bucket in a_window_that_starts_calm()]
+
+    Scenario() \
+        .given(a_window) \
+        .when(
+            lambda: the_opening_message(
+                an_alert(), the_onset_of(a_window), a_window,
+                how_the_minute_is_known=HowTheMinuteIsKnown.MEASURED, **_told_with()
+            )
+        ) \
+        .then(
+            _the_message_mentions(what_an_empty_cell_is(a_window))
         )
 
 

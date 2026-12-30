@@ -32,8 +32,8 @@ from mitigation_contract import Attempt, what_was_tried
 
 from investigation_agent.minutes import (
     HOW_THE_ROWS_ARE_LAID_OUT,
-    WHAT_AN_EMPTY_CELL_IS,
     the_minutes_as_rows,
+    what_an_empty_cell_is,
     what_no_minute_means,
     what_the_rules_reading_is,
 )
@@ -184,7 +184,7 @@ def the_opening_message(alert: Alert,
             "## Per-minute metrics",
             f"{HOW_THE_ROWS_ARE_LAID_OUT} "
             f"{_what_the_rows_are(how_the_minute_is_known, rows_stop_at)} "
-            f"{WHAT_AN_EMPTY_CELL_IS}"
+            f"{what_an_empty_cell_is(metric_buckets)}"
         ])
 
     rules_reading = what_the_rules_reading_is(alert.rule, metric_buckets)
