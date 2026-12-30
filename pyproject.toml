@@ -278,11 +278,9 @@ root_packages = [
 # The shape of the workspace, said once: a package imports only what is in a layer
 # beneath its own, or beside it. From the highest down, and `:` between packages of
 # one layer that may import one another. The contracts below say what this cannot -
-# which of the packages beneath it one may know.
-#
-# Its own table for now, which `scripts/layering/layers.py` reads and only reports.
-# As one more of `[[tool.importlinter.contracts]]` it fails the build.
-[tool.argus.layers]
+# which of the packages beneath it one may know. The kernel is the lowest layer, so
+# it depends on nothing in this workspace.
+[[tool.importlinter.contracts]]
 name = "a package imports only what is beneath it"
 type = "layers"
 layers = [
@@ -308,12 +306,6 @@ layers = [
 name = "no package's modules import one another in a circle"
 type = "acyclic_siblings"
 ancestors = ["*"]
-
-[[tool.importlinter.contracts]]
-name = "core is the kernel and depends on nothing in this workspace"
-type = "forbidden"
-source_modules = ["core"]
-forbidden_modules = ["*"]
 
 [[tool.importlinter.contracts]]
 name = "http_applying depends on nothing in this workspace"

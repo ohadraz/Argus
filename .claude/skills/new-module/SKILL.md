@@ -41,8 +41,8 @@ propose each file in chat, whole (`tdd-new-behavior`).
    is not there is one no contract can be broken by; `nox -s guard_layering` fails
    until it is.
 2. The layers, in the same file: the package goes in the lowest layer that has
-   everything it imports beside it or beneath it. One that is in none may import
-   anything; `nox -s guard_layering` names it.
+   everything it imports beside it or beneath it. `nox -s guard_layering` fails
+   until it is in one.
 3. The contracts, beside them: what it may know of the packages beneath it. Ask
    where that is not plain. An adapter joins the composition-root contract, which
    lets only a root in `apps` build it.

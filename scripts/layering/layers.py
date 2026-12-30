@@ -1,22 +1,19 @@
-"""That every package is in a layer and imports only what is beneath it, and that
-no package depends on itself through others.
+"""That every package is in a layer, and that no package depends on itself through
+others - what the contract that says the layers cannot see for itself.
 """
 import sys
 import tomllib
 from collections.abc import Collection, Mapping, Sequence
-from copy import deepcopy
 from graphlib import CycleError, TopologicalSorter
-from typing import Any
 
-from grimp import ImportGraph
-from importlinter.contracts.layers import LayersContract
-
-from scripts.layering.contracts import CONFIGURATION, the_modules_the_contracts_see
+from scripts.layering.contracts import the_contracts, the_modules_the_contracts_see
 from scripts.layering.workspace import (
     MODULES,
     WORKSPACE_DISTRIBUTION,
     the_distribution_named_by,
 )
+
+LAYERS_CONTRACT = "a package imports only what is beneath it"
 
 # What tells apart the packages of one layer, in import-linter's own spelling: `:`
 # where one may import another, `|` where none may.
@@ -51,42 +48,31 @@ def a_circle_among(dependencies: Mapping[str, Collection[str]]) -> list[str]:
     return []
 
 
-def what_goes_against_the_layers(graph: ImportGraph) -> None:
-    """Prints each way the workspace is not in layers: a package in none, a circle,
-    and import-linter's own account of each import that goes up.
-
-    Only says so, and fails nothing yet.
-    """
-    contract = _the_layers()
-    unplaced = the_packages_in_no_layer(contract["layers"], the_modules_the_contracts_see())
-    circle = a_circle_among(_what_each_package_depends_on())
+def every_package_is_in_a_layer() -> None:
+    """Refuses a package that no layer names: the contract says nothing of one, so it
+    could import anything."""
+    unplaced = the_packages_in_no_layer(_the_layers(), the_modules_the_contracts_see())
 
     if unplaced:
         print(
-            "REPORTED, NOT REFUSED: these packages are in no layer, so nothing says what "
-            "they may import:\n"
+            "these packages are in no layer, so nothing says what they may import:\n"
             + "\n".join(f"  {package}" for package in unplaced)
-            + "\nAdd each to the layers in pyproject.toml: the lowest that has everything it "
-              "imports beside it or beneath it.",
+            + f"\nAdd each to the contract [{LAYERS_CONTRACT}] in pyproject.toml: the lowest "
+              "layer that has everything it imports beside it or beneath it.",
             file=sys.stderr
         )
+        sys.exit(1)
+
+
+def no_package_depends_on_itself() -> None:
+    """Refuses packages that depend on one another in a circle, which two of one layer
+    could."""
+    circle = a_circle_among(_what_each_package_depends_on())
 
     if circle:
-        print(
-            "REPORTED, NOT REFUSED: these packages depend on one another in a circle: "
-            + " -> ".join(circle),
-            file=sys.stderr
-        )
-
-    layered = LayersContract(contract["name"], {}, contract)
-    # A copy, since a contract may change the graph it is given.
-    check = layered.check(deepcopy(graph), verbose=False)
-
-    if check.kept:
-        print(f"{contract['name']}: kept")
-    else:
-        print(f"REPORTED, NOT REFUSED: {contract['name']}")
-        layered.render_broken_contract(check)
+        print("these packages depend on one another in a circle: " + " -> ".join(circle),
+              file=sys.stderr)
+        sys.exit(1)
 
 
 def _each_beside_another(layer: str) -> list[str]:
@@ -97,12 +83,17 @@ def _each_beside_another(layer: str) -> list[str]:
     return [layer]
 
 
-def _the_layers() -> dict[str, Any]:
-    """The contract that says the layers, as `pyproject.toml` declares it."""
-    with CONFIGURATION.open("rb") as configuration:
-        contract: dict[str, Any] = tomllib.load(configuration)["tool"]["argus"]["layers"]
+def _the_layers() -> list[str]:
+    """The layers as their contract declares them, from the highest down."""
+    for contract in the_contracts():
+        layers = contract.get("layers")
 
-        return contract
+        if contract.get("name") == LAYERS_CONTRACT and isinstance(layers, list):
+            return [str(layer) for layer in layers]
+
+    print(f"no contract named [{LAYERS_CONTRACT}] in pyproject.toml, so the layers "
+          "cannot be read.", file=sys.stderr)
+    sys.exit(1)
 
 
 def _what_each_package_depends_on() -> dict[str, set[str]]:

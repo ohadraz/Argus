@@ -118,7 +118,7 @@ What each package may know of the others, as the contracts hold it:
 
 | Package or group | What it may know |
 |---|---|
-| every package | its modules import one another in no circle, siblings inside a package, at every level; it is in one of the layers and imports only what is beneath it or beside it, and depends on itself through no others (these last two are reported, and refuse nothing yet) |
+| every package | its modules import one another in no circle, siblings inside a package, at every level; it is in one of the layers and imports only what is beneath it or beside it, and depends on itself through no others |
 | `core`, `background_loop`, `http_applying`, `signed_delivery`, `incident_cost`, `wording`, `fix_contract`, `code_reading` | nothing in this workspace |
 | `agent_runtime`, `telemetry`, `evidence_contract`, `conversation_contract`, `target_repository` | the kernel |
 | `chat_platform`, and the alert and push senders | the kernel and `signed_delivery` |
