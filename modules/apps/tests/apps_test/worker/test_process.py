@@ -25,6 +25,7 @@ from argus_testkit import (
     the_error_mentioned,
     these_were_collected,
 )
+from core.stored import NewerShape
 from incident_memory import IncidentMemorySettings
 from llm_anthropic import context_window_of
 from postgres import StoreError
@@ -147,15 +148,20 @@ def test_the_worker_starts_on_several_services_whose_takings_are_never_mixed(
 
 
 @pytest.mark.unit
-def test_the_worker_waits_out_a_database_out_of_reach() -> None:
+@pytest.mark.parametrize("met", [
     # A worker that ended of an outage would leave every incident after it in the
     # queue until something started it again.
+    pytest.param(THE_DATABASE_OUT_OF_REACH, id="a-database-out-of-reach"),
+    # During an upgrade the older worker meets rows of the newer one's, and nobody
+    # is at fault: a worker of that release takes those runs, and this one the others.
+    pytest.param(NewerShape("a row a newer Argus wrote"), id="a-row-a-newer-release-wrote")
+])
+def test_the_worker_waits_out_what_is_nobodys_fault(met: Exception) -> None:
     some_pause = 2.5
     waited = Kept[float]()
 
     Scenario() \
-        .given(the_passes := passes_that_fail_with(THE_DATABASE_OUT_OF_REACH,
-                                                   times=MORE_THAN_THE_TRIES)) \
+        .given(the_passes := passes_that_fail_with(met, times=MORE_THAN_THE_TRIES)) \
         .when(attempting(lambda: keep_taking_runs(the_passes, pause=some_pause,
                                                   sleep=waited.take),
                          even=TheCaseIsOver)) \

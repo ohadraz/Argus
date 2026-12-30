@@ -2873,6 +2873,80 @@ def test_a_database_out_of_reach_when_asked_whether_to_put_back_leaves_the_run_u
 
 
 @pytest.mark.component
+@pytest.mark.parametrize("met_by", ["how-it-stands", "whether-a-person-ended-it", "the-put-back"])
+def test_a_row_a_newer_release_wrote_met_while_putting_back_leaves_the_run_unsettled(
+    met_by: str, a_clean_database: None
+) -> None:
+    # A worker of that release reads it, and may be the next to claim the run. Settled,
+    # the changes would stand with nobody coming to put them back.
+    some_worker = "a-worker"
+    dont_care_unwound: list[str] = []
+    a_newer_row = NewerShape("some row was written by a newer Argus")
+
+    with connect_from_env() as conn:
+        incident_id = _a_queued_incident(conn)
+
+        Scenario() \
+            .given(
+                incident_id
+            ) \
+            .when(
+                attempting(lambda: worker.take_one_run(
+                    some_worker,
+                    A_GENEROUS_LEASE,
+                    walk=_a_walk_failing_with(RuntimeError(DONT_CARE_WHAT_WENT_WRONG)),
+                    unwind=(_an_unwind_failing_with(a_newer_row) if met_by == "the-put-back"
+                            else dont_care_unwound.append),
+                    **(_taken_with(
+                        connections=_connections_refused_once_a_failure_is_recorded(a_newer_row))
+                       if met_by == "how-it-stands" else
+                       _taken_with(ended_by_a_person=_readable_only_before_the_walk(a_newer_row))
+                       if met_by == "whether-a-person-ended-it" else
+                       _taken_with())
+                ))
+            ) \
+            .then(all_of(
+                an_error_was_raised(NewerShape),
+                _the_run_is_held_by(conn, incident_id, some_worker),
+                _the_incident_was_not_escalated(conn, incident_id)
+            ))
+
+
+@pytest.mark.component
+def test_a_failed_run_taken_back_three_times_reaches_a_person_whatever_status_it_stands_at(
+    a_clean_database: None
+) -> None:
+    # The upgrade that added the status was undone, so no worker that reads it is
+    # coming. Left for one, the run would be taken back for ever and nobody told.
+    dont_care_worker = "a-worker"
+    unwound: list[str] = []
+    some_reason = f"RuntimeError: {DONT_CARE_WHAT_WENT_WRONG}"
+
+    with connect_from_env() as conn:
+        Scenario() \
+            .given(
+                incident_id := _a_queued_incident(conn),
+                calling(lambda: _failed_and_never_settled(incident_id, some_reason)),
+                calling(lambda: _taken_back(conn, incident_id, times=2)),
+                calling(lambda: _it_stands_at_a_status_a_newer_argus_added(conn, incident_id))
+            ) \
+            .when(
+                lambda: worker.take_one_run(
+                    dont_care_worker,
+                    A_GENEROUS_LEASE,
+                    walk=_a_walk_that_must_not_be_called(),
+                    unwind=unwound.append,
+                    **_taken_with()
+                )
+            ) \
+            .then(all_of(
+                _nothing_was_put_back(unwound),
+                _the_run_is_failed(conn, incident_id, some_reason),
+                _the_incident_is(conn, incident_id, IncidentStatus.ESCALATED)
+            ))
+
+
+@pytest.mark.component
 @pytest.mark.parametrize(
     ("ended_as", "put_back", "ends_at", "escalated"),
     [
@@ -4039,6 +4113,13 @@ def _its_alert_was_written_by_a_newer_argus(conn: psycopg.Connection, incident_i
     """Its stored alert is at a shape one on from any this release knows."""
     conn.execute("UPDATE incident SET shape = %s WHERE id = %s",
                  (RECORD_SHAPES.current(ALERT) + 1, incident_id))
+    conn.commit()
+
+
+def _it_stands_at_a_status_a_newer_argus_added(conn: psycopg.Connection,
+                                               incident_id: str) -> None:
+    conn.execute("UPDATE incident SET status = 'a-word-yet-to-come' WHERE id = %s",
+                 (incident_id,))
     conn.commit()
 
 

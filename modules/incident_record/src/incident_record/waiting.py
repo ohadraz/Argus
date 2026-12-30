@@ -10,7 +10,7 @@ Beside the ending rather than in the graph, for the ending's reason: what is
 asked is a question about the incident record, and the walk only asks it. Of
 the record, never of the event log: an account that could hold a walk would be
 a participant (`incident_events`). So an expiry is kept on the record first
-and told after, in one commit.
+and told after, in one commit that keeps both or neither.
 """
 
 from __future__ import annotations
@@ -24,11 +24,11 @@ from conversation_contract import Meaning, ThreadMessage
 from core import Now, Sleep, sleep_on_the_clock, utc_now
 from core.models import IncidentStatus, Reference
 from incident_events import OfferExpired
-from postgres import Connections, unit_of_work
+from postgres import Connections, StoreUnavailable, unit_of_work
 from postgres.driver import driver_of
 
 from incident_record.ending import EndedByAPerson, ended_by_a_person_via
-from incident_record.publishing import PublisherFor, publish_beside
+from incident_record.publishing import PublisherFor
 from incident_record.repository import conversation, incidents
 
 logger = logging.getLogger(__name__)
@@ -138,7 +138,9 @@ def waiting_for_people_via(connections: Connections,
 
     Each offer's expiry and the line telling of it are one unit of work: the
     line is what takes the button off the chat message, and an expiry kept
-    alone is one no later wait would find to tell.
+    alone is one no later wait would find to tell. Where either cannot be
+    written the offer stands, the walk carries on, and the next wait tries
+    both again. A run taken back and a database out of reach are raised.
     """
 
     def messages_of(incident_id: str) -> list[ThreadMessage]:
@@ -147,10 +149,16 @@ def waiting_for_people_via(connections: Connections,
             return conversation.get_all_by_incident(conn, incident_id)
 
     def expire(incident_id: str, message: Reference) -> None:
-        with unit_of_work(connections) as work:
-            conversation.expired(driver_of(work), message)
-            publish_beside(work, OfferExpired(incident_id=incident_id, message=message),
-                           publisher_for(work))
+        try:
+            with unit_of_work(connections) as work:
+                conversation.expired(driver_of(work), message)
+                # Handed over rather than published beside it, which would keep the
+                # expiry where the line fails.
+                publisher_for(work)(OfferExpired(incident_id=incident_id, message=message))
+        except StoreUnavailable:
+            raise
+        except Exception:
+            logger.exception("an offer's expiry could not be written, so the offer stands")
 
     def status_of(incident_id: str) -> IncidentStatus:
         with connections() as work:

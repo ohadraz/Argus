@@ -233,10 +233,10 @@ def take_one_run(claimed_by: str,
     the run is resumed from its checkpoint by whichever claim takes it next, so
     the incident stays where the walk had taken it and nothing it changed is put
     back. A requeue the database is still too far away to take is raised, and the
-    run is taken back once its lease ends, as undisturbed. Its last try
-    fails as any other failure does - and the walk is told it is the last
-    (`Holding.on_its_last_try`), so that a write-up the model cannot be
-    reached for ends the write-up rather than the run.
+    run is taken back once its lease ends, as undisturbed. Its last try fails as
+    any other failure does - and the walk is told it is the last
+    (`Holding.on_its_last_try`), so that a write-up the model cannot be reached
+    for ends the write-up rather than the run.
 
     A walk that raises because a row was written by a newer Argus is requeued
     the same way. During an upgrade workers of both releases claim runs, and
@@ -258,8 +258,9 @@ def take_one_run(claimed_by: str,
     A walk that failed is over from the moment the failure is on its run, which is
     before anything it changed is put back: walked again after that, the walk would
     go on from a change that is no longer there, and judge the service without it.
-    So a run claimed with a failure on it - its worker stopped, or lost the
-    database, while putting back or settling - is put back and settled from there,
+    So a run claimed with a failure on it - its worker stopped, lost the database or
+    met a row of a newer Argus while putting back or settling - is put back and
+    settled from there,
     as its incident stands by then, and never walked. Where the failure cannot be
     written, nothing is put back: the run is taken back once its lease ends, and
     walked with its changes still in place.
@@ -357,6 +358,8 @@ def take_one_run(claimed_by: str,
         nothing_put_back = claimed.taken_back >= _TAKEN_BACK_TOO_OFTEN_TO_PUT_BACK
         settle_the_failure = partial(
             _settle_the_failure, claimed,
+            left_to_a_later_claim=((StoreUnavailable,) if nothing_put_back
+                                   else A_LATER_TRY_MAY_PASS),
             unwind=(_saying_what_may_still_stand(connections) if nothing_put_back
                     else unwind),
             ended_by_a_person=ended_by_a_person, connections=connections, lease=lease
@@ -531,7 +534,8 @@ def _settle_the_failure(held: Run,
                         unwind: Unwind,
                         ended_by_a_person: EndedByAPerson,
                         connections: Connections,
-                        lease: timedelta) -> None:
+                        lease: timedelta,
+                        left_to_a_later_claim: tuple[type[Exception], ...]) -> None:
     """Puts back what a failed walk changed and settles its run as failed for
     `reason`, which the run already holds - or, where the run was taken back,
     raises `RunLost` from whichever of the two was told so, which `take_one_run`
@@ -543,38 +547,44 @@ def _settle_the_failure(held: Run,
     escalates refuses an incident that has ended, so a read that failed leaves
     nothing standing mid-walk.
 
-    A database out of reach while putting back is raised, and nothing is settled:
-    the reason is on the run, so the claim that takes it back finishes this. What
-    was put back by then is passed over there where its row says so, and asked
-    after again where it does not.
+    A failure `left_to_a_later_claim` while putting back is raised, and nothing is
+    settled: the reason is on the run, so the claim that takes it back finishes
+    this. What was put back by then is passed over there where its row says so, and
+    asked after again where it does not. That is what a later try may get past
+    (`A_LATER_TRY_MAY_PASS`) - a database out of reach, a row a newer release wrote -
+    until so many claims have ended that this one puts nothing back: then the
+    database alone, since a worker of that release has had its turns.
 
     The claim is kept alive while putting back, which may be as long as the change
     was, and not while settling: a renewal just after it would find a run nobody
     holds, and say it was lost.
     """
     with _the_claim_kept_alive(held, lease, connections):
-        if _to_be_put_back(connections, held.incident_id):
-            _put_back_what_it_changed(unwind, ended_by_a_person, held.incident_id)
+        if _to_be_put_back(connections, held.incident_id, left_to_a_later_claim):
+            _put_back_what_it_changed(unwind, ended_by_a_person, held.incident_id,
+                                      left_to_a_later_claim)
 
     _settle_as_failed(held, reason, connections)
 
 
-def _to_be_put_back(connections: Connections, incident_id: str) -> bool:
+def _to_be_put_back(connections: Connections,
+                    incident_id: str,
+                    left_to_a_later_claim: tuple[type[Exception], ...]) -> bool:
     """Whether a failed run's changes are still to be put back as far as its
     walk is concerned: not where the walk reached an ending of its own, whose
     fix putting back would undo.
 
     A person's endings are `_put_back_what_it_changed`'s to answer, and an
-    incident with no row is one there is nothing to keep. A database out of reach
-    is raised, for a later claim to ask again. Where it cannot be read for any
-    other reason, nothing is put back: undoing the fix of an incident the walk
-    had mitigated is the error this exists to prevent, and a change left in place
-    is one a person can put right.
+    incident with no row is one there is nothing to keep. A failure
+    `left_to_a_later_claim` is raised, for that claim to ask again. Where it cannot
+    be read for any other reason, nothing is put back: undoing the fix of an
+    incident the walk had mitigated is the error this exists to prevent, and a
+    change left in place is one a person can put right.
     """
     try:
         with connections() as reading:
             incident = incident_reads_on(reading).standing(incident_id)
-    except StoreUnavailable:
+    except left_to_a_later_claim:
         raise
     except Exception:
         logger.exception("how the incident stood could not be read after a failed run, "
@@ -732,7 +742,8 @@ def _the_incident_needs_a_person(work: UnitOfWork,
 
 def _put_back_what_it_changed(unwind: Unwind,
                               ended_by_a_person: EndedByAPerson,
-                              incident_id: str) -> None:
+                              incident_id: str,
+                              left_to_a_later_claim: tuple[type[Exception], ...]) -> None:
     """Unwinds an incident whose run failed, and survives failing to.
 
     Unless a person resolved it. The resolution promised to leave every change
@@ -742,8 +753,8 @@ def _put_back_what_it_changed(unwind: Unwind,
     is one a person can put right, and undoing a resolution's mitigations is
     the error the check exists to prevent.
 
-    Except a database out of reach, for either: it is raised, since the claim that
-    takes the run back can ask again, and put back what this one could not.
+    Except a failure `left_to_a_later_claim`, for either: it is raised, since the
+    claim that takes the run back can ask again, and put back what this one could not.
 
     Guarded against every other failure, because one is unlikely to go away. An
     unwind that raised it each time would leave the run claimed and unsettled
@@ -760,7 +771,7 @@ def _put_back_what_it_changed(unwind: Unwind,
     """
     try:
         ending = ended_by_a_person(incident_id)
-    except StoreUnavailable:
+    except left_to_a_later_claim:
         raise
     except Exception:
         logger.exception("whether a person ended the incident could not be read "
@@ -773,7 +784,7 @@ def _put_back_what_it_changed(unwind: Unwind,
 
     try:
         unwind(incident_id)
-    except StoreUnavailable:
+    except left_to_a_later_claim:
         raise
     except Exception:
         logger.exception("changes could not be put back after a failed run")
