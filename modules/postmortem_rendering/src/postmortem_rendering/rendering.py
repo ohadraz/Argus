@@ -172,7 +172,7 @@ def render(postmortem: Postmortem,
         cost=the_response_effort(postmortem),
         supporting=supporting,
         review=the_review(postmortem))
-    rendered = _without_the_lines_the_next_says(rendered, postmortem)
+    rendered = _without_the_lines_the_next_says(rendered, postmortem, address_of)
 
     if day is None:
         return rendered
@@ -216,7 +216,8 @@ def _said_on(value: Any, day: date) -> Any:
 
 
 def _without_the_lines_the_next_says(rendered: RenderedPostmortem,
-                                     postmortem: Postmortem) -> RenderedPostmortem:
+                                     postmortem: Postmortem,
+                                     address_of: Callable[[str], str]) -> RenderedPostmortem:
     """`rendered` without the lines of its timeline that say only that an
     agent was called in - which the line after it, the agent at work, says
     already - and every line it keeps counted again, wherever the page says
@@ -228,6 +229,9 @@ def _without_the_lines_the_next_says(rendered: RenderedPostmortem,
     Counted as the record counts them, the walk's and those outside it apart.
     A line something cites is kept: a citation of a line the page does not
     show leads nowhere.
+
+    Laid out again over what is kept, since a day is said where it changes: the
+    line left out may be the one that said it.
     """
     cited = _the_labels_cited_in(rendered, frozenset(entry.label for entry in postmortem.timeline
                                                      if entry.label))
@@ -236,17 +240,22 @@ def _without_the_lines_the_next_says(rendered: RenderedPostmortem,
     if not left_out:
         return rendered
 
-    kept = tuple(row for row in rendered.timeline.rows if row.label not in left_out)
+    timeline = the_timeline(
+        postmortem.model_copy(update={"timeline": [entry for entry in postmortem.timeline
+                                                   if entry.label not in left_out]}),
+        address_of
+    )
     counted: Counter[str] = Counter()
     labels: dict[str, str] = {}
-    for row in kept:
+    for row in timeline.rows:
         if row.label:
             prefix = row.label.rstrip(digits)
             counted[prefix] += 1
             labels[row.label] = f"{prefix}{counted[prefix]}"
 
-    relabelled: RenderedPostmortem = _relabelled(rendered.model_copy(update={
-        "timeline": rendered.timeline.model_copy(update={"rows": kept})}), labels)
+    relabelled: RenderedPostmortem = _relabelled(
+        rendered.model_copy(update={"timeline": timeline}), labels
+    )
 
     return relabelled
 

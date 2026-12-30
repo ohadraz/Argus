@@ -393,6 +393,37 @@ def test_a_line_saying_only_an_agent_was_called_in_is_kept_where_something_cites
 
 
 @pytest.mark.unit
+def test_the_day_a_line_left_out_would_have_said_is_said_by_the_line_after_it() -> None:
+    # The first line past midnight is the one that says the day. With it gone and nothing
+    # said in its place, the account reads as running backwards.
+    Scenario() \
+        .given(
+            some_postmortem := a_postmortem(timeline=_a_timeline_past_midnight())
+        ) \
+        .when(
+            lambda: render(some_postmortem, an_alert(), [], the_page_of)
+        ) \
+        .then(
+            _the_timeline_is_dated("Oct 11 23:58", "Oct 12 00:06")
+        )
+
+
+@pytest.mark.unit
+def test_a_line_kept_because_it_is_cited_says_the_day_it_is_the_first_of() -> None:
+    Scenario() \
+        .given(
+            some_postmortem := a_postmortem(timeline=_a_timeline_past_midnight(),
+                                            causal_chain=_a_step_citing("T2"))
+        ) \
+        .when(
+            lambda: render(some_postmortem, an_alert(), [], the_page_of)
+        ) \
+        .then(
+            _the_timeline_is_dated("Oct 11 23:58", "Oct 12 00:01", "00:06")
+        )
+
+
+@pytest.mark.unit
 def test_a_line_the_model_s_prose_names_after_one_left_out_is_named_by_its_new_label() -> None:
     # Prose is cut into citations only once it is shown, against the labels
     # the page has: left as it was, "(T3)" led to whatever row the page now
@@ -786,6 +817,32 @@ def _the_timeline_reads(*expected: tuple[str, str]) -> Assertion[RenderedPostmor
 
         if read != expected:
             raise AssertionError(f"Expected the timeline to read {expected}, got {read}.")
+
+        return True
+
+    return assertion
+
+
+def _a_timeline_past_midnight() -> list[TimelineEntry]:
+    """A line before midnight and two after it, the first of which says only that an
+    agent was called in."""
+    return [
+        TimelineEntry(at=datetime(2026, 10, 11, 23, 58, tzinfo=UTC), who="Argus",
+                      text="THE LAST OF THE DAY", label="T1"),
+        TimelineEntry(at=datetime(2026, 10, 12, 0, 1, tzinfo=UTC), who="Argus",
+                      text="Called in the Mitigator", label="T2", an_agent_called_in=True),
+        TimelineEntry(at=datetime(2026, 10, 12, 0, 6, tzinfo=UTC), who="Mitigator",
+                      text="THE AGENT AT WORK", label="T3")
+    ]
+
+
+def _the_timeline_is_dated(*expected: str) -> Assertion[RenderedPostmortem]:
+    """When each row of the timeline says it was."""
+    def assertion(rendered: RenderedPostmortem) -> bool:
+        said = tuple(row.at for row in rendered.timeline.rows)
+
+        if said != expected:
+            raise AssertionError(f"Expected the timeline to be dated {expected}, got {said}.")
 
         return True
 
