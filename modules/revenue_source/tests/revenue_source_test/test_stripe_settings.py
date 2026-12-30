@@ -3,7 +3,16 @@
 from __future__ import annotations
 
 import pytest
-from argus_testkit import Assertion, Scenario, all_of, as_handed, the_answer_was
+from argus_testkit import (
+    Assertion,
+    Scenario,
+    all_of,
+    as_handed,
+    attempting,
+    the_answer_was,
+    the_error_mentioned,
+    the_logged_error_left_out,
+)
 from revenue_source.stripe_settings import StripeSettings
 
 DONT_CARE_SERVICE = "dont-care-service"
@@ -33,6 +42,20 @@ def test_takings_that_mix_no_services_are_said_to_mix_none(settings: StripeSetti
         .given(settings) \
         .when(lambda: settings.why_it_tells_no_services_apart((DONT_CARE_SERVICE,))) \
         .then(the_answer_was(None))
+
+
+@pytest.mark.unit
+def test_a_password_in_the_address_of_stripe_is_refused_without_being_said() -> None:
+    # The SDK would send it in the key's place.
+    some_password = "kukibuki"
+
+    Scenario() \
+        .given(an_address := f"https://bobi:{some_password}@stripe.invalid") \
+        .when(attempting(lambda: as_handed(StripeSettings)(stripe_base_url=an_address))) \
+        .then(all_of(
+            the_error_mentioned("stripe_base_url"),
+            the_logged_error_left_out(some_password)
+        ))
 
 
 def _it_says(expected: str) -> Assertion[str | None]:

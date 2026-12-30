@@ -43,8 +43,9 @@ from log_source_test.framework.target_service_world import (
 )
 
 SOME_ADDRESS = "http://target.invalid"
-# An IPv6 host left unclosed: what the client refuses as no URL at all.
-AN_ADDRESS_THAT_IS_NO_URL = "http://[::1"
+# A host with an empty label, which no name can be spelled as: the client takes the
+# URL, and fails to encode the host only as it dials.
+AN_ADDRESS_WHOSE_HOST_CANNOT_BE_SPELLED = "http://target..invalid"
 SOME_LINES = ("2026-11-25T09:00:00Z INFO GET /account 200",
               "2026-11-25T09:00:01Z ERROR GET /account 500")
 SOME_SERVICE = "kukibuki-service"
@@ -110,12 +111,12 @@ def test_a_service_nobody_answers_for_is_unavailable_and_says_why() -> None:
 
 
 @pytest.mark.unit
-def test_an_address_that_is_no_url_is_unavailable() -> None:
+def test_an_address_whose_host_cannot_be_spelled_is_unavailable() -> None:
     # A deployment's typo, refused by the client before anything is asked - and
     # still a failure to get the lines, so still the port's.
     Scenario() \
-        .given(fetch := target_service_logs(_some_settings(AN_ADDRESS_THAT_IS_NO_URL),
-                                            written_by=SOME_SERVICE)) \
+        .given(fetch := target_service_logs(
+            _some_settings(AN_ADDRESS_WHOSE_HOST_CANNOT_BE_SPELLED), written_by=SOME_SERVICE)) \
         .when(attempting(lambda: fetch(SOME_SERVICE, SOME_START, SOME_END))) \
         .then(an_error_was_raised(LogSourceUnavailable))
 

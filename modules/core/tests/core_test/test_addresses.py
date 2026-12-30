@@ -1,11 +1,53 @@
 from __future__ import annotations
 
+from pathlib import Path
+from typing import Annotated
+
 import pytest
-from argus_testkit import Scenario, the_answer_was
-from core import without_a_password
+from argus_testkit import (
+    Assertion,
+    Scenario,
+    all_of,
+    an_error_was_raised,
+    attempting,
+    calling,
+    the_answer_was,
+    the_error_mentioned,
+    the_logged_error_left_out,
+)
+from core import (
+    AddressStr,
+    DeclaredSettings,
+    PasswordlessAddressStr,
+    an_address_over,
+    without_a_password,
+)
+from pydantic import AfterValidator, BaseModel, ValidationError
 
 SOME_SETTING = "SOME_PLATFORM_URL"
 _THE_SETTING_ALONE = f"what {SOME_SETTING} says"
+
+# The parts of a password, each looked for by itself: what refuses it may say one alone.
+A_PART_OF_A_PASSWORD = "kukibuki"
+ANOTHER_PART_OF_IT = "shukiduki"
+
+
+_AS_A_KUKI_ADDRESS_IS_WRITTEN = "kuki://host:port or buki:///path"
+
+_KukiAddressStr = Annotated[str, AfterValidator(an_address_over(
+    "kuki", "buki", written_as=_AS_A_KUKI_ADDRESS_IS_WRITTEN, may_name_no_host=True
+))]
+
+
+class _APlace(BaseModel):
+    url: AddressStr
+
+
+class _SomeSettings(DeclaredSettings):
+    some_platform_url: AddressStr = ""
+    some_keyed_platform_url: PasswordlessAddressStr = ""
+    some_kuki_url: _KukiAddressStr = ""
+    some_places: tuple[_APlace, ...] = ()
 
 
 @pytest.mark.unit
@@ -54,3 +96,173 @@ def test_where_a_password_cannot_be_told_from_the_rest_the_setting_is_said(addre
         .given(address) \
         .when(lambda: without_a_password(address, configured_in=SOME_SETTING)) \
         .then(the_answer_was(_THE_SETTING_ALONE))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("address", [
+    pytest.param("http://some-host:9090/prometheus/", id="a-port-and-a-path"),
+    pytest.param("https://some-host", id="a-host-alone"),
+    pytest.param("http://bobi:ku%2Fki%40@some-host:9090", id="a-password-percent-encoded"),
+    pytest.param("http://[::1]:9090", id="an-ipv6-host"),
+    pytest.param("http://some-host?team=kuki", id="a-query"),
+    pytest.param("http://:kuki@some-host:9090", id="a-password-and-no-user"),
+    pytest.param("HTTP://some-host:9090", id="a-scheme-in-capitals"),
+    pytest.param("", id="nothing-at-all")
+])
+def test_an_address_that_can_be_read_is_kept_as_it_was_written(address: str) -> None:
+    Scenario() \
+        .given(address) \
+        .when(lambda: _SomeSettings(some_platform_url=address).some_platform_url) \
+        .then(the_answer_was(address))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("address", [
+    pytest.param("some-host:9090", id="no-scheme"),
+    pytest.param("some-host", id="a-host-alone"),
+    pytest.param("http:/some-host:9090", id="one-slash"),
+    pytest.param("htps://some-host:9090", id="a-scheme-mistyped"),
+    pytest.param("redis://some-host:6379", id="a-scheme-that-is-not-http"),
+    pytest.param("http://", id="no-host"),
+    pytest.param("http://:9090", id="a-port-and-no-host"),
+    pytest.param("http://some-host:65536", id="a-port-too-high"),
+    pytest.param("http://some-host:kuki", id="a-port-that-is-no-number"),
+    pytest.param("http://[::1", id="a-bracket-left-open"),
+    pytest.param("http://[v1.kuki]", id="an-ip-version-nobody-knows"),
+    pytest.param("http://some-host ", id="a-space-at-the-end"),
+    pytest.param(" http://some-host", id="a-space-at-the-start"),
+    pytest.param("http://some host", id="a-space-in-the-host"),
+    pytest.param("http://some-h\N{LATIN SMALL LETTER O WITH DIAERESIS}st",
+                 id="a-letter-that-is-not-ascii"),
+    pytest.param("http://some%zzhost", id="a-percent-sign-that-writes-nothing")
+])
+def test_an_address_nobody_can_read_is_refused_with_how_one_is_written(address: str) -> None:
+    Scenario() \
+        .given(address) \
+        .when(attempting(lambda: _SomeSettings(some_platform_url=address))) \
+        .then(all_of(
+            an_error_was_raised(ValidationError),
+            the_error_mentioned("some_platform_url"),
+            the_error_mentioned("http://host:port or https://host:port")
+        ))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("some_password", [
+    pytest.param(f"{A_PART_OF_A_PASSWORD}{odd}{ANOTHER_PART_OF_IT}", id=name)
+    for odd, name in (("/", "a-slash"), ("#", "a-hash"), ("?", "a-question-mark"),
+                      ("[", "a-bracket"), ("%", "a-percent-sign"), (" ", "a-space"),
+                      ("\N{ACCOUNT OF}", "a-character-that-holds-a-slash"))
+])
+def test_a_password_that_makes_an_address_unreadable_is_refused_without_being_said(
+    some_password: str, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    # As a deployment sets them: one by itself, and one inside a list.
+    monkeypatch.chdir(tmp_path)
+    an_address = f"http://bobi:{some_password}@some-host:9090"
+
+    Scenario() \
+        .given(
+            calling(lambda: monkeypatch.setenv("SOME_PLATFORM_URL", an_address)),
+            calling(lambda: monkeypatch.setenv("SOME_PLACES", f'[{{"url": "{an_address}"}}]'))
+        ) \
+        .when(attempting(lambda: _SomeSettings())) \
+        .then(all_of(
+            an_error_was_raised(ValidationError),
+            the_error_mentioned("some_platform_url"),
+            the_error_mentioned("some_places"),
+            _neither_part_of_the_password_was_said()
+        ))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("address", [
+    pytest.param(f"https://bobi:{A_PART_OF_A_PASSWORD}@some-host", id="a-user-and-a-password"),
+    pytest.param(f"https://:{A_PART_OF_A_PASSWORD}@some-host", id="a-password-alone"),
+    pytest.param(f"https://{A_PART_OF_A_PASSWORD}@some-host", id="a-user-alone")
+])
+def test_a_password_in_the_address_of_a_platform_asked_by_a_key_is_refused_without_being_said(
+    address: str
+) -> None:
+    Scenario() \
+        .given(address) \
+        .when(attempting(lambda: _SomeSettings(some_keyed_platform_url=address))) \
+        .then(all_of(
+            an_error_was_raised(ValidationError),
+            the_error_mentioned("some_keyed_platform_url"),
+            the_error_mentioned("a user or a password"),
+            _neither_part_of_the_password_was_said()
+        ))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("address", [
+    pytest.param("https://some-host:8097/api/", id="a-port-and-a-path"),
+    pytest.param("", id="nothing-at-all")
+])
+def test_the_address_of_a_platform_asked_by_a_key_is_kept_as_it_was_written(
+    address: str
+) -> None:
+    Scenario() \
+        .given(address) \
+        .when(lambda: _SomeSettings(some_keyed_platform_url=address).some_keyed_platform_url) \
+        .then(the_answer_was(address))
+
+
+@pytest.mark.unit
+def test_an_address_nobody_can_read_is_refused_where_a_password_would_be_too() -> None:
+    Scenario() \
+        .given(an_address := "https://some-host:kuki") \
+        .when(attempting(lambda: _SomeSettings(some_keyed_platform_url=an_address))) \
+        .then(all_of(
+            an_error_was_raised(ValidationError),
+            the_error_mentioned("no address that can be read")
+        ))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("setting", ["some_platform_url", "some_keyed_platform_url",
+                                     "some_kuki_url"])
+def test_a_mistyped_scheme_is_refused_without_saying_the_password_after_it(setting: str) -> None:
+    # A client that does not know the scheme says the whole address as it refuses it.
+    Scenario() \
+        .given(an_address := f"htps://bobi:{A_PART_OF_A_PASSWORD}@some-host:9090") \
+        .when(attempting(lambda: _SomeSettings.model_validate({setting: an_address}))) \
+        .then(all_of(
+            an_error_was_raised(ValidationError),
+            the_error_mentioned(setting),
+            _neither_part_of_the_password_was_said()
+        ))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("address", [
+    pytest.param("kuki://some-host:6379/1", id="a-host-and-a-port"),
+    pytest.param("kuki://", id="no-host"),
+    pytest.param("buki:///run/buki.sock", id="the-other-scheme"),
+    pytest.param("", id="nothing-at-all")
+])
+def test_an_address_over_the_schemes_a_package_names_is_kept_as_it_was_written(
+    address: str
+) -> None:
+    Scenario() \
+        .given(address) \
+        .when(lambda: _SomeSettings(some_kuki_url=address).some_kuki_url) \
+        .then(the_answer_was(address))
+
+
+@pytest.mark.unit
+def test_an_address_over_none_of_the_schemes_a_package_names_is_refused_with_how_one_is_written(
+) -> None:
+    Scenario() \
+        .given(an_address := "http://some-host:9090") \
+        .when(attempting(lambda: _SomeSettings(some_kuki_url=an_address))) \
+        .then(all_of(
+            an_error_was_raised(ValidationError),
+            the_error_mentioned(_AS_A_KUKI_ADDRESS_IS_WRITTEN)
+        ))
+
+
+def _neither_part_of_the_password_was_said() -> Assertion[BaseException]:
+    return all_of(the_logged_error_left_out(A_PART_OF_A_PASSWORD),
+                  the_logged_error_left_out(ANOTHER_PART_OF_IT))

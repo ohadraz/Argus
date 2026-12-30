@@ -20,7 +20,7 @@ from collections.abc import Callable, Mapping
 from datetime import datetime
 from typing import Any, Final
 
-from core import AdapterSettings, utc_now
+from core import AdapterSettings, PasswordlessAddressStr, utc_now
 from core.models import the_place_of
 from pydantic import Field
 from slack_sdk import WebClient
@@ -81,7 +81,7 @@ class SlackSettings(AdapterSettings):
     # reason the model provider's base URL works that way: pointing this at the
     # double is the only thing that selects it, so the real adapter, the real
     # client and the real argument encoding still run in every suite.
-    slack_base_url: str = Field(default="")
+    slack_base_url: PasswordlessAddressStr = Field(default="")
 
     # Where an incident is reported and where its postmortem is delivered. Two
     # channels rather than one: an incident's traffic is for whoever is on, and

@@ -11,17 +11,18 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Callable, Sequence
-from typing import Any, Final, Protocol, Self
+from typing import Annotated, Any, Final, Protocol, Self
 
 from core import (
     AdapterSettings,
     WrittenStr,
+    an_address_over,
     said_in_its_words,
     said_with_its_type,
     services_left_out,
     without_a_password,
 )
-from pydantic import BaseModel, ConfigDict, model_validator
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field, model_validator
 from redis.connection import ConnectionPool
 from redis.exceptions import RedisError
 
@@ -41,6 +42,14 @@ DEFAULT_HOST: Final = "localhost"
 DEFAULT_PORT: Final = 6379
 DEFAULT_DATABASE: Final = 0
 
+# What a setting that holds a cache's address is declared as: any the client dials, and it
+# dials its own host where one names none.
+CacheAddressStr = Annotated[str, AfterValidator(an_address_over(
+    "redis", "rediss", "unix",
+    written_as="redis://host:port, rediss://host:port or unix:///path/to/the/socket",
+    may_name_no_host=True
+))]
+
 
 class ServiceCache(BaseModel):
     """The address one service's cache answers at.
@@ -52,7 +61,7 @@ class ServiceCache(BaseModel):
 
     # The service, by the name its alerts call it.
     service: WrittenStr
-    url: WrittenStr
+    url: CacheAddressStr = Field(min_length=1)
 
 
 class RedisSettings(AdapterSettings):
@@ -82,7 +91,7 @@ class RedisSettings(AdapterSettings):
     # own monitoring posts to `host.docker.internal` to reach a host Argus runs
     # on. Two addresses for one cache, because the two parties are in different
     # places.
-    cache_url: str = "redis://localhost:6379"
+    cache_url: CacheAddressStr = "redis://localhost:6379"
     cache_urls: tuple[ServiceCache, ...] = ()
 
     @model_validator(mode="after")

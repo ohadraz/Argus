@@ -15,6 +15,7 @@ import httpx2
 from core import (
     UNREADABLE,
     AdapterSettings,
+    AddressStr,
     parse_iso,
     said_in_its_words,
     said_with_its_type,
@@ -46,7 +47,7 @@ class TargetServiceLogSettings(AdapterSettings):
     log served there is one service's, and nothing on the wire says whose.
     """
 
-    target_service_url: str = Field(default=..., min_length=1)
+    target_service_url: AddressStr = Field(default=..., min_length=1)
 
     def why_it_tells_no_services_apart(self, services: Sequence[str]) -> str:
         """Why this source reads several services as one, as whoever is refused a

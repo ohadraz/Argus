@@ -53,8 +53,6 @@ SOME_OTHER_CURRENCY = "eur"
 DONT_CARE_BASE_URL = "http://rates.invalid"
 DONT_CARE_RATE = Decimal("0.85")
 
-# An IPv6 host left unclosed: what the client refuses as no URL at all.
-A_BASE_URL_THAT_IS_NO_URL = "http://[::1"
 # A host with an empty label, which no name can be spelled as: the client takes the
 # URL, and fails to encode the host only as it dials.
 A_BASE_URL_WHOSE_HOST_CANNOT_BE_SPELLED = "http://rates..invalid"
@@ -196,15 +194,11 @@ def test_an_error_status_is_logged_without_the_password_in_the_provider_s_addres
 
 
 @pytest.mark.unit
-@pytest.mark.parametrize("some_base_url", [
-    pytest.param(A_BASE_URL_THAT_IS_NO_URL, id="no-url"),
-    pytest.param(A_BASE_URL_WHOSE_HOST_CANNOT_BE_SPELLED, id="a-host-that-cannot-be-spelled")
-])
-def test_a_base_url_that_is_no_url_says_no_rates_could_be_had(some_base_url: str) -> None:
+def test_a_base_url_whose_host_cannot_be_spelled_says_no_rates_could_be_had() -> None:
     # A deployment's typo, refused by the client before anything is asked - and
     # still a provider that could not be read, so still the caller's fallback.
     Scenario() \
-        .given(settings := _pointed_at(some_base_url)) \
+        .given(settings := _pointed_at(A_BASE_URL_WHOSE_HOST_CANNOT_BE_SPELLED)) \
         .when(
             attempting(lambda: rates_published_for(SOME_BASE_CURRENCY, settings=settings))
         ) \

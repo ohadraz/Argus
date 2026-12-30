@@ -43,6 +43,7 @@ from core import (
     AUTHORIZATION_HEADER,
     UNREADABLE,
     AdapterSettings,
+    AddressStr,
     WrittenStr,
     parse_iso,
     said_in_its_words,
@@ -189,7 +190,7 @@ class UnleashSettings(AdapterSettings):
 
     model_config = SettingsConfigDict(env_prefix="UNLEASH_")
 
-    base_url: str = Field(default=..., min_length=1)
+    base_url: AddressStr = Field(default=..., min_length=1)
     # Scoped to one environment by the provider, so the environment is the
     # token's rather than a parameter: evaluation cannot be asked about one it was
     # not given access to.

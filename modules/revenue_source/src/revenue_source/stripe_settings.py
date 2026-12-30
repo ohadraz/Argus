@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 
-from core import AdapterSettings
+from core import AdapterSettings, PasswordlessAddressStr
 
 
 class StripeSettings(AdapterSettings):
@@ -31,7 +31,7 @@ class StripeSettings(AdapterSettings):
     # at the shop's own Stripe-shaped endpoint is the only thing that selects
     # it: the seam sits below the SDK, so the vendor's request building, paging
     # and object model all still run.
-    stripe_base_url: str = ""
+    stripe_base_url: PasswordlessAddressStr = ""
     # The metadata key each charge names its service under, by the name the service's
     # alerts call it. Empty means every charge the account holds is the one service's.
     stripe_service_key: str = ""

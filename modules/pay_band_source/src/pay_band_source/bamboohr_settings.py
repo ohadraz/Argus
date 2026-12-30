@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Self
 
-from core import AdapterSettings
+from core import AdapterSettings, AddressStr
 from pydantic import Field, model_validator
 
 
@@ -27,7 +27,7 @@ class BambooHrSettings(AdapterSettings):
     hr_api_key: str = ""
     # Where the account the credential is of answers. Nothing by default, and
     # required beside a credential alone: a deployment with no HR system names none.
-    hr_base_url: str = ""
+    hr_base_url: AddressStr = ""
     # Short on purpose: the bands are wanted while a postmortem is being
     # written, and a document that waits a minute for a figure it can
     # legitimately report as absent is worse than one without it.

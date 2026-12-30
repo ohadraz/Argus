@@ -158,8 +158,8 @@ NO_CPU_USE_OF_THE_SERVICE = (
     "name or is scraped too seldom for its query's range"
 )
 
-# An IPv6 host left unclosed: what the client refuses as no URL at all.
-A_BASE_URL_THAT_IS_NO_URL = "http://[::1"
+# A host of numbers that is no IPv4 address: what the client refuses as no URL at all.
+A_HOST_THE_CLIENT_CANNOT_READ = "999.1.1.1"
 # A host with an empty label, which no name can be spelled as: the client takes the
 # URL, and fails to encode the host only as it dials.
 A_BASE_URL_WHOSE_HOST_CANNOT_BE_SPELLED = "http://prometheus..invalid"
@@ -336,37 +336,6 @@ def test_the_address_of_anothers_metrics_is_said_without_its_password() -> None:
         .then(all_of(
             an_error_was_raised(MetricsSourceUnavailable),
             the_error_mentioned(f"[http://{some_address}]"),
-            the_logged_error_left_out(SOME_PASSWORD)
-        ))
-
-
-@pytest.mark.unit
-@pytest.mark.parametrize("some_base_url", [
-    # The host ends at the slash, so what is before it is read as the port.
-    pytest.param(f"http://bobi:{SOME_PASSWORD}/kuki@prometheus.invalid", id="no-url"),
-    pytest.param(f"http://bobi:12/{SOME_PASSWORD}@prometheus.invalid", id="a-port-and-a-path"),
-    pytest.param(f"bobi:{SOME_PASSWORD}@prometheus.invalid", id="no-scheme")
-])
-def test_an_address_whose_password_cannot_be_told_from_the_rest_is_not_said(
-    some_base_url: str
-) -> None:
-    # Still the refusal, with which variable to correct: the address is not what is
-    # wrong with the question.
-    the_variable_a_deployment_declares_services_in = "TARGET_REPOSITORIES"
-    dont_care_minute = datetime(2026, 10, 4, 12, 0, tzinfo=UTC)
-
-    Scenario() \
-        .given(
-            settings := as_handed(PrometheusSettings)(prometheus_base_url=some_base_url)
-        ) \
-        .when(
-            attempting(lambda: buckets_between(
-                SOME_OTHER_SERVICE, dont_care_minute, dont_care_minute,
-                settings=settings, reported_by=SOME_SERVICE, rule_series=None))
-        ) \
-        .then(all_of(
-            an_error_was_raised(MetricsSourceUnavailable),
-            the_error_mentioned(the_variable_a_deployment_declares_services_in),
             the_logged_error_left_out(SOME_PASSWORD)
         ))
 
@@ -1655,14 +1624,13 @@ def test_a_request_that_failed_with_no_words_is_said_by_its_type() -> None:
 
 @pytest.mark.unit
 def test_a_base_url_the_client_cannot_read_is_named_by_its_variable_and_not_repeated() -> None:
-    # A password with a slash in it ends the host where the slash is, and the client
-    # quotes what is before it as a port it cannot read.
+    # Refused by the client before anything is asked, and not as the settings were read.
     some_minute = datetime(2026, 10, 4, 12, 0, tzinfo=UTC)
 
     Scenario() \
         .given(
             settings := as_handed(PrometheusSettings)(
-                prometheus_base_url=f"http://bobi:{SOME_PASSWORD}/kuki@prometheus.invalid"
+                prometheus_base_url=f"http://bobi:{SOME_PASSWORD}@{A_HOST_THE_CLIENT_CANNOT_READ}"
             )
         ) \
         .when(
@@ -1678,11 +1646,7 @@ def test_a_base_url_the_client_cannot_read_is_named_by_its_variable_and_not_repe
 
 
 @pytest.mark.unit
-@pytest.mark.parametrize("some_base_url", [
-    pytest.param(A_BASE_URL_THAT_IS_NO_URL, id="no-url"),
-    pytest.param(A_BASE_URL_WHOSE_HOST_CANNOT_BE_SPELLED, id="a-host-that-cannot-be-spelled")
-])
-def test_a_base_url_that_is_no_url_is_unavailability(some_base_url: str) -> None:
+def test_a_base_url_whose_host_cannot_be_spelled_is_unavailability() -> None:
     # A deployment's typo, refused by the client before anything is asked - and
     # still a Prometheus nothing could be read from, so still the port's.
     some_window_start = datetime(2026, 10, 4, 12, 0, tzinfo=UTC)
@@ -1690,7 +1654,9 @@ def test_a_base_url_that_is_no_url_is_unavailability(some_base_url: str) -> None
 
     Scenario() \
         .given(
-            settings := as_handed(PrometheusSettings)(prometheus_base_url=some_base_url)
+            settings := as_handed(PrometheusSettings)(
+                prometheus_base_url=A_BASE_URL_WHOSE_HOST_CANNOT_BE_SPELLED
+            )
         ) \
         .when(
             attempting(lambda: buckets_between(

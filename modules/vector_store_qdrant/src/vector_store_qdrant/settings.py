@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from core import AdapterSettings
+from core import AdapterSettings, AddressStr
 
 
 class QdrantSettings(AdapterSettings):
@@ -18,4 +18,4 @@ class QdrantSettings(AdapterSettings):
     for gRPC.
     """
 
-    qdrant_url: str = "http://localhost:6333"
+    qdrant_url: AddressStr = "http://localhost:6333"

@@ -56,8 +56,9 @@ from service_register_test.framework.register_world import (
 
 SOME_SERVICE = "io-shop"
 SOME_BASE_URL = "http://registry.invalid"
-# An IPv6 host left unclosed: what the client refuses as no URL at all.
-AN_ADDRESS_THAT_IS_NO_URL = "http://[::1"
+# A host with an empty label, which no name can be spelled as: the client takes the
+# URL, and fails to encode the host only as it dials.
+AN_ADDRESS_WHOSE_HOST_CANNOT_BE_SPELLED = "http://registry..invalid"
 SOME_SERVICE_PATH = "/registry/services/{service}"
 
 SOME_DEPENDENCY = ServiceDependency(name="io-pricing", purpose="prices a basket",
@@ -117,12 +118,12 @@ def test_a_register_nobody_answers_at_is_unavailable_and_says_why() -> None:
 
 
 @pytest.mark.unit
-def test_an_address_that_is_no_url_is_unavailable() -> None:
+def test_an_address_whose_host_cannot_be_spelled_is_unavailable() -> None:
     # A deployment's typo, refused by the client before anything is asked - and
     # still a register that could not be read, so still the port's failure.
     Scenario() \
         .given(register := TargetServiceRegister(as_handed(TargetServiceRegisterSettings)(
-            service_registry_base_url=AN_ADDRESS_THAT_IS_NO_URL,
+            service_registry_base_url=AN_ADDRESS_WHOSE_HOST_CANNOT_BE_SPELLED,
             service_registry_service_path=SOME_SERVICE_PATH
         ))) \
         .when(attempting(lambda: register.dependencies_of(SOME_SERVICE))) \

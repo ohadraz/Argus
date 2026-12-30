@@ -100,10 +100,8 @@ NOTIFY_LOG_ENTRY = "notify_log_entry"
 SERVICE_REFERENCE = "service_reference"
 SOME_SERVICE = "service-1"
 
-# A password a base URL carries, and what is left of one with a slash in it: the client
-# ends the host at the slash, and quotes what is before it as a port it cannot read.
+# A password a base URL carries.
 SOME_PASSWORD = "shuki-password"
-SOME_PASSWORD_WITH_A_SLASH = f"{SOME_PASSWORD}/kuki"
 # One letter longer than a label of a host's name may be.
 A_LABEL_TOO_LONG = "a" * 64
 # A key with a letter that is not ASCII, which no header can carry.
@@ -834,17 +832,14 @@ def _its_logged_chain_left_out(held: str) -> Assertion[Any]:
 @pytest.mark.unit
 @pytest.mark.parametrize("asking", EVERY_QUESTION)
 @pytest.mark.parametrize("some_base_url", [
-    pytest.param(f"http://bobi:{SOME_PASSWORD}@pagerduty.invalid", id="not-https"),
-    pytest.param(f"https://bobi:{SOME_PASSWORD_WITH_A_SLASH}@pagerduty.invalid", id="no-url"),
-    pytest.param(f"https://bobi:{SOME_PASSWORD}@{A_LABEL_TOO_LONG}.invalid",
-                 id="a-host-that-cannot-be-spelled")
+    pytest.param("http://pagerduty.invalid", id="not-https"),
+    pytest.param(f"https://{A_LABEL_TOO_LONG}.invalid", id="a-host-that-cannot-be-spelled")
 ])
 def test_a_base_url_nothing_can_be_asked_at_is_reported_unreadable_and_not_repeated(
     some_base_url: str, asking: Callable[[PagerDutySettings], object]
 ) -> None:
     # A deployment's typo, which the SDK refuses as it is built or as it asks. Whoever
-    # reads this has to correct the setting, so it is named; what it holds is not, since
-    # an address may carry a password.
+    # reads this has to correct the setting, so it is named.
     Scenario() \
         .given(
             settings := as_handed(PagerDutySettings)(pagerduty_api_key="dont care",
@@ -854,6 +849,19 @@ def test_a_base_url_nothing_can_be_asked_at_is_reported_unreadable_and_not_repea
         .then(all_of(
             _the_source_said_it_could_not_be_read(),
             the_error_mentioned("PAGERDUTY_BASE_URL"),
+            _its_logged_chain_left_out(some_base_url)
+        ))
+
+
+@pytest.mark.unit
+def test_a_password_in_the_base_url_is_refused_without_being_said() -> None:
+    # The SDK would send it in the key's place, and say it where nothing answered.
+    Scenario() \
+        .given(an_address := f"https://bobi:{SOME_PASSWORD}@pagerduty.invalid") \
+        .when(attempting(lambda: as_handed(PagerDutySettings)(
+            pagerduty_api_key="dont care", pagerduty_base_url=an_address))) \
+        .then(all_of(
+            the_error_mentioned("pagerduty_base_url"),
             _its_logged_chain_left_out(SOME_PASSWORD)
         ))
 

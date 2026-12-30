@@ -50,6 +50,7 @@ from core import (
     AUTHORIZATION_HEADER,
     BEARER_SCHEME,
     AdapterSettings,
+    AddressStr,
     parse_iso,
     said_in_its_words,
     said_with_its_type,
@@ -241,7 +242,7 @@ class GrafanaSettings(AdapterSettings):
 
     # A real Grafana is its root URL and nothing else; the demo Target Service
     # stands in for one under `/grafana`.
-    grafana_base_url: str = Field(default=..., min_length=1)
+    grafana_base_url: AddressStr = Field(default=..., min_length=1)
     # Empty means no credential is sent - the stand-in needs none, and a real
     # Grafana issues a service-account token for this.
     grafana_auth_token: str = ""

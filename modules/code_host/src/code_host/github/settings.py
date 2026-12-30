@@ -17,7 +17,7 @@ from __future__ import annotations
 
 from typing import Final, Self
 
-from core import AdapterSettings, without_a_password
+from core import AdapterSettings, AddressStr, without_a_password
 from pydantic import Field, model_validator
 
 # The environment variable a service's source paths were once read from, and the
@@ -31,7 +31,7 @@ THE_REPOSITORIES_DECLARED_IN: Final = "TARGET_REPOSITORIES"
 class GitHubApiSettings(AdapterSettings):
     """Where GitHub's API answers, which every caller of it has to be told."""
 
-    github_api_url: str = Field(default="https://api.github.com")
+    github_api_url: AddressStr = Field(default="https://api.github.com")
     # The name a service's source paths once went by. Read only to be refused
     # (`_no_retired_names`): what is read is what the service's entry says, whatever
     # this holds.

@@ -63,7 +63,7 @@ from anthropic.types import (
     ToolParam,
 )
 from anthropic.types.message_create_params import MessageCreateParamsBase
-from core import AdapterSettings, said_in_its_words, without_a_password
+from core import AdapterSettings, AddressStr, said_in_its_words, without_a_password
 from pydantic import Field
 
 from llm_anthropic.bounding import within_the_time
@@ -520,7 +520,7 @@ class AnthropicSettings(AdapterSettings):
     # at the test double is the *only* thing that selects it: the seam sits
     # below the SDK, so the real adapter, the real `messages.parse` and the real
     # schema transform still run.
-    anthropic_base_url: str = Field(default="")
+    anthropic_base_url: AddressStr = Field(default="")
     # Where the grounding judge's requests go, which is a stand-in of its own
     # wherever every agent's is one: a replay serves each stand-in's calls in
     # the order they were recorded, and the grounding judge's calls are not the
@@ -528,7 +528,7 @@ class AnthropicSettings(AdapterSettings):
     # real API too (`for_the_grounding_judge` refuses the rest). The grounding
     # judge's alone: Code-Fix's explanation judge is answered where every agent
     # is, in the incident's own series.
-    grounding_judge_anthropic_base_url: str = Field(default="")
+    grounding_judge_anthropic_base_url: AddressStr = Field(default="")
 
     # Which model answers each agent. Per agent rather than once, because the
     # agents are not the same shape of work (each agent's own settings say how

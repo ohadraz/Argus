@@ -36,6 +36,7 @@ from core import (
     BEARER_SCHEME,
     UNREADABLE,
     AdapterSettings,
+    AddressStr,
     parse_iso,
     said_in_its_words,
     said_with_its_type,
@@ -235,7 +236,7 @@ class ArgoCdServerSettings(AdapterSettings):
     pointing these at one is the only change needed.
     """
 
-    argocd_base_url: str = Field(default=..., min_length=1)
+    argocd_base_url: AddressStr = Field(default=..., min_length=1)
     # The name the platform records Argus's own actions under - the account the
     # write tier's credential belongs to, which Argo CD writes on each history
     # entry as `initiatedBy.username`. The counterpart of the flag provider's

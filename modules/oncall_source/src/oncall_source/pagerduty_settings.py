@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from core import AdapterSettings
+from core import AdapterSettings, PasswordlessAddressStr
 
 
 class PagerDutySettings(AdapterSettings):
@@ -24,7 +24,7 @@ class PagerDutySettings(AdapterSettings):
     # at `pagerduty_double` is the only thing that selects it: the seam sits
     # below the SDK, so the vendor's request building and error vocabulary
     # still run.
-    pagerduty_base_url: str = ""
+    pagerduty_base_url: PasswordlessAddressStr = ""
     # Whether the provider's certificate is checked. True everywhere that
     # matters: PagerDuty's own certificate is real. False only against the
     # double on this machine, which mints itself a certificate nobody has any

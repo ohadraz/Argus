@@ -38,6 +38,7 @@ from argus_testkit import (
     one_record_was_logged,
     the_answer_was,
     the_error_mentioned,
+    the_logged_error_left_out,
 )
 from chat_platform.port import Handshake
 from chat_platform.slack import (
@@ -66,6 +67,8 @@ from slack_sdk.errors import SlackApiError
 THE_CHAT_PLATFORM = "Slack"
 
 SOME_PERSON = "U-some-person"
+# A password an address carries.
+SOME_PASSWORD = "kukibuki"
 SOME_MOMENT = datetime(2026, 10, 10, 3, 30, tzinfo=UTC)
 
 
@@ -337,6 +340,19 @@ def test_a_slack_channel_given_by_id_is_kept(
         .then(
             _it_kept(field, some_channel_id)
         )
+
+
+@pytest.mark.unit
+def test_a_password_in_the_address_of_slack_is_refused_without_being_said() -> None:
+    # The SDK takes it for a part of the host, reaches nobody, and logs the whole address.
+    Scenario() \
+        .given(an_address := f"https://bobi:{SOME_PASSWORD}@slack.invalid/api/") \
+        .when(attempting(lambda: as_handed(SlackSettings)(slack_base_url=an_address))) \
+        .then(all_of(
+            an_error_was_raised(ValidationError),
+            the_error_mentioned("slack_base_url"),
+            the_logged_error_left_out(SOME_PASSWORD)
+        ))
 
 
 def _it_kept(field: str, expected: object) -> Assertion[SlackSettings]:

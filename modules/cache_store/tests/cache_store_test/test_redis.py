@@ -29,6 +29,7 @@ from argus_testkit import (
     attempting,
     the_answer_was,
     the_error_mentioned,
+    the_logged_error_left_out,
 )
 from cache_store import CacheStoreUnavailable, DiscardUnaccounted
 from cache_store.redis import (
@@ -411,8 +412,8 @@ def test_caches_that_tell_no_key_s_service_are_refused(
     pytest.param("redis://cache.invalid:6380", id="another-port"),
     pytest.param("redis://cache.invalid:6379/1", id="another-database-in-the-path"),
     pytest.param("redis://cache.invalid:6379?db=1", id="another-database-in-the-query"),
-    pytest.param("unix:///run/cache.sock", id="a-socket"),
-    pytest.param("redis://cache.invalid:kuki", id="one-the-client-cannot-read")
+    pytest.param("rediss://other-cache.invalid:6379", id="another-host-over-tls"),
+    pytest.param("unix:///run/cache.sock", id="a-socket")
 ])
 def test_a_database_of_its_own_for_each_service_is_accepted(another_address: str) -> None:
     Scenario() \
@@ -438,7 +439,7 @@ def test_an_address_naming_no_host_is_the_local_one() -> None:
 @pytest.mark.unit
 @pytest.mark.parametrize(("one_address", "another_address"), [
     pytest.param("unix:///run/cache.sock", "unix:///run/other-cache.sock", id="sockets"),
-    pytest.param("redis://cache.invalid:kuki", "redis://cache.invalid:buki",
+    pytest.param("redis://cache.invalid?db=kuki", "redis://cache.invalid?db=buki",
                  id="ones-the-client-cannot-read")
 ])
 def test_two_addresses_at_no_port_are_two_databases(one_address: str,
@@ -455,7 +456,7 @@ def test_two_addresses_at_no_port_are_two_databases(one_address: str,
 @pytest.mark.unit
 @pytest.mark.parametrize("a_place", [
     pytest.param("cache.invalid:6379", id="one-the-client-reads"),
-    pytest.param("cache.invalid:kuki", id="one-the-client-cannot-read")
+    pytest.param("cache.invalid?db=kuki", id="one-the-client-cannot-read")
 ])
 def test_an_address_two_services_share_is_refused_without_being_said(a_place: str) -> None:
     # An address may carry its password, and what refuses a start is printed.
@@ -467,6 +468,22 @@ def test_an_address_two_services_share_is_refused_without_being_said(a_place: st
                                    for service in (SOME_SERVICE, SOME_OTHER_SERVICE))) \
         .when(attempting(lambda: as_handed(RedisSettings)(cache_urls=cache_urls))) \
         .then(_it_never_says(some_password))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("scheme", ["http", "reddis"])
+def test_an_address_the_client_does_not_dial_is_refused_without_being_said(scheme: str) -> None:
+    some_password = "kuki-password"
+
+    Scenario() \
+        .given(an_address := f"{scheme}://:{some_password}@cache.invalid:6379") \
+        .when(attempting(lambda: as_handed(RedisSettings)(cache_url=an_address))) \
+        .then(all_of(
+            an_error_was_raised(ValueError),
+            the_error_mentioned("cache_url"),
+            the_error_mentioned("redis://host:port"),
+            the_logged_error_left_out(some_password)
+        ))
 
 
 @pytest.mark.unit

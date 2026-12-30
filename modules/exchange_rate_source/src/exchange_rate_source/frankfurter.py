@@ -23,7 +23,7 @@ from decimal import Decimal
 from typing import Any, Final
 
 import httpx2
-from core import UNREADABLE, AdapterSettings, said_in_its_words, said_with_its_type
+from core import UNREADABLE, AdapterSettings, AddressStr, said_in_its_words, said_with_its_type
 from http_applying import REQUEST_FAILED, raise_for_status, the_status_said
 from incident_cost import PublishedRates
 
@@ -39,7 +39,7 @@ class FrankfurterSettings(AdapterSettings):
     deployment that configures nothing still converts.
     """
 
-    exchange_rate_base_url: str = "https://api.frankfurter.dev"
+    exchange_rate_base_url: AddressStr = "https://api.frankfurter.dev"
 
 
 # How the request is made. Injected rather than called outright so a test can

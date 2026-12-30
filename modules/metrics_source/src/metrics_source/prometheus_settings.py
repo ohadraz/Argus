@@ -6,7 +6,7 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 from typing import Annotated, Final, Self
 
-from core import AdapterSettings
+from core import AdapterSettings, AddressStr
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
 
 # Where a declared query says which service it asks about: the place of the label's
@@ -71,7 +71,7 @@ class PrometheusSettings(AdapterSettings):
     needs does not import the client that talks to it.
     """
 
-    prometheus_base_url: str = Field(default=..., min_length=1)
+    prometheus_base_url: AddressStr = Field(default=..., min_length=1)
 
     # The label whose value is a service's name on every series Argus reads. Every
     # exporter asked has to carry it, and not the service's own client alone: the

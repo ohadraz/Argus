@@ -19,6 +19,7 @@ import httpx2
 from core import (
     UNREADABLE,
     AdapterSettings,
+    AddressStr,
     said_in_its_words,
     said_with_its_type,
     text_under,
@@ -79,7 +80,7 @@ class TargetServiceRegisterSettings(AdapterSettings):
 
     # Where the organisation's service register answers. The demo Target Service
     # stands in for one.
-    service_registry_base_url: str = Field(default=..., min_length=1)
+    service_registry_base_url: AddressStr = Field(default=..., min_length=1)
     # A template, as the deploy reader's paths are, so a register with one route
     # per service and one with a single route are the same setting at different
     # values. A path carrying no placeholder formats to itself.

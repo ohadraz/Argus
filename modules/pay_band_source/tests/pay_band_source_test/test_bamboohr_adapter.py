@@ -73,8 +73,9 @@ SOME_BAND = PayBand(minimum=Decimal(150_000), midpoint=Decimal(175_000),
 DONT_CARE_URL = "http://hr.example"
 DONT_CARE_WORKING_YEAR = 2_080.0
 
-# An IPv6 host left unclosed: what the client refuses as no URL at all.
-A_BASE_URL_THAT_IS_NO_URL = "http://[::1"
+# A host with an empty label, which no name can be spelled as: the client takes the
+# URL, and fails to encode the host only as it dials.
+A_BASE_URL_WHOSE_HOST_CANNOT_BE_SPELLED = "http://hr..invalid"
 
 
 @pytest.mark.unit
@@ -397,13 +398,16 @@ def test_an_error_status_is_logged_without_the_password_in_the_source_s_address(
 
 
 @pytest.mark.unit
-def test_a_base_url_that_is_no_url_is_a_source_that_could_not_be_read() -> None:
+def test_a_base_url_whose_host_cannot_be_spelled_is_a_source_that_could_not_be_read() -> None:
     # A deployment's typo, refused by the client before anything is asked - and
     # still a source nothing could be read from, so the minutes stay unpriced
     # rather than the whole write-up failing on it. A key is configured, so the
     # source is really asked.
     Scenario() \
-        .given(settings := _settings_with(SOME_KEY, base_url=A_BASE_URL_THAT_IS_NO_URL)) \
+        .given(
+            settings := _settings_with(SOME_KEY,
+                                       base_url=A_BASE_URL_WHOSE_HOST_CANNOT_BE_SPELLED)
+        ) \
         .when(
             attempting(lambda: pay_bands(settings=settings,
                                          working_hours_a_year=DONT_CARE_WORKING_YEAR))

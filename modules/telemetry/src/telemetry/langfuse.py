@@ -13,7 +13,7 @@ from __future__ import annotations
 import base64
 from typing import Final
 
-from core import AUTHORIZATION_HEADER, BASIC_SCHEME, AdapterSettings
+from core import AUTHORIZATION_HEADER, BASIC_SCHEME, AdapterSettings, AddressStr
 from pydantic import Field
 
 from telemetry.destinations import Destination, Signal
@@ -34,7 +34,7 @@ class LangfuseSettings(AdapterSettings):
     keeping its traces to itself.
     """
 
-    langfuse_base_url: str = Field(default="")
+    langfuse_base_url: AddressStr = Field(default="")
     langfuse_public_key: str = Field(default="")
     langfuse_secret_key: str = Field(default="")
 

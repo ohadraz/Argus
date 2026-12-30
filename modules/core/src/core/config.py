@@ -3,6 +3,8 @@ from __future__ import annotations
 from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+from core.addresses import AddressStr
+
 
 class DeclaredSettings(BaseSettings):
     """What one module reads from the environment, declared by that module.
@@ -82,7 +84,7 @@ class TelemetrySettings(DeclaredSettings):
     #
     # The headers are OTel's own format - comma-separated `key=value` pairs -
     # and are where a backend's credential goes.
-    otel_exporter_otlp_endpoint: str = Field(default="")
+    otel_exporter_otlp_endpoint: AddressStr = Field(default="")
     otel_exporter_otlp_headers: str = Field(default="")
 
     # The lowest level a process logs at, by the stdlib's own names. INFO is a
