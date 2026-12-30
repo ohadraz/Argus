@@ -2066,6 +2066,13 @@ _LOOPBACK: Final = "127.0.0.1"
 # where Docker Desktop publishes, and loopback, where a double listens.
 _HELD_ON: Final = ("0.0.0.0", _LOOPBACK)
 
+# Where a server that containers and this host both ask listens: on every
+# interface, IPv6's as well as IPv4's, which is what no host at all says to
+# uvicorn. `0.0.0.0` is IPv4's alone, and a client that tries `[::1]` first may
+# then wait two seconds on each connection to `localhost` before it tries
+# `127.0.0.1` (measured 2026-12-30): twenty on the replay's clock.
+_EVERY_INTERFACE: Final = ""
+
 
 # The services `e2e` runs locally rather than in docker-compose (design.md's
 # decision), in start order: name, how to launch it, and the URL that proves
@@ -2596,14 +2603,14 @@ _LOCAL_SERVICES: list[tuple[str, list[str], str | None]] = [
         # listening only on `127.0.0.1` is not reachable from there however the
         # container spells the host.
         "web",
-        ["-m", "apps.web", "--host", "0.0.0.0", "--port", "8000"],
+        ["-m", "apps.web", "--host", _EVERY_INTERFACE, "--port", "8000"],
         "http://localhost:8000/openapi.json"
     ),
     (
         # What the vendors deliver to (spec §19). On every interface, as the pages are:
         # who may reach either is knowingly left aside (spec §14).
         "webhooks",
-        ["-m", "apps.webhooks", "--host", "0.0.0.0", "--port", "8001"],
+        ["-m", "apps.webhooks", "--host", _EVERY_INTERFACE, "--port", "8001"],
         "http://localhost:8001/health"
     ),
     (
