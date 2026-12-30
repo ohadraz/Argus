@@ -12,7 +12,7 @@ from datetime import UTC, datetime
 from unittest.mock import Mock, create_autospec
 
 from agent_runtime import ToolCall
-from core import new_id
+from core import new_id, to_iso
 from incident_events import Narrator, Publisher
 from investigation_agent.retrieval import (
     ChangeFetcher,
@@ -33,7 +33,9 @@ from investigation_agent_test.framework.builders.configuration import (
 # the alert, which is the ordinary shape: something started, and a rule
 # noticed it afterwards.
 AN_ONSET = datetime(2026, 8, 29, 22, 15, tzinfo=UTC)
-AN_ALERT_TIME = "2026-08-29T22:20:00Z"
+AN_ALERT_MOMENT = datetime(2026, 8, 29, 22, 20, tzinfo=UTC)
+# As a window says it, asked for by the model or asked of a port.
+AN_ALERT_TIME = to_iso(AN_ALERT_MOMENT)
 A_SERVICE = "io-shop"
 
 
@@ -43,7 +45,7 @@ def a_dispatcher(reads_metrics: Mock | None = None,
                  reads_dependencies: Mock | None = None,
                  reads_a_deployment: Mock | None = None,
                  reads_the_rollout: Mock | None = None,
-                 alert_time: str | None = AN_ALERT_TIME,
+                 alert_time: datetime | None = AN_ALERT_MOMENT,
                  *, readings_cover_the_incident: bool = True,
                  rule: str | None = None,
                  narrator: Narrator | None = None) -> Dispatcher:

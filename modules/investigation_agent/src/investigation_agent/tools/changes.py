@@ -22,7 +22,7 @@ from typing import Final
 
 from agent_runtime import ToolCall, ToolDefinition
 from anomaly import the_end_of_the_onset
-from core import parse_iso, the_second, to_iso
+from core import the_second, to_iso
 from evidence_contract import EvidenceWindows
 from incident_events import ChangesRetrieved, Narrator, RetrievalRequested
 from investigation_contract import Reading, RetrievalChannel
@@ -62,7 +62,7 @@ def changes_tool() -> ToolDefinition:
 def read_changes(call: ToolCall,
                  service: str,
                  onset: datetime,
-                 alert_time: str | None,
+                 alert_time: datetime | None,
                  *,
                  readings_cover_the_incident: bool,
                  fetch_change_events: ChangeFetcher,
@@ -104,7 +104,7 @@ def read_changes(call: ToolCall,
     # never said when it fired leaves the onset as the only instant there is,
     # and a window ending nowhere is not an improvement on one ending early.
     the_incident_could_have_begun_until = (
-        parse_iso(alert_time)
+        alert_time
         if not readings_cover_the_incident and alert_time is not None
         else the_end_of_the_onset(onset)
     )

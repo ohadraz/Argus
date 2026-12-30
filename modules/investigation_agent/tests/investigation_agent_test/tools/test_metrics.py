@@ -9,6 +9,7 @@ that an alert with no start time still gets read.
 
 from __future__ import annotations
 
+from datetime import timedelta
 from unittest.mock import Mock, call, create_autospec
 
 import pytest
@@ -31,6 +32,7 @@ from investigation_contract import Reading, RetrievalChannel
 from investigation_agent_test.framework.assertions.tool_results import the_result_failed
 from investigation_agent_test.framework.builders.dispatcher import (
     A_SERVICE,
+    AN_ALERT_MOMENT,
     AN_ALERT_TIME,
     a_call_to,
     a_dispatcher,
@@ -220,13 +222,13 @@ def test_the_metrics_read_around_a_moment_with_a_fraction_are_the_ones_a_walk_sa
     # A walk is saved with every moment to the second. A reading that kept the
     # fraction would be unequal to the one a resumed walk hands back, and the
     # same minutes would be read twice.
-    an_alert_time_with_a_fraction = "2026-08-29T22:20:07.250Z"
+    an_alert_time_with_a_fraction = AN_ALERT_MOMENT + timedelta(seconds=7, milliseconds=250)
 
     Scenario() \
         .given(
             as_the_walk_saved_it := Reading(
                 RetrievalChannel.METRICS,
-                window_start=the_second(parse_iso(an_alert_time_with_a_fraction))
+                window_start=the_second(an_alert_time_with_a_fraction)
             )
         ) \
         .when(

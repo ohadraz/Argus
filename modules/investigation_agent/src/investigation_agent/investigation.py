@@ -65,7 +65,7 @@ from conversation_contract import (
     labelled,
     not_yet_shown,
 )
-from core import said_in_its_words, to_iso
+from core import said_in_its_words, the_second, to_iso
 from core.models import Alert
 from core.replay import Recorder
 from core.still_wanted import StillWanted
@@ -389,7 +389,8 @@ class Investigator:
         of it; one written since rides on the next tool result. `final_answer` is
         refused while a lead shown is unweighed and a turn remains to weigh it in.
         """
-        alert_time = to_iso(alert.started_at) if alert.started_at is not None else None
+        # To the second, as every window and every text made from it is said.
+        alert_time = the_second(alert.started_at) if alert.started_at is not None else None
         narrator = Narrator(incident_id, self.publisher)
         speak = self.conversations(
             incident_id,
@@ -1480,7 +1481,7 @@ def _nothing_determined(alert: Alert,
 
 
 def _read_until_the_alarms_minute(alert: Alert,
-                                  alert_time: str | None,
+                                  anchored_on: str | None,
                                   metric_buckets: list[MetricBucket],
                                   fetch_metrics: MetricsFetcher,
                                   settings: InvestigationSettings,
@@ -1504,7 +1505,7 @@ def _read_until_the_alarms_minute(alert: Alert,
         sleep(settings.metrics_recheck_interval_seconds)
 
         try:
-            read_again = fetch_metrics(service=alert.service, alert_time=alert_time,
+            read_again = fetch_metrics(service=alert.service, alert_time=anchored_on,
                                        rule=alert.rule)
         except Exception:
             logger.warning("metrics could not be read again", exc_info=True)
@@ -1519,7 +1520,7 @@ def _read_until_the_alarms_minute(alert: Alert,
 
 
 def _the_metrics_read(alert: Alert,
-                      alert_time: str | None,
+                      alert_time: datetime | None,
                       fetch_metrics: MetricsFetcher,
                       settings: InvestigationSettings,
                       thresholds: AnomalyThresholds,
@@ -1535,15 +1536,17 @@ def _the_metrics_read(alert: Alert,
     # metrics tool's own (spec §16), not this loop's to name. Read for the rule
     # that paged, so the onset is measured on the series it fired on as well as
     # on the five.
+    anchored_on = to_iso(alert_time) if alert_time is not None else None
+
     narrator.say(
         RetrievalRequested,
         incident_id=narrator.incident_id,
         channel=RetrievalChannel.METRICS,
-        window_start=alert_time
+        window_start=anchored_on
     )
 
     try:
-        metric_buckets = fetch_metrics(service=alert.service, alert_time=alert_time,
+        metric_buckets = fetch_metrics(service=alert.service, alert_time=anchored_on,
                                        rule=alert.rule)
         metrics_answered = True
     except Exception as unanswered:
@@ -1577,7 +1580,7 @@ def _the_metrics_read(alert: Alert,
         # what fired. Read again until it is there, or until the wait allowed
         # runs out: only a window reaching it can call the alarm false.
         metric_buckets = _read_until_the_alarms_minute(
-            alert, alert_time, metric_buckets, fetch_metrics, settings, sleep
+            alert, anchored_on, metric_buckets, fetch_metrics, settings, sleep
         )
 
     # Only for a read that answered: one that did not is already said above, and

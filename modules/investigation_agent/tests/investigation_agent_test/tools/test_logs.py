@@ -44,6 +44,7 @@ from investigation_agent_test.framework.builders.configuration import (
 )
 from investigation_agent_test.framework.builders.dispatcher import (
     A_SERVICE,
+    AN_ALERT_MOMENT,
     AN_ALERT_TIME,
     AN_ONSET,
     a_call_to,
@@ -58,7 +59,7 @@ SOME_LINES_IN_THE_WINDOW = 5
 SOME_LINES_THAT_FIT = 3
 # Where such a window starts: early enough before the alert that every one of
 # its lines, a minute apart, falls inside it.
-A_WINDOW_START = to_iso(parse_iso(AN_ALERT_TIME) - timedelta(minutes=2 * SOME_LINES_IN_THE_WINDOW))
+A_WINDOW_START = to_iso(AN_ALERT_MOMENT - timedelta(minutes=2 * SOME_LINES_IN_THE_WINDOW))
 # How many times a line too long for one read repeats its payload: enough that
 # it is plainly longer than the line around it.
 SOME_PAYLOAD_REPEATS = 20
@@ -252,7 +253,7 @@ def test_a_window_longer_than_one_read_shows_its_last_lines_and_says_how_many_we
         .when(
             lambda: read_logs(
                 a_call_to(LOGS_TOOL, window_start=A_WINDOW_START, window_end=AN_ALERT_TIME),
-                A_SERVICE, AN_ONSET, AN_ALERT_TIME, some_fetch_logs, [],
+                A_SERVICE, AN_ONSET, AN_ALERT_MOMENT, some_fetch_logs, [],
                 Narrator(SOME_INCIDENT, published.append),
                 some_investigation_settings(
                     log_ceiling_characters=a_ceiling_holding_the_last_few
@@ -281,7 +282,7 @@ def test_a_read_whose_last_line_is_whole_never_says_it_was_cut() -> None:
         .when(
             lambda: read_logs(
                 a_call_to(LOGS_TOOL, window_start=A_WINDOW_START, window_end=AN_ALERT_TIME),
-                A_SERVICE, AN_ONSET, AN_ALERT_TIME, some_fetch_logs, [],
+                A_SERVICE, AN_ONSET, AN_ALERT_MOMENT, some_fetch_logs, [],
                 DONT_CARE_NARRATOR,
                 some_investigation_settings(
                     log_ceiling_characters=a_ceiling_holding_the_last_few
@@ -315,7 +316,7 @@ def test_what_was_left_out_is_counted_in_lines_and_not_in_entries() -> None:
         .when(
             lambda: read_logs(
                 a_call_to(LOGS_TOOL, window_start=A_WINDOW_START, window_end=AN_ALERT_TIME),
-                A_SERVICE, AN_ONSET, AN_ALERT_TIME, some_fetch_logs, [],
+                A_SERVICE, AN_ONSET, AN_ALERT_MOMENT, some_fetch_logs, [],
                 DONT_CARE_NARRATOR,
                 some_investigation_settings(
                     log_ceiling_characters=a_ceiling_holding_the_last_alone
@@ -348,7 +349,7 @@ def test_argus_lines_about_a_read_come_before_the_fence_and_only_the_service_s_i
         .when(
             lambda: read_logs(
                 a_call_to(LOGS_TOOL, window_start=A_WINDOW_START, window_end=AN_ALERT_TIME),
-                A_SERVICE, AN_ONSET, AN_ALERT_TIME, some_fetch_logs, [],
+                A_SERVICE, AN_ONSET, AN_ALERT_MOMENT, some_fetch_logs, [],
                 DONT_CARE_NARRATOR,
                 some_investigation_settings(
                     log_ceiling_characters=a_ceiling_holding_the_last_few
@@ -381,7 +382,7 @@ def test_what_the_read_tier_says_of_a_read_is_told_before_the_fence_and_never_pu
         .when(
             lambda: read_logs(
                 a_call_to(LOGS_TOOL, window_start=A_WINDOW_START, window_end=AN_ALERT_TIME),
-                A_SERVICE, AN_ONSET, AN_ALERT_TIME, some_fetch_logs, [],
+                A_SERVICE, AN_ONSET, AN_ALERT_MOMENT, some_fetch_logs, [],
                 Narrator(SOME_INCIDENT, published.append),
                 some_investigation_settings(),
                 some_evidence_windows()
@@ -409,7 +410,7 @@ def test_a_window_holding_only_what_the_read_tier_said_is_a_window_with_no_lines
         .when(
             lambda: read_logs(
                 a_call_to(LOGS_TOOL, window_start=A_WINDOW_START, window_end=AN_ALERT_TIME),
-                A_SERVICE, AN_ONSET, AN_ALERT_TIME, some_fetch_logs, [],
+                A_SERVICE, AN_ONSET, AN_ALERT_MOMENT, some_fetch_logs, [],
                 DONT_CARE_NARRATOR,
                 some_investigation_settings(),
                 some_evidence_windows()
@@ -437,7 +438,7 @@ def test_a_window_the_service_logged_nothing_in_is_said_in_argus_words_alone() -
         .when(
             lambda: read_logs(
                 a_call_to(LOGS_TOOL, window_start=A_WINDOW_START, window_end=AN_ALERT_TIME),
-                A_SERVICE, AN_ONSET, AN_ALERT_TIME, some_fetch_logs, [],
+                A_SERVICE, AN_ONSET, AN_ALERT_MOMENT, some_fetch_logs, [],
                 DONT_CARE_NARRATOR,
                 some_investigation_settings(),
                 some_evidence_windows()
@@ -461,7 +462,7 @@ def test_a_window_of_exactly_one_read_is_shown_whole_with_nothing_said_left_out(
         .when(
             lambda: read_logs(
                 a_call_to(LOGS_TOOL, window_start=A_WINDOW_START, window_end=AN_ALERT_TIME),
-                A_SERVICE, AN_ONSET, AN_ALERT_TIME, some_fetch_logs, [],
+                A_SERVICE, AN_ONSET, AN_ALERT_MOMENT, some_fetch_logs, [],
                 Narrator(SOME_INCIDENT, published.append),
                 some_investigation_settings(log_ceiling_characters=a_ceiling_holding_all_of_them),
                 some_evidence_windows()
@@ -490,7 +491,7 @@ def test_a_last_line_longer_than_one_read_is_shown_cut_and_said_to_be() -> None:
         .when(
             lambda: read_logs(
                 a_call_to(LOGS_TOOL, window_start=A_WINDOW_START, window_end=AN_ALERT_TIME),
-                A_SERVICE, AN_ONSET, AN_ALERT_TIME, some_fetch_logs, [],
+                A_SERVICE, AN_ONSET, AN_ALERT_MOMENT, some_fetch_logs, [],
                 Narrator(SOME_INCIDENT, published.append),
                 some_investigation_settings(log_ceiling_characters=a_ceiling_one_short_of_it),
                 some_evidence_windows()
@@ -509,7 +510,7 @@ def test_a_window_both_clamped_and_cut_says_the_clamp_first_and_the_cut_next() -
     # service at all, and the cut which of those the model is shown.
     some_lines = _some_log_lines(SOME_LINES_IN_THE_WINDOW)
     a_window_start_beyond_the_maximum = to_iso(
-        parse_iso(AN_ALERT_TIME) - timedelta(minutes=A_LOG_CEILING_IN_MINUTES * 2)
+        AN_ALERT_MOMENT - timedelta(minutes=A_LOG_CEILING_IN_MINUTES * 2)
     )
 
     Scenario() \
@@ -521,7 +522,7 @@ def test_a_window_both_clamped_and_cut_says_the_clamp_first_and_the_cut_next() -
             lambda: read_logs(
                 a_call_to(LOGS_TOOL, window_start=a_window_start_beyond_the_maximum,
                           window_end=AN_ALERT_TIME),
-                A_SERVICE, AN_ONSET, AN_ALERT_TIME, some_fetch_logs, [],
+                A_SERVICE, AN_ONSET, AN_ALERT_MOMENT, some_fetch_logs, [],
                 DONT_CARE_NARRATOR,
                 some_investigation_settings(log_ceiling_characters=a_ceiling_holding_one),
                 some_evidence_windows()
@@ -593,7 +594,7 @@ def test_a_narrowed_read_says_what_it_was_narrowed_to_before_its_lines() -> None
             lambda: read_logs(
                 a_call_to(LOGS_TOOL, window_start=A_WINDOW_START, window_end=AN_ALERT_TIME,
                           containing=SOME_TEXT_TO_NARROW_BY),
-                A_SERVICE, AN_ONSET, AN_ALERT_TIME, some_fetch_logs, [],
+                A_SERVICE, AN_ONSET, AN_ALERT_MOMENT, some_fetch_logs, [],
                 DONT_CARE_NARRATOR,
                 some_investigation_settings(),
                 some_evidence_windows()
@@ -624,7 +625,7 @@ def test_a_narrowed_read_that_matched_no_line_says_no_line_contained_the_text() 
             lambda: read_logs(
                 a_call_to(LOGS_TOOL, window_start=A_WINDOW_START, window_end=AN_ALERT_TIME,
                           containing=SOME_TEXT_TO_NARROW_BY),
-                A_SERVICE, AN_ONSET, AN_ALERT_TIME, some_fetch_logs, [],
+                A_SERVICE, AN_ONSET, AN_ALERT_MOMENT, some_fetch_logs, [],
                 DONT_CARE_NARRATOR,
                 some_investigation_settings(),
                 some_evidence_windows()
@@ -651,7 +652,7 @@ def test_a_blank_text_to_narrow_by_is_refused_with_nothing_read_or_said(blank_te
         .when(
             lambda: read_logs(
                 a_call_to(LOGS_TOOL, containing=blank_text),
-                A_SERVICE, AN_ONSET, AN_ALERT_TIME, some_fetch_logs, [],
+                A_SERVICE, AN_ONSET, AN_ALERT_MOMENT, some_fetch_logs, [],
                 Narrator(SOME_INCIDENT, published.append),
                 some_investigation_settings(),
                 some_evidence_windows()
@@ -683,7 +684,7 @@ def test_a_text_to_narrow_by_that_is_not_text_is_refused_with_nothing_read_or_sa
             lambda: read_logs(
                 ToolCall(id=DONT_CARE_CALL_ID, name=LOGS_TOOL,
                          arguments={CONTAINING_ARG: not_text}),
-                A_SERVICE, AN_ONSET, AN_ALERT_TIME, some_fetch_logs, [],
+                A_SERVICE, AN_ONSET, AN_ALERT_MOMENT, some_fetch_logs, [],
                 Narrator(SOME_INCIDENT, published.append),
                 some_investigation_settings(),
                 some_evidence_windows()
@@ -780,7 +781,7 @@ def test_a_narrowed_read_is_published_as_narrowed_when_asked_and_when_read() -> 
             lambda: read_logs(
                 a_call_to(LOGS_TOOL, window_start=A_WINDOW_START, window_end=AN_ALERT_TIME,
                           containing=SOME_TEXT_TO_NARROW_BY),
-                A_SERVICE, AN_ONSET, AN_ALERT_TIME, some_fetch_logs, [],
+                A_SERVICE, AN_ONSET, AN_ALERT_MOMENT, some_fetch_logs, [],
                 Narrator(SOME_INCIDENT, published.append),
                 some_investigation_settings(),
                 some_evidence_windows()
@@ -812,7 +813,7 @@ def test_a_narrowed_window_longer_than_one_read_shows_its_last_lines_and_says_ho
             lambda: read_logs(
                 a_call_to(LOGS_TOOL, window_start=A_WINDOW_START, window_end=AN_ALERT_TIME,
                           containing=SOME_TEXT_TO_NARROW_BY),
-                A_SERVICE, AN_ONSET, AN_ALERT_TIME, some_fetch_logs, [],
+                A_SERVICE, AN_ONSET, AN_ALERT_MOMENT, some_fetch_logs, [],
                 Narrator(SOME_INCIDENT, published.append),
                 some_investigation_settings(
                     log_ceiling_characters=a_ceiling_holding_the_last_few

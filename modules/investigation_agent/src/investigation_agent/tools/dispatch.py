@@ -83,7 +83,7 @@ class Dispatcher:
     def __init__(self,
                  service: str,
                  onset: datetime,
-                 alert_time: str | None,
+                 alert_time: datetime | None,
                  settings: InvestigationSettings,
                  fetch_metrics: MetricsFetcher,
                  fetch_logs: LogFetcher,

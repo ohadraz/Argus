@@ -14,7 +14,7 @@ from datetime import datetime, timedelta
 from typing import Final, NamedTuple
 
 from agent_runtime import ToolCall, ToolDefinition
-from core import parse_iso, the_second, to_iso
+from core import the_second, to_iso
 from evidence_contract import READ_TIER_NOTICE, EvidenceWindows
 from incident_events import LogsRetrieved, Narrator, RetrievalRequested
 from investigation_contract import Reading, RetrievalChannel
@@ -72,7 +72,7 @@ def logs_tool() -> ToolDefinition:
 def read_logs(call: ToolCall,
               service: str,
               onset: datetime,
-              alert_time: str | None,
+              alert_time: datetime | None,
               fetch_logs: LogFetcher,
               already_read: Sequence[Reading],
               narrator: Narrator,
@@ -102,7 +102,7 @@ def read_logs(call: ToolCall,
     window = window_of(
         call,
         default_start=onset - timedelta(minutes=windows.log_initial_lookback_minutes),
-        default_end=parse_iso(alert_time) if alert_time is not None
+        default_end=alert_time if alert_time is not None
         else onset + timedelta(minutes=windows.log_initial_lookahead_minutes)
     )
 

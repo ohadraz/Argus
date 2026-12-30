@@ -9,10 +9,11 @@ this channel's only refusal is of a second identical read.
 from __future__ import annotations
 
 from collections.abc import Sequence
+from datetime import datetime
 from typing import Final
 
 from agent_runtime import ToolCall, ToolDefinition
-from core import parse_iso, the_second, to_iso
+from core import the_second, to_iso
 from incident_events import MetricsRetrieved, Narrator, RetrievalRequested
 from investigation_contract import Reading, RetrievalChannel
 
@@ -52,18 +53,18 @@ def metrics_tool() -> ToolDefinition:
     )
 
 
-def the_metrics_read_around(alert_time: str | None) -> Reading:
+def the_metrics_read_around(alert_time: datetime | None) -> Reading:
     """The metrics read as a reading: the span is the metrics source's, so what
     names it is the moment it was anchored on, to the second as a saved walk
     hands it back."""
-    anchor = the_second(parse_iso(alert_time)) if alert_time is not None else None
+    anchor = the_second(alert_time) if alert_time is not None else None
 
     return Reading(RetrievalChannel.METRICS, window_start=anchor)
 
 
 def read_metrics(call: ToolCall,
                  service: str,
-                 alert_time: str | None,
+                 alert_time: datetime | None,
                  rule: str | None,
                  fetch_metrics: MetricsFetcher,
                  already_read: Sequence[Reading],
@@ -89,11 +90,12 @@ def read_metrics(call: ToolCall,
             "from what you have."
         ))
 
+    anchored_on = to_iso(alert_time) if alert_time is not None else None
     narrator.say(RetrievalRequested, incident_id=narrator.incident_id,
-                 channel=RetrievalChannel.METRICS, window_start=alert_time)
+                 channel=RetrievalChannel.METRICS, window_start=anchored_on)
 
     try:
-        buckets = fetch_metrics(service=service, alert_time=alert_time, rule=rule)
+        buckets = fetch_metrics(service=service, alert_time=anchored_on, rule=rule)
     except Exception as error:
         # Reported rather than raised, exactly as the other channels report it,
         # and this one was the exception among them. A read that fails here

@@ -100,6 +100,7 @@ from investigation_agent_test.framework.builders.budget import (
     a_clock_that_runs_out_after_one_look,
 )
 from investigation_agent_test.framework.builders.configuration import (
+    A_LOG_CEILING_IN_MINUTES,
     SOME_RECHECK_INTERVAL_IN_SECONDS,
     some_investigation_settings,
 )
@@ -1579,6 +1580,34 @@ def test_the_metrics_the_loop_reads_are_read_for_the_rule_that_paged() -> None:
             _the_metrics_were_first_read_for(
                 investigation.metrics_fetcher, to_iso(AN_ALERT_TIME), some_rule
             )
+        )
+
+
+@pytest.mark.unit
+def test_a_window_as_wide_as_the_maximum_is_not_cut_for_the_fraction_of_the_alerts_second() -> None:
+    # A window the model does not end ends at the alert, which the model is shown to
+    # the second. Ended a fraction later, one of exactly the most minutes it may ask for
+    # would come back as clamped, with nothing cut from it.
+    an_alert_with_a_fraction = an_alert(
+        started_at=AN_ALERT_TIME + timedelta(milliseconds=250)
+    )
+    the_widest_window_s_start = to_iso(
+        AN_ALERT_TIME - timedelta(minutes=A_LOG_CEILING_IN_MINUTES)
+    )
+    investigation = an_investigation(a_model_that_says(
+        a_turn_calling(LOGS_TOOL, {WINDOW_START_ARG: the_widest_window_s_start}),
+        a_turn_answering(an_explanation())
+    ))
+
+    Scenario() \
+        .given(
+            calling(investigation.metrics_showed(a_window_that_starts_calm()))
+        ) \
+        .when(
+            lambda: investigation.investigate(alert=an_alert_with_a_fraction)
+        ) \
+        .then(
+            _nothing_the_model_was_shown_names(investigation.model, "it was clamped")
         )
 
 
