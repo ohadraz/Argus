@@ -71,7 +71,7 @@ from core import (
     said_in_its_words,
     without_a_password,
 )
-from pydantic import Field
+from pydantic import Field, field_validator
 
 from llm_anthropic.bounding import within_the_time
 from llm_anthropic.retrying import ERROR_KEY, is_the_spend_cap, the_wait_before_retrying
@@ -131,7 +131,8 @@ ANSWERING_MODEL: Final = "claude-sonnet-5-5"
 # How many tokens each model Argus may be configured with reads in one request -
 # its context window, a fact of the model rather than of Argus, so written beside
 # the names, as Anthropic's model table gives it. Looked up by
-# `context_window_of`, which refuses a model not held here; the worker's root
+# `context_window_of`, which refuses a model not held here, and which
+# `AnthropicSettings` asks of every model it names; the worker's root
 # reads it as it starts, and refuses an agent whose token bound and room for an
 # answer reach past its model's window - the bound is what keeps a request
 # inside, and only while it fits.
@@ -520,6 +521,8 @@ class AnthropicSettings(AdapterSettings):
     configures that provider's names in that provider's settings, while how hard
     each agent is asked to think stays Argus's, declared by each agent's package
     (`InvestigationSettings`, `FixSettings` and the rest).
+
+    A model `CONTEXT_WINDOWS` does not hold is refused, whichever agent it answers.
     """
 
     anthropic_api_key: str = Field(default="")
@@ -567,6 +570,16 @@ class AnthropicSettings(AdapterSettings):
     # from the incident's whole account.
     classifying_model: str = Field(default=QUICK_MODEL)
     answering_model: str = Field(default=ANSWERING_MODEL)
+
+    @field_validator("investigation_model", "codefix_model", "postmortem_model", "judge_model",
+                     "classifying_model", "answering_model")
+    @classmethod
+    def _a_model_with_a_known_window(cls, model: str) -> str:
+        """The model as it was named, where its window is known. A misspelt one is
+        refused as the process starts, and not by the first incident that asks it."""
+        context_window_of(model)
+
+        return model
 
     def for_the_grounding_judge(self) -> Self:
         """What it takes for the grounding judge to reach its model: the same

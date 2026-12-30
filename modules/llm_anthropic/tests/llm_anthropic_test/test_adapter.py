@@ -694,6 +694,33 @@ def test_each_model_the_worker_checks_a_bound_against_has_a_window_by_default(
         .then(_a_window())
 
 
+@pytest.mark.unit
+@pytest.mark.parametrize("agent", [
+    "investigation_model",
+    "codefix_model",
+    "postmortem_model",
+    "judge_model",
+    "classifying_model",
+    "answering_model"
+])
+def test_a_misspelt_model_is_refused_as_the_settings_are_read_whichever_agent_it_answers(
+    agent: str
+) -> None:
+    # Taken as it stands, the postmortem's is found out at the end of the first
+    # incident, by the postmortem it does not get.
+    Scenario() \
+        .given(some_misspelt_model := MODEL.replace("opus", "opsu")) \
+        .when(attempting(lambda: as_handed(AnthropicSettings).model_validate(
+            {agent: some_misspelt_model}))) \
+        .then(
+            all_of(
+                an_error_was_raised(ValueError),
+                the_error_mentioned(agent),
+                the_error_mentioned(some_misspelt_model)
+            )
+        )
+
+
 def _a_window() -> Assertion[int]:
     """Some tokens to read in, where a figure of none would refuse every bound."""
     def assertion(window: int) -> bool:
