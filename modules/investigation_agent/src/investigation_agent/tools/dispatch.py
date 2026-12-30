@@ -21,14 +21,7 @@ from investigation_contract import MinutesSinceTheOnset, Reading, RetrievalChann
 
 from investigation_agent.budget import InvestigationSettings
 from investigation_agent.onset import what_is_known_since
-from investigation_agent.retrieval import (
-    ChangeFetcher,
-    DependencyFetcher,
-    DeploymentDiffFetcher,
-    LogFetcher,
-    MetricsFetcher,
-    RolloutFetcher,
-)
+from investigation_agent.retrieval import EvidenceReads
 from investigation_agent.tools.answer import ANSWER_TOOL
 from investigation_agent.tools.changes import CHANGES_TOOL, read_changes
 from investigation_agent.tools.dependencies import DEPENDENCIES_TOOL, read_dependencies
@@ -86,12 +79,7 @@ class Dispatcher:
                  onset: datetime,
                  alert_time: datetime | None,
                  settings: InvestigationSettings,
-                 fetch_metrics: MetricsFetcher,
-                 fetch_logs: LogFetcher,
-                 fetch_change_events: ChangeFetcher,
-                 fetch_dependencies: DependencyFetcher,
-                 fetch_what_a_deployment_changed: DeploymentDiffFetcher,
-                 fetch_rollout: RolloutFetcher,
+                 reads: EvidenceReads,
                  *,
                  windows: EvidenceWindows,
                  # What is known of the minutes from the onset on, until a
@@ -115,12 +103,7 @@ class Dispatcher:
         self._minutes_since_the_onset = minutes_since_the_onset
         self._asked_since = asked_since
         self._narrator = narrator
-        self._fetch_metrics = fetch_metrics
-        self._fetch_logs = fetch_logs
-        self._fetch_change_events = fetch_change_events
-        self._fetch_dependencies = fetch_dependencies
-        self._fetch_what_a_deployment_changed = fetch_what_a_deployment_changed
-        self._fetch_rollout = fetch_rollout
+        self._reads = reads
         self._readings: list[Reading] = list(having_read)
         self._deployment_changes: dict[str, DeploymentChanges] = {}
         self._held: list[_Held] = []
@@ -252,27 +235,27 @@ class Dispatcher:
     def _serve(self, call: ToolCall, narrator: Narrator) -> Served:
         return served_by_name(call, {
             METRICS_TOOL: lambda call: read_metrics(
-                call, self._service, self._alert_time, self._rule, self._fetch_metrics,
+                call, self._service, self._alert_time, self._rule, self._reads.metrics,
                 self._readings, narrator
             ),
             LOGS_TOOL: lambda call: read_logs(
-                call, self._service, self._onset, self._alert_time, self._fetch_logs,
+                call, self._service, self._onset, self._alert_time, self._reads.logs,
                 self._readings, narrator, self._settings, self._windows
             ),
             CHANGES_TOOL: lambda call: read_changes(
                 call, self._service, self._onset, self._alert_time,
                 minutes_since_the_onset=self._minutes_since_the_onset,
-                fetch_change_events=self._fetch_change_events,
+                fetch_change_events=self._reads.changes,
                 already_read=self._readings, narrator=narrator, windows=self._windows
             ),
             DEPENDENCIES_TOOL: lambda call: read_dependencies(
-                call, self._service, self._fetch_dependencies, narrator
+                call, self._service, self._reads.dependencies, narrator
             ),
             DEPLOYMENT_DIFF_TOOL: lambda call: read_what_a_deployment_changed(
-                call, self._service, self._fetch_what_a_deployment_changed, narrator
+                call, self._service, self._reads.what_a_deployment_changed, narrator
             ),
             ROLLOUT_TOOL: lambda call: read_the_rollout(
-                call, self._service, self._fetch_rollout, narrator
+                call, self._service, self._reads.rollout, narrator
             )
         }, unknown=_no_such_channel)
 

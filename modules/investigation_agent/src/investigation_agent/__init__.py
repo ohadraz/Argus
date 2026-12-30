@@ -6,7 +6,8 @@ whose `investigate` runs one investigation as a conversation with the model.
 get there, are named here as well - but both are `investigation_contract`'s,
 because the walk that calls this names them too.
 
-None of the retrieval channels is defaulted, and each is a `Protocol`. Every
+None of the retrieval channels is defaulted, and each is a `Protocol`; the six a
+model reads by are handed over together, as `EvidenceReads`. Every
 one but the change channel is a single tool's call, which the read tier's own
 method satisfies, so a composition root binds `read.<tool>` to it. The change
 channel is a door, `changes_from`, because it merges the two histories a change
@@ -48,7 +49,12 @@ from investigation_agent.investigation import (
     WEIGH_IN_THE_LAST_TURN,
     Investigator,
 )
-from investigation_agent.retrieval import LogFetcher, MetricsFetcher, changes_from
+from investigation_agent.retrieval import (
+    EvidenceReads,
+    LogFetcher,
+    MetricsFetcher,
+    changes_from,
+)
 from investigation_agent.tools import (
     ANSWER_TOOL,
     CHANGES_TOOL,
@@ -76,6 +82,7 @@ __all__ = [
     "REVISION_ARG",
     "ROLLOUT_TOOL",
     "WEIGH_IN_THE_LAST_TURN",
+    "EvidenceReads",
     "Findings",
     "InvestigationSettings",
     "Investigator",

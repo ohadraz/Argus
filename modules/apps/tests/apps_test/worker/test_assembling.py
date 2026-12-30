@@ -1047,7 +1047,7 @@ def _a_write_tier_answering_nothing_changed() -> Any:
 def _the_changes_read_through(collaborators: Collaborators) -> None:
     """The Investigator's change channel, as assembled, asked about one window."""
     investigator = _the_investigator_asked_by(collaborators.investigation.investigate)
-    investigator.fetch_change_events(SOME_SERVICE, SOME_WINDOW_START, SOME_WINDOW_END)
+    investigator.reads.changes(SOME_SERVICE, SOME_WINDOW_START, SOME_WINDOW_END)
 
 
 def _the_flags_were_asked_for(write: Any, *expected: str) -> Assertion[None]:

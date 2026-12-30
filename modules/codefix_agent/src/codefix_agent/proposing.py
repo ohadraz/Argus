@@ -708,6 +708,36 @@ class _SentBack:
 type _Phase = _StillWriting | _Asked | _SentBack
 
 
+@dataclass(frozen=True, slots=True)
+class _NotAsked:
+    """The judge has not been asked yet."""
+
+
+@dataclass(frozen=True, slots=True)
+class _ReadNothing:
+    """It was asked and read nothing: `why`. No later submission is judged, so
+    what was true of the first is true of the last."""
+
+    why: _Unread
+
+
+@dataclass(frozen=True, slots=True)
+class _FoundSound:
+    """It read `submitted` and flagged nothing: any other that is published is
+    one nobody checked."""
+
+    submitted: SubmittedFix
+
+
+@dataclass(frozen=True, slots=True)
+class _SentBackForItsFlags:
+    """It flagged what it read, and nobody reads what comes back."""
+
+
+# What the judge came to. Asked once a walk, so this is left once.
+type _Judged = _NotAsked | _ReadNothing | _FoundSound | _SentBackForItsFlags
+
+
 # Which answer a refusal here is counted as one of, and the check each reason to
 # send a submission back is counted under.
 _THE_ANSWER: Final = "fix"
@@ -783,14 +813,7 @@ class _Writing:
         # Whether a submission has been sent back for its explanation, by the
         # group check or the judge - after which the group check reads no other.
         self._explanation_sent_back = False
-        # Whether the judge has been asked: once a walk, whatever came back.
-        self._judge_asked = False
-        # The submission it read and flagged nothing in, where there was one: any
-        # other that is published is one nobody checked.
-        self._found_sound: SubmittedFix | None = None
-        # Why it read nothing, where it was asked and did not: a later submission
-        # is not judged, so what was true of the first is true of the last.
-        self._judge_read_nothing: _Unread | None = None
+        self._judged: _Judged = _NotAsked()
 
     def goes_on(self) -> bool:
         return self._calls.goes_on()
@@ -1081,11 +1104,9 @@ class _Writing:
         (`_why_unread`). Anything else reaches the caller."""
         explanation = submitted.explanation or ""
 
-        if (self._judge_asked or self._calls.on_one_now
+        if (not isinstance(self._judged, _NotAsked) or self._calls.on_one_now
                 or not has_anything_to_quote(explanation)):
             return []
-
-        self._judge_asked = True
 
         if not self._still_wanted():
             return []
@@ -1098,16 +1119,18 @@ class _Writing:
                                   within=self._spend.seconds_left())
         except OutOfTime:
             logger.warning("explanation went unjudged, out of time")
-            self._judge_read_nothing = _Unread.OUT_OF_TIME
+            self._judged = _ReadNothing(_Unread.OUT_OF_TIME)
 
             return []
 
         if flagged is None:
-            self._judge_read_nothing = _Unread.DID_NOT_ANSWER
-        elif not flagged:
-            self._found_sound = submitted
+            self._judged = _ReadNothing(_Unread.DID_NOT_ANSWER)
 
-        return flagged or []
+            return []
+
+        self._judged = _SentBackForItsFlags() if flagged else _FoundSound(submitted)
+
+        return flagged
 
     def _why_unread(self, submitted: SubmittedFix) -> _Unread | None:
         """Why this fix is not one the judge read and found sound, or `None` where it
@@ -1125,13 +1148,15 @@ class _Writing:
         if not has_anything_to_quote(submitted.explanation or ""):
             return None
 
-        if not self._judge_asked:
-            return _Unread.PAST_THE_BUDGET
-
-        if self._judge_read_nothing is not None:
-            return self._judge_read_nothing
-
-        return None if _reads_as(submitted, self._found_sound) else _Unread.SUBMITTED_AGAIN
+        match self._judged:
+            case _NotAsked():
+                return _Unread.PAST_THE_BUDGET
+            case _ReadNothing(why):
+                return why
+            case _FoundSound(sound) if _reads_as(submitted, sound):
+                return None
+            case _FoundSound() | _SentBackForItsFlags():
+                return _Unread.SUBMITTED_AGAIN
 
     def ran_out(self) -> NotAnswered:
         reached = self._spend.bounds_reached()
@@ -1398,12 +1423,10 @@ def _a_row(use: CodeUse) -> str:
     return f"  {use.path}:{use.line}{function}: {use.does}"
 
 
-def _reads_as(submitted: SubmittedFix, judged: SubmittedFix | None) -> bool:
+def _reads_as(submitted: SubmittedFix, judged: SubmittedFix) -> bool:
     """Whether a fix is, in all its judge is handed of one, the fix `judged`: the
     same explanation over the same files."""
-    return judged is not None and (
-        (submitted.explanation, submitted.patch()) == (judged.explanation, judged.patch())
-    )
+    return (submitted.explanation, submitted.patch()) == (judged.explanation, judged.patch())
 
 
 def _answers_more_than_once(turn: Turn) -> bool:

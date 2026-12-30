@@ -106,15 +106,7 @@ from investigation_agent.opening import (
     a_lead_as_a_line,
     the_opening_message,
 )
-from investigation_agent.retrieval import (
-    ChangeFetcher,
-    DependencyFetcher,
-    DeploymentDiffFetcher,
-    LogFetcher,
-    MetricsFetcher,
-    PlacementFetcher,
-    RolloutFetcher,
-)
+from investigation_agent.retrieval import EvidenceReads, MetricsFetcher, PlacementFetcher
 from investigation_agent.tools import (
     ANSWER_TOOL,
     HYPOTHESES_ARG,
@@ -325,12 +317,7 @@ class Investigator:
     publisher: Publisher
     recorder: Recorder
     read_tier_tools: ReadTierTools
-    fetch_metrics: MetricsFetcher
-    fetch_logs: LogFetcher
-    fetch_change_events: ChangeFetcher
-    fetch_dependencies: DependencyFetcher
-    fetch_what_a_deployment_changed: DeploymentDiffFetcher
-    fetch_rollout: RolloutFetcher
+    reads: EvidenceReads
     fetch_placements: PlacementFetcher
     sleep: Sleep = time.sleep
     open_with: OpeningMessage = the_opening_message
@@ -403,7 +390,7 @@ class Investigator:
         )
 
         metric_buckets, metrics_answered = _the_metrics_read(
-            alert, alert_time, self.fetch_metrics, self.settings, self.thresholds,
+            alert, alert_time, self.reads.metrics, self.settings, self.thresholds,
             established_onset, narrator, self.sleep
         )
         the_onset = the_onset_or_an_ending(
@@ -470,12 +457,7 @@ class Investigator:
             # of it. Not where that read went unanswered: nothing is in front of it,
             # and asking again is the one way it might be.
             having_read=([the_metrics_read_around(alert_time)] if metrics_answered else []),
-            fetch_metrics=self.fetch_metrics,
-            fetch_logs=self.fetch_logs,
-            fetch_change_events=self.fetch_change_events,
-            fetch_dependencies=self.fetch_dependencies,
-            fetch_what_a_deployment_changed=self.fetch_what_a_deployment_changed,
-            fetch_rollout=self.fetch_rollout
+            reads=self.reads
         )
         spend = self.budget_for(self.settings)
         tools = investigator_tools(self.read_tier_tools(READ_TIER_HELD))

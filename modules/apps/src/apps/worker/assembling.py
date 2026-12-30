@@ -55,7 +55,12 @@ from incident_record import (
     still_held_via,
     waiting_for_people_via,
 )
-from investigation_agent import InvestigationSettings, Investigator, changes_from
+from investigation_agent import (
+    EvidenceReads,
+    InvestigationSettings,
+    Investigator,
+    changes_from,
+)
 from mitigation import (
     Attempts,
     MitigationSettings,
@@ -504,13 +509,14 @@ def _the_investigation(read: ReadTier,
         # channel takes both, because a deploy and a flag flip are recorded by
         # two systems and the Investigator reads one history - the flags off the
         # write tier, which the Investigator never holds.
-        fetch_metrics=read.get_metrics_summary,
-        fetch_logs=read.get_log_lines,
-        fetch_change_events=changes_from(read.get_change_events,
-                                         write.get_recent_flag_changes),
-        fetch_dependencies=register,
-        fetch_what_a_deployment_changed=read.get_what_a_deployment_changed,
-        fetch_rollout=read.get_rollout_state,
+        reads=EvidenceReads(
+            metrics=read.get_metrics_summary,
+            logs=read.get_log_lines,
+            changes=changes_from(read.get_change_events, write.get_recent_flag_changes),
+            dependencies=register,
+            what_a_deployment_changed=read.get_what_a_deployment_changed,
+            rollout=read.get_rollout_state
+        ),
         # And the one the loop reads for itself after the onset, which no model
         # is offered: where each replica runs, over the read tier.
         fetch_placements=read.get_placements

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from dataclasses import dataclass
 from functools import partial
 from typing import Protocol
 
@@ -132,6 +133,20 @@ class PlacementFetcher(Protocol):
     """
 
     def __call__(self, service: str, /) -> list[PodPlacement]: ...
+
+
+@dataclass(frozen=True, kw_only=True)
+class EvidenceReads:
+    """The six channels an investigation reads for its model, each bound to what
+    answers it. Where each replica runs is not one of them: the loop reads that
+    for itself, and no model is offered it."""
+
+    metrics: MetricsFetcher
+    logs: LogFetcher
+    changes: ChangeFetcher
+    dependencies: DependencyFetcher
+    what_a_deployment_changed: DeploymentDiffFetcher
+    rollout: RolloutFetcher
 
 
 # The two systems that record a change, as this module reaches them. Named types

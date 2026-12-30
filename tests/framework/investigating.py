@@ -43,6 +43,7 @@ from evidence_contract import (
 from incident_events import Publisher
 from investigation_agent import (
     READ_TIER_HELD,
+    EvidenceReads,
     InvestigationSettings,
     Investigator,
     Reading,
@@ -81,12 +82,14 @@ def an_investigator(recorder: Recorder,
         publisher=create_autospec(Publisher, instance=True),
         recorder=recorder,
         read_tier_tools=what_the_read_tier_offers_the_investigator,
-        fetch_metrics=metrics_that_show_an_onset,
-        fetch_logs=logs_that_say_little,
-        fetch_change_events=no_changes,
-        fetch_dependencies=no_dependencies,
-        fetch_what_a_deployment_changed=no_deployment_was_read,
-        fetch_rollout=no_rollout_was_read,
+        reads=EvidenceReads(
+            metrics=metrics_that_show_an_onset,
+            logs=logs_that_say_little,
+            changes=no_changes,
+            dependencies=no_dependencies,
+            what_a_deployment_changed=no_deployment_was_read,
+            rollout=no_rollout_was_read
+        ),
         fetch_placements=pods_that_never_moved,
         budget_for=budget_for
     )

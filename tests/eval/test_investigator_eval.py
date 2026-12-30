@@ -53,6 +53,7 @@ from investigation_agent import (
     LOGS_TOOL,
     ONE_TURN_LEFT,
     WEIGH_IN_THE_LAST_TURN,
+    EvidenceReads,
     Findings,
     InvestigationSettings,
     Investigator,
@@ -3793,12 +3794,14 @@ def _an_investigator_over(incident: Incident,
         publisher=create_autospec(Publisher, instance=True),
         recorder=create_autospec(Recorder, instance=True),
         read_tier_tools=what_the_read_tier_offers_the_investigator,
-        fetch_metrics=_the_metrics_of(incident),
-        fetch_logs=_the_logs_of(incident),
-        fetch_change_events=_the_changes_of(incident),
-        fetch_dependencies=_the_register_for(incident),
-        fetch_what_a_deployment_changed=_what_a_deployment_changed_for(incident),
-        fetch_rollout=_the_rollout_of(incident),
+        reads=EvidenceReads(
+            metrics=_the_metrics_of(incident),
+            logs=_the_logs_of(incident),
+            changes=_the_changes_of(incident),
+            dependencies=_the_register_for(incident),
+            what_a_deployment_changed=_what_a_deployment_changed_for(incident),
+            rollout=_the_rollout_of(incident)
+        ),
         fetch_placements=_the_placement_of(incident),
         budget_for=lambda dont_care_settings: spend
     )

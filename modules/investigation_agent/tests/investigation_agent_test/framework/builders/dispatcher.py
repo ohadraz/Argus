@@ -18,6 +18,7 @@ from investigation_agent.retrieval import (
     ChangeFetcher,
     DependencyFetcher,
     DeploymentDiffFetcher,
+    EvidenceReads,
     MetricsFetcher,
     RolloutFetcher,
 )
@@ -87,21 +88,23 @@ def a_dispatcher(reads_metrics: Mock | None = None,
         asked_since=AN_ONSET,
         settings=some_investigation_settings(),
         windows=some_evidence_windows(),
-        fetch_metrics=reads_metrics or create_autospec(
-            MetricsFetcher, instance=True, return_value=[]
-        ),
-        fetch_logs=reads_logs or a_log_reader_returning(),
-        fetch_change_events=reads_changes or create_autospec(
-            ChangeFetcher, instance=True, return_value=[]
-        ),
-        fetch_dependencies=reads_dependencies or create_autospec(
-            DependencyFetcher, instance=True, return_value=[]
-        ),
-        fetch_what_a_deployment_changed=reads_a_deployment or create_autospec(
-            DeploymentDiffFetcher, instance=True, return_value=[]
-        ),
-        fetch_rollout=reads_the_rollout or create_autospec(
-            RolloutFetcher, instance=True, return_value=[]
+        reads=EvidenceReads(
+            metrics=reads_metrics or create_autospec(
+                MetricsFetcher, instance=True, return_value=[]
+            ),
+            logs=reads_logs or a_log_reader_returning(),
+            changes=reads_changes or create_autospec(
+                ChangeFetcher, instance=True, return_value=[]
+            ),
+            dependencies=reads_dependencies or create_autospec(
+                DependencyFetcher, instance=True, return_value=[]
+            ),
+            what_a_deployment_changed=reads_a_deployment or create_autospec(
+                DeploymentDiffFetcher, instance=True, return_value=[]
+            ),
+            rollout=reads_the_rollout or create_autospec(
+                RolloutFetcher, instance=True, return_value=[]
+            )
         ),
         narrator=narrator or Narrator(new_id(),
                                       create_autospec(Publisher, instance=True)),
