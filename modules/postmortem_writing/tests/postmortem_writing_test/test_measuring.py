@@ -34,7 +34,7 @@ from argus_testkit import (
     the_answer_was,
     these_were_collected,
 )
-from evidence_contract import MetricBucket, RuleLine, RuleReading, SeriesQuery, Unit
+from evidence_contract import Measure, MetricBucket, RuleLine, RuleReading, SeriesQuery, Unit
 from incident_cost import Revenue
 from mitigation_contract import Verdict
 from postmortem_writing import EngagedResponder, IncidentEvidence
@@ -1445,7 +1445,7 @@ def test_whether_the_rules_series_is_the_error_rate_is_read_off_the_rule_that_pa
         ) \
         .when(
             lambda: measure(evidence, some_sources(
-                alert_rule=an_alert_rule(300, series_is_the_error_rate=True))
+                alert_rule=an_alert_rule(300, series_measures=Measure.ERROR_RATE))
             ).rule_watches.is_the_error_rate
         ) \
         .then(
@@ -1462,7 +1462,7 @@ def test_whether_the_rules_series_is_a_latency_is_read_off_the_rule_that_paged()
         ) \
         .when(
             lambda: measure(evidence, some_sources(
-                alert_rule=an_alert_rule(300, series_is_a_latency=True))
+                alert_rule=an_alert_rule(300, series_measures=Measure.LATENCY))
             ).rule_watches.is_a_latency
         ) \
         .then(

@@ -26,7 +26,7 @@ from code_host.github.answers import GitHubsShape, what_went_wrong
 from code_host.github.headers import headers_for
 from code_host.github.outages import unread
 from code_host.github.reading import HttpGet
-from code_host.github.settings import GitHubReadSettings
+from code_host.github.settings import GitHubReadSettings, the_address_of
 
 SHA_FIELD: Final = "sha"
 
@@ -58,10 +58,7 @@ def the_head_of(branch: str,
     build an index at a commit that does not exist, every pass, forever. An
     answer that names no commit, or a null one, is refused for the same reason.
     """
-    url = (
-        f"{settings.github_api_url}/repos/{repository}"
-        f"/commits/{BRANCH_REF_PREFIX}{branch}"
-    )
+    url = f"{the_address_of(repository, settings)}/commits/{BRANCH_REF_PREFIX}{branch}"
 
     try:
         response = get(

@@ -31,11 +31,14 @@ from argus_testkit.assertions import (
 from argus_testkit.scenario import Scenario, attempting
 from code_host import RepositoryUnreadable
 from code_host.github.comparing import (
+    COMPARISON_TIMEOUT_SECONDS,
     MOST_FILES_A_COMPARISON_LISTS,
     paths_changed_between,
 )
 
+from code_host_test.framework.refusals import a_refusal_of
 from code_host_test.framework.settings import DONT_CARE_REPOSITORY, some_settings
+from code_host_test.framework.waiting import it_waited_for_an_answer_for
 
 AN_EARLIER_COMMIT = "3f1b9d2c8a7e6f5d4c3b2a1908f7e6d5c4b3a291"
 THE_COMMIT_PUSHED = "77296acf1d2b4e5a6c7d8e9f0a1b2c3d4e5f6a7b"
@@ -52,6 +55,23 @@ SOME_FILE_RENAMED_TO = "src/io_shop/spending.py"
 # A template rather than a path: the only test that uses it wants three
 # hundred distinct files and cares about nothing else about them.
 A_NUMBERED_MODULE = "src/io_shop/module_{number}.py"
+
+
+@pytest.mark.unit
+def test_a_comparison_of_paths_is_waited_for_as_long_as_one_may_take() -> None:
+    compared = a_comparison_of()
+
+    Scenario() \
+        .when(
+            lambda: paths_changed_between(
+                DONT_CARE_BASE,
+                DONT_CARE_HEAD,
+                some_settings(),
+                get=compared,
+                repository=DONT_CARE_REPOSITORY
+            )
+        ) \
+        .then(it_waited_for_an_answer_for(compared, COMPARISON_TIMEOUT_SECONDS))
 
 
 @pytest.mark.unit
@@ -520,18 +540,6 @@ def a_comparison_of(*files: dict[str, str]) -> Any:
     )
 
     return compared
-
-
-def a_refusal_of(status: HTTPStatus) -> Any:
-    """GitHub turning a comparison down with `status`, worded as it words it."""
-    refused = create_autospec(httpx2.get)
-    refused.return_value = httpx2.Response(
-        status_code=status,
-        json={"message": status.phrase},
-        request=httpx2.Request("GET", "http://github.invalid/")
-    )
-
-    return refused
 
 
 def two_comparisons(first: dict[str, Any], second: dict[str, Any]) -> Any:

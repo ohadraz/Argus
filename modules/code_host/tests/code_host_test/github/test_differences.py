@@ -22,6 +22,7 @@ as an empty answer, which reads as a deployment that changed nothing.
 
 from __future__ import annotations
 
+from http import HTTPStatus
 from typing import Any
 from unittest.mock import create_autospec
 
@@ -36,9 +37,11 @@ from argus_testkit.assertions import (
 from argus_testkit.scenario import Scenario, attempting
 from code_host import ChangedFile, Relation, RepositoryUnreadable, SourceDifference
 from code_host.github.comparing import MOST_FILES_A_COMPARISON_LISTS
-from code_host.github.differences import the_difference_between
+from code_host.github.differences import COMPARISON_TIMEOUT_SECONDS, the_difference_between
 
+from code_host_test.framework.refusals import a_refusal_of
 from code_host_test.framework.settings import DONT_CARE_REPOSITORY, some_settings
+from code_host_test.framework.waiting import it_waited_for_an_answer_for
 
 THE_REVISION_DEPLOYED_BEFORE = "544cef36a8eaf45c5b030c3d5c21473d8176cef3"
 THE_REVISION_DEPLOYED = "0d8e826225f0de73958a8a8dd3d867b2ae249e72"
@@ -133,6 +136,24 @@ def test_a_changed_file_comes_back_with_its_path_and_what_changed_in_it() -> Non
             _the_change_to(THE_CONFIGURATION_FILE, was=THE_PORT_THAT_MOVED),
             _the_status_of(THE_CONFIGURATION_FILE, was="modified")
         ))
+
+
+@pytest.mark.unit
+def test_what_a_deployment_changed_is_waited_for_longer_than_its_paths_alone() -> None:
+    # Every patch is in the answer, so it is larger, and somebody is waiting for it.
+    compared = a_comparison_of()
+
+    Scenario() \
+        .when(
+            lambda: the_difference_between(
+                DONT_CARE_BASE,
+                DONT_CARE_HEAD,
+                some_settings(),
+                get=compared,
+                repository=DONT_CARE_REPOSITORY
+            )
+        ) \
+        .then(it_waited_for_an_answer_for(compared, COMPARISON_TIMEOUT_SECONDS))
 
 
 @pytest.mark.unit
@@ -317,6 +338,30 @@ def test_a_comparison_that_could_not_be_made_raises() -> None:
             )
         ) \
         .then(an_error_was_raised(RepositoryUnreadable))
+
+
+@pytest.mark.unit
+def test_a_deployment_the_repository_holds_no_commit_of_is_refused_and_says_so() -> None:
+    # The catch-up pass reads the same answer as "reconsider everything". Here it is a
+    # deployment whose change nobody can read, and whoever weighs it is told why.
+    unheld = a_refusal_of(HTTPStatus.NOT_FOUND)
+
+    Scenario() \
+        .when(
+            attempting(
+                lambda: the_difference_between(
+                    DONT_CARE_BASE,
+                    DONT_CARE_HEAD,
+                    some_settings(),
+                    get=unheld,
+                    repository=DONT_CARE_REPOSITORY
+                )
+            )
+        ) \
+        .then(all_of(
+            an_error_was_raised(RepositoryUnreadable),
+            the_error_mentioned("the repository holds no commit by one of those names")
+        ))
 
 
 @pytest.mark.unit

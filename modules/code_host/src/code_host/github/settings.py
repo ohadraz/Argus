@@ -56,6 +56,12 @@ class GitHubApiSettings(AdapterSettings):
         return self
 
 
+def the_address_of(repository: str, settings: GitHubApiSettings) -> str:
+    """Where GitHub's API answers for `repository`, which every request about one is
+    made under."""
+    return f"{settings.github_api_url}/repos/{repository}"
+
+
 class GitHubReadSettings(GitHubApiSettings):
     """What is needed to read a repository, and nothing that could change one.
 

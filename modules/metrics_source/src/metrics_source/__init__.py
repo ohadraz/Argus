@@ -10,7 +10,6 @@ server is wired, and everything else is handed the port.
 """
 
 from metrics_source.port import (
-    Measure,
     MetricsSource,
     MetricsSourceUnavailable,
     SeriesClassifier,
@@ -18,7 +17,6 @@ from metrics_source.port import (
 )
 
 __all__ = [
-    "Measure",
     "MetricsSource",
     "MetricsSourceUnavailable",
     "SeriesClassifier",

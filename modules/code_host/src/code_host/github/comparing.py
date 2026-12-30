@@ -31,7 +31,7 @@ from code_host.github.answers import text_in, what_went_wrong
 from code_host.github.headers import headers_for
 from code_host.github.outages import unread
 from code_host.github.reading import HttpGet
-from code_host.github.settings import GitHubReadSettings
+from code_host.github.settings import GitHubReadSettings, the_address_of
 
 # GitHub's wire vocabulary for a comparison, named for the fields that carry
 # it. `PREVIOUS_FILENAME_FIELD` is the one a reader forgets: it appears only on
@@ -113,13 +113,13 @@ def paths_changed_between(base: str,
     side has to be asked for, and the second that a file changed. So is one with
     a null where its files go.
     """
-    compared = _compared(base, head, settings, get, repository=repository)
+    compared = _paths_compared(base, head, settings, get, repository=repository)
     if compared is None:
         return None
     sides = [files_listed_in(compared)]
 
     if compared[RELATION_FIELD] in (BEHIND, DIVERGED):
-        reversed_comparison = _compared(head, base, settings, get, repository=repository)
+        reversed_comparison = _paths_compared(head, base, settings, get, repository=repository)
         if reversed_comparison is None:
             return None
         sides.append(files_listed_in(reversed_comparison))
@@ -158,24 +158,36 @@ def files_listed_in(compared: Mapping[str, Any]) -> list[Any] | None:
     return files
 
 
-def _compared(base: str,
-              head: str,
-              settings: GitHubReadSettings,
-              get: HttpGet,
-              *,
-              repository: str) -> dict[str, Any] | None:
+def _paths_compared(base: str,
+                    head: str,
+                    settings: GitHubReadSettings,
+                    get: HttpGet,
+                    *,
+                    repository: str) -> dict[str, Any] | None:
+    return comparison_of(base, head, settings, get, repository=repository,
+                         timeout=COMPARISON_TIMEOUT_SECONDS,
+                         failing_to=f"compare [{base}] with [{head}] in [{repository}]")
+
+
+def comparison_of(base: str,
+                  head: str,
+                  settings: GitHubReadSettings,
+                  get: HttpGet,
+                  *,
+                  repository: str,
+                  timeout: float,
+                  failing_to: str) -> dict[str, Any] | None:
     """GitHub's comparison of the two commits, as it sent it and checked for how
     they stand and for its files, or `None` where the repository holds no such
-    commit."""
-    url = (
-        f"{settings.github_api_url}/repos/{repository}"
-        f"/compare/{base}{BETWEEN}{head}"
-    )
+    commit. GitHub is given `timeout` seconds to answer.
+
+    Raises `RepositoryUnreadable` where it could not be had for any other reason,
+    saying what the caller was `failing_to` do: a model is told those words.
+    """
+    url = f"{the_address_of(repository, settings)}/compare/{base}{BETWEEN}{head}"
 
     try:
-        response = get(
-            url, headers=headers_for(settings), timeout=COMPARISON_TIMEOUT_SECONDS
-        )
+        response = get(url, headers=headers_for(settings), timeout=timeout)
         raise_for_status(response)
         compared: dict[str, Any] = response.json()
         text_in(compared, RELATION_FIELD)
@@ -184,10 +196,7 @@ def _compared(base: str,
         if (isinstance(error, httpx2.HTTPStatusError)
                 and error.response.status_code == HTTPStatus.NOT_FOUND):
             return None
-        raise unread(
-            f"could not compare [{base}] with [{head}] in "
-            f"[{repository}]: {what_went_wrong(error)}",
-            error
-        ) from error
+
+        raise unread(f"could not {failing_to}: {what_went_wrong(error)}", error) from error
 
     return compared

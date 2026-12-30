@@ -88,7 +88,7 @@ _CONFIRM_IT_REACHED_THE_SERVICE: Final = (
 )
 
 
-class Measure(Protocol):
+class TakeMeasurements(Protocol):
     """Reading every source once and counting what they said."""
 
     def __call__(self, evidence: IncidentEvidence, sources: Sources) -> Measurements: ...
@@ -131,7 +131,7 @@ def write_postmortem(evidence: IncidentEvidence,
                      *,
                      judge: LLMClient,
                      outage_ends_it: bool,
-                     measure: Measure = measure,
+                     measure: TakeMeasurements = measure,
                      ask: Ask = answer_worth_writing,
                      disclose: Disclose = assumptions_of,
                      review: Review = review_of) -> PostmortemDocument:

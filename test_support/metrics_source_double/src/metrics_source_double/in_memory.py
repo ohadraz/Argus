@@ -24,8 +24,8 @@ from datetime import datetime, timedelta
 from typing import Final
 
 from core import to_iso
-from evidence_contract import MetricBucket, RuleReading, RuleSeries, SeriesQuery
-from metrics_source import Measure, MetricsSourceUnavailable, SeriesKind
+from evidence_contract import Measure, MetricBucket, RuleReading, RuleSeries, SeriesQuery
+from metrics_source import MetricsSourceUnavailable, SeriesKind
 
 from metrics_source_double.state import MetricsState
 

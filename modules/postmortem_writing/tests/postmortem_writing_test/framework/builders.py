@@ -37,6 +37,7 @@ from evidence_contract import (
     AlertRuleStanding,
     ChangeEvent,
     ChangeKind,
+    Measure,
     MetricBucket,
     RuleReading,
     SeriesQuery,
@@ -946,8 +947,7 @@ def an_alert_rule(waits_seconds: int | None,
                   series_unit: Unit | None = None,
                   looks_back_seconds: int = 0,
                   evaluated_every_seconds: int = 60,
-                  *, series_is_the_error_rate: bool = False,
-                  series_is_a_latency: bool = False) -> AlertRule:
+                  *, series_measures: Measure | None = None) -> AlertRule:
     """A rule source answering for the rule that paged: how long it waits before
     it fires, how far back its condition looks, how often it is evaluated, and
     the query of the series it watches - nothing at all where the rule could not
@@ -965,8 +965,7 @@ def an_alert_rule(waits_seconds: int | None,
                                  interval_seconds=evaluated_every_seconds,
                                  keep_firing_for_seconds=0, pending_seconds=waits_seconds,
                                  series_query=series_query, series_unit=series_unit,
-                                 series_is_the_error_rate=series_is_the_error_rate,
-                                 series_is_a_latency=series_is_a_latency)
+                                 series_measures=series_measures)
 
     return standing
 

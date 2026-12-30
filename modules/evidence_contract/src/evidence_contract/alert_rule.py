@@ -7,6 +7,7 @@ from typing import Self
 
 from pydantic import BaseModel, Field, model_validator
 
+from evidence_contract.measure import Measure
 from evidence_contract.metrics import SeriesQuery
 from evidence_contract.unit import Unit
 
@@ -74,11 +75,11 @@ class AlertRuleStanding(BaseModel):
     one: unknown, never guessed, since a level said in the wrong unit is wrong
     by its scale.
 
-    `series_is_the_error_rate` is that series being the very query the error
-    rate is read by: then what the rule watched is a figure every reader is
-    already given as the error rate, and saying both says it twice.
-    `series_is_a_latency` is the same for the queries a latency is read by:
-    then what the rule watched is how long requests took.
+    `series_measures` is what that series measures, and `None` where there is no
+    series to say it of. `Measure.ERROR_RATE` is the very query the error rate is
+    read by: then what the rule watched is a figure every reader is already given,
+    and saying both says it twice. `Measure.LATENCY` is the same for the queries a
+    latency is read by: then what the rule watched is how long requests took.
 
     Two parties answer for it, which is why it is composed rather than read:
     whatever evaluates the rules says where the rule stands and which series it
@@ -98,8 +99,7 @@ class AlertRuleStanding(BaseModel):
     held_over_for_seconds: int = Field(default=0, ge=0)
     series_query: SeriesQuery | None = None
     series_unit: Unit | None = None
-    series_is_the_error_rate: bool = False
-    series_is_a_latency: bool = False
+    series_measures: Measure | None = None
 
     @model_validator(mode="after")
     def _only_what_was_not_measured_says_why(self) -> Self:

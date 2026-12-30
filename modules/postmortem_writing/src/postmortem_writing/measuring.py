@@ -40,7 +40,7 @@ from typing import NamedTuple
 
 from anomaly import AnomalyThresholds, find_back_to_normal, find_recovery
 from core import the_second
-from evidence_contract import AlertRuleStanding, MetricBucket, SeriesQuery, Unit
+from evidence_contract import AlertRuleStanding, Measure, MetricBucket, SeriesQuery, Unit
 from incident_cost import RateTable, estimate_loss
 from pydantic import BaseModel, Field
 
@@ -340,8 +340,8 @@ def _the_paging_rule(alert_rule: AlertRuleStanding) -> PagingRule:
         evaluated_every=timedelta(seconds=alert_rule.interval_seconds),
         watches=WatchedSeries(query=alert_rule.series_query,
                               unit=alert_rule.series_unit,
-                              is_the_error_rate=alert_rule.series_is_the_error_rate,
-                              is_a_latency=alert_rule.series_is_a_latency)
+                              is_the_error_rate=alert_rule.series_measures is Measure.ERROR_RATE,
+                              is_a_latency=alert_rule.series_measures is Measure.LATENCY)
     )
 
 

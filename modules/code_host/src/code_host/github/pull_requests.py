@@ -40,7 +40,7 @@ from code_host.github.retries import (
     what_the_repository_said,
     with_retries,
 )
-from code_host.github.settings import GitHubSettings, as_a_failure_says_it
+from code_host.github.settings import GitHubSettings, as_a_failure_says_it, the_address_of
 
 logger = logging.getLogger(__name__)
 
@@ -93,7 +93,7 @@ def open_pull_request(head_branch: str,
     Asked again where GitHub failed it for a moment, as configured: a 500 can
     come back for one GitHub opened.
     """
-    url = f"{settings.github_api_url}/repos/{repository}/pulls"
+    url = f"{the_address_of(repository, settings)}/pulls"
 
     def asked() -> OpenedPullRequest:
         response = post(

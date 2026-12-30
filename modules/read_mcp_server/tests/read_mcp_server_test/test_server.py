@@ -50,6 +50,7 @@ from deployment_platform import (
 from evidence_contract import (
     EvidenceWindows,
     LogEntry,
+    Measure,
     RuleSeries,
     SeriesQuery,
     ServiceUnderRule,
@@ -60,7 +61,6 @@ from mcp.server.mcpserver import MCPServer
 from mcp.types import CallToolResult, TextContent, Tool
 from mcp_transport import ReadMcpEndpoint
 from metrics_source import (
-    Measure,
     MetricsSource,
     MetricsSourceUnavailable,
     SeriesClassifier,

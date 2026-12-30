@@ -29,11 +29,17 @@ from core import (
     utc_now,
     without_a_password,
 )
-from evidence_contract import RULE_READING_FIELD, MetricBucket, RuleReading, RuleSeries, SeriesQuery
+from evidence_contract import (
+    RULE_READING_FIELD,
+    Measure,
+    MetricBucket,
+    RuleReading,
+    RuleSeries,
+    SeriesQuery,
+)
 from http_applying import REQUEST_FAILED
 
 from metrics_source.port import (
-    Measure,
     MetricsSourceUnavailable,
     SeriesKind,
 )

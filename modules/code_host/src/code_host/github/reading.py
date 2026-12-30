@@ -28,7 +28,7 @@ from http_applying import raise_for_status
 from code_host.github.answers import what_went_wrong
 from code_host.github.headers import headers_for
 from code_host.github.outages import unread
-from code_host.github.settings import GitHubReadSettings
+from code_host.github.settings import GitHubReadSettings, the_address_of
 
 HttpGet = Callable[..., httpx2.Response]
 
@@ -54,7 +54,7 @@ def the_source_at(ref: str,
     has no files" and "I could not read the repository" are opposite things and
     must not arrive looking alike.
     """
-    url = f"{settings.github_api_url}/repos/{repository}/tarball/{ref}"
+    url = f"{the_address_of(repository, settings)}/tarball/{ref}"
 
     try:
         response = get(

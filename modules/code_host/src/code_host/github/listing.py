@@ -27,7 +27,7 @@ from code_host.github.answers import text_in, what_went_wrong
 from code_host.github.headers import headers_for
 from code_host.github.outages import unread
 from code_host.github.reading import HttpGet
-from code_host.github.settings import GitHubReadSettings
+from code_host.github.settings import GitHubReadSettings, the_address_of
 
 logger = logging.getLogger(__name__)
 
@@ -74,7 +74,7 @@ def list_repository_files(ref: str,
     and for an entry that does not say what it is or where: read past, each is a
     file nobody hears of.
     """
-    url = f"{_the_address_of(repository, settings)}/git/trees/{ref}"
+    url = f"{the_address_of(repository, settings)}/git/trees/{ref}"
 
     try:
         response = get(
@@ -141,7 +141,7 @@ def read_repository_file(path: str,
     archives beside its source, and decoding one as UTF-8 yields replacement
     characters that reach a model looking like code.
     """
-    url = f"{_the_address_of(repository, settings)}/contents/{path}"
+    url = f"{the_address_of(repository, settings)}/contents/{path}"
 
     try:
         response = get(
@@ -189,7 +189,3 @@ def _as_text(held: bytes, path: str) -> str:
         raise RepositoryUnreadable(
             f"[{path}] is not text and cannot be read as source: {error}"
         ) from error
-
-
-def _the_address_of(repository: str, settings: GitHubReadSettings) -> str:
-    return f"{settings.github_api_url}/repos/{repository}"

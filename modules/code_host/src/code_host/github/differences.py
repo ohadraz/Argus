@@ -34,13 +34,12 @@ import re
 from typing import Any, Final
 
 import httpx2
-from http_applying import raise_for_status
 
-from code_host.github.answers import text_in, what_went_wrong
+from code_host.failures import RepositoryUnreadable
+from code_host.github.answers import text_in
 from code_host.github.comparing import (
     AHEAD,
     BEHIND,
-    BETWEEN,
     DIVERGED,
     FILENAME_FIELD,
     IDENTICAL,
@@ -49,10 +48,9 @@ from code_host.github.comparing import (
     PREVIOUS_FILENAME_FIELD,
     RELATION_FIELD,
     SHA_FIELD,
+    comparison_of,
     files_listed_in,
 )
-from code_host.github.headers import headers_for
-from code_host.github.outages import unread
 from code_host.github.reading import HttpGet
 from code_host.github.settings import GitHubReadSettings
 from code_host.port import ChangedFile, Relation, SourceDifference
@@ -148,27 +146,18 @@ def _compared(base: str,
               get: HttpGet,
               *,
               repository: str) -> dict[str, Any]:
-    """GitHub's comparison of the two commits, as it sent it and checked for how
-    they stand and for its files."""
-    url = (
-        f"{settings.github_api_url}/repos/{repository}"
-        f"/compare/{base}{BETWEEN}{head}"
-    )
+    """GitHub's comparison of the two commits (`comparison_of`), which this reader
+    cannot do without: a repository that holds no such commit is refused too, as a
+    deployment whose change nobody can read."""
+    reading = f"read what changed between [{base}] and [{head}] in [{repository}]"
+    compared = comparison_of(base, head, settings, get, repository=repository,
+                             timeout=COMPARISON_TIMEOUT_SECONDS,
+                             failing_to=reading)
 
-    try:
-        response = get(
-            url, headers=headers_for(settings), timeout=COMPARISON_TIMEOUT_SECONDS
+    if compared is None:
+        raise RepositoryUnreadable(
+            f"could not {reading}: the repository holds no commit by one of those names"
         )
-        raise_for_status(response)
-        compared: dict[str, Any] = response.json()
-        text_in(compared, RELATION_FIELD)
-        files_listed_in(compared)
-    except Exception as error:
-        raise unread(
-            f"could not read what changed between [{base}] and [{head}] in "
-            f"[{repository}]: {what_went_wrong(error)}",
-            error
-        ) from error
 
     return compared
 

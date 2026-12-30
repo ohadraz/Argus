@@ -61,7 +61,7 @@ from code_host.github.retries import (
     what_the_repository_said,
     with_retries,
 )
-from code_host.github.settings import GitHubSettings, as_a_failure_says_it
+from code_host.github.settings import GitHubSettings, as_a_failure_says_it, the_address_of
 
 logger = logging.getLogger(__name__)
 
@@ -199,7 +199,7 @@ def _tree_of(commit: str,
     only the files it touched - every other file in the service deleted, in a
     patch that reads as a small one.
     """
-    url = f"{_the_address_of(repository, settings)}/git/commits/{commit}"
+    url = f"{the_address_of(repository, settings)}/git/commits/{commit}"
 
     try:
         response = get(url, headers=write_headers_for(settings), timeout=REQUEST_TIMEOUT_SECONDS)
@@ -231,7 +231,7 @@ def _write_tree(files: Mapping[str, str],
     was - this describes a repository, not a patch, and a tree written from
     nothing would describe one with nothing else in it.
     """
-    url = f"{_the_address_of(repository, settings)}/git/trees"
+    url = f"{the_address_of(repository, settings)}/git/trees"
     entries = [
         {
             PATH_FIELD: path,
@@ -264,7 +264,7 @@ def _write_commit(tree: str,
     code rather than an unrelated history: a commit written without one is a
     root commit, and a pull request from it has nothing to diff against.
     """
-    url = f"{_the_address_of(repository, settings)}/git/commits"
+    url = f"{the_address_of(repository, settings)}/git/commits"
 
     return _written(
         url,
@@ -315,7 +315,7 @@ def _create_branch(branch: str,
     ordering is the module's safety: `main` is never a ref this writes, and a
     branch either names a whole commit or was never created.
     """
-    url = f"{_the_address_of(repository, settings)}/git/refs"
+    url = f"{the_address_of(repository, settings)}/git/refs"
 
     try:
         response = post(
@@ -353,7 +353,7 @@ def _the_branch_holding(branch: str,
     which a person has to look at. Raises the failure as it came for any other
     answer, and for one it cannot read: neither says the branch is not there.
     """
-    url = f"{_the_address_of(repository, settings)}/git/ref/heads/{branch}"
+    url = f"{the_address_of(repository, settings)}/git/ref/heads/{branch}"
     response = get(url, headers=write_headers_for(settings), timeout=REQUEST_TIMEOUT_SECONDS)
 
     if response.status_code == httpx2.codes.NOT_FOUND:
@@ -372,7 +372,3 @@ def _the_branch_holding(branch: str,
         )
 
     return at
-
-
-def _the_address_of(repository: str, settings: GitHubSettings) -> str:
-    return f"{settings.github_api_url}/repos/{repository}"

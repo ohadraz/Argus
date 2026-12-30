@@ -8,10 +8,9 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import datetime
-from enum import StrEnum
 from typing import Protocol
 
-from evidence_contract import MetricBucket, RuleSeries, SeriesQuery, Unit
+from evidence_contract import Measure, MetricBucket, RuleSeries, SeriesQuery, Unit
 
 
 class MetricsSource(Protocol):
@@ -39,16 +38,6 @@ class MetricsSource(Protocol):
                  started_at: datetime,
                  ended_at: datetime,
                  rule_series: RuleSeries | None) -> list[MetricBucket]: ...
-
-
-class Measure(StrEnum):
-    """What a series measures, as far as anything that reads the incident
-    needs to know: the error rate every reader is already given, a latency
-    every reader is already given at its levels, or something else."""
-
-    ERROR_RATE = "error_rate"
-    LATENCY = "latency"
-    OTHER = "other"
 
 
 @dataclass(frozen=True)

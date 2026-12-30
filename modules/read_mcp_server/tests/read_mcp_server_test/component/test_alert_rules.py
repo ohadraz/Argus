@@ -63,7 +63,7 @@ from alerting_platform.grafana import (
 from argus_testkit import as_handed
 from argus_testkit.assertions import Assertion
 from argus_testkit.scenario import Scenario
-from evidence_contract import AlertRuleStanding, SeriesQuery, Unit
+from evidence_contract import AlertRuleStanding, Measure, SeriesQuery, Unit
 from metrics_source import SeriesKind
 from metrics_source.prometheus_adapter import QUERIES, what_the_series_is
 from metrics_source.prometheus_settings import PrometheusSettings
@@ -112,7 +112,7 @@ def test_a_latency_rule_reads_as_a_latency_in_the_unit_its_panel_shows() -> None
         ) \
         .then(
             _the_series_reads(query=THE_P95_QUERY, unit=Unit.MILLISECONDS,
-                              the_error_rate=False, a_latency=True)
+                              measures=Measure.LATENCY)
         )
 
 
@@ -130,7 +130,7 @@ def test_a_rule_whose_panel_shows_no_unit_reads_in_the_unit_its_metric_s_name_ca
         ) \
         .then(
             _the_series_reads(query=A_RATIO_QUERY, unit=Unit.SHARE_OF_ONE,
-                              the_error_rate=False, a_latency=False)
+                              measures=Measure.OTHER)
         )
 
 
@@ -200,19 +200,17 @@ def _an_expression(ref_id: str, model: dict[str, Any]) -> dict[str, Any]:
     return {REF_ID: ref_id, DATASOURCE_UID: EXPRESSION_DATASOURCE, MODEL: {REF_ID: ref_id, **model}}
 
 
-def _the_series_reads(query: str, unit: Unit, *, the_error_rate: bool,
-                      a_latency: bool) -> Assertion[AlertRuleStanding]:
+def _the_series_reads(query: str, unit: Unit,
+                      measures: Measure) -> Assertion[AlertRuleStanding]:
     """The standing's series, every part of it at once: a composition that lost
     two parts reports both."""
     def assertion(standing: AlertRuleStanding) -> bool:
-        expected = (SeriesQuery(query), unit, the_error_rate, a_latency)
-        read = (standing.series_query, standing.series_unit,
-                standing.series_is_the_error_rate, standing.series_is_a_latency)
+        expected = (SeriesQuery(query), unit, measures)
+        read = (standing.series_query, standing.series_unit, standing.series_measures)
 
         if read != expected:
             raise AssertionError(
-                f"Expected the series as (query, unit, the error rate, a latency) "
-                f"{expected}, got {read}."
+                f"Expected the series as (query, unit, what it measures) {expected}, got {read}."
             )
 
         return True

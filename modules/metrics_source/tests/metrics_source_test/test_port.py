@@ -27,9 +27,8 @@ from argus_testkit import (
     the_answer_was,
     the_error_mentioned,
 )
-from evidence_contract import MetricBucket, RuleLine, RuleReading, RuleSeries, SeriesQuery
+from evidence_contract import Measure, MetricBucket, RuleLine, RuleReading, RuleSeries, SeriesQuery
 from metrics_source import (
-    Measure,
     MetricsSource,
     MetricsSourceUnavailable,
     SeriesClassifier,

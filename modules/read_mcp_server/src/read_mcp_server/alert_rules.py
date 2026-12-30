@@ -20,7 +20,7 @@ from __future__ import annotations
 
 from alerting_platform import AlertingPlatform
 from evidence_contract import AlertRuleStanding
-from metrics_source import Measure, SeriesClassifier
+from metrics_source import SeriesClassifier
 
 
 def how_the_rule_stands(rule: str,
@@ -51,6 +51,5 @@ def how_the_rule_stands(rule: str,
         held_over_for_seconds=evaluation.held_over_for_seconds,
         series_query=series.query if series is not None else None,
         series_unit=evaluation.series_unit or (kind.unit if kind is not None else None),
-        series_is_the_error_rate=kind is not None and kind.measures is Measure.ERROR_RATE,
-        series_is_a_latency=kind is not None and kind.measures is Measure.LATENCY
+        series_measures=kind.measures if kind is not None else None
     )

@@ -20,13 +20,14 @@ from argus_testkit.assertions import Assertion, all_of, an_error_was_raised, the
 from argus_testkit.scenario import Scenario, attempting
 from evidence_contract import (
     AlertRuleStanding,
+    Measure,
     RuleLine,
     RuleSeries,
     SeriesQuery,
     ServiceUnderRule,
     Unit,
 )
-from metrics_source import Measure, SeriesClassifier, SeriesKind
+from metrics_source import SeriesClassifier, SeriesKind
 from read_mcp_server.alert_rules import how_the_rule_stands
 
 SOME_RULE = "some-rule"
@@ -72,7 +73,8 @@ def test_the_standing_is_what_the_platform_says_of_the_service(
                 keep_firing_for_seconds=the_platforms.keep_firing_for_seconds,
                 pending_seconds=the_platforms.pending_seconds,
                 held_over_for_seconds=the_platforms.held_over_for_seconds,
-                series_query=SOME_SERIES.query
+                series_query=SOME_SERIES.query,
+                series_measures=Measure.OTHER
             ))
         )
 
@@ -140,13 +142,10 @@ def test_a_series_neither_the_platform_nor_its_name_says_the_unit_of_has_none() 
 
 
 @pytest.mark.unit
-@pytest.mark.parametrize(("measures", "the_error_rate", "a_latency"), [
-    (Measure.ERROR_RATE, True, False),
-    (Measure.LATENCY, False, True),
-    (Measure.OTHER, False, False)
-], ids=["the-error-rate", "a-latency", "something-else"])
+@pytest.mark.parametrize("measures", list(Measure))
 def test_the_standing_says_what_the_metrics_source_says_its_series_measures(
-        measures: Measure, *, the_error_rate: bool, a_latency: bool) -> None:
+    measures: Measure
+) -> None:
     # Then what the rule watched is a figure every reader is already given, and
     # whoever says both would say it twice.
     Scenario() \
@@ -156,7 +155,7 @@ def test_the_standing_says_what_the_metrics_source_says_its_series_measures(
                                         rules=a_platform_answering(an_evaluation()),
                                         classify=a_classifier(measures, unit=None))
         ) \
-        .then(_it_watches(the_error_rate=the_error_rate, a_latency=a_latency))
+        .then(_it_watches(measures))
 
 
 @pytest.mark.unit
@@ -193,7 +192,7 @@ def test_a_rule_followed_to_no_series_is_not_classified() -> None:
         ) \
         .then(all_of(
             _its_series_query_is(None),
-            _it_watches(the_error_rate=False, a_latency=False),
+            _it_watches(None),
             _its_series_is_in(None),
             _the_metrics_source_was_not_asked(classify)
         ))
@@ -280,14 +279,12 @@ def _its_series_is_in(expected: Unit | None) -> Assertion[AlertRuleStanding]:
     return assertion
 
 
-def _it_watches(*, the_error_rate: bool, a_latency: bool) -> Assertion[AlertRuleStanding]:
+def _it_watches(expected: Measure | None) -> Assertion[AlertRuleStanding]:
     def assertion(standing: AlertRuleStanding) -> bool:
-        said = (standing.series_is_the_error_rate, standing.series_is_a_latency)
-
-        if said != (the_error_rate, a_latency):
+        if standing.series_measures is not expected:
             raise AssertionError(
-                f"Expected the rule's series to be the error rate [{the_error_rate}] and a "
-                f"latency [{a_latency}], got [{said[0]}] and [{said[1]}]."
+                f"Expected the rule's series to measure [{expected}], got "
+                f"[{standing.series_measures}]."
             )
 
         return True

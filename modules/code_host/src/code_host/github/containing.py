@@ -26,7 +26,7 @@ from code_host.github.comparing import AHEAD, BETWEEN, IDENTICAL, RELATION_FIELD
 from code_host.github.headers import headers_for
 from code_host.github.outages import unread
 from code_host.github.reading import HttpGet
-from code_host.github.settings import GitHubReadSettings
+from code_host.github.settings import GitHubReadSettings, the_address_of
 
 CONTAINING_TIMEOUT_SECONDS: Final = 10.0
 
@@ -47,10 +47,7 @@ def the_branch_contains(ref: str,
     code, and a repository nobody could reach established no such thing. Nor
     did an answer that does not say how the two stand.
     """
-    url = (
-        f"{settings.github_api_url}/repos/{repository}"
-        f"/compare/{revision}{BETWEEN}{ref}"
-    )
+    url = f"{the_address_of(repository, settings)}/compare/{revision}{BETWEEN}{ref}"
 
     try:
         response = get(url, headers=headers_for(settings), timeout=CONTAINING_TIMEOUT_SECONDS)

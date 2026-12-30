@@ -33,8 +33,16 @@ from argus_testkit import (
     the_logged_error_left_out,
 )
 from core import to_iso
-from evidence_contract import MetricBucket, RuleLine, RuleReading, RuleSeries, SeriesQuery, Unit
-from metrics_source.port import Measure, MetricsSourceUnavailable, SeriesKind
+from evidence_contract import (
+    Measure,
+    MetricBucket,
+    RuleLine,
+    RuleReading,
+    RuleSeries,
+    SeriesQuery,
+    Unit,
+)
+from metrics_source.port import MetricsSourceUnavailable, SeriesKind
 from metrics_source.prometheus_adapter import (
     A_MINUTE_STEP,
     DATA,
