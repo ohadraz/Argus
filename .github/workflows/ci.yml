@@ -51,10 +51,8 @@ jobs:
           guard_compose_roles guard_spec_diagram
 
       # A file that reads a setting as it is imported stops every root test where there
-      # is no `.env`, and a developer's machine has one. Reports only, until it has been
-      # green here.
+      # is no `.env`, and a developer's machine has one.
       - name: the root tests load with no settings
-        continue-on-error: true
         run: uv run python -m pytest tests --collect-only -q
 
   # Whether the fixes Code-Fix proposed actually work, decided by the Target
