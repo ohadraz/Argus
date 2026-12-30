@@ -27,6 +27,7 @@ from argus_testkit import (
     Scenario,
     all_of,
     an_error_was_raised,
+    as_handed,
     attempting,
     dont_care_sleep,
     one_record_was_logged,
@@ -42,8 +43,15 @@ from core.vector_store import (
     VectorStoreUnreachable,
 )
 from incident_memory.keeping import remember
-from incident_memory.recalling import RECORD_FIELD, SERVICE_FIELD, SHAPE_FIELD, recalled
+from incident_memory.recalling import (
+    RECORD_FIELD,
+    SERVICE_FIELD,
+    SHAPE_FIELD,
+    recalled,
+    recalling_what_it_can,
+)
 from incident_memory.records import MEMORY_SHAPES, REMEMBERED_INCIDENT, RememberedIncident
+from incident_memory.settings import IncidentMemorySettings
 from mitigation_contract import REVERT_FEATURE_FLAG, ActionIdentity, Verdict, WhatWasTried
 from vector_store_qdrant.indexing import QdrantIndex
 
@@ -57,6 +65,8 @@ DONT_CARE_FLOOR = 0.5
 DONT_CARE_SCORE = 0.9
 DONT_CARE_RETRY_SECONDS = 0.5
 DONT_CARE_ATTEMPTS = 1
+DONT_CARE_DESCRIPTION = "a service answering slowly"
+DONT_CARE_SETTINGS = as_handed(IncidentMemorySettings)()
 # What a failing store says. Nothing reads it: recall decides by the failure's
 # kind, never by its words.
 DONT_CARE_FAILURE = "the store failed"
@@ -501,6 +511,51 @@ def test_a_record_kept_before_shapes_were_recorded_is_read_as_the_first_shape() 
                 some_incident.model_copy(update={"described_as": A_DESCRIPTION_A_STEP_WROTE})
             ])
         )
+
+
+@pytest.mark.unit
+def test_a_walk_is_told_of_the_incidents_the_store_holds() -> None:
+    some_incident = _an_incident("some-incident")
+
+    Scenario() \
+        .given(store := _a_store_answering(_the_hits(some_incident))) \
+        .when(lambda: recalling_what_it_can(DONT_CARE_SETTINGS, store, _dont_care_embedder)(
+            DONT_CARE_DESCRIPTION, DONT_CARE_SERVICE)) \
+        .then(the_answer_was([some_incident]))
+
+
+@pytest.mark.unit
+def test_a_walk_whose_process_holds_no_store_is_told_of_no_incident() -> None:
+    no_store = None
+
+    Scenario() \
+        .when(lambda: recalling_what_it_can(DONT_CARE_SETTINGS, no_store, _dont_care_embedder)(
+            DONT_CARE_DESCRIPTION, DONT_CARE_SERVICE)) \
+        .then(the_answer_was([]))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("failure", [
+    VectorStoreUnreachable(DONT_CARE_NO_ROUTE), VectorQueryRefused(DONT_CARE_REFUSAL),
+    RuntimeError(DONT_CARE_FAILURE)
+], ids=["out-of-reach", "refusing", "anything-else"])
+def test_a_store_that_cannot_answer_stops_no_walk(
+    failure: Exception, caplog: pytest.LogCaptureFixture
+) -> None:
+    # Every decision recall informs has an answer without it.
+    Scenario() \
+        .given(store := _a_store_answering_every_time(failure)) \
+        .when(lambda: recalling_what_it_can(DONT_CARE_SETTINGS, store, _dont_care_embedder)(
+            DONT_CARE_DESCRIPTION, DONT_CARE_SERVICE)) \
+        .then(all_of(
+            the_answer_was([]),
+            one_record_was_logged(caplog, RECALL, logging.WARNING,
+                                  "long-term memory could not be searched")
+        ))
+
+
+def _dont_care_embedder(texts: list[str], /) -> list[list[float]]:
+    return [DONT_CARE_VECTOR for _ in texts]
 
 
 def _what_was_tried(subject: str, verdict: Verdict) -> WhatWasTried:

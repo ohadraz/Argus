@@ -20,6 +20,7 @@ from communication import (
     Relay,
     RelaySettings,
     SayingRecord,
+    WhereArgusPosts,
     a_briefing,
     a_chat_destination,
     a_destination_per_register,
@@ -38,12 +39,8 @@ from postgres import (
 )
 from telemetry import start_telemetry
 
-from apps.adapters.chat import (
-    ChatSettings,
-    WhereArgusPosts,
-    the_chat_platform_posted_to,
-    where_argus_posts,
-)
+from apps.adapters.chat import ChatSettings, the_chat_platform_posted_to
+from apps.adapters.chat_places import the_places_posted_to
 from apps.adapters.trace_backend import TraceBackendSettings, to_the_trace_backend
 from apps.starting.database import once_the_database_answers
 
@@ -76,7 +73,7 @@ def main() -> None:
     the_clock()
     argus_at = ArgusAddressSettings().argus_base_url
     chat_settings = ChatSettings()
-    posts = where_argus_posts(chat_settings)
+    posts = the_places_posted_to(chat_settings)
     pause = RelaySettings().relay_poll_seconds
 
     with start_telemetry(TelemetrySettings(), _SERVICE,

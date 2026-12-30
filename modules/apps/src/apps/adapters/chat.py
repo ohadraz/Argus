@@ -8,7 +8,6 @@ handed over by the webhook process's alone, since no other is ever delivered any
 
 from __future__ import annotations
 
-from dataclasses import dataclass
 from typing import Final
 
 from chat_platform import ChatPlatformReads, ChatPlatformWrites
@@ -20,11 +19,9 @@ __all__ = [
     "HEARD_AT",
     "ChatDeliverySettings",
     "ChatSettings",
-    "WhereArgusPosts",
     "the_chat_platform_heard",
     "the_chat_platform_posted_to",
-    "the_chat_platform_read",
-    "where_argus_posts"
+    "the_chat_platform_read"
 ]
 
 # The name the platform is heard under: `/webhooks/<name>/events` and
@@ -55,42 +52,3 @@ def the_chat_platform_posted_to(settings: ChatSettings) -> ChatPlatformWrites | 
     """The chat platform, for the process that says things in it and never hears from
     it, so it holds no secret either. `None` where the deployment has none."""
     return slack_from(settings, signing_secret="")
-
-
-@dataclass(frozen=True)
-class WhereArgusPosts:
-    """Where the relay says what it says, each place by the platform's own name for
-    it.
-
-    `war_room` is empty where nobody configured one. `archive` is where write-ups
-    go, and `filed_in` is what the war room is told a write-up was filed in: the
-    archive's name, and empty where the archive is the war room. `briefed` is who
-    is sent each synopsis, as configured.
-    """
-
-    war_room: str
-    archive: str
-    filed_in: str
-    briefed: str
-
-
-def where_argus_posts(settings: ChatSettings) -> WhereArgusPosts:
-    """Where `settings` say to post.
-
-    Write-ups go to the war room unless a team said otherwise. Falling back rather
-    than going silent: a postmortem nobody was told about is the one thing worse
-    than one in the wrong channel, and leaving the setting empty is not a decision
-    to say nothing.
-    """
-    war_room = settings.slack_war_room_channel
-    archive = settings.slack_postmortem_channel or war_room
-
-    return WhereArgusPosts(
-        war_room=war_room,
-        archive=archive,
-        # Named only where it is somewhere else. Where the two are the same channel
-        # the write-up is simply the next message, and a line saying where to find
-        # it would point at itself.
-        filed_in=archive if archive != war_room else "",
-        briefed=settings.executive_synopsis_slack_to
-    )

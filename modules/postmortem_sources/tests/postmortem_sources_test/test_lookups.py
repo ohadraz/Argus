@@ -1,8 +1,8 @@
-"""What the worker asks the four sources of a write-up for, filed in the replay log.
+"""What the four sources of a write-up are asked for, filed in the replay log.
 
 Each source is stood in for by its port, answering in Argus's own values, and asked
 through what files it. That the worker's root asks every one of them through it is
-`test_assembling.py`'s.
+`apps_test/worker/test_assembling.py`'s.
 """
 
 from __future__ import annotations
@@ -14,13 +14,6 @@ from typing import Any
 from unittest.mock import Mock, call, create_autospec
 
 import pytest
-from apps.worker.lookups import (
-    Lookups,
-    bands_filed,
-    on_call_filed,
-    rates_filed,
-    takings_filed,
-)
 from argus_testkit import (
     Assertion,
     Kept,
@@ -45,6 +38,13 @@ from oncall_source import (
     ReportedIncident,
 )
 from pay_band_source import PayBand, PayBandSource, PayBandSourceUnavailable
+from postmortem_sources.lookups import (
+    Lookups,
+    bands_filed,
+    on_call_filed,
+    rates_filed,
+    takings_filed,
+)
 from revenue_source import Charge, RevenueSource, RevenueSourceUnavailable
 from revenue_source.stripe_adapter import charges_between
 from revenue_source.stripe_settings import StripeSettings

@@ -31,6 +31,8 @@ dev = [
     # which the database keeps behind this extra.
     "argus-postgres_testkit",
     "argus-postgres[migrations]",
+    # What was taken is drawn as the vendor's adapter draws it (`test_lookups.py`).
+    "argus-revenue_source[stripe]",
 ]
 
 

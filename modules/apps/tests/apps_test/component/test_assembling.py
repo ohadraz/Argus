@@ -17,7 +17,6 @@ from unittest.mock import create_autospec
 import pytest
 from anomaly import AnomalyThresholds
 from apps.worker.assembling import Vendors, the_sources_for
-from apps.worker.lookups import Lookups
 from argus_testkit import Scenario, as_handed, the_answer_was
 from bamboohr_double import (
     HOURLY,
@@ -28,7 +27,7 @@ from bamboohr_double import (
 )
 from core.replay import Recorder
 from pay_band_source.bamboohr_settings import BambooHrSettings
-from postmortem_sources import CostSettings
+from postmortem_sources import CostSettings, Lookups
 from serving_testkit import served
 
 from apps_test.framework.assembling import (

@@ -11,7 +11,8 @@ Two halves. `recalled` is the search itself, in the store's vocabulary: a vector
 in, records out. `recalling_from` binds the model and the store into the
 question the walk actually asks, which is text: the same model has to embed the
 question as embedded the records, and binding it here, once, is what stops two
-callers arranging that separately.
+callers arranging that separately. `recalling_what_it_can` is that question as a walk
+is handed it, which no store out of reach can stop.
 
 No store is opened here. The process that holds one opens it where it is wired,
 through the vendor's adapter, and hands it in typed as the port.
@@ -30,6 +31,7 @@ from core.stored import FIRST_SHAPE, Shapes, Unreadable, up_to_date
 from core.vector_store import Equals, VectorSearch, VectorStoreUnavailable
 
 from incident_memory.records import MEMORY_SHAPES, REMEMBERED_INCIDENT, RememberedIncident
+from incident_memory.settings import IncidentMemorySettings
 
 # What a record carries beside its vector. `service` is its own field because
 # every search narrows by it and a filter needs something to match on; the
@@ -171,3 +173,41 @@ def recalling_from(store: VectorSearch,
         )
 
     return recall
+
+
+def recalling_what_it_can(settings: IncidentMemorySettings,
+                          store: VectorSearch | None,
+                          embed: Embedder) -> Recaller:
+    """What earlier incidents this one resembles, or nothing at all.
+
+    Nothing where the process holds no store, and nothing where the store
+    cannot answer. The two are the same answer on purpose: every decision
+    recall informs has an answer without it, and an incident that stalled
+    because a cache of old incidents was unreachable would be a worse system
+    than one with no memory.
+
+    Deliberately every exception. What can go wrong is a store that is down, a
+    collection that does not exist yet, or a model that will not load, and none
+    of them is a fact about the incident in front of the walk.
+    """
+    if store is None:
+        return lambda dont_care_description, dont_care_service: []
+
+    recall = recalling_from(
+        store,
+        embed,
+        limit=settings.incident_memory_recall_limit,
+        floor=settings.incident_memory_similarity_floor,
+        attempts=settings.incident_memory_recall_attempts,
+        retry_seconds=settings.incident_memory_recall_retry_seconds
+    )
+
+    def recall_what_it_can(described_as: str, service: str) -> list[RememberedIncident]:
+        try:
+            return recall(described_as, service)
+        except Exception:
+            logger.warning("long-term memory could not be searched", exc_info=True)
+
+            return []
+
+    return recall_what_it_can

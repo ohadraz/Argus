@@ -34,7 +34,7 @@ from incident_memory.composing import VERDICTS_THAT_JUDGE_AN_ACTION, a_memory_of
 from incident_memory.describing import what_it_looked_like
 from incident_memory.filing import UnreadableRecord, file_a_memory, get_undelivered
 from incident_memory.ordering import demoting_what_was_refuted
-from incident_memory.recalling import recalled, recalling_from
+from incident_memory.recalling import recalled, recalling_from, recalling_what_it_can
 from incident_memory.records import RememberedIncident
 from incident_memory.settings import IncidentMemorySettings
 
@@ -49,5 +49,6 @@ __all__ = [
     "get_undelivered",
     "recalled",
     "recalling_from",
+    "recalling_what_it_can",
     "what_it_looked_like"
 ]

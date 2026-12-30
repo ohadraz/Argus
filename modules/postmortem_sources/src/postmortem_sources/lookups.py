@@ -1,4 +1,4 @@
-"""What the worker asks the sources of a write-up itself, filed as it is answered.
+"""What a write-up asks its sources outside the read tier, filed as it is answered.
 
 No model asks for these and no tool server answers them: who answered the page for
 the incident, what was taken, what a title is worth and the day's exchange rates.
@@ -21,8 +21,9 @@ from core.replay import CallType, Recorder, Replay, as_recorded
 from exchange_rate_source import ExchangeRateSource, ExchangeRateSourceUnavailable
 from oncall_source import OnCallPlatformUnavailable, PagedIncident, ReportedIncident
 from pay_band_source import PayBandSource, PayBandSourceUnavailable
-from postmortem_sources import OnCallReads
 from revenue_source import Charge, RevenueSource, RevenueSourceUnavailable, add_to_the_takings
+
+from postmortem_sources.sources import OnCallReads
 
 # What each lookup is filed as: the source by its role, and what it was asked.
 TAKINGS: Final = "revenue.takings"

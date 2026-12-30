@@ -42,7 +42,7 @@ from evidence_contract import EvidenceWindows
 from exchange_rate_source.frankfurter import FrankfurterSettings, rates_published_for
 from executive_synopsis import SynopsisWriter, synopsis_policy
 from incident_events import Publisher
-from incident_memory import IncidentMemorySettings, RememberedIncident, recalling_from
+from incident_memory import IncidentMemorySettings, recalling_what_it_can
 from incident_record import (
     CHAT_RELAY,
     AttemptsOnRecord,
@@ -77,7 +77,6 @@ from orchestrator import (
     FixPorts,
     InvestigationPorts,
     MitigationPorts,
-    RecallSimilar,
     Records,
     WalkPorts,
     waiting_to_have_told,
@@ -92,7 +91,15 @@ from postgres import (
     open_checkpoint_pool,
     open_pool,
 )
-from postmortem_sources import CostSettings, the_real_sources
+from postmortem_sources import (
+    CostSettings,
+    Lookups,
+    bands_filed,
+    on_call_filed,
+    rates_filed,
+    takings_filed,
+    the_real_sources,
+)
 from postmortem_writing import (
     PostmortemSettings,
     PostmortemWriter,
@@ -114,13 +121,6 @@ from apps.adapters.model_provider import (
 )
 from apps.adapters.oncall import OnCallSettings, the_oncall_platform_read
 from apps.starting.database import once_the_database_answers
-from apps.worker.lookups import (
-    Lookups,
-    bands_filed,
-    on_call_filed,
-    rates_filed,
-    takings_filed,
-)
 from apps.worker.tiers import fixes_over
 
 logger = logging.getLogger(__name__)
@@ -535,7 +535,9 @@ def _the_investigation(read: ReadTier,
         fetch_deployments=lambda *, service, onset: fetch_recent_deployments(
             mitigation, read.get_change_events, service, onset=onset
         ),
-        recall_similar=_recalling(memory, store),
+        recall_similar=recalling_what_it_can(
+            memory, store, the_embedder_for(memory.incident_memory_embedding_model)
+        ),
         record_weighing=records.weighing
     )
 
@@ -819,40 +821,3 @@ def _the_page_of(argus_at: str, incident_id: str) -> str:
     """Where an incident's page is, as somebody outside Argus reaches it - or,
     where nobody configured that, as Argus's own pages address it."""
     return f"{argus_at.rstrip('/')}/incidents/{incident_id}"
-
-
-def _recalling(settings: IncidentMemorySettings,
-               store: VectorSearch | None) -> RecallSimilar:
-    """What earlier incidents this one resembles, or nothing at all.
-
-    Nothing where the process holds no store, and nothing where the store
-    cannot answer. The two are the same answer on purpose: every decision
-    recall informs has an answer without it, and an incident that stalled
-    because a cache of old incidents was unreachable would be a worse system
-    than one with no memory.
-
-    Deliberately every exception. What can go wrong is a store that is down, a
-    collection that does not exist yet, or a model that will not load, and none
-    of them is a fact about the incident in front of the walk.
-    """
-    if store is None:
-        return lambda dont_care_description, dont_care_service: []
-
-    recall = recalling_from(
-        store,
-        the_embedder_for(settings.incident_memory_embedding_model),
-        limit=settings.incident_memory_recall_limit,
-        floor=settings.incident_memory_similarity_floor,
-        attempts=settings.incident_memory_recall_attempts,
-        retry_seconds=settings.incident_memory_recall_retry_seconds
-    )
-
-    def recall_what_it_can(described_as: str, service: str) -> list[RememberedIncident]:
-        try:
-            return recall(described_as, service)
-        except Exception:
-            logger.warning("long-term memory could not be searched", exc_info=True)
-
-            return []
-
-    return recall_what_it_can
