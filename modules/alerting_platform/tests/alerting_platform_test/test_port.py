@@ -101,7 +101,7 @@ def _in_memory(state: AlertingState, *, unreachable: bool = False) -> AlertingPl
 
 
 def _grafana(state: AlertingState, *, unreachable: bool = False) -> AlertingPlatform:
-    return Grafana(grafana_settings(), get=grafana_holding(state, unreachable=unreachable))
+    return Grafana(grafana_settings(), transport=grafana_holding(state, unreachable=unreachable))
 
 
 EVERY_ADAPTER = pytest.mark.parametrize("stand_up", [

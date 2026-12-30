@@ -14,7 +14,7 @@ behind it or on another line from it, and it is not.
 from __future__ import annotations
 
 from typing import Any
-from unittest.mock import create_autospec
+from unittest.mock import Mock
 
 import httpx2
 import pytest
@@ -28,6 +28,7 @@ from argus_testkit.scenario import Scenario, attempting
 from code_host import RepositoryUnreadable
 from code_host.github.containing import the_branch_contains
 
+from code_host_test.framework.requests import an_api_over, the_addresses_asked_of
 from code_host_test.framework.settings import DONT_CARE_REPOSITORY, some_settings
 
 THE_BRANCH_READ = "main"
@@ -44,7 +45,7 @@ def test_a_revision_the_branch_has_moved_past_is_contained() -> None:
     Scenario() \
         .when(
             lambda: the_branch_contains(
-                DONT_CARE_BRANCH, DONT_CARE_REVISION, some_settings(), get=compared,
+                DONT_CARE_BRANCH, DONT_CARE_REVISION, some_settings(), github=an_api_over(compared),
                 repository=DONT_CARE_REPOSITORY
             )
         ) \
@@ -58,7 +59,7 @@ def test_the_revision_the_branch_points_at_is_contained() -> None:
     Scenario() \
         .when(
             lambda: the_branch_contains(
-                DONT_CARE_BRANCH, DONT_CARE_REVISION, some_settings(), get=compared,
+                DONT_CARE_BRANCH, DONT_CARE_REVISION, some_settings(), github=an_api_over(compared),
                 repository=DONT_CARE_REPOSITORY
             )
         ) \
@@ -75,7 +76,7 @@ def test_a_revision_deployed_from_another_branch_is_not_contained() -> None:
     Scenario() \
         .when(
             lambda: the_branch_contains(
-                DONT_CARE_BRANCH, DONT_CARE_REVISION, some_settings(), get=compared,
+                DONT_CARE_BRANCH, DONT_CARE_REVISION, some_settings(), github=an_api_over(compared),
                 repository=DONT_CARE_REPOSITORY
             )
         ) \
@@ -89,7 +90,7 @@ def test_a_revision_the_branch_has_not_reached_yet_is_not_contained() -> None:
     Scenario() \
         .when(
             lambda: the_branch_contains(
-                DONT_CARE_BRANCH, DONT_CARE_REVISION, some_settings(), get=compared,
+                DONT_CARE_BRANCH, DONT_CARE_REVISION, some_settings(), github=an_api_over(compared),
                 repository=DONT_CARE_REPOSITORY
             )
         ) \
@@ -105,8 +106,8 @@ def test_the_comparison_asked_for_runs_from_the_revision_to_the_branch() -> None
     Scenario() \
         .when(
             lambda: the_branch_contains(
-                THE_BRANCH_READ, THE_REVISION_THAT_RAN, some_settings(), get=compared,
-                repository=DONT_CARE_REPOSITORY
+                THE_BRANCH_READ, THE_REVISION_THAT_RAN, some_settings(),
+                github=an_api_over(compared), repository=DONT_CARE_REPOSITORY
             )
         ) \
         .then(_the_request_ended_with(
@@ -118,15 +119,15 @@ def test_the_comparison_asked_for_runs_from_the_revision_to_the_branch() -> None
 def test_a_comparison_that_could_not_be_made_raises() -> None:
     # Not `False`. Told that what ran is not on the branch, Code-Fix hedges
     # every claim it makes about the code - and nobody established that.
-    refused = create_autospec(httpx2.get)
+    refused = Mock()
     refused.side_effect = httpx2.ConnectError("no route to host")
 
     Scenario() \
         .when(
             attempting(
                 lambda: the_branch_contains(
-                    DONT_CARE_BRANCH, DONT_CARE_REVISION, some_settings(), get=refused,
-                    repository=DONT_CARE_REPOSITORY
+                    DONT_CARE_BRANCH, DONT_CARE_REVISION, some_settings(),
+                    github=an_api_over(refused), repository=DONT_CARE_REPOSITORY
                 )
             )
         ) \
@@ -139,17 +140,15 @@ def test_a_comparison_that_could_not_be_made_raises() -> None:
 def test_a_comparison_that_does_not_say_how_the_two_stand_raises(answer: dict[str, Any]) -> None:
     # Not `False`, for the same reason: an answer that never said is not one that
     # said no.
-    compared = create_autospec(httpx2.get)
-    compared.return_value = httpx2.Response(
-        status_code=200, json=answer, request=httpx2.Request("GET", "http://github.invalid/")
-    )
+    compared = Mock()
+    compared.return_value = httpx2.Response(status_code=200, json=answer)
 
     Scenario() \
         .when(
             attempting(
                 lambda: the_branch_contains(
-                    DONT_CARE_BRANCH, DONT_CARE_REVISION, some_settings(), get=compared,
-                    repository=DONT_CARE_REPOSITORY
+                    DONT_CARE_BRANCH, DONT_CARE_REVISION, some_settings(),
+                    github=an_api_over(compared), repository=DONT_CARE_REPOSITORY
                 )
             )
         ) \
@@ -172,9 +171,9 @@ def _the_answer_is(*, expected: bool) -> Assertion[bool]:
     return assertion
 
 
-def _the_request_ended_with(compared: Any, path: str) -> Assertion[Any]:
+def _the_request_ended_with(compared: Mock, path: str) -> Assertion[Any]:
     def assertion(dont_care_result: Any) -> bool:
-        addressed = [made.args[0] for made in compared.call_args_list]
+        addressed = the_addresses_asked_of(compared)
 
         if not any(url.endswith(path) for url in addressed):
             raise AssertionError(
@@ -186,14 +185,13 @@ def _the_request_ended_with(compared: Any, path: str) -> Assertion[Any]:
     return assertion
 
 
-def a_comparison_standing(status: str) -> Any:
+def a_comparison_standing(status: str) -> Mock:
     """GitHub's answer for two commits, saying how the second stands to the
     first."""
-    compared = create_autospec(httpx2.get)
+    compared = Mock()
     compared.return_value = httpx2.Response(
         status_code=200,
-        json={"status": status, "ahead_by": 0, "behind_by": 0, "files": []},
-        request=httpx2.Request("GET", "http://github.invalid/")
+        json={"status": status, "ahead_by": 0, "behind_by": 0, "files": []}
     )
 
     return compared

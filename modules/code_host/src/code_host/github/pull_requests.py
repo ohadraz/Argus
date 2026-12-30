@@ -32,10 +32,9 @@ from http_applying import raise_for_status
 
 from code_host.failures import PullRequestNotOpened
 from code_host.github.answers import what_went_wrong
+from code_host.github.api import GitHubApi
 from code_host.github.headers import write_headers_for
 from code_host.github.retries import (
-    HttpGet,
-    HttpPost,
     said_of,
     what_the_repository_said,
     with_retries,
@@ -43,8 +42,6 @@ from code_host.github.retries import (
 from code_host.github.settings import GitHubSettings, as_a_failure_says_it, the_address_of
 
 logger = logging.getLogger(__name__)
-
-REQUEST_TIMEOUT_SECONDS = 10.0
 
 # GitHub's wire vocabulary, named for the fields that carry it rather than for
 # the spellings. `DRAFT_FIELD` is the guardrail's own word: the request says
@@ -68,8 +65,7 @@ def open_pull_request(head_branch: str,
                       title: str,
                       body: str,
                       settings: GitHubSettings,
-                      post: HttpPost = httpx2.post,
-                      get: HttpGet = httpx2.get,
+                      github: GitHubApi,
                       sleep: Sleep = time.sleep,
                       *,
                       repository: str) -> OpenedPullRequest:
@@ -96,7 +92,7 @@ def open_pull_request(head_branch: str,
     url = f"{the_address_of(repository, settings)}/pulls"
 
     def asked() -> OpenedPullRequest:
-        response = post(
+        response = github.post(
             url,
             headers=write_headers_for(settings),
             json={
@@ -105,8 +101,7 @@ def open_pull_request(head_branch: str,
                 HEAD_FIELD: head_branch,
                 BASE_FIELD: base_branch,
                 DRAFT_FIELD: True
-            },
-            timeout=REQUEST_TIMEOUT_SECONDS
+            }
         )
         raise_for_status(response)
 
@@ -118,7 +113,7 @@ def open_pull_request(head_branch: str,
             asked_for=f"a pull request from [{head_branch}] in [{repository}]",
             retries=settings.github_write_retries,
             wait_ms=settings.github_write_retry_wait_ms,
-            landed=lambda: _the_one_open(head_branch, base_branch, url, settings, get,
+            landed=lambda: _the_one_open(head_branch, base_branch, url, settings, github,
                                          repository=repository),
             sleep=sleep
         )
@@ -140,7 +135,7 @@ def _the_one_open(head_branch: str,
                   base_branch: str,
                   url: str,
                   settings: GitHubSettings,
-                  get: HttpGet,
+                  github: GitHubApi,
                   *,
                   repository: str) -> OpenedPullRequest | None:
     """The pull request open from `head_branch` onto `base_branch`, or `None`
@@ -150,12 +145,11 @@ def _the_one_open(head_branch: str,
     request read back would pass another proposal off as this one.
     """
     owner = repository.split("/")[0]
-    response = get(
+    response = github.get(
         url,
         params={HEAD_FIELD: f"{owner}:{head_branch}", BASE_FIELD: base_branch,
                 STATE_FIELD: OPEN_STATE},
-        headers=write_headers_for(settings),
-        timeout=REQUEST_TIMEOUT_SECONDS
+        headers=write_headers_for(settings)
     )
     raise_for_status(response)
     open_now = response.json()

@@ -2,7 +2,7 @@
 
 A seed of the port's (`AlertingState`) said as the rules Grafana would hold, and
 the app that answers for them asked through Starlette's `TestClient`, each answer
-handed to the adapter as the `httpx2.Response` it reads, through its `get` seam.
+handed to the adapter as the `httpx2.Response` it reads, through its `transport` seam.
 The double spells Grafana's routes and fields itself, so an adapter that spelled
 one another way finds nothing here.
 
@@ -26,10 +26,10 @@ How a held rule is said:
 
 from __future__ import annotations
 
-from typing import Any, Final
+from typing import Final
 
 import httpx2
-from alerting_platform.grafana import GrafanaSettings, HttpGet
+from alerting_platform.grafana import GrafanaSettings
 from alerting_platform_double import AlertingState, HeldRule, HeldService
 from argus_testkit import as_handed
 from evidence_contract import RuleSeries, ServiceUnderRule, Unit
@@ -49,7 +49,7 @@ from grafana_double import (
     serving,
 )
 
-# Where the stand-in is addressed. Nothing listens there: `get` answers.
+# Where the stand-in is addressed. Nothing listens there: the transport answers.
 _BASE_URL: Final = "http://grafana.invalid"
 
 # Each unit Argus can say, as the id Grafana shows it by.
@@ -88,8 +88,8 @@ def grafana_settings() -> GrafanaSettings:
     return as_handed(GrafanaSettings)(grafana_base_url=_BASE_URL)
 
 
-def grafana_holding(state: AlertingState, *, unreachable: bool = False) -> HttpGet:
-    """A `get` answered by a Grafana of its own holding the seed.
+def grafana_holding(state: AlertingState, *, unreachable: bool = False) -> httpx2.BaseTransport:
+    """Where every request is answered by a Grafana of its own holding the seed.
 
     `unreachable` is one nothing reaches: every request fails as a refused
     connection, before a byte of it was sent.
@@ -97,17 +97,15 @@ def grafana_holding(state: AlertingState, *, unreachable: bool = False) -> HttpG
     app = TestClient(serving([_as_grafana_holds(held) for held in state.rules]),
                      base_url=_BASE_URL)
 
-    def get(url: str, **dont_care_options: Any) -> httpx2.Response:
-        request = httpx2.Request("GET", url)
-
+    def answer(request: httpx2.Request) -> httpx2.Response:
         if unreachable:
             raise httpx2.ConnectError("connection refused", request=request)
 
-        answer = app.get(url)
+        answered = app.request(request.method, str(request.url), headers=dict(request.headers))
 
-        return httpx2.Response(answer.status_code, content=answer.content, request=request)
+        return httpx2.Response(answered.status_code, content=answered.content)
 
-    return get
+    return httpx2.MockTransport(answer)
 
 
 def _as_grafana_holds(held: HeldRule) -> Rule:

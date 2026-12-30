@@ -1,5 +1,6 @@
 """What assembling the worker is handed, for the cases that assemble it: the settings
-as declared, and a database and a tier that say so when they are reached."""
+as declared, and a database, a tier and sources of money that say so when they are
+reached."""
 
 from __future__ import annotations
 
@@ -10,11 +11,14 @@ from typing import Any, cast
 from unittest.mock import create_autospec
 
 import psycopg
-from apps.worker.assembling import Configuration
+from apps.worker.assembling import Configuration, MoneyProviders
 from argus_testkit import as_handed
 from core import DeclaredSettings
+from exchange_rate_source import ExchangeRateSource
+from pay_band_source import PayBandSource
 from postgres import Connections
 from read_mcp_client import ReadTier
+from revenue_source import RevenueSource
 from target_repository import RepositorySettings
 
 
@@ -43,6 +47,19 @@ def a_read_tier_that_must_not_be_reached() -> ReadTier:
     tier: ReadTier = a_tier_refusing_every_question(ReadTier)
 
     return tier
+
+
+def money_that_must_not_be_asked() -> MoneyProviders:
+    """The sources of money, every question to which fails, for the read tier's
+    reason."""
+    return MoneyProviders(charges=_refusing_to_be_asked(RevenueSource, "what was taken"),
+                          rates=_refusing_to_be_asked(ExchangeRateSource, "the day's rates"),
+                          pay_bands=_refusing_to_be_asked(PayBandSource, "what a title is paid"))
+
+
+def _refusing_to_be_asked(source: type[object], what_it_says: str) -> Any:
+    return create_autospec(source, instance=True, side_effect=AssertionError(
+        f"Assembling must not ask for {what_it_says}."))
 
 
 def a_tier_refusing_every_question(tier: type[object]) -> Any:

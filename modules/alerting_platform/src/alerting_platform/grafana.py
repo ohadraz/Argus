@@ -40,7 +40,7 @@ from __future__ import annotations
 
 import logging
 import re
-from collections.abc import Callable, Sequence
+from collections.abc import Sequence
 from datetime import UTC, datetime
 from typing import Any, Final, Protocol
 from urllib.parse import quote
@@ -65,7 +65,7 @@ from evidence_contract import (
     Unit,
     WorseWhen,
 )
-from http_applying import raise_for_status, the_status_said
+from http_applying import open_client, raise_for_status, the_status_said
 from pydantic import BaseModel, ConfigDict, Field, JsonValue, ValidationError
 
 from alerting_platform.failures import AlertRuleUnreadable
@@ -248,9 +248,6 @@ class GrafanaSettings(AdapterSettings):
     grafana_auth_token: str = ""
 
 
-HttpGet = Callable[..., httpx2.Response]
-
-
 class FetchFromGrafana(Protocol):
     """How this module asks Grafana for one path's JSON.
 
@@ -267,12 +264,19 @@ class Grafana:
     each one line naming the function below that answers it.
 
     Built where the read server is wired, and handed on typed as
-    `AlertingPlatform`.
+    `AlertingPlatform`. `transport` is where a test puts Grafana; left out, requests go
+    over the network.
     """
 
-    def __init__(self, settings: GrafanaSettings, get: HttpGet = httpx2.get) -> None:
+    def __init__(self,
+                 settings: GrafanaSettings,
+                 transport: httpx2.BaseTransport | None = None) -> None:
         self._settings = settings
-        self._get = get
+        self._client = open_client(timeout=REQUEST_TIMEOUT_SECONDS, transport=transport)
+
+    def close(self) -> None:
+        """Closes the client Grafana is asked through."""
+        self._client.close()
 
     def evaluation_of(self, rule: str, /, *, service: str) -> RuleEvaluation:
         return the_evaluation_of(rule, service=service, fetch=self._fetch)
@@ -281,13 +285,13 @@ class Grafana:
         return the_series_the_rule_watches(rule, fetch=self._fetch)
 
     def _fetch(self, path: str, /) -> dict[str, Any]:
-        return fetch_from_grafana(path, self._settings, self._get)
+        return fetch_from_grafana(path, self._settings, self._client)
 
 
 def fetch_from_grafana(path: str,
                        settings: GrafanaSettings,
-                       get: HttpGet = httpx2.get) -> dict[str, Any]:
-    """Asks Grafana for one path. Any failure to get an answer - unreachable
+                       client: httpx2.Client) -> dict[str, Any]:
+    """Asks Grafana for one path, through `client`. Any failure to get an answer - unreachable
     host, error status, unreadable body - becomes `AlertRuleUnreadable`."""
     url = f"{settings.grafana_base_url}{path}"
     at = without_a_password(settings.grafana_base_url, configured_in="GRAFANA_BASE_URL")
@@ -299,7 +303,7 @@ def fetch_from_grafana(path: str,
     )
 
     try:
-        response = get(url, headers=headers, timeout=REQUEST_TIMEOUT_SECONDS)
+        response = client.get(url, headers=headers)
         raise_for_status(response)
     except Exception as error:
         said = the_status_said(error, "Grafana") or said_in_its_words(error)

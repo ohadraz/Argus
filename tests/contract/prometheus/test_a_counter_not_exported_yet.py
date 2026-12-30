@@ -30,7 +30,7 @@ import logging
 import subprocess
 import time
 from collections.abc import Iterator, Mapping
-from contextlib import contextmanager
+from contextlib import AbstractContextManager, closing, contextmanager
 from datetime import UTC, datetime, timedelta
 from uuid import uuid4
 
@@ -50,7 +50,7 @@ from argus_testkit import (
 from core import to_iso
 from evidence_contract import MetricBucket
 from metrics_source import MetricsSourceUnavailable
-from metrics_source.prometheus_adapter import buckets_between
+from metrics_source.prometheus_adapter import Prometheus
 from metrics_source.prometheus_settings import DeclaredQueries, PrometheusSettings
 
 A_MINUTE = timedelta(minutes=1)
@@ -150,16 +150,16 @@ def _a_prometheus_holding(history: str) -> Iterator[str]:
 def test_the_minutes_before_a_services_first_failure_come_back_as_failing_nothing(
     a_prometheus_holding_the_history: str
 ) -> None:
-    Scenario() \
-        .when(lambda: buckets_between(
-            SOME_SERVICE, SOME_CALM_MINUTES[0], THE_FAILING_MINUTES[-1],
-            as_handed(PrometheusSettings)(prometheus_base_url=a_prometheus_holding_the_history),
-            rule_series=None, reported_by=SOME_SERVICE
-        )) \
-        .then(all_of(
-            _the_minutes_read_were([*SOME_CALM_MINUTES, *THE_FAILING_MINUTES]),
-            _the_error_rate_was_nought_in_exactly(SOME_CALM_MINUTES)
-        ))
+    with _a_reader_of(a_prometheus_holding_the_history) as minutes_of:
+        Scenario() \
+            .when(lambda: minutes_of(
+                SOME_SERVICE, SOME_CALM_MINUTES[0], THE_FAILING_MINUTES[-1],
+                rule_series=None
+            )) \
+            .then(all_of(
+                _the_minutes_read_were([*SOME_CALM_MINUTES, *THE_FAILING_MINUTES]),
+                _the_error_rate_was_nought_in_exactly(SOME_CALM_MINUTES)
+            ))
 
 
 @pytest.mark.contract
@@ -177,20 +177,17 @@ def test_each_of_two_services_reads_as_if_it_were_the_only_one(
 ) -> None:
     # One matcher left off is enough to fail this: requests added together, or
     # one service's failures in the other's error rate.
-    Scenario() \
-        .when(lambda: buckets_between(
-            service, SOME_CALM_MINUTES[0], THE_FAILING_MINUTES[-1],
-            as_handed(PrometheusSettings)(
-                prometheus_base_url=a_prometheus_watching_two_services,
-                prometheus_service_label=THE_SERVICES_LABEL
-            ),
-            rule_series=None, reported_by=None
-        )) \
-        .then(all_of(
-            _the_minutes_read_were([*SOME_CALM_MINUTES, *THE_FAILING_MINUTES]),
-            _the_error_rate_was_nought_in_exactly(minutes_with_no_failure),
-            _every_minute_served(requests_per_scrape * (A_MINUTE // A_SCRAPE))
-        ))
+    with _a_reader_of_two_services(a_prometheus_watching_two_services) as minutes_of:
+        Scenario() \
+            .when(lambda: minutes_of(
+                service, SOME_CALM_MINUTES[0], THE_FAILING_MINUTES[-1],
+                rule_series=None
+            )) \
+            .then(all_of(
+                _the_minutes_read_were([*SOME_CALM_MINUTES, *THE_FAILING_MINUTES]),
+                _the_error_rate_was_nought_in_exactly(minutes_with_no_failure),
+                _every_minute_served(requests_per_scrape * (A_MINUTE // A_SCRAPE))
+            ))
 
 
 @pytest.mark.contract
@@ -201,13 +198,13 @@ def test_a_service_that_stopped_answering_is_read_as_silent(
     # stopped, so the window has nothing and the day it ends has it all.
     long_after_it_stopped = THE_HISTORY_ENDS + 10 * A_MINUTE
 
-    Scenario() \
-        .when(lambda: buckets_between(
-            SOME_SERVICE, long_after_it_stopped, long_after_it_stopped + 5 * A_MINUTE,
-            as_handed(PrometheusSettings)(prometheus_base_url=a_prometheus_holding_the_history),
-            rule_series=None, reported_by=SOME_SERVICE
-        )) \
-        .then(the_answer_was([]))
+    with _a_reader_of(a_prometheus_holding_the_history) as minutes_of:
+        Scenario() \
+            .when(lambda: minutes_of(
+                SOME_SERVICE, long_after_it_stopped, long_after_it_stopped + 5 * A_MINUTE,
+                rule_series=None
+            )) \
+            .then(the_answer_was([]))
 
 
 @pytest.mark.contract
@@ -217,61 +214,77 @@ def test_a_service_prometheus_never_heard_of_is_read_as_silent_and_warned_of(
     # Of the other two there are answers, and none of them says how this one is named.
     a_service_it_does_not_watch = "bobi-service"
 
-    Scenario() \
-        .when(lambda: buckets_between(
-            a_service_it_does_not_watch, SOME_CALM_MINUTES[0], THE_FAILING_MINUTES[-1],
-            as_handed(PrometheusSettings)(
-                prometheus_base_url=a_prometheus_watching_two_services,
-                prometheus_service_label=THE_SERVICES_LABEL
-            ),
-            rule_series=None, reported_by=None
-        )) \
-        .then(all_of(
-            the_answer_was([]),
-            one_record_was_logged(caplog, "metrics_source.prometheus_adapter", logging.WARNING,
-                                  "no metrics of the service, which is down, new or asked for "
-                                  "by the wrong names",
-                                  values={"service": a_service_it_does_not_watch})
-        ))
+    with _a_reader_of_two_services(a_prometheus_watching_two_services) as minutes_of:
+        Scenario() \
+            .when(lambda: minutes_of(
+                a_service_it_does_not_watch, SOME_CALM_MINUTES[0], THE_FAILING_MINUTES[-1],
+                rule_series=None
+            )) \
+            .then(all_of(
+                the_answer_was([]),
+                one_record_was_logged(caplog, "metrics_source.prometheus_adapter", logging.WARNING,
+                                      "no metrics of the service, which is down, new or asked for "
+                                      "by the wrong names",
+                                      values={"service": a_service_it_does_not_watch})
+            ))
 
 
 @pytest.mark.contract
 def test_a_latency_exported_as_a_histogram_is_an_error_where_no_query_is_declared_for_it(
     a_prometheus_holding_latency_as_a_histogram: str
 ) -> None:
-    Scenario() \
-        .when(attempting(lambda: buckets_between(
-            SOME_SERVICE, SOME_CALM_MINUTES[0], SOME_CALM_MINUTES[-1],
-            as_handed(PrometheusSettings)(
-                prometheus_base_url=a_prometheus_holding_latency_as_a_histogram
-            ),
-            rule_series=None, reported_by=SOME_SERVICE
-        ))) \
-        .then(all_of(
-            an_error_was_raised(MetricsSourceUnavailable),
-            *(the_error_mentioned(latency) for latency in THE_LATENCY_IN_A_HISTOGRAM)
-        ))
+    with _a_reader_of(a_prometheus_holding_latency_as_a_histogram) as minutes_of:
+        Scenario() \
+            .when(attempting(lambda: minutes_of(
+                SOME_SERVICE, SOME_CALM_MINUTES[0], SOME_CALM_MINUTES[-1],
+                rule_series=None
+            ))) \
+            .then(all_of(
+                an_error_was_raised(MetricsSourceUnavailable),
+                *(the_error_mentioned(latency) for latency in THE_LATENCY_IN_A_HISTOGRAM)
+            ))
 
 
 @pytest.mark.contract
 def test_a_latency_exported_as_a_histogram_is_read_by_the_query_declared_for_it(
     a_prometheus_holding_latency_as_a_histogram: str
 ) -> None:
-    Scenario() \
-        .when(lambda: buckets_between(
-            SOME_SERVICE, SOME_CALM_MINUTES[0], SOME_CALM_MINUTES[-1],
-            as_handed(PrometheusSettings)(
-                prometheus_base_url=a_prometheus_holding_latency_as_a_histogram,
-                prometheus_queries=DeclaredQueries.model_validate(THE_LATENCY_IN_A_HISTOGRAM)
-            ),
-            rule_series=None, reported_by=SOME_SERVICE
-        )) \
-        .then(all_of(
-            _the_minutes_read_were(SOME_CALM_MINUTES),
-            _every_minutes_latency_was(p50_ms=THE_FIRST_BUCKETS_BOUND_MS * 50 // 100,
-                                       p95_ms=THE_FIRST_BUCKETS_BOUND_MS * 95 // 100,
-                                       p99_ms=THE_FIRST_BUCKETS_BOUND_MS * 99 // 100)
-        ))
+    with _a_reader_of(
+        a_prometheus_holding_latency_as_a_histogram,
+        DeclaredQueries.model_validate(THE_LATENCY_IN_A_HISTOGRAM)
+    ) as minutes_of:
+        Scenario() \
+            .when(lambda: minutes_of(
+                SOME_SERVICE, SOME_CALM_MINUTES[0], SOME_CALM_MINUTES[-1],
+                rule_series=None
+            )) \
+            .then(all_of(
+                _the_minutes_read_were(SOME_CALM_MINUTES),
+                _every_minutes_latency_was(p50_ms=THE_FIRST_BUCKETS_BOUND_MS * 50 // 100,
+                                           p95_ms=THE_FIRST_BUCKETS_BOUND_MS * 95 // 100,
+                                           p99_ms=THE_FIRST_BUCKETS_BOUND_MS * 99 // 100)
+            ))
+
+
+def _a_reader_of(base_url: str,
+                 queries: DeclaredQueries | None = None) -> AbstractContextManager[Prometheus]:
+    """The adapter over a Prometheus holding the one service's history, asking by `queries`
+    where any are declared, and closed as the block ends."""
+    return closing(Prometheus(
+        as_handed(PrometheusSettings)(prometheus_base_url=base_url,
+                                      prometheus_queries=queries or DeclaredQueries()),
+        reported_by=SOME_SERVICE
+    ))
+
+
+def _a_reader_of_two_services(base_url: str) -> AbstractContextManager[Prometheus]:
+    """The adapter over a Prometheus whose series are told apart by their label, closed as
+    the block ends."""
+    return closing(Prometheus(
+        as_handed(PrometheusSettings)(prometheus_base_url=base_url,
+                                      prometheus_service_label=THE_SERVICES_LABEL),
+        reported_by=None
+    ))
 
 
 def _the_history(*, latency_as_a_histogram: bool = False) -> str:

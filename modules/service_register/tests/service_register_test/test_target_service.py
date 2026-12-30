@@ -47,6 +47,7 @@ from service_register_double import RegisterState
 
 from service_register_test.framework.register_world import (
     SERVICE_FIELD,
+    Answers,
     a_listing_as_the_register_writes,
     a_register_answering,
     a_register_holding,
@@ -72,11 +73,12 @@ def test_the_register_is_asked_about_the_service_at_the_configured_path() -> Non
     # a real register's are the same setting with different values.
     Scenario() \
         .given(some_settings := _some_registry_settings()) \
-        .given(get := Mock(wraps=a_register_holding(RegisterState(), some_settings))) \
-        .given(register := TargetServiceRegister(some_settings, get=get)) \
+        .given(asked := Mock(wraps=a_register_holding(RegisterState(), some_settings))) \
+        .given(register := TargetServiceRegister(some_settings,
+                                                 transport=httpx2.MockTransport(asked))) \
         .when(lambda: register.dependencies_of(SOME_SERVICE)) \
         .then(_the_url_asked_for(
-            get, f"{SOME_BASE_URL}{SOME_SERVICE_PATH.format(service=SOME_SERVICE)}"
+            asked, f"{SOME_BASE_URL}{SOME_SERVICE_PATH.format(service=SOME_SERVICE)}"
         ))
 
 
@@ -91,9 +93,9 @@ def test_a_register_answering_an_error_status_is_unavailable(an_error_status: HT
     Scenario() \
         .given(register := TargetServiceRegister(
             _some_registry_settings(),
-            get=a_register_answering(
+            transport=httpx2.MockTransport(a_register_answering(
                 a_listing_as_the_register_writes(SOME_SERVICE, (SOME_DEPENDENCY,)), an_error_status
-            )
+            ))
         )) \
         .when(attempting(lambda: register.dependencies_of(SOME_SERVICE))) \
         .then(all_of(
@@ -108,8 +110,10 @@ def test_a_register_answering_an_error_status_is_unavailable(an_error_status: HT
 @pytest.mark.unit
 def test_a_register_nobody_answers_at_is_unavailable_and_says_why() -> None:
     Scenario() \
-        .given(register := TargetServiceRegister(_some_registry_settings(),
-                                                 get=a_register_nothing_reaches())) \
+        .given(register := TargetServiceRegister(
+            _some_registry_settings(),
+            transport=httpx2.MockTransport(a_register_nothing_reaches())
+        )) \
         .when(attempting(lambda: register.dependencies_of(SOME_SERVICE))) \
         .then(all_of(
             an_error_was_raised(ServiceRegisterUnavailable),
@@ -171,8 +175,10 @@ def test_an_answer_that_is_not_a_register_listing_is_unavailable(some_body: obje
     # listing, never an empty estate; and a row with no name is nothing a
     # mitigation can be addressed to.
     Scenario() \
-        .given(register := TargetServiceRegister(_some_registry_settings(),
-                                                 get=a_register_answering(some_body))) \
+        .given(register := TargetServiceRegister(
+            _some_registry_settings(),
+            transport=httpx2.MockTransport(a_register_answering(some_body))
+        )) \
         .when(attempting(lambda: register.dependencies_of(SOME_SERVICE))) \
         .then(an_error_was_raised(ServiceRegisterUnavailable))
 
@@ -190,9 +196,10 @@ def test_an_entry_that_cannot_be_read_is_said_by_the_registers_own_field(
     # With the type of what failed, since the field alone says nothing of what
     # went wrong, and without what the entry held.
     Scenario() \
-        .given(register := TargetServiceRegister(_some_registry_settings(),
-                                                 get=a_register_answering(
-                                                     _a_listing_of(an_entry)))) \
+        .given(register := TargetServiceRegister(
+            _some_registry_settings(),
+            transport=httpx2.MockTransport(a_register_answering(_a_listing_of(an_entry)))
+        )) \
         .when(attempting(lambda: register.dependencies_of(SOME_SERVICE))) \
         .then(all_of(
             an_error_was_raised(ServiceRegisterUnavailable),
@@ -215,8 +222,8 @@ def test_a_body_that_is_not_json_is_said_to_be_no_listing(
     Scenario() \
         .given(register := TargetServiceRegister(
             _some_registry_settings(),
-            get=lambda url, **dont_care: httpx2.Response(
-                HTTPStatus.OK, text=body, request=httpx2.Request("GET", url)
+            transport=httpx2.MockTransport(
+                lambda dont_care: httpx2.Response(HTTPStatus.OK, text=body)
             )
         )) \
         .when(attempting(on_a_small_stack(lambda: register.dependencies_of(SOME_SERVICE)))) \
@@ -227,24 +234,22 @@ def test_a_body_that_is_not_json_is_said_to_be_no_listing(
 
 
 @pytest.mark.unit
-@pytest.mark.parametrize("get", [
+@pytest.mark.parametrize("answers", [
     pytest.param(a_register_nothing_reaches(), id="nobody-answers"),
-    pytest.param(lambda url, **dont_care: httpx2.Response(
-        HTTPStatus.OK, text="<html>login</html>", request=httpx2.Request("GET", url)
-    ), id="a-page"),
-    pytest.param(lambda url, **dont_care: httpx2.Response(
-        HTTPStatus.UNAUTHORIZED, request=httpx2.Request("GET", url)
-    ), id="an-error-status"),
+    pytest.param(lambda dont_care: httpx2.Response(HTTPStatus.OK, text="<html>login</html>"),
+                 id="a-page"),
+    pytest.param(lambda dont_care: httpx2.Response(HTTPStatus.UNAUTHORIZED),
+                 id="an-error-status"),
     pytest.param(a_register_answering([]), id="no-listing")
 ])
-def test_no_failure_says_the_password_in_the_register_s_address(get: Any) -> None:
+def test_no_failure_says_the_password_in_the_register_s_address(answers: Answers) -> None:
     some_password = "kuki-password"
 
     Scenario() \
         .given(register := TargetServiceRegister(as_handed(TargetServiceRegisterSettings)(
             service_registry_base_url=f"http://bobi:{some_password}@register.invalid",
             service_registry_service_path=SOME_SERVICE_PATH
-        ), get=get)) \
+        ), transport=httpx2.MockTransport(answers))) \
         .when(attempting(lambda: register.dependencies_of(SOME_SERVICE))) \
         .then(all_of(
             an_error_was_raised(ServiceRegisterUnavailable),
@@ -252,6 +257,27 @@ def test_no_failure_says_the_password_in_the_register_s_address(get: Any) -> Non
             the_error_left_out(some_password),
             the_logged_error_left_out(some_password)
         ))
+
+
+@pytest.mark.unit
+def test_a_register_that_was_closed_is_asked_nothing_more() -> None:
+    # Closed as the process that opened it ends, and its connections with it.
+    asked = Mock(wraps=a_register_answering(_a_listing_of()))
+    register = TargetServiceRegister(_some_registry_settings(),
+                                     transport=httpx2.MockTransport(asked))
+    register.close()
+
+    Scenario() \
+        .given(register) \
+        .when(attempting(lambda: register.dependencies_of(SOME_SERVICE))) \
+        .then(lambda dont_care: _nothing_was_asked(asked))
+
+
+def _nothing_was_asked(register: Mock) -> bool:
+    if register.called:
+        raise AssertionError(f"Expected the register not to be asked, got [{register.call_args}].")
+
+    return True
 
 
 def _its_logged_chain_left_out(held: str) -> Assertion[Exception | None]:
@@ -383,9 +409,9 @@ def _the_path_names_the_service_it_is_asked_about(
     return assertion
 
 
-def _the_url_asked_for(get: Mock, expected: str) -> Assertion[Any]:
+def _the_url_asked_for(register: Mock, expected: str) -> Assertion[Any]:
     def assertion(dont_care: Any) -> bool:
-        asked = get.call_args.args[0] if get.call_args else None
+        asked = str(register.call_args.args[0].url) if register.call_args else None
 
         if asked != expected:
             raise AssertionError(

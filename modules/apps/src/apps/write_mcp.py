@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import time
 from collections.abc import Callable
-from contextlib import AbstractContextManager
+from contextlib import AbstractContextManager, closing
 from dataclasses import dataclass
 from typing import Final
 
@@ -113,26 +113,28 @@ def main(holds: OpensHolds = holds_once_the_database_answers) -> None:
     with (
         start_telemetry(TelemetrySettings(), _SERVICE,
                         also=to_the_trace_backend(TraceBackendSettings())),
-        holds(DatabaseSettings()) as hold_for_a_change
+        holds(DatabaseSettings()) as hold_for_a_change,
+        # The flag provider's adapter, built here and nowhere else in this tier and
+        # handed on as the writes port. Each adapter that keeps connections is closed
+        # on the way out, as everything opened here is.
+        closing(Unleash(declared.flags)) as flags,
+        # The code host's adapter, built here for the same reason and handed on as the
+        # writes port: it holds the credential that pushes, and no tool names a route.
+        closing(GitHub(GitHubSettings())) as code_host,
+        # The deployment platform's, for the same reason: no action names a route. How
+        # each service is deployed is this deployment's to declare.
+        closing(ArgoCd(ArgoCdSettings(),
+                       the_undeclared_named(DeployedServiceSettings(),
+                                            beside=declared.repository).of)) as deployments
     ):
-        deployed = the_undeclared_named(DeployedServiceSettings(), beside=declared.repository)
-
         build_server(
             WriteMcpEndpoint(),
-            # The flag provider's adapter, built here and nowhere else in this
-            # tier and handed on as the writes port, for the platform's reason.
-            Unleash(declared.flags),
-            # The code host's adapter, built here for the same reason and handed
-            # on as the writes port: it holds the credential that pushes, and no
-            # tool names a route.
-            GitHub(GitHubSettings()),
+            flags,
+            code_host,
             # The repository that holds the service a fix is for, as this
             # deployment declares it.
             declared.repository.of,
-            # The adapter is built here and nowhere else in this tier, and handed
-            # on as the writes port: no action names a route. How each service is
-            # deployed is this deployment's to declare.
-            ArgoCd(ArgoCdSettings(), deployed.of),
+            deployments,
             # The cache store's adapter, built here for the same reason and
             # handed on as its port: no action names a command or a client.
             RedisStore(declared.cache),

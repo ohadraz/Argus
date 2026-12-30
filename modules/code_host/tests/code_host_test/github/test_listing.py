@@ -18,7 +18,7 @@ from __future__ import annotations
 import base64
 import logging
 from typing import Any
-from unittest.mock import create_autospec
+from unittest.mock import Mock
 
 import httpx2
 import pytest
@@ -49,6 +49,11 @@ from code_host.github.listing import (
 )
 from core import AUTHORIZATION_HEADER, BEARER_SCHEME
 
+from code_host_test.framework.requests import (
+    an_api_over,
+    the_addresses_asked_of,
+    the_last_request_to,
+)
 from code_host_test.framework.settings import DONT_CARE_REPOSITORY, some_settings
 
 DONT_CARE_REF = "main"
@@ -72,7 +77,7 @@ def test_the_files_of_a_repository_are_listed_from_the_ref_asked_about() -> None
 
     Scenario() \
         .when(
-            lambda: list_repository_files(some_ref, some_settings(), repository.get,
+            lambda: list_repository_files(some_ref, some_settings(), an_api_over(repository),
                                           repository=DONT_CARE_REPOSITORY)
         ) \
         .then(
@@ -80,7 +85,10 @@ def test_the_files_of_a_repository_are_listed_from_the_ref_asked_about() -> None
                 _the_files_listed_are(
                     ["src/io_shop/spend_summary.py", "src/io_shop/accounts.py"]
                 ),
-                _a_request_ended_with(repository, f"/git/trees/{some_ref}")
+                _a_request_ended_with(
+                    repository,
+                    f"/git/trees/{some_ref}?{RECURSIVE_PARAMETER}={RECURSIVELY}"
+                )
             )
         )
 
@@ -93,7 +101,7 @@ def test_the_tree_is_asked_for_whole_rather_than_one_directory_deep() -> None:
 
     Scenario() \
         .when(
-            lambda: list_repository_files(DONT_CARE_REF, some_settings(), repository.get,
+            lambda: list_repository_files(DONT_CARE_REF, some_settings(), an_api_over(repository),
                                           repository=DONT_CARE_REPOSITORY)
         ) \
         .then(_the_request_was_asked_with(repository, RECURSIVE_PARAMETER, RECURSIVELY))
@@ -107,7 +115,7 @@ def test_a_listing_asks_for_the_api_s_own_media_type() -> None:
 
     Scenario() \
         .when(
-            lambda: list_repository_files(DONT_CARE_REF, some_settings(), repository.get,
+            lambda: list_repository_files(DONT_CARE_REF, some_settings(), an_api_over(repository),
                                           repository=DONT_CARE_REPOSITORY)
         ) \
         .then(_the_request_accepted(repository, GITHUB_MEDIA_TYPE))
@@ -120,7 +128,7 @@ def test_a_file_read_asks_for_the_api_s_own_media_type() -> None:
     Scenario() \
         .when(
             lambda: read_repository_file(DONT_CARE_PATH, DONT_CARE_REF, some_settings(),
-                                         repository.get, repository=DONT_CARE_REPOSITORY)
+                                         an_api_over(repository), repository=DONT_CARE_REPOSITORY)
         ) \
         .then(_the_request_accepted(repository, GITHUB_MEDIA_TYPE))
 
@@ -135,7 +143,7 @@ def test_every_file_the_repository_holds_is_listed_whatever_directory_it_is_in()
 
     Scenario() \
         .when(
-            lambda: list_repository_files(DONT_CARE_REF, some_settings(), repository.get,
+            lambda: list_repository_files(DONT_CARE_REF, some_settings(), an_api_over(repository),
                                           repository=DONT_CARE_REPOSITORY)
         ) \
         .then(_the_files_listed_are(
@@ -149,13 +157,13 @@ def test_the_directories_a_repository_contains_are_not_listed_as_files() -> None
     # read. Offering one as a file would have Code-Fix spend a call to be told
     # so, and spend it again on the next directory.
     repository = a_repository_holding("src/io_shop/spend_summary.py")
-    repository.get.return_value = _a_tree_answer(
+    repository.return_value = _a_tree_answer(
         blobs=["src/io_shop/spend_summary.py"], trees=["src", "src/io_shop"]
     )
 
     Scenario() \
         .when(
-            lambda: list_repository_files(DONT_CARE_REF, some_settings(), repository.get,
+            lambda: list_repository_files(DONT_CARE_REF, some_settings(), an_api_over(repository),
                                           repository=DONT_CARE_REPOSITORY)
         ) \
         .then(
@@ -173,14 +181,15 @@ def test_a_listing_the_repository_could_not_finish_is_not_offered_as_the_whole()
     # needs does not exist - absence of evidence arriving as evidence of
     # absence, which is the failure this codebase refuses everywhere else.
     repository = a_repository_holding("src/io_shop/spend_summary.py")
-    repository.get.return_value = _a_tree_answer(
+    repository.return_value = _a_tree_answer(
         blobs=["src/io_shop/spend_summary.py"], truncated=True
     )
 
     Scenario() \
         .when(
             attempting(
-                lambda: list_repository_files(DONT_CARE_REF, some_settings(), repository.get,
+                lambda: list_repository_files(DONT_CARE_REF, some_settings(),
+                                              an_api_over(repository),
                                               repository=DONT_CARE_REPOSITORY)
             )
         ) \
@@ -198,14 +207,15 @@ def test_a_listing_the_repository_could_not_finish_is_logged_as_a_warning(
     # A repository grown past what the API will list, which no retry fixes and
     # which only somebody reading this tier's log would learn.
     repository = a_repository_holding("src/io_shop/spend_summary.py")
-    repository.get.return_value = _a_tree_answer(
+    repository.return_value = _a_tree_answer(
         blobs=["src/io_shop/spend_summary.py"], truncated=True
     )
 
     Scenario() \
         .when(
             attempting(
-                lambda: list_repository_files(DONT_CARE_REF, some_settings(), repository.get,
+                lambda: list_repository_files(DONT_CARE_REF, some_settings(),
+                                              an_api_over(repository),
                                               repository=DONT_CARE_REPOSITORY)
             )
         ) \
@@ -220,12 +230,13 @@ def test_a_listing_the_repository_could_not_finish_is_logged_as_a_warning(
 @pytest.mark.unit
 def test_an_unreachable_repository_is_not_reported_as_an_empty_one() -> None:
     repository = a_repository_holding("dont/care.py")
-    repository.get.side_effect = httpx2.ConnectError("connection refused")
+    repository.side_effect = httpx2.ConnectError("connection refused")
 
     Scenario() \
         .when(
             attempting(
-                lambda: list_repository_files(DONT_CARE_REF, some_settings(), repository.get,
+                lambda: list_repository_files(DONT_CARE_REF, some_settings(),
+                                              an_api_over(repository),
                                               repository=DONT_CARE_REPOSITORY)
             )
         ) \
@@ -244,7 +255,7 @@ def test_a_file_is_read_as_the_text_it_holds() -> None:
     Scenario() \
         .when(
             lambda: read_repository_file(
-                DONT_CARE_PATH, DONT_CARE_REF, some_settings(), repository.get,
+                DONT_CARE_PATH, DONT_CARE_REF, some_settings(), an_api_over(repository),
                 repository=DONT_CARE_REPOSITORY
             )
         ) \
@@ -263,12 +274,13 @@ def test_a_file_is_read_from_the_path_and_ref_asked_about() -> None:
 
     Scenario() \
         .when(
-            lambda: read_repository_file(some_path, some_ref, some_settings(), repository.get,
-                                         repository=DONT_CARE_REPOSITORY)
+            lambda: read_repository_file(some_path, some_ref, some_settings(),
+                                         an_api_over(repository), repository=DONT_CARE_REPOSITORY)
         ) \
         .then(
             all_of(
-                _a_request_ended_with(repository, f"/contents/{some_path}"),
+                _a_request_ended_with(repository,
+                                      f"/contents/{some_path}?{REF_FIELD}={some_ref}"),
                 _the_request_named_the_ref(repository, some_ref)
             )
         )
@@ -289,7 +301,7 @@ def test_the_repository_is_read_under_a_credential_that_cannot_write() -> None:
                 DONT_CARE_PATH,
                 DONT_CARE_REF,
                 some_settings(read_token=some_read_token),
-                repository.get,
+                an_api_over(repository),
                 repository=DONT_CARE_REPOSITORY
             )
         ) \
@@ -312,8 +324,8 @@ def test_a_repository_read_with_no_credential_configured_carries_none() -> None:
     Scenario() \
         .when(
             lambda: read_repository_file(
-                DONT_CARE_PATH, DONT_CARE_REF, some_settings(read_token=""), repository.get,
-                repository=DONT_CARE_REPOSITORY
+                DONT_CARE_PATH, DONT_CARE_REF, some_settings(read_token=""),
+                an_api_over(repository), repository=DONT_CARE_REPOSITORY
             )
         ) \
         .then(
@@ -330,17 +342,13 @@ def test_a_file_that_is_not_there_is_said_to_be_missing_rather_than_empty() -> N
     # exist would conclude the module is empty and write a fix for a file that
     # is not the file.
     repository = a_repository_whose_file_says("dont care source")
-    repository.get.return_value = httpx2.Response(
-        status_code=404,
-        json={"message": "Not Found"},
-        request=httpx2.Request("GET", "http://github.invalid/")
-    )
+    repository.return_value = httpx2.Response(status_code=404, json={"message": "Not Found"})
 
     Scenario() \
         .when(
             attempting(
                 lambda: read_repository_file(
-                    DONT_CARE_PATH, DONT_CARE_REF, some_settings(), repository.get,
+                    DONT_CARE_PATH, DONT_CARE_REF, some_settings(), an_api_over(repository),
                     repository=DONT_CARE_REPOSITORY
                 )
             )
@@ -357,17 +365,16 @@ def test_a_file_too_large_for_github_to_send_is_not_read_as_an_empty_one() -> No
     # GitHub does not refuse it: it answers 200 with an empty content, and only
     # the encoding says that this is not what the file holds.
     repository = a_repository_whose_file_says("dont care source")
-    repository.get.return_value = httpx2.Response(
+    repository.return_value = httpx2.Response(
         status_code=200,
-        json={CONTENT_FIELD: "", ENCODING_FIELD: NO_ENCODING},
-        request=httpx2.Request("GET", "http://github.invalid/")
+        json={CONTENT_FIELD: "", ENCODING_FIELD: NO_ENCODING}
     )
 
     Scenario() \
         .when(
             attempting(
                 lambda: read_repository_file(
-                    DONT_CARE_PATH, DONT_CARE_REF, some_settings(), repository.get,
+                    DONT_CARE_PATH, DONT_CARE_REF, some_settings(), an_api_over(repository),
                     repository=DONT_CARE_REPOSITORY
                 )
             )
@@ -391,7 +398,7 @@ def test_a_file_that_is_empty_is_read_as_one() -> None:
     Scenario() \
         .when(
             lambda: read_repository_file(
-                DONT_CARE_PATH, DONT_CARE_REF, some_settings(), repository.get,
+                DONT_CARE_PATH, DONT_CARE_REF, some_settings(), an_api_over(repository),
                 repository=DONT_CARE_REPOSITORY
             )
         ) \
@@ -408,17 +415,16 @@ def test_a_directory_read_as_a_file_is_said_to_be_one() -> None:
     some_directory = "src/some_service"
     some_ref = "some-branch"
     repository = a_repository_whose_file_says("dont care source")
-    repository.get.return_value = httpx2.Response(
+    repository.return_value = httpx2.Response(
         status_code=200,
-        json=[{"name": "main.py", "path": f"{some_directory}/main.py", "type": "file"}],
-        request=httpx2.Request("GET", "http://github.invalid/")
+        json=[{"name": "main.py", "path": f"{some_directory}/main.py", "type": "file"}]
     )
 
     Scenario() \
         .when(
             attempting(
                 lambda: read_repository_file(
-                    some_directory, some_ref, some_settings(), repository.get,
+                    some_directory, some_ref, some_settings(), an_api_over(repository),
                     repository=DONT_CARE_REPOSITORY
                 )
             )
@@ -438,18 +444,17 @@ def test_a_file_that_is_not_text_is_refused_rather_than_mangled() -> None:
     # UTF-8 either raises somewhere unhelpful or produces replacement
     # characters that reach a model as though they were code.
     repository = a_repository_whose_file_says("dont care source")
-    repository.get.return_value = httpx2.Response(
+    repository.return_value = httpx2.Response(
         status_code=200,
         json={CONTENT_FIELD: base64.b64encode(b"\x89PNG\r\n\x1a\n").decode(),
-              ENCODING_FIELD: BASE64_ENCODING},
-        request=httpx2.Request("GET", "http://github.invalid/")
+              ENCODING_FIELD: BASE64_ENCODING}
     )
 
     Scenario() \
         .when(
             attempting(
                 lambda: read_repository_file(
-                    "docs/diagram.png", DONT_CARE_REF, some_settings(), repository.get,
+                    "docs/diagram.png", DONT_CARE_REF, some_settings(), an_api_over(repository),
                     repository=DONT_CARE_REPOSITORY
                 )
             )
@@ -484,14 +489,13 @@ def test_a_listing_missing_what_it_is_read_by_is_refused(answer: dict[str, Any],
     # file called `None`, an entry of no kind is a file nobody hears of, and a
     # listing that never says it is whole is taken for one.
     repository = a_repository_holding("dont/care.py")
-    repository.get.return_value = httpx2.Response(
-        status_code=200, json=answer, request=httpx2.Request("GET", "http://github.invalid/")
-    )
+    repository.return_value = httpx2.Response(status_code=200, json=answer)
 
     Scenario() \
         .when(
             attempting(
-                lambda: list_repository_files(DONT_CARE_REF, some_settings(), repository.get,
+                lambda: list_repository_files(DONT_CARE_REF, some_settings(),
+                                              an_api_over(repository),
                                               repository=DONT_CARE_REPOSITORY)
             )
         ) \
@@ -507,15 +511,13 @@ def test_a_listing_missing_what_it_is_read_by_is_refused(answer: dict[str, Any],
 def test_a_file_answered_with_no_content_is_said_with_the_type_of_what_failed() -> None:
     # The key alone says nothing of what went wrong.
     repository = a_repository_whose_file_says("dont care source")
-    repository.get.return_value = httpx2.Response(
-        status_code=200, json={}, request=httpx2.Request("GET", "http://github.invalid/")
-    )
+    repository.return_value = httpx2.Response(status_code=200, json={})
 
     Scenario() \
         .when(
             attempting(
                 lambda: read_repository_file(
-                    DONT_CARE_PATH, DONT_CARE_REF, some_settings(), repository.get,
+                    DONT_CARE_PATH, DONT_CARE_REF, some_settings(), an_api_over(repository),
                     repository=DONT_CARE_REPOSITORY
                 )
             )
@@ -559,9 +561,9 @@ def _the_file_read_says(source: str) -> Assertion[Any]:
     return assertion
 
 
-def _a_request_ended_with(repository: _Repository, path: str) -> Assertion[Any]:
+def _a_request_ended_with(repository: Mock, path: str) -> Assertion[Any]:
     def assertion(_: Any) -> bool:
-        addressed = [made.args[0] for made in repository.get.call_args_list]
+        addressed = the_addresses_asked_of(repository)
 
         if not any(url.endswith(path) for url in addressed):
             raise AssertionError(
@@ -573,15 +575,15 @@ def _a_request_ended_with(repository: _Repository, path: str) -> Assertion[Any]:
     return assertion
 
 
-def _the_request_named_the_ref(repository: _Repository, ref: str) -> Assertion[Any]:
+def _the_request_named_the_ref(repository: Mock, ref: str) -> Assertion[Any]:
     return _the_request_was_asked_with(repository, REF_FIELD, ref)
 
 
-def _the_request_was_asked_with(repository: _Repository,
+def _the_request_was_asked_with(repository: Mock,
                                 parameter: str,
                                 value: str) -> Assertion[Any]:
     def assertion(_: Any) -> bool:
-        asked = repository.get.call_args.kwargs.get("params", {}).get(parameter)
+        asked = the_last_request_to(repository).url.params.get(parameter)
 
         if asked != value:
             raise AssertionError(
@@ -593,10 +595,10 @@ def _the_request_was_asked_with(repository: _Repository,
     return assertion
 
 
-def _the_request_was_authorized_with(repository: _Repository,
+def _the_request_was_authorized_with(repository: Mock,
                                      credential: str | None) -> Assertion[Any]:
     def assertion(_: Any) -> bool:
-        sent = repository.get.call_args.kwargs["headers"].get(AUTHORIZATION_HEADER)
+        sent = the_last_request_to(repository).headers.get(AUTHORIZATION_HEADER)
 
         if sent != credential:
             raise AssertionError(
@@ -608,9 +610,9 @@ def _the_request_was_authorized_with(repository: _Repository,
     return assertion
 
 
-def _the_request_accepted(repository: _Repository, media_type: str) -> Assertion[Any]:
+def _the_request_accepted(repository: Mock, media_type: str) -> Assertion[Any]:
     def assertion(_: Any) -> bool:
-        accepted = repository.get.call_args.kwargs["headers"].get(ACCEPT_HEADER)
+        accepted = the_last_request_to(repository).headers.get(ACCEPT_HEADER)
 
         if accepted != media_type:
             raise AssertionError(
@@ -634,30 +636,23 @@ def _a_tree_answer(blobs: list[str],
                   for path in trees or []),
                 *({PATH_FIELD: path, ENTRY_TYPE_FIELD: FILE_ENTRY_TYPE} for path in blobs)
             ]
-        },
-        request=httpx2.Request("GET", "http://github.invalid/")
+        }
     )
 
 
-class _Repository:
-    def __init__(self) -> None:
-        self.get: Any = create_autospec(httpx2.get)
-
-
-def a_repository_holding(*paths: str) -> _Repository:
-    repository = _Repository()
-    repository.get.return_value = _a_tree_answer(blobs=list(paths))
+def a_repository_holding(*paths: str) -> Mock:
+    repository = Mock()
+    repository.return_value = _a_tree_answer(blobs=list(paths))
 
     return repository
 
 
-def a_repository_whose_file_says(source: str) -> _Repository:
-    repository = _Repository()
-    repository.get.return_value = httpx2.Response(
+def a_repository_whose_file_says(source: str) -> Mock:
+    repository = Mock()
+    repository.return_value = httpx2.Response(
         status_code=200,
         json={CONTENT_FIELD: base64.b64encode(source.encode()).decode(),
-              ENCODING_FIELD: BASE64_ENCODING},
-        request=httpx2.Request("GET", "http://github.invalid/")
+              ENCODING_FIELD: BASE64_ENCODING}
     )
 
     return repository

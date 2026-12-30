@@ -1,7 +1,7 @@
 """The rate source's port, as every adapter of it answers.
 
 What the port promises, asked of each adapter over one seed: the Frankfurter
-adapter against `frankfurter_world`, answering through its `asking` seam, and
+adapter against `frankfurter_world`, answering through its `transport` seam, and
 the in-memory double (`exchange_rate_source_double`). A promise one keeps and
 the other does not fails here, so the double cannot drift from the port, and
 the port names nothing only Frankfurter's wire could answer.
@@ -16,12 +16,12 @@ from __future__ import annotations
 from collections.abc import Callable
 from datetime import date
 from decimal import Decimal
-from functools import partial
 
+import httpx2
 import pytest
 from argus_testkit import Scenario, an_error_was_raised, as_handed, attempting, the_answer_was
 from exchange_rate_source import ExchangeRateSource, ExchangeRateSourceUnavailable
-from exchange_rate_source.frankfurter import FrankfurterSettings, rates_published_for
+from exchange_rate_source.frankfurter import Frankfurter, FrankfurterSettings
 from exchange_rate_source_double import HeldRate, HeldTable, InMemoryRates, RatesState
 from incident_cost import PublishedRates
 
@@ -47,10 +47,11 @@ def _in_memory(state: RatesState, *, unreachable: bool = False) -> ExchangeRateS
 
 
 def _frankfurter(state: RatesState, *, unreachable: bool = False) -> ExchangeRateSource:
-    return partial(rates_published_for,
-                   settings=as_handed(FrankfurterSettings)(exchange_rate_base_url=DONT_CARE_URL),
-                   asking=frankfurter_nothing_reaches() if unreachable
-                   else frankfurter_holding(state))
+    return Frankfurter(
+        as_handed(FrankfurterSettings)(exchange_rate_base_url=DONT_CARE_URL),
+        transport=httpx2.MockTransport(frankfurter_nothing_reaches() if unreachable
+                                       else frankfurter_holding(state))
+    )
 
 
 type _StandsUp = Callable[..., ExchangeRateSource]

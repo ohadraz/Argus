@@ -12,9 +12,10 @@ and only the answer is written.
 from __future__ import annotations
 
 import json
+from base64 import b64decode
 from collections.abc import Callable
 from decimal import Decimal
-from typing import Any, NamedTuple
+from typing import Any
 
 import httpx2
 import pytest
@@ -47,13 +48,12 @@ from pay_band_source.bamboohr_adapter import (
     MAXIMUM,
     MIDPOINT,
     MINIMUM,
-    AskHrSource,
-    pay_bands,
+    BambooHr,
 )
 from pay_band_source.bamboohr_settings import BambooHrSettings
 from pay_band_source.port import PayBandsByTitle, PayBandSourceUnavailable
 
-from pay_band_source_test.framework.bamboohr_in_process import a_level_paying
+from pay_band_source_test.framework.bamboohr_in_process import Answers, a_level_paying
 
 SOME_TITLE = "Junior Kuki"
 SOME_OTHER_TITLE_ON_THE_SAME_LEVEL = "Senior Kuki"
@@ -103,9 +103,11 @@ def test_a_title_carries_the_band_of_the_level_it_is_assigned_to() -> None:
             ))
         ) \
         .when(
-            lambda: pay_bands(settings=_settings_with(SOME_KEY),
-                              working_hours_a_year=DONT_CARE_WORKING_YEAR,
-                              asking=a_source_answering)
+            lambda: BambooHr(
+                _settings_with(SOME_KEY),
+                transport=httpx2.MockTransport(a_source_answering),
+                working_hours_a_year=DONT_CARE_WORKING_YEAR
+            )()
         ) \
         .then(all_of(
             _the_band_for(SOME_TITLE, is_=some_band),
@@ -131,9 +133,11 @@ def test_every_title_on_a_level_carries_that_level_s_band() -> None:
             ))
         ) \
         .when(
-            lambda: pay_bands(settings=_settings_with(SOME_KEY),
-                              working_hours_a_year=DONT_CARE_WORKING_YEAR,
-                              asking=a_source_answering)
+            lambda: BambooHr(
+                _settings_with(SOME_KEY),
+                transport=httpx2.MockTransport(a_source_answering),
+                working_hours_a_year=DONT_CARE_WORKING_YEAR
+            )()
         ) \
         .then(all_of(
             _the_band_for(SOME_TITLE, is_=some_band),
@@ -166,9 +170,11 @@ def test_a_title_on_two_levels_carries_the_band_of_the_first_the_source_lists() 
             ))
         ) \
         .when(
-            lambda: pay_bands(settings=_settings_with(SOME_KEY),
-                              working_hours_a_year=DONT_CARE_WORKING_YEAR,
-                              asking=a_source_answering)
+            lambda: BambooHr(
+                _settings_with(SOME_KEY),
+                transport=httpx2.MockTransport(a_source_answering),
+                working_hours_a_year=DONT_CARE_WORKING_YEAR
+            )()
         ) \
         .then(
             _the_band_for(SOME_TITLE, is_=the_first_band)
@@ -191,9 +197,11 @@ def test_a_band_s_currency_is_spelled_as_argus_spells_one() -> None:
             a_source_answering := _a_source_answering(_a_group(_a_level(some_band, SOME_TITLE)))
         ) \
         .when(
-            lambda: pay_bands(settings=_settings_with(SOME_KEY),
-                              working_hours_a_year=DONT_CARE_WORKING_YEAR,
-                              asking=a_source_answering)
+            lambda: BambooHr(
+                _settings_with(SOME_KEY),
+                transport=httpx2.MockTransport(a_source_answering),
+                working_hours_a_year=DONT_CARE_WORKING_YEAR
+            )()
         ) \
         .then(
             _the_band_for(SOME_TITLE, is_=some_band)
@@ -218,9 +226,11 @@ def test_a_title_no_level_lists_has_no_band() -> None:
             )))
         ) \
         .when(
-            lambda: pay_bands(settings=_settings_with(SOME_KEY),
-                              working_hours_a_year=DONT_CARE_WORKING_YEAR,
-                              asking=a_source_answering)
+            lambda: BambooHr(
+                _settings_with(SOME_KEY),
+                transport=httpx2.MockTransport(a_source_answering),
+                working_hours_a_year=DONT_CARE_WORKING_YEAR
+            )()
         ) \
         .then(all_of(
             _no_band_was_priced_for(SOME_TITLE_NOBODY_ASSIGNED)
@@ -240,9 +250,11 @@ def test_a_level_nobody_filled_in_costs_only_its_own_titles(field: str) -> None:
             ))
         ) \
         .when(
-            lambda: pay_bands(settings=_settings_with(SOME_KEY),
-                              working_hours_a_year=DONT_CARE_WORKING_YEAR,
-                              asking=a_source_answering)
+            lambda: BambooHr(
+                _settings_with(SOME_KEY),
+                transport=httpx2.MockTransport(a_source_answering),
+                working_hours_a_year=DONT_CARE_WORKING_YEAR
+            )()
         ) \
         .then(all_of(
             _no_band_was_priced_for(SOME_TITLE),
@@ -262,9 +274,11 @@ def test_a_title_on_a_level_nobody_filled_in_carries_the_band_of_the_next_one_li
             ))
         ) \
         .when(
-            lambda: pay_bands(settings=_settings_with(SOME_KEY),
-                              working_hours_a_year=DONT_CARE_WORKING_YEAR,
-                              asking=a_source_answering)
+            lambda: BambooHr(
+                _settings_with(SOME_KEY),
+                transport=httpx2.MockTransport(a_source_answering),
+                working_hours_a_year=DONT_CARE_WORKING_YEAR
+            )()
         ) \
         .then(
             _the_band_for(SOME_TITLE, is_=SOME_BAND)
@@ -290,9 +304,11 @@ def test_a_level_paid_by_the_hour_is_worth_the_hours_of_a_working_year() -> None
             ))
         ) \
         .when(
-            lambda: pay_bands(settings=_settings_with(SOME_KEY),
-                              working_hours_a_year=some_working_year,
-                              asking=a_source_answering)
+            lambda: BambooHr(
+                _settings_with(SOME_KEY),
+                transport=httpx2.MockTransport(a_source_answering),
+                working_hours_a_year=some_working_year
+            )()
         ) \
         .then(all_of(
             _the_band_for(SOME_TITLE, is_=_a_pay_band(
@@ -316,10 +332,11 @@ def test_without_a_credential_the_source_is_never_asked() -> None:
             the_source_was_asked := Kept[bool]()
         ) \
         .when(
-            attempting(lambda: pay_bands(
-                settings=settings_without_a_key,
-                working_hours_a_year=DONT_CARE_WORKING_YEAR,
-                asking=a_factory_that_must_not_be_called(the_source_was_asked)))
+            attempting(lambda: BambooHr(
+                settings_without_a_key,
+                transport=httpx2.MockTransport(a_factory_that_must_not_be_called(the_source_was_asked)),
+                working_hours_a_year=DONT_CARE_WORKING_YEAR
+            )())
         ) \
         .then(all_of(
             _the_source_said_it_could_not_be_read(),
@@ -337,9 +354,11 @@ def test_a_source_that_prices_nothing_is_not_a_source_that_could_not_be_read() -
     Scenario() \
         .given(a_source_answering_nothing := _a_source_answering(_a_group())) \
         .when(
-            lambda: pay_bands(settings=_settings_with(SOME_KEY),
-                              working_hours_a_year=DONT_CARE_WORKING_YEAR,
-                              asking=a_source_answering_nothing)
+            lambda: BambooHr(
+                _settings_with(SOME_KEY),
+                transport=httpx2.MockTransport(a_source_answering_nothing),
+                working_hours_a_year=DONT_CARE_WORKING_YEAR
+            )()
         ) \
         .then(all_of(
             _nothing_was_priced()
@@ -347,9 +366,11 @@ def test_a_source_that_prices_nothing_is_not_a_source_that_could_not_be_read() -
 
     Scenario() \
         .when(
-            attempting(lambda: pay_bands(settings=_settings_with(SOME_KEY),
-                                         working_hours_a_year=DONT_CARE_WORKING_YEAR,
-                                         asking=_a_source_that_cannot_be_read()))
+            attempting(lambda: BambooHr(
+                _settings_with(SOME_KEY),
+                transport=httpx2.MockTransport(_a_source_that_cannot_be_read()),
+                working_hours_a_year=DONT_CARE_WORKING_YEAR
+            )())
         ) \
         .then(all_of(
             _the_source_said_it_could_not_be_read(),
@@ -364,9 +385,11 @@ def test_an_error_status_is_said_as_bamboohr_answered_it() -> None:
     Scenario() \
         .given(failing := _a_source_answering_an_error()) \
         .when(
-            attempting(lambda: pay_bands(settings=_settings_with(SOME_KEY),
-                                         working_hours_a_year=DONT_CARE_WORKING_YEAR,
-                                         asking=failing))
+            attempting(lambda: BambooHr(
+                _settings_with(SOME_KEY),
+                transport=httpx2.MockTransport(failing),
+                working_hours_a_year=DONT_CARE_WORKING_YEAR
+            )())
         ) \
         .then(all_of(
             _the_source_said_it_could_not_be_read(),
@@ -381,15 +404,13 @@ def test_an_error_status_is_logged_without_the_password_in_the_source_s_address(
 
     Scenario() \
         .when(
-            attempting(lambda: pay_bands(
-                settings=_settings_with(
+            attempting(lambda: BambooHr(
+                _settings_with(
                     SOME_KEY, base_url=f"http://bobi:{some_password}@people.invalid"
                 ),
-                working_hours_a_year=DONT_CARE_WORKING_YEAR,
-                asking=lambda url, **dont_care: httpx2.Response(
-                    401, request=httpx2.Request("GET", url)
-                )
-            ))
+                transport=httpx2.MockTransport(lambda dont_care: httpx2.Response(401)),
+                working_hours_a_year=DONT_CARE_WORKING_YEAR
+            )())
         ) \
         .then(all_of(
             _the_source_said_it_could_not_be_read(),
@@ -409,8 +430,7 @@ def test_a_base_url_whose_host_cannot_be_spelled_is_a_source_that_could_not_be_r
                                        base_url=A_BASE_URL_WHOSE_HOST_CANNOT_BE_SPELLED)
         ) \
         .when(
-            attempting(lambda: pay_bands(settings=settings,
-                                         working_hours_a_year=DONT_CARE_WORKING_YEAR))
+            attempting(lambda: BambooHr(settings, working_hours_a_year=DONT_CARE_WORKING_YEAR)())
         ) \
         .then(
             _the_source_said_it_could_not_be_read()
@@ -455,9 +475,11 @@ def test_an_answer_in_a_shape_this_cannot_read_is_a_source_that_could_not_be_rea
         .given(a_source := _a_source_answering_bytes(answer())) \
         .when(
             attempting(on_a_small_stack(
-                lambda: pay_bands(settings=_settings_with(SOME_KEY),
-                                  working_hours_a_year=DONT_CARE_WORKING_YEAR,
-                                  asking=a_source)
+                lambda: BambooHr(
+                    _settings_with(SOME_KEY),
+                    transport=httpx2.MockTransport(a_source),
+                    working_hours_a_year=DONT_CARE_WORKING_YEAR
+                )()
             ))
         ) \
         .then(
@@ -472,9 +494,11 @@ def test_an_answer_that_is_not_json_is_said_to_be_in_a_shape_this_cannot_read() 
     Scenario() \
         .given(a_source := _a_source_answering_bytes(b"<html>login</html>")) \
         .when(
-            attempting(lambda: pay_bands(settings=_settings_with(SOME_KEY),
-                                         working_hours_a_year=DONT_CARE_WORKING_YEAR,
-                                         asking=a_source))
+            attempting(lambda: BambooHr(
+                _settings_with(SOME_KEY),
+                transport=httpx2.MockTransport(a_source),
+                working_hours_a_year=DONT_CARE_WORKING_YEAR
+            )())
         ) \
         .then(all_of(
             _the_source_said_it_could_not_be_read(),
@@ -492,9 +516,11 @@ def test_an_answer_that_is_not_utf_8_is_unreadable_without_the_bands_it_held() -
     Scenario() \
         .given(a_source := _a_source_answering_bytes(some_answer)) \
         .when(
-            attempting(lambda: pay_bands(settings=_settings_with(SOME_KEY),
-                                         working_hours_a_year=DONT_CARE_WORKING_YEAR,
-                                         asking=a_source))
+            attempting(lambda: BambooHr(
+                _settings_with(SOME_KEY),
+                transport=httpx2.MockTransport(a_source),
+                working_hours_a_year=DONT_CARE_WORKING_YEAR
+            )())
         ) \
         .then(all_of(
             _the_source_said_it_could_not_be_read(),
@@ -511,18 +537,37 @@ def test_the_bands_are_asked_for_at_the_providers_own_path_with_the_key() -> Non
     # answers whatever it is asked.
     Scenario() \
         .given(
-            a_request := Kept[_AskedFor](),
+            a_request := Kept[httpx2.Request](),
             a_source := _a_source_recording_the_request_into(a_request)
         ) \
         .when(
-            lambda: pay_bands(settings=_settings_with(SOME_KEY),
-                              working_hours_a_year=DONT_CARE_WORKING_YEAR,
-                              asking=a_source)
+            lambda: BambooHr(
+                _settings_with(SOME_KEY),
+                transport=httpx2.MockTransport(a_source),
+                working_hours_a_year=DONT_CARE_WORKING_YEAR
+            )()
         ) \
         .then(all_of(
             _the_url_asked_for_was(f"{DONT_CARE_URL}/api/v1/pay-grades-and-bands", a_request),
             _the_key_was_sent_as_the_username(SOME_KEY, a_request)
         ))
+
+
+@pytest.mark.unit
+def test_a_source_that_was_closed_is_asked_nothing_more() -> None:
+    # Closed as the process that opened it ends, and its connections with it.
+    asked = Kept[httpx2.Request]()
+    bands = BambooHr(
+        _settings_with(SOME_KEY),
+        transport=httpx2.MockTransport(_a_source_recording_the_request_into(asked)),
+        working_hours_a_year=DONT_CARE_WORKING_YEAR
+    )
+    bands.close()
+
+    Scenario() \
+        .given(bands) \
+        .when(attempting(bands)) \
+        .then(nothing_was_collected(asked))
 
 
 def _a_pay_band(minimum: Decimal,
@@ -571,21 +616,17 @@ def _as_json(document: object) -> bytes:
     return json.dumps(document).encode()
 
 
-def _a_source_answering(document: dict[str, Any]) -> AskHrSource:
-    def answering(dont_care_url: str, **dont_care_kwargs: Any) -> httpx2.Response:
-        return httpx2.Response(200,
-                               request=httpx2.Request("GET", DONT_CARE_URL),
-                               json=document)
+def _a_source_answering(document: dict[str, Any]) -> Answers:
+    def answering(_: httpx2.Request) -> httpx2.Response:
+        return httpx2.Response(200, json=document)
 
     return answering
 
 
-def _a_source_answering_bytes(content: bytes) -> AskHrSource:
+def _a_source_answering_bytes(content: bytes) -> Answers:
     """A source answering 200 with these bytes, whatever they are."""
-    def answering(dont_care_url: str, **dont_care_kwargs: Any) -> httpx2.Response:
-        return httpx2.Response(200,
-                               request=httpx2.Request("GET", DONT_CARE_URL),
-                               content=content)
+    def answering(_: httpx2.Request) -> httpx2.Response:
+        return httpx2.Response(200, content=content)
 
     return answering
 
@@ -618,16 +659,16 @@ def _no_band_was_priced_for(title: str) -> Assertion[PayBandsByTitle]:
     return assertion
 
 
-def _a_source_that_cannot_be_read() -> AskHrSource:
-    def answering(dont_care_url: str, **dont_care_kwargs: Any) -> httpx2.Response:
+def _a_source_that_cannot_be_read() -> Answers:
+    def answering(_: httpx2.Request) -> httpx2.Response:
         raise httpx2.ConnectError("nothing is listening")
 
     return answering
 
 
-def _a_source_answering_an_error() -> AskHrSource:
-    def answering(url: str, **dont_care_kwargs: Any) -> httpx2.Response:
-        return httpx2.Response(500, request=httpx2.Request("GET", url))
+def _a_source_answering_an_error() -> Answers:
+    def answering(_: httpx2.Request) -> httpx2.Response:
+        return httpx2.Response(500)
 
     return answering
 
@@ -671,23 +712,19 @@ def _settings_with(api_key: str, base_url: str = DONT_CARE_URL) -> BambooHrSetti
     )
 
 
-def _a_source_recording_the_request_into(request: Kept[_AskedFor]) -> AskHrSource:
-    def answering(url: str,
-                  auth: tuple[str, str] | None = None,
-                  timeout: float | None = None) -> httpx2.Response:
-        request.take(_AskedFor(url=url, auth=auth))
+def _a_source_recording_the_request_into(asked: Kept[httpx2.Request]) -> Answers:
+    def answering(request: httpx2.Request) -> httpx2.Response:
+        asked.take(request)
 
-        return httpx2.Response(200,
-                               request=httpx2.Request("GET", DONT_CARE_URL),
-                               json=_a_group())
+        return httpx2.Response(200, json=_a_group())
 
     return answering
 
 
 def _the_url_asked_for_was(expected: str,
-                           request: Kept[_AskedFor]) -> Assertion[PayBandsByTitle]:
+                           request: Kept[httpx2.Request]) -> Assertion[PayBandsByTitle]:
     def assertion(dont_care_bands: PayBandsByTitle) -> bool:
-        if request.only().url != expected:
+        if str(request.only().url) != expected:
             raise AssertionError(
                 f"Expected the bands to be asked for at [{expected}], got "
                 f"[{request.only().url}].")
@@ -698,20 +735,16 @@ def _the_url_asked_for_was(expected: str,
 
 
 def _the_key_was_sent_as_the_username(expected: str,
-                                      request: Kept[_AskedFor]) -> Assertion[PayBandsByTitle]:
+                                      request: Kept[httpx2.Request]) -> Assertion[PayBandsByTitle]:
     def assertion(dont_care_bands: PayBandsByTitle) -> bool:
-        sent = request.only().auth
+        scheme, _, sent = request.only().headers.get("authorization", "").partition(" ")
+        username, _, _ = b64decode(sent).decode().partition(":")
 
-        if not sent or sent[0] != expected:
+        if scheme != "Basic" or username != expected:
             raise AssertionError(
                 f"Expected the key [{expected}] to be sent as the basic-auth "
-                f"username, got [{sent}].")
+                f"username, got [{username}] sent as [{scheme}].")
 
         return True
 
     return assertion
-
-
-class _AskedFor(NamedTuple):
-    url: str
-    auth: tuple[str, str] | None

@@ -19,18 +19,15 @@ from __future__ import annotations
 
 import io
 import tarfile
-from collections.abc import Callable
 from typing import Final
 
-import httpx2
 from http_applying import raise_for_status
 
 from code_host.github.answers import what_went_wrong
+from code_host.github.api import GitHubApi
 from code_host.github.headers import headers_for
 from code_host.github.outages import unread
 from code_host.github.settings import GitHubReadSettings, the_address_of
-
-HttpGet = Callable[..., httpx2.Response]
 
 # Longer than an ordinary API call's budget. This one transfers a repository
 # rather than a JSON document, and the wait is paid once for the whole of it
@@ -40,7 +37,7 @@ ARCHIVE_TIMEOUT_SECONDS: Final = 30.0
 
 def the_source_at(ref: str,
                   settings: GitHubReadSettings,
-                  get: HttpGet = httpx2.get,
+                  github: GitHubApi,
                   *,
                   repository: str) -> dict[str, str]:
     """Every readable file at `ref`, keyed by its path from the repository root.
@@ -57,7 +54,7 @@ def the_source_at(ref: str,
     url = f"{the_address_of(repository, settings)}/tarball/{ref}"
 
     try:
-        response = get(
+        response = github.get(
             url,
             headers=headers_for(settings),
             timeout=ARCHIVE_TIMEOUT_SECONDS,

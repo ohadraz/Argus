@@ -1,6 +1,6 @@
 """Reading Prometheus - what is asked of it, and what its answer means.
 
-What is injected is the HTTP call, so the request is built by the real adapter
+What is injected is the transport, so the request is built by the real adapter
 and only Prometheus's answer is written. Whether that request reaches a real
 Prometheus and parses there is the contract suite's business; what this pins is
 the shape of the question and the reading of the answer.
@@ -56,8 +56,7 @@ from metrics_source.prometheus_adapter import (
     START,
     STEP,
     VALUES,
-    buckets_between,
-    what_the_series_is,
+    Prometheus,
 )
 from metrics_source.prometheus_settings import PrometheusSettings
 
@@ -69,6 +68,7 @@ from metrics_source_test.framework import (
     RESULT_TYPE,
     STATUS,
     SUCCESS,
+    Answers,
 )
 
 # What Argus asks for each field of a bucket, written out in full rather than
@@ -237,11 +237,13 @@ def test_every_question_is_put_to_prometheus_range_query_api() -> None:
 
     Scenario() \
         .when(
-            lambda: buckets_between(
-                SOME_SERVICE, some_window_start, some_window_end,
-                settings=WATCHING_ONE_SERVICE, reported_by=SOME_SERVICE,
-                get=_a_prometheus_answering_whatever_it_is_asked(some_window_start, asked=asked),
-                rule_series=None)
+            lambda: Prometheus(
+                WATCHING_ONE_SERVICE,
+                transport=httpx2.MockTransport(
+                    _a_prometheus_answering_whatever_it_is_asked(some_window_start, asked=asked)
+                ),
+                reported_by=SOME_SERVICE
+            )(SOME_SERVICE, some_window_start, some_window_end, rule_series=None)
         ) \
         .then(
             _every_request_went_to(f"{SOME_BASE_URL}{RANGE_QUERY_PATH}", asked),
@@ -260,16 +262,16 @@ def test_a_prometheus_watching_several_services_is_asked_for_one_alone() -> None
 
     Scenario() \
         .when(
-            lambda: buckets_between(
-                SOME_SERVICE, some_minute, some_minute,
-                settings=WATCHING_SEVERAL_SERVICES, reported_by=None,
-                get=_a_prometheus_answering({
+            lambda: Prometheus(
+                WATCHING_SEVERAL_SERVICES,
+                transport=httpx2.MockTransport(_a_prometheus_answering({
                     query: [(_the_end_of(some_minute), dont_care_reading)]
                     for query in [WHAT_SOME_SERVICE_ANSWERED_WITHOUT_FAILING,
                                   *(query for field, query in QUERY_FOR_SOME_SERVICE.items()
                                     if field != "error_rate")]
-                }, asked=asked),
-                rule_series=None)
+                }, asked=asked)),
+                reported_by=None
+            )(SOME_SERVICE, some_minute, some_minute, rule_series=None)
         ) \
         .then(
             _the_queries_asked_were([*QUERY_FOR_SOME_SERVICE.values(),
@@ -287,11 +289,13 @@ def test_a_services_name_is_quoted_as_promql_reads_it() -> None:
 
     Scenario() \
         .when(
-            lambda: buckets_between(
-                a_service_whose_name_needs_quoting, some_minute, some_minute,
-                settings=WATCHING_SEVERAL_SERVICES, reported_by=None,
-                get=_a_prometheus_answering_whatever_it_is_asked(some_minute, asked=asked),
-                rule_series=None)
+            lambda: Prometheus(
+                WATCHING_SEVERAL_SERVICES,
+                transport=httpx2.MockTransport(
+                    _a_prometheus_answering_whatever_it_is_asked(some_minute, asked=asked)
+                ),
+                reported_by=None
+            )(a_service_whose_name_needs_quoting, some_minute, some_minute, rule_series=None)
         ) \
         .then(
             _one_of_the_queries_asked_was(
@@ -312,10 +316,11 @@ def test_metrics_nothing_tells_apart_are_never_read_as_an_undeclared_services() 
 
     Scenario() \
         .when(
-            attempting(lambda: buckets_between(
-                SOME_OTHER_SERVICE, some_minute, some_minute,
-                settings=WATCHING_ONE_SERVICE, reported_by=SOME_SERVICE,
-                get=_a_prometheus_answering({}, asked=asked), rule_series=None))
+            attempting(lambda: Prometheus(
+                WATCHING_ONE_SERVICE,
+                transport=httpx2.MockTransport(_a_prometheus_answering({}, asked=asked)),
+                reported_by=SOME_SERVICE
+            )(SOME_OTHER_SERVICE, some_minute, some_minute, rule_series=None))
         ) \
         .then(all_of(
             an_error_was_raised(MetricsSourceUnavailable),
@@ -338,9 +343,10 @@ def test_the_address_of_anothers_metrics_is_said_without_its_password() -> None:
             )
         ) \
         .when(
-            attempting(lambda: buckets_between(
-                SOME_OTHER_SERVICE, dont_care_minute, dont_care_minute,
-                settings=settings, reported_by=SOME_SERVICE, rule_series=None))
+            attempting(lambda: Prometheus(
+                settings,
+                reported_by=SOME_SERVICE
+            )(SOME_OTHER_SERVICE, dont_care_minute, dont_care_minute, rule_series=None))
         ) \
         .then(all_of(
             an_error_was_raised(MetricsSourceUnavailable),
@@ -361,11 +367,13 @@ def test_a_service_is_read_where_nothing_says_the_metrics_are_anothers(
 
     Scenario() \
         .when(
-            lambda: buckets_between(
-                SOME_OTHER_SERVICE, some_minute, some_minute,
-                settings=settings, reported_by=reported_by,
-                get=_a_prometheus_answering_whatever_it_is_asked(some_minute),
-                rule_series=None)
+            lambda: Prometheus(
+                settings,
+                transport=httpx2.MockTransport(
+                    _a_prometheus_answering_whatever_it_is_asked(some_minute)
+                ),
+                reported_by=reported_by
+            )(SOME_OTHER_SERVICE, some_minute, some_minute, rule_series=None)
         ) \
         .then(_the_buckets_were_for([to_iso(some_minute)]))
 
@@ -397,10 +405,11 @@ def test_a_minutes_samples_become_that_minutes_bucket() -> None:
             })
         ) \
         .when(
-            lambda: buckets_between(
-                SOME_SERVICE, some_minute, some_minute,
-                settings=WATCHING_ONE_SERVICE, reported_by=SOME_SERVICE,
-                get=prometheus, rule_series=None)
+            lambda: Prometheus(
+                WATCHING_ONE_SERVICE,
+                transport=httpx2.MockTransport(prometheus),
+                reported_by=SOME_SERVICE
+            )(SOME_SERVICE, some_minute, some_minute, rule_series=None)
         ) \
         .then(
             the_answer_was([
@@ -443,10 +452,11 @@ def test_a_minute_missing_a_reading_every_bucket_needs_is_not_reported() -> None
             }
         ) \
         .when(
-            lambda: buckets_between(
-                SOME_SERVICE, some_minute, the_next_minute,
-                settings=WATCHING_ONE_SERVICE, reported_by=SOME_SERVICE,
-                get=_a_prometheus_answering(samples), rule_series=None)
+            lambda: Prometheus(
+                WATCHING_ONE_SERVICE,
+                transport=httpx2.MockTransport(_a_prometheus_answering(samples)),
+                reported_by=SOME_SERVICE
+            )(SOME_SERVICE, some_minute, the_next_minute, rule_series=None)
         ) \
         .then(
             _the_buckets_were_for([to_iso(some_minute)])
@@ -470,10 +480,11 @@ def test_a_minute_before_a_services_first_failure_failed_nothing() -> None:
             )
         ) \
         .when(
-            lambda: buckets_between(
-                SOME_SERVICE, a_calm_minute, the_first_to_fail,
-                settings=WATCHING_ONE_SERVICE, reported_by=SOME_SERVICE,
-                get=prometheus, rule_series=None)
+            lambda: Prometheus(
+                WATCHING_ONE_SERVICE,
+                transport=httpx2.MockTransport(prometheus),
+                reported_by=SOME_SERVICE
+            )(SOME_SERVICE, a_calm_minute, the_first_to_fail, rule_series=None)
         ) \
         .then(
             _the_error_rates_were({to_iso(a_calm_minute): 0.0,
@@ -509,10 +520,11 @@ def test_a_minute_nothing_says_failed_nothing_is_not_reported(
             )
         ) \
         .when(
-            lambda: buckets_between(
-                SOME_SERVICE, a_minute, the_next_minute,
-                settings=WATCHING_ONE_SERVICE, reported_by=SOME_SERVICE,
-                get=prometheus, rule_series=None)
+            lambda: Prometheus(
+                WATCHING_ONE_SERVICE,
+                transport=httpx2.MockTransport(prometheus),
+                reported_by=SOME_SERVICE
+            )(SOME_SERVICE, a_minute, the_next_minute, rule_series=None)
         ) \
         .then(
             _the_buckets_were_for([to_iso(the_next_minute)])
@@ -542,10 +554,11 @@ def test_a_minute_that_can_be_read_only_partway_through_is_not_said_to_have_fail
             )
         ) \
         .when(
-            lambda: buckets_between(
-                SOME_SERVICE, a_minute, a_failing_minute,
-                settings=WATCHING_ONE_SERVICE, reported_by=SOME_SERVICE,
-                get=prometheus, rule_series=None)
+            lambda: Prometheus(
+                WATCHING_ONE_SERVICE,
+                transport=httpx2.MockTransport(prometheus),
+                reported_by=SOME_SERVICE
+            )(SOME_SERVICE, a_minute, a_failing_minute, rule_series=None)
         ) \
         .then(
             _the_buckets_were_for([to_iso(a_minute)])
@@ -567,12 +580,13 @@ def test_a_minute_before_the_first_failure_is_the_rules_reading_too() -> None:
             })
         ) \
         .when(
-            lambda: buckets_between(
-                SOME_SERVICE, a_calm_minute, a_calm_minute,
-                settings=WATCHING_ONE_SERVICE, reported_by=SOME_SERVICE,
-                get=prometheus,
-                rule_series=RuleSeries(query=SeriesQuery(QUERY_FOR["error_rate"]),
-                                       worse_when="above"))
+            lambda: Prometheus(
+                WATCHING_ONE_SERVICE,
+                transport=httpx2.MockTransport(prometheus),
+                reported_by=SOME_SERVICE
+            )(SOME_SERVICE, a_calm_minute, a_calm_minute,
+              rule_series=RuleSeries(query=SeriesQuery(QUERY_FOR["error_rate"]),
+                                     worse_when="above"))
         ) \
         .then(
             _every_bucket_carried(RuleReading(value=0.0, worse_when="above"))
@@ -596,10 +610,11 @@ def test_a_window_with_an_error_rate_in_every_minute_is_asked_nothing_more() -> 
             }, asked=asked)
         ) \
         .when(
-            lambda: buckets_between(
-                SOME_SERVICE, a_minute, a_minute_with_no_requests,
-                settings=WATCHING_ONE_SERVICE, reported_by=SOME_SERVICE,
-                get=prometheus, rule_series=None)
+            lambda: Prometheus(
+                WATCHING_ONE_SERVICE,
+                transport=httpx2.MockTransport(prometheus),
+                reported_by=SOME_SERVICE
+            )(SOME_SERVICE, a_minute, a_minute_with_no_requests, rule_series=None)
         ) \
         .then(
             _the_queries_asked_were(QUERY_FOR.values(), asked)
@@ -624,10 +639,11 @@ def test_a_figure_that_never_existed_is_an_error_naming_it_and_its_query(field: 
             })
         ) \
         .when(
-            attempting(lambda: buckets_between(
-                SOME_SERVICE, a_minute, a_minute,
-                settings=WATCHING_ONE_SERVICE, reported_by=SOME_SERVICE,
-                get=prometheus, rule_series=None))
+            attempting(lambda: Prometheus(
+                WATCHING_ONE_SERVICE,
+                transport=httpx2.MockTransport(prometheus),
+                reported_by=SOME_SERVICE
+            )(SOME_SERVICE, a_minute, a_minute, rule_series=None))
         ) \
         .then(all_of(
             an_error_was_raised(MetricsSourceUnavailable),
@@ -658,10 +674,11 @@ def test_a_service_with_a_figure_nobody_reports_is_read_by_everything_else(
             })
         ) \
         .when(
-            lambda: buckets_between(
-                SOME_SERVICE, a_minute, a_minute,
-                settings=WATCHING_ONE_SERVICE, reported_by=SOME_SERVICE,
-                get=prometheus, rule_series=None)
+            lambda: Prometheus(
+                WATCHING_ONE_SERVICE,
+                transport=httpx2.MockTransport(prometheus),
+                reported_by=SOME_SERVICE
+            )(SOME_SERVICE, a_minute, a_minute, rule_series=None)
         ) \
         .then(all_of(
             _the_only_bucket_left_absent([figure]),
@@ -697,10 +714,11 @@ def test_a_minute_whose_cpu_went_unreported_is_reported_beside_one_whose_did_not
             })
         ) \
         .when(
-            lambda: buckets_between(
-                SOME_SERVICE, a_minute, a_minute_without_it,
-                settings=WATCHING_ONE_SERVICE, reported_by=SOME_SERVICE,
-                get=prometheus, rule_series=None)
+            lambda: Prometheus(
+                WATCHING_ONE_SERVICE,
+                transport=httpx2.MockTransport(prometheus),
+                reported_by=SOME_SERVICE
+            )(SOME_SERVICE, a_minute, a_minute_without_it, rule_series=None)
         ) \
         .then(all_of(
             _the_buckets_were_for([to_iso(a_minute), to_iso(a_minute_without_it)]),
@@ -724,10 +742,12 @@ def test_an_old_window_is_empty_and_warned_of_where_today_lacks_the_cpu_alone(
             })
         ) \
         .when(
-            lambda: buckets_between(
-                SOME_SERVICE, a_minute, a_minute,
-                settings=WATCHING_ONE_SERVICE, reported_by=SOME_SERVICE,
-                get=prometheus, rule_series=None, now=lambda: months_later)
+            lambda: Prometheus(
+                WATCHING_ONE_SERVICE,
+                transport=httpx2.MockTransport(prometheus),
+                reported_by=SOME_SERVICE,
+                now=lambda: months_later
+            )(SOME_SERVICE, a_minute, a_minute, rule_series=None)
         ) \
         .then(all_of(
             the_answer_was([]),
@@ -753,10 +773,11 @@ def test_a_service_only_whose_cpu_is_reported_is_an_error_naming_everything_else
             })
         ) \
         .when(
-            attempting(lambda: buckets_between(
-                SOME_SERVICE, a_minute, a_minute,
-                settings=WATCHING_ONE_SERVICE, reported_by=SOME_SERVICE,
-                get=prometheus, rule_series=None))
+            attempting(lambda: Prometheus(
+                WATCHING_ONE_SERVICE,
+                transport=httpx2.MockTransport(prometheus),
+                reported_by=SOME_SERVICE
+            )(SOME_SERVICE, a_minute, a_minute, rule_series=None))
         ) \
         .then(all_of(
             an_error_was_raised(MetricsSourceUnavailable),
@@ -780,10 +801,11 @@ def test_every_figure_that_never_existed_is_named_at_once() -> None:
             })
         ) \
         .when(
-            attempting(lambda: buckets_between(
-                SOME_SERVICE, a_minute, a_minute,
-                settings=WATCHING_ONE_SERVICE, reported_by=SOME_SERVICE,
-                get=prometheus, rule_series=None))
+            attempting(lambda: Prometheus(
+                WATCHING_ONE_SERVICE,
+                transport=httpx2.MockTransport(prometheus),
+                reported_by=SOME_SERVICE
+            )(SOME_SERVICE, a_minute, a_minute, rule_series=None))
         ) \
         .then(all_of(
             the_error_mentioned(QUERY_FOR["p95_ms"]),
@@ -807,10 +829,11 @@ def test_an_idle_service_is_one_no_minute_of_which_can_be_read() -> None:
             })
         ) \
         .when(
-            lambda: buckets_between(
-                SOME_SERVICE, a_minute, a_minute,
-                settings=WATCHING_ONE_SERVICE, reported_by=SOME_SERVICE,
-                get=prometheus, rule_series=None)
+            lambda: Prometheus(
+                WATCHING_ONE_SERVICE,
+                transport=httpx2.MockTransport(prometheus),
+                reported_by=SOME_SERVICE
+            )(SOME_SERVICE, a_minute, a_minute, rule_series=None)
         ) \
         .then(
             the_answer_was([])
@@ -836,10 +859,11 @@ def test_figures_that_were_there_and_are_gone_are_an_incident_and_not_an_error(
             })
         ) \
         .when(
-            lambda: buckets_between(
-                SOME_SERVICE, a_minute, a_minute,
-                settings=WATCHING_ONE_SERVICE, reported_by=SOME_SERVICE,
-                get=prometheus, rule_series=None)
+            lambda: Prometheus(
+                WATCHING_ONE_SERVICE,
+                transport=httpx2.MockTransport(prometheus),
+                reported_by=SOME_SERVICE
+            )(SOME_SERVICE, a_minute, a_minute, rule_series=None)
         ) \
         .then(
             the_answer_was([])
@@ -860,10 +884,11 @@ def test_a_figure_the_window_lacks_is_looked_for_over_the_day_the_window_ends() 
             }, asked=asked)
         ) \
         .when(
-            lambda: buckets_between(
-                SOME_SERVICE, a_minute, the_window_ends_in,
-                settings=WATCHING_ONE_SERVICE, reported_by=SOME_SERVICE,
-                get=prometheus, rule_series=None)
+            lambda: Prometheus(
+                WATCHING_ONE_SERVICE,
+                transport=httpx2.MockTransport(prometheus),
+                reported_by=SOME_SERVICE
+            )(SOME_SERVICE, a_minute, the_window_ends_in, rule_series=None)
         ) \
         .then(
             _the_last_question_was(QUERY_FOR["p95_ms"],
@@ -889,10 +914,12 @@ def test_a_window_nothing_is_left_of_is_empty_where_every_figure_is_answered_tod
             )
         ) \
         .when(
-            lambda: buckets_between(
-                SOME_SERVICE, a_minute, a_minute,
-                settings=WATCHING_ONE_SERVICE, reported_by=SOME_SERVICE,
-                get=prometheus, rule_series=None, now=lambda: months_later)
+            lambda: Prometheus(
+                WATCHING_ONE_SERVICE,
+                transport=httpx2.MockTransport(prometheus),
+                reported_by=SOME_SERVICE,
+                now=lambda: months_later
+            )(SOME_SERVICE, a_minute, a_minute, rule_series=None)
         ) \
         .then(all_of(
             the_answer_was([]),
@@ -916,10 +943,12 @@ def test_figures_no_day_near_the_window_has_are_looked_for_over_the_day_up_to_no
             )
         ) \
         .when(
-            lambda: buckets_between(
-                SOME_SERVICE, a_minute, a_minute,
-                settings=WATCHING_ONE_SERVICE, reported_by=SOME_SERVICE,
-                get=prometheus, rule_series=None, now=lambda: months_later + some_seconds)
+            lambda: Prometheus(
+                WATCHING_ONE_SERVICE,
+                transport=httpx2.MockTransport(prometheus),
+                reported_by=SOME_SERVICE,
+                now=lambda: months_later + some_seconds
+            )(SOME_SERVICE, a_minute, a_minute, rule_series=None)
         ) \
         .then(
             _the_last_question_was(QUERY_FOR["cpu_used_cores"],
@@ -943,10 +972,12 @@ def test_a_window_no_figure_is_answered_for_then_or_today_is_empty_and_warned_of
             prometheus := _a_prometheus_answering({})
         ) \
         .when(
-            lambda: buckets_between(
-                SOME_SERVICE, a_minute, a_minute,
-                settings=WATCHING_ONE_SERVICE, reported_by=SOME_SERVICE,
-                get=prometheus, rule_series=None, now=lambda: months_later)
+            lambda: Prometheus(
+                WATCHING_ONE_SERVICE,
+                transport=httpx2.MockTransport(prometheus),
+                reported_by=SOME_SERVICE,
+                now=lambda: months_later
+            )(SOME_SERVICE, a_minute, a_minute, rule_series=None)
         ) \
         .then(all_of(
             the_answer_was([]),
@@ -971,10 +1002,11 @@ def test_the_address_a_silent_service_is_warned_of_at_carries_no_password(
             )
         ) \
         .when(
-            lambda: buckets_between(
-                SOME_SERVICE, a_minute, a_minute,
-                settings=settings, reported_by=SOME_SERVICE,
-                get=prometheus, rule_series=None)
+            lambda: Prometheus(
+                settings,
+                transport=httpx2.MockTransport(prometheus),
+                reported_by=SOME_SERVICE
+            )(SOME_SERVICE, a_minute, a_minute, rule_series=None)
         ) \
         .then(
             one_record_was_logged(caplog, "metrics_source.prometheus_adapter", logging.WARNING,
@@ -999,10 +1031,11 @@ def test_a_service_scraped_once_a_minute_is_an_error_naming_its_rates() -> None:
             })
         ) \
         .when(
-            attempting(lambda: buckets_between(
-                SOME_SERVICE, a_minute, a_minute,
-                settings=WATCHING_ONE_SERVICE, reported_by=SOME_SERVICE,
-                get=prometheus, rule_series=None))
+            attempting(lambda: Prometheus(
+                WATCHING_ONE_SERVICE,
+                transport=httpx2.MockTransport(prometheus),
+                reported_by=SOME_SERVICE
+            )(SOME_SERVICE, a_minute, a_minute, rule_series=None))
         ) \
         .then(all_of(
             an_error_was_raised(MetricsSourceUnavailable),
@@ -1025,10 +1058,12 @@ def test_of_a_window_nothing_is_left_of_only_the_figure_today_lacks_is_named() -
             })
         ) \
         .when(
-            attempting(lambda: buckets_between(
-                SOME_SERVICE, a_minute, a_minute,
-                settings=WATCHING_ONE_SERVICE, reported_by=SOME_SERVICE,
-                get=prometheus, rule_series=None, now=lambda: months_later))
+            attempting(lambda: Prometheus(
+                WATCHING_ONE_SERVICE,
+                transport=httpx2.MockTransport(prometheus),
+                reported_by=SOME_SERVICE,
+                now=lambda: months_later
+            )(SOME_SERVICE, a_minute, a_minute, rule_series=None))
         ) \
         .then(all_of(
             an_error_was_raised(MetricsSourceUnavailable),
@@ -1062,10 +1097,12 @@ def test_a_figure_missing_beside_one_that_was_there_is_an_error_whatever_today_a
             })
         ) \
         .when(
-            attempting(lambda: buckets_between(
-                SOME_SERVICE, a_minute, a_minute,
-                settings=WATCHING_ONE_SERVICE, reported_by=SOME_SERVICE,
-                get=prometheus, rule_series=None, now=lambda: months_later))
+            attempting(lambda: Prometheus(
+                WATCHING_ONE_SERVICE,
+                transport=httpx2.MockTransport(prometheus),
+                reported_by=SOME_SERVICE,
+                now=lambda: months_later
+            )(SOME_SERVICE, a_minute, a_minute, rule_series=None))
         ) \
         .then(all_of(
             an_error_was_raised(MetricsSourceUnavailable),
@@ -1090,10 +1127,12 @@ def test_requests_counted_under_no_code_are_an_error_though_today_s_are_counted_
             )
         ) \
         .when(
-            attempting(lambda: buckets_between(
-                SOME_SERVICE, a_minute, a_minute,
-                settings=WATCHING_ONE_SERVICE, reported_by=SOME_SERVICE,
-                get=prometheus, rule_series=None, now=lambda: months_later))
+            attempting(lambda: Prometheus(
+                WATCHING_ONE_SERVICE,
+                transport=httpx2.MockTransport(prometheus),
+                reported_by=SOME_SERVICE,
+                now=lambda: months_later
+            )(SOME_SERVICE, a_minute, a_minute, rule_series=None))
         ) \
         .then(all_of(
             an_error_was_raised(MetricsSourceUnavailable),
@@ -1121,10 +1160,12 @@ def test_a_window_that_ends_now_is_looked_for_over_one_day_and_no_other(
             prometheus := _a_prometheus_answering({}, asked=asked)
         ) \
         .when(
-            lambda: buckets_between(
-                SOME_SERVICE, a_minute, a_minute,
-                settings=WATCHING_ONE_SERVICE, reported_by=SOME_SERVICE,
-                get=prometheus, rule_series=None, now=lambda: a_minute + into_the_minute)
+            lambda: Prometheus(
+                WATCHING_ONE_SERVICE,
+                transport=httpx2.MockTransport(prometheus),
+                reported_by=SOME_SERVICE,
+                now=lambda: a_minute + into_the_minute
+            )(SOME_SERVICE, a_minute, a_minute, rule_series=None)
         ) \
         .then(all_of(
             the_answer_was([]),
@@ -1152,10 +1193,11 @@ def test_requests_counted_under_no_code_at_all_are_an_error_naming_both_queries(
             )
         ) \
         .when(
-            attempting(lambda: buckets_between(
-                SOME_SERVICE, a_minute, a_minute,
-                settings=WATCHING_ONE_SERVICE, reported_by=SOME_SERVICE,
-                get=prometheus, rule_series=None))
+            attempting(lambda: Prometheus(
+                WATCHING_ONE_SERVICE,
+                transport=httpx2.MockTransport(prometheus),
+                reported_by=SOME_SERVICE
+            )(SOME_SERVICE, a_minute, a_minute, rule_series=None))
         ) \
         .then(all_of(
             an_error_was_raised(MetricsSourceUnavailable),
@@ -1186,10 +1228,11 @@ def test_requests_counted_under_a_code_within_the_day_are_no_error(
             )
         ) \
         .when(
-            lambda: buckets_between(
-                SOME_SERVICE, a_minute, a_minute,
-                settings=WATCHING_ONE_SERVICE, reported_by=SOME_SERVICE,
-                get=prometheus, rule_series=None)
+            lambda: Prometheus(
+                WATCHING_ONE_SERVICE,
+                transport=httpx2.MockTransport(prometheus),
+                reported_by=SOME_SERVICE
+            )(SOME_SERVICE, a_minute, a_minute, rule_series=None)
         ) \
         .then(
             the_answer_was([])
@@ -1213,10 +1256,11 @@ def test_a_window_that_read_an_error_rate_before_its_last_day_is_no_error() -> N
             )
         ) \
         .when(
-            lambda: buckets_between(
-                SOME_SERVICE, two_days_before, a_minute,
-                settings=WATCHING_ONE_SERVICE, reported_by=SOME_SERVICE,
-                get=prometheus, rule_series=None)
+            lambda: Prometheus(
+                WATCHING_ONE_SERVICE,
+                transport=httpx2.MockTransport(prometheus),
+                reported_by=SOME_SERVICE
+            )(SOME_SERVICE, two_days_before, a_minute, rule_series=None)
         ) \
         .then(
             _the_buckets_were_for([to_iso(two_days_before)])
@@ -1233,11 +1277,13 @@ def test_a_declared_query_is_asked_in_place_of_its_figures_own() -> None:
             settings := _declaring({"p95_ms": "max(kuki_latency_ms{quantile='0.95',<service>})"})
         ) \
         .when(
-            lambda: buckets_between(
-                SOME_SERVICE, a_minute, a_minute,
-                settings=settings, reported_by=SOME_SERVICE,
-                get=_a_prometheus_answering_whatever_it_is_asked(a_minute, asked=asked),
-                rule_series=None)
+            lambda: Prometheus(
+                settings,
+                transport=httpx2.MockTransport(
+                    _a_prometheus_answering_whatever_it_is_asked(a_minute, asked=asked)
+                ),
+                reported_by=SOME_SERVICE
+            )(SOME_SERVICE, a_minute, a_minute, rule_series=None)
         ) \
         .then(
             _the_queries_asked_were(
@@ -1282,11 +1328,13 @@ def test_the_mark_is_where_the_services_matcher_goes(
     Scenario() \
         .given(settings := _declaring({"p95_ms": declared}, label=label)) \
         .when(
-            lambda: buckets_between(
-                SOME_SERVICE, a_minute, a_minute,
-                settings=settings, reported_by=SOME_SERVICE,
-                get=_a_prometheus_answering_whatever_it_is_asked(a_minute, asked=asked),
-                rule_series=None)
+            lambda: Prometheus(
+                settings,
+                transport=httpx2.MockTransport(
+                    _a_prometheus_answering_whatever_it_is_asked(a_minute, asked=asked)
+                ),
+                reported_by=SOME_SERVICE
+            )(SOME_SERVICE, a_minute, a_minute, rule_series=None)
         ) \
         .then(
             _one_of_the_queries_asked_was(for_one_service if label else for_every_series, asked)
@@ -1304,11 +1352,13 @@ def test_a_services_name_goes_into_a_declared_query_as_promql_reads_it() -> None
             settings := _declaring({"p95_ms": "max(kuki{<service>})"}, label=SOME_SERVICE_LABEL)
         ) \
         .when(
-            lambda: buckets_between(
-                a_service_whose_name_needs_quoting, a_minute, a_minute,
-                settings=settings, reported_by=None,
-                get=_a_prometheus_answering_whatever_it_is_asked(a_minute, asked=asked),
-                rule_series=None)
+            lambda: Prometheus(
+                settings,
+                transport=httpx2.MockTransport(
+                    _a_prometheus_answering_whatever_it_is_asked(a_minute, asked=asked)
+                ),
+                reported_by=None
+            )(a_service_whose_name_needs_quoting, a_minute, a_minute, rule_series=None)
         ) \
         .then(
             _one_of_the_queries_asked_was(
@@ -1327,10 +1377,11 @@ def test_a_declared_query_that_never_answered_is_the_one_the_error_names() -> No
             prometheus := _a_prometheus_answering(_every_fixed_query_answering_for(a_minute))
         ) \
         .when(
-            attempting(lambda: buckets_between(
-                SOME_SERVICE, a_minute, a_minute,
-                settings=settings, reported_by=SOME_SERVICE,
-                get=prometheus, rule_series=None))
+            attempting(lambda: Prometheus(
+                settings,
+                transport=httpx2.MockTransport(prometheus),
+                reported_by=SOME_SERVICE
+            )(SOME_SERVICE, a_minute, a_minute, rule_series=None))
         ) \
         .then(all_of(
             an_error_was_raised(MetricsSourceUnavailable),
@@ -1350,11 +1401,13 @@ def test_a_declared_query_that_marks_no_service_is_never_read_as_an_undeclared_s
             settings := _declaring({"cpu_used_cores": "sum(kuki_cpu)"}, label=SOME_SERVICE_LABEL)
         ) \
         .when(
-            attempting(lambda: buckets_between(
-                SOME_OTHER_SERVICE, a_minute, a_minute,
-                settings=settings, reported_by=SOME_SERVICE,
-                get=_a_prometheus_answering_whatever_it_is_asked(a_minute, asked=asked),
-                rule_series=None))
+            attempting(lambda: Prometheus(
+                settings,
+                transport=httpx2.MockTransport(
+                    _a_prometheus_answering_whatever_it_is_asked(a_minute, asked=asked)
+                ),
+                reported_by=SOME_SERVICE
+            )(SOME_OTHER_SERVICE, a_minute, a_minute, rule_series=None))
         ) \
         .then(all_of(
             an_error_was_raised(MetricsSourceUnavailable),
@@ -1378,10 +1431,12 @@ def test_a_rule_over_a_declared_query_is_given_that_figures_reading() -> None:
                 | {"max(kuki)": [(_the_end_of(a_minute), str(some_latency))]}, asked=asked)
         ) \
         .when(
-            lambda: buckets_between(
-                SOME_SERVICE, a_minute, a_minute,
-                settings=settings, reported_by=SOME_SERVICE, get=prometheus,
-                rule_series=RuleSeries(SeriesQuery("max( kuki )"), worse_when="above"))
+            lambda: Prometheus(
+                settings,
+                transport=httpx2.MockTransport(prometheus),
+                reported_by=SOME_SERVICE
+            )(SOME_SERVICE, a_minute, a_minute,
+              rule_series=RuleSeries(SeriesQuery("max( kuki )"), worse_when="above"))
         ) \
         .then(
             _every_bucket_carried(RuleReading(value=some_latency, worse_when="above")),
@@ -1393,7 +1448,10 @@ def test_a_rule_over_a_declared_query_is_given_that_figures_reading() -> None:
 def test_a_rule_over_a_declared_query_measures_what_that_figure_does() -> None:
     Scenario() \
         .given(settings := _declaring({"p95_ms": "max(kuki{<service>})"})) \
-        .when(lambda: what_the_series_is(SOME_SERVICE, SeriesQuery("max(kuki)"), settings)) \
+        .when(lambda: Prometheus(settings, reported_by=None).classify(
+            SOME_SERVICE,
+            SeriesQuery("max(kuki)")
+        )) \
         .then(_it_measures(Measure.LATENCY))
 
 
@@ -1415,10 +1473,11 @@ def test_a_series_a_service_does_not_expose_is_reported_as_absent() -> None:
             })
         ) \
         .when(
-            lambda: buckets_between(
-                SOME_SERVICE, some_minute, some_minute,
-                settings=WATCHING_ONE_SERVICE, reported_by=SOME_SERVICE,
-                get=prometheus, rule_series=None)
+            lambda: Prometheus(
+                WATCHING_ONE_SERVICE,
+                transport=httpx2.MockTransport(prometheus),
+                reported_by=SOME_SERVICE
+            )(SOME_SERVICE, some_minute, some_minute, rule_series=None)
         ) \
         .then(
             _the_only_bucket_left_absent(not_exposed)
@@ -1439,10 +1498,11 @@ def test_a_memory_limit_of_nought_is_no_limit() -> None:
             })
         ) \
         .when(
-            lambda: buckets_between(
-                SOME_SERVICE, some_minute, some_minute,
-                settings=WATCHING_ONE_SERVICE, reported_by=SOME_SERVICE,
-                get=prometheus, rule_series=None)
+            lambda: Prometheus(
+                WATCHING_ONE_SERVICE,
+                transport=httpx2.MockTransport(prometheus),
+                reported_by=SOME_SERVICE
+            )(SOME_SERVICE, some_minute, some_minute, rule_series=None)
         ) \
         .then(
             _the_only_bucket_left_absent(["memory_limit_bytes"])
@@ -1463,10 +1523,11 @@ def test_a_cache_that_only_misses_is_not_read_as_no_cache() -> None:
             })
         ) \
         .when(
-            lambda: [bucket.cache_hit_ratio for bucket in buckets_between(
-                SOME_SERVICE, some_minute, some_minute,
-                settings=WATCHING_ONE_SERVICE, reported_by=SOME_SERVICE,
-                get=prometheus, rule_series=None)]
+            lambda: [bucket.cache_hit_ratio for bucket in Prometheus(
+                WATCHING_ONE_SERVICE,
+                transport=httpx2.MockTransport(prometheus),
+                reported_by=SOME_SERVICE
+            )(SOME_SERVICE, some_minute, some_minute, rule_series=None)]
         ) \
         .then(
             the_answer_was([0.0])
@@ -1500,10 +1561,11 @@ def test_a_minute_a_needed_reading_of_which_is_no_number_is_not_reported(field: 
             }
         ) \
         .when(
-            lambda: buckets_between(
-                SOME_SERVICE, some_minute, the_next_minute,
-                settings=WATCHING_ONE_SERVICE, reported_by=SOME_SERVICE,
-                get=_a_prometheus_answering(samples), rule_series=None)
+            lambda: Prometheus(
+                WATCHING_ONE_SERVICE,
+                transport=httpx2.MockTransport(_a_prometheus_answering(samples)),
+                reported_by=SOME_SERVICE
+            )(SOME_SERVICE, some_minute, the_next_minute, rule_series=None)
         ) \
         .then(
             _the_buckets_were_for([to_iso(some_minute)])
@@ -1524,10 +1586,11 @@ def test_a_reading_that_is_no_number_where_a_series_may_be_absent_is_absent() ->
             })
         ) \
         .when(
-            lambda: buckets_between(
-                SOME_SERVICE, some_minute, some_minute,
-                settings=WATCHING_ONE_SERVICE, reported_by=SOME_SERVICE,
-                get=prometheus, rule_series=None)
+            lambda: Prometheus(
+                WATCHING_ONE_SERVICE,
+                transport=httpx2.MockTransport(prometheus),
+                reported_by=SOME_SERVICE
+            )(SOME_SERVICE, some_minute, some_minute, rule_series=None)
         ) \
         .then(
             _the_only_bucket_left_absent(["cache_hit_ratio"])
@@ -1579,11 +1642,13 @@ def test_the_window_is_asked_for_by_the_ends_of_its_minutes() -> None:
 
     Scenario() \
         .when(
-            lambda: buckets_between(
-                SOME_SERVICE, some_window_start, some_window_end,
-                settings=WATCHING_ONE_SERVICE, reported_by=SOME_SERVICE,
-                get=_a_prometheus_answering_whatever_it_is_asked(a_minute_in_it, asked=asked),
-                rule_series=None)
+            lambda: Prometheus(
+                WATCHING_ONE_SERVICE,
+                transport=httpx2.MockTransport(
+                    _a_prometheus_answering_whatever_it_is_asked(a_minute_in_it, asked=asked)
+                ),
+                reported_by=SOME_SERVICE
+            )(SOME_SERVICE, some_window_start, some_window_end, rule_series=None)
         ) \
         .then(
             _every_request_asked_from(
@@ -1605,10 +1670,13 @@ def test_an_error_prometheus_reports_is_unavailability() -> None:
 
     Scenario() \
         .when(
-            attempting(lambda: buckets_between(
-                SOME_SERVICE, some_window_start, some_window_end,
-                settings=WATCHING_ONE_SERVICE, reported_by=SOME_SERVICE,
-                get=_a_prometheus_refusing_with(400, BAD_DATA, some_reason), rule_series=None))
+            attempting(lambda: Prometheus(
+                WATCHING_ONE_SERVICE,
+                transport=httpx2.MockTransport(
+                    _a_prometheus_refusing_with(400, BAD_DATA, some_reason)
+                ),
+                reported_by=SOME_SERVICE
+            )(SOME_SERVICE, some_window_start, some_window_end, rule_series=None))
         ) \
         .then(
             all_of(
@@ -1627,10 +1695,11 @@ def test_a_prometheus_nobody_can_reach_is_unavailability() -> None:
 
     Scenario() \
         .when(
-            attempting(lambda: buckets_between(
-                SOME_SERVICE, some_window_start, some_window_end,
-                settings=WATCHING_ONE_SERVICE, reported_by=SOME_SERVICE,
-                get=_a_prometheus_nobody_can_reach(), rule_series=None))
+            attempting(lambda: Prometheus(
+                WATCHING_ONE_SERVICE,
+                transport=httpx2.MockTransport(_a_prometheus_nobody_can_reach()),
+                reported_by=SOME_SERVICE
+            )(SOME_SERVICE, some_window_start, some_window_end, rule_series=None))
         ) \
         .then(
             an_error_was_raised(MetricsSourceUnavailable)
@@ -1646,10 +1715,13 @@ def test_a_request_that_failed_with_no_words_is_said_by_its_type() -> None:
 
     Scenario() \
         .when(
-            attempting(lambda: buckets_between(
-                SOME_SERVICE, some_window_start, some_window_end,
-                settings=WATCHING_ONE_SERVICE, reported_by=SOME_SERVICE,
-                get=_a_prometheus_nobody_can_reach(httpx2.ReadTimeout("")), rule_series=None))
+            attempting(lambda: Prometheus(
+                WATCHING_ONE_SERVICE,
+                transport=httpx2.MockTransport(
+                    _a_prometheus_nobody_can_reach(httpx2.ReadTimeout(""))
+                ),
+                reported_by=SOME_SERVICE
+            )(SOME_SERVICE, some_window_start, some_window_end, rule_series=None))
         ) \
         .then(all_of(
             an_error_was_raised(MetricsSourceUnavailable),
@@ -1669,9 +1741,10 @@ def test_a_base_url_the_client_cannot_read_is_named_by_its_variable_and_not_repe
             )
         ) \
         .when(
-            attempting(lambda: buckets_between(
-                SOME_SERVICE, some_minute, some_minute,
-                settings=settings, reported_by=SOME_SERVICE, rule_series=None))
+            attempting(lambda: Prometheus(
+                settings,
+                reported_by=SOME_SERVICE
+            )(SOME_SERVICE, some_minute, some_minute, rule_series=None))
         ) \
         .then(all_of(
             an_error_was_raised(MetricsSourceUnavailable),
@@ -1694,9 +1767,10 @@ def test_a_base_url_whose_host_cannot_be_spelled_is_unavailability() -> None:
             )
         ) \
         .when(
-            attempting(lambda: buckets_between(
-                SOME_SERVICE, some_window_start, some_window_end,
-                settings=settings, reported_by=SOME_SERVICE, rule_series=None))
+            attempting(lambda: Prometheus(
+                settings,
+                reported_by=SOME_SERVICE
+            )(SOME_SERVICE, some_window_start, some_window_end, rule_series=None))
         ) \
         .then(
             an_error_was_raised(MetricsSourceUnavailable)
@@ -1714,10 +1788,11 @@ def test_an_answer_in_a_shape_this_cannot_read_is_unavailability(answered: dict[
 
     Scenario() \
         .when(
-            attempting(on_a_small_stack(lambda: buckets_between(
-                SOME_SERVICE, some_window_start, some_window_end,
-                settings=WATCHING_ONE_SERVICE, reported_by=SOME_SERVICE,
-                get=_a_prometheus_answering_every_query(**answered), rule_series=None)))
+            attempting(on_a_small_stack(lambda: Prometheus(
+                WATCHING_ONE_SERVICE,
+                transport=httpx2.MockTransport(_a_prometheus_answering_every_query(**answered)),
+                reported_by=SOME_SERVICE
+            )(SOME_SERVICE, some_window_start, some_window_end, rule_series=None)))
         ) \
         .then(
             an_error_was_raised(MetricsSourceUnavailable)
@@ -1733,10 +1808,13 @@ def test_an_answer_in_a_shape_this_cannot_read_is_said_with_the_type_of_what_fai
 
     Scenario() \
         .when(
-            attempting(lambda: buckets_between(
-                SOME_SERVICE, some_window_start, some_window_end,
-                settings=WATCHING_ONE_SERVICE, reported_by=SOME_SERVICE,
-                get=_a_prometheus_answering_every_query(json={STATUS: SUCCESS}), rule_series=None))
+            attempting(lambda: Prometheus(
+                WATCHING_ONE_SERVICE,
+                transport=httpx2.MockTransport(
+                    _a_prometheus_answering_every_query(json={STATUS: SUCCESS})
+                ),
+                reported_by=SOME_SERVICE
+            )(SOME_SERVICE, some_window_start, some_window_end, rule_series=None))
         ) \
         .then(
             _it_said(
@@ -1762,11 +1840,12 @@ def test_the_paging_rules_query_rides_on_the_buckets_with_its_direction() -> Non
             })
         ) \
         .when(
-            lambda: buckets_between(
-                SOME_SERVICE, some_minute, some_minute,
-                settings=WATCHING_ONE_SERVICE, reported_by=SOME_SERVICE,
-                get=prometheus,
-                rule_series=RuleSeries(query=some_rule_query, worse_when="below"))
+            lambda: Prometheus(
+                WATCHING_ONE_SERVICE,
+                transport=httpx2.MockTransport(prometheus),
+                reported_by=SOME_SERVICE
+            )(SOME_SERVICE, some_minute, some_minute,
+              rule_series=RuleSeries(query=some_rule_query, worse_when="below"))
         ) \
         .then(
             _every_bucket_carried(RuleReading(value=0.41, worse_when="below"))
@@ -1789,12 +1868,13 @@ def test_the_paging_rules_line_rides_on_the_buckets_with_its_reading() -> None:
             })
         ) \
         .when(
-            lambda: buckets_between(
-                SOME_SERVICE, some_minute, some_minute,
-                settings=WATCHING_ONE_SERVICE, reported_by=SOME_SERVICE,
-                get=prometheus,
-                rule_series=RuleSeries(query=some_rule_query, worse_when="below",
-                                       line=some_line))
+            lambda: Prometheus(
+                WATCHING_ONE_SERVICE,
+                transport=httpx2.MockTransport(prometheus),
+                reported_by=SOME_SERVICE
+            )(SOME_SERVICE, some_minute, some_minute,
+              rule_series=RuleSeries(query=some_rule_query, worse_when="below",
+                                     line=some_line))
         ) \
         .then(
             _every_bucket_carried(RuleReading(value=0.41, worse_when="below", line=some_line))
@@ -1824,12 +1904,13 @@ def test_a_rule_over_a_query_already_read_is_given_that_reading(field: str) -> N
             })
         ) \
         .when(
-            lambda: buckets_between(
-                SOME_SERVICE, some_minute, some_minute,
-                settings=WATCHING_ONE_SERVICE, reported_by=SOME_SERVICE,
-                get=prometheus,
-                rule_series=RuleSeries(query=the_query_laid_out_differently,
-                                       worse_when="above"))
+            lambda: Prometheus(
+                WATCHING_ONE_SERVICE,
+                transport=httpx2.MockTransport(prometheus),
+                reported_by=SOME_SERVICE
+            )(SOME_SERVICE, some_minute, some_minute,
+              rule_series=RuleSeries(query=the_query_laid_out_differently,
+                                     worse_when="above"))
         ) \
         .then(
             _every_bucket_carried(RuleReading(value=float(some_reading), worse_when="above"))
@@ -1853,11 +1934,12 @@ def test_a_rules_query_prometheus_refuses_leaves_the_fixed_window_intact() -> No
             )
         ) \
         .when(
-            lambda: buckets_between(
-                SOME_SERVICE, some_minute, some_minute,
-                settings=WATCHING_ONE_SERVICE, reported_by=SOME_SERVICE,
-                get=prometheus,
-                rule_series=RuleSeries(query=some_rule_query, worse_when="below"))
+            lambda: Prometheus(
+                WATCHING_ONE_SERVICE,
+                transport=httpx2.MockTransport(prometheus),
+                reported_by=SOME_SERVICE
+            )(SOME_SERVICE, some_minute, some_minute,
+              rule_series=RuleSeries(query=some_rule_query, worse_when="below"))
         ) \
         .then(
             all_of(
@@ -1886,11 +1968,12 @@ def test_a_rules_query_answered_in_a_shape_this_cannot_read_leaves_the_fixed_win
             )
         ) \
         .when(
-            on_a_small_stack(lambda: buckets_between(
-                SOME_SERVICE, some_minute, some_minute,
-                settings=WATCHING_ONE_SERVICE, reported_by=SOME_SERVICE,
-                get=prometheus,
-                rule_series=RuleSeries(query=some_rule_query, worse_when="below")))
+            on_a_small_stack(lambda: Prometheus(
+                WATCHING_ONE_SERVICE,
+                transport=httpx2.MockTransport(prometheus),
+                reported_by=SOME_SERVICE
+            )(SOME_SERVICE, some_minute, some_minute,
+              rule_series=RuleSeries(query=some_rule_query, worse_when="below")))
         ) \
         .then(
             all_of(
@@ -1915,11 +1998,12 @@ def test_a_rules_reading_that_is_no_number_leaves_its_minute_without_one() -> No
             })
         ) \
         .when(
-            lambda: buckets_between(
-                SOME_SERVICE, some_minute, some_minute,
-                settings=WATCHING_ONE_SERVICE, reported_by=SOME_SERVICE,
-                get=prometheus,
-                rule_series=RuleSeries(query=some_rule_query, worse_when="below"))
+            lambda: Prometheus(
+                WATCHING_ONE_SERVICE,
+                transport=httpx2.MockTransport(prometheus),
+                reported_by=SOME_SERVICE
+            )(SOME_SERVICE, some_minute, some_minute,
+              rule_series=RuleSeries(query=some_rule_query, worse_when="below"))
         ) \
         .then(
             all_of(
@@ -1941,11 +2025,12 @@ def test_a_rules_query_with_no_samples_leaves_every_minute_without_a_reading() -
             )
         ) \
         .when(
-            lambda: buckets_between(
-                SOME_SERVICE, some_minute, some_minute,
-                settings=WATCHING_ONE_SERVICE, reported_by=SOME_SERVICE,
-                get=prometheus,
-                rule_series=RuleSeries(query=some_rule_query, worse_when="below"))
+            lambda: Prometheus(
+                WATCHING_ONE_SERVICE,
+                transport=httpx2.MockTransport(prometheus),
+                reported_by=SOME_SERVICE
+            )(SOME_SERVICE, some_minute, some_minute,
+              rule_series=RuleSeries(query=some_rule_query, worse_when="below"))
         ) \
         .then(
             all_of(
@@ -1975,11 +2060,12 @@ def test_a_rules_query_answered_in_several_series_leaves_every_minute_without_a_
             )
         ) \
         .when(
-            lambda: buckets_between(
-                SOME_SERVICE, some_minute, some_minute,
-                settings=WATCHING_ONE_SERVICE, reported_by=SOME_SERVICE,
-                get=prometheus,
-                rule_series=RuleSeries(query=some_rule_query, worse_when="below"))
+            lambda: Prometheus(
+                WATCHING_ONE_SERVICE,
+                transport=httpx2.MockTransport(prometheus),
+                reported_by=SOME_SERVICE
+            )(SOME_SERVICE, some_minute, some_minute,
+              rule_series=RuleSeries(query=some_rule_query, worse_when="below"))
         ) \
         .then(
             all_of(
@@ -2007,11 +2093,12 @@ def test_a_rules_query_prometheus_refuses_is_logged_as_a_warning(
             )
         ) \
         .when(
-            lambda: buckets_between(
-                SOME_SERVICE, some_minute, some_minute,
-                settings=WATCHING_ONE_SERVICE, reported_by=SOME_SERVICE,
-                get=prometheus,
-                rule_series=RuleSeries(query=some_rule_query, worse_when="below"))
+            lambda: Prometheus(
+                WATCHING_ONE_SERVICE,
+                transport=httpx2.MockTransport(prometheus),
+                reported_by=SOME_SERVICE
+            )(SOME_SERVICE, some_minute, some_minute,
+              rule_series=RuleSeries(query=some_rule_query, worse_when="below"))
         ) \
         .then(
             one_record_was_logged(caplog, "metrics_source.prometheus_adapter", logging.WARNING,
@@ -2038,11 +2125,12 @@ def test_a_rules_query_answered_in_a_shape_this_cannot_read_is_logged_as_a_warni
             )
         ) \
         .when(
-            lambda: buckets_between(
-                SOME_SERVICE, some_minute, some_minute,
-                settings=WATCHING_ONE_SERVICE, reported_by=SOME_SERVICE,
-                get=prometheus,
-                rule_series=RuleSeries(query=some_rule_query, worse_when="below"))
+            lambda: Prometheus(
+                WATCHING_ONE_SERVICE,
+                transport=httpx2.MockTransport(prometheus),
+                reported_by=SOME_SERVICE
+            )(SOME_SERVICE, some_minute, some_minute,
+              rule_series=RuleSeries(query=some_rule_query, worse_when="below"))
         ) \
         .then(
             one_record_was_logged(caplog, "metrics_source.prometheus_adapter", logging.WARNING,
@@ -2072,11 +2160,12 @@ def test_a_rules_query_answered_in_several_series_is_logged_as_a_warning(
             )
         ) \
         .when(
-            lambda: buckets_between(
-                SOME_SERVICE, some_minute, some_minute,
-                settings=WATCHING_ONE_SERVICE, reported_by=SOME_SERVICE,
-                get=prometheus,
-                rule_series=RuleSeries(query=some_rule_query, worse_when="below"))
+            lambda: Prometheus(
+                WATCHING_ONE_SERVICE,
+                transport=httpx2.MockTransport(prometheus),
+                reported_by=SOME_SERVICE
+            )(SOME_SERVICE, some_minute, some_minute,
+              rule_series=RuleSeries(query=some_rule_query, worse_when="below"))
         ) \
         .then(
             one_record_was_logged(caplog, "metrics_source.prometheus_adapter", logging.WARNING,
@@ -2095,8 +2184,10 @@ def test_a_query_measures_the_error_rate_where_it_is_the_one_asked_for_it(query:
     # already gives as the error rate, and said twice it is a repeat. Laid out
     # differently it is the same query - PromQL reads nothing into spaces.
     Scenario() \
-        .when(lambda: what_the_series_is(SOME_SERVICE, SeriesQuery(query),
-                                         WATCHING_ONE_SERVICE)) \
+        .when(lambda: Prometheus(WATCHING_ONE_SERVICE, reported_by=None).classify(
+            SOME_SERVICE,
+            SeriesQuery(query)
+        )) \
         .then(_it_measures(Measure.ERROR_RATE))
 
 
@@ -2111,8 +2202,10 @@ def test_a_query_measures_a_latency_where_it_is_one_asked_for_a_quantile(query: 
     # postmortem gives as the latency - said beside the rule's own series, it
     # is said twice. Laid out differently it is the same query.
     Scenario() \
-        .when(lambda: what_the_series_is(SOME_SERVICE, SeriesQuery(query),
-                                         WATCHING_ONE_SERVICE)) \
+        .when(lambda: Prometheus(WATCHING_ONE_SERVICE, reported_by=None).classify(
+            SOME_SERVICE,
+            SeriesQuery(query)
+        )) \
         .then(_it_measures(Measure.LATENCY))
 
 
@@ -2123,8 +2216,10 @@ def test_a_query_measures_a_latency_where_it_is_one_asked_for_a_quantile(query: 
 ], ids=["one-of-the-fixed-queries", "the-rules-own"])
 def test_any_other_query_measures_something_else(query: str) -> None:
     Scenario() \
-        .when(lambda: what_the_series_is(SOME_SERVICE, SeriesQuery(query),
-                                         WATCHING_ONE_SERVICE)) \
+        .when(lambda: Prometheus(WATCHING_ONE_SERVICE, reported_by=None).classify(
+            SOME_SERVICE,
+            SeriesQuery(query)
+        )) \
         .then(_it_measures(Measure.OTHER))
 
 
@@ -2140,8 +2235,10 @@ def test_a_rule_over_one_services_error_rate_measures_that_services_error_rate(
     # PromQL reads nothing into the order of a selector's matchers, and whoever
     # wrote the rule had no way to know which way round they are asked here.
     Scenario() \
-        .when(lambda: what_the_series_is(SOME_SERVICE, SeriesQuery(query),
-                                         WATCHING_SEVERAL_SERVICES)) \
+        .when(lambda: Prometheus(WATCHING_SEVERAL_SERVICES, reported_by=None).classify(
+            SOME_SERVICE,
+            SeriesQuery(query)
+        )) \
         .then(_it_measures(Measure.ERROR_RATE))
 
 
@@ -2160,8 +2257,10 @@ def test_a_rule_over_any_other_error_rate_is_not_the_services(service: str,
     # rate it already gives, and they are two different numbers. A space inside a
     # name is part of the name, where one between two words of PromQL is nothing.
     Scenario() \
-        .when(lambda: what_the_series_is(service, SeriesQuery(query),
-                                         WATCHING_SEVERAL_SERVICES)) \
+        .when(lambda: Prometheus(WATCHING_SEVERAL_SERVICES, reported_by=None).classify(
+            service,
+            SeriesQuery(query)
+        )) \
         .then(_it_measures(Measure.OTHER))
 
 
@@ -2172,8 +2271,32 @@ def test_a_querys_unit_is_the_one_its_metrics_name_carries() -> None:
     some_query = SeriesQuery("avg(categoriser_confident_ratio)")
 
     Scenario() \
-        .when(lambda: what_the_series_is(SOME_SERVICE, some_query, WATCHING_ONE_SERVICE)) \
+        .when(lambda: Prometheus(WATCHING_ONE_SERVICE, reported_by=None).classify(
+            SOME_SERVICE,
+            some_query
+        )) \
         .then(the_answer_was(SeriesKind(measures=Measure.OTHER, unit=Unit.SHARE_OF_ONE)))
+
+
+@pytest.mark.unit
+def test_a_source_that_was_closed_is_asked_nothing_more() -> None:
+    # Closed as the process that opened it ends, and its connections with it.
+    some_minute = datetime(2026, 10, 4, 12, 0, tzinfo=UTC)
+    asked = Kept[httpx2.Request]()
+    metrics = Prometheus(
+        WATCHING_ONE_SERVICE,
+        transport=httpx2.MockTransport(
+            _a_prometheus_answering_whatever_it_is_asked(some_minute, asked=asked)
+        ),
+        reported_by=SOME_SERVICE
+    )
+    metrics.close()
+
+    Scenario() \
+        .given(metrics) \
+        .when(attempting(lambda: metrics(SOME_SERVICE, some_minute, some_minute,
+                                         rule_series=None))) \
+        .then(nothing_was_collected(asked))
 
 
 def _declaring(queries: Mapping[str, str], *, label: str = "") -> PrometheusSettings:
@@ -2295,37 +2418,35 @@ def _every_bucket_carried(expected: RuleReading | None) -> Assertion[list[Metric
     return assertion
 
 
-def _a_prometheus_refusing_with(status: int, error_type: str, error: str) -> Any:
-    """An HTTP call answering every query with Prometheus's error envelope."""
-    def get(url: str, *, params: Mapping[str, str], **dont_care: Any) -> httpx2.Response:
+def _a_prometheus_refusing_with(status: int, error_type: str, error: str) -> Answers:
+    """A Prometheus answering every query with Prometheus's error envelope."""
+    def answer(_: httpx2.Request) -> httpx2.Response:
         return httpx2.Response(
             status,
-            json={STATUS: AN_ERROR, ERROR_TYPE: error_type, ERROR: error},
-            request=httpx2.Request("GET", url, params=params)
+            json={STATUS: AN_ERROR, ERROR_TYPE: error_type, ERROR: error}
         )
 
-    return get
+    return answer
 
 
-def _a_prometheus_answering_every_query(**answered: Any) -> Any:
-    """An HTTP call answering every query with success and the body `answered`
+def _a_prometheus_answering_every_query(**answered: Any) -> Answers:
+    """A Prometheus answering every query with success and the body `answered`
     gives it - `text=` or `json=`, as a response is built."""
-    def get(url: str, *, params: Mapping[str, str], **dont_care: Any) -> httpx2.Response:
-        return httpx2.Response(200, request=httpx2.Request("GET", url, params=params),
-                               **answered)
+    def answer(_: httpx2.Request) -> httpx2.Response:
+        return httpx2.Response(200, **answered)
 
-    return get
+    return answer
 
 
-def _a_prometheus_nobody_can_reach(failure: httpx2.TransportError | None = None) -> Any:
+def _a_prometheus_nobody_can_reach(failure: httpx2.TransportError | None = None) -> Answers:
     """A Prometheus every request to fails with `failure` - or, where which it was
     does not matter, with a refused connection."""
     dont_care_failure = httpx2.ConnectError("connection refused")
 
-    def get(url: str, *, params: Mapping[str, str], **dont_care: Any) -> httpx2.Response:
+    def answer(_: httpx2.Request) -> httpx2.Response:
         raise failure or dont_care_failure
 
-    return get
+    return answer
 
 
 def _every_request_asked_from(start: float,
@@ -2421,8 +2542,8 @@ def _a_prometheus_answering(samples: Mapping[str, Sequence[tuple[float, str]]],
                             refusing: str | None = None,
                             in_two_series: str | None = None,
                             unreadably: str | None = None,
-                            answering_it: Mapping[str, Any] = AS_A_PAGE) -> Any:
-    """An HTTP call answering each query with its samples, in Prometheus's
+                            answering_it: Mapping[str, Any] = AS_A_PAGE) -> Answers:
+    """A Prometheus answering each query with its samples, in Prometheus's
     matrix envelope, and recording each request where asked to.
 
     A query with no samples in the range asked for is answered as Prometheus
@@ -2434,20 +2555,19 @@ def _a_prometheus_answering(samples: Mapping[str, Sequence[tuple[float, str]]],
     and the body `answering_it` gives it - `text=` or `json=`, a page unless
     it says otherwise.
     """
-    def get(url: str, *, params: Mapping[str, str], **dont_care: Any) -> httpx2.Response:
-        request = httpx2.Request("GET", url, params=params)
+    def answer(request: httpx2.Request) -> httpx2.Response:
+        params = request.url.params
 
         if asked is not None:
             asked.take(request)
 
         if params[QUERY] == unreadably:
-            return httpx2.Response(200, request=request, **answering_it)
+            return httpx2.Response(200, **answering_it)
 
         if params[QUERY] == refusing:
             return httpx2.Response(
                 400,
-                json={STATUS: AN_ERROR, ERROR_TYPE: BAD_DATA, ERROR: "dont-care"},
-                request=request
+                json={STATUS: AN_ERROR, ERROR_TYPE: BAD_DATA, ERROR: "dont-care"}
             )
 
         values = [[at, value] for at, value in samples.get(params[QUERY], [])
@@ -2465,36 +2585,34 @@ def _a_prometheus_answering(samples: Mapping[str, Sequence[tuple[float, str]]],
                         for instance in range(instances)
                     ] if values else []
                 }
-            },
-            request=request
+            }
         )
 
-    return get
+    return answer
 
 
 def _a_prometheus_answering_whatever_it_is_asked(in_the_minute: datetime,
                                                  *,
                                                  asked: Kept[httpx2.Request] | None = None
-                                                 ) -> Any:
-    """An HTTP call answering any query at all with one sample, in the one minute."""
+                                                 ) -> Answers:
+    """A Prometheus answering any query at all with one sample, in the one minute."""
     dont_care_reading = "1"
 
-    def get(url: str, *, params: Mapping[str, str], **dont_care: Any) -> httpx2.Response:
-        answering = _a_prometheus_answering(
-            {params[QUERY]: [(_the_end_of(in_the_minute), dont_care_reading)]}, asked=asked
-        )
-        response: httpx2.Response = answering(url, params=params)
+    def answer(request: httpx2.Request) -> httpx2.Response:
+        query = request.url.params[QUERY]
 
-        return response
+        return _a_prometheus_answering(
+            {query: [(_the_end_of(in_the_minute), dont_care_reading)]}, asked=asked
+        )(request)
 
-    return get
+    return answer
 
 
 def _a_prometheus_that_can_read(the_late_minute: datetime,
                                 *,
                                 after: int,
-                                samples: Mapping[str, Sequence[tuple[float, str]]]) -> Any:
-    """An HTTP call answering each query with its samples, those of
+                                samples: Mapping[str, Sequence[tuple[float, str]]]) -> Answers:
+    """A Prometheus answering each query with its samples, those of
     `the_late_minute` left out of the first `after` answers."""
     at_first = _a_prometheus_answering({
         query: [sample for sample in answered if sample[0] != _the_end_of(the_late_minute)]
@@ -2503,13 +2621,12 @@ def _a_prometheus_that_can_read(the_late_minute: datetime,
     from_then_on = _a_prometheus_answering(samples)
     turns = itertools.count()
 
-    def get(url: str, **asked: Any) -> httpx2.Response:
+    def answer(request: httpx2.Request) -> httpx2.Response:
         answering = at_first if next(turns) < after else from_then_on
-        response: httpx2.Response = answering(url, **asked)
 
-        return response
+        return answering(request)
 
-    return get
+    return answer
 
 
 def _every_request_went_to(expected: str, asked: Kept[httpx2.Request]) -> Assertion[Any]:

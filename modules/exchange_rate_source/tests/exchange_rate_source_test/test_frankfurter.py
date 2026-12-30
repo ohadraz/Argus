@@ -28,6 +28,7 @@ from argus_testkit import (
     all_of,
     as_handed,
     attempting,
+    nothing_was_collected,
     on_a_small_stack,
     the_error_left_out,
     the_error_mentioned,
@@ -40,12 +41,12 @@ from exchange_rate_source.frankfurter import (
     PUBLISHED_ON,
     RATES,
     THE_LATEST_RATES,
+    Frankfurter,
     FrankfurterSettings,
-    rates_published_for,
 )
 from incident_cost import PublishedRates
 
-from exchange_rate_source_test.framework.frankfurter_world import a_published_table
+from exchange_rate_source_test.framework.frankfurter_world import Answers, a_published_table
 
 SOME_BASE_CURRENCY = "usd"
 SOME_OTHER_CURRENCY = "eur"
@@ -78,9 +79,10 @@ def test_one_call_answers_the_whole_table_for_a_base_currency() -> None:
             )
         ) \
         .when(
-            lambda: rates_published_for(SOME_BASE_CURRENCY,
-                                        settings=_pointed_at(DONT_CARE_BASE_URL),
-                                        asking=answered)
+            lambda: Frankfurter(
+                _pointed_at(DONT_CARE_BASE_URL),
+                transport=httpx2.MockTransport(answered)
+            )(SOME_BASE_CURRENCY)
         ) \
         .then(
             all_of(
@@ -106,11 +108,11 @@ def test_the_provider_is_asked_for_the_base_currency_it_spells_upper_case() -> N
             asked_for := Kept[dict[str, Any]]()
         ) \
         .when(
-            lambda: rates_published_for(
-                SOME_BASE_CURRENCY,
-                settings=_pointed_at(DONT_CARE_BASE_URL),
-                asking=_the_provider_recording_the_request_into(
+            lambda: Frankfurter(
+                _pointed_at(DONT_CARE_BASE_URL),
+                transport=httpx2.MockTransport(_the_provider_recording_the_request_into(
                     asked_for, on=dont_care_published_day))
+            )(SOME_BASE_CURRENCY)
         ) \
         .then(
             _the_base_asked_for_was(SOME_BASE_CURRENCY.upper(), asked_for)
@@ -128,10 +130,10 @@ def test_a_provider_that_cannot_be_reached_says_no_rates_could_be_had() -> None:
             refusing := _a_provider_that_refuses
         ) \
         .when(
-            attempting(lambda: rates_published_for(
-                SOME_BASE_CURRENCY,
-                settings=_pointed_at(DONT_CARE_BASE_URL),
-                asking=refusing()))
+            attempting(lambda: Frankfurter(
+                _pointed_at(DONT_CARE_BASE_URL),
+                transport=httpx2.MockTransport(refusing())
+            )(SOME_BASE_CURRENCY))
         ) \
         .then(
             _it_was_reported_as_no_rates_at_all()
@@ -144,10 +146,10 @@ def test_a_request_that_failed_with_no_words_is_said_by_its_type() -> None:
     # its own colon.
     Scenario() \
         .when(
-            attempting(lambda: rates_published_for(
-                SOME_BASE_CURRENCY,
-                settings=_pointed_at(DONT_CARE_BASE_URL),
-                asking=_a_provider_that_refuses(httpx2.ReadTimeout(""))))
+            attempting(lambda: Frankfurter(
+                _pointed_at(DONT_CARE_BASE_URL),
+                transport=httpx2.MockTransport(_a_provider_that_refuses(httpx2.ReadTimeout("")))
+            )(SOME_BASE_CURRENCY))
         ) \
         .then(all_of(
             _it_was_reported_as_no_rates_at_all(),
@@ -161,10 +163,10 @@ def test_an_error_status_is_said_as_frankfurter_answered_it() -> None:
     # page about status codes.
     Scenario() \
         .when(
-            attempting(lambda: rates_published_for(
-                SOME_BASE_CURRENCY,
-                settings=_pointed_at(DONT_CARE_BASE_URL),
-                asking=_a_provider_answering_an_error()))
+            attempting(lambda: Frankfurter(
+                _pointed_at(DONT_CARE_BASE_URL),
+                transport=httpx2.MockTransport(_a_provider_answering_an_error())
+            )(SOME_BASE_CURRENCY))
         ) \
         .then(all_of(
             _it_was_reported_as_no_rates_at_all(),
@@ -180,12 +182,10 @@ def test_an_error_status_is_logged_without_the_password_in_the_provider_s_addres
 
     Scenario() \
         .when(
-            attempting(lambda: rates_published_for(
-                SOME_BASE_CURRENCY,
-                settings=_pointed_at(f"http://bobi:{some_password}@rates.invalid"),
-                asking=lambda url, **dont_care: httpx2.Response(
-                    401, request=httpx2.Request("GET", url)
-                )))
+            attempting(lambda: Frankfurter(
+                _pointed_at(f"http://bobi:{some_password}@rates.invalid"),
+                transport=httpx2.MockTransport(lambda dont_care: httpx2.Response(401))
+            )(SOME_BASE_CURRENCY))
         ) \
         .then(all_of(
             _it_was_reported_as_no_rates_at_all(),
@@ -200,7 +200,7 @@ def test_a_base_url_whose_host_cannot_be_spelled_says_no_rates_could_be_had() ->
     Scenario() \
         .given(settings := _pointed_at(A_BASE_URL_WHOSE_HOST_CANNOT_BE_SPELLED)) \
         .when(
-            attempting(lambda: rates_published_for(SOME_BASE_CURRENCY, settings=settings))
+            attempting(lambda: Frankfurter(settings)(SOME_BASE_CURRENCY))
         ) \
         .then(
             _it_was_reported_as_no_rates_at_all()
@@ -217,11 +217,11 @@ def test_the_latest_table_is_asked_for_at_the_providers_own_path() -> None:
     Scenario() \
         .given(asked_at := Kept[str]()) \
         .when(
-            lambda: rates_published_for(
-                SOME_BASE_CURRENCY,
-                settings=_pointed_at(DONT_CARE_BASE_URL),
-                asking=_the_provider_recording_where_it_was_asked_into(
+            lambda: Frankfurter(
+                _pointed_at(DONT_CARE_BASE_URL),
+                transport=httpx2.MockTransport(_the_provider_recording_where_it_was_asked_into(
                     asked_at, on=dont_care_published_day))
+            )(SOME_BASE_CURRENCY)
         ) \
         .then(
             _it_was_asked_at(f"{DONT_CARE_BASE_URL}{THE_LATEST_RATES}", asked_at)
@@ -255,9 +255,10 @@ def test_every_body_in_a_shape_argus_cannot_read_is_no_rates(body: Callable[[], 
         .given(answering := _a_provider_answering_bytes(body())) \
         .when(
             attempting(on_a_small_stack(
-                lambda: rates_published_for(SOME_BASE_CURRENCY,
-                                            settings=_pointed_at(DONT_CARE_BASE_URL),
-                                            asking=answering)
+                lambda: Frankfurter(
+                    _pointed_at(DONT_CARE_BASE_URL),
+                    transport=httpx2.MockTransport(answering)
+                )(SOME_BASE_CURRENCY)
             ))
         ) \
         .then(
@@ -275,15 +276,34 @@ def test_an_answer_that_is_not_utf_8_is_no_rates_and_what_it_held_is_not_said() 
     Scenario() \
         .given(answering := _a_provider_answering_bytes(some_answer)) \
         .when(
-            attempting(lambda: rates_published_for(SOME_BASE_CURRENCY,
-                                                   settings=_pointed_at(DONT_CARE_BASE_URL),
-                                                   asking=answering))
+            attempting(lambda: Frankfurter(
+                _pointed_at(DONT_CARE_BASE_URL),
+                transport=httpx2.MockTransport(answering)
+            )(SOME_BASE_CURRENCY))
         ) \
         .then(all_of(
             _it_was_reported_as_no_rates_at_all(),
             the_error_mentioned("UnicodeDecodeError:"),
             the_error_left_out(some_held_words)
         ))
+
+
+@pytest.mark.unit
+def test_a_source_that_was_closed_is_asked_nothing_more() -> None:
+    # Closed as the process that opened it ends, and its connections with it.
+    dont_care_published_day = date(2026, 9, 3)
+    asked_at = Kept[str]()
+    rates = Frankfurter(
+        _pointed_at(DONT_CARE_BASE_URL),
+        transport=httpx2.MockTransport(_the_provider_recording_where_it_was_asked_into(
+            asked_at, on=dont_care_published_day))
+    )
+    rates.close()
+
+    Scenario() \
+        .given(rates) \
+        .when(attempting(lambda: rates(SOME_BASE_CURRENCY))) \
+        .then(nothing_was_collected(asked_at))
 
 
 def _a_table() -> dict[str, Any]:
@@ -294,13 +314,12 @@ def _a_table() -> dict[str, Any]:
                              {SOME_OTHER_CURRENCY: DONT_CARE_RATE})
 
 
-def _the_provider_recording_where_it_was_asked_into(asked_at: Kept[str], on: date) -> Any:
-    def answering(url: str, **dont_care_kwargs: Any) -> httpx2.Response:
-        asked_at.take(url)
+def _the_provider_recording_where_it_was_asked_into(asked_at: Kept[str], on: date) -> Answers:
+    def answering(request: httpx2.Request) -> httpx2.Response:
+        asked_at.take(str(request.url.copy_with(query=None)))
 
         return httpx2.Response(
             200,
-            request=httpx2.Request("GET", DONT_CARE_BASE_URL),
             json=a_published_table(SOME_BASE_CURRENCY, on, {SOME_OTHER_CURRENCY: DONT_CARE_RATE})
         )
 
@@ -324,12 +343,10 @@ def _as_json(document: object) -> bytes:
     return json.dumps(document).encode()
 
 
-def _a_provider_answering_bytes(content: bytes) -> Any:
+def _a_provider_answering_bytes(content: bytes) -> Answers:
     """The provider answering 200 with these bytes, whatever they are."""
-    def answering(*dont_care_args: Any, **dont_care_kwargs: Any) -> httpx2.Response:
-        return httpx2.Response(200,
-                               request=httpx2.Request("GET", DONT_CARE_BASE_URL),
-                               content=content)
+    def answering(_: httpx2.Request) -> httpx2.Response:
+        return httpx2.Response(200, content=content)
 
     return answering
 
@@ -339,45 +356,43 @@ def _pointed_at(base_url: str) -> FrankfurterSettings:
 
 
 def _the_provider_publishing(on: date,
-                             rates: dict[str, Decimal]) -> Any:
+                             rates: dict[str, Decimal]) -> Answers:
     """The provider answering as it really does - upper-cased currency codes,
     an ISO day, and the base echoed back."""
-    def answering(*dont_care_args: Any, **dont_care_kwargs: Any) -> httpx2.Response:
+    def answering(_: httpx2.Request) -> httpx2.Response:
         return httpx2.Response(
             200,
-            request=httpx2.Request("GET", DONT_CARE_BASE_URL),
             json=a_published_table(SOME_BASE_CURRENCY, on, rates)
         )
 
     return answering
 
 
-def _a_provider_that_refuses(failure: httpx2.TransportError | None = None) -> Any:
+def _a_provider_that_refuses(failure: httpx2.TransportError | None = None) -> Answers:
     """A provider every request to fails with `failure` - or, where which it was does
     not matter, with a refused connection."""
     dont_care_failure = httpx2.ConnectError("nothing is listening")
 
-    def answering(*dont_care_args: Any, **dont_care_kwargs: Any) -> httpx2.Response:
+    def answering(_: httpx2.Request) -> httpx2.Response:
         raise failure or dont_care_failure
 
     return answering
 
 
-def _a_provider_answering_an_error() -> Any:
-    def answering(url: str, **dont_care_kwargs: Any) -> httpx2.Response:
-        return httpx2.Response(500, request=httpx2.Request("GET", url))
+def _a_provider_answering_an_error() -> Answers:
+    def answering(_: httpx2.Request) -> httpx2.Response:
+        return httpx2.Response(500)
 
     return answering
 
 
 def _the_provider_recording_the_request_into(asked_for: Kept[dict[str, Any]],
-                                             on: date) -> Any:
-    def answering(*dont_care_args: Any, **kwargs: Any) -> httpx2.Response:
-        asked_for.take(kwargs.get("params", {}))
+                                             on: date) -> Answers:
+    def answering(request: httpx2.Request) -> httpx2.Response:
+        asked_for.take(dict(request.url.params))
 
         return httpx2.Response(
             200,
-            request=httpx2.Request("GET", DONT_CARE_BASE_URL),
             json=a_published_table(SOME_BASE_CURRENCY, on, {SOME_OTHER_CURRENCY: DONT_CARE_RATE})
         )
 

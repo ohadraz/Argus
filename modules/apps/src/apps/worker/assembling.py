@@ -20,7 +20,7 @@ from __future__ import annotations
 import logging
 import time
 from collections.abc import Generator
-from contextlib import AbstractContextManager, contextmanager
+from contextlib import AbstractContextManager, closing, contextmanager
 from dataclasses import dataclass
 from datetime import timedelta
 from typing import Protocol
@@ -39,7 +39,8 @@ from core.embedding import collection_for
 from core.replay import Recorder, Replay
 from core.vector_store import VectorSearch
 from evidence_contract import EvidenceWindows
-from exchange_rate_source.frankfurter import FrankfurterSettings, rates_published_for
+from exchange_rate_source import ExchangeRateSource
+from exchange_rate_source.frankfurter import Frankfurter, FrankfurterSettings
 from executive_synopsis import SynopsisWriter, synopsis_policy
 from incident_events import Publisher
 from incident_memory import IncidentMemorySettings, recalling_what_it_can
@@ -86,7 +87,8 @@ from orchestrator import (
     WalkPorts,
     waiting_to_have_told,
 )
-from pay_band_source.bamboohr_adapter import pay_bands
+from pay_band_source import PayBandSource
+from pay_band_source.bamboohr_adapter import BambooHr
 from pay_band_source.bamboohr_settings import BambooHrSettings
 from postgres import (
     CheckpointPool,
@@ -113,7 +115,8 @@ from postmortem_writing import (
     postmortem_policy,
 )
 from read_mcp_client import ReadTier
-from revenue_source.stripe_adapter import charges_between
+from revenue_source import RevenueSource
+from revenue_source.stripe_adapter import StripeCharges
 from revenue_source.stripe_settings import StripeSettings
 from target_repository import RepositorySettings
 from write_mcp_client import WriteTier
@@ -375,6 +378,37 @@ def the_models_for(settings: ModelSettings) -> Generator[Models]:
         yield Models(agents=agents, grounding_judge=grounding_judge)
 
 
+@dataclass(frozen=True)
+class MoneyProviders:
+    """The three sources of money a postmortem reads that are outside Argus: what the
+    service took, the day's rates and what a title is paid."""
+
+    charges: RevenueSource
+    rates: ExchangeRateSource
+    pay_bands: PayBandSource
+
+
+@contextmanager
+def the_money_for(vendors: Vendors, costs: CostSettings) -> Generator[MoneyProviders]:
+    """This process's sources of money, each answered by the provider this deployment is
+    configured for, for as long as it runs - the clients they keep closed when they are let
+    go.
+
+    Each provider is handed only its own vendor's settings. A provider that
+    never learns a credential's name cannot leak it into a postmortem, and one
+    holding every vendor's would be able to read every credential Argus has in
+    order to ask about money. Opening them reaches nothing; each asks only when a
+    postmortem does.
+    """
+    with (closing(Frankfurter(vendors.rates)) as rates,
+          # The working year the bands are divided by, handed to what turns a level paid
+          # by the hour into a year: one figure, so the two cancel out.
+          closing(BambooHr(vendors.pay_bands,
+                           working_hours_a_year=costs.working_hours_a_year)) as pay_bands):
+        yield MoneyProviders(charges=StripeCharges(vendors.revenue), rates=rates,
+                             pay_bands=pay_bands)
+
+
 def against(connections: Connections,
             read: ReadTier,
             write: WriteTier,
@@ -383,7 +417,8 @@ def against(connections: Connections,
             *,
             settings: Configuration,
             vendors: Vendors,
-            models: Models) -> Collaborators:
+            models: Models,
+            money: MoneyProviders) -> Collaborators:
     """The real ones, for a process that has a database, a model and two tiers.
 
     Built once where the process starts. Everything derived from `connections`
@@ -403,6 +438,9 @@ def against(connections: Connections,
     reached out silently. Passing `None`, or a double, is the only way that
     does not happen, and it is available only because nothing here constructs
     a client.
+
+    `money` is where a postmortem reads what an incident cost, opened by the process
+    as `models` are.
 
     `holding` is the run the process is walking, which is all a walk asking
     whether its run is still its own needs to be answered.
@@ -456,7 +494,7 @@ def against(connections: Connections,
         fix=_the_fix(read, write, records, recorder,
                      settings=settings, vendors=vendors, models=models),
         closing=_the_closing(connections, read, holding, thresholds, records, recorder,
-                             settings=settings, vendors=vendors, models=models),
+                             settings=settings, vendors=vendors, models=models, money=money),
         walk=_the_walk(connections, holding, records, publisher, settings=settings)
     )
 
@@ -679,7 +717,8 @@ def _the_closing(connections: Connections,
                  *,
                  settings: Configuration,
                  vendors: Vendors,
-                 models: Models) -> ClosingPorts:
+                 models: Models,
+                 money: MoneyProviders) -> ClosingPorts:
     """What files an incident that is over, and the two writers of it."""
     # The record as the two write-ups read it, each through a port of its own.
     history = HistoryOnRecord(connections)
@@ -689,7 +728,7 @@ def _the_closing(connections: Connections,
     #
     # What they are asked is filed as every other call is, in the one log and for the
     # incident whose run the process holds.
-    sources = the_sources_for(settings, vendors, connections, read, thresholds,
+    sources = the_sources_for(settings, vendors, money, connections, read, thresholds,
                               Lookups(holding.current_incident, recorder))
     # Each policy built here, once, and not inside what builds a client under it:
     # one its own rules refuse is refused as the process starts, never in the
@@ -776,6 +815,7 @@ def _the_walk(connections: Connections,
 
 def the_sources_for(settings: Configuration,
                     vendors: Vendors,
+                    money: MoneyProviders,
                     connections: Connections,
                     read: ReadTier,
                     thresholds: AnomalyThresholds,
@@ -783,14 +823,6 @@ def the_sources_for(settings: Configuration,
     """Every source a postmortem reads, each answered by the provider this
     deployment is configured for, and each of the four the worker asks itself filed
     through `lookups`. What the read tier answers is filed by its client.
-
-    Each provider is handed only its own vendor's settings. A provider that
-    never learns a credential's name cannot leak it into a postmortem, and one
-    holding every vendor's would be able to read every credential Argus has in
-    order to ask about money. Which is why this takes all of them, and is meant
-    to: it is the narrowing itself, and the one place each provider is handed its
-    vendor's settings. Binding a provider to its settings reaches nothing; each asks only
-    when a postmortem does.
     """
     return the_real_sources(
         settings.costs, connections, thresholds,
@@ -803,23 +835,10 @@ def the_sources_for(settings: Configuration,
         # The worker reads the platform and never hears from it, so it holds
         # no webhook secret.
         oncall=on_call_filed(the_oncall_platform_read(vendors.oncall), lookups),
-        charges=takings_filed(
-            lambda service, started_at, ended_at: charges_between(
-                service, started_at, ended_at, settings=vendors.revenue
-            ),
-            lookups
-        ),
-        published=rates_filed(
-            lambda base: rates_published_for(base, settings=vendors.rates), lookups
-        ),
-        # The working year the bands are divided by, handed to what turns a level
-        # paid by the hour into a year: one figure, so the two cancel out.
-        bands=bands_filed(
-            lambda: pay_bands(vendors.pay_bands,
-                              working_hours_a_year=settings.costs.working_hours_a_year),
-            lookups,
-            working_hours_a_year=settings.costs.working_hours_a_year
-        )
+        charges=takings_filed(money.charges, lookups),
+        published=rates_filed(money.rates, lookups),
+        bands=bands_filed(money.pay_bands, lookups,
+                          working_hours_a_year=settings.costs.working_hours_a_year)
     )
 
 

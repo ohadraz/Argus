@@ -1,5 +1,5 @@
 """The Target Service's register as this module's suites have it answer: the one
-writer of its answer, served through the adapter's `get` seam.
+writer of its answer, served through the adapter's `transport` seam.
 
 The shop answers `GET <base><path naming the service>` with the service's name
 and its dependencies, each an object of five fields; a service it holds no entry
@@ -16,6 +16,7 @@ service's name echoed back - is declared here.
 from __future__ import annotations
 
 import json
+from collections.abc import Callable
 from http import HTTPStatus
 from typing import Any, Final
 
@@ -28,13 +29,14 @@ from service_register.target_service import (
     OWNER_FIELD,
     OWNERSHIP_FIELD,
     PURPOSE_FIELD,
-    HttpGet,
     TargetServiceRegisterSettings,
 )
 from service_register_double import RegisterState
 
-# The method the adapter asks with, and how the register says its body is JSON.
-GET: Final = "GET"
+# How the register answers a request, as `httpx2.MockTransport` is handed it.
+type Answers = Callable[[httpx2.Request], httpx2.Response]
+
+# How the register says its body is JSON.
 CONTENT_TYPE: Final = "content-type"
 JSON_MEDIA_TYPE: Final = "application/json"
 
@@ -70,21 +72,20 @@ def a_listing_as_the_register_writes(service: str,
     }
 
 
-def a_register_answering(body: Any, status: HTTPStatus = HTTPStatus.OK) -> HttpGet:
+def a_register_answering(body: Any, status: HTTPStatus = HTTPStatus.OK) -> Answers:
     """A register answering every question with `body` as JSON, at `status` -
     written here rather than by the client, which takes a body of `None` for
     no body at all rather than JSON's `null`."""
 
-    def get(url: str, **_: Any) -> httpx2.Response:
+    def answer(_: httpx2.Request) -> httpx2.Response:
         return httpx2.Response(status, content=json.dumps(body).encode(),
-                               headers={CONTENT_TYPE: JSON_MEDIA_TYPE},
-                               request=httpx2.Request(GET, url))
+                               headers={CONTENT_TYPE: JSON_MEDIA_TYPE})
 
-    return get
+    return answer
 
 
 def a_register_holding(state: RegisterState,
-                       settings: TargetServiceRegisterSettings) -> HttpGet:
+                       settings: TargetServiceRegisterSettings) -> Answers:
     """A register holding `state`, answering at the address and path `settings`
     name - each service with its own entry, and one it does not hold with none.
 
@@ -96,25 +97,25 @@ def a_register_holding(state: RegisterState,
     before = f"{httpx2.URL(settings.service_registry_base_url).path.rstrip('/')}{before}"
     held = {service.name: service.dependencies for service in state.services}
 
-    def get(url: str, **_: Any) -> httpx2.Response:
-        path = httpx2.URL(url).path
+    def answer(request: httpx2.Request) -> httpx2.Response:
+        path = request.url.path
         service = path.removeprefix(before).removesuffix(after)
         on_the_route = path.startswith(before) and path.endswith(after)
 
         if not on_the_route or not service or SEGMENT_SEPARATOR in service:
-            return a_register_answering(NOT_FOUND_BODY, HTTPStatus.NOT_FOUND)(url)
+            return a_register_answering(NOT_FOUND_BODY, HTTPStatus.NOT_FOUND)(request)
 
         return a_register_answering(
             a_listing_as_the_register_writes(service, held.get(service, ()))
-        )(url)
+        )(request)
 
-    return get
+    return answer
 
 
-def a_register_nothing_reaches() -> HttpGet:
+def a_register_nothing_reaches() -> Answers:
     """A register no connection reaches."""
 
-    def get(url: str, **_: Any) -> httpx2.Response:
-        raise httpx2.ConnectError("connection refused", request=httpx2.Request(GET, url))
+    def answer(request: httpx2.Request) -> httpx2.Response:
+        raise httpx2.ConnectError("connection refused", request=request)
 
-    return get
+    return answer

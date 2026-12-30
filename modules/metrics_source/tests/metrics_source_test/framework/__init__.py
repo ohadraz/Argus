@@ -10,6 +10,7 @@ from metrics_source_test.framework.prometheus_world import (
     RESULT_TYPE,
     STATUS,
     SUCCESS,
+    Answers,
     PrometheusWorld,
     prometheus_settings,
 )
@@ -22,6 +23,7 @@ __all__ = [
     "RESULT_TYPE",
     "STATUS",
     "SUCCESS",
+    "Answers",
     "PrometheusWorld",
     "prometheus_settings"
 ]

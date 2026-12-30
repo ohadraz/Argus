@@ -44,7 +44,13 @@ from core import (
     without_a_password,
 )
 from evidence_contract import PlatformSync, PodPlacement, RolloutProgress, RolloutStanding
-from http_applying import DATE_HEADER, known_not_applied, raise_for_status, the_date_on
+from http_applying import (
+    DATE_HEADER,
+    known_not_applied,
+    open_client,
+    raise_for_status,
+    the_date_on,
+)
 from pydantic import Field, JsonValue, ValidationError
 
 from deployment_platform.argocd.served import (
@@ -333,12 +339,16 @@ class _OneServer[S: ArgoCdServerSettings]:
                  transport: httpx2.BaseTransport | None) -> None:
         self._settings = settings
         self._deployed_as = deployed_as
-        self._client = httpx2.Client(
+        self._client = open_client(
             base_url=settings.argocd_base_url,
             headers=_headers_for(credential),
             timeout=REQUEST_TIMEOUT_SECONDS,
             transport=transport
         )
+
+    def close(self) -> None:
+        """Closes the client every request here is made through."""
+        self._client.close()
 
     def deployments_of(self, service: str, /) -> list[DeploymentRecord]:
         """Every deployment recorded, in the order the platform serves them.

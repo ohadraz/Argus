@@ -111,10 +111,6 @@ def main(argv: list[str] | None = None) -> None:
 
             return
 
-        # The code host's reading side, built here and nowhere else in this
-        # process - under the read credential alone, since building an index
-        # changes a repository in no way.
-        code = the_code_host_read(CodeHostReadSettings())
         repositories = repository_settings.repositories
         database = DatabaseSettings()
         store = VectorStoreSettings()
@@ -123,6 +119,11 @@ def main(argv: list[str] | None = None) -> None:
 
         with (
             ExitStack() as held_open,
+            # The code host's reading side, built here and nowhere else in this
+            # process - under the read credential alone, since building an index
+            # changes a repository in no way. Before the pool, so that settings it
+            # refuses are refused with the database out of reach as well.
+            the_code_host_read(CodeHostReadSettings()) as code,
             the_pool_to_start_with(lambda: open_pool(database, holding=None),
                                    once=once, pause=pause) as pool
         ):

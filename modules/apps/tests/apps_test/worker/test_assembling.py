@@ -37,6 +37,7 @@ from apps.worker.assembling import (
     against,
     bounds_within_their_windows,
     the_models_for,
+    the_money_for,
     the_pools_for,
     the_store_for,
 )
@@ -84,6 +85,7 @@ from apps_test.framework.assembling import (
     a_read_tier_that_must_not_be_reached,
     a_tier_refusing_every_question,
     connections_that_must_not_be_opened,
+    money_that_must_not_be_asked,
 )
 from apps_test.framework.passes import THE_DATABASE_OUT_OF_REACH
 
@@ -159,7 +161,8 @@ def test_assembling_the_collaborators_opens_no_connection() -> None:
                               Holding(),
                               settings=a_configuration(),
                               vendors=Vendors.read(as_handed),
-                              models=_models_that_must_not_be_asked())) \
+                              models=_models_that_must_not_be_asked(),
+                              money=money_that_must_not_be_asked())) \
         .then(_every_collaborator_was_supplied())
 
 
@@ -179,7 +182,8 @@ def test_the_investigators_change_channel_asks_each_tier_for_the_history_it_keep
             lambda: _the_changes_read_through(
                 against(connections_that_must_not_be_opened(), read, write,
                         None, Holding(), settings=a_configuration(),
-                        vendors=Vendors.read(as_handed), models=_models_that_must_not_be_asked())
+                        vendors=Vendors.read(as_handed), models=_models_that_must_not_be_asked(),
+                        money=money_that_must_not_be_asked())
             )
         ) \
         .then(all_of(
@@ -199,7 +203,8 @@ def test_the_walks_flag_history_is_the_one_of_the_service_it_asks_about() -> Non
             lambda: against(connections_that_must_not_be_opened(),
                             a_read_tier_that_must_not_be_reached(), write, None, Holding(),
                             settings=a_configuration(), vendors=Vendors.read(as_handed),
-                            models=_models_that_must_not_be_asked())
+                            models=_models_that_must_not_be_asked(),
+                            money=money_that_must_not_be_asked())
             .investigation.fetch_flag_changes(service=SOME_SERVICE, onset=None)
         ) \
         .then(_the_flags_were_asked_for_of(write, SOME_SERVICE))
@@ -226,7 +231,8 @@ def test_the_postmortem_is_written_by_a_model_given_its_brief() -> None:
                         Holding(),
                         settings=settings,
                         vendors=vendors,
-                        models=models)
+                        models=models,
+                        money=money_that_must_not_be_asked())
             )
         ) \
         .then(
@@ -256,7 +262,8 @@ def test_the_synopsis_is_written_under_a_policy_of_its_own() -> None:
                         Holding(),
                         settings=settings,
                         vendors=vendors,
-                        models=models)
+                        models=models,
+                        money=money_that_must_not_be_asked())
             )
         ) \
         .then(
@@ -290,7 +297,8 @@ def test_both_writers_are_read_by_the_grounding_judge_under_the_judges_model_and
                         Holding(),
                         settings=settings,
                         vendors=vendors,
-                        models=models)
+                        models=models,
+                        money=money_that_must_not_be_asked())
             )
         ) \
         .then(all_of(
@@ -324,7 +332,8 @@ def test_code_fix_s_explanation_is_judged_through_the_agents_provider_under_its_
                         Holding(),
                         settings=settings,
                         vendors=vendors,
-                        models=models)
+                        models=models,
+                        money=money_that_must_not_be_asked())
             )
         ) \
         .then(all_of(
@@ -350,7 +359,8 @@ def test_every_agent_files_its_model_s_calls_in_one_log() -> None:
                               Holding(),
                               settings=a_configuration(),
                               vendors=Vendors.read(as_handed),
-                              models=_models_that_must_not_be_asked())) \
+                              models=_models_that_must_not_be_asked(),
+                              money=money_that_must_not_be_asked())) \
         .then(
             _every_agent_s_recorder_is_the_same()
         )
@@ -367,12 +377,11 @@ def test_each_source_the_worker_asks_for_a_write_up_files_what_came_of_it(
     filed: Kept[tuple[str, str, str]] = Kept()
     holding = Holding()
 
-    Scenario() \
-        .given(
-            sources := _the_sources_of_a_worker_over(_a_record_filing_calls_into(filed), holding)
-        ) \
-        .when(attempting(lambda: _asked_while_holding(sources, asking, holding))) \
-        .then(these_were_collected(filed, [(SOME_INCIDENT_ID, "lookup", asked)]))
+    with _the_sources_of_a_worker_over(_a_record_filing_calls_into(filed), holding) as sources:
+        Scenario() \
+            .given(sources) \
+            .when(attempting(lambda: _asked_while_holding(sources, asking, holding))) \
+            .then(these_were_collected(filed, [(SOME_INCIDENT_ID, "lookup", asked)]))
 
 
 @pytest.mark.unit
@@ -388,12 +397,12 @@ def test_a_run_found_lost_as_a_source_s_answer_is_filed_is_no_missing_figure(
     def refused(dont_care_row: object) -> None:
         raise the_run_lost
 
-    Scenario() \
-        .given(
-            sources := _the_sources_of_a_worker_over(_a_record_answering(refused), holding)
-        ) \
-        .when(attempting(lambda: _asked_while_holding(sources, asking, holding), even=RunLost)) \
-        .then(the_same_error_reached_the_caller(the_run_lost))
+    with _the_sources_of_a_worker_over(_a_record_answering(refused), holding) as sources:
+        Scenario() \
+            .given(sources) \
+            .when(attempting(lambda: _asked_while_holding(sources, asking, holding),
+                             even=RunLost)) \
+            .then(the_same_error_reached_the_caller(the_run_lost))
 
 
 @pytest.mark.unit
@@ -409,7 +418,8 @@ def test_both_write_ups_ask_the_same_sources_of_money() -> None:
                                      Holding(),
                                      settings=a_configuration(),
                                      vendors=Vendors.read(as_handed),
-                                     models=_models_that_must_not_be_asked())
+                                     models=_models_that_must_not_be_asked(),
+                                     money=money_that_must_not_be_asked())
         ) \
         .when(lambda: _the_synopsis_writer_asked_by(
             collaborators.closing.write_synopsis).money) \
@@ -437,7 +447,8 @@ def test_the_walk_and_both_writers_are_told_of_the_last_try_by_the_claim_the_pro
                                      holding,
                                      settings=a_configuration(),
                                      vendors=Vendors.read(as_handed),
-                                     models=_models_that_must_not_be_asked())
+                                     models=_models_that_must_not_be_asked(),
+                                     money=money_that_must_not_be_asked())
         ) \
         .when(
             lambda: _what_each_is_told_while_holding(collaborators, holding,
@@ -468,7 +479,8 @@ def test_the_postmortem_waits_for_the_chat_relay_before_it_reads_the_incident() 
                 Holding(),
                 settings=a_configuration(),
                 vendors=Vendors.read(as_handed),
-                models=_models_that_must_not_be_asked())
+                models=_models_that_must_not_be_asked(),
+                money=money_that_must_not_be_asked())
         ) \
         .when(
             attempting(lambda: collaborators.closing.write_postmortem(SOME_INCIDENT_ID))
@@ -498,7 +510,8 @@ def test_the_synopsis_sends_its_reader_to_the_incident_s_page_where_argus_is_rea
                                      Holding(),
                                      settings=settings,
                                      vendors=Vendors.read(as_handed),
-                                     models=_models_that_must_not_be_asked())
+                                     models=_models_that_must_not_be_asked(),
+                                     money=money_that_must_not_be_asked())
         ) \
         .when(
             lambda: _the_synopsis_writer_asked_by(
@@ -529,7 +542,8 @@ def test_every_agent_is_answered_by_the_provider_the_process_chose(agent: str) -
                         Holding(),
                         settings=a_configuration(),
                         vendors=Vendors.read(as_handed),
-                        models=models)
+                        models=models,
+                        money=money_that_must_not_be_asked())
             )
         ) \
         .then(all_of(
@@ -570,7 +584,8 @@ def test_a_process_that_searches_no_memory_still_files_what_was_tried() -> None:
                                      Holding(),
                                      settings=a_configuration(),
                                      vendors=Vendors.read(as_handed),
-                                     models=_models_that_must_not_be_asked())
+                                     models=_models_that_must_not_be_asked(),
+                                     money=money_that_must_not_be_asked())
         ) \
         .when(attempting(lambda: collaborators.closing.remember_incident(_a_record()))) \
         .then(an_error_was_raised(_TheDatabaseWasReached))
@@ -592,7 +607,8 @@ def test_the_action_a_walk_acts_for_is_held_by_the_process_holding_its_run() -> 
                                      holding,
                                      settings=a_configuration(),
                                      vendors=Vendors.read(as_handed),
-                                     models=_models_that_must_not_be_asked())
+                                     models=_models_that_must_not_be_asked(),
+                                     money=money_that_must_not_be_asked())
         ) \
         .when(lambda: _the_action_held_while(collaborators, some_action_id, holding)) \
         .then(the_answer_was(some_action_id))
@@ -667,7 +683,8 @@ def test_the_investigation_and_an_attempt_at_a_mitigation_publish_where_the_walk
                               Holding(),
                               settings=a_configuration(),
                               vendors=Vendors.read(as_handed),
-                              models=_models_that_must_not_be_asked())) \
+                              models=_models_that_must_not_be_asked(),
+                              money=money_that_must_not_be_asked())) \
         .then(_every_part_publishes_where_the_walk_does())
 
 
@@ -690,7 +707,8 @@ def test_a_flag_the_walk_reverts_is_waited_for_as_long_as_the_deployment_says() 
                                      Holding(),
                                      settings=settings,
                                      vendors=Vendors.read(as_handed),
-                                     models=_models_that_must_not_be_asked())
+                                     models=_models_that_must_not_be_asked(),
+                                     money=money_that_must_not_be_asked())
         ) \
         .when(
             lambda: _the_mitigator_asked_by(_the_attempts_of(collaborators).take).arrivals(
@@ -719,7 +737,8 @@ def test_how_late_the_metrics_are_reported_is_one_figure_to_the_wait_and_the_wri
                                      Holding(),
                                      settings=settings,
                                      vendors=Vendors.read(as_handed),
-                                     models=_models_that_must_not_be_asked())
+                                     models=_models_that_must_not_be_asked(),
+                                     money=money_that_must_not_be_asked())
         ) \
         .when(lambda: {
             "the wait": _the_mitigator_asked_by(
@@ -858,26 +877,32 @@ def _vendors_with_the_judges_model_alone() -> Vendors:
     }))
 
 
-def _the_sources_of_a_worker_over(connections: Connections, holding: Holding) -> Sources:
+@contextmanager
+def _the_sources_of_a_worker_over(connections: Connections,
+                                  holding: Holding) -> Generator[Sources]:
     """What a write-up asks, as the worker assembles it over `connections`, with every
     source at an address nobody can dial and a credential only where one is needed to
-    be asked at all."""
+    be asked at all. Of use within the block, as the worker's own sources of money are."""
     vendors = replace(
         Vendors.read(as_handed),
         oncall=as_handed(OnCallSettings)(pagerduty_api_key="dont-care-key",
                                          pagerduty_base_url=AN_ADDRESS_NOBODY_CAN_DIAL),
         rates=as_handed(FrankfurterSettings)(exchange_rate_base_url=AN_ADDRESS_NOBODY_CAN_DIAL)
     )
-    collaborators = against(connections,
-                            a_read_tier_that_must_not_be_reached(),
-                            _a_write_tier_that_must_not_be_reached(),
-                            None,
-                            holding,
-                            settings=a_configuration(),
-                            vendors=vendors,
-                            models=_models_that_must_not_be_asked())
+    settings = a_configuration()
 
-    return _the_postmortem_writer_asked_by(collaborators.closing.write_postmortem).sources
+    with the_money_for(vendors, settings.costs) as money:
+        collaborators = against(connections,
+                                a_read_tier_that_must_not_be_reached(),
+                                _a_write_tier_that_must_not_be_reached(),
+                                None,
+                                holding,
+                                settings=settings,
+                                vendors=vendors,
+                                models=_models_that_must_not_be_asked(),
+                                money=money)
+
+        yield _the_postmortem_writer_asked_by(collaborators.closing.write_postmortem).sources
 
 
 def _asked_while_holding(sources: Sources,

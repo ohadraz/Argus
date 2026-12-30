@@ -52,7 +52,7 @@ from revenue_source.stripe_adapter import (
     MINOR_UNITS_IN_A_MAJOR_ONE,
     STATUS,
     SUCCEEDED,
-    charges_between,
+    StripeCharges,
 )
 from revenue_source.stripe_settings import StripeSettings
 from stripe import APIConnectionError, RequestsClient, StripeError
@@ -93,12 +93,12 @@ def test_without_a_credential_the_provider_is_never_asked() -> None:
         ) \
         .when(
             attempting(
-                lambda: charges_between(
-                    SOME_SERVICE, SOME_WINDOW_START, SOME_WINDOW_END,
-                    settings=settings_without_a_key,
+                lambda: StripeCharges(
+                    settings_without_a_key,
                     client_of=a_factory_that_must_not_be_called(a_client_was_asked_for),
                     http_client_of=a_factory_that_must_not_be_called(
-                        an_http_client_was_asked_for))
+                        an_http_client_was_asked_for)
+                )(SOME_SERVICE, SOME_WINDOW_START, SOME_WINDOW_END)
             )
         ) \
         .then(
@@ -126,11 +126,11 @@ def test_only_money_that_arrived_is_reported_as_having_arrived() -> None:
             ]
         ) \
         .when(
-            lambda: list(charges_between(
-                SOME_SERVICE, SOME_WINDOW_START, SOME_WINDOW_END,
-                settings=_settings_with(api_key=DONT_CARE_KEY),
+            lambda: list(StripeCharges(
+                _settings_with(api_key=DONT_CARE_KEY),
                 client_of=_a_provider_reporting(*reported),
-                http_client_of=_an_http_client))
+                http_client_of=_an_http_client
+            )(SOME_SERVICE, SOME_WINDOW_START, SOME_WINDOW_END))
         ) \
         .then(
             all_of(
@@ -156,11 +156,11 @@ def test_what_the_provider_counts_in_minor_units_leaves_here_as_money() -> None:
             ]
         ) \
         .when(
-            lambda: list(charges_between(
-                SOME_SERVICE, SOME_WINDOW_START, SOME_WINDOW_END,
-                settings=_settings_with(api_key=DONT_CARE_KEY),
+            lambda: list(StripeCharges(
+                _settings_with(api_key=DONT_CARE_KEY),
                 client_of=_a_provider_reporting(*reported),
-                http_client_of=_an_http_client))
+                http_client_of=_an_http_client
+            )(SOME_SERVICE, SOME_WINDOW_START, SOME_WINDOW_END))
         ) \
         .then(
             all_of(
@@ -191,11 +191,11 @@ def test_an_amount_is_counted_by_the_minor_unit_stripe_gives_its_currency(
                                    currency=currency))
         ) \
         .when(
-            lambda: list(charges_between(
-                SOME_SERVICE, SOME_WINDOW_START, SOME_WINDOW_END,
-                settings=_settings_with(api_key=DONT_CARE_KEY),
+            lambda: list(StripeCharges(
+                _settings_with(api_key=DONT_CARE_KEY),
                 client_of=provider,
-                http_client_of=_an_http_client))
+                http_client_of=_an_http_client
+            )(SOME_SERVICE, SOME_WINDOW_START, SOME_WINDOW_END))
         ) \
         .then(
             all_of(
@@ -218,11 +218,11 @@ def test_a_window_is_asked_for_in_whole_seconds_both_ends_included_a_full_page_a
             asked := Kept[Mapping[str, Any]]()
         ) \
         .when(
-            lambda: list(charges_between(
-                SOME_SERVICE, some_start_inside_a_second, some_end_inside_a_second,
-                settings=_settings_with(api_key=DONT_CARE_KEY),
+            lambda: list(StripeCharges(
+                _settings_with(api_key=DONT_CARE_KEY),
                 client_of=_a_provider_recording_what_it_is_asked_into(asked),
-                http_client_of=_an_http_client))
+                http_client_of=_an_http_client
+            )(SOME_SERVICE, some_start_inside_a_second, some_end_inside_a_second))
         ) \
         .then(
             _it_was_asked({
@@ -253,11 +253,11 @@ def test_a_listing_is_read_only_as_far_as_it_is_drawn() -> None:
             ]
         ) \
         .when(
-            lambda: charges_between(
-                SOME_SERVICE, some_week_ago, SOME_WINDOW_END,
-                settings=_settings_with(api_key=DONT_CARE_KEY),
+            lambda: StripeCharges(
+                _settings_with(api_key=DONT_CARE_KEY),
                 client_of=_a_provider_reporting_as_it_is_drawn(*reported, drawn=drawn),
-                http_client_of=_an_http_client)
+                http_client_of=_an_http_client
+            )(SOME_SERVICE, some_week_ago, SOME_WINDOW_END)
         ) \
         .then(
             _drawing_one_charge_read(1, of=len(reported), from_the_provider=drawn)
@@ -282,11 +282,11 @@ def test_a_listing_the_provider_stops_answering_is_a_source_that_could_not_be_re
                 *[_a_reported_charge(of=DONT_CARE_AMOUNT)] * reads_before_failing)
         ) \
         .when(
-            attempting(lambda: list(charges_between(
-                SOME_SERVICE, SOME_WINDOW_START, SOME_WINDOW_END,
-                settings=_settings_with(api_key=DONT_CARE_KEY),
+            attempting(lambda: list(StripeCharges(
+                _settings_with(api_key=DONT_CARE_KEY),
                 client_of=failing,
-                http_client_of=_an_http_client)))
+                http_client_of=_an_http_client
+            )(SOME_SERVICE, SOME_WINDOW_START, SOME_WINDOW_END)))
         ) \
         .then(
             _the_source_said_it_could_not_be_read()
@@ -314,11 +314,11 @@ def test_a_charge_in_a_shape_this_cannot_read_is_a_source_that_could_not_be_read
     Scenario() \
         .given(provider := _a_provider_reporting(reported())) \
         .when(
-            attempting(lambda: list(charges_between(
-                SOME_SERVICE, SOME_WINDOW_START, SOME_WINDOW_END,
-                settings=_settings_with(api_key=DONT_CARE_KEY),
+            attempting(lambda: list(StripeCharges(
+                _settings_with(api_key=DONT_CARE_KEY),
                 client_of=provider,
-                http_client_of=_an_http_client)))
+                http_client_of=_an_http_client
+            )(SOME_SERVICE, SOME_WINDOW_START, SOME_WINDOW_END)))
         ) \
         .then(
             _the_source_said_it_could_not_be_read()
@@ -373,11 +373,11 @@ def test_a_charge_in_a_null_currency_is_refused_by_the_providers_own_field() -> 
         .given(provider := _a_provider_reporting(
             {**_a_reported_charge(of=DONT_CARE_AMOUNT), CURRENCY: None})) \
         .when(
-            attempting(lambda: list(charges_between(
-                SOME_SERVICE, SOME_WINDOW_START, SOME_WINDOW_END,
-                settings=_settings_with(api_key=DONT_CARE_KEY),
+            attempting(lambda: list(StripeCharges(
+                _settings_with(api_key=DONT_CARE_KEY),
                 client_of=provider,
-                http_client_of=_an_http_client)))
+                http_client_of=_an_http_client
+            )(SOME_SERVICE, SOME_WINDOW_START, SOME_WINDOW_END)))
         ) \
         .then(all_of(
             _the_source_said_it_could_not_be_read(),
@@ -400,12 +400,12 @@ def test_the_http_client_is_closed_however_a_drawn_listing_ends(
     Scenario() \
         .given(
             http_client := create_autospec(RequestsClient, instance=True),
-            listing := iter(charges_between(
-                SOME_SERVICE, SOME_WINDOW_START, SOME_WINDOW_END,
-                settings=_settings_with(api_key=DONT_CARE_KEY),
+            listing := iter(StripeCharges(
+                _settings_with(api_key=DONT_CARE_KEY),
                 client_of=_a_provider_reporting(_a_reported_charge(of=DONT_CARE_AMOUNT),
-                                                _a_reported_charge(of=DONT_CARE_AMOUNT)),
-                http_client_of=lambda: http_client))
+                                      _a_reported_charge(of=DONT_CARE_AMOUNT)),
+                http_client_of=lambda: http_client
+            )(SOME_SERVICE, SOME_WINDOW_START, SOME_WINDOW_END))
         ) \
         .when(lambda: ending(listing)) \
         .then(_it_was_closed(http_client))
@@ -419,11 +419,11 @@ def test_the_http_client_is_closed_when_the_listing_fails() -> None:
             failing := _a_provider_failing_after(_a_reported_charge(of=DONT_CARE_AMOUNT))
         ) \
         .when(
-            attempting(lambda: list(charges_between(
-                SOME_SERVICE, SOME_WINDOW_START, SOME_WINDOW_END,
-                settings=_settings_with(api_key=DONT_CARE_KEY),
+            attempting(lambda: list(StripeCharges(
+                _settings_with(api_key=DONT_CARE_KEY),
                 client_of=failing,
-                http_client_of=lambda: http_client)))
+                http_client_of=lambda: http_client
+            )(SOME_SERVICE, SOME_WINDOW_START, SOME_WINDOW_END)))
         ) \
         .then(_it_was_closed(http_client))
 
@@ -437,11 +437,11 @@ def test_the_sdk_is_handed_the_http_client_this_closes() -> None:
             handed := Kept[object]()
         ) \
         .when(
-            lambda: list(charges_between(
-                SOME_SERVICE, SOME_WINDOW_START, SOME_WINDOW_END,
-                settings=_settings_with(api_key=DONT_CARE_KEY),
+            lambda: list(StripeCharges(
+                _settings_with(api_key=DONT_CARE_KEY),
                 client_of=_a_provider_recording_its_http_client_into(handed),
-                http_client_of=lambda: http_client))
+                http_client_of=lambda: http_client
+            )(SOME_SERVICE, SOME_WINDOW_START, SOME_WINDOW_END))
         ) \
         .then(_the_sdk_was_handed(http_client, handed))
 
@@ -455,10 +455,10 @@ def test_a_provider_that_does_not_answer_is_waited_for_ten_seconds() -> None:
             handed := Kept[object]()
         ) \
         .when(
-            lambda: list(charges_between(
-                SOME_SERVICE, SOME_WINDOW_START, SOME_WINDOW_END,
-                settings=_settings_with(api_key=DONT_CARE_KEY),
-                client_of=_a_provider_recording_its_http_client_into(handed)))
+            lambda: list(StripeCharges(
+                _settings_with(api_key=DONT_CARE_KEY),
+                client_of=_a_provider_recording_its_http_client_into(handed)
+            )(SOME_SERVICE, SOME_WINDOW_START, SOME_WINDOW_END))
         ) \
         .then(_a_request_sent_through_it_waits(handed, seconds=10.0))
 
@@ -475,10 +475,10 @@ def test_the_sdk_s_own_lines_per_request_are_held_at_warning(
             handed := Kept[object]()
         ) \
         .when(
-            lambda: list(charges_between(
-                SOME_SERVICE, SOME_WINDOW_START, SOME_WINDOW_END,
-                settings=_settings_with(api_key=DONT_CARE_KEY),
-                client_of=_a_provider_recording_its_http_client_into(handed)))
+            lambda: list(StripeCharges(
+                _settings_with(api_key=DONT_CARE_KEY),
+                client_of=_a_provider_recording_its_http_client_into(handed)
+            )(SOME_SERVICE, SOME_WINDOW_START, SOME_WINDOW_END))
         ) \
         .then(_the_sdk_logs_from(logging.WARNING))
 
@@ -499,13 +499,12 @@ def _settings_with(api_key: str) -> StripeSettings:
 
 
 def _drawn_whole_telling_services_apart(provider: Any) -> list[Charge]:
-    return list(charges_between(
-        SOME_SERVICE, SOME_WINDOW_START, SOME_WINDOW_END,
-        settings=as_handed(StripeSettings)(stripe_api_key=DONT_CARE_KEY,
-                                           stripe_service_key=SOME_SERVICE_KEY),
+    return list(StripeCharges(
+        as_handed(StripeSettings)(stripe_api_key=DONT_CARE_KEY,
+                                  stripe_service_key=SOME_SERVICE_KEY),
         client_of=provider,
         http_client_of=_an_http_client
-    ))
+    )(SOME_SERVICE, SOME_WINDOW_START, SOME_WINDOW_END))
 
 
 def _an_http_client() -> Any:

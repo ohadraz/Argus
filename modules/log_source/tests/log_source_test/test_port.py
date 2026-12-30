@@ -2,7 +2,7 @@
 
 What the port promises, asked of each adapter over one seed: the Target
 Service's adapter, answered by `framework/target_service_world.py` through its
-`get` seam, and the in-memory double (`log_source_double`). A promise one keeps
+`transport` seam, and the in-memory double (`log_source_double`). A promise one keeps
 and the other does not fails here, so the double cannot drift from the port, and
 the port names nothing only the service's wire could answer.
 
@@ -16,6 +16,7 @@ from __future__ import annotations
 from datetime import UTC, datetime, timedelta
 from typing import Protocol
 
+import httpx2
 import pytest
 from argus_testkit import (
     Scenario,
@@ -29,7 +30,7 @@ from argus_testkit import (
 )
 from evidence_contract import LogEntry
 from log_source import LogSource, LogSourceUnavailable
-from log_source.target_service import TargetServiceLogSettings, target_service_logs
+from log_source.target_service import TargetServiceLogs, TargetServiceLogSettings
 from log_source_double import InMemoryLogs, LogsState
 
 from log_source_test.framework.target_service_world import (
@@ -57,10 +58,12 @@ def _in_memory(state: LogsState, *, unreachable: bool = False) -> LogSource:
 
 
 def _target_service(state: LogsState, *, unreachable: bool = False) -> LogSource:
-    return target_service_logs(
+    return TargetServiceLogs(
         as_handed(TargetServiceLogSettings)(target_service_url=DONT_CARE_ADDRESS),
-        get=a_service_nothing_reaches() if unreachable
-        else a_service_holding(_the_lines_of(state)),
+        transport=httpx2.MockTransport(
+            a_service_nothing_reaches() if unreachable
+            else a_service_holding(_the_lines_of(state))
+        ),
         written_by=state.service
     )
 

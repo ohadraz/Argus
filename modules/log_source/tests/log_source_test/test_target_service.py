@@ -32,11 +32,12 @@ from argus_testkit import (
 )
 from evidence_contract import LogEntry
 from log_source import LogSource, LogSourceUnavailable
-from log_source.target_service import LOGS_PATH, TargetServiceLogSettings, target_service_logs
+from log_source.target_service import LOGS_PATH, TargetServiceLogs, TargetServiceLogSettings
 from pydantic import ValidationError
 from pydantic_settings import BaseSettings, PydanticBaseSettingsSource, SettingsConfigDict
 
 from log_source_test.framework.target_service_world import (
+    Answers,
     a_service_answering,
     a_service_holding,
     a_service_nothing_reaches,
@@ -64,11 +65,12 @@ ANOTHER_LINE_WITH_NO_STAMP = "ZeroDivisionError: division by zero"
 @pytest.mark.unit
 def test_the_logs_are_asked_for_at_the_address_the_deployment_configured() -> None:
     Scenario() \
-        .given(get := Mock(wraps=a_service_holding(SOME_LINES))) \
-        .given(fetch := target_service_logs(_some_settings(SOME_ADDRESS), get=get,
-                                            written_by=SOME_SERVICE)) \
+        .given(service := Mock(wraps=a_service_holding(SOME_LINES))) \
+        .given(fetch := TargetServiceLogs(
+            _some_settings(SOME_ADDRESS), transport=httpx2.MockTransport(service),
+            written_by=SOME_SERVICE)) \
         .when(lambda: fetch(SOME_SERVICE, SOME_START, SOME_END)) \
-        .then(_the_url_asked_for(get, f"{SOME_ADDRESS}{LOGS_PATH}"))
+        .then(_the_url_asked_for(service, f"{SOME_ADDRESS}{LOGS_PATH}"))
 
 
 @pytest.mark.unit
@@ -84,8 +86,9 @@ def test_a_service_answering_an_error_status_is_unavailable_not_an_empty_log(
     # evidence. The
     # body is the lines, so only the status can be what refuses them.
     Scenario() \
-        .given(fetch := target_service_logs(
-            _some_settings(), get=a_service_answering(list(SOME_LINES), an_error_status),
+        .given(fetch := TargetServiceLogs(
+            _some_settings(),
+            transport=httpx2.MockTransport(a_service_answering(list(SOME_LINES), an_error_status)),
             written_by=SOME_SERVICE
         )) \
         .when(attempting(lambda: fetch(SOME_SERVICE, SOME_START, SOME_END))) \
@@ -101,8 +104,9 @@ def test_a_service_answering_an_error_status_is_unavailable_not_an_empty_log(
 @pytest.mark.unit
 def test_a_service_nobody_answers_for_is_unavailable_and_says_why() -> None:
     Scenario() \
-        .given(fetch := target_service_logs(_some_settings(), get=a_service_nothing_reaches(),
-                                            written_by=SOME_SERVICE)) \
+        .given(fetch := TargetServiceLogs(
+            _some_settings(), transport=httpx2.MockTransport(a_service_nothing_reaches()),
+            written_by=SOME_SERVICE)) \
         .when(attempting(lambda: fetch(SOME_SERVICE, SOME_START, SOME_END))) \
         .then(all_of(
             an_error_was_raised(LogSourceUnavailable),
@@ -115,7 +119,7 @@ def test_an_address_whose_host_cannot_be_spelled_is_unavailable() -> None:
     # A deployment's typo, refused by the client before anything is asked - and
     # still a failure to get the lines, so still the port's.
     Scenario() \
-        .given(fetch := target_service_logs(
+        .given(fetch := TargetServiceLogs(
             _some_settings(AN_ADDRESS_WHOSE_HOST_CANNOT_BE_SPELLED), written_by=SOME_SERVICE)) \
         .when(attempting(lambda: fetch(SOME_SERVICE, SOME_START, SOME_END))) \
         .then(an_error_was_raised(LogSourceUnavailable))
@@ -130,9 +134,9 @@ def test_a_body_that_is_not_a_list_of_lines_is_unavailable_not_lines(some_body: 
     # The port promises lines or a failure. A body of any other shape, handed
     # on, would be taken for the lines the service wrote.
     Scenario() \
-        .given(fetch := target_service_logs(_some_settings(),
-                                            get=a_service_answering(some_body),
-                                            written_by=SOME_SERVICE)) \
+        .given(fetch := TargetServiceLogs(
+            _some_settings(), transport=httpx2.MockTransport(a_service_answering(some_body)),
+            written_by=SOME_SERVICE)) \
         .when(attempting(lambda: fetch(SOME_SERVICE, SOME_START, SOME_END))) \
         .then(an_error_was_raised(LogSourceUnavailable))
 
@@ -149,10 +153,10 @@ def test_a_body_that_is_not_json_is_said_to_be_no_list_of_lines(
     # A login page answered 200. The service was reached; what it said is no
     # lines.
     Scenario() \
-        .given(fetch := target_service_logs(
+        .given(fetch := TargetServiceLogs(
             _some_settings(),
-            get=lambda url, **dont_care: httpx2.Response(
-                HTTPStatus.OK, text=body, request=httpx2.Request("GET", url)
+            transport=httpx2.MockTransport(
+                lambda dont_care: httpx2.Response(HTTPStatus.OK, text=body)
             ),
             written_by=SOME_SERVICE
         )) \
@@ -164,25 +168,26 @@ def test_a_body_that_is_not_json_is_said_to_be_no_list_of_lines(
 
 
 @pytest.mark.unit
-@pytest.mark.parametrize(("get", "asked_about"), [
+@pytest.mark.parametrize(("service", "asked_about"), [
     pytest.param(a_service_nothing_reaches(), SOME_SERVICE, id="nobody-answers"),
-    pytest.param(lambda url, **dont_care: httpx2.Response(
-        HTTPStatus.OK, text="<html>login</html>", request=httpx2.Request("GET", url)
+    pytest.param(lambda dont_care: httpx2.Response(
+        HTTPStatus.OK, text="<html>login</html>"
     ), SOME_SERVICE, id="a-page"),
-    pytest.param(lambda url, **dont_care: httpx2.Response(
-        HTTPStatus.UNAUTHORIZED, request=httpx2.Request("GET", url)
+    pytest.param(lambda dont_care: httpx2.Response(
+        HTTPStatus.UNAUTHORIZED
     ), SOME_SERVICE, id="an-error-status"),
     pytest.param(a_service_answering({"no": "lines"}), SOME_SERVICE, id="no-lines"),
     pytest.param(a_service_holding(SOME_LINES), SOME_OTHER_SERVICE, id="another-s")
 ])
 def test_no_failure_says_the_password_in_the_service_s_address(
-    get: Any, asked_about: str
+    service: Answers, asked_about: str
 ) -> None:
     some_password = "kuki-password"
     settings = _some_settings(f"http://bobi:{some_password}@target.invalid")
 
     Scenario() \
-        .given(fetch := target_service_logs(settings, get=get, written_by=SOME_SERVICE)) \
+        .given(fetch := TargetServiceLogs(
+            settings, transport=httpx2.MockTransport(service), written_by=SOME_SERVICE)) \
         .when(attempting(lambda: fetch(asked_about, SOME_START, SOME_END))) \
         .then(all_of(
             an_error_was_raised(LogSourceUnavailable),
@@ -293,19 +298,34 @@ def test_another_service_is_refused_with_whose_log_it_is_and_what_does_not_decla
     # is a person working out why an incident has no log lines, so it says which
     # variable to correct - and nothing is asked of the address.
     the_variable_a_deployment_declares_services_in = "TARGET_REPOSITORIES"
-    get = Mock(wraps=a_service_holding(SOME_LINES))
+    service = Mock(wraps=a_service_holding(SOME_LINES))
 
     Scenario() \
-        .given(fetch := target_service_logs(_some_settings(), get=get,
-                                            written_by=SOME_SERVICE)) \
+        .given(fetch := TargetServiceLogs(
+            _some_settings(), transport=httpx2.MockTransport(service),
+            written_by=SOME_SERVICE)) \
         .when(attempting(lambda: fetch(SOME_OTHER_SERVICE, SOME_START, SOME_END))) \
         .then(all_of(
             an_error_was_raised(LogSourceUnavailable),
             the_error_mentioned(f"are [{SOME_SERVICE}]'s"),
             the_error_mentioned(f"[{SOME_OTHER_SERVICE}] is not in "
                                 f"{the_variable_a_deployment_declares_services_in}"),
-            lambda dont_care: _nothing_was_asked(get)
+            lambda dont_care: _nothing_was_asked(service)
         ))
+
+
+@pytest.mark.unit
+def test_a_source_that_was_closed_asks_nothing_more() -> None:
+    # Closed as the process that opened it ends, and its connections with it.
+    service = Mock(wraps=a_service_holding(SOME_LINES))
+    fetch = TargetServiceLogs(_some_settings(), transport=httpx2.MockTransport(service),
+                              written_by=SOME_SERVICE)
+    fetch.close()
+
+    Scenario() \
+        .given(fetch) \
+        .when(attempting(lambda: fetch(SOME_SERVICE, SOME_START, SOME_END))) \
+        .then(lambda dont_care: _nothing_was_asked(service))
 
 
 @pytest.mark.unit
@@ -314,8 +334,11 @@ def test_an_address_no_declared_service_is_named_for_is_read_for_whoever_is_aske
     # A deployment that declares no service has said nothing about whose log
     # this is, so nothing can be refused.
     Scenario() \
-        .given(fetch := target_service_logs(_some_settings(), written_by=None,
-                                            get=a_service_holding((A_STAMPED_LINE,)))) \
+        .given(fetch := TargetServiceLogs(
+            _some_settings(),
+            transport=httpx2.MockTransport(a_service_holding((A_STAMPED_LINE,))),
+            written_by=None
+        )) \
         .when(lambda: fetch(SOME_OTHER_SERVICE, SOME_START, SOME_END)) \
         .then(the_answer_was([
             LogEntry(at=_the_stamp_of(A_STAMPED_LINE),
@@ -382,8 +405,9 @@ def _some_settings(address: str = SOME_ADDRESS) -> TargetServiceLogSettings:
 
 
 def _a_source_over(lines: tuple[str, ...]) -> LogSource:
-    return target_service_logs(_some_settings(), get=a_service_holding(lines),
-                               written_by=SOME_SERVICE)
+    return TargetServiceLogs(
+            _some_settings(), transport=httpx2.MockTransport(a_service_holding(lines)),
+            written_by=SOME_SERVICE)
 
 
 def _the_stamp_of(line: str) -> datetime:
@@ -397,16 +421,16 @@ def _what_follows_the_stamp_of(line: str) -> str:
     return line.split(" ", 1)[1]
 
 
-def _nothing_was_asked(get: Mock) -> bool:
-    if get.called:
-        raise AssertionError(f"Expected the service not to be asked, got [{get.call_args}].")
+def _nothing_was_asked(service: Mock) -> bool:
+    if service.called:
+        raise AssertionError(f"Expected the service not to be asked, got [{service.call_args}].")
 
     return True
 
 
-def _the_url_asked_for(get: Mock, expected: str) -> Assertion[Any]:
+def _the_url_asked_for(service: Mock, expected: str) -> Assertion[Any]:
     def assertion(dont_care: Any) -> bool:
-        asked = get.call_args.args[0] if get.call_args.args else None
+        asked = str(service.call_args.args[0].url) if service.called else None
 
         if asked != expected:
             raise AssertionError(

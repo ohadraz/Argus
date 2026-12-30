@@ -25,6 +25,7 @@ session (`nox -s contract`) and needs only a read token.
 
 from __future__ import annotations
 
+from contextlib import closing
 from typing import Any, Final
 from uuid import uuid4
 
@@ -70,15 +71,16 @@ def test_a_comparison_reads_the_same_from_the_double_as_from_github() -> None:
     # tells a reader a module arrived rather than changed, and the patch is
     # what tells them code moved rather than configuration - so a double
     # without either has every walk reading evidence GitHub would never send.
-    Scenario() \
-        .given(at_github := _the_code_host_at(
-            GitHubReadSettings().github_api_url,
-            GitHubReadSettings().github_read_token
-        )) \
-        .when(lambda: at_github.difference_between(
-            THE_COMMIT_BEFORE_MAIN, MAIN, repository=the_shops_repository().name
-        )) \
-        .then(all_of(_it_names_some_file(), _it_reads_as(_the_double_compared())))
+    with closing(_the_code_host_at(
+        GitHubReadSettings().github_api_url,
+        GitHubReadSettings().github_read_token
+    )) as at_github:
+        Scenario() \
+            .given(at_github) \
+            .when(lambda: at_github.difference_between(
+                THE_COMMIT_BEFORE_MAIN, MAIN, repository=the_shops_repository().name
+            )) \
+            .then(all_of(_it_names_some_file(), _it_reads_as(_the_double_compared())))
 
 
 @pytest.mark.contract
@@ -219,9 +221,12 @@ def _the_double_compared() -> SourceDifference:
         timeout=10.0
     ).raise_for_status()
 
-    return _the_code_host_at(DEFAULT_BASE_URL, "the-double-never-reads-this").difference_between(
-        DEFAULT_BASE_BRANCH, some_commit, repository="some-owner/some-repository"
-    )
+    with closing(
+        _the_code_host_at(DEFAULT_BASE_URL, "the-double-never-reads-this")
+    ) as at_the_double:
+        return at_the_double.difference_between(
+            DEFAULT_BASE_BRANCH, some_commit, repository="some-owner/some-repository"
+        )
 
 
 def _it_names_some_file() -> Assertion[SourceDifference]:

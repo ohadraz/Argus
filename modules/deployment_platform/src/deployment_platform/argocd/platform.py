@@ -71,6 +71,10 @@ class ArgoCd:
         self.autoscaler_pins = AutoscalerPinsOnArgoCd(self._server, deployed_as)
         self.accelerator_pins = AcceleratorPinsOnArgoCd(self._server, deployed_as)
 
+    def close(self) -> None:
+        """Closes the client the platform is asked through."""
+        self._server.close()
+
     def deployments_of(self, service: str, /) -> list[DeploymentRecord]:
         return self._server.deployments_of(service)
 

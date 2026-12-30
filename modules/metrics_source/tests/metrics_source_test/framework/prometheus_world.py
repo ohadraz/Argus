@@ -1,6 +1,6 @@
 """A Prometheus, in-process, serving one `MetricsState` in Prometheus's own shapes.
 
-The ports' suite runs the Prometheus adapter against this through its `get`
+The ports' suite runs the Prometheus adapter against this through its `transport`
 seam, beside the in-memory double built from the same seed. So this answers
 the one route the adapter asks - a range query - in the shapes
 `test_prometheus_adapter.py` pins on the wire. Every word of Prometheus's it
@@ -22,8 +22,9 @@ own words for it.
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
-from typing import Any, Final
+from typing import Final
 
 import httpx2
 from argus_testkit import as_handed
@@ -44,7 +45,10 @@ from metrics_source.prometheus_adapter import (
 from metrics_source.prometheus_settings import PrometheusSettings
 from metrics_source_double import MetricsState
 
-# Where the stand-in is addressed. Nothing listens there: `get` answers.
+# How Prometheus answers a request, as `httpx2.MockTransport` is handed it.
+type Answers = Callable[[httpx2.Request], httpx2.Response]
+
+# Where the stand-in is addressed. Nothing listens there: `answer` does.
 _BASE_URL: Final = "http://prometheus.invalid"
 
 # The words of Prometheus's envelope the adapter never reads - whether the
@@ -76,7 +80,7 @@ def prometheus_settings() -> PrometheusSettings:
 
 
 class PrometheusWorld:
-    """Prometheus, holding `state`, as the adapter's `get` asks it.
+    """Prometheus, holding `state`, as the adapter's requests ask it.
 
     `unreachable` builds one nothing reaches: every request fails as one that
     never arrived.
@@ -100,19 +104,15 @@ class PrometheusWorld:
         self._series.update({held.query: list(held.readings) for held in state.series})
         self._unreachable = unreachable
 
-    def get(self,
-            url: str,
-            *,
-            params: dict[str, str],
-            **dont_care_options: Any) -> httpx2.Response:
-        """A range query's answer, its timeout passed over."""
-        request = httpx2.Request("GET", url, params=params)
+    def answer(self, request: httpx2.Request) -> httpx2.Response:
+        """A range query's answer."""
+        params = request.url.params
 
         if self._unreachable:
             raise httpx2.ConnectError("Prometheus is not reachable", request=request)
 
-        if url != f"{_BASE_URL}{RANGE_QUERY_PATH}":
-            return httpx2.Response(404, text="404 page not found", request=request)
+        if str(request.url.copy_with(query=None)) != f"{_BASE_URL}{RANGE_QUERY_PATH}":
+            return httpx2.Response(404, text="404 page not found")
 
         held = self._series.get(params[QUERY])
 
@@ -120,15 +120,15 @@ class PrometheusWorld:
         end = datetime.fromtimestamp(float(params[END]), UTC)
 
         if end < start:
-            return _refused(_END_BEFORE_START, request)
+            return _refused(_END_BEFORE_START)
 
         if params[STEP] != A_MINUTE_STEP:
             return _refused(f"this stand-in answers at a step of {A_MINUTE_STEP} alone, "
-                            f"not [{params[STEP]}]", request)
+                            f"not [{params[STEP]}]")
 
         if held is None:
             return _refused(f"parse error: [{params[QUERY]}] is no query this "
-                            f"Prometheus can evaluate", request)
+                            f"Prometheus can evaluate")
 
         values = [
             [(minute + _A_MINUTE).timestamp(), str(value)]
@@ -141,10 +141,9 @@ class PrometheusWorld:
         return httpx2.Response(200, json={STATUS: SUCCESS, DATA: {
             RESULT_TYPE: MATRIX,
             RESULT: [{METRIC: {}, VALUES: values}] if values else []
-        }}, request=request)
+        }})
 
 
-def _refused(why: str, request: httpx2.Request) -> httpx2.Response:
+def _refused(why: str) -> httpx2.Response:
     """A query Prometheus will not evaluate, in its error envelope."""
-    return httpx2.Response(400, json={STATUS: AN_ERROR, ERROR_TYPE: BAD_DATA, ERROR: why},
-                           request=request)
+    return httpx2.Response(400, json={STATUS: AN_ERROR, ERROR_TYPE: BAD_DATA, ERROR: why})

@@ -16,25 +16,20 @@ reads the other's half of the answer.
 
 from __future__ import annotations
 
-from typing import Final
-
-import httpx2
 from http_applying import raise_for_status
 
 from code_host.github.answers import text_in, what_went_wrong
+from code_host.github.api import GitHubApi
 from code_host.github.comparing import AHEAD, BETWEEN, IDENTICAL, RELATION_FIELD
 from code_host.github.headers import headers_for
 from code_host.github.outages import unread
-from code_host.github.reading import HttpGet
 from code_host.github.settings import GitHubReadSettings, the_address_of
-
-CONTAINING_TIMEOUT_SECONDS: Final = 10.0
 
 
 def the_branch_contains(ref: str,
                         revision: str,
                         settings: GitHubReadSettings,
-                        get: HttpGet = httpx2.get,
+                        github: GitHubApi,
                         *,
                         repository: str) -> bool:
     """Whether `revision` is in `ref`'s history, a branch or a commit.
@@ -50,7 +45,7 @@ def the_branch_contains(ref: str,
     url = f"{the_address_of(repository, settings)}/compare/{revision}{BETWEEN}{ref}"
 
     try:
-        response = get(url, headers=headers_for(settings), timeout=CONTAINING_TIMEOUT_SECONDS)
+        response = github.get(url, headers=headers_for(settings))
         raise_for_status(response)
         relation = text_in(response.json(), RELATION_FIELD)
     except Exception as error:

@@ -19,19 +19,16 @@ import base64
 import logging
 from typing import Any, Final
 
-import httpx2
 from http_applying import raise_for_status
 
 from code_host.failures import RepositoryUnreadable
 from code_host.github.answers import text_in, what_went_wrong
+from code_host.github.api import GitHubApi
 from code_host.github.headers import headers_for
 from code_host.github.outages import unread
-from code_host.github.reading import HttpGet
 from code_host.github.settings import GitHubReadSettings, the_address_of
 
 logger = logging.getLogger(__name__)
-
-REQUEST_TIMEOUT_SECONDS = 10.0
 
 # GitHub's wire vocabulary, named for the fields that carry it. `TRUNCATED_FIELD`
 # is the load-bearing one: it is how the API says the answer is incomplete, and
@@ -57,7 +54,7 @@ RECURSIVELY: Final = "1"
 
 def list_repository_files(ref: str,
                           settings: GitHubReadSettings,
-                          get: HttpGet = httpx2.get,
+                          github: GitHubApi,
                           *,
                           repository: str) -> list[str]:
     """Every file in the repository at `ref`, as paths from its root.
@@ -77,11 +74,10 @@ def list_repository_files(ref: str,
     url = f"{the_address_of(repository, settings)}/git/trees/{ref}"
 
     try:
-        response = get(
+        response = github.get(
             url,
             headers=headers_for(settings),
-            params={RECURSIVE_PARAMETER: RECURSIVELY},
-            timeout=REQUEST_TIMEOUT_SECONDS
+            params={RECURSIVE_PARAMETER: RECURSIVELY}
         )
         raise_for_status(response)
         answered: dict[str, Any] = response.json()
@@ -118,7 +114,7 @@ def list_repository_files(ref: str,
 def read_repository_file(path: str,
                          ref: str,
                          settings: GitHubReadSettings,
-                         get: HttpGet = httpx2.get,
+                         github: GitHubApi,
                          *,
                          repository: str) -> str:
     """What one file says, at `ref`, as text.
@@ -144,11 +140,10 @@ def read_repository_file(path: str,
     url = f"{the_address_of(repository, settings)}/contents/{path}"
 
     try:
-        response = get(
+        response = github.get(
             url,
             headers=headers_for(settings),
-            params={REF_FIELD: ref},
-            timeout=REQUEST_TIMEOUT_SECONDS
+            params={REF_FIELD: ref}
         )
         raise_for_status(response)
         answered: dict[str, Any] | list[Any] = response.json()

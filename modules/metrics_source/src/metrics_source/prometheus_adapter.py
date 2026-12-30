@@ -13,7 +13,7 @@ import logging
 import math
 import re
 from collections import defaultdict
-from collections.abc import Callable, Iterator, Mapping
+from collections.abc import Iterator, Mapping
 from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
@@ -35,7 +35,7 @@ from evidence_contract import (
     RuleSeries,
     SeriesQuery,
 )
-from http_applying import REQUEST_FAILED
+from http_applying import REQUEST_FAILED, open_client
 
 from metrics_source.figures import (
     Missing,
@@ -56,11 +56,6 @@ from metrics_source.prometheus_settings import (
 from metrics_source.prometheus_units import the_unit_its_name_carries
 
 logger = logging.getLogger(__name__)
-
-# How a request is sent. Injected rather than called outright so that a test
-# can see the question asked and write the answer, without a network and
-# without monkeypatching a name this module imported.
-type Get = Callable[..., httpx2.Response]
 
 # Prometheus's range-query endpoint, after whatever base URL it is reached at.
 RANGE_QUERY_PATH: Final = "/api/v1/query_range"
@@ -210,26 +205,6 @@ QUERIES: Final[Mapping[str, str]] = _the_queries_over("", DeclaredQueries()).by_
 _NOUGHT_WHERE_NONE_IS_SET: Final = "memory_limit_bytes"
 
 
-def what_the_series_is(service: str,
-                       query: SeriesQuery,
-                       settings: PrometheusSettings) -> SeriesKind:
-    """What a rule's series measures of `service`, and the unit its metric's name
-    carries.
-
-    The error rate where `query` is the one that service's error rate is read by,
-    and a latency where it is one its latency is read by, however either is laid out
-    (`_as_promql_reads_it`). A paging rule over either watches a figure every reader
-    of the incident is already given, and whoever says what the rule watched would
-    otherwise say it twice. A rule over every service's errors together is neither:
-    where a label tells the services apart, that is another number.
-
-    The unit is the name's, followed only through what keeps it
-    (`prometheus_units`)."""
-    figure = _the_field_read_by(query, _the_queries_for(service, settings))
-
-    return SeriesKind(measures=the_measure_of(figure), unit=the_unit_its_name_carries(query))
-
-
 def _the_field_read_by(query: str, queries: _Queries) -> str | None:
     """The bucket field `query` is the one to read, however it is laid out, or
     `None` where it reads none of them."""
@@ -256,101 +231,141 @@ def _as_promql_reads_it(query: str) -> str:
     )
 
 
-def buckets_between(service: str,
-                    started_at: datetime,
-                    ended_at: datetime,
-                    settings: PrometheusSettings,
-                    get: Get = httpx2.get,
-                    *,
-                    rule_series: RuleSeries | None,
-                    reported_by: str | None,
-                    now: Now = utc_now) -> list[MetricBucket]:
-    """The minute buckets of `service` between two instants, as Prometheus
-    reports them.
+class Prometheus:
+    """The metrics port, answered by one Prometheus: called with a service and a window,
+    it answers its minutes, and `classify` says what a rule's series measures.
 
-    Its own series alone, where the settings name the label that tells one
-    service's from another's and every declared query carries it. Where they do not,
-    series are read whoever's they are, and
-    `reported_by` is the service they are all said to be of - or `None` where the
-    deployment has not said, and then they are read as those of whichever service is
-    asked about. Asked about any other, this refuses, and Prometheus is asked
-    nothing: the minutes would come back in the shape of a right answer and be
-    another service's.
-
-    One query per field, and the answers joined by minute: a sample at `t`
-    describes the minute that ended at `t`, so it fills the bucket that began a
-    minute earlier. The window is asked for by the ends of its minutes, up to
-    the end of the minute it ends in, finished or not - asking is what lets a
-    source that can report that minute do so.
-
-    A window with no whole minute in it holds no minute, and is answered so
-    without asking: asked, its first minute's end is after its last's, a range
-    Prometheus refuses, and the refusal would read as a source nobody could
-    reach.
-
-    A minute with no reading of the CPU in use is served without it: the platform
-    reports that figure and not the service, and one that reports none leaves
-    everything else the minute says to be read.
-
-    A figure every service has had and the window has no reading of is asked for
-    once more, over the day the window ends (`_refuse_figures_that_never_were`). The
-    CPU in use, where it alone is not there either, is warned of. Any other that is
-    not, beside some that are, is `MetricsSourceUnavailable`, naming its query: each
-    of the window's minutes lacks it, and dropped for that they would say that
-    nobody heard from a service that is up. Where that day has none of them, they
-    are looked for in the day up to `now`, and those missing there beside others
-    that are not are named in the same way. Where neither day has any, nobody heard
-    from the service: the window is empty, and a warning says where its names are
-    set, since one whose names are all wrong looks the same.
-
-    `rule_series` is one more query, the paging rule's own, asked the same way
-    and set on each minute it answers for - or, where it is a query a field was
-    just read by, that field's readings. Where Prometheus refuses it, answers
-    it in a shape this cannot read, or answers nothing, the window is served
-    without it: the rule's query is whatever somebody wrote into the rule, and
-    a query Argus could not read costs the window its sixth series rather than
-    the five every other judgement rests on.
+    `reported_by` is whose series are there where no label tells one service's from
+    another's, or `None` where the deployment has not said. `transport` and `now` are where
+    a test puts Prometheus and the clock; left out, requests go over the network and the
+    time is real.
     """
-    if reported_by is not None and service != reported_by:
-        read_as_one = settings.why_it_tells_no_services_apart((reported_by, service))
 
-        if read_as_one is not None:
-            raise MetricsSourceUnavailable(
-                f"the metrics at [{_the_address_said(settings)}] are "
-                f"[{reported_by}]'s, and [{service}] is not in {THE_SERVICES_DECLARED_IN}: "
-                f"{read_as_one}"
+    def __init__(self,
+                 settings: PrometheusSettings,
+                 transport: httpx2.BaseTransport | None = None,
+                 *,
+                 reported_by: str | None,
+                 now: Now = utc_now) -> None:
+        self._settings = settings
+        self._reported_by = reported_by
+        self._now = now
+        self._client = open_client(timeout=_TIMEOUT_SECONDS, transport=transport)
+
+    def close(self) -> None:
+        """Closes the client Prometheus is asked through."""
+        self._client.close()
+
+    def classify(self, service: str, query: SeriesQuery, /) -> SeriesKind:
+        """What a rule's series measures of `service`, and the unit its metric's name
+        carries.
+
+        The error rate where `query` is the one that service's error rate is read by,
+        and a latency where it is one its latency is read by, however either is laid out
+        (`_as_promql_reads_it`). A paging rule over either watches a figure every reader
+        of the incident is already given, and whoever says what the rule watched would
+        otherwise say it twice. A rule over every service's errors together is neither:
+        where a label tells the services apart, that is another number.
+
+        The unit is the name's, followed only through what keeps it
+        (`prometheus_units`)."""
+        figure = _the_field_read_by(query, _the_queries_for(service, self._settings))
+
+        return SeriesKind(measures=the_measure_of(figure), unit=the_unit_its_name_carries(query))
+
+    def __call__(self,
+                 service: str,
+                 started_at: datetime,
+                 ended_at: datetime,
+                 rule_series: RuleSeries | None) -> list[MetricBucket]:
+        """The minute buckets of `service` between two instants, as Prometheus
+        reports them.
+
+        Its own series alone, where the settings name the label that tells one
+        service's from another's and every declared query carries it. Where they do not,
+        series are read whoever's they are, and
+        `reported_by` is the service they are all said to be of - or `None` where the
+        deployment has not said, and then they are read as those of whichever service is
+        asked about. Asked about any other, this refuses, and Prometheus is asked
+        nothing: the minutes would come back in the shape of a right answer and be
+        another service's.
+
+        One query per field, and the answers joined by minute: a sample at `t`
+        describes the minute that ended at `t`, so it fills the bucket that began a
+        minute earlier. The window is asked for by the ends of its minutes, up to
+        the end of the minute it ends in, finished or not - asking is what lets a
+        source that can report that minute do so.
+
+        A window with no whole minute in it holds no minute, and is answered so
+        without asking: asked, its first minute's end is after its last's, a range
+        Prometheus refuses, and the refusal would read as a source nobody could
+        reach.
+
+        A minute with no reading of the CPU in use is served without it: the platform
+        reports that figure and not the service, and one that reports none leaves
+        everything else the minute says to be read.
+
+        A figure every service has had and the window has no reading of is asked for
+        once more, over the day the window ends (`_refuse_figures_that_never_were`). The
+        CPU in use, where it alone is not there either, is warned of. Any other that is
+        not, beside some that are, is `MetricsSourceUnavailable`, naming its query: each
+        of the window's minutes lacks it, and dropped for that they would say that
+        nobody heard from a service that is up. Where that day has none of them, they
+        are looked for in the day up to `now`, and those missing there beside others
+        that are not are named in the same way. Where neither day has any, nobody heard
+        from the service: the window is empty, and a warning says where its names are
+        set, since one whose names are all wrong looks the same.
+
+        `rule_series` is one more query, the paging rule's own, asked the same way
+        and set on each minute it answers for - or, where it is a query a field was
+        just read by, that field's readings. Where Prometheus refuses it, answers
+        it in a shape this cannot read, or answers nothing, the window is served
+        without it: the rule's query is whatever somebody wrote into the rule, and
+        a query Argus could not read costs the window its sixth series rather than
+        the five every other judgement rests on.
+        """
+        if self._reported_by is not None and service != self._reported_by:
+            read_as_one = self._settings.why_it_tells_no_services_apart(
+                (self._reported_by, service)
             )
 
-    first = _the_first_minute_in(started_at)
-    last = _the_minute_of(ended_at)
+            if read_as_one is not None:
+                raise MetricsSourceUnavailable(
+                    f"the metrics at [{_the_address_said(self._settings)}] are "
+                    f"[{self._reported_by}]'s, and [{service}] is not in "
+                    f"{THE_SERVICES_DECLARED_IN}: {read_as_one}"
+                )
 
-    if last < first:
-        return []
+        first = _the_first_minute_in(started_at)
+        last = _the_minute_of(ended_at)
 
-    read = _WindowRead(get=get, settings=settings, service=service,
-                       queries=_the_queries_for(service, settings),
-                       first=first, until=last + _A_MINUTE)
-    readings: dict[datetime, dict[str, float]] = defaultdict(dict)
+        if last < first:
+            return []
 
-    for field, query in read.queries.by_field.items():
-        for minute, value in _samples_in(read.answer_to(query)):
-            if value or field != _NOUGHT_WHERE_NONE_IS_SET:
-                readings[minute][field] = value
+        read = _WindowRead(client=self._client, settings=self._settings, service=service,
+                           queries=_the_queries_for(service, self._settings),
+                           first=first, until=last + _A_MINUTE)
+        readings: dict[datetime, dict[str, float]] = defaultdict(dict)
 
-    _refuse_figures_that_never_were(read, readings, now)
+        for field, query in read.queries.by_field.items():
+            for minute, value in _samples_in(read.answer_to(query)):
+                if value or field != _NOUGHT_WHERE_NONE_IS_SET:
+                    readings[minute][field] = value
 
-    # Before the rule's readings, which are these fields' own where the rule's
-    # query is one of theirs.
-    for minute in _the_minutes_nothing_failed_in(read, readings):
-        readings[minute]["error_rate"] = 0.0
+        _refuse_figures_that_never_were(read, readings, self._now)
 
-    rule_readings = (
-        _the_rules_readings(read, readings, rule_series)
-        if rule_series is not None
-        else {}
-    )
+        # Before the rule's readings, which are these fields' own where the rule's
+        # query is one of theirs.
+        for minute in _the_minutes_nothing_failed_in(read, readings):
+            readings[minute]["error_rate"] = 0.0
 
-    return the_minutes_read(readings, rule_readings)
+        rule_readings = (
+            _the_rules_readings(read, readings, rule_series)
+            if rule_series is not None
+            else {}
+        )
+
+        return the_minutes_read(readings, rule_readings)
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -358,7 +373,7 @@ class _WindowRead:
     """One service's window as Prometheus is asked for it: whom to ask, by what queries,
     and between which minutes."""
 
-    get: Get
+    client: httpx2.Client
     settings: PrometheusSettings
     service: str
     queries: _Queries
@@ -380,7 +395,7 @@ class _WindowRead:
             return any(series[VALUES] for series in answer[DATA][RESULT])
 
     def _answer_between(self, start: datetime, end: datetime, query: str) -> Any:
-        return _asked(self.get, f"{self.settings.prometheus_base_url}{RANGE_QUERY_PATH}", {
+        return _asked(self.client, f"{self.settings.prometheus_base_url}{RANGE_QUERY_PATH}", {
             QUERY: query,
             START: str(start.timestamp()),
             END: str(end.timestamp()),
@@ -580,7 +595,7 @@ def _samples_in(answer: Any) -> list[tuple[datetime, float]]:
         ]
 
 
-def _asked(get: Get, url: str, params: Mapping[str, str]) -> Any:
+def _asked(client: httpx2.Client, url: str, params: Mapping[str, str]) -> Any:
     """One query's answer, or `MetricsSourceUnavailable` saying why there is none.
 
     Prometheus refuses a query with a status and an envelope naming the fault;
@@ -589,7 +604,7 @@ def _asked(get: Get, url: str, params: Mapping[str, str]) -> Any:
     module learns which library asked.
     """
     try:
-        response = get(url, params=params, timeout=_TIMEOUT_SECONDS)
+        response = client.get(url, params=params)
     except httpx2.InvalidURL as error:
         # By its type, and with nothing behind it to be logged: its words quote the part
         # of the address it could not read, which may be part of a password.

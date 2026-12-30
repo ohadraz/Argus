@@ -722,6 +722,35 @@ def test_a_flag_not_yet_evaluating_as_set_is_waited_for_between_one_look_and_the
 
 
 @pytest.mark.integration
+def test_a_provider_that_was_closed_is_asked_nothing_more() -> None:
+    # Closed as the process that opened it ends, and its connections with it.
+    provider = _Provider().answering(GET, THE_EVENT_SEARCH, _recording())
+    unleash = _unleash_over(provider)
+    unleash.close()
+
+    Scenario() \
+        .given(unleash) \
+        .when(attempting(lambda: unleash.changes_since(SOME_SERVICE, SOME_READ_AT))) \
+        .then(lambda _: _nothing_was_asked(provider))
+
+
+@pytest.mark.integration
+def test_a_provider_closed_while_a_flag_is_waited_for_is_not_asked_again() -> None:
+    # Evaluation is asked over a connection of its own, under a credential of its
+    # own, and is asked only after a write was accepted: closed before that, it is
+    # the write that fails, whether or not evaluation's was closed too.
+    provider = _Provider() \
+        .answering(POST, _the_toggle_of(SOME_FLAG, enabled=False), _accepting()) \
+        .answering(GET, THE_EVALUATION, _evaluating(SOME_FLAG))
+    unleash = _unleash_over(provider, sleep=lambda dont_care_seconds: unleash.close())
+
+    Scenario() \
+        .given(unleash) \
+        .when(attempting(lambda: unleash.set(SOME_SERVICE, SOME_FLAG, enabled=False))) \
+        .then(lambda _: _evaluation_was_read(provider, times=1))
+
+
+@pytest.mark.integration
 def test_switching_a_flag_off_records_that_it_had_been_on_where_it_was_set() -> None:
     # The undo names the state to restore, not the call that would restore it,
     # and the environment it was changed in - a flag restored in an environment

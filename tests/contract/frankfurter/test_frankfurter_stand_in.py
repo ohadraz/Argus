@@ -20,6 +20,7 @@ every suite and find no rate in production.
 
 from __future__ import annotations
 
+from contextlib import AbstractContextManager, closing
 from datetime import UTC, datetime
 
 import pytest
@@ -32,10 +33,7 @@ from argus_testkit import (
     attempting,
 )
 from exchange_rate_source import ExchangeRateSourceUnavailable
-from exchange_rate_source.frankfurter import (
-    FrankfurterSettings,
-    rates_published_for,
-)
+from exchange_rate_source.frankfurter import Frankfurter, FrankfurterSettings
 from incident_cost import PublishedRates
 
 # Where each half answers. The real one is the public service; the stand-in is
@@ -55,13 +53,15 @@ NO_SUCH_CURRENCY = "xxx"
 def test_a_table_frankfurter_publishes_reads_as_the_stand_in_reads_one() -> None:
     # The whole of the happy path, and the one a postmortem takes whenever a
     # shop was paid in more than one currency.
-    Scenario() \
-        .given(A_BASE_BOTH_QUOTE) \
-        .when(lambda: rates_published_for(A_BASE_BOTH_QUOTE, _settings_for(FRANKFURTER_ITSELF))) \
-        .then(all_of(
-            _it_was_published_by_today(),
-            _it_reads_as(rates_published_for(A_BASE_BOTH_QUOTE, _settings_for(THE_STAND_IN)))
-        ))
+    with (_the_rates_at(FRANKFURTER_ITSELF) as frankfurter,
+          _the_rates_at(THE_STAND_IN) as the_stand_in):
+        Scenario() \
+            .given(A_BASE_BOTH_QUOTE) \
+            .when(lambda: frankfurter(A_BASE_BOTH_QUOTE)) \
+            .then(all_of(
+                _it_was_published_by_today(),
+                _it_reads_as(the_stand_in(A_BASE_BOTH_QUOTE))
+            ))
 
 
 @pytest.mark.contract
@@ -70,17 +70,20 @@ def test_a_base_frankfurter_does_not_quote_is_refused_as_the_stand_in_refuses_it
     # falls back to an earlier day's, and it can only do that if this comes
     # back as `ExchangeRateSourceUnavailable` rather than as a table of
     # nothing.
-    Scenario() \
-        .given(NO_SUCH_CURRENCY) \
-        .when(attempting(
-            lambda: rates_published_for(NO_SUCH_CURRENCY, _settings_for(FRANKFURTER_ITSELF))
-        )) \
-        .then(all_of(
-            an_error_was_raised(ExchangeRateSourceUnavailable),
-            _it_was_refused_as(attempting(
-                lambda: rates_published_for(NO_SUCH_CURRENCY, _settings_for(THE_STAND_IN))
-            )())
-        ))
+    with (_the_rates_at(FRANKFURTER_ITSELF) as frankfurter,
+          _the_rates_at(THE_STAND_IN) as the_stand_in):
+        Scenario() \
+            .given(NO_SUCH_CURRENCY) \
+            .when(attempting(lambda: frankfurter(NO_SUCH_CURRENCY))) \
+            .then(all_of(
+                an_error_was_raised(ExchangeRateSourceUnavailable),
+                _it_was_refused_as(attempting(lambda: the_stand_in(NO_SUCH_CURRENCY))())
+            ))
+
+
+def _the_rates_at(base_url: str) -> AbstractContextManager[Frankfurter]:
+    """The adapter over the provider served there, closed as the block ends."""
+    return closing(Frankfurter(_settings_for(base_url)))
 
 
 def _settings_for(base_url: str) -> FrankfurterSettings:

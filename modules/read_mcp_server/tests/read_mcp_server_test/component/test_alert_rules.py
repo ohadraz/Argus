@@ -1,5 +1,5 @@
 """Where an alert rule stands, composed whole: the real Grafana adapter, over an
-HTTP client answering the paths the adapter reads as Grafana answers them,
+HTTP transport answering the paths the adapter reads as Grafana answers them,
 and the real Prometheus classifier.
 
 So the query the one reads out of a rule is the query the other says the
@@ -11,8 +11,8 @@ metric's name carries.
 from __future__ import annotations
 
 from datetime import UTC, datetime
+from http import HTTPMethod
 from typing import Any
-from unittest.mock import create_autospec
 
 import httpx2
 import pytest
@@ -65,7 +65,7 @@ from argus_testkit.assertions import Assertion
 from argus_testkit.scenario import Scenario
 from evidence_contract import AlertRuleStanding, Measure, SeriesQuery, Unit
 from metrics_source import SeriesKind
-from metrics_source.prometheus_adapter import QUERIES, what_the_series_is
+from metrics_source.prometheus_adapter import QUERIES, Prometheus
 from metrics_source.prometheus_settings import PrometheusSettings
 from read_mcp_server.alert_rules import how_the_rule_stands
 
@@ -105,7 +105,7 @@ def test_a_latency_rule_reads_as_a_latency_in_the_unit_its_panel_shows() -> None
             lambda: how_the_rule_stands(
                 SOME_RULE,
                 service=DONT_CARE_SERVICE,
-                rules=Grafana(a_grafana_settings(), get=a_grafana_over_http(
+                rules=Grafana(a_grafana_settings(), transport=a_grafana_over_http(
                     THE_P95_QUERY, panel_unit=MILLISECONDS_UNIT)),
                 classify=_as_prometheus_says
             )
@@ -123,8 +123,8 @@ def test_a_rule_whose_panel_shows_no_unit_reads_in_the_unit_its_metric_s_name_ca
             lambda: how_the_rule_stands(
                 SOME_RULE,
                 service=DONT_CARE_SERVICE,
-                rules=Grafana(a_grafana_settings(), get=a_grafana_over_http(A_RATIO_QUERY,
-                                                                            panel_unit=None)),
+                rules=Grafana(a_grafana_settings(), transport=a_grafana_over_http(
+                    A_RATIO_QUERY, panel_unit=None)),
                 classify=_as_prometheus_says
             )
         ) \
@@ -136,18 +136,26 @@ def test_a_rule_whose_panel_shows_no_unit_reads_in_the_unit_its_metric_s_name_ca
 
 def _as_prometheus_says(service: str, query: SeriesQuery, /) -> SeriesKind:
     """What a series measures, by the adapter a deployment reads metrics through."""
-    return what_the_series_is(service, query, A_PROMETHEUS_WATCHING_ONE_SERVICE)
+    prometheus = Prometheus(A_PROMETHEUS_WATCHING_ONE_SERVICE,
+                            transport=httpx2.MockTransport(_a_prometheus_not_to_be_asked),
+                            reported_by=None)
+
+    return prometheus.classify(service, query)
+
+
+def _a_prometheus_not_to_be_asked(request: httpx2.Request) -> httpx2.Response:
+    raise AssertionError(f"Expected Prometheus not to be asked, got [{request.url}].")
 
 
 def a_grafana_settings() -> GrafanaSettings:
     return as_handed(GrafanaSettings)(grafana_base_url=SOME_BASE_URL, grafana_auth_token="")
 
 
-def a_grafana_over_http(query: str, panel_unit: str | None) -> Any:
+def a_grafana_over_http(query: str, panel_unit: str | None) -> httpx2.BaseTransport:
     """Grafana's HTTP answers for `SOME_RULE`: a definition reading `query`
     through a reduce and a threshold and naming its panel, the group, the
     rule's state, and the dashboard holding the panel - its unit in its field
-    defaults where it has one. Any other URL fails the test that asked it."""
+    defaults where it has one. Any other request fails the test that made it."""
     definition = {
         FOLDER_UID: SOME_FOLDER,
         RULE_GROUP: SOME_GROUP,
@@ -182,18 +190,17 @@ def a_grafana_over_http(query: str, panel_unit: str | None) -> Any:
         DASHBOARD_PATH.format(uid=SOME_DASHBOARD): dashboard
     }
 
-    def answer(url: str, **_: Any) -> httpx2.Response:
-        path = url.removeprefix(SOME_BASE_URL)
+    def answer(request: httpx2.Request) -> httpx2.Response:
+        path = str(request.url).removeprefix(SOME_BASE_URL)
 
-        if path not in answers:
-            raise AssertionError(f"Grafana was asked for [{path}], which it does not serve.")
+        if request.method != HTTPMethod.GET or path not in answers:
+            raise AssertionError(
+                f"Grafana was asked for [{request.method} {path}], which it does not serve."
+            )
 
-        return httpx2.Response(200, json=answers[path], request=httpx2.Request("GET", url))
+        return httpx2.Response(200, json=answers[path])
 
-    get = create_autospec(httpx2.get)
-    get.side_effect = answer
-
-    return get
+    return httpx2.MockTransport(answer)
 
 
 def _an_expression(ref_id: str, model: dict[str, Any]) -> dict[str, Any]:

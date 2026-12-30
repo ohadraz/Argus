@@ -9,19 +9,18 @@ serves them.
 
 from __future__ import annotations
 
+from contextlib import closing
 from dataclasses import dataclass
-from datetime import datetime
 from typing import Final
 
 from alerting_platform.grafana import Grafana, GrafanaSettings
 from core import TelemetrySettings, the_clock
 from deployment_platform import DeployedServiceSettings
 from deployment_platform.argocd import ArgoCdReads, ArgoCdReadSettings
-from evidence_contract import EvidenceWindows, MetricBucket, RuleSeries, SeriesQuery
-from log_source.target_service import TargetServiceLogSettings, target_service_logs
+from evidence_contract import EvidenceWindows
+from log_source.target_service import TargetServiceLogs, TargetServiceLogSettings
 from mcp_transport import ReadMcpEndpoint
-from metrics_source import MetricsSource, SeriesClassifier, SeriesKind
-from metrics_source.prometheus_adapter import buckets_between, what_the_series_is
+from metrics_source.prometheus_adapter import Prometheus
 from metrics_source.prometheus_settings import PrometheusSettings
 from postgres import DatabaseSettings, open_pool
 from read_mcp_server import build_server
@@ -57,31 +56,6 @@ def the_one_service_declared(settings: RepositorySettings) -> str | None:
     declared = [entry.service for entry in settings.target_repositories]
 
     return declared[0] if len(declared) == 1 else None
-
-
-def the_minutes_at(settings: PrometheusSettings, *, reported_by: str | None) -> MetricsSource:
-    """The metrics port, bound to the one vendor this deployment reads metrics
-    from, so that what the tool is handed names a service and a window and nothing
-    else. `reported_by` is whose metrics are there, where no label says it of each
-    series, and `None` where the deployment has not said."""
-    def minutes(service: str,
-                started_at: datetime,
-                ended_at: datetime,
-                rule_series: RuleSeries | None) -> list[MetricBucket]:
-        return buckets_between(service, started_at, ended_at, settings,
-                               rule_series=rule_series, reported_by=reported_by)
-
-    return minutes
-
-
-def what_a_series_measures_at(settings: PrometheusSettings) -> SeriesClassifier:
-    """The metrics port's account of a rule's series, bound to the same vendor and
-    settings the minutes are read by: a rule is over a figure Argus reads only where
-    its query is the one that figure is asked for by."""
-    def classify(service: str, query: SeriesQuery, /) -> SeriesKind:
-        return what_the_series_is(service, query, settings)
-
-    return classify
 
 
 @dataclass(frozen=True)
@@ -151,9 +125,29 @@ def main() -> None:
         start_telemetry(TelemetrySettings(), _SERVICE,
                         also=to_the_trace_backend(TraceBackendSettings())),
         once_the_database_answers(lambda: open_pool(database, holding=None),
-                                  pause=BETWEEN_ASKS) as pool
+                                  pause=BETWEEN_ASKS) as pool,
+        # Every platform's adapter, built here and handed on as its port, so that no tool
+        # names an address, and closed on the way out: each keeps its connections, which
+        # every tool's thread shares.
+        #
+        # The service's logs. What is at that address is one service's, and the
+        # declaration says whose.
+        closing(TargetServiceLogs(declared.logs, written_by=the_one_service)) as logs,
+        # The metrics source, which is also what says what a rule's series measures: the
+        # one adapter that may read a query.
+        closing(Prometheus(declared.prometheus, reported_by=the_one_service)) as metrics,
+        # The deployment platform's reads, under the read credential alone, since its
+        # settings have nowhere to put the one that rolls back. What the platform calls
+        # each service is this deployment's to declare, and the write tier is told the same.
+        closing(ArgoCdReads(ArgoCdReadSettings(),
+                            the_undeclared_named(DeployedServiceSettings(),
+                                                 beside=declared.repository).of)) as deployments,
+        # The code host's reading side, under the read credential alone for the same reason.
+        the_code_host_read(CodeHostReadSettings()) as code_host,
+        # The service register, which has no credential to give.
+        closing(TargetServiceRegister(TargetServiceRegisterSettings())) as register,
+        closing(Grafana(GrafanaSettings())) as alerting
     ):
-        deployed = the_undeclared_named(DeployedServiceSettings(), beside=declared.repository)
         store = VectorStoreSettings()
         # The store's reading side, one for each repository's collection - the one
         # the catch-up loop fills, which pairs a repository with its collection the
@@ -168,25 +162,11 @@ def main() -> None:
             ReadMcpEndpoint(),
             # The windows a read derives and is bounded by.
             EvidenceWindows(),
-            # The service's logs, built here for the same reason and handed on
-            # as their port, so no tool names the address they are read from. What is
-            # at that address is one service's, and the declaration says whose.
-            target_service_logs(declared.logs, written_by=the_one_service),
-            the_minutes_at(declared.prometheus, reported_by=the_one_service),
-            # The deployment platform's adapter, built here for the same reason
-            # and handed on as its reads port - the read tier's own, holding the
-            # read credential alone, since its settings have nowhere to put the
-            # one that rolls back. What the platform calls each service is this
-            # deployment's to declare, and the write tier is told the same.
-            ArgoCdReads(ArgoCdReadSettings(), deployed.of),
-            # The code host's reading side, built here for the same reason -
-            # holding the read credential alone, since its settings have nowhere
-            # to put the one that pushes.
-            the_code_host_read(CodeHostReadSettings()),
-            # The service register's adapter, built here for the same reason and
-            # handed on as its port - holding no credential, since a register of
-            # what calls what has none to give.
-            TargetServiceRegister(TargetServiceRegisterSettings()),
+            logs,
+            metrics,
+            deployments,
+            code_host,
+            register,
             # The repository that holds a service, as this deployment declares it,
             # and which ways code is searched.
             declared.repository.of,
@@ -199,12 +179,8 @@ def main() -> None:
             # one the index was built with. It loads on first use, so a tier that
             # never searches by meaning loads no model.
             the_embedder_for(declared.index.repository_index_embedding_model),
-            # The alerting platform's adapter, built here for the same reason and
-            # handed on as its port, and the metrics adapter's account of what a
-            # rule's series measures beside it - the one adapter that may read a
-            # query.
-            Grafana(GrafanaSettings()),
-            what_a_series_measures_at(declared.prometheus),
+            alerting,
+            metrics.classify,
             pool.connection
         ).serve()
 

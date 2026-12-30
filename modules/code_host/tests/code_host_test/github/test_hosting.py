@@ -17,7 +17,7 @@ from __future__ import annotations
 import base64
 from collections.abc import Callable
 from typing import Any
-from unittest.mock import create_autospec
+from unittest.mock import Mock
 
 import httpx2
 import pytest
@@ -48,6 +48,13 @@ from fix_contract import OpenedPullRequest
 
 from code_host_test.framework.assertions import github_was_asked
 from code_host_test.framework.clock import ASteadyClock
+from code_host_test.framework.requests import (
+    reads_and_writes,
+    the_addresses_asked_of,
+    the_last_request_to,
+    the_requests_to,
+    what_was_sent_in,
+)
 from code_host_test.framework.settings import (
     DONT_CARE_REPOSITORY,
     some_repository_settings,
@@ -111,7 +118,8 @@ def test_the_read_tier_s_adapter_reads_under_the_read_token() -> None:
     get = a_github_answering({SHA_FIELD: SOME_HEAD})
 
     Scenario() \
-        .when(lambda: GitHubReads(some_settings(read_token=SOME_READ_TOKEN), get)
+        .when(lambda: GitHubReads(some_settings(read_token=SOME_READ_TOKEN),
+                                  httpx2.MockTransport(get))
               .head_of(DONT_CARE_BRANCH, repository=DONT_CARE_REPOSITORY)) \
         .then(all_of(
             the_answer_was(SOME_HEAD),
@@ -125,11 +133,12 @@ def test_a_file_is_read_at_the_path_and_ref_asked_for() -> None:
                               ENCODING_FIELD: BASE64_ENCODING})
 
     Scenario() \
-        .when(lambda: GitHubReads(some_settings(), get).file_at(SOME_PATH, SOME_REF,
-                                                                repository=DONT_CARE_REPOSITORY)) \
+        .when(lambda: GitHubReads(some_settings(), httpx2.MockTransport(get))
+              .file_at(SOME_PATH, SOME_REF, repository=DONT_CARE_REPOSITORY)) \
         .then(all_of(
             the_answer_was(SOME_SOURCE),
-            _a_request_ended_with(get, f"/contents/{SOME_PATH}"),
+            _a_request_ended_with(get,
+                                  f"/contents/{SOME_PATH}?{THE_REF_PARAMETER}={SOME_REF}"),
             _the_request_named_the_ref(get, SOME_REF)
         ))
 
@@ -141,7 +150,7 @@ def test_a_difference_is_taken_from_the_base_to_the_head() -> None:
     get = a_github_answering({RELATION_FIELD: AHEAD, FILES_FIELD: []})
 
     Scenario() \
-        .when(lambda: GitHubReads(some_settings(), get)
+        .when(lambda: GitHubReads(some_settings(), httpx2.MockTransport(get))
               .difference_between(THE_REVISION_BEFORE, THE_REVISION_DEPLOYED,
                                   repository=DONT_CARE_REPOSITORY)) \
         .then(all_of(
@@ -157,7 +166,7 @@ def test_the_paths_changed_are_compared_from_the_base_to_the_head() -> None:
     get = a_github_answering({RELATION_FIELD: AHEAD, FILES_FIELD: []})
 
     Scenario() \
-        .when(lambda: GitHubReads(some_settings(), get)
+        .when(lambda: GitHubReads(some_settings(), httpx2.MockTransport(get))
               .paths_changed_between(THE_REVISION_BEFORE, THE_REVISION_DEPLOYED,
                                      repository=DONT_CARE_REPOSITORY)) \
         .then(_a_request_ended_with(
@@ -171,8 +180,8 @@ def test_whether_a_branch_holds_a_revision_compares_the_revision_to_the_branch()
     get = a_github_answering({RELATION_FIELD: AHEAD})
 
     Scenario() \
-        .when(lambda: GitHubReads(some_settings(), get).contains(SOME_BRANCH, SOME_REVISION,
-                                                                 repository=DONT_CARE_REPOSITORY)) \
+        .when(lambda: GitHubReads(some_settings(), httpx2.MockTransport(get))
+              .contains(SOME_BRANCH, SOME_REVISION, repository=DONT_CARE_REPOSITORY)) \
         .then(all_of(
             the_answer_was(expected=True),
             _a_request_ended_with(get, f"/compare/{SOME_REVISION}{BETWEEN}{SOME_BRANCH}")
@@ -194,7 +203,7 @@ def test_the_write_tier_s_adapter_writes_under_the_token_that_pushes() -> None:
     get, post = a_github_holding(THE_BASE_COMMIT)
 
     Scenario() \
-        .when(lambda: GitHub(some_repository_settings(token=SOME_TOKEN), get, post)
+        .when(lambda: GitHub(some_repository_settings(token=SOME_TOKEN), _a_transport_to(get, post))
               .commit_to_new_branch(SOME_FIX_BRANCH, THE_BASE_COMMIT, DONT_CARE_FILES,
                                     DONT_CARE_MESSAGE, repository=DONT_CARE_REPOSITORY)) \
         .then(all_of(
@@ -210,10 +219,9 @@ def test_a_fix_is_committed_to_its_own_branch_cut_from_the_base_commit() -> None
     get, post = a_github_holding(THE_BASE_COMMIT)
 
     Scenario() \
-        .when(lambda: GitHub(some_repository_settings(), get, post).commit_to_new_branch(
-            SOME_FIX_BRANCH, THE_BASE_COMMIT, DONT_CARE_FILES, DONT_CARE_MESSAGE,
-            repository=DONT_CARE_REPOSITORY
-        )) \
+        .when(lambda: GitHub(some_repository_settings(), _a_transport_to(get, post))
+              .commit_to_new_branch(SOME_FIX_BRANCH, THE_BASE_COMMIT, DONT_CARE_FILES,
+                                    DONT_CARE_MESSAGE, repository=DONT_CARE_REPOSITORY)) \
         .then(all_of(
             the_answer_was(SOME_FIX_BRANCH),
             _the_ref_written_was(post, f"refs/heads/{SOME_FIX_BRANCH}")
@@ -228,7 +236,7 @@ def test_a_fix_is_proposed_from_its_branch_onto_the_base_in_its_own_words() -> N
     get = a_github_answering([])
 
     Scenario() \
-        .when(lambda: GitHub(some_repository_settings(), get, post).propose(
+        .when(lambda: GitHub(some_repository_settings(), _a_transport_to(get, post)).propose(
             SOME_FIX_BRANCH, SOME_BASE_BRANCH, SOME_TITLE, SOME_BODY,
             repository=DONT_CARE_REPOSITORY
         )) \
@@ -276,7 +284,8 @@ def test_a_read_is_addressed_to_the_repository_it_is_asked_about(
     get = a_github_answering({})
 
     Scenario() \
-        .when(attempting(lambda: a_read(GitHubReads(some_settings(), get), SOME_REPOSITORY))) \
+        .when(attempting(lambda: a_read(GitHubReads(some_settings(), httpx2.MockTransport(get)),
+                                        SOME_REPOSITORY))) \
         .then(_every_request_was_addressed_to(SOME_REPOSITORY, get))
 
 
@@ -285,10 +294,9 @@ def test_a_branch_is_written_in_the_repository_it_is_asked_for() -> None:
     get, post = a_github_holding(THE_BASE_COMMIT)
 
     Scenario() \
-        .when(lambda: GitHub(some_repository_settings(), get, post).commit_to_new_branch(
-            SOME_FIX_BRANCH, THE_BASE_COMMIT, DONT_CARE_FILES, DONT_CARE_MESSAGE,
-            repository=SOME_REPOSITORY
-        )) \
+        .when(lambda: GitHub(some_repository_settings(), _a_transport_to(get, post))
+              .commit_to_new_branch(SOME_FIX_BRANCH, THE_BASE_COMMIT, DONT_CARE_FILES,
+                                    DONT_CARE_MESSAGE, repository=SOME_REPOSITORY)) \
         .then(all_of(
             _every_request_was_addressed_to(SOME_REPOSITORY, get),
             _every_request_was_addressed_to(SOME_REPOSITORY, post)
@@ -301,7 +309,7 @@ def test_a_fix_is_proposed_in_the_repository_it_is_asked_for() -> None:
     post = a_github_opening_a_pull_request()
 
     Scenario() \
-        .when(lambda: GitHub(some_repository_settings(), get, post).propose(
+        .when(lambda: GitHub(some_repository_settings(), _a_transport_to(get, post)).propose(
             SOME_FIX_BRANCH, SOME_BASE_BRANCH, SOME_TITLE, SOME_BODY, repository=SOME_REPOSITORY
         )) \
         .then(all_of(
@@ -317,8 +325,8 @@ def test_a_read_put_off_over_a_rate_limit_holds_every_other_read(
     # Asked about another repository too: the limit is on the token, not on what
     # it reads. And each says it as an outage, which the index's loop sleeps off: told of a
     # refusal instead, it would count to its end over a limit that passes.
-    get = a_github_over_its_limit(httpx2.get)
-    reads = GitHubReads(some_settings(), get, ASteadyClock())
+    get = a_github_over_its_limit()
+    reads = GitHubReads(some_settings(), httpx2.MockTransport(get), ASteadyClock())
 
     Scenario() \
         .given(calling(attempting(lambda: reads.head_of(DONT_CARE_BRANCH,
@@ -335,7 +343,7 @@ def test_a_read_is_made_again_once_the_limit_is_over() -> None:
     a_clock = ASteadyClock()
     get = a_github_answering({SHA_FIELD: SOME_HEAD})
     get.side_effect = [_a_rate_limit(), get.return_value]
-    reads = GitHubReads(some_settings(), get, a_clock)
+    reads = GitHubReads(some_settings(), httpx2.MockTransport(get), a_clock)
 
     Scenario() \
         .given(calling(attempting(lambda: reads.head_of(DONT_CARE_BRANCH,
@@ -349,9 +357,9 @@ def test_a_read_is_made_again_once_the_limit_is_over() -> None:
 def test_a_look_put_off_over_a_rate_limit_holds_the_write_after_it() -> None:
     # A look that failed is no answer to whether the write is there, so the write is
     # made - and with the look alone held, it would be sent into the limit.
-    get = a_github_over_its_limit(httpx2.get)
+    get = a_github_over_its_limit()
     post = a_github_opening_a_pull_request()
-    writes = GitHub(some_repository_settings(), get, post, now=ASteadyClock())
+    writes = GitHub(some_repository_settings(), _a_transport_to(get, post), now=ASteadyClock())
 
     Scenario() \
         .when(attempting(lambda: writes.propose(SOME_FIX_BRANCH, SOME_BASE_BRANCH,
@@ -368,8 +376,8 @@ def test_a_look_put_off_over_a_rate_limit_holds_the_write_after_it() -> None:
 def test_a_write_put_off_over_a_rate_limit_is_not_looked_for_after() -> None:
     # Looked for once, before it was made, and by then nothing was limited.
     get = a_github_answering([])
-    post = a_github_over_its_limit(httpx2.post)
-    writes = GitHub(some_repository_settings(), get, post, now=ASteadyClock())
+    post = a_github_over_its_limit()
+    writes = GitHub(some_repository_settings(), _a_transport_to(get, post), now=ASteadyClock())
 
     Scenario() \
         .when(attempting(lambda: writes.propose(SOME_FIX_BRANCH, SOME_BASE_BRANCH,
@@ -390,7 +398,7 @@ def test_a_limit_told_to_one_write_holds_the_next_until_it_is_over() -> None:
     get, post = a_github_holding(THE_BASE_COMMIT)
     get.side_effect = [_a_rate_limit(), _answered(200, [])]
     post.side_effect = [a_github_opening_a_pull_request().return_value]
-    writes = GitHub(some_repository_settings(), get, post, now=a_clock)
+    writes = GitHub(some_repository_settings(), _a_transport_to(get, post), now=a_clock)
 
     Scenario() \
         .given(calling(attempting(lambda: writes.propose(SOME_FIX_BRANCH, SOME_BASE_BRANCH,
@@ -414,51 +422,82 @@ def test_a_limit_told_to_one_write_holds_the_next_until_it_is_over() -> None:
                                                branch=SOME_FIX_BRANCH)))
 
 
+@pytest.mark.unit
+def test_a_source_that_was_closed_asks_nothing_more() -> None:
+    # Closed as the process that opened it ends, and its connections with it.
+    get = a_github_answering({SHA_FIELD: SOME_HEAD})
+    reads = GitHubReads(some_settings(), httpx2.MockTransport(get))
+    reads.close()
+
+    Scenario() \
+        .given(reads) \
+        .when(attempting(lambda: reads.head_of(DONT_CARE_BRANCH,
+                                               repository=DONT_CARE_REPOSITORY))) \
+        .then(github_was_asked(get, times=0))
+
+
+@pytest.mark.unit
+def test_a_write_side_that_was_closed_asks_nothing_more() -> None:
+    get = a_github_answering([])
+    post = a_github_opening_a_pull_request()
+    writes = GitHub(some_repository_settings(), _a_transport_to(get, post))
+    writes.close()
+
+    Scenario() \
+        .given(writes) \
+        .when(attempting(lambda: writes.propose(SOME_FIX_BRANCH, SOME_BASE_BRANCH,
+                                                SOME_TITLE, SOME_BODY,
+                                                repository=DONT_CARE_REPOSITORY))) \
+        .then(all_of(
+            github_was_asked(get, times=0),
+            github_was_asked(post, times=0)
+        ))
+
+
 def _answered(status_code: int,
               body: Any,
               headers: dict[str, str] | None = None) -> httpx2.Response:
-    return httpx2.Response(status_code=status_code, json=body, headers=headers,
-                           request=httpx2.Request("GET", "http://github.invalid/"))
+    return httpx2.Response(status_code=status_code, json=body, headers=headers)
 
 
 def _a_rate_limit() -> httpx2.Response:
     return _answered(A_RATE_LIMIT_STATUS, {}, {"retry-after": str(SOME_SECONDS_TO_WAIT)})
 
 
-def a_github_over_its_limit(asked_by: Callable[..., httpx2.Response]) -> Any:
-    """GitHub putting every request off, asked as `asked_by` asks."""
-    github = create_autospec(asked_by)
-    github.return_value = _a_rate_limit()
-
-    return github
+def _a_transport_to(get: Mock, post: Mock) -> httpx2.MockTransport:
+    """What carries a write tier's requests: its reads to `get`, its writes to `post`."""
+    return httpx2.MockTransport(reads_and_writes(get=get, post=post))
 
 
-def a_github_answering(body: Any) -> Any:
+def a_github_over_its_limit() -> Mock:
+    """GitHub putting every request off."""
+    return Mock(return_value=_a_rate_limit())
+
+
+def a_github_answering(body: Any) -> Mock:
     """GitHub answering every read with `body`."""
-    get = create_autospec(httpx2.get)
-    get.return_value = _answered(200, body)
-
-    return get
+    return Mock(return_value=_answered(200, body))
 
 
-def a_github_opening_a_pull_request() -> Any:
-    post = create_autospec(httpx2.post)
-    post.return_value = _answered(201, {NUMBER_FIELD: SOME_PULL_REQUEST_NUMBER,
-                                        READABLE_AT_FIELD: SOME_PULL_REQUEST_PAGE})
-
-    return post
+def a_github_opening_a_pull_request() -> Mock:
+    return Mock(return_value=_answered(201, {NUMBER_FIELD: SOME_PULL_REQUEST_NUMBER,
+                                             READABLE_AT_FIELD: SOME_PULL_REQUEST_PAGE}))
 
 
-def a_github_holding(base_commit: str) -> tuple[Any, Any]:
+def a_github_holding(base_commit: str) -> tuple[Mock, Mock]:
     """GitHub as the Git Data API answers a fix cut from `base_commit`: its
     tree read, no branch of the fix's name yet, and each object written."""
-    def reading(url: str, **dont_care: Any) -> httpx2.Response:
+    def reading(request: httpx2.Request) -> httpx2.Response:
+        url = str(request.url)
+
         if url.endswith(f"/git/commits/{base_commit}"):
             return _answered(200, {TREE_FIELD: {SHA_FIELD: THE_BASE_TREE}})
 
         return _answered(404, {})
 
-    def writing(url: str, **dont_care: Any) -> httpx2.Response:
+    def writing(request: httpx2.Request) -> httpx2.Response:
+        url = str(request.url)
+
         if url.endswith("/git/trees"):
             return _answered(201, {SHA_FIELD: THE_FIX_TREE})
 
@@ -467,16 +506,12 @@ def a_github_holding(base_commit: str) -> tuple[Any, Any]:
 
         return _answered(201, {})
 
-    get = create_autospec(httpx2.get, side_effect=reading)
-    post = create_autospec(httpx2.post, side_effect=writing)
-
-    return get, post
+    return Mock(side_effect=reading), Mock(side_effect=writing)
 
 
-def _every_request_was_authorized_with(sent_by: Any, credential: str) -> Assertion[Any]:
+def _every_request_was_authorized_with(sent_by: Mock, credential: str) -> Assertion[Any]:
     def assertion(_: Any) -> bool:
-        sent = [made.kwargs["headers"].get(AUTHORIZATION_HEADER)
-                for made in sent_by.call_args_list]
+        sent = [made.headers.get(AUTHORIZATION_HEADER) for made in the_requests_to(sent_by)]
 
         if not sent or any(each != credential for each in sent):
             raise AssertionError(
@@ -488,9 +523,9 @@ def _every_request_was_authorized_with(sent_by: Any, credential: str) -> Asserti
     return assertion
 
 
-def _a_request_ended_with(get: Any, path: str) -> Assertion[Any]:
+def _a_request_ended_with(get: Mock, path: str) -> Assertion[Any]:
     def assertion(_: Any) -> bool:
-        addressed = [made.args[0] for made in get.call_args_list]
+        addressed = the_addresses_asked_of(get)
 
         if not any(url.endswith(path) for url in addressed):
             raise AssertionError(f"Expected a request ending [{path}], got {addressed}")
@@ -500,9 +535,9 @@ def _a_request_ended_with(get: Any, path: str) -> Assertion[Any]:
     return assertion
 
 
-def _every_request_was_addressed_to(repository: str, sent_by: Any) -> Assertion[Any]:
+def _every_request_was_addressed_to(repository: str, sent_by: Mock) -> Assertion[Any]:
     def assertion(_: Any) -> bool:
-        addressed = [made.args[0] for made in sent_by.call_args_list]
+        addressed = the_addresses_asked_of(sent_by)
 
         if not addressed or any(f"/repos/{repository}/" not in url for url in addressed):
             raise AssertionError(
@@ -514,9 +549,9 @@ def _every_request_was_addressed_to(repository: str, sent_by: Any) -> Assertion[
     return assertion
 
 
-def _the_request_named_the_ref(get: Any, ref: str) -> Assertion[Any]:
+def _the_request_named_the_ref(get: Mock, ref: str) -> Assertion[Any]:
     def assertion(_: Any) -> bool:
-        named = get.call_args.kwargs.get("params", {}).get(THE_REF_PARAMETER)
+        named = the_last_request_to(get).url.params.get(THE_REF_PARAMETER)
 
         if named != ref:
             raise AssertionError(f"Expected the read at ref [{ref}], got [{named}].")
@@ -557,10 +592,10 @@ def _pages_of(repository: str,
     return assertion
 
 
-def _the_ref_written_was(post: Any, ref: str) -> Assertion[Any]:
+def _the_ref_written_was(post: Mock, ref: str) -> Assertion[Any]:
     def assertion(_: Any) -> bool:
-        written = [made.kwargs["json"].get(REF_FIELD) for made in post.call_args_list
-                   if made.args[0].endswith("/git/refs")]
+        written = [what_was_sent_in(made).get(REF_FIELD) for made in the_requests_to(post)
+                   if str(made.url).endswith("/git/refs")]
 
         if written != [ref]:
             raise AssertionError(f"Expected the one ref written to be [{ref}], got {written}")
@@ -570,16 +605,16 @@ def _the_ref_written_was(post: Any, ref: str) -> Assertion[Any]:
     return assertion
 
 
-def _the_proposal_asked_was(post: Any,
+def _the_proposal_asked_was(post: Mock,
                             *,
                             head: str,
                             base: str,
                             title: str,
                             body: str) -> Assertion[Any]:
     def assertion(_: Any) -> bool:
-        asked = [tuple(made.kwargs["json"].get(field)
+        asked = [tuple(what_was_sent_in(made).get(field)
                        for field in (HEAD_FIELD, BASE_FIELD, TITLE_FIELD, BODY_FIELD))
-                 for made in post.call_args_list]
+                 for made in the_requests_to(post)]
 
         if asked != [(head, base, title, body)]:
             raise AssertionError(

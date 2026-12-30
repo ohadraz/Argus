@@ -24,6 +24,7 @@ from apps_test.framework.assembling import (
     a_configuration,
     a_tier_refusing_every_question,
     connections_that_must_not_be_opened,
+    money_that_must_not_be_asked,
 )
 
 # Longer than a case runs, and shorter than a change is waited for.
@@ -72,7 +73,8 @@ def _a_worker_over(read: ReadTier) -> Collaborators:
     return against(connections_that_must_not_be_opened(), read, write, None, Holding(),
                    settings=settings, vendors=Vendors.read(as_handed),
                    models=Models(agents=create_autospec(ModelProvider, instance=True),
-                                 grounding_judge=create_autospec(ModelProvider, instance=True)))
+                                 grounding_judge=create_autospec(ModelProvider, instance=True)),
+                   money=money_that_must_not_be_asked())
 
 
 def _a_read_tier() -> ReadTier:

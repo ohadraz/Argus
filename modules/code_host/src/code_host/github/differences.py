@@ -33,10 +33,9 @@ from __future__ import annotations
 import re
 from typing import Any, Final
 
-import httpx2
-
 from code_host.failures import RepositoryUnreadable
 from code_host.github.answers import text_in
+from code_host.github.api import GitHubApi
 from code_host.github.comparing import (
     AHEAD,
     BEHIND,
@@ -51,7 +50,6 @@ from code_host.github.comparing import (
     comparison_of,
     files_listed_in,
 )
-from code_host.github.reading import HttpGet
 from code_host.github.settings import GitHubReadSettings
 from code_host.port import ChangedFile, Relation, SourceDifference
 
@@ -93,7 +91,7 @@ _RELATIONS: Final = {
 def the_difference_between(base: str,
                            head: str,
                            settings: GitHubReadSettings,
-                           get: HttpGet = httpx2.get,
+                           github: GitHubApi,
                            *,
                            repository: str) -> SourceDifference:
     """Every file that differs between the two commits, and what changed in each.
@@ -120,10 +118,10 @@ def the_difference_between(base: str,
     files go, which is refused. One that leaves its files out, as GitHub may, is
     said to have a side it did not list.
     """
-    compared = _compared(base, head, settings, get, repository=repository)
+    compared = _compared(base, head, settings, github, repository=repository)
     listed = files_listed_in(compared)
     relation: str = compared[RELATION_FIELD]
-    away = (files_listed_in(_compared(head, base, settings, get, repository=repository))
+    away = (files_listed_in(_compared(head, base, settings, github, repository=repository))
             if relation in (BEHIND, DIVERGED) else [])
 
     return SourceDifference(
@@ -143,14 +141,14 @@ def the_difference_between(base: str,
 def _compared(base: str,
               head: str,
               settings: GitHubReadSettings,
-              get: HttpGet,
+              github: GitHubApi,
               *,
               repository: str) -> dict[str, Any]:
     """GitHub's comparison of the two commits (`comparison_of`), which this reader
     cannot do without: a repository that holds no such commit is refused too, as a
     deployment whose change nobody can read."""
     reading = f"read what changed between [{base}] and [{head}] in [{repository}]"
-    compared = comparison_of(base, head, settings, get, repository=repository,
+    compared = comparison_of(base, head, settings, github, repository=repository,
                              timeout=COMPARISON_TIMEOUT_SECONDS,
                              failing_to=reading)
 

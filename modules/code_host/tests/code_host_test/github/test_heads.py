@@ -15,7 +15,7 @@ elsewhere in this module.
 from __future__ import annotations
 
 from typing import Any
-from unittest.mock import create_autospec
+from unittest.mock import Mock
 
 import httpx2
 import pytest
@@ -30,6 +30,7 @@ from argus_testkit.scenario import Scenario, attempting
 from code_host import RepositoryUnreadable
 from code_host.github.heads import the_head_of
 
+from code_host_test.framework.requests import an_api_over, the_addresses_asked_of
 from code_host_test.framework.settings import DONT_CARE_REPOSITORY, some_settings
 
 THE_DEPLOYED_BRANCH = "main"
@@ -45,7 +46,8 @@ def test_the_commit_a_branch_points_at_is_answered() -> None:
     Scenario() \
         .when(
             lambda: the_head_of(
-                DONT_CARE_BRANCH, some_settings(), get=repository, repository=DONT_CARE_REPOSITORY
+                DONT_CARE_BRANCH, some_settings(), github=an_api_over(repository),
+                repository=DONT_CARE_REPOSITORY
             )
         ) \
         .then(_the_head_is(THE_COMMIT_IT_POINTS_AT))
@@ -62,7 +64,7 @@ def test_a_branch_is_asked_for_as_a_branch_and_not_as_a_name() -> None:
     Scenario() \
         .when(
             lambda: the_head_of(
-                THE_DEPLOYED_BRANCH, some_settings(), get=repository,
+                THE_DEPLOYED_BRANCH, some_settings(), github=an_api_over(repository),
                 repository=DONT_CARE_REPOSITORY
             )
         ) \
@@ -77,14 +79,15 @@ def test_a_branch_that_could_not_be_read_is_refused_rather_than_answered() -> No
     # be compared against the indexed commit, differ from it, and have the
     # catch-up pass try to build an index at a commit that does not exist - every
     # pass, forever.
-    refused = create_autospec(httpx2.get)
+    refused = Mock()
     refused.side_effect = httpx2.ConnectError("no route to host")
 
     Scenario() \
         .when(
             attempting(
                 lambda: the_head_of(
-                    DONT_CARE_BRANCH, some_settings(), get=refused, repository=DONT_CARE_REPOSITORY
+                    DONT_CARE_BRANCH, some_settings(), github=an_api_over(refused),
+                    repository=DONT_CARE_REPOSITORY
                 )
             )
         ) \
@@ -97,14 +100,14 @@ def test_a_refused_read_is_said_without_the_password_in_github_s_address() -> No
     some_password = "kuki-password"
     settings = some_settings(f"http://bobi:{some_password}@github.invalid")
 
-    def refusing(url: str, **dont_care: Any) -> httpx2.Response:
-        return httpx2.Response(401, request=httpx2.Request("GET", url))
+    refusing = Mock(return_value=httpx2.Response(401))
 
     Scenario() \
         .when(
             attempting(
                 lambda: the_head_of(
-                    DONT_CARE_BRANCH, settings, get=refusing, repository=DONT_CARE_REPOSITORY
+                    DONT_CARE_BRANCH, settings, github=an_api_over(refusing),
+                    repository=DONT_CARE_REPOSITORY
                 )
             )
         ) \
@@ -124,16 +127,14 @@ def test_an_answer_that_names_no_commit_is_refused_by_the_field_that_should(
     # Read as text, a null is a head at the commit `None`: it differs from the
     # indexed one, so every pass would try to build an index at it. And the field
     # alone is said - what the answer held instead is not for a log.
-    repository = create_autospec(httpx2.get)
-    repository.return_value = httpx2.Response(
-        status_code=200, json=answer, request=httpx2.Request("GET", "http://github.invalid/")
-    )
+    repository = Mock()
+    repository.return_value = httpx2.Response(status_code=200, json=answer)
 
     Scenario() \
         .when(
             attempting(
                 lambda: the_head_of(
-                    DONT_CARE_BRANCH, some_settings(), get=repository,
+                    DONT_CARE_BRANCH, some_settings(), github=an_api_over(repository),
                     repository=DONT_CARE_REPOSITORY
                 )
             )
@@ -155,9 +156,9 @@ def _the_head_is(sha: str) -> Assertion[str]:
     return assertion
 
 
-def _the_request_ended_with(repository: Any, path: str) -> Assertion[Any]:
+def _the_request_ended_with(repository: Mock, path: str) -> Assertion[Any]:
     def assertion(dont_care_result: Any) -> bool:
-        addressed = [made.args[0] for made in repository.call_args_list]
+        addressed = the_addresses_asked_of(repository)
 
         if not any(url.endswith(path) for url in addressed):
             raise AssertionError(
@@ -169,13 +170,12 @@ def _the_request_ended_with(repository: Any, path: str) -> Assertion[Any]:
     return assertion
 
 
-def a_branch_at(sha: str) -> Any:
+def a_branch_at(sha: str) -> Mock:
     """GitHub's answer for a branch: the commit it points at, among much else."""
-    repository = create_autospec(httpx2.get)
+    repository = Mock()
     repository.return_value = httpx2.Response(
         status_code=200,
-        json={"sha": sha, "commit": {"message": "a commit somebody pushed"}},
-        request=httpx2.Request("GET", "http://github.invalid/")
+        json={"sha": sha, "commit": {"message": "a commit somebody pushed"}}
     )
 
     return repository

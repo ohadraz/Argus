@@ -43,6 +43,7 @@ from apps.worker.assembling import (
     against,
     bounds_within_their_windows,
     the_models_for,
+    the_money_for,
     the_pools_for,
     the_store_for,
 )
@@ -96,6 +97,8 @@ def main() -> None:
     at its own address, opened here and closed here, and shared by every agent
     of every incident this process walks rather than one per agent.
 
+    And so are the sources of money a postmortem reads (`the_money_for`).
+
     Both pools are fenced by what the process is holding (`the_pools_for`), so
     every connection this process opens writes for the run it is walking or for
     none - the checkpointer's as much as a node's. Nothing here opens one any
@@ -134,12 +137,13 @@ def main() -> None:
             # Only the write tier is told what is held: it makes changes, and a
             # change is made only for the claim that holds its run.
             write_mcp(WriteMcpEndpoint(), holding=holding, receipts=receipts) as write,
-            the_store_for(settings.memory) as store
+            the_store_for(settings.memory) as store,
+            the_money_for(vendors, settings.costs) as money
         ):
             graph_of = graph_for(
                 PostgresSaver(pools.checkpoints),
                 against(connections, read, write, store, holding,
-                        settings=settings, vendors=vendors, models=models)
+                        settings=settings, vendors=vendors, models=models, money=money)
             )
 
             # What the unwind is handed, built once for the process as the graph is

@@ -34,6 +34,7 @@ can be injected into it, because the clock is Prometheus's.
 from __future__ import annotations
 
 import time
+from contextlib import AbstractContextManager, closing
 from datetime import UTC, datetime, timedelta
 
 import httpx2
@@ -42,7 +43,7 @@ from argus_testkit import Assertion, Scenario, all_of, as_handed
 from core import to_iso
 from evidence_contract import MetricBucket, RuleSeries, SeriesQuery, WorseWhen
 from log_source.target_service import TargetServiceLogSettings
-from metrics_source.prometheus_adapter import buckets_between
+from metrics_source.prometheus_adapter import Prometheus
 from metrics_source.prometheus_settings import PrometheusSettings
 
 # Where each half answers. The real one is the `prometheus` service in Argus's
@@ -116,18 +117,17 @@ def test_a_window_prometheus_watched_reads_as_the_stand_in_reads_it(
     # read. The comparison then says no field the stand-in fills is one a real
     # Prometheus would leave empty, and that the figures which hold still are
     # the same figures.
-    Scenario() \
-        .when(lambda: buckets_between(THE_SERVICE, *_the_last_few_minutes(),
-                                      _settings_for(THE_REAL_ONE), rule_series=None,
-                                      reported_by=THE_SERVICE)) \
-        .then(all_of(
-            _some_minute_came_back(),
-            _it_reads_as(at_the_stand_in := buckets_between(
-                THE_SERVICE, *_the_last_few_minutes(), _settings_for(_the_stand_in()),
-                rule_series=None, reported_by=THE_SERVICE
-            )),
-            _its_still_figures_are_the_stand_ins(at_the_stand_in)
-        ))
+    with (_the_minutes_at(THE_REAL_ONE) as prometheus,
+          _the_minutes_at(_the_stand_in()) as the_stand_in):
+        Scenario() \
+            .when(lambda: prometheus(THE_SERVICE, *_the_last_few_minutes(), rule_series=None)) \
+            .then(all_of(
+                _some_minute_came_back(),
+                _it_reads_as(at_the_stand_in := the_stand_in(
+                    THE_SERVICE, *_the_last_few_minutes(), rule_series=None
+                )),
+                _its_still_figures_are_the_stand_ins(at_the_stand_in)
+            ))
 
 
 @pytest.mark.contract
@@ -146,20 +146,25 @@ def test_a_rules_series_prometheus_watched_reads_as_the_stand_in_reads_it(
     # the stand-in fills it for the minutes Prometheus does. Not the same
     # figure: a gauge read at a minute's end is whichever scrape landed last,
     # and the stand-in answers the minute's own row.
-    Scenario() \
-        .when(lambda: buckets_between(
-            THE_SERVICE, *_the_last_few_minutes(), _settings_for(THE_REAL_ONE),
-            rule_series=RuleSeries(SeriesQuery(rules_query), DONT_CARE_DIRECTION),
-            reported_by=THE_SERVICE
-        )) \
-        .then(all_of(
-            _the_rules_series_came_back(),
-            _it_reads_as(buckets_between(
-                THE_SERVICE, *_the_last_few_minutes(), _settings_for(_the_stand_in()),
-                rule_series=RuleSeries(SeriesQuery(rules_query), DONT_CARE_DIRECTION),
-                reported_by=THE_SERVICE
+    the_rules_series = RuleSeries(SeriesQuery(rules_query), DONT_CARE_DIRECTION)
+
+    with (_the_minutes_at(THE_REAL_ONE) as prometheus,
+          _the_minutes_at(_the_stand_in()) as the_stand_in):
+        Scenario() \
+            .when(lambda: prometheus(
+                THE_SERVICE, *_the_last_few_minutes(), rule_series=the_rules_series
+            )) \
+            .then(all_of(
+                _the_rules_series_came_back(),
+                _it_reads_as(the_stand_in(
+                    THE_SERVICE, *_the_last_few_minutes(), rule_series=the_rules_series
+                ))
             ))
-        ))
+
+
+def _the_minutes_at(base_url: str) -> AbstractContextManager[Prometheus]:
+    """The adapter over the Prometheus served there, closed as the block ends."""
+    return closing(Prometheus(_settings_for(base_url), reported_by=THE_SERVICE))
 
 
 # Both read where they are used and never as this file is imported: with no `.env` that
@@ -201,7 +206,7 @@ def _until_prometheus_has_watched_a_minute_end_since(seeded_at: datetime) -> Non
 
 
 def _the_last_few_minutes() -> tuple[datetime, datetime]:
-    """A window ending now, as `buckets_between` takes one."""
+    """A window ending now, as the adapter takes one."""
     now = datetime.now(UTC)
 
     return now - A_FEW_MINUTES, now

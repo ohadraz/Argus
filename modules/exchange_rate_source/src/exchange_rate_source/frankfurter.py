@@ -17,14 +17,13 @@ transport error: a provider that cannot be read leaves here as
 
 from __future__ import annotations
 
-from collections.abc import Callable
 from datetime import date
 from decimal import Decimal
 from typing import Any, Final
 
 import httpx2
 from core import UNREADABLE, AdapterSettings, AddressStr, said_in_its_words, said_with_its_type
-from http_applying import REQUEST_FAILED, raise_for_status, the_status_said
+from http_applying import REQUEST_FAILED, open_client, raise_for_status, the_status_said
 from incident_cost import PublishedRates
 
 from exchange_rate_source.port import ExchangeRateSourceUnavailable
@@ -42,12 +41,6 @@ class FrankfurterSettings(AdapterSettings):
     exchange_rate_base_url: AddressStr = "https://api.frankfurter.dev"
 
 
-# How the request is made. Injected rather than called outright so a test can
-# answer with a real `httpx2.Response` - the provider's own body, parsed by the
-# same code that parses the live one - without a network and without
-# monkeypatching a name this module imported.
-type Asking = Callable[..., httpx2.Response]
-
 # The provider's own query and response vocabulary.
 BASE: Final = "base"
 RATES: Final = "rates"
@@ -64,41 +57,52 @@ THE_LATEST_RATES: Final = "/v1/latest"
 _A_PATIENT_WAIT: Final = 10.0
 
 
-def rates_published_for(base: str,
-                        settings: FrankfurterSettings,
-                        asking: Asking = httpx2.get) -> PublishedRates:
-    """The most recent table the provider has, quoted against `base`.
+class Frankfurter:
+    """The exchange rate port, answered by Frankfurter. `transport` is where a test puts
+    the provider; left out, requests go over the network."""
 
-    The whole table, because it is one request either way and a postmortem
-    cannot know in advance which currencies a shop was paid in.
+    def __init__(self,
+                 settings: FrankfurterSettings,
+                 transport: httpx2.BaseTransport | None = None) -> None:
+        self._settings = settings
+        self._client = open_client(timeout=_A_PATIENT_WAIT, transport=transport)
 
-    Raises `ExchangeRateSourceUnavailable` for anything the provider fails to answer -
-    unreachable, slow, or answering in a shape this does not recognise. The
-    caller's fallback is an earlier day's rates, and it can only reach for
-    them if this says plainly that today's could not be had.
-    """
+    def close(self) -> None:
+        """Closes the client the provider is asked through."""
+        self._client.close()
 
-    try:
-        answered = asking(
-            f"{settings.exchange_rate_base_url}{THE_LATEST_RATES}",
-            params={BASE: base.upper()},
-            timeout=_A_PATIENT_WAIT
-        )
-        raise_for_status(answered)
-    except REQUEST_FAILED as error:
-        said = the_status_said(error, "Frankfurter") or said_in_its_words(error)
+    def __call__(self, base: str, /) -> PublishedRates:
+        """The most recent table the provider has, quoted against `base`.
 
-        raise ExchangeRateSourceUnavailable(
-            f"the exchange rate provider could not be read: {said}"
-        ) from error
+        The whole table, because it is one request either way and a postmortem
+        cannot know in advance which currencies a shop was paid in.
 
-    try:
-        return _the_table_in(answered.json(), asked_for=base)
-    except UNREADABLE as error:
-        raise ExchangeRateSourceUnavailable(
-            f"the exchange rate provider answered in a shape this cannot "
-            f"read: {said_with_its_type(error)}"
-        ) from error
+        Raises `ExchangeRateSourceUnavailable` for anything the provider fails to answer -
+        unreachable, slow, or answering in a shape this does not recognise. The
+        caller's fallback is an earlier day's rates, and it can only reach for
+        them if this says plainly that today's could not be had.
+        """
+
+        try:
+            answered = self._client.get(
+                f"{self._settings.exchange_rate_base_url}{THE_LATEST_RATES}",
+                params={BASE: base.upper()}
+            )
+            raise_for_status(answered)
+        except REQUEST_FAILED as error:
+            said = the_status_said(error, "Frankfurter") or said_in_its_words(error)
+
+            raise ExchangeRateSourceUnavailable(
+                f"the exchange rate provider could not be read: {said}"
+            ) from error
+
+        try:
+            return _the_table_in(answered.json(), asked_for=base)
+        except UNREADABLE as error:
+            raise ExchangeRateSourceUnavailable(
+                f"the exchange rate provider answered in a shape this cannot "
+                f"read: {said_with_its_type(error)}"
+            ) from error
 
 
 def _the_table_in(answered: Any, asked_for: str) -> PublishedRates:

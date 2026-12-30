@@ -11,7 +11,6 @@ port.
 
 from __future__ import annotations
 
-from collections.abc import Callable
 from typing import Any, Final, Protocol
 from urllib.parse import quote
 
@@ -26,7 +25,7 @@ from core import (
     without_a_password,
 )
 from evidence_contract import ServiceDependency
-from http_applying import REQUEST_FAILED, raise_for_status, the_status_said
+from http_applying import REQUEST_FAILED, open_client, raise_for_status, the_status_said
 from pydantic import Field
 
 from service_register.port import ServiceRegisterUnavailable
@@ -39,7 +38,6 @@ __all__ = [
     "OWNER_FIELD",
     "PURPOSE_FIELD",
     "FetchRegisteredService",
-    "HttpGet",
     "TargetServiceRegister",
     "TargetServiceRegisterSettings",
     "fetch_registered_service",
@@ -87,9 +85,6 @@ class TargetServiceRegisterSettings(AdapterSettings):
     service_registry_service_path: str = "/registry/services/{service}"
 
 
-HttpGet = Callable[..., httpx2.Response]
-
-
 class FetchRegisteredService(Protocol):
     """What `what_a_service_depends_on` needs from whatever asks the register.
 
@@ -107,15 +102,19 @@ class FetchRegisteredService(Protocol):
 class TargetServiceRegister:
     """The demo Target Service's register, behind the port.
 
-    Holds where the register is and nothing else. Built where the read server
-    is wired, and handed on typed as `ServiceRegister`.
+    Built where the read server is wired, and handed on typed as `ServiceRegister`.
+    `transport` is where a test puts the register; left out, requests go over the network.
     """
 
     def __init__(self,
                  settings: TargetServiceRegisterSettings,
-                 get: HttpGet = httpx2.get) -> None:
+                 transport: httpx2.BaseTransport | None = None) -> None:
         self._settings = settings
-        self._get = get
+        self._client = open_client(timeout=REQUEST_TIMEOUT_SECONDS, transport=transport)
+
+    def close(self) -> None:
+        """Closes the client the register is asked through."""
+        self._client.close()
 
     def dependencies_of(self, service: str, /) -> list[ServiceDependency]:
         """What the register holds for `service`, asked and then mapped - see
@@ -123,15 +122,15 @@ class TargetServiceRegister:
         return what_a_service_depends_on(service, fetch=self._registered)
 
     def _registered(self, service: str, /) -> dict[str, Any]:
-        return fetch_registered_service(service, self._settings, get=self._get)
+        return fetch_registered_service(service, self._settings, self._client)
 
 
 def fetch_registered_service(
     service: str,
     settings: TargetServiceRegisterSettings,
-    get: HttpGet = httpx2.get
+    client: httpx2.Client
 ) -> dict[str, Any]:
-    """Asks the register what it holds about one service.
+    """Asks the register, through `client`, what it holds about one service.
 
     Any failure to get an answer - unreachable host, error status, a body that
     is not JSON or not an object - becomes `ServiceRegisterUnavailable`. None of them
@@ -144,7 +143,7 @@ def fetch_registered_service(
     the_register = f"the service register at [{at}{path}]"
 
     try:
-        response = get(url, timeout=REQUEST_TIMEOUT_SECONDS)
+        response = client.get(url)
         raise_for_status(response)
     except REQUEST_FAILED as error:
         said = the_status_said(error, "the Target Service") or said_in_its_words(error)

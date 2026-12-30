@@ -25,6 +25,7 @@ from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from typing import Any, Protocol
 
+import httpx2
 import pytest
 from argus_testkit import (
     Scenario,
@@ -143,11 +144,12 @@ def _in_memory(state: RepositoryState, *, unreachable: bool = False) -> _Host:
 
 def _github(state: RepositoryState, *, unreachable: bool = False) -> _Host:
     github = GitHubInProcess(unreachable=unreachable).holding(state, SOME_REPOSITORY)
+    transport = httpx2.MockTransport(github.answer)
 
     return _Host(
-        reads=GitHubReads(some_settings(api_url=THE_DOUBLES_ADDRESS), get=github.get),
+        reads=GitHubReads(some_settings(api_url=THE_DOUBLES_ADDRESS), transport=transport),
         writes=GitHub(some_repository_settings(api_url=THE_DOUBLES_ADDRESS),
-                      get=github.get, post=github.post, sleep=dont_care_sleep),
+                      transport=transport, sleep=dont_care_sleep),
         proposed=github.proposed
     )
 

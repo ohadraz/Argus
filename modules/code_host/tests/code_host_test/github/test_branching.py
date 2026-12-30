@@ -31,9 +31,8 @@ from __future__ import annotations
 
 import logging
 import time
-from collections.abc import Callable
 from typing import Any
-from unittest.mock import create_autospec
+from unittest.mock import Mock, create_autospec
 
 import httpx2
 import pytest
@@ -52,6 +51,14 @@ from core import AUTHORIZATION_HEADER
 
 from code_host_test.framework.assertions import the_error_did_not_mention
 from code_host_test.framework.github import A_BRANCH_THAT_EXISTS_STATUS
+from code_host_test.framework.requests import (
+    Answers,
+    an_api_over,
+    reads_and_writes,
+    the_addresses_asked_of,
+    the_requests_to,
+    what_was_sent_in,
+)
 from code_host_test.framework.settings import DONT_CARE_REPOSITORY, some_repository_settings
 
 DONT_CARE_BRANCH = "argus/dont-care"
@@ -105,12 +112,6 @@ SOME_RETRIES = 2
 # A write GitHub failed once is made twice: the try it failed, and the next.
 THE_FAILED_TRY_AND_THE_NEXT = 2
 
-# What the two doubles are: a call answered by the URL it was given. Spelled out
-# rather than left as `Any`, because the wrappers below hand one answer straight
-# back - and `Any` returned from a function promising a `Response` is the one
-# thing mypy cannot check for you.
-_Answering = Callable[..., httpx2.Response]
-
 
 @pytest.mark.unit
 def test_the_whole_fix_arrives_as_one_commit() -> None:
@@ -133,8 +134,7 @@ def test_the_whole_fix_arrives_as_one_commit() -> None:
                 files=some_files,
                 message=DONT_CARE_MESSAGE,
                 settings=some_repository_settings(),
-                get=repository.get,
-                post=repository.post,
+                github=an_api_over(repository),
                 repository=DONT_CARE_REPOSITORY
             )
         ) \
@@ -159,8 +159,7 @@ def test_a_fix_written_with_no_credential_configured_carries_none() -> None:
                 files=DONT_CARE_FILES,
                 message=DONT_CARE_MESSAGE,
                 settings=some_repository_settings(token=""),
-                get=repository.get,
-                post=repository.post,
+                github=an_api_over(repository),
                 repository=DONT_CARE_REPOSITORY
             )
         ) \
@@ -184,8 +183,7 @@ def test_a_fix_gets_a_branch_of_its_own_pointing_at_the_commit_it_became() -> No
                 files=DONT_CARE_FILES,
                 message=DONT_CARE_MESSAGE,
                 settings=some_repository_settings(),
-                get=repository.get,
-                post=repository.post,
+                github=an_api_over(repository),
                 repository=DONT_CARE_REPOSITORY
             )
         ) \
@@ -213,8 +211,7 @@ def test_the_fix_is_cut_from_the_commit_it_was_handed_and_no_base_head_is_read()
                 files=DONT_CARE_FILES,
                 message=DONT_CARE_MESSAGE,
                 settings=some_repository_settings(),
-                get=repository.get,
-                post=repository.post,
+                github=an_api_over(repository),
                 repository=DONT_CARE_REPOSITORY
             )
         ) \
@@ -243,8 +240,7 @@ def test_the_commit_sits_on_top_of_the_code_it_fixes() -> None:
                 files=DONT_CARE_FILES,
                 message=DONT_CARE_MESSAGE,
                 settings=some_repository_settings(),
-                get=repository.get,
-                post=repository.post,
+                github=an_api_over(repository),
                 repository=DONT_CARE_REPOSITORY
             )
         ) \
@@ -273,8 +269,7 @@ def test_every_file_in_the_fix_is_in_the_tree_the_commit_points_at() -> None:
                 files=some_files,
                 message=DONT_CARE_MESSAGE,
                 settings=some_repository_settings(),
-                get=repository.get,
-                post=repository.post,
+                github=an_api_over(repository),
                 repository=DONT_CARE_REPOSITORY
             )
         ) \
@@ -307,8 +302,7 @@ def test_the_fix_is_committed_under_the_message_it_was_given() -> None:
                 files=DONT_CARE_FILES,
                 message=some_message,
                 settings=some_repository_settings(),
-                get=repository.get,
-                post=repository.post,
+                github=an_api_over(repository),
                 repository=DONT_CARE_REPOSITORY
             )
         ) \
@@ -335,8 +329,7 @@ def test_the_branch_appears_only_once_the_commit_is_whole() -> None:
                 files=DONT_CARE_FILES,
                 message=DONT_CARE_MESSAGE,
                 settings=some_repository_settings(),
-                get=repository.get,
-                post=repository.post,
+                github=an_api_over(repository),
                 repository=DONT_CARE_REPOSITORY
             )
         ) \
@@ -361,8 +354,7 @@ def test_a_tree_the_repository_refuses_leaves_no_branch_behind() -> None:
             files=DONT_CARE_FILES,
             message=DONT_CARE_MESSAGE,
             settings=some_repository_settings(),
-            get=repository.get,
-            post=repository.post,
+            github=an_api_over(repository),
             sleep=repository.sleep,
             repository=DONT_CARE_REPOSITORY
         ))) \
@@ -389,8 +381,7 @@ def test_a_commit_the_repository_refuses_leaves_no_branch_behind() -> None:
             files=DONT_CARE_FILES,
             message=DONT_CARE_MESSAGE,
             settings=some_repository_settings(),
-            get=repository.get,
-            post=repository.post,
+            github=an_api_over(repository),
             sleep=repository.sleep,
             repository=DONT_CARE_REPOSITORY
         ))) \
@@ -415,8 +406,7 @@ def test_a_repository_that_refuses_the_branch_is_not_reported_as_written() -> No
             files=DONT_CARE_FILES,
             message=DONT_CARE_MESSAGE,
             settings=some_repository_settings(),
-            get=repository.get,
-            post=repository.post,
+            github=an_api_over(repository),
             sleep=repository.sleep,
             repository=DONT_CARE_REPOSITORY
         ))) \
@@ -440,8 +430,7 @@ def test_an_unreachable_repository_is_not_reported_as_written() -> None:
             files=DONT_CARE_FILES,
             message=DONT_CARE_MESSAGE,
             settings=some_repository_settings(),
-            get=repository.get,
-            post=repository.post,
+            github=an_api_over(repository),
             sleep=repository.sleep,
             repository=DONT_CARE_REPOSITORY
         ))) \
@@ -465,8 +454,7 @@ def test_an_unreachable_repository_is_said_without_the_password_in_its_address()
             files=DONT_CARE_FILES,
             message=DONT_CARE_MESSAGE,
             settings=some_repository_settings(f"http://bobi:{some_password}@github.invalid"),
-            get=repository.get,
-            post=repository.post,
+            github=an_api_over(repository),
             sleep=repository.sleep,
             repository=DONT_CARE_REPOSITORY
         ))) \
@@ -494,8 +482,7 @@ def test_a_base_whose_commit_cannot_be_read_is_not_reported_as_written() -> None
             files=DONT_CARE_FILES,
             message=DONT_CARE_MESSAGE,
             settings=some_repository_settings(),
-            get=repository.get,
-            post=repository.post,
+            github=an_api_over(repository),
             sleep=repository.sleep,
             repository=DONT_CARE_REPOSITORY
         ))) \
@@ -522,8 +509,7 @@ def test_a_write_github_failed_for_a_moment_is_made_on_the_next_try() -> None:
             files=DONT_CARE_FILES,
             message=DONT_CARE_MESSAGE,
             settings=some_repository_settings(retries=SOME_RETRIES),
-            get=repository.get,
-            post=repository.post,
+            github=an_api_over(repository),
             sleep=repository.sleep,
             repository=DONT_CARE_REPOSITORY
         )) \
@@ -561,8 +547,7 @@ def test_a_request_made_again_is_logged_saying_which_it_was_and_of_which_reposit
             files=DONT_CARE_FILES,
             message=DONT_CARE_MESSAGE,
             settings=some_repository_settings(retries=SOME_RETRIES),
-            get=repository.get,
-            post=repository.post,
+            github=an_api_over(repository),
             sleep=repository.sleep,
             repository=DONT_CARE_REPOSITORY
         )) \
@@ -591,8 +576,7 @@ def test_a_branch_github_created_while_answering_500_is_not_created_again() -> N
             files=DONT_CARE_FILES,
             message=DONT_CARE_MESSAGE,
             settings=some_repository_settings(retries=SOME_RETRIES),
-            get=repository.get,
-            post=repository.post,
+            github=an_api_over(repository),
             sleep=repository.sleep,
             repository=DONT_CARE_REPOSITORY
         )) \
@@ -623,8 +607,7 @@ def test_a_look_github_failed_is_logged_rather_than_read_as_no_branch(
             files=DONT_CARE_FILES,
             message=DONT_CARE_MESSAGE,
             settings=some_repository_settings(),
-            get=repository.get,
-            post=repository.post,
+            github=an_api_over(repository),
             sleep=repository.sleep,
             repository=DONT_CARE_REPOSITORY
         )) \
@@ -652,8 +635,7 @@ def test_a_branch_that_is_not_there_yet_is_no_failed_look(
             files=DONT_CARE_FILES,
             message=DONT_CARE_MESSAGE,
             settings=some_repository_settings(),
-            get=repository.get,
-            post=repository.post,
+            github=an_api_over(repository),
             sleep=repository.sleep,
             repository=DONT_CARE_REPOSITORY
         )) \
@@ -683,8 +665,7 @@ def test_a_branch_an_earlier_asking_wrote_with_this_fix_is_answered_as_written()
             files=DONT_CARE_FILES,
             message=DONT_CARE_MESSAGE,
             settings=some_repository_settings(),
-            get=repository.get,
-            post=repository.post,
+            github=an_api_over(repository),
             sleep=repository.sleep,
             repository=DONT_CARE_REPOSITORY
         )) \
@@ -719,8 +700,7 @@ def test_a_branch_an_earlier_asking_wrote_is_logged_as_written_at_that_asking_s_
                 files=DONT_CARE_FILES,
                 message=DONT_CARE_MESSAGE,
                 settings=some_repository_settings(),
-                get=repository.get,
-                post=repository.post,
+                github=an_api_over(repository),
                 sleep=repository.sleep,
                 repository=DONT_CARE_REPOSITORY
             )
@@ -754,8 +734,7 @@ def test_a_branch_an_earlier_asking_wrote_before_the_base_moved_on_is_answered_a
             files=DONT_CARE_FILES,
             message=DONT_CARE_MESSAGE,
             settings=some_repository_settings(),
-            get=repository.get,
-            post=repository.post,
+            github=an_api_over(repository),
             sleep=repository.sleep,
             repository=DONT_CARE_REPOSITORY
         )) \
@@ -786,8 +765,7 @@ def test_a_branch_holding_other_work_under_the_name_is_refused_plainly_and_left_
             files=DONT_CARE_FILES,
             message=DONT_CARE_MESSAGE,
             settings=some_repository_settings(),
-            get=repository.get,
-            post=repository.post,
+            github=an_api_over(repository),
             sleep=repository.sleep,
             repository=DONT_CARE_REPOSITORY
         ))) \
@@ -816,8 +794,7 @@ def test_a_write_github_failed_is_said_in_github_s_own_terms() -> None:
             files=DONT_CARE_FILES,
             message=DONT_CARE_MESSAGE,
             settings=some_repository_settings(),
-            get=repository.get,
-            post=repository.post,
+            github=an_api_over(repository),
             sleep=repository.sleep,
             repository=DONT_CARE_REPOSITORY
         ))) \
@@ -849,8 +826,7 @@ def test_a_branch_written_is_logged(caplog: pytest.LogCaptureFixture) -> None:
                 files=DONT_CARE_FILES,
                 message=DONT_CARE_MESSAGE,
                 settings=some_repository_settings(),
-                get=repository.get,
-                post=repository.post,
+                github=an_api_over(repository),
                 repository=DONT_CARE_REPOSITORY
             )
         ) \
@@ -914,9 +890,9 @@ def _a_branch_was_created(repository: _Repository,
     return assertion
 
 
-def _a_request_was_made_to(call: Any, path: str) -> Assertion[Any]:
+def _a_request_was_made_to(call: Mock, path: str) -> Assertion[Any]:
     def assertion(_: Any) -> bool:
-        addressed = [made.args[0] for made in call.call_args_list]
+        addressed = the_addresses_asked_of(call)
 
         if not any(url.endswith(path) for url in addressed):
             raise AssertionError(
@@ -930,9 +906,9 @@ def _a_request_was_made_to(call: Any, path: str) -> Assertion[Any]:
 
 def _the_only_branch_read_was(repository: _Repository, branch: str) -> Assertion[Any]:
     def assertion(_: Any) -> bool:
-        read = {made.args[0].split("/git/ref/heads/")[1]
-                for made in repository.get.call_args_list
-                if "/git/ref/heads/" in made.args[0]}
+        read = {address.split("/git/ref/heads/")[1]
+                for address in the_addresses_asked_of(repository.get)
+                if "/git/ref/heads/" in address}
 
         if read != {branch}:
             raise AssertionError(
@@ -1038,7 +1014,7 @@ def _the_commit_was_written_as(repository: _Repository, message: str) -> Asserti
 
 def _the_branch_was_created_last(repository: _Repository) -> Assertion[Any]:
     def assertion(_: Any) -> bool:
-        addressed = [made.args[0] for made in repository.post.call_args_list]
+        addressed = the_addresses_asked_of(repository.post)
 
         if not addressed or not addressed[-1].endswith(REFS):
             raise AssertionError(
@@ -1060,7 +1036,7 @@ def test_a_base_whose_tree_is_not_named_has_nothing_written_over_it(
     # Read as text, a null is a tree called `None`, and the fix would be written
     # over it.
     repository = a_repository_holding(SOME_BASE_COMMIT)
-    repository.get.side_effect = lambda dont_care_url, **_: _an_answer(a_commit)
+    repository.get.side_effect = lambda dont_care_request: _an_answer(a_commit)
 
     Scenario() \
         .when(attempting(lambda: commit_to_new_branch(
@@ -1069,8 +1045,7 @@ def test_a_base_whose_tree_is_not_named_has_nothing_written_over_it(
             files=DONT_CARE_FILES,
             message=DONT_CARE_MESSAGE,
             settings=some_repository_settings(),
-            get=repository.get,
-            post=repository.post,
+            github=an_api_over(repository),
             sleep=repository.sleep,
             repository=DONT_CARE_REPOSITORY
         ))) \
@@ -1100,8 +1075,7 @@ def test_an_object_written_and_not_named_leaves_no_branch_behind(endpoint: str,
             files=DONT_CARE_FILES,
             message=DONT_CARE_MESSAGE,
             settings=some_repository_settings(),
-            get=repository.get,
-            post=repository.post,
+            github=an_api_over(repository),
             sleep=repository.sleep,
             repository=DONT_CARE_REPOSITORY
         ))) \
@@ -1114,23 +1088,25 @@ def test_an_object_written_and_not_named_leaves_no_branch_behind(endpoint: str,
         )
 
 
-def _writing_but_answering(endpoint: str, answer: dict[str, Any]) -> _Answering:
+def _writing_but_answering(endpoint: str, answer: dict[str, Any]) -> Answers:
     """A repository that takes every write, and answers one endpoint's with
     `answer`."""
     answering = _writing()
 
-    def answered(url: str, **called: Any) -> httpx2.Response:
+    def answered(request: httpx2.Request) -> httpx2.Response:
+        url = str(request.url)
+
         if url.endswith(endpoint):
             return _an_answer(answer, status_code=201)
 
-        return answering(url, **called)
+        return answering(request)
 
     return answered
 
 
 def _nothing_was_written(repository: _Repository) -> Assertion[Any]:
     def assertion(_: Any) -> bool:
-        written = [made.args[0] for made in repository.post.call_args_list]
+        written = the_addresses_asked_of(repository.post)
 
         if written:
             raise AssertionError(f"Expected nothing to be written, and {written} were.")
@@ -1157,9 +1133,9 @@ def _no_branch_was_created(repository: _Repository) -> Assertion[Any]:
 def _posted(repository: _Repository, to: str) -> list[dict[str, Any]]:
     """Every body sent to one endpoint, in the order it was sent."""
     return [
-        made.kwargs["json"]
-        for made in repository.post.call_args_list
-        if made.args[0].endswith(to)
+        what_was_sent_in(made)
+        for made in the_requests_to(repository.post)
+        if str(made.url).endswith(to)
     ]
 
 
@@ -1177,14 +1153,10 @@ def _the_one(written: list[dict[str, Any]], what: str) -> dict[str, Any]:
 
 
 def _an_answer(body: dict[str, Any], status_code: int = 200) -> httpx2.Response:
-    return httpx2.Response(
-        status_code=status_code,
-        json=body,
-        request=httpx2.Request("GET", "http://github.invalid/")
-    )
+    return httpx2.Response(status_code=status_code, json=body)
 
 
-def _reading(commit: str, base_moved_to: str | None = None) -> _Answering:
+def _reading(commit: str, base_moved_to: str | None = None) -> Answers:
     """Answers the reads by the URL asked for rather than by their order.
 
     A list of canned responses has to be re-counted every time the module reads
@@ -1198,7 +1170,9 @@ def _reading(commit: str, base_moved_to: str | None = None) -> _Answering:
     a branch that does not exist, since the branch a fix is written to is
     looked for before it is created.
     """
-    def answer(url: str, **_: Any) -> httpx2.Response:
+    def answer(request: httpx2.Request) -> httpx2.Response:
+        url = str(request.url)
+
         if base_moved_to is not None and url.endswith(f"/git/ref/heads/{SOME_BASE_BRANCH}"):
             return _an_answer({"object": {"sha": base_moved_to}})
 
@@ -1216,21 +1190,25 @@ def _reading(commit: str, base_moved_to: str | None = None) -> _Answering:
     return answer
 
 
-def _reading_but_refusing_the_commit(commit: str) -> _Answering:
+def _reading_but_refusing_the_commit(commit: str) -> Answers:
     answering = _reading(commit)
 
-    def answer(url: str, **called: Any) -> httpx2.Response:
+    def answer(request: httpx2.Request) -> httpx2.Response:
+        url = str(request.url)
+
         if f"/git/commits/{commit}" in url:
             return _an_answer({"message": NOTHING_THERE_SAID_WHY}, status_code=NOTHING_THERE_STATUS)
 
-        return answering(url, **called)
+        return answering(request)
 
     return answer
 
 
-def _writing() -> _Answering:
+def _writing() -> Answers:
     """Answers the three writes by the URL written to, for the same reason."""
-    def answer(url: str, **_: Any) -> httpx2.Response:
+    def answer(request: httpx2.Request) -> httpx2.Response:
+        url = str(request.url)
+
         if url.endswith(TREES):
             return _an_answer({"sha": SOME_WRITTEN_TREE}, status_code=201)
 
@@ -1247,20 +1225,22 @@ def _writing() -> _Answering:
     return answer
 
 
-def _refusing(endpoint: str, *, status_code: int, saying: str) -> _Answering:
+def _refusing(endpoint: str, *, status_code: int, saying: str) -> Answers:
     """A repository that answers every write but the one endpoint named."""
     answering = _writing()
 
-    def answer(url: str, **called: Any) -> httpx2.Response:
+    def answer(request: httpx2.Request) -> httpx2.Response:
+        url = str(request.url)
+
         if url.endswith(endpoint):
             return _an_answer({"message": saying}, status_code=status_code)
 
-        return answering(url, **called)
+        return answering(request)
 
     return answer
 
 
-def _refusing_a_branch_that_exists() -> _Answering:
+def _refusing_a_branch_that_exists() -> Answers:
     """A repository that answers every write but the branch, which it refuses
     as GitHub refuses a branch already there."""
     return _refusing(REFS, status_code=A_BRANCH_THAT_EXISTS_STATUS,
@@ -1285,18 +1265,20 @@ def _refused_as_existing_and_found_already(repository: _Repository,
 def _failing_once(endpoint: str,
                   *,
                   status_code: int,
-                  answering: _Answering | None = None) -> _Answering:
+                  answering: Answers | None = None) -> Answers:
     """A repository whose first request to the endpoint named fails, and which
     answers every other as `answering` does - a write, where that is not said."""
     answering = answering or _writing()
     failed: list[str] = []
 
-    def answer(url: str, **called: Any) -> httpx2.Response:
+    def answer(request: httpx2.Request) -> httpx2.Response:
+        url = str(request.url)
+
         if url.endswith(endpoint) and not failed:
             failed.append(url)
             return _an_answer({}, status_code=status_code)
 
-        return answering(url, **called)
+        return answering(request)
 
     return answer
 
@@ -1304,19 +1286,21 @@ def _failing_once(endpoint: str,
 def _reading_and_finding_once_created(repository: _Repository,
                                       branch: str,
                                       *,
-                                      at: str) -> _Answering:
+                                      at: str) -> Answers:
     """The reads, and the branch named not there until it was asked for - and
     then found pointing at `at`, the commit this call wrote."""
     answering = _reading(SOME_BASE_COMMIT)
 
-    def answer(url: str, **called: Any) -> httpx2.Response:
+    def answer(request: httpx2.Request) -> httpx2.Response:
+        url = str(request.url)
+
         if url.endswith(f"/git/ref/heads/{branch}") and _posted(repository, REFS):
             return _an_answer({"object": {"sha": at}})
 
         if url.endswith(f"/git/commits/{at}"):
             return _an_answer({"sha": at, "tree": {"sha": SOME_WRITTEN_TREE}})
 
-        return answering(url, **called)
+        return answering(request)
 
     return answer
 
@@ -1325,19 +1309,21 @@ def _reading_and_finding_already(branch: str,
                                  *,
                                  at: str,
                                  whose_tree: str,
-                                 base_moved_to: str | None = None) -> _Answering:
+                                 base_moved_to: str | None = None) -> Answers:
     """The reads, and the branch named there before anything was asked -
     pointing at `at`, a commit whose tree is `whose_tree`."""
     answering = _reading(SOME_BASE_COMMIT, base_moved_to=base_moved_to)
 
-    def answer(url: str, **called: Any) -> httpx2.Response:
+    def answer(request: httpx2.Request) -> httpx2.Response:
+        url = str(request.url)
+
         if url.endswith(f"/git/ref/heads/{branch}"):
             return _an_answer({"object": {"sha": at}})
 
         if url.endswith(f"/git/commits/{at}"):
             return _an_answer({"sha": at, "tree": {"sha": whose_tree}})
 
-        return answering(url, **called)
+        return answering(request)
 
     return answer
 
@@ -1359,9 +1345,9 @@ def _written_times(repository: _Repository, to: str, times: int) -> Assertion[An
 def _no_request_carried_a_credential(repository: _Repository) -> Assertion[Any]:
     def assertion(_: Any) -> bool:
         carried = [
-            made.kwargs["headers"][AUTHORIZATION_HEADER]
-            for made in [*repository.get.call_args_list, *repository.post.call_args_list]
-            if AUTHORIZATION_HEADER in made.kwargs.get("headers", {})
+            made.headers[AUTHORIZATION_HEADER]
+            for made in [*the_requests_to(repository.get), *the_requests_to(repository.post)]
+            if AUTHORIZATION_HEADER in made.headers
         ]
 
         if carried:
@@ -1376,9 +1362,13 @@ def _no_request_carried_a_credential(repository: _Repository) -> Assertion[Any]:
 
 class _Repository:
     def __init__(self) -> None:
-        self.get: Any = create_autospec(httpx2.get)
-        self.post: Any = create_autospec(httpx2.post)
+        self.get = Mock()
+        self.post = Mock()
         self.sleep: Any = create_autospec(time.sleep)
+
+    def __call__(self, request: httpx2.Request) -> httpx2.Response:
+        """What answers it: `get` a read, `post` a write."""
+        return reads_and_writes(get=self.get, post=self.post)(request)
 
 
 def a_repository_holding(commit: str) -> _Repository:

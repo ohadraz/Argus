@@ -2,7 +2,7 @@
 
 What the port promises, asked of each adapter over one seed: the BambooHR
 adapter against `bamboohr_double`, served in-process and answering through its
-`asking` seam, and the in-memory double (`pay_band_source_double`). A promise
+`transport` seam, and the in-memory double (`pay_band_source_double`). A promise
 one keeps and the other does not fails here, so the double cannot drift from
 the port, and the port names nothing only BambooHR's wire could answer.
 
@@ -16,12 +16,12 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from decimal import Decimal
-from functools import partial
 
+import httpx2
 import pytest
 from argus_testkit import Scenario, an_error_was_raised, as_handed, attempting, the_answer_was
 from pay_band_source import PayBand, PayBandSource, PayBandSourceUnavailable
-from pay_band_source.bamboohr_adapter import pay_bands
+from pay_band_source.bamboohr_adapter import BambooHr
 from pay_band_source.bamboohr_settings import BambooHrSettings
 from pay_band_source_double import HeldLevel, InMemoryPayBands, PayBandsState
 
@@ -54,13 +54,14 @@ def _in_memory(state: PayBandsState, *, unreachable: bool = False) -> PayBandSou
 
 
 def _bamboohr(state: PayBandsState, *, unreachable: bool = False) -> PayBandSource:
-    return partial(pay_bands,
-                   as_handed(BambooHrSettings)(hr_api_key=DONT_CARE_KEY,
-                                               hr_base_url=DONT_CARE_URL,
-                                               hr_timeout_seconds=DONT_CARE_TIMEOUT_SECONDS),
-                   working_hours_a_year=DONT_CARE_WORKING_YEAR,
-                   asking=bamboohr_nothing_reaches() if unreachable
-                   else bamboohr_holding(state))
+    return BambooHr(
+        as_handed(BambooHrSettings)(hr_api_key=DONT_CARE_KEY,
+                                    hr_base_url=DONT_CARE_URL,
+                                    hr_timeout_seconds=DONT_CARE_TIMEOUT_SECONDS),
+        transport=httpx2.MockTransport(bamboohr_nothing_reaches() if unreachable
+                                       else bamboohr_holding(state)),
+        working_hours_a_year=DONT_CARE_WORKING_YEAR
+    )
 
 
 type _StandsUp = Callable[..., PayBandSource]

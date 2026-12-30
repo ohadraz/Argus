@@ -37,9 +37,6 @@ from code_host.github.answers import what_went_wrong
 
 logger = logging.getLogger(__name__)
 
-HttpGet = Callable[..., httpx2.Response]
-HttpPost = Callable[..., httpx2.Response]
-
 # The first status a server answers its own fault with, rather than the
 # request's.
 _A_SERVER_FAULT: Final = 500

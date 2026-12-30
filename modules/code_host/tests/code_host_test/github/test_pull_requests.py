@@ -16,7 +16,7 @@ from __future__ import annotations
 import logging
 import time
 from typing import Any
-from unittest.mock import create_autospec
+from unittest.mock import Mock, create_autospec
 
 import httpx2
 import pytest
@@ -34,6 +34,14 @@ from code_host.github.pull_requests import open_pull_request
 from core import AUTHORIZATION_HEADER, BEARER_SCHEME
 
 from code_host_test.framework.assertions import the_error_did_not_mention
+from code_host_test.framework.requests import (
+    Answers,
+    an_api_over,
+    reads_and_writes,
+    the_last_request_to,
+    the_requests_to,
+    what_was_sent_in,
+)
 from code_host_test.framework.settings import DONT_CARE_REPOSITORY, some_repository_settings
 
 DONT_CARE_BRANCH = "dont-care-branch"
@@ -62,8 +70,7 @@ def test_a_fix_is_proposed_from_its_own_branch_against_the_one_it_fixes() -> Non
                 title=DONT_CARE_TITLE,
                 body=DONT_CARE_BODY,
                 settings=some_repository_settings(),
-                post=repository.post,
-                get=repository.get,
+                github=an_api_over(repository),
                 repository=DONT_CARE_REPOSITORY
             )
         ) \
@@ -90,8 +97,7 @@ def test_a_proposed_fix_is_opened_as_a_draft() -> None:
                 title=DONT_CARE_TITLE,
                 body=DONT_CARE_BODY,
                 settings=some_repository_settings(),
-                post=repository.post,
-                get=repository.get,
+                github=an_api_over(repository),
                 repository=DONT_CARE_REPOSITORY
             )
         ) \
@@ -119,8 +125,7 @@ def test_a_proposed_fix_carries_the_words_it_was_given() -> None:
                 title=some_title,
                 body=some_body,
                 settings=some_repository_settings(),
-                post=repository.post,
-                get=repository.get,
+                github=an_api_over(repository),
                 repository=DONT_CARE_REPOSITORY
             )
         ) \
@@ -146,8 +151,7 @@ def test_a_proposed_fix_addresses_the_repository_it_is_proposed_to() -> None:
                 title=DONT_CARE_TITLE,
                 body=DONT_CARE_BODY,
                 settings=some_repository_settings(api_url=some_api_url),
-                post=repository.post,
-                get=repository.get,
+                github=an_api_over(repository),
                 repository=some_repository
             )
         ) \
@@ -176,8 +180,7 @@ def test_a_proposed_fix_is_written_under_the_credential_that_can_write() -> None
                 title=DONT_CARE_TITLE,
                 body=DONT_CARE_BODY,
                 settings=some_repository_settings(token=some_token),
-                post=repository.post,
-                get=repository.get,
+                github=an_api_over(repository),
                 repository=DONT_CARE_REPOSITORY
             )
         ) \
@@ -202,8 +205,7 @@ def test_a_pull_request_opened_with_no_credential_configured_carries_none() -> N
                 title=DONT_CARE_TITLE,
                 body=DONT_CARE_BODY,
                 settings=some_repository_settings(token=""),
-                post=repository.post,
-                get=repository.get,
+                github=an_api_over(repository),
                 repository=DONT_CARE_REPOSITORY
             )
         ) \
@@ -234,8 +236,7 @@ def test_an_opened_pull_request_carries_where_a_human_can_read_it() -> None:
                 title=DONT_CARE_TITLE,
                 body=DONT_CARE_BODY,
                 settings=some_repository_settings(),
-                post=repository.post,
-                get=repository.get,
+                github=an_api_over(repository),
                 repository=DONT_CARE_REPOSITORY
             )
         ) \
@@ -255,8 +256,7 @@ def test_a_repository_that_refuses_is_not_reported_as_a_pull_request_opened() ->
     repository = a_repository_that_opens_pull_requests()
     repository.post.return_value = httpx2.Response(
         status_code=422,
-        json={"message": "No commits between main and argus/fix"},
-        request=httpx2.Request("POST", "http://github.invalid/")
+        json={"message": "No commits between main and argus/fix"}
     )
 
     Scenario() \
@@ -266,8 +266,7 @@ def test_a_repository_that_refuses_is_not_reported_as_a_pull_request_opened() ->
             title=DONT_CARE_TITLE,
             body=DONT_CARE_BODY,
             settings=some_repository_settings(),
-            post=repository.post,
-            get=repository.get,
+            github=an_api_over(repository),
             sleep=repository.sleep,
             repository=DONT_CARE_REPOSITORY
         ))) \
@@ -296,8 +295,7 @@ def test_a_refusal_carries_what_the_repository_said_was_wrong() -> None:
         json={"message": "Validation Failed", "errors": [
             {"resource": "PullRequest", "field": "body",
              "message": said_what_was_wrong}
-        ]},
-        request=httpx2.Request("POST", "http://github.invalid/")
+        ]}
     )
 
     Scenario() \
@@ -307,8 +305,7 @@ def test_a_refusal_carries_what_the_repository_said_was_wrong() -> None:
             title=DONT_CARE_TITLE,
             body=DONT_CARE_BODY,
             settings=some_repository_settings(),
-            post=repository.post,
-            get=repository.get,
+            github=an_api_over(repository),
             sleep=repository.sleep,
             repository=DONT_CARE_REPOSITORY
         ))) \
@@ -333,8 +330,7 @@ def test_an_unreachable_repository_is_not_reported_as_a_pull_request_opened() ->
             title=DONT_CARE_TITLE,
             body=DONT_CARE_BODY,
             settings=some_repository_settings(),
-            post=repository.post,
-            get=repository.get,
+            github=an_api_over(repository),
             sleep=repository.sleep,
             repository=DONT_CARE_REPOSITORY
         ))) \
@@ -352,11 +348,7 @@ def test_a_repository_answering_without_a_pull_request_is_not_reported_as_one() 
     # the number as absent-but-fine would record a proposal with no proposal
     # behind it.
     repository = a_repository_that_opens_pull_requests()
-    repository.post.return_value = httpx2.Response(
-        status_code=200,
-        json={},
-        request=httpx2.Request("POST", "http://github.invalid/")
-    )
+    repository.post.return_value = httpx2.Response(status_code=200, json={})
 
     Scenario() \
         .when(attempting(lambda: open_pull_request(
@@ -365,8 +357,7 @@ def test_a_repository_answering_without_a_pull_request_is_not_reported_as_one() 
             title=DONT_CARE_TITLE,
             body=DONT_CARE_BODY,
             settings=some_repository_settings(),
-            post=repository.post,
-            get=repository.get,
+            github=an_api_over(repository),
             sleep=repository.sleep,
             repository=DONT_CARE_REPOSITORY
         ))) \
@@ -380,15 +371,9 @@ def test_a_repository_answering_without_a_pull_request_is_not_reported_as_one() 
 @pytest.mark.unit
 @pytest.mark.parametrize("answer", [
     pytest.param(httpx2.ConnectError("connection refused"), id="nobody-answers"),
-    pytest.param(httpx2.Response(
-        200, text="<html>login</html>", request=httpx2.Request("POST", "http://github.invalid/")
-    ), id="a-page"),
-    pytest.param(httpx2.Response(
-        200, json={}, request=httpx2.Request("POST", "http://github.invalid/")
-    ), id="no-pull-request"),
-    pytest.param(httpx2.Response(
-        401, request=httpx2.Request("POST", "http://bobi:kuki-password@github.invalid/")
-    ), id="an-error-status")
+    pytest.param(httpx2.Response(200, text="<html>login</html>"), id="a-page"),
+    pytest.param(httpx2.Response(200, json={}), id="no-pull-request"),
+    pytest.param(httpx2.Response(401), id="an-error-status")
 ])
 def test_no_failure_says_the_password_in_github_s_address(
     answer: httpx2.Response | httpx2.ConnectError
@@ -404,8 +389,7 @@ def test_no_failure_says_the_password_in_github_s_address(
             title=DONT_CARE_TITLE,
             body=DONT_CARE_BODY,
             settings=some_repository_settings(f"http://bobi:{some_password}@github.invalid"),
-            post=repository.post,
-            get=repository.get,
+            github=an_api_over(repository),
             sleep=repository.sleep,
             repository=DONT_CARE_REPOSITORY
         ))) \
@@ -435,8 +419,7 @@ def test_a_pull_request_github_failed_to_open_for_a_moment_is_opened_on_the_next
             title=DONT_CARE_TITLE,
             body=DONT_CARE_BODY,
             settings=some_repository_settings(retries=SOME_RETRIES),
-            post=repository.post,
-            get=repository.get,
+            github=an_api_over(repository),
             sleep=repository.sleep,
             repository=DONT_CARE_REPOSITORY
         )) \
@@ -463,8 +446,7 @@ def test_a_pull_request_asked_for_again_is_logged_naming_its_branch_and_reposito
             title=DONT_CARE_TITLE,
             body=DONT_CARE_BODY,
             settings=some_repository_settings(retries=SOME_RETRIES),
-            post=repository.post,
-            get=repository.get,
+            github=an_api_over(repository),
             sleep=repository.sleep,
             repository=DONT_CARE_REPOSITORY
         )) \
@@ -498,8 +480,7 @@ def test_a_pull_request_opened_despite_a_500_is_read_back_rather_than_opened_aga
             title=DONT_CARE_TITLE,
             body=DONT_CARE_BODY,
             settings=some_repository_settings(retries=SOME_RETRIES),
-            post=repository.post,
-            get=repository.get,
+            github=an_api_over(repository),
             sleep=repository.sleep,
             repository=DONT_CARE_REPOSITORY
         )) \
@@ -535,8 +516,7 @@ def test_a_pull_request_already_open_from_the_branch_is_read_back_rather_than_op
             title=DONT_CARE_TITLE,
             body=DONT_CARE_BODY,
             settings=some_repository_settings(),
-            post=repository.post,
-            get=repository.get,
+            github=an_api_over(repository),
             sleep=repository.sleep,
             repository=DONT_CARE_REPOSITORY
         )) \
@@ -565,8 +545,7 @@ def test_a_pull_request_github_failed_to_open_is_said_in_github_s_own_terms() ->
             title=DONT_CARE_TITLE,
             body=DONT_CARE_BODY,
             settings=some_repository_settings(),
-            post=repository.post,
-            get=repository.get,
+            github=an_api_over(repository),
             sleep=repository.sleep,
             repository=DONT_CARE_REPOSITORY
         ))) \
@@ -597,8 +576,7 @@ def test_a_pull_request_opened_is_logged(caplog: pytest.LogCaptureFixture) -> No
                 title=DONT_CARE_TITLE,
                 body=DONT_CARE_BODY,
                 settings=some_repository_settings(),
-                post=repository.post,
-                get=repository.get,
+                github=an_api_over(repository),
                 repository=DONT_CARE_REPOSITORY
             )
         ) \
@@ -652,7 +630,7 @@ def _the_request_body_said(repository: _Repository,
 
 def _the_request_went_to(repository: _Repository, url: str) -> Assertion[Any]:
     def assertion(_: Any) -> bool:
-        addressed = repository.post.call_args.args[0]
+        addressed = str(the_last_request_to(repository.post).url)
 
         if addressed != url:
             raise AssertionError(f"Expected a request to [{url}], got [{addressed}].")
@@ -665,7 +643,7 @@ def _the_request_went_to(repository: _Repository, url: str) -> Assertion[Any]:
 def _the_request_was_authorized_with(repository: _Repository,
                                      credential: str | None) -> Assertion[Any]:
     def assertion(_: Any) -> bool:
-        sent = repository.post.call_args.kwargs["headers"].get(AUTHORIZATION_HEADER)
+        sent = the_last_request_to(repository.post).headers.get(AUTHORIZATION_HEADER)
 
         if sent != credential:
             raise AssertionError(
@@ -703,31 +681,24 @@ def _the_pull_request_is_readable_at(url: str) -> Assertion[Any]:
 
 
 def _request_body(repository: _Repository) -> dict[str, Any]:
-    body: dict[str, Any] = repository.post.call_args.kwargs["json"]
+    body: dict[str, Any] = what_was_sent_in(the_last_request_to(repository.post))
 
     return body
 
 
 def _github_failed(status_code: int) -> httpx2.Response:
-    return httpx2.Response(
-        status_code=status_code,
-        request=httpx2.Request("POST", "http://github.invalid/")
-    )
+    return httpx2.Response(status_code=status_code)
 
 
 def _the_pull_requests_open(open_now: list[dict[str, Any]]) -> httpx2.Response:
-    return httpx2.Response(
-        status_code=200,
-        json=open_now,
-        request=httpx2.Request("GET", "http://github.invalid/")
-    )
+    return httpx2.Response(status_code=200, json=open_now)
 
 
 def _open_once_asked_for(repository: _Repository,
-                         open_now: list[dict[str, Any]]) -> Any:
+                         open_now: list[dict[str, Any]]) -> Answers:
     """Nothing open from the branch until a pull request was asked for, and
     `open_now` after - one GitHub opened while answering otherwise."""
-    def answer(url: str, **_: Any) -> httpx2.Response:
+    def answer(_: httpx2.Request) -> httpx2.Response:
         return _the_pull_requests_open(open_now if repository.post.called else [])
 
     return answer
@@ -753,7 +724,7 @@ def _the_open_pull_requests_were_looked_for(repository: _Repository,
     """Asked for by the branch, owner first, as GitHub filters on it: a look
     for every open pull request would pass another proposal off as this one."""
     def assertion(_: Any) -> bool:
-        asked = [made.kwargs.get("params") for made in repository.get.call_args_list]
+        asked = [dict(made.url.params) for made in the_requests_to(repository.get)]
         wanted = {"head": head, "base": base, "state": "open"}
 
         if wanted not in asked:
@@ -768,9 +739,13 @@ def _the_open_pull_requests_were_looked_for(repository: _Repository,
 
 class _Repository:
     def __init__(self) -> None:
-        self.post: Any = create_autospec(httpx2.post)
-        self.get: Any = create_autospec(httpx2.get)
+        self.post = Mock()
+        self.get = Mock()
         self.sleep: Any = create_autospec(time.sleep)
+
+    def __call__(self, request: httpx2.Request) -> httpx2.Response:
+        """What answers it: `get` a read, `post` a write."""
+        return reads_and_writes(get=self.get, post=self.post)(request)
 
 
 def a_repository_that_opens_pull_requests(
@@ -780,8 +755,7 @@ def a_repository_that_opens_pull_requests(
     repository = _Repository()
     repository.post.return_value = httpx2.Response(
         status_code=201,
-        json={"number": number, "html_url": url},
-        request=httpx2.Request("POST", "http://github.invalid/")
+        json={"number": number, "html_url": url}
     )
     # Nothing open from the branch, as for every fix not yet proposed.
     repository.get.return_value = _the_pull_requests_open([])

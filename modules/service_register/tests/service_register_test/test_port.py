@@ -1,8 +1,8 @@
 """The service register's port, as every adapter of it answers.
 
 What the port promises, asked of each adapter over one seed: the Target
-Service's register, answered by `framework/register_world.py` through its `get`
-seam, and the in-memory double (`service_register_double`). A promise one keeps
+Service's register, answered by `framework/register_world.py` through its
+`transport` seam, and the in-memory double (`service_register_double`). A promise one keeps
 and the other does not fails here, so the double cannot drift from the port, and
 the port names nothing only the register's wire could answer.
 
@@ -15,6 +15,7 @@ from __future__ import annotations
 
 from typing import Protocol
 
+import httpx2
 import pytest
 from argus_testkit import (
     Scenario,
@@ -72,8 +73,10 @@ def _in_memory(state: RegisterState, *, unreachable: bool = False) -> ServiceReg
 def _target_service(state: RegisterState, *, unreachable: bool = False) -> ServiceRegister:
     return TargetServiceRegister(
         DONT_CARE_SETTINGS,
-        get=a_register_nothing_reaches() if unreachable
-        else a_register_holding(state, DONT_CARE_SETTINGS)
+        transport=httpx2.MockTransport(
+            a_register_nothing_reaches() if unreachable
+            else a_register_holding(state, DONT_CARE_SETTINGS)
+        )
     )
 
 

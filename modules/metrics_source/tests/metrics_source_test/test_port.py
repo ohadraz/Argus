@@ -19,6 +19,7 @@ import math
 from datetime import UTC, datetime, timedelta
 from typing import Protocol
 
+import httpx2
 import pytest
 from argus_testkit import (
     Scenario,
@@ -43,7 +44,7 @@ from metrics_source import (
     SeriesClassifier,
     SeriesKind,
 )
-from metrics_source.prometheus_adapter import QUERIES, buckets_between, what_the_series_is
+from metrics_source.prometheus_adapter import QUERIES, Prometheus
 from metrics_source_double import HeldSeries, InMemoryMetrics, MetricsState
 
 from metrics_source_test.framework import PrometheusWorld, prometheus_settings
@@ -114,14 +115,8 @@ def _in_memory(state: MetricsState, *, unreachable: bool = False) -> MetricsSour
 def _prometheus(state: MetricsState, *, unreachable: bool = False) -> MetricsSource:
     world = PrometheusWorld(state, unreachable=unreachable)
 
-    def source(service: str,
-               started_at: datetime,
-               ended_at: datetime,
-               rule_series: RuleSeries | None) -> list[MetricBucket]:
-        return buckets_between(service, started_at, ended_at, prometheus_settings(), world.get,
-                               rule_series=rule_series, reported_by=state.service)
-
-    return source
+    return Prometheus(prometheus_settings(), transport=httpx2.MockTransport(world.answer),
+                      reported_by=state.service)
 
 
 def _the_in_memory_classifier(state: MetricsState,
@@ -134,10 +129,7 @@ def _the_prometheus_classifier(state: MetricsState,
                                *,
                                unreachable: bool = False) -> SeriesClassifier:
     """Reads no source at all, so there is nothing for `unreachable` to stop."""
-    def classify(service: str, query: SeriesQuery, /) -> SeriesKind:
-        return what_the_series_is(service, query, prometheus_settings())
-
-    return classify
+    return Prometheus(prometheus_settings(), reported_by=state.service).classify
 
 
 EVERY_ADAPTER = pytest.mark.parametrize("stand_up", [

@@ -17,8 +17,9 @@ from __future__ import annotations
 import logging
 import traceback
 from datetime import UTC, datetime, timedelta
+from http import HTTPMethod
 from typing import Any, cast
-from unittest.mock import create_autospec
+from unittest.mock import Mock, create_autospec
 
 import httpx2
 import pytest
@@ -72,6 +73,7 @@ from alerting_platform.grafana import (
     REDUCE,
     REF_ID,
     RELATIVE_TIME_RANGE,
+    REQUEST_TIMEOUT_SECONDS,
     RULE_DEFINITION_PATH,
     RULE_GROUP,
     RULE_GROUP_PATH,
@@ -111,9 +113,16 @@ from evidence_contract import (
     Unit,
     WorseWhen,
 )
+from http_applying import open_client
 from pydantic import ValidationError
 
-from alerting_platform_test.framework import FIRING, NO_DATA
+from alerting_platform_test.framework import (
+    FIRING,
+    NO_DATA,
+    Answers,
+    a_grafana_answering,
+    a_grafana_nothing_reaches,
+)
 
 SOME_RULE = "some-rule"
 SOME_OTHER_RULE = "some-other-rule"
@@ -187,6 +196,9 @@ HOWEVER_NO_DATA_IS_READ = pytest.mark.parametrize("no_data_state", [
 # does not follow, and so never names.
 A_MATH_STEP = "math"
 A_RANGE_EVALUATOR = "outside_range"
+
+# What a proxy in front of Grafana serves where Grafana is not there to.
+A_PAGE = "<html>Bad Gateway</html>"
 
 
 @pytest.mark.unit
@@ -959,13 +971,9 @@ def test_an_answer_missing_a_field_it_is_read_by_is_unreadable(missing: str) -> 
 
 @pytest.mark.unit
 def test_grafana_answering_with_an_error_is_unreadable() -> None:
-    a_refusing_get = create_autospec(httpx2.get)
-    a_refusing_get.return_value = httpx2.Response(500, request=a_request())
-
     Scenario() \
-        .when(
-            attempting(lambda: fetch_from_grafana(DONT_CARE_PATH, a_settings(), get=a_refusing_get))
-        ) \
+        .given(a_client := a_client_reaching(a_grafana_answering(500))) \
+        .when(attempting(lambda: fetch_from_grafana(DONT_CARE_PATH, a_settings(), a_client))) \
         .then(all_of(
             an_error_was_raised(AlertRuleUnreadable),
             # And not in the HTTP library's sentence, which says the address again.
@@ -977,15 +985,9 @@ def test_grafana_answering_with_an_error_is_unreadable() -> None:
 
 @pytest.mark.unit
 def test_grafana_out_of_reach_is_unreadable() -> None:
-    an_unreachable_get = create_autospec(httpx2.get)
-    an_unreachable_get.side_effect = httpx2.ConnectError("connection refused")
-
     Scenario() \
-        .when(
-            attempting(lambda: fetch_from_grafana(
-                DONT_CARE_PATH, a_settings(), get=an_unreachable_get
-            ))
-        ) \
+        .given(a_client := a_client_reaching(a_grafana_nothing_reaches())) \
+        .when(attempting(lambda: fetch_from_grafana(DONT_CARE_PATH, a_settings(), a_client))) \
         .then(all_of(
             an_error_was_raised(AlertRuleUnreadable),
             the_error_mentioned(f"could not read [{SOME_BASE_URL}{DONT_CARE_PATH}]: "
@@ -994,25 +996,20 @@ def test_grafana_out_of_reach_is_unreadable() -> None:
 
 
 @pytest.mark.unit
-@pytest.mark.parametrize("get", [
-    pytest.param(create_autospec(httpx2.get, side_effect=httpx2.ConnectError("refused")),
-                 id="nobody-answers"),
-    pytest.param(create_autospec(httpx2.get, return_value=httpx2.Response(
-        200, text="<html>Bad Gateway</html>",
-        request=httpx2.Request("GET", "http://grafana.invalid/api")
-    )), id="a-page"),
-    pytest.param(lambda url, **dont_care: httpx2.Response(
-        401, request=httpx2.Request("GET", url)
-    ), id="an-error-status")
+@pytest.mark.parametrize("grafana", [
+    pytest.param(a_grafana_nothing_reaches(), id="nobody-answers"),
+    pytest.param(a_grafana_answering(200, A_PAGE), id="a-page"),
+    pytest.param(a_grafana_answering(401), id="an-error-status")
 ])
-def test_no_failure_says_the_password_in_grafana_s_address(get: Any) -> None:
+def test_no_failure_says_the_password_in_grafana_s_address(grafana: Answers) -> None:
     some_password = "kuki-password"
     settings = as_handed(GrafanaSettings)(
         grafana_base_url=f"http://bobi:{some_password}@grafana.invalid", grafana_auth_token=""
     )
 
     Scenario() \
-        .when(attempting(lambda: fetch_from_grafana(DONT_CARE_PATH, settings, get=get))) \
+        .given(a_client := a_client_reaching(grafana)) \
+        .when(attempting(lambda: fetch_from_grafana(DONT_CARE_PATH, settings, a_client))) \
         .then(all_of(
             an_error_was_raised(AlertRuleUnreadable),
             the_error_mentioned(f"[http://grafana.invalid{DONT_CARE_PATH}]"),
@@ -1024,37 +1021,59 @@ def test_no_failure_says_the_password_in_grafana_s_address(get: Any) -> None:
 @pytest.mark.unit
 def test_an_answer_that_is_not_json_is_unreadable() -> None:
     # What a proxy in front of Grafana answers with when Grafana is not there to.
-    a_get_answering_a_page = create_autospec(httpx2.get)
-    a_get_answering_a_page.return_value = httpx2.Response(
-        200, text="<html>Bad Gateway</html>", request=a_request()
-    )
-
     Scenario() \
-        .when(
-            attempting(lambda: fetch_from_grafana(
-                DONT_CARE_PATH, a_settings(), get=a_get_answering_a_page
-            ))
-        ) \
+        .given(a_client := a_client_reaching(a_grafana_answering(200, A_PAGE))) \
+        .when(attempting(lambda: fetch_from_grafana(DONT_CARE_PATH, a_settings(), a_client))) \
         .then(an_error_was_raised(AlertRuleUnreadable))
 
 
 @pytest.mark.unit
 def test_a_credential_is_sent_as_a_bearer_token() -> None:
     some_token = "some-grafana-token"
-    a_get = an_answering_get()
 
     Scenario() \
-        .when(lambda: fetch_from_grafana(DONT_CARE_PATH, a_settings(some_token), get=a_get)) \
-        .then(_it_asked_with_the_credential(a_get, f"{BEARER_SCHEME} {some_token}"))
+        .given(
+            grafana := Mock(wraps=a_grafana_answering(200)),
+            a_client := a_client_reaching(grafana)
+        ) \
+        .when(lambda: fetch_from_grafana(DONT_CARE_PATH, a_settings(some_token), a_client)) \
+        .then(_it_was_asked_with_the_credential(grafana, f"{BEARER_SCHEME} {some_token}"))
 
 
 @pytest.mark.unit
 def test_no_credential_is_sent_where_none_is_configured() -> None:
-    a_get = an_answering_get()
+    Scenario() \
+        .given(
+            grafana := Mock(wraps=a_grafana_answering(200)),
+            a_client := a_client_reaching(grafana)
+        ) \
+        .when(lambda: fetch_from_grafana(DONT_CARE_PATH, a_settings(token=""), a_client)) \
+        .then(_it_was_asked_with_the_credential(grafana, None))
+
+
+@pytest.mark.unit
+def test_every_request_to_grafana_is_a_read_under_its_own_address_and_bounded() -> None:
+    # An incident waits on these answers, so none is waited for without end.
+    Scenario() \
+        .given(
+            grafana := Mock(wraps=a_grafana_served_as(a_grafana_holding(state=FIRING))),
+            alerting := Grafana(a_settings(), transport=httpx2.MockTransport(grafana))
+        ) \
+        .when(lambda: alerting.evaluation_of(SOME_RULE, service=SOME_SERVICE)) \
+        .then(_every_request_was_a_bounded_read(grafana, within=REQUEST_TIMEOUT_SECONDS))
+
+
+@pytest.mark.unit
+def test_a_source_that_was_closed_asks_nothing_more() -> None:
+    # Closed as the process that opened it ends, and its connections with it.
+    grafana = Mock(wraps=a_grafana_served_as(a_grafana_holding(state=FIRING)))
+    alerting = Grafana(a_settings(), transport=httpx2.MockTransport(grafana))
+    alerting.close()
 
     Scenario() \
-        .when(lambda: fetch_from_grafana(DONT_CARE_PATH, a_settings(token=""), get=a_get)) \
-        .then(_it_asked_with_the_credential(a_get, None))
+        .given(alerting) \
+        .when(attempting(lambda: alerting.evaluation_of(SOME_RULE, service=SOME_SERVICE))) \
+        .then(lambda dont_care: _nothing_was_asked(grafana))
 
 
 @pytest.mark.unit
@@ -1083,11 +1102,11 @@ def test_the_platform_says_where_a_rule_stands_as_the_grafana_it_was_given_answe
     # The port's question, put to the Grafana the deployment named, over HTTP.
     Scenario() \
         .given(
-            a_get := _a_get_answering_as(a_grafana_holding(state=FIRING))
+            alerting := Grafana(a_settings(), transport=httpx2.MockTransport(
+                a_grafana_served_as(a_grafana_holding(state=FIRING))
+            ))
         ) \
-        .when(
-            lambda: Grafana(a_settings(), get=a_get).evaluation_of(SOME_RULE, service=SOME_SERVICE)
-        ) \
+        .when(lambda: alerting.evaluation_of(SOME_RULE, service=SOME_SERVICE)) \
         .then(_the_service_is(ServiceUnderRule.NOT_NORMAL))
 
 
@@ -1095,16 +1114,16 @@ def test_the_platform_says_where_a_rule_stands_as_the_grafana_it_was_given_answe
 def test_the_platform_follows_a_rule_to_its_series_as_the_grafana_it_was_given_answers() -> None:
     Scenario() \
         .given(
-            a_get := _a_get_answering_as(a_grafana_defining(
-                a_query("A", SOME_QUERY),
-                a_reduce("B", of="A"),
-                a_threshold("C", of="B", evaluator=LT),
-                condition="C"
+            alerting := Grafana(a_settings(), transport=httpx2.MockTransport(
+                a_grafana_served_as(a_grafana_defining(
+                    a_query("A", SOME_QUERY),
+                    a_reduce("B", of="A"),
+                    a_threshold("C", of="B", evaluator=LT),
+                    condition="C"
+                ))
             ))
         ) \
-        .when(
-            lambda: Grafana(a_settings(), get=a_get).series_of(SOME_RULE)
-        ) \
+        .when(lambda: alerting.series_of(SOME_RULE)) \
         .then(_the_series_is(SOME_QUERY, "below", RuleLine(at=0.8, fires_on_it=False)))
 
 
@@ -1413,17 +1432,9 @@ def test_a_rule_grafana_will_not_define_is_logged_as_a_warning(
 def test_an_answer_that_is_not_json_is_said_to_be_none() -> None:
     # Grafana was reached, or whatever stands before it was. The parser's words
     # alone say nothing of either.
-    a_get_answering_a_page = create_autospec(httpx2.get)
-    a_get_answering_a_page.return_value = httpx2.Response(
-        200, text="<html>Bad Gateway</html>", request=a_request()
-    )
-
     Scenario() \
-        .when(
-            attempting(lambda: fetch_from_grafana(
-                DONT_CARE_PATH, a_settings(), get=a_get_answering_a_page
-            ))
-        ) \
+        .given(a_client := a_client_reaching(a_grafana_answering(200, A_PAGE))) \
+        .when(attempting(lambda: fetch_from_grafana(DONT_CARE_PATH, a_settings(), a_client))) \
         .then(the_error_mentioned(
             f"could not read [{SOME_BASE_URL}{DONT_CARE_PATH}]: "
             f"its answer is not JSON: JSONDecodeError: "
@@ -1496,28 +1507,18 @@ def a_settings(token: str = "") -> GrafanaSettings:
     return as_handed(GrafanaSettings)(grafana_base_url=SOME_BASE_URL, grafana_auth_token=token)
 
 
-def a_request() -> httpx2.Request:
-    return httpx2.Request("GET", "http://grafana.invalid/api")
+def a_client_reaching(grafana: Answers) -> httpx2.Client:
+    """The adapter's client, with `grafana` at the other end of it."""
+    return open_client(timeout=REQUEST_TIMEOUT_SECONDS, transport=httpx2.MockTransport(grafana))
 
 
-def an_answering_get() -> Any:
-    get = create_autospec(httpx2.get)
-    get.return_value = httpx2.Response(200, json={}, request=a_request())
+def a_grafana_served_as(paths: FetchFromGrafana) -> Answers:
+    """A Grafana answering each address under `SOME_BASE_URL` as `paths` answers its
+    path - so the adapter is driven through the requests it makes."""
+    def answer(request: httpx2.Request) -> httpx2.Response:
+        return httpx2.Response(200, json=paths(str(request.url).removeprefix(SOME_BASE_URL)))
 
-    return get
-
-
-def _a_get_answering_as(grafana: FetchFromGrafana) -> Any:
-    """An HTTP client answering each URL under `SOME_BASE_URL` as `grafana`
-    answers its path - so the adapter is driven through the requests it makes."""
-    def answer(url: str, **_: Any) -> httpx2.Response:
-        return httpx2.Response(200, json=grafana(url.removeprefix(SOME_BASE_URL)),
-                               request=a_request())
-
-    get = create_autospec(httpx2.get)
-    get.side_effect = answer
-
-    return get
+    return answer
 
 
 def a_grafana_holding(state: str | None = INACTIVE,
@@ -1897,9 +1898,40 @@ def _its_series_is_in(expected: Unit | None) -> Assertion[RuleEvaluation]:
     return assertion
 
 
-def _it_asked_with_the_credential(get: Any, expected: str | None) -> Assertion[Any]:
+def _nothing_was_asked(grafana: Mock) -> bool:
+    if grafana.called:
+        raise AssertionError(f"Expected Grafana not to be asked, got [{grafana.call_args}].")
+
+    return True
+
+
+def _every_request_was_a_bounded_read(grafana: Mock, *, within: float) -> Assertion[Any]:
+    """Each a GET under the address the deployment named, and given up on where any part of
+    it - the connection, the sending or the answer - takes longer than `within` seconds."""
+    def assertion(dont_care: Any) -> bool:
+        asked = [each.args[0] for each in grafana.call_args_list]
+        amiss = [
+            f"{request.method} {request.url} {request.extensions.get('timeout')}"
+            for request in asked
+            if request.method != HTTPMethod.GET
+            or not str(request.url).startswith(f"{SOME_BASE_URL}/")
+            or set(request.extensions.get("timeout", {None: None}).values()) != {within}
+        ]
+
+        if amiss or not asked:
+            raise AssertionError(
+                f"Expected Grafana to be asked, and each time by a GET under [{SOME_BASE_URL}] "
+                f"given {within} seconds, got {amiss or 'no request'}."
+            )
+
+        return True
+
+    return assertion
+
+
+def _it_was_asked_with_the_credential(grafana: Mock, expected: str | None) -> Assertion[Any]:
     def assertion(_: Any) -> bool:
-        sent = get.call_args.kwargs.get("headers", {}).get(AUTHORIZATION_HEADER)
+        sent = grafana.call_args.args[0].headers.get(AUTHORIZATION_HEADER)
 
         if sent != expected:
             raise AssertionError(

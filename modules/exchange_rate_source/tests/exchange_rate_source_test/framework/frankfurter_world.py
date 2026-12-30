@@ -1,7 +1,7 @@
 """A Frankfurter, in-process, answering one `RatesState` in Frankfurter's shapes.
 
-The port's suite runs the Frankfurter adapter against this through its `asking`
-seam, beside the in-memory double built from the same seed; the wire suite
+The port's suite runs the Frankfurter adapter against this through its
+`transport` seam, beside the in-memory double built from the same seed; the wire suite
 writes the provider's body through `a_published_table`. Every word of
 Frankfurter's the adapter reads is imported from it, so the two cannot spell
 one differently; the words it never reads are declared here, once.
@@ -13,7 +13,7 @@ one - and a base no table is held for is a 404, as Frankfurter answers one.
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from datetime import date
 from decimal import Decimal
 from typing import Any, Final
@@ -24,9 +24,11 @@ from exchange_rate_source.frankfurter import (
     PUBLISHED_ON,
     RATES,
     THE_LATEST_RATES,
-    Asking,
 )
 from exchange_rate_source_double import RatesState
+
+# How the provider answers a request, as `httpx2.MockTransport` is handed it.
+type Answers = Callable[[httpx2.Request], httpx2.Response]
 
 # Words of Frankfurter's answer the adapter never reads. The response's base is
 # a field of its own, apart from the query's `BASE`, though Frankfurter spells
@@ -53,30 +55,28 @@ def a_published_table(base: str,
     }
 
 
-def frankfurter_holding(state: RatesState) -> Asking:
-    """An `asking` with `httpx2.get`'s shape, answered from the seed."""
+def frankfurter_holding(state: RatesState) -> Answers:
+    """A Frankfurter answering from the seed."""
     tables = {table.base: table for table in state.tables}
 
-    def asking(url: str, *, params: Mapping[str, str], **dont_care: Any) -> httpx2.Response:
-        request = httpx2.Request("GET", url, params=dict(params))
-        table = tables.get(params[BASE].lower())
+    def answer(request: httpx2.Request) -> httpx2.Response:
+        table = tables.get(request.url.params[BASE].lower())
 
-        if not url.endswith(THE_LATEST_RATES) or table is None:
-            return httpx2.Response(NOT_FOUND, request=request)
+        if not request.url.path.endswith(THE_LATEST_RATES) or table is None:
+            return httpx2.Response(NOT_FOUND)
 
         return httpx2.Response(
             200,
-            request=request,
             json=a_published_table(table.base, state.published_on,
                                    {rate.currency: rate.per_unit for rate in table.rates})
         )
 
-    return asking
+    return answer
 
 
-def frankfurter_nothing_reaches() -> Asking:
-    """An `asking` whose every request is refused at the connection."""
-    def asking(url: str, **dont_care: Any) -> httpx2.Response:
-        raise httpx2.ConnectError("connection refused", request=httpx2.Request("GET", url))
+def frankfurter_nothing_reaches() -> Answers:
+    """A Frankfurter no connection reaches."""
+    def answer(request: httpx2.Request) -> httpx2.Response:
+        raise httpx2.ConnectError("connection refused", request=request)
 
-    return asking
+    return answer

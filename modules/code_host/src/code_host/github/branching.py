@@ -52,10 +52,9 @@ from pydantic import Field
 
 from code_host.failures import BranchNotWritten
 from code_host.github.answers import GitHubsShape
+from code_host.github.api import GitHubApi
 from code_host.github.headers import write_headers_for
 from code_host.github.retries import (
-    HttpGet,
-    HttpPost,
     TakenByOtherWork,
     said_of,
     what_the_repository_said,
@@ -64,8 +63,6 @@ from code_host.github.retries import (
 from code_host.github.settings import GitHubSettings, as_a_failure_says_it, the_address_of
 
 logger = logging.getLogger(__name__)
-
-REQUEST_TIMEOUT_SECONDS = 10.0
 
 # GitHub's wire vocabulary, named for the fields that carry it. `SHA_FIELD` is
 # the same spelling for four different things and that is the API's doing, not
@@ -114,8 +111,7 @@ def commit_to_new_branch(branch: str,
                          files: Mapping[str, str],
                          message: str,
                          settings: GitHubSettings,
-                         get: HttpGet = httpx2.get,
-                         post: HttpPost = httpx2.post,
+                         github: GitHubApi,
                          sleep: Sleep = time.sleep,
                          *,
                          repository: str) -> str:
@@ -162,19 +158,19 @@ def commit_to_new_branch(branch: str,
                             wait_ms=settings.github_write_retry_wait_ms,
                             landed=landed, sleep=sleep)
 
-    base_tree = again(lambda: _tree_of(base_commit, settings, get, repository=repository),
+    base_tree = again(lambda: _tree_of(base_commit, settings, github, repository=repository),
                       asked_for=f"the tree of [{base_commit}]", landed=None)
 
-    tree = again(lambda: _write_tree(files, base_tree, settings, post, repository=repository),
+    tree = again(lambda: _write_tree(files, base_tree, settings, github, repository=repository),
                  asked_for="a new tree", landed=None)
-    commit = again(lambda: _write_commit(tree, base_commit, message, settings, post,
+    commit = again(lambda: _write_commit(tree, base_commit, message, settings, github,
                                          repository=repository),
                    asked_for="a new commit", landed=None)
 
     try:
-        on = again(lambda: _create_branch(branch, commit, settings, post, repository=repository),
+        on = again(lambda: _create_branch(branch, commit, settings, github, repository=repository),
                    asked_for=f"the branch [{branch}]",
-                   landed=lambda: _the_branch_holding(branch, tree, settings, get,
+                   landed=lambda: _the_branch_holding(branch, tree, settings, github,
                                                       repository=repository))
     except TakenByOtherWork as taken:
         raise BranchNotWritten(str(taken)) from taken
@@ -187,7 +183,7 @@ def commit_to_new_branch(branch: str,
 
 def _tree_of(commit: str,
              settings: GitHubSettings,
-             get: HttpGet,
+             github: GitHubApi,
              *,
              repository: str) -> str:
     """The tree `commit` points at: the base's, which the fix is written over,
@@ -202,7 +198,7 @@ def _tree_of(commit: str,
     url = f"{the_address_of(repository, settings)}/git/commits/{commit}"
 
     try:
-        response = get(url, headers=write_headers_for(settings), timeout=REQUEST_TIMEOUT_SECONDS)
+        response = github.get(url, headers=write_headers_for(settings))
         raise_for_status(response)
 
         return _Commit.model_validate(response.json()).tree.sha
@@ -217,7 +213,7 @@ def _tree_of(commit: str,
 def _write_tree(files: Mapping[str, str],
                 base_tree: str,
                 settings: GitHubSettings,
-                post: HttpPost,
+                github: GitHubApi,
                 *,
                 repository: str) -> str:
     """The whole fix as one tree, written over the base's.
@@ -247,7 +243,7 @@ def _write_tree(files: Mapping[str, str],
         {BASE_TREE_FIELD: base_tree, TREE_FIELD: entries},
         f"could not write a tree over [{base_tree}]",
         settings,
-        post
+        github
     )
 
 
@@ -255,7 +251,7 @@ def _write_commit(tree: str,
                   parent: str,
                   message: str,
                   settings: GitHubSettings,
-                  post: HttpPost,
+                  github: GitHubApi,
                   *,
                   repository: str) -> str:
     """The one commit the fix arrives as.
@@ -271,7 +267,7 @@ def _write_commit(tree: str,
         {MESSAGE_FIELD: message, TREE_FIELD: tree, PARENTS_FIELD: [parent]},
         f"could not commit tree [{tree}] onto [{parent}]",
         settings,
-        post
+        github
     )
 
 
@@ -279,7 +275,7 @@ def _written(url: str,
              body: dict[str, Any],
              refused: str,
              settings: GitHubSettings,
-             post: HttpPost) -> str:
+             github: GitHubApi) -> str:
     """Writes one git object and returns the sha the repository gave it.
 
     A tree and a commit are written the same way and read back the same way, and
@@ -287,11 +283,10 @@ def _written(url: str,
     at - so the failure and the extraction are said once rather than twice.
     """
     try:
-        response = post(
+        response = github.post(
             url,
             headers=write_headers_for(settings),
-            json=body,
-            timeout=REQUEST_TIMEOUT_SECONDS
+            json=body
         )
         raise_for_status(response)
 
@@ -305,7 +300,7 @@ def _written(url: str,
 def _create_branch(branch: str,
                    at: str,
                    settings: GitHubSettings,
-                   post: HttpPost,
+                   github: GitHubApi,
                    *,
                    repository: str) -> str:
     """Points a new branch at the finished commit - the last thing written -
@@ -318,11 +313,10 @@ def _create_branch(branch: str,
     url = f"{the_address_of(repository, settings)}/git/refs"
 
     try:
-        response = post(
+        response = github.post(
             url,
             headers=write_headers_for(settings),
-            json={REF_FIELD: f"refs/heads/{branch}", SHA_FIELD: at},
-            timeout=REQUEST_TIMEOUT_SECONDS
+            json={REF_FIELD: f"refs/heads/{branch}", SHA_FIELD: at}
         )
         raise_for_status(response)
     except Exception as error:
@@ -337,7 +331,7 @@ def _create_branch(branch: str,
 def _the_branch_holding(branch: str,
                         tree: str,
                         settings: GitHubSettings,
-                        get: HttpGet,
+                        github: GitHubApi,
                         *,
                         repository: str) -> str | None:
     """The commit `branch` points at, where that commit's tree is `tree` - the
@@ -354,7 +348,7 @@ def _the_branch_holding(branch: str,
     answer, and for one it cannot read: neither says the branch is not there.
     """
     url = f"{the_address_of(repository, settings)}/git/ref/heads/{branch}"
-    response = get(url, headers=write_headers_for(settings), timeout=REQUEST_TIMEOUT_SECONDS)
+    response = github.get(url, headers=write_headers_for(settings))
 
     if response.status_code == httpx2.codes.NOT_FOUND:
         return None
@@ -362,7 +356,7 @@ def _the_branch_holding(branch: str,
     raise_for_status(response)
 
     at = _Ref.model_validate(response.json()).points_at.sha
-    holding = _tree_of(at, settings, get, repository=repository)
+    holding = _tree_of(at, settings, github, repository=repository)
 
     if holding != tree:
         raise TakenByOtherWork(

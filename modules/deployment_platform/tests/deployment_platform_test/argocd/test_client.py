@@ -632,6 +632,19 @@ def test_the_read_tier_asks_what_the_write_tier_asks_and_reads_it_alike(
         ))
 
 
+@pytest.mark.integration
+def test_a_platform_that_was_closed_is_asked_nothing_more() -> None:
+    # Closed as the process that opened it ends, and its connections with it.
+    platform = _a_platform_answering_every_read()
+    argo_cd = _argo_cd_reads_over(platform)
+    argo_cd.close()
+
+    Scenario() \
+        .given(argo_cd) \
+        .when(attempting(lambda: argo_cd.deployments_of(SOME_APPLICATION))) \
+        .then(lambda _: _only_these_were_asked(platform, []))
+
+
 # ---------------------------------------------------------------------------
 # Reads
 # ---------------------------------------------------------------------------

@@ -30,7 +30,7 @@ from argus_testkit import (
     the_answer_was,
 )
 from revenue_source import Charge, RevenueSource, RevenueSourceUnavailable
-from revenue_source.stripe_adapter import charges_between
+from revenue_source.stripe_adapter import StripeCharges
 from revenue_source.stripe_settings import StripeSettings
 from revenue_source_double import HeldCharge, InMemoryRevenue, RevenueState
 from stripe import RequestsClient, StripeClient
@@ -98,13 +98,12 @@ def _stripe(state: RevenueState,
     waits on it; one the stand-in answers keeps the SDK's own patience."""
     world.hold(state)
 
-    return partial(
-        charges_between,
-        settings=as_handed(StripeSettings)(stripe_api_key=DONT_CARE_KEY,
-                                           stripe_base_url=A_PORT_NOTHING_LISTENS_ON if unreachable
-                                           else stripe,
-                                           stripe_service_key=THE_SERVICE_KEY if state.told_apart
-                                           else ""),
+    return StripeCharges(
+        as_handed(StripeSettings)(stripe_api_key=DONT_CARE_KEY,
+                                  stripe_base_url=A_PORT_NOTHING_LISTENS_ON if unreachable
+                                  else stripe,
+                                  stripe_service_key=THE_SERVICE_KEY if state.told_apart
+                                  else ""),
         client_of=partial(StripeClient, max_network_retries=0) if unreachable else StripeClient,
         http_client_of=(lambda: RequestsClient(timeout=NOT_LONG)) if unreachable
         else RequestsClient

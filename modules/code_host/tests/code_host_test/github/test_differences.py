@@ -24,7 +24,7 @@ from __future__ import annotations
 
 from http import HTTPStatus
 from typing import Any
-from unittest.mock import create_autospec
+from unittest.mock import Mock
 
 import httpx2
 import pytest
@@ -40,6 +40,7 @@ from code_host.github.comparing import MOST_FILES_A_COMPARISON_LISTS
 from code_host.github.differences import COMPARISON_TIMEOUT_SECONDS, the_difference_between
 
 from code_host_test.framework.refusals import a_refusal_of
+from code_host_test.framework.requests import an_api_over, the_addresses_asked_of
 from code_host_test.framework.settings import DONT_CARE_REPOSITORY, some_settings
 from code_host_test.framework.waiting import it_waited_for_an_answer_for
 
@@ -127,7 +128,7 @@ def test_a_changed_file_comes_back_with_its_path_and_what_changed_in_it() -> Non
                 DONT_CARE_BASE,
                 DONT_CARE_HEAD,
                 some_settings(),
-                get=compared,
+                github=an_api_over(compared),
                 repository=DONT_CARE_REPOSITORY
             )
         ) \
@@ -149,7 +150,7 @@ def test_what_a_deployment_changed_is_waited_for_longer_than_its_paths_alone() -
                 DONT_CARE_BASE,
                 DONT_CARE_HEAD,
                 some_settings(),
-                get=compared,
+                github=an_api_over(compared),
                 repository=DONT_CARE_REPOSITORY
             )
         ) \
@@ -176,7 +177,7 @@ def test_a_file_outside_the_service_s_own_source_is_reported_like_any_other() ->
                 DONT_CARE_BASE,
                 DONT_CARE_HEAD,
                 some_settings(),
-                get=compared,
+                github=an_api_over(compared),
                 repository=DONT_CARE_REPOSITORY
             )
         ) \
@@ -198,7 +199,7 @@ def test_a_file_the_api_gave_no_patch_for_says_so_rather_than_reading_as_unchang
                 DONT_CARE_BASE,
                 DONT_CARE_HEAD,
                 some_settings(),
-                get=compared,
+                github=an_api_over(compared),
                 repository=DONT_CARE_REPOSITORY
             )
         ) \
@@ -226,7 +227,7 @@ def test_a_renamed_file_names_where_it_was_as_well_as_where_it_is() -> None:
                 DONT_CARE_BASE,
                 DONT_CARE_HEAD,
                 some_settings(),
-                get=compared,
+                github=an_api_over(compared),
                 repository=DONT_CARE_REPOSITORY
             )
         ) \
@@ -249,7 +250,7 @@ def test_two_commits_with_nothing_between_them_differ_in_no_file() -> None:
                 DONT_CARE_BASE,
                 DONT_CARE_HEAD,
                 some_settings(),
-                get=compared,
+                github=an_api_over(compared),
                 repository=DONT_CARE_REPOSITORY
             )
         ) \
@@ -283,7 +284,7 @@ def test_a_comparison_at_the_api_s_ceiling_says_there_were_more_than_it_listed()
                 DONT_CARE_BASE,
                 DONT_CARE_HEAD,
                 some_settings(),
-                get=compared,
+                github=an_api_over(compared),
                 repository=DONT_CARE_REPOSITORY
             )
         ) \
@@ -310,7 +311,7 @@ def test_a_comparison_within_the_ceiling_says_every_file_was_listed() -> None:
                 DONT_CARE_BASE,
                 DONT_CARE_HEAD,
                 some_settings(),
-                get=compared,
+                github=an_api_over(compared),
                 repository=DONT_CARE_REPOSITORY
             )
         ) \
@@ -322,7 +323,7 @@ def test_a_comparison_that_could_not_be_made_raises() -> None:
     # Not an empty difference. "This deployment changed nothing" rules the
     # deployment out as a cause, and a repository nobody could reach supports no
     # such conclusion - it must not arrive looking like one that does.
-    refused = create_autospec(httpx2.get)
+    refused = Mock()
     refused.side_effect = httpx2.ConnectError("no route to host")
 
     Scenario() \
@@ -332,7 +333,7 @@ def test_a_comparison_that_could_not_be_made_raises() -> None:
                     DONT_CARE_BASE,
                     DONT_CARE_HEAD,
                     some_settings(),
-                    get=refused,
+                    github=an_api_over(refused),
                     repository=DONT_CARE_REPOSITORY
                 )
             )
@@ -353,7 +354,7 @@ def test_a_deployment_the_repository_holds_no_commit_of_is_refused_and_says_so()
                     DONT_CARE_BASE,
                     DONT_CARE_HEAD,
                     some_settings(),
-                    get=unheld,
+                    github=an_api_over(unheld),
                     repository=DONT_CARE_REPOSITORY
                 )
             )
@@ -377,7 +378,7 @@ def test_the_comparison_asked_for_is_the_one_between_the_two_commits() -> None:
                 THE_REVISION_DEPLOYED_BEFORE,
                 THE_REVISION_DEPLOYED,
                 some_settings(),
-                get=compared,
+                github=an_api_over(compared),
                 repository=DONT_CARE_REPOSITORY
             )
         ) \
@@ -400,7 +401,7 @@ def test_the_difference_names_the_two_revisions_it_was_taken_between() -> None:
                 THE_REVISION_DEPLOYED_BEFORE,
                 THE_REVISION_DEPLOYED,
                 some_settings(),
-                get=compared,
+                github=an_api_over(compared),
                 repository=DONT_CARE_REPOSITORY
             )
         ) \
@@ -428,7 +429,7 @@ def test_a_deploy_back_to_an_earlier_revision_says_what_it_took_away() -> None:
                 THE_REVISION_DEPLOYED_BEFORE,
                 THE_REVISION_DEPLOYED,
                 some_settings(),
-                get=compared,
+                github=an_api_over(compared),
                 repository=DONT_CARE_REPOSITORY
             )
         ) \
@@ -463,7 +464,7 @@ def test_a_deploy_from_another_line_says_what_it_brought_and_what_it_took_away()
                 DONT_CARE_BASE,
                 DONT_CARE_HEAD,
                 some_settings(),
-                get=compared,
+                github=an_api_over(compared),
                 repository=DONT_CARE_REPOSITORY
             )
         ) \
@@ -494,7 +495,7 @@ def test_a_no_newline_note_on_the_side_taken_away_stays_under_its_own_line() -> 
                 DONT_CARE_BASE,
                 DONT_CARE_HEAD,
                 some_settings(),
-                get=compared,
+                github=an_api_over(compared),
                 repository=DONT_CARE_REPOSITORY
             )
         ) \
@@ -520,7 +521,7 @@ def test_a_file_renamed_on_the_side_taken_away_is_renamed_back() -> None:
                 DONT_CARE_BASE,
                 DONT_CARE_HEAD,
                 some_settings(),
-                get=compared,
+                github=an_api_over(compared),
                 repository=DONT_CARE_REPOSITORY
             )
         ) \
@@ -550,7 +551,7 @@ def test_a_file_copied_on_the_side_taken_away_is_removed_with_where_it_was_copie
                 DONT_CARE_BASE,
                 DONT_CARE_HEAD,
                 some_settings(),
-                get=compared,
+                github=an_api_over(compared),
                 repository=DONT_CARE_REPOSITORY
             )
         ) \
@@ -577,7 +578,7 @@ def test_a_deploy_ahead_of_what_ran_before_it_is_one_comparison_and_takes_nothin
                 DONT_CARE_BASE,
                 DONT_CARE_HEAD,
                 some_settings(),
-                get=compared,
+                github=an_api_over(compared),
                 repository=DONT_CARE_REPOSITORY
             )
         ) \
@@ -606,7 +607,7 @@ def test_a_side_taken_away_at_the_api_s_ceiling_says_there_were_more_than_it_lis
                 DONT_CARE_BASE,
                 DONT_CARE_HEAD,
                 some_settings(),
-                get=compared,
+                github=an_api_over(compared),
                 repository=DONT_CARE_REPOSITORY
             )
         ) \
@@ -630,10 +631,8 @@ def test_a_comparison_missing_what_it_is_read_by_is_refused(answer: dict[str, An
     # A deploy back whose answer never says it went back reads as one that
     # changed nothing, and a null name as a file called `None`, which a model
     # could go and open.
-    compared = create_autospec(httpx2.get)
-    compared.return_value = httpx2.Response(
-        status_code=200, json=answer, request=httpx2.Request("GET", "http://github.invalid/")
-    )
+    compared = Mock()
+    compared.return_value = httpx2.Response(status_code=200, json=answer)
 
     Scenario() \
         .when(
@@ -642,7 +641,7 @@ def test_a_comparison_missing_what_it_is_read_by_is_refused(answer: dict[str, An
                     DONT_CARE_BASE,
                     DONT_CARE_HEAD,
                     some_settings(),
-                    get=compared,
+                    github=an_api_over(compared),
                     repository=DONT_CARE_REPOSITORY
                 )
             )
@@ -672,7 +671,7 @@ def test_a_comparison_with_no_list_of_files_says_a_side_was_not_listed(
                 DONT_CARE_BASE,
                 DONT_CARE_HEAD,
                 some_settings(),
-                get=compared,
+                github=an_api_over(compared),
                 repository=DONT_CARE_REPOSITORY
             )
         ) \
@@ -700,7 +699,7 @@ def test_a_deploy_that_went_back_brought_nothing_with_no_list_to_say_so() -> Non
                 DONT_CARE_BASE,
                 DONT_CARE_HEAD,
                 some_settings(),
-                get=compared,
+                github=an_api_over(compared),
                 repository=DONT_CARE_REPOSITORY
             )
         ) \
@@ -713,11 +712,8 @@ def test_a_deploy_that_went_back_brought_nothing_with_no_list_to_say_so() -> Non
 
 @pytest.mark.unit
 def test_a_commit_compared_with_itself_lists_every_file_with_no_list_to_say_so() -> None:
-    compared = create_autospec(httpx2.get)
-    compared.return_value = httpx2.Response(
-        status_code=200, json={"status": "identical"},
-        request=httpx2.Request("GET", "http://github.invalid/")
-    )
+    compared = Mock()
+    compared.return_value = httpx2.Response(status_code=200, json={"status": "identical"})
 
     Scenario() \
         .when(
@@ -725,7 +721,7 @@ def test_a_commit_compared_with_itself_lists_every_file_with_no_list_to_say_so()
                 THE_REVISION_DEPLOYED,
                 THE_REVISION_DEPLOYED,
                 some_settings(),
-                get=compared,
+                github=an_api_over(compared),
                 repository=DONT_CARE_REPOSITORY
             )
         ) \
@@ -753,7 +749,7 @@ def test_a_comparison_whose_files_are_no_list_is_refused(first: dict[str, Any],
                     DONT_CARE_BASE,
                     DONT_CARE_HEAD,
                     some_settings(),
-                    get=compared,
+                    github=an_api_over(compared),
                     repository=DONT_CARE_REPOSITORY
                 )
             )
@@ -963,10 +959,10 @@ def _what_was_taken_away_is(expected: list[ChangedFile]) -> Assertion[SourceDiff
     return assertion
 
 
-def _the_request_ended_with(compared: Any,
+def _the_request_ended_with(compared: Mock,
                             path: str) -> Assertion[SourceDifference]:
     def assertion(dont_care_difference: SourceDifference) -> bool:
-        addressed = [made.args[0] for made in compared.call_args_list]
+        addressed = the_addresses_asked_of(compared)
 
         if not any(url.endswith(path) for url in addressed):
             raise AssertionError(
@@ -997,38 +993,36 @@ def _the_entry_for(path: str, difference: SourceDifference) -> ChangedFile:
     )
 
 
-def a_comparison_of(*files: dict[str, str]) -> Any:
+def a_comparison_of(*files: dict[str, str]) -> Mock:
     """GitHub's answer for two commits, the second ahead of the first, carrying
     the entries it lists."""
-    compared = create_autospec(httpx2.get)
+    compared = Mock()
     compared.return_value = httpx2.Response(
         status_code=200,
-        json={"status": "ahead", "files": list(files)},
-        request=httpx2.Request("GET", "http://github.invalid/")
+        json={"status": "ahead", "files": list(files)}
     )
 
     return compared
 
 
-def two_comparisons(first: dict[str, Any], second: dict[str, Any]) -> Any:
+def two_comparisons(first: dict[str, Any], second: dict[str, Any]) -> Mock:
     """GitHub's answers for the comparison asked, then for the same two commits
     the other way round."""
-    compared = create_autospec(httpx2.get)
+    compared = Mock()
     compared.side_effect = [
-        httpx2.Response(status_code=200, json=answer,
-                        request=httpx2.Request("GET", "http://github.invalid/"))
+        httpx2.Response(status_code=200, json=answer)
         for answer in (first, second)
     ]
 
     return compared
 
 
-def _only_one_comparison_was_asked(compared: Any) -> Assertion[Any]:
+def _only_one_comparison_was_asked(compared: Mock) -> Assertion[Any]:
     def assertion(dont_care_result: Any) -> bool:
         if compared.call_count != 1:
             raise AssertionError(
                 f"Expected one comparison, and {compared.call_count} were asked: "
-                f"{[made.args[0] for made in compared.call_args_list]}."
+                f"{the_addresses_asked_of(compared)}."
             )
 
         return True

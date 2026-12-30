@@ -13,19 +13,18 @@ is read and how it fails is the module beside this one that the method names,
 and is asserted there; what is asserted here is that each method reaches it,
 under the credential its class holds.
 
-And that each asks GitHub through the one `RateLimit` its class keeps, so that a
-limit told to any of its requests holds them all until it is over - whichever
-repository each is about, since the limit is on the token. That is why one of each
-serves every repository, and is told which with each call. It holds for one
-adapter, and so for one process: the processes that build one do not tell each other,
-and each finds a limit out by a request of its own.
+And that each asks GitHub through the one `GitHubApi` its class keeps, so that requests
+one after another share a connection, and a limit told to any of them holds them all
+until it is over - whichever repository each is about, since the limit is on the token.
+That is why one of each serves every repository, and is told which with each call. It
+holds for one adapter, and so for one process: the processes that build one do not tell
+each other, and each finds a limit out by a request of its own.
 """
 
 from __future__ import annotations
 
 import time
 from collections.abc import Mapping
-from http import HTTPMethod
 
 import httpx2
 from core import Sleep, Stopwatch
@@ -43,8 +42,7 @@ from code_host.github import (
     pull_requests,
     reading,
 )
-from code_host.github.rate_limits import RateLimit
-from code_host.github.retries import HttpGet, HttpPost
+from code_host.github.api import GitHubApi
 from code_host.github.settings import GitHubReadSettings, GitHubSettings
 from code_host.port import SourceDifference
 
@@ -53,34 +51,38 @@ class GitHubReads:
     """The reads port, answered by GitHub under one credential, for every
     repository that credential reads.
 
-    `get` and `now` are where a test puts GitHub and the clock a rate limit is
+    `transport` and `now` are where a test puts GitHub and the clock a rate limit is
     waited out by; left out, requests go over the network and the wait is real.
     """
 
     def __init__(self,
                  settings: GitHubReadSettings,
-                 get: HttpGet = httpx2.get,
+                 transport: httpx2.BaseTransport | None = None,
                  now: Stopwatch = time.monotonic) -> None:
         self._settings = settings
-        self._get = RateLimit(now).kept_by(HTTPMethod.GET, get)
+        self._github = GitHubApi(transport, now)
+
+    def close(self) -> None:
+        """Closes the client GitHub is asked through."""
+        self._github.close()
 
     def files_at(self, ref: str, /, *, repository: str) -> list[str]:
         """Every file at `ref` (`listing.list_repository_files`)."""
-        return listing.list_repository_files(ref, self._settings, self._get,
+        return listing.list_repository_files(ref, self._settings, self._github,
                                              repository=repository)
 
     def file_at(self, path: str, ref: str, /, *, repository: str) -> str:
         """What one file says at `ref` (`listing.read_repository_file`)."""
-        return listing.read_repository_file(path, ref, self._settings, self._get,
+        return listing.read_repository_file(path, ref, self._settings, self._github,
                                             repository=repository)
 
     def source_at(self, ref: str, /, *, repository: str) -> dict[str, str]:
         """Every readable file at `ref` (`reading.the_source_at`)."""
-        return reading.the_source_at(ref, self._settings, self._get, repository=repository)
+        return reading.the_source_at(ref, self._settings, self._github, repository=repository)
 
     def difference_between(self, base: str, head: str, /, *, repository: str) -> SourceDifference:
         """What differs between two commits (`differences.the_difference_between`)."""
-        return differences.the_difference_between(base, head, self._settings, self._get,
+        return differences.the_difference_between(base, head, self._settings, self._github,
                                                   repository=repository)
 
     def paths_changed_between(self,
@@ -90,17 +92,17 @@ class GitHubReads:
                               *,
                               repository: str) -> list[str] | None:
         """Which paths differ between two commits (`comparing.paths_changed_between`)."""
-        return comparing.paths_changed_between(base, head, self._settings, self._get,
+        return comparing.paths_changed_between(base, head, self._settings, self._github,
                                                repository=repository)
 
     def head_of(self, branch: str, /, *, repository: str) -> str:
         """Where `branch` points (`heads.the_head_of`)."""
-        return heads.the_head_of(branch, self._settings, self._get, repository=repository)
+        return heads.the_head_of(branch, self._settings, self._github, repository=repository)
 
     def contains(self, ref: str, revision: str, /, *, repository: str) -> bool:
         """Whether `revision` is in `ref`'s history, a branch or a commit
         (`containing.the_branch_contains`)."""
-        return containing.the_branch_contains(ref, revision, self._settings, self._get,
+        return containing.the_branch_contains(ref, revision, self._settings, self._github,
                                               repository=repository)
 
     def where_to_read(self,
@@ -117,23 +119,23 @@ class GitHub:
     repository that token reaches - and nothing else: it offers no read, so none is
     ever made under that token but what a write itself has to know.
 
-    `get`, `post`, `sleep` and `now` are where a test puts GitHub, the wait between
+    `transport`, `sleep` and `now` are where a test puts GitHub, the wait between
     tries and the clock a rate limit is waited out by; left out, requests go over the
     network and the waits are real.
     """
 
     def __init__(self,
                  settings: GitHubSettings,
-                 get: HttpGet = httpx2.get,
-                 post: HttpPost = httpx2.post,
+                 transport: httpx2.BaseTransport | None = None,
                  sleep: Sleep = time.sleep,
                  now: Stopwatch = time.monotonic) -> None:
-        limit = RateLimit(now)
-
         self._settings = settings
-        self._get = limit.kept_by(HTTPMethod.GET, get)
-        self._post = limit.kept_by(HTTPMethod.POST, post)
+        self._github = GitHubApi(transport, now)
         self._sleep = sleep
+
+    def close(self) -> None:
+        """Closes the client GitHub is asked through."""
+        self._github.close()
 
     def commit_to_new_branch(self,
                              branch: str,
@@ -147,7 +149,7 @@ class GitHub:
         (`branching.commit_to_new_branch`)."""
         return branching.commit_to_new_branch(branch, base_commit, files, message,
                                               self._settings,
-                                              self._get, self._post, self._sleep,
+                                              self._github, self._sleep,
                                               repository=repository)
 
     def propose(self,
@@ -162,5 +164,5 @@ class GitHub:
         (`pull_requests.open_pull_request`)."""
         return pull_requests.open_pull_request(head, base, title, body,
                                                self._settings,
-                                               self._post, self._get, self._sleep,
+                                               self._github, self._sleep,
                                                repository=repository)

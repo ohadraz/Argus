@@ -15,6 +15,7 @@ a later one, on evidence it never arranged.
 from __future__ import annotations
 
 import time
+from contextlib import closing
 
 from code_host.github import GitHubReads, GitHubReadSettings
 from core.embedding import collection_for
@@ -245,8 +246,10 @@ def the_index_describes_what_is_deployed() -> None:
         return
 
     repository = the_shops_repository()
-    deployed = GitHubReads(GitHubReadSettings()).head_of(repository.deployed_branch,
-                                                         repository=repository.name)
+
+    with closing(GitHubReads(GitHubReadSettings())) as code_host:
+        deployed = code_host.head_of(repository.deployed_branch, repository=repository.name)
+
     recipe = IndexSettings().recipe(repository)
     deadline = time.monotonic() + THE_INDEX_CATCHES_UP_SECONDS
 

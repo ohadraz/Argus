@@ -57,6 +57,7 @@ from evidence_contract import FlagChange, flag_state_name
 from http_applying import (
     DATE_HEADER,
     known_not_applied,
+    open_client,
     raise_for_status,
     the_date_on,
     the_status_said,
@@ -274,6 +275,11 @@ class Unleash:
         self._frontend = _a_client(settings.base_url, settings.frontend_token, transport)
         self._admin = _a_client(settings.base_url, settings.admin_token, transport)
         self._sleep = sleep
+
+    def close(self) -> None:
+        """Closes both clients."""
+        self._frontend.close()
+        self._admin.close()
 
     def state_of(self, service: str | None, flag: str, /) -> FlagState:
         """Whether `service`'s `flag` is on in the configured environment, as the
@@ -615,7 +621,7 @@ def _a_client(base_url: str,
     """One client carrying what every request under one credential shares.
 
     Unleash takes the token bare, with no scheme in front of it."""
-    return httpx2.Client(
+    return open_client(
         base_url=base_url,
         headers={AUTHORIZATION_HEADER: token},
         timeout=REQUEST_TIMEOUT_SECONDS,

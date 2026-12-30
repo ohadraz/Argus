@@ -105,68 +105,82 @@ def _an_http_client() -> HTTPClient:
     return RequestsClient(timeout=_REQUEST_TIMEOUT_SECONDS)
 
 
-def charges_between(service: str,
-                    started_at: datetime,
-                    ended_at: datetime,
-                    settings: StripeSettings,
-                    client_of: ClientOf = StripeClient,
-                    http_client_of: HttpClientOf = _an_http_client) -> Iterable[Charge]:
-    """Every charge of `service`'s the provider recorded in the window, newest first:
-    the ones that name it under the metadata key `stripe_service_key`, and every
-    charge where that is empty. Told apart here, over the listing: Stripe's takes no
-    filter by metadata.
+class StripeCharges:
+    """The revenue port, answered by Stripe.
 
-    The provider's own order, not a choice made here: Stripe lists charges with
-    the most recent first, and every consumer above sums the whole window, so
-    the order is something to state rather than something to rely on. A reader
-    that stopped early would be taking the newest and calling it the window.
-
-    Paged to the end rather than to the first hundred: a busy shop's window
-    would otherwise be reported as whatever fitted on one page, which is wrong
-    in exactly the direction that makes an incident look cheap.
-
-    Drawn rather than collected. The window is the incident's, and an onset an
-    alert states can be a week old, so what has to be held at once is a whole
-    shop's takings for a week - to produce one per-currency sum. Yielding
-    leaves the size of the window a property of the read rather than of the
-    reader. It does not reduce the round trips, and nothing here can: the page
-    size is already the provider's maximum and the endpoint offers no
-    aggregate, so a narrower answer would have to be a narrower question.
-
-    Each charge leaves as a `Charge`, which is Argus's word for one and not
-    Stripe's: the vendor's field names, its status vocabulary and its minor
-    units all stop here, and what travels on is money with a currency and a
-    fact about whether it arrived.
-
-    Raises `RevenueSourceUnavailable` for anything the provider fails to answer, for
-    a charge in a shape this cannot read, for a charge that succeeded and names no
-    service where the key is set, and for a deployment holding no credential at all.
-    The distinction the caller needs is between "there were no charges" and "nobody
-    could say", and an exception is the only way a listing can say the second.
+    `client_of` and `http_client_of` are where a test puts the SDK; left out, a listing is
+    asked for over the network, through an HTTP client of its own that it closes.
     """
-    # Eager, both of them, and that is why the paging sits in a function of its
-    # own: a generator defers its whole body to the first draw, and a caller
-    # that never drew would neither be told the credential is missing nor be
-    # stopped from having a client built under one nobody chose.
-    if not settings.stripe_api_key:
-        raise RevenueSourceUnavailable(
-            "no payment credential is configured, so what the shop took cannot "
-            "be read"
+
+    def __init__(self,
+                 settings: StripeSettings,
+                 client_of: ClientOf = StripeClient,
+                 http_client_of: HttpClientOf = _an_http_client) -> None:
+        self._settings = settings
+        self._client_of = client_of
+        self._http_client_of = http_client_of
+
+    def __call__(self,
+                 service: str,
+                 started_at: datetime,
+                 ended_at: datetime,
+                 /) -> Iterable[Charge]:
+        """Every charge of `service`'s the provider recorded in the window, newest first:
+        the ones that name it under the metadata key `stripe_service_key`, and every
+        charge where that is empty. Told apart here, over the listing: Stripe's takes no
+        filter by metadata.
+
+        The provider's own order, not a choice made here: Stripe lists charges with
+        the most recent first, and every consumer above sums the whole window, so
+        the order is something to state rather than something to rely on. A reader
+        that stopped early would be taking the newest and calling it the window.
+
+        Paged to the end rather than to the first hundred: a busy shop's window
+        would otherwise be reported as whatever fitted on one page, which is wrong
+        in exactly the direction that makes an incident look cheap.
+
+        Drawn rather than collected. The window is the incident's, and an onset an
+        alert states can be a week old, so what has to be held at once is a whole
+        shop's takings for a week - to produce one per-currency sum. Yielding
+        leaves the size of the window a property of the read rather than of the
+        reader. It does not reduce the round trips, and nothing here can: the page
+        size is already the provider's maximum and the endpoint offers no
+        aggregate, so a narrower answer would have to be a narrower question.
+
+        Each charge leaves as a `Charge`, which is Argus's word for one and not
+        Stripe's: the vendor's field names, its status vocabulary and its minor
+        units all stop here, and what travels on is money with a currency and a
+        fact about whether it arrived.
+
+        Raises `RevenueSourceUnavailable` for anything the provider fails to answer, for
+        a charge in a shape this cannot read, for a charge that succeeded and names no
+        service where the key is set, and for a deployment holding no credential at all.
+        The distinction the caller needs is between "there were no charges" and "nobody
+        could say", and an exception is the only way a listing can say the second.
+        """
+        # Eager, both of them, and that is why the paging sits in a function of its
+        # own: a generator defers its whole body to the first draw, and a caller
+        # that never drew would neither be told the credential is missing nor be
+        # stopped from having a client built under one nobody chose.
+        if not self._settings.stripe_api_key:
+            raise RevenueSourceUnavailable(
+                "no payment credential is configured, so what the shop took cannot "
+                "be read"
+            )
+
+        http_client = self._http_client_of()
+        client = self._client_of(
+            self._settings.stripe_api_key,
+            base_addresses=(
+                {_THE_API_ADDRESS: self._settings.stripe_base_url}
+                if self._settings.stripe_base_url
+                else None
+            ),
+            http_client=http_client
         )
 
-    http_client = http_client_of()
-    client = client_of(
-        settings.stripe_api_key,
-        base_addresses=(
-            {_THE_API_ADDRESS: settings.stripe_base_url}
-            if settings.stripe_base_url
-            else None
-        ),
-        http_client=http_client
-    )
-
-    return _drawn_from(client, http_client, service, started_at, ended_at,
-                       service_key=settings.stripe_service_key)
+        return _drawn_from(client, http_client, service, started_at, ended_at,
+                           service_key=self._settings.stripe_service_key)
 
 
 def _drawn_from(client: StripeClient,

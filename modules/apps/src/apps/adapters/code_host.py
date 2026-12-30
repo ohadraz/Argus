@@ -7,6 +7,8 @@ credential that pushes.
 
 from __future__ import annotations
 
+from contextlib import AbstractContextManager, closing
+
 from code_host import CodeHostReads
 from code_host.github import GitHubReads
 from code_host.github import GitHubReadSettings as CodeHostReadSettings
@@ -17,7 +19,8 @@ __all__ = [
 ]
 
 
-def the_code_host_read(settings: CodeHostReadSettings) -> CodeHostReads:
+def the_code_host_read(settings: CodeHostReadSettings) -> AbstractContextManager[CodeHostReads]:
     """The code host, for a process that reads the repositories and changes nothing in
-    them, under the read credential alone."""
-    return GitHubReads(settings)
+    them, under the read credential alone - for as long as the block runs, and what it
+    holds open closed with it."""
+    return closing(GitHubReads(settings))

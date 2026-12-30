@@ -18,14 +18,13 @@ from __future__ import annotations
 
 from typing import Final
 
-import httpx2
 from http_applying import raise_for_status
 from pydantic import Field
 
 from code_host.github.answers import GitHubsShape, what_went_wrong
+from code_host.github.api import GitHubApi
 from code_host.github.headers import headers_for
 from code_host.github.outages import unread
-from code_host.github.reading import HttpGet
 from code_host.github.settings import GitHubReadSettings, the_address_of
 
 SHA_FIELD: Final = "sha"
@@ -36,8 +35,6 @@ SHA_FIELD: Final = "sha"
 # rather than at what is deployed.
 BRANCH_REF_PREFIX: Final = "heads/"
 
-HEAD_TIMEOUT_SECONDS: Final = 10.0
-
 
 class _Commit(GitHubsShape):
     """GitHub's answer for a commit, for the one field read here: its id."""
@@ -47,7 +44,7 @@ class _Commit(GitHubsShape):
 
 def the_head_of(branch: str,
                 settings: GitHubReadSettings,
-                get: HttpGet = httpx2.get,
+                github: GitHubApi,
                 *,
                 repository: str) -> str:
     """The commit `branch` points at.
@@ -61,9 +58,7 @@ def the_head_of(branch: str,
     url = f"{the_address_of(repository, settings)}/commits/{BRANCH_REF_PREFIX}{branch}"
 
     try:
-        response = get(
-            url, headers=headers_for(settings), timeout=HEAD_TIMEOUT_SECONDS
-        )
+        response = github.get(url, headers=headers_for(settings))
         raise_for_status(response)
 
         return _Commit.model_validate(response.json()).sha

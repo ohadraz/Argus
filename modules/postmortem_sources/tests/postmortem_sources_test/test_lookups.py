@@ -46,7 +46,7 @@ from postmortem_sources.lookups import (
     takings_filed,
 )
 from revenue_source import Charge, RevenueSource, RevenueSourceUnavailable
-from revenue_source.stripe_adapter import charges_between
+from revenue_source.stripe_adapter import StripeCharges
 from revenue_source.stripe_settings import StripeSettings
 
 SOME_INCIDENT_ID = "6f1c2a8e-4b1d-4c6e-9a51-0d2f3b7e8c11"
@@ -515,10 +515,11 @@ def _two_charges_read_through(http_client: Any) -> Generator[Charge]:
     client = Mock()
     client.v1.charges.list.return_value.auto_paging_iter.return_value = iter(
         [Mock(to_dict=Mock(return_value=a_charge))] * 2)
-    listing = charges_between(SOME_SERVICE, SOME_START, SOME_END,
-                              settings=as_handed(StripeSettings)(stripe_api_key="dont-care-key"),
-                              client_of=lambda *_, **__: client,
-                              http_client_of=lambda: http_client)
+    listing = StripeCharges(
+        as_handed(StripeSettings)(stripe_api_key="dont-care-key"),
+        client_of=lambda *_, **__: client,
+        http_client_of=lambda: http_client
+    )(SOME_SERVICE, SOME_START, SOME_END)
 
     if not isinstance(listing, Generator):
         raise AssertionError(f"Expected the adapter to draw its listing, got [{listing!r}].")

@@ -27,6 +27,7 @@ session (`nox -s contract`) and needs only a read token.
 from __future__ import annotations
 
 from collections.abc import Callable
+from contextlib import closing
 from dataclasses import dataclass
 from functools import cache
 from typing import Any, Final
@@ -96,12 +97,11 @@ class _Host:
 
     def source_as_the_read_tier_reads_it(self, commit: str) -> dict[str, str]:
         """Every file of its repository at `commit`, by path."""
-        host = GitHubReads(GitHubReadSettings(
+        with closing(GitHubReads(GitHubReadSettings(
             github_api_url=self.api_url,
             github_read_token=self.token
-        ))
-
-        return host.source_at(commit, repository=self.repository)
+        ))) as host:
+            return host.source_at(commit, repository=self.repository)
 
 
 # Named only where there is a token to read it with: without one every case here is

@@ -2,7 +2,7 @@
 
 A seed of the port's (`PayBandsState`) said as the levels BambooHR would hold,
 and the app that answers them asked through Starlette's `TestClient`, each answer
-handed to the adapter as the `httpx2.Response` it reads, through its `asking`
+handed to the adapter as the `httpx2.Response` it reads, through its `transport`
 seam. The double spells BambooHR's route and fields itself, so an adapter that
 spelled one another way finds nothing here.
 
@@ -13,7 +13,7 @@ currency upper case as BambooHR writes it, and paid by the year.
 
 from __future__ import annotations
 
-from typing import Any
+from collections.abc import Callable
 
 import httpx2
 from bamboohr_double import (
@@ -25,33 +25,33 @@ from bamboohr_double import (
 )
 from fastapi.testclient import TestClient
 from pay_band_source import PayBand
-from pay_band_source.bamboohr_adapter import AskHrSource
 from pay_band_source_double import PayBandsState
 
+# How the source answers a request, as `httpx2.MockTransport` is handed it.
+type Answers = Callable[[httpx2.Request], httpx2.Response]
 
-def bamboohr_holding(state: PayBandsState) -> AskHrSource:
-    """An `asking` with `httpx2.get`'s shape, answered by a BambooHR of its own
-    holding the seed."""
+
+def bamboohr_holding(state: PayBandsState) -> Answers:
+    """A BambooHR of its own, holding the seed."""
     app = TestClient(serving(a_document_as_bamboohr_writes(*(
         [a_level_as_bamboohr_writes(a_level_paying(level.band, *level.titles))]
         for level in state.levels
     ))))
 
-    def asking(url: str, **dont_care: Any) -> httpx2.Response:
-        answer = app.get(url)
+    def answer(request: httpx2.Request) -> httpx2.Response:
+        answered = app.get(str(request.url))
 
-        return httpx2.Response(answer.status_code, content=answer.content,
-                               request=httpx2.Request("GET", url))
+        return httpx2.Response(answered.status_code, content=answered.content)
 
-    return asking
+    return answer
 
 
-def bamboohr_nothing_reaches() -> AskHrSource:
-    """An `asking` whose every request is refused at the connection."""
-    def asking(url: str, **dont_care: Any) -> httpx2.Response:
-        raise httpx2.ConnectError("connection refused", request=httpx2.Request("GET", url))
+def bamboohr_nothing_reaches() -> Answers:
+    """A BambooHR no connection reaches."""
+    def answer(request: httpx2.Request) -> httpx2.Response:
+        raise httpx2.ConnectError("connection refused", request=request)
 
-    return asking
+    return answer
 
 
 def a_level_paying(band: PayBand, *titles: str, compensation_type: str = SALARY) -> Level:

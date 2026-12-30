@@ -26,13 +26,13 @@ second resource, that trade turns the other way.
 
 from __future__ import annotations
 
-from collections.abc import Callable, Mapping
+from collections.abc import Mapping
 from decimal import Decimal
 from typing import Any, Final
 
 import httpx2
 from core import UNREADABLE, said_in_its_words, said_with_its_type
-from http_applying import REQUEST_FAILED, raise_for_status, the_status_said
+from http_applying import REQUEST_FAILED, open_client, raise_for_status, the_status_said
 
 from pay_band_source.bamboohr_settings import BambooHrSettings
 from pay_band_source.port import (
@@ -40,13 +40,6 @@ from pay_band_source.port import (
     PayBandsByTitle,
     PayBandSourceUnavailable,
 )
-
-# How the request is made. Injected rather than called outright so a test can
-# answer it without a network, and without monkeypatching a name this module
-# imported. The seam sits at the request rather than at the shape of the
-# answer: what comes back is a real `httpx2.Response`, so the parsing under test
-# is the parsing a live call would get.
-type AskHrSource = Callable[..., httpx2.Response]
 
 # The resource this reads. A path rather than a URL: the client joins it to
 # whichever base address it was built with, which is the whole point of aiming
@@ -79,56 +72,70 @@ SALARY: Final = "Salary"
 HOURLY: Final = "Hourly"
 
 
-def pay_bands(settings: BambooHrSettings,
-              *,
-              working_hours_a_year: float,
-              asking: AskHrSource = httpx2.get) -> PayBandsByTitle:
-    """Every job title the HR source prices, against its own level's band.
-
-    Raises `PayBandSourceUnavailable` for anything the source fails to answer, and
-    for a deployment holding no credential at all. The distinction the caller
-    needs is between "no bands are configured" and "nobody could say", and an
-    exception is the only way a reading can say the second.
+class BambooHr:
+    """The pay band port, answered by BambooHR.
 
     `working_hours_a_year` turns a level paid by the hour into a year's worth. It
     has to be the figure the caller divides a band by, and then what an hour of
-    such a title costs is exactly what the source says it is.
-
-    A level nobody filled in - a figure or the currency null - has no band, which
-    costs its own titles theirs and no other's. A level paid by neither a salary
-    nor the hour has one that cannot be read, and that is the source's answer
-    unread, as a figure left off a level is: its titles do have a band, so to
-    leave them out would say something untrue.
-
-    A title appearing on two levels takes the first that states a band. That is a
-    misconfiguration at the source rather than something to resolve here, and
-    picking silently beats raising: an incident's cost should not fail on a
-    duplicate that does not involve its responders.
+    such a title costs is exactly what the source says it is. `transport` is where a test
+    puts the source; left out, requests go over the network.
     """
 
-    if not settings.hr_api_key:
-        raise PayBandSourceUnavailable(
-            "no HR credential is configured, so what a title is worth cannot "
-            "be read"
-        )
+    def __init__(self,
+                 settings: BambooHrSettings,
+                 transport: httpx2.BaseTransport | None = None,
+                 *,
+                 working_hours_a_year: float) -> None:
+        self._settings = settings
+        self._working_hours_a_year = working_hours_a_year
+        self._client = open_client(timeout=settings.hr_timeout_seconds, transport=transport)
 
-    answered = _asked(settings, asking)
+    def close(self) -> None:
+        """Closes the client the source is asked through."""
+        self._client.close()
 
-    try:
-        return _as_bands_by_title(answered.json(), working_hours_a_year)
-    except UNREADABLE as error:
-        raise PayBandSourceUnavailable(
-            f"the HR source answered in a shape this cannot read: "
-            f"{said_with_its_type(error)}"
-        ) from error
+    def __call__(self) -> PayBandsByTitle:
+        """Every job title the HR source prices, against its own level's band.
+
+        Raises `PayBandSourceUnavailable` for anything the source fails to answer, and
+        for a deployment holding no credential at all. The distinction the caller
+        needs is between "no bands are configured" and "nobody could say", and an
+        exception is the only way a reading can say the second.
+
+        A level nobody filled in - a figure or the currency null - has no band, which
+        costs its own titles theirs and no other's. A level paid by neither a salary
+        nor the hour has one that cannot be read, and that is the source's answer
+        unread, as a figure left off a level is: its titles do have a band, so to
+        leave them out would say something untrue.
+
+        A title appearing on two levels takes the first that states a band. That is a
+        misconfiguration at the source rather than something to resolve here, and
+        picking silently beats raising: an incident's cost should not fail on a
+        duplicate that does not involve its responders.
+        """
+
+        if not self._settings.hr_api_key:
+            raise PayBandSourceUnavailable(
+                "no HR credential is configured, so what a title is worth cannot "
+                "be read"
+            )
+
+        answered = _asked(self._settings, self._client)
+
+        try:
+            return _as_bands_by_title(answered.json(), self._working_hours_a_year)
+        except UNREADABLE as error:
+            raise PayBandSourceUnavailable(
+                f"the HR source answered in a shape this cannot read: "
+                f"{said_with_its_type(error)}"
+            ) from error
 
 
-def _asked(settings: BambooHrSettings, asking: AskHrSource) -> httpx2.Response:
+def _asked(settings: BambooHrSettings, client: httpx2.Client) -> httpx2.Response:
     """The source's answer, not yet read."""
     try:
-        answer = asking(f"{settings.hr_base_url}{THE_PAY_BANDS}",
-                        auth=(settings.hr_api_key, _ANY_PASSWORD),
-                        timeout=settings.hr_timeout_seconds)
+        answer = client.get(f"{settings.hr_base_url}{THE_PAY_BANDS}",
+                            auth=(settings.hr_api_key, _ANY_PASSWORD))
 
         return raise_for_status(answer)
     except REQUEST_FAILED as error:
@@ -143,7 +150,7 @@ def _as_bands_by_title(document: Any, working_hours_a_year: float) -> PayBandsBy
     """Each title against the band of the first level that states one for it.
 
     Kept rather than overwritten: a title met again on a later level is the
-    misconfiguration `pay_bands` names, and the first band stands.
+    misconfiguration `BambooHr` names, and the first band stands.
 
     A list the provider left off - the groups, a group's levels, a level's titles -
     raises `KeyError`. The provider says of none of them that it may be left off,

@@ -7,7 +7,7 @@ The route takes no window, so the log is read whole and cut here.
 
 from __future__ import annotations
 
-from collections.abc import Callable, Sequence
+from collections.abc import Sequence
 from datetime import date, datetime
 from typing import Any, Final
 
@@ -22,10 +22,10 @@ from core import (
     without_a_password,
 )
 from evidence_contract import LogEntry
-from http_applying import REQUEST_FAILED, raise_for_status, the_status_said
+from http_applying import REQUEST_FAILED, open_client, raise_for_status, the_status_said
 from pydantic import Field
 
-from log_source.port import LogSource, LogSourceUnavailable
+from log_source.port import LogSourceUnavailable
 
 # The route the service serves its log lines at, as the service spells it.
 LOGS_PATH: Final = "/logs"
@@ -56,20 +56,14 @@ class TargetServiceLogSettings(AdapterSettings):
         return "the log at TARGET_SERVICE_URL is one service's"
 
 
-HttpGet = Callable[..., httpx2.Response]
-
-
-def target_service_logs(settings: TargetServiceLogSettings,
-                        get: HttpGet = httpx2.get,
-                        *,
-                        written_by: str | None) -> LogSource:
+class TargetServiceLogs:
     """The log source, aimed at the service this deployment watches.
 
     `written_by` is the service whose log is at that address, or `None` where the
     deployment has not said, and then it is read as the log of whichever service is
     asked about. Asked about any other, the source refuses: the lines would come
     back in the shape of a right answer and be another service's. The address is
-    bound once, where the server is built; `get` is where a test puts the service.
+    bound once, where the server is built; `transport` is where a test puts the service.
 
     Every failure is said as the port's `LogSourceUnavailable`, from the client's
     own error: an address nobody answers at, an error status, and a body that
@@ -77,38 +71,54 @@ def target_service_logs(settings: TargetServiceLogSettings,
     port would take for what the service logged. This service serves its whole log,
     so nothing it answers is a part of a window.
     """
-    url = f"{settings.target_service_url}{LOGS_PATH}"
-    the_logs = ("the logs at ["
-                + without_a_password(settings.target_service_url,
-                                     configured_in="TARGET_SERVICE_URL")
-                + f"{LOGS_PATH}]")
 
-    def fetch(service: str, started_at: datetime, ended_at: datetime, /) -> list[LogEntry]:
-        if written_by is not None and service != written_by:
+    def __init__(self,
+                 settings: TargetServiceLogSettings,
+                 transport: httpx2.BaseTransport | None = None,
+                 *,
+                 written_by: str | None) -> None:
+        self._url = f"{settings.target_service_url}{LOGS_PATH}"
+        # Which logs these are, as a failure says them.
+        self._the_logs = ("the logs at ["
+                          + without_a_password(settings.target_service_url,
+                                               configured_in="TARGET_SERVICE_URL")
+                          + f"{LOGS_PATH}]")
+        self._written_by = written_by
+        self._client = open_client(timeout=LOGS_REQUEST_TIMEOUT_SECONDS, transport=transport)
+
+    def close(self) -> None:
+        """Closes the client the service is asked through."""
+        self._client.close()
+
+    def __call__(self,
+                 service: str,
+                 started_at: datetime,
+                 ended_at: datetime,
+                 /) -> list[LogEntry]:
+        """The entries `service` wrote between the two moments, and those with no time."""
+        if self._written_by is not None and service != self._written_by:
             raise LogSourceUnavailable(
-                f"{the_logs} are [{written_by}]'s, and [{service}] is not in "
+                f"{self._the_logs} are [{self._written_by}]'s, and [{service}] is not in "
                 f"{THE_SERVICES_DECLARED_IN}"
             )
 
         try:
-            response = get(url, timeout=LOGS_REQUEST_TIMEOUT_SECONDS)
+            response = self._client.get(self._url)
             raise_for_status(response)
         except REQUEST_FAILED as failure:
             said = the_status_said(failure, "the Target Service") or said_in_its_words(failure)
 
-            raise LogSourceUnavailable(f"{the_logs} could not be read: {said}") from failure
+            raise LogSourceUnavailable(f"{self._the_logs} could not be read: {said}") from failure
 
         try:
             body = response.json()
         except UNREADABLE as failure:
             raise LogSourceUnavailable(
-                f"{the_logs} are not a list of lines: {said_with_its_type(failure)}"
+                f"{self._the_logs} are not a list of lines: {said_with_its_type(failure)}"
             ) from failure
 
-        return [entry for entry in _the_entries_in(_the_lines_in(body, the_logs))
+        return [entry for entry in _the_entries_in(_the_lines_in(body, self._the_logs))
                 if entry.at is None or started_at <= entry.at <= ended_at]
-
-    return fetch
 
 
 def _the_lines_in(body: Any, the_logs: str) -> list[str]:
