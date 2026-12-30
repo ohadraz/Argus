@@ -182,6 +182,7 @@ def write_postmortem(evidence: IncidentEvidence,
         responders=engaged.responders if engaged else (0 if not_paged else None),
         # Kept apart from the count, which is nobody both ways.
         paged=True if engaged else (False if not_paged else None),
+        shared_with=engaged.shared_with if engaged else 0,
         responder_titles=engaged.titles if engaged else [],
         minutes_by_title=minutes_by_title(engaged.engaged) if engaged else [],
         # Left to whoever holds the replay log, which reads it once this is

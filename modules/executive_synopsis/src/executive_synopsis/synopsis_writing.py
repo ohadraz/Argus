@@ -19,10 +19,10 @@ from typing import Protocol
 from agent_runtime import LLMClient
 from grounded_writing import the_pull_request_named
 from postmortem_contract import (
-    SHARED_PAGE_ASSUMPTION_LABEL,
     ExecutiveSynopsisDocument,
     PostmortemDocument,
     PricedResponse,
+    the_shared_page_said,
 )
 
 from executive_synopsis.synopsis_conversation import Overview, the_overview
@@ -90,13 +90,5 @@ def write_executive_synopsis(postmortem: PostmortemDocument,
         overview=(the_pull_request_named(overview.text, postmortem.pull_request)
                   if overview.text is not None else None),
         withheld_because=overview.withheld_because,
-        response_shared=_the_page_shared(postmortem)
+        response_shared=the_shared_page_said(postmortem.shared_with)
     )
-
-
-def _the_page_shared(postmortem: PostmortemDocument) -> str | None:
-    """The postmortem's own line saying its on-call page also covered other
-    incidents, or `None` where it did not - taken whole rather than said again,
-    so the synopsis says it in the postmortem's words."""
-    return next((assumption for assumption in postmortem.assumptions
-                 if assumption.startswith(f"{SHARED_PAGE_ASSUMPTION_LABEL}:")), None)

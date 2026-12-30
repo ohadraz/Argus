@@ -3076,7 +3076,7 @@ def test_a_file_as_it_ran_the_root_cause_names_links_to_its_row() -> None:
             "as_it_ran_read": [CitedEvidence(
                 label=some_label,
                 text=f"{some_path} at {some_revision[:7]}\nselector:\n  port: metrics",
-                address=where_it_opens)]
+                address=where_it_opens, path=some_path)]
         }),
         at=utc_now())
 

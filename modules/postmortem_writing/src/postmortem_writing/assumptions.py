@@ -19,9 +19,9 @@ sits beside.
 The wording is here too, as a constant per disclosure. The document and anything
 reading it back have to agree on the phrasing, and two spellings would leave a
 disclosed assumption looking undisclosed - so the sentence and the code that
-decides to say it are kept in one file rather than one apiece. All but the label
-a shared response is said under (`SHARED_PAGE_ASSUMPTION_LABEL`): the synopsis
-finds the line by it, so it is the document's contract's.
+decides to say it are kept in one file rather than one apiece. All but what is said
+of a shared response: the synopsis says it too, so it is the document's contract's
+(`the_shared_page_said`).
 """
 
 from __future__ import annotations
@@ -35,7 +35,7 @@ from incident_cost import (
     weeks_back_for,
 )
 from narration import said_as_money
-from postmortem_contract import SHARED_PAGE_ASSUMPTION_LABEL
+from postmortem_contract import the_shared_page_said
 
 from postmortem_writing.answer import SubmittedPostmortem
 from postmortem_writing.estimate import Unmeasured
@@ -173,16 +173,10 @@ def _currencies_left_out_of(measured: Measurements) -> list[str]:
 
 def _a_response_shared_with_others(measured: Measurements) -> list[str]:
     """The line saying the response was also other incidents', where it was."""
-    engaged = measured.engaged
-    if not isinstance(engaged, EngagementAnswer) or engaged.shared_with == 0:
-        return []
+    said = (the_shared_page_said(measured.engaged.shared_with)
+            if isinstance(measured.engaged, EngagementAnswer) else None)
 
-    others = engaged.shared_with
-
-    return [f"{SHARED_PAGE_ASSUMPTION_LABEL}: the on-call incident this one was paged "
-            f"under was also about {others} other incident{'s' if others != 1 else ''}, "
-            f"so the engineer minutes are its whole response rather than this "
-            f"incident's share"]
+    return [said] if said is not None else []
 
 
 def _rates_applied(measured: Measurements) -> list[str]:

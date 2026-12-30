@@ -9,12 +9,12 @@ whose minutes by title are the document's. And what each is written from, for th
 same reason: the incident read whole (`IncidentSnapshot`), which the record builds
 and the writer reads, and the incident written up (`WrittenUpIncident`), which the
 synopsis reads. And the labels the executive summary leads to a row by, with the
-summary said where there are no rows (`said_off_the_page`). A caller names this
-package and nothing under it.
+summary said where there are no rows (`said_off_the_page`), and the line both
+documents say of a response other incidents shared (`the_shared_page_said`). A caller
+names this package and nothing under it.
 """
 
 from postmortem_contract.document import (
-    SHARED_PAGE_ASSUMPTION_LABEL,
     Postmortem,
     PostmortemDocument,
     PostmortemLead,
@@ -64,6 +64,7 @@ from postmortem_contract.sections import (
     accounted_for,
     within_what_was_accounted_for,
 )
+from postmortem_contract.shared_page import the_shared_page_said
 from postmortem_contract.snapshot import IncidentSnapshot
 from postmortem_contract.synopsis import (
     ExecutiveSynopsis,
@@ -78,7 +79,6 @@ __all__ = [
     "ACTION_ITEM_PREFIX",
     "CANDIDATE_PREFIX",
     "NOT_JUDGED",
-    "SHARED_PAGE_ASSUMPTION_LABEL",
     "ActionItem",
     "ActionItemStatus",
     "ActionItemType",
@@ -126,5 +126,6 @@ __all__ = [
     "WrittenUpIncident",
     "accounted_for",
     "said_off_the_page",
+    "the_shared_page_said",
     "within_what_was_accounted_for",
 ]

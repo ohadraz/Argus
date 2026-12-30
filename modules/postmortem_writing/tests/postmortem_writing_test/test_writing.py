@@ -1596,7 +1596,8 @@ def test_the_document_carries_the_files_as_they_ran() -> None:
                        [CitedEvidence(label=its_label,
                                       text=f"{a_file_as_it_ran.path} at "
                                            f"{a_file_as_it_ran.revision[:7]}\n"
-                                           f"{a_file_as_it_ran.content}")])
+                                           f"{a_file_as_it_ran.content}",
+                                      path=a_file_as_it_ran.path)])
         )
 
 

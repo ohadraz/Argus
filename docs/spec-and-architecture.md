@@ -663,6 +663,7 @@ erDiagram
         text estimate_currency
         int engineer_minutes
         int responders
+        int shared_with
         jsonb responder_titles
         jsonb minutes_by_title
         int tokens_spent

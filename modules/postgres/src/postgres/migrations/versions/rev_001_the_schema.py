@@ -439,6 +439,9 @@ CREATE TABLE IF NOT EXISTS postmortem (
     -- Whether a page went out at all, null where nobody could say: no
     -- responders is both a page nobody acknowledged and no page.
     paged BOOLEAN,
+    -- How many other incidents that page was also about, whose minutes these
+    -- are as well.
+    shared_with INTEGER NOT NULL DEFAULT 0,
     -- What those responders were called by their profession, never who they
     -- were. A list rather than a column apiece: it is read whole, by a page
     -- that prints it, and nothing aggregates across titles.

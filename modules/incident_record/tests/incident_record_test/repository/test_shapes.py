@@ -103,6 +103,44 @@ def test_a_postmortem_from_before_the_metrics_could_be_said_unread_is_passed_on_
 
 
 @pytest.mark.unit
+def test_a_postmortem_from_before_its_facts_were_fields_has_them_read_out_of_its_sentences(
+) -> None:
+    before_the_step = FIRST_SHAPE + 3
+    the_line = ("Shared page: the on-call incident this one was paged under was also about 2 "
+                "other incidents, so the engineer minutes are its whole response rather than "
+                "this incident's share")
+    from_before: Stored = {
+        "shared_with": 0, "assumptions": ["Some other assumption", the_line],
+        "as_it_ran_read": [{"label": "S1", "text": "deploy/at night.yaml at 53f02e9\nport: 80 at"}]
+    }
+
+    Scenario() \
+        .given(from_before) \
+        .when(lambda: up_to_date(POSTMORTEM, before_the_step, from_before, RECORD_SHAPES)) \
+        .then(the_answer_was({
+            "shared_with": 2, "assumptions": ["Some other assumption", the_line],
+            "as_it_ran_read": [{"label": "S1",
+                                "text": "deploy/at night.yaml at 53f02e9\nport: 80 at",
+                                "path": "deploy/at night.yaml"}]
+        }))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("from_before", [
+    {"shared_with": 0, "assumptions": ["Some assumption"], "as_it_ran_read": []},
+    {"assumptions": None, "as_it_ran_read": [{"label": "S1", "text": "named with no revision"}]}
+], ids=["shared-with-nobody-and-no-file", "nothing-its-sentences-say"])
+def test_a_postmortem_whose_sentences_say_neither_fact_is_passed_on_as_it_stands(
+        from_before: Stored) -> None:
+    before_the_step = FIRST_SHAPE + 3
+
+    Scenario() \
+        .given(from_before) \
+        .when(lambda: up_to_date(POSTMORTEM, before_the_step, from_before, RECORD_SHAPES)) \
+        .then(the_answer_was(from_before))
+
+
+@pytest.mark.unit
 def test_what_puts_a_change_back_is_written_past_its_first_shape() -> None:
     # A flag's came to say whose the flag is. A release that does not know that would
     # pass over it, and put the flag back in the project every flag was in.

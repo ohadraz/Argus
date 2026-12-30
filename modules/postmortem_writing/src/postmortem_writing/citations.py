@@ -230,7 +230,8 @@ def the_files_as_they_ran_labelled(evidence: IncidentEvidence) -> list[CitedEvid
                           text=(f"{ran.path} at {short_form(ran.revision, revisions)}\n"
                                 f"{ran.content}"),
                           address=(f"{files_open_at[ran.revision]}/{ran.path}"
-                                   if ran.revision in files_open_at else None))
+                                   if ran.revision in files_open_at else None),
+                          path=ran.path)
             for position, ran in enumerate(shown, start=1)]
 
 

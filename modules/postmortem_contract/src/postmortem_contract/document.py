@@ -21,7 +21,6 @@ from __future__ import annotations
 
 from datetime import datetime
 from decimal import Decimal
-from typing import Final
 
 from conversation_contract import Weighing
 from core import UuidStr
@@ -48,14 +47,6 @@ from postmortem_contract.sections import (
     TimelineMarker,
     Trigger,
 )
-
-# How a response shared with other incidents announces itself among a document's
-# assumptions: the writer opens the line with it, and the synopsis finds the line
-# by it. One on-call incident can be about several of Argus's, and its minutes are
-# then reported in full on each - not split, because nothing says how the people
-# on it divided their attention - so a reader adding the documents up counts them
-# twice unless each says so.
-SHARED_PAGE_ASSUMPTION_LABEL: Final = "Shared page"
 
 
 class PostmortemLead(BaseModel):
@@ -135,6 +126,10 @@ class PostmortemDocument(BaseModel):
     # acknowledged and for no page at all - and a reader told "nobody was
     # paged" of the first is told something false. Read only by the synopsis.
     paged: bool | None = None
+    # How many other incidents of Argus's that on-call incident was also about, so that
+    # the figures above are theirs as well. Nought where it was about none, where nobody
+    # was paged, and where nobody could say who responded.
+    shared_with: int = 0
     # What those responders were, never who. Empty where the source could say
     # how many people responded and not what any of them was called - a
     # description missing, rather than a measurement.

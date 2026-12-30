@@ -731,7 +731,7 @@ def test_a_file_as_it_ran_is_a_row_naming_it_and_opening_it_where_it_ran() -> No
     some_address = "https://github.invalid/acme/shop/blob/53f02e9f/deploy/scrape.yaml"
     some_file = CitedEvidence(label="S1",
                               text="deploy/scrape.yaml at 53f02e9\nselector:\n  port: metrics\n",
-                              address=some_address)
+                              address=some_address, path="deploy/scrape.yaml")
 
     Scenario() \
         .given(

@@ -20,11 +20,11 @@ from executive_synopsis.synopsis_prompting import Paging
 from executive_synopsis.synopsis_writing import Overviewing, write_executive_synopsis
 from fix_contract import OpenedPullRequest
 from postmortem_contract import (
-    SHARED_PAGE_ASSUMPTION_LABEL,
     ExecutiveSynopsisDocument,
     PostmortemDocument,
     PricedResponse,
     TitleCost,
+    the_shared_page_said,
 )
 
 from executive_synopsis_test.framework.builders import (
@@ -234,19 +234,16 @@ def test_a_response_shared_with_other_incidents_is_said_in_the_postmortem_s_word
     *, shared: bool
 ) -> None:
     # The postmortem says it beside its minutes, and the synopsis beside its
-    # cost - in the same words, taken from the postmortem rather than said again.
-    some_sharing = (f"{SHARED_PAGE_ASSUMPTION_LABEL}: the on-call incident this one was "
-                    f"paged under was also about 1 other incident")
-    dont_care_other_assumption = "Some other assumption"
-    some_assumptions = [dont_care_other_assumption, *([some_sharing] if shared else [])]
+    # cost - in the same words, off how many there were rather than out of its line.
+    some_others = 2
 
     Scenario() \
         .when(
             lambda: _the_synopsis_of(_a_postmortem_of_two_seniors().model_copy(
-                update={"assumptions": some_assumptions}))
+                update={"shared_with": some_others if shared else 0}))
         ) \
         .then(
-            _said_shared(some_sharing if shared else None)
+            _said_shared(the_shared_page_said(some_others) if shared else None)
         )
 
 

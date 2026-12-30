@@ -43,6 +43,9 @@ class CitedEvidence(BaseModel):
     # revision that ran. `None` for everything else, and on a document written
     # before it was carried.
     address: str | None = None
+    # The file's own path, as the text names it, where the evidence is a file as it ran.
+    # `None` for everything else.
+    path: str | None = None
 
 
 class CitedChange(BaseModel):

@@ -7,6 +7,7 @@ The account's rows are the events', and are written and read with
 
 from __future__ import annotations
 
+import re
 from collections.abc import Mapping
 from typing import Final
 
@@ -70,13 +71,53 @@ def with_no_metrics_unread(raw: Stored) -> Stored:
     return raw
 
 
+# What a postmortem said among its assumptions of a page other incidents shared, before it
+# was a field, and what sat between a file's path and the revision it ran at.
+_A_SHARED_PAGE: Final = re.compile(r"Shared page: .* was also about (\d+) other incident")
+_AT_THE_REVISION: Final = " at "
+
+
+def with_its_facts_as_fields(raw: Stored) -> Stored:
+    """A postmortem stored before it had a field for how many incidents shared its page,
+    or for the path of a file as it ran: both are read, once, out of the sentences that
+    said them. What says neither is passed on as it stands."""
+    if not isinstance(raw, dict):
+        return raw
+
+    stepped = {**raw}
+    shared = [found for said in _the_items_of(raw.get("assumptions")) if isinstance(said, str)
+              and (found := _A_SHARED_PAGE.match(said)) is not None]
+
+    if shared:
+        stepped["shared_with"] = int(shared[0].group(1))
+
+    if files := _the_items_of(raw.get("as_it_ran_read")):
+        stepped["as_it_ran_read"] = [_with_its_path(cited) for cited in files]
+
+    return stepped
+
+
+def _the_items_of(stored: Stored) -> list[Stored]:
+    return stored if isinstance(stored, list) else []
+
+
+def _with_its_path(cited: Stored) -> Stored:
+    if not isinstance(cited, dict) or not isinstance(said := cited.get("text"), str):
+        return cited
+
+    path, at, _ = said.split("\n", 1)[0].rpartition(_AT_THE_REVISION)
+
+    return {**cited, "path": path} if at else cited
+
+
 # Every kind above, the ones that have taken no step among them. A table's
 # writer and its readers take the shape from here alike.
 RECORD_SHAPES: Final = Shapes(upcasters={
     ALERT: (),
     EVIDENCE: (),
     UNDO_DESCRIPTOR: (of_no_recorded_service,),
-    POSTMORTEM: (narrowed_to_nothing, with_no_record_unread, with_no_metrics_unread),
+    POSTMORTEM: (narrowed_to_nothing, with_no_record_unread, with_no_metrics_unread,
+                 with_its_facts_as_fields),
     EXECUTIVE_SYNOPSIS: (),
     FIX_CLAIM: ()
 })
@@ -88,7 +129,7 @@ HELD_AT: Final[Mapping[str, tuple[int, str]]] = {
     ALERT: (1, "416933662f94"),
     EVIDENCE: (1, "28e32a4597a3"),
     UNDO_DESCRIPTOR: (2, "55a5742f6c78"),
-    POSTMORTEM: (4, "cd300a4690f9"),
+    POSTMORTEM: (5, "259d6752d99c"),
     EXECUTIVE_SYNOPSIS: (1, "55d5a18a4419"),
     FIX_CLAIM: (1, "a63010f6f5a1")
 }

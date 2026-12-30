@@ -297,10 +297,11 @@ def test_a_file_as_it_ran_opens_at_its_path_where_the_deploy_that_ran_it_can_be_
                             as_read=False, content="selector:\n  port: metrics\n")]})
         ) \
         .when(
-            lambda: [cited.address for cited in the_files_as_they_ran_labelled(evidence)]
+            lambda: [(cited.path, cited.address)
+                     for cited in the_files_as_they_ran_labelled(evidence)]
         ) \
         .then(
-            the_answer_was([f"{some_files_address}/deploy/scrape.yaml"])
+            the_answer_was([("deploy/scrape.yaml", f"{some_files_address}/deploy/scrape.yaml")])
         )
 
 

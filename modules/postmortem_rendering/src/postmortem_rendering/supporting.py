@@ -370,17 +370,12 @@ def _a_file_row(cited: CitedEvidence, addresses: dict[str, str],
     Named, not printed: the file's text is the model's to read, and printed
     whole two files took six pages of a write-up's fourteen."""
     named = cited.text.split("\n", 1)[0]
-    path = named.rsplit(_AT_THE_REVISION, 1)[0]
-    opens = {path: cited.address} if cited.address is not None else {}
+    opens = ({cited.path: cited.address}
+             if cited.path is not None and cited.address is not None else {})
 
     return EvidenceRow(label=cited.label,
                        said=Line(runs=_shortened(
                            Run(text=named).with_links({**addresses, **opens}), shorts)))
-
-
-# What sits between a file's path and the revision it ran at, as its row is
-# named: "deploy/scrape.yaml at 53f02e9".
-_AT_THE_REVISION: Final = " at "
 
 
 def _the_revisions_beside(said: str, addresses: dict[str, str],

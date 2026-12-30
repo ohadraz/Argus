@@ -18,9 +18,9 @@ from incident_record.repository.shapes import POSTMORTEM
 DOCUMENT_COLUMNS: Final = (
     "root_cause", "cause_in_plain_words", "executive_summary", "symptom",
     "customer_loss_estimate", "estimate_currency", "engineer_minutes", "responders",
-    "paged", "responder_titles", "minutes_by_title", "tokens_spent", "assumptions",
-    "pull_request", "recommended_action", "disproven_at", "leads", "impact", "detection",
-    "trigger", "no_trigger", "resolution", "causal_chain", "contributing_factors",
+    "paged", "shared_with", "responder_titles", "minutes_by_title", "tokens_spent",
+    "assumptions", "pull_request", "recommended_action", "disproven_at", "leads", "impact",
+    "detection", "trigger", "no_trigger", "resolution", "causal_chain", "contributing_factors",
     "hypotheses", "action_items", "lessons", "detection_lesson", "timeline",
     "changes_read", "log_messages_read", "deployment_changes_read", "code_read",
     "as_it_ran_read", "uses_outside_read", "cause_measured", "fix_branch_read",

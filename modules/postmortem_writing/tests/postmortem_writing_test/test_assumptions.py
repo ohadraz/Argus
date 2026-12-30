@@ -36,7 +36,6 @@ from incident_cost import (
     WORKING_YEAR_ASSUMPTION_LABEL,
     RateTable,
 )
-from postmortem_contract import SHARED_PAGE_ASSUMPTION_LABEL
 from postmortem_writing import (
     ENGAGEMENT_UNAVAILABLE_ASSUMPTION,
     EXCLUDED_CURRENCY_ASSUMPTION_LABEL,
@@ -439,7 +438,7 @@ def test_a_page_other_incidents_shared_is_disclosed_with_how_many() -> None:
                                    an_incident_whose_page_two_others_shared)
         ) \
         .then(
-            _names_a_line_mentioning(SHARED_PAGE_ASSUMPTION_LABEL, "2 other incidents")
+            _names_a_line_mentioning("Shared page", "2 other incidents")
         )
 
 
@@ -459,7 +458,7 @@ def test_a_page_one_other_incident_shared_is_said_in_the_singular() -> None:
         ) \
         .then(
             all_of(
-                _names_a_line_mentioning(SHARED_PAGE_ASSUMPTION_LABEL, "1 other incident"),
+                _names_a_line_mentioning("Shared page", "1 other incident"),
                 _says_nothing_about("1 other incidents")
             )
         )
@@ -479,7 +478,7 @@ def test_a_page_this_incident_had_alone_needs_no_such_disclosure() -> None:
                                    an_incident_paged_alone)
         ) \
         .then(
-            _says_nothing_about(SHARED_PAGE_ASSUMPTION_LABEL)
+            _says_nothing_about("Shared page")
         )
 
 
