@@ -474,8 +474,8 @@ def cause_identified_as(expected: FailureMode) -> Assertion[httpx2.Response]:
     """The cause Argus settled on, and that it said how sure it was.
 
     One assertion for what a case asks of the hypothesis. A confidence is how the
-    domain says a cause was determined at all - `no_cause_was_determined` holds the
-    two absent together - so it is asserted with the mode rather than beside it.
+    domain says a cause was determined at all - it refuses to hold either without the
+    other - so it is asserted with the mode rather than beside it.
     Both halves are the domain assertions in `tests/framework`, applied to the
     incident's hypothesis, so they stay shared with the eval and integration tiers
     rather than being restated against a database row here.

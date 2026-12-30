@@ -252,10 +252,3 @@ def an_explanation(summary: str = "a feature flag was toggled on just before the
         "from_state": from_state,
         "to_state": to_state
     }
-
-
-def an_explanation_naming_no_cause(
-    summary: str = "nothing in the evidence identifies a cause"
-) -> dict[str, Any]:
-    """The honest answer, which carries no cause and no confidence."""
-    return an_explanation(summary=summary, failure_mode=None, confidence=None)

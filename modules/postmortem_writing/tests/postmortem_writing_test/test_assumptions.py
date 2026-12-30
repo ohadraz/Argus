@@ -616,21 +616,6 @@ def _names_a_line_mentioning(label: str, detail: str) -> Assertion[list[str]]:
     return assertion
 
 
-def _names_a_line_mentioning_exactly_once(label: str,
-                                          detail: str) -> Assertion[list[str]]:
-    def assertion(assumptions: list[str]) -> bool:
-        said = [stated for stated in assumptions
-                if label in stated and detail in stated]
-
-        if len(said) != 1:
-            raise AssertionError(
-                f"Expected [{label}] to mention [{detail}] exactly once, got {said}")
-
-        return True
-
-    return assertion
-
-
 def _says_nothing_about(unexpected: str) -> Assertion[list[str]]:
     def assertion(assumptions: list[str]) -> bool:
         if any(unexpected in stated for stated in assumptions):

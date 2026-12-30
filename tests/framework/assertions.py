@@ -10,7 +10,6 @@ test.
 from __future__ import annotations
 
 from argus_testkit.assertions import Assertion
-from core import UuidStr
 from investigation_contract import FailureMode, Hypothesis
 
 
@@ -33,38 +32,6 @@ def some_confidence_was_given() -> Assertion[Hypothesis]:
     def assertion(hypothesis: Hypothesis) -> bool:
         if hypothesis.confidence is None:
             raise AssertionError("Expected some confidence, got [None].")
-
-        return True
-
-    return assertion
-
-
-def no_cause_was_determined() -> Assertion[Hypothesis]:
-    """Both halves, because the domain refuses to hold one without the other."""
-
-    def assertion(hypothesis: Hypothesis) -> bool:
-        actual_cause = hypothesis.failure_mode
-        actual_confidence = hypothesis.confidence
-
-        if actual_cause is not None:
-            raise AssertionError(
-                f"Expected no cause, got [{actual_cause}]. Model said: {hypothesis.summary}"
-            )
-
-        if actual_confidence is not None:
-            raise AssertionError(f"Expected confidence to be [None], got [{actual_confidence}].")
-
-        return True
-
-    return assertion
-
-
-def the_hypothesis_belongs_to(incident_id: UuidStr) -> Assertion[Hypothesis]:
-    def assertion(hypothesis: Hypothesis) -> bool:
-        actual_incident_id = hypothesis.incident_id
-
-        if incident_id != actual_incident_id:
-            raise AssertionError(f"Expected incident [{incident_id}], got [{actual_incident_id}].")
 
         return True
 

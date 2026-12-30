@@ -295,25 +295,6 @@ def discloses_an_assumption_naming(subject: str) -> Assertion[PostmortemDocument
     return assertion
 
 
-def discloses_an_assumption_mentioning(label: str,
-                                       detail: str) -> Assertion[PostmortemDocument]:
-    """One assumption carrying both the label and what it is about.
-
-    Both in the same line rather than both somewhere in the list: a document
-    that labelled one assumption and detailed another has disclosed neither.
-    """
-    def assertion(document: PostmortemDocument) -> bool:
-        if not any(label in stated and detail in stated
-                   for stated in document.assumptions):
-            raise AssertionError(
-                f"Expected an assumption mentioning [{label}] and [{detail}], "
-                f"got {document.assumptions}")
-
-        return True
-
-    return assertion
-
-
 def discloses_no_assumption_about(unexpected: str) -> Assertion[PostmortemDocument]:
     def assertion(document: PostmortemDocument) -> bool:
         if any(unexpected in stated for stated in document.assumptions):

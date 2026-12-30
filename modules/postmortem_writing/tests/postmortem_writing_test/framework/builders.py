@@ -684,21 +684,6 @@ def revenue_that_was(per_hour: Mapping[str, float],
     return revenue_between
 
 
-def a_revenue_source_reporting(amount: float) -> Revenue:
-    """A shop taking the same rate whichever window is asked for.
-
-    For tests that need a readable revenue source and nothing more: both
-    windows answer in proportion to their length, and no test asserting on a
-    figure should be reading one out of this.
-    """
-    def revenue_between(dont_care_service: str,
-                        window_start: datetime,
-                        window_end: datetime) -> Mapping[str, Decimal] | None:
-        return {SOME_CURRENCY: Decimal(amount * (window_end - window_start) / AN_HOUR)}
-
-    return revenue_between
-
-
 def a_revenue_source_that_cannot_answer() -> Revenue:
     """A source that is reachable in the type and not in fact.
 
@@ -1133,11 +1118,6 @@ def a_model_answering_in_turn(*answers: dict[str, Any] | None,
             return a_submission_of(answer, tools[0].name)
 
     return InTurn()
-
-
-def a_model_answering_in_prose() -> LLMClient:
-    """A model that ignored the tool it was offered and wrote a paragraph."""
-    return a_model_answering_in_prose_then()
 
 
 def a_model_answering_in_prose_then(*answers: dict[str, Any],

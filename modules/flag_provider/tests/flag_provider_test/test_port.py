@@ -56,7 +56,6 @@ A_SERVICE_WITH_NO_FLAGS = "buki-billing"
 
 SOME_FLAG = "monthly-spend-feature"
 SOME_OTHER_FLAG = "recommendations-v2"
-A_FLAG_THAT_IS_OFF = "kuki-checkout"
 NO_SUCH_FLAG = "buki-flag"
 
 # How the other service's flag is found, where two services have one each.

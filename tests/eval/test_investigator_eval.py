@@ -125,8 +125,6 @@ RUNS_PER_CASE = the_runs_per_case()
 #
 # The case names below are what a sample is filed under. They are spelled out
 # rather than taken from the test's own name, because a pool outlives a rename.
-A_BATCH_DETECTS_A_REGRESSION_AND_DERIVES_NOTHING = True
-
 THIS_EVAL = "investigator"
 CASE_THE_FLAG_TOGGLE = "flag-toggled-on-is-identified"
 CASE_THE_FLAG_TOGGLE_S_STATES = "flag-toggle-names-the-states-it-moved-between"
