@@ -201,6 +201,10 @@ QUERIES: Final[Mapping[str, str]] = _the_queries_over("", DeclaredQueries()).by_
 # and nothing else a minute says of the service is worth less for that.
 _THE_PLATFORM_REPORTS: Final = "cpu_used_cores"
 
+# The limit that is reported as nought where none is set: cAdvisor says so of a container
+# with no limit on its memory. Kept, it is a limit of nothing, which every use is over.
+_NOUGHT_WHERE_NONE_IS_SET: Final = "memory_limit_bytes"
+
 # The fields a bucket cannot be without. Of the others, the two limits and the hit
 # ratio are absent from a service that sets no limit or keeps no cache, and the CPU in
 # use from one whose platform does not report it. Absent is what `None` says about each.
@@ -360,7 +364,8 @@ def buckets_between(service: str,
 
     for field, query in queries.by_field.items():
         for minute, value in _samples_in(_asked(get, url, {QUERY: query, **window})):
-            readings[minute][field] = value
+            if value or field != _NOUGHT_WHERE_NONE_IS_SET:
+                readings[minute][field] = value
 
     _refuse_figures_that_never_were(get, url, last + _A_MINUTE, readings, queries, service,
                                     settings, now)

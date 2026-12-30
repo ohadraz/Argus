@@ -1446,6 +1446,30 @@ def test_a_series_a_service_does_not_expose_is_reported_as_absent() -> None:
 
 
 @pytest.mark.unit
+def test_a_memory_limit_of_nought_is_no_limit() -> None:
+    # What cAdvisor reports of a container with no limit set. Kept, the page said a
+    # service was using 190 MB of 0 MB, and a model was told it was over its limit.
+    some_minute = datetime(2026, 10, 4, 12, 0, tzinfo=UTC)
+
+    Scenario() \
+        .given(
+            prometheus := _a_prometheus_answering({
+                **_every_fixed_query_answering_for(some_minute),
+                QUERY_FOR["memory_limit_bytes"]: [(_the_end_of(some_minute), "0")]
+            })
+        ) \
+        .when(
+            lambda: buckets_between(
+                SOME_SERVICE, some_minute, some_minute,
+                settings=WATCHING_ONE_SERVICE, reported_by=SOME_SERVICE,
+                get=prometheus, rule_series=None)
+        ) \
+        .then(
+            _the_only_bucket_left_absent(["memory_limit_bytes"])
+        )
+
+
+@pytest.mark.unit
 @pytest.mark.parametrize(("field", "answered"), [
     ("p95_ms", "NaN"),
     ("p95_ms", "+Inf"),
