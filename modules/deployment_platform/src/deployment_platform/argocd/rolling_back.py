@@ -24,13 +24,11 @@ and would in any case re-apply the revision being rolled away from at the next
 pass. Only then is the rollback asked for. How each is asked is the client's
 (`client.ArgoCdClient`), and nothing here names a route.
 
-Which is also why this mitigates without resolving, and why the descriptor it
-returns records two things. The repository still holds the change that caused
-the incident - a values file or the source, according to what broke - and the
-deployment is merely no longer running it, with reconciliation off so that it
-stays that way. Both have to be put back by a withdrawal, and only this module
-ever knew either. It records the deployment it rolled back to beside them, which
-is what that withdrawal compares the platform against.
+No marked change, and it mitigates without resolving for the reason `marked_change`
+gives. What the repository still holds is the change that caused the incident - a values
+file or the source, according to what broke - and the deployment is merely no longer
+running it. The deployment rolled back to is recorded beside that, which is what a
+withdrawal compares the platform against.
 
 A withdrawal puts back only what is still Argus's, and reads the platform before it
 writes to find out. Still Argus's is the newest entry in the history being Argus's own

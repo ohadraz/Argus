@@ -50,12 +50,9 @@ descriptor, and a scale-out aimed at a flapping deployment is left to be refuted
 the way any action the evidence does not bear out is refuted: the count is
 re-derived, the service does not recover, and the walk moves on.
 
-Which is also why this mitigates without resolving, and why the descriptor it
-returns records two things. The repository still asks for the size that was too
-small, and reconciliation is off so that nothing re-applies it. Both have to be put
-back by a withdrawal, and only this module ever knew either. It records the count
-it asked for beside them, which is what that withdrawal compares the live count
-with.
+What the repository still declares is the size that was too small: `marked_change` says
+why that mitigates without resolving. The count asked for is recorded beside it, which is
+what a withdrawal compares the live count with.
 
 A withdrawal puts back only what is still Argus's: `marked_change` says how that is
 told, and why the sync is left suspended where it is not. Where an autoscaler owns the

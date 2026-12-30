@@ -33,10 +33,8 @@ pin taken under automated sync is a mitigation with a timer on it and a service
 that returns to flapping at a moment nothing in the record explains. Only then is
 the floor raised.
 
-Which is also why this mitigates without resolving, and why the descriptor it
-returns records two things. The repository still declares the floor the controller
-was thrashing between, and reconciliation is off so that nothing re-applies it.
-Both have to be put back by a withdrawal, and only this module ever knew either.
+What the repository still declares is the floor the controller was thrashing between:
+`marked_change` says why that mitigates without resolving.
 
 A withdrawal puts back only what is still Argus's: `marked_change` says how that is
 told, and why the sync is left suspended where it is not. An autoscaler no longer there

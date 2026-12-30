@@ -18,6 +18,10 @@ What is the same for all of them, and is here because it must be:
 - **Every comparison is made before anything is written, and the sync is suspended
   before the value is** (`sync_switch`): a platform that reconciles the application
   sets a value straight back at its next sync.
+- **It mitigates without resolving, and its undo descriptor records two things.** The
+  repository still declares what stood before the change, and reconciliation is off so
+  that nothing re-applies it. Both have to be put back by a withdrawal, and only the
+  module that made the change ever knew either.
 - **A put-back writes the value first and resumes the sync second.** The other order
   has the platform set the value back on its own, unverifiably, at a moment nothing
   here chose.

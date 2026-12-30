@@ -21,11 +21,8 @@ suspended - a reconciling application has its declared pod template re-applied
 at the next sync, selector included, so a pin taken under automated sync is a
 mitigation with a timer on it. Only then is the pin written.
 
-Which is also why this mitigates without resolving, and why the descriptor it
-returns records two things. The repository still declares a template that lets
-the pods land on any card, and reconciliation is off so that nothing re-applies
-it. Both have to be put back by a withdrawal, and only this module ever knew
-either.
+What the repository still declares is a template that lets the pods land on any card:
+`marked_change` says why that mitigates without resolving.
 
 A withdrawal puts back only what is still Argus's: `marked_change` says how that is
 told, and why the sync is left suspended where it is not. Pods held to no card at all,
