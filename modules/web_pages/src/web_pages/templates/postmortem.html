@@ -45,17 +45,17 @@
    link carries its address in, and `status` the class a status is set in. #}
 {% macro said(line, labels=[], addresses={}, link=none, status="status", fix_url=none) -%}
 {%- for run in line.runs -%}
-  {%- if run.role == "prose" -%}{{ run.text | references(labels, addresses) }}
-  {%- elif run.role == "narration" -%}{{ coloured(run.text, fix_url) }}
-  {%- elif run.role == "citation" -%}<a href="#{{ run.address }}">{{ run.text }}</a>
-  {%- elif run.role == "code" -%}<code>{{ run.text }}</code>
-  {%- elif run.role == "strong" -%}<strong>{{ run.text }}</strong>
-  {%- elif run.role == "from-state" -%}<span class="state-from" data-from-state="{{ run.text | lower }}">{{ state(run) }}</span>
-  {%- elif run.role == "to-state" -%}<span class="state-to" data-to-state="{{ run.text | lower }}">{{ state(run) }}</span>
-  {%- elif run.role == "status" -%}<span class="{{ status }}">{{ run.text }}</span>
-  {%- elif run.role == "quote" -%}<q>{{ run.text }}</q>
-  {%- elif run.role == "link" -%}<a href="{{ run.address }}"{% if link %} data-{{ link }}="{{ run.address }}"{% endif %} target="_blank" rel="noopener noreferrer">{{ run.text }}</a>
-  {%- elif run.role == "moment" -%}{{ run.text }}
+  {%- if run.role == Role.PROSE -%}{{ run.text | references(labels, addresses) }}
+  {%- elif run.role == Role.NARRATION -%}{{ coloured(run.text, fix_url) }}
+  {%- elif run.role == Role.CITATION -%}<a href="#{{ run.address }}">{{ run.text }}</a>
+  {%- elif run.role == Role.CODE -%}<code>{{ run.text }}</code>
+  {%- elif run.role == Role.STRONG -%}<strong>{{ run.text }}</strong>
+  {%- elif run.role == Role.FROM_STATE -%}<span class="state-from" data-from-state="{{ run.text | lower }}">{{ state(run) }}</span>
+  {%- elif run.role == Role.TO_STATE -%}<span class="state-to" data-to-state="{{ run.text | lower }}">{{ state(run) }}</span>
+  {%- elif run.role == Role.STATUS -%}<span class="{{ status }}">{{ run.text }}</span>
+  {%- elif run.role == Role.QUOTE -%}<q>{{ run.text }}</q>
+  {%- elif run.role == Role.LINK -%}<a href="{{ run.address }}"{% if link %} data-{{ link }}="{{ run.address }}"{% endif %} target="_blank" rel="noopener noreferrer">{{ run.text }}</a>
+  {%- elif run.role == Role.MOMENT -%}{{ run.text }}
     {#- No space before the box: the script adds one with the time it fills it
         with, and a box left empty - a reader whose clock is UTC - would leave
         it alone before whatever follows. -#}
@@ -373,9 +373,9 @@
    beneath the rows, what is said of what they do not list. A diff and a file as
    it ran keep a line to each of their lines, as what Code-Fix read does. #}
 {% set how_a_kind_is_set = {
-     "deployment-changes": {"kind": "diffs-read", "cell": "diff"},
-     "as-it-ran": {"kind": "diffs-read", "cell": "diff"},
-     "code-read": {"cell": "keeps-lines"}
+     EvidenceKind.DEPLOYMENT_CHANGES: {"kind": "diffs-read", "cell": "diff"},
+     EvidenceKind.AS_IT_RAN: {"kind": "diffs-read", "cell": "diff"},
+     EvidenceKind.CODE_READ: {"cell": "keeps-lines"}
    } %}
 {% for listed in supporting.evidence %}
 <h3 id="heading-{{ listed.kind }}">{{ listed.heading }}</h3>

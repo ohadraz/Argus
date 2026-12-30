@@ -40,6 +40,7 @@ from postmortem_rendering.resolution_list import the_resolution_list
 from postmortem_rendering.review import ReviewRow, ReviewSection, the_review
 from postmortem_rendering.section_keys import SectionKey, SynopsisPartKey
 from postmortem_rendering.supporting import (
+    EvidenceKind,
     SupportingSection,
     a_reference,
     the_supporting_information,
@@ -58,6 +59,7 @@ __all__ = [
     "CauseSection",
     "ChainLink",
     "DetectionSection",
+    "EvidenceKind",
     "Factor",
     "Head",
     "HypothesesSection",

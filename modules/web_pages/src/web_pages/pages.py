@@ -13,7 +13,7 @@ from collections.abc import Callable, Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from http import HTTPStatus
 from pathlib import Path
-from typing import Annotated, Final, assert_never
+from typing import Annotated, Final, NamedTuple, assert_never
 from uuid import UUID
 
 from alert_source import AlertSource
@@ -39,6 +39,8 @@ from jinja2 import StrictUndefined
 from narration import said_as_a_confidence, said_as_a_share
 from postgres import Connections, DatabaseSettings, UnitOfWork, at_one_moment
 from postmortem_rendering import (
+    EvidenceKind,
+    Role,
     a_title,
     in_utc,
     on_the_clock,
@@ -224,6 +226,11 @@ templates.env.filters["from_markdown"] = from_markdown
 # What a table's rows say, as one value: the table carries it, so a redraw leaves
 # alone a table whose rows are the same.
 templates.env.filters["version"] = lambda rows: a_version_of(*rows)
+# What a template tells apart by name, so that a member that is renamed or gone fails the
+# page as a name nobody hands over does, where its spelling would match nothing in silence.
+templates.env.globals["EvidenceKind"] = EvidenceKind
+templates.env.globals["IncidentStatus"] = IncidentStatus
+templates.env.globals["Role"] = Role
 
 
 @page_router.post("/incidents/{incident_id}/withdraw")
@@ -315,7 +322,7 @@ def live_page(request: Request,
     indirection ahead of the only thing they wanted.
     """
     return templates.TemplateResponse(
-        request, "live.html", {**_what_is_happening(connections), "the_clock": clock}
+        request, "live.html", {**_what_is_happening(connections)._asdict(), "the_clock": clock}
     )
 
 
@@ -332,15 +339,22 @@ def live_body(request: Request,
     show them.
     """
     return templates.TemplateResponse(
-        request, "live_body.html", {**_what_is_happening(connections), "the_clock": clock}
+        request, "live_body.html", {**_what_is_happening(connections)._asdict(), "the_clock": clock}
     )
 
 
-def _what_is_happening(
-    connections: Connections
-) -> dict[str, LiveIncident | str | list[IncidentSummary] | None]:
-    """What the front page shows: the current incident, or which one it is where
-    its record cannot be read, and every other that is open.
+class _Happening(NamedTuple):
+    """What the front page shows, by the names its template reads."""
+
+    incident: LiveIncident | None
+    # Which incident is the current one, where its record cannot be read.
+    unreadable: str | None
+    also_open: list[IncidentSummary]
+
+
+def _what_is_happening(connections: Connections) -> _Happening:
+    """The current incident, or which one it is where its record cannot be read, and
+    every other that is open.
 
     That failure alone is caught. One bad row would otherwise take the page down
     for as long as its incident is the current one, and any other failure - a
@@ -359,7 +373,7 @@ def _what_is_happening(
         shown = incident.id if incident is not None else unreadable
         also_open = reads.read_open_besides(work, shown) if shown is not None else []
 
-    return {"incident": incident, "unreadable": unreadable, "also_open": also_open}
+    return _Happening(incident, unreadable, also_open)
 
 
 @page_router.get("/history", response_class=HTMLResponse)

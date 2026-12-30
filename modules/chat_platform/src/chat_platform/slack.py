@@ -57,7 +57,7 @@ _TIMEOUT_SECONDS: Final = 5
 # allowed, and means no channel was configured.
 _A_CHANNEL_ID: Final = r"^([CG][A-Z0-9]+)?$"
 
-type ClientOf = Callable[..., Any]
+type ClientOf = Callable[..., WebClient]
 
 
 class SlackSettings(AdapterSettings):
