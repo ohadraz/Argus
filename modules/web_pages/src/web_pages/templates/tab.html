@@ -1,0 +1,13 @@
+{# What the browser's tab says, as a page about an incident opens and after each
+   redraw: written once, so the two cannot come to differ. How the incident
+   stands comes first, because a tab nobody is looking at shows little more than
+   its first words, and the id comes with the name, because two runs of one demo
+   are otherwise alike. A front page with no incident to show says that it is
+   the front page. #}
+{% macro tab(incident) -%}
+{% if incident -%}
+{{ incident.status }}: {{ incident.alert.alert_name }} on {{ incident.alert.service }} #{{ incident.id[:8] }} - Argus
+{%- else -%}
+Argus - what is happening now
+{%- endif %}
+{%- endmacro %}

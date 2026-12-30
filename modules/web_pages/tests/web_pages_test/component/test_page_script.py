@@ -172,6 +172,10 @@ WITH_ROOM_FOR_ONE_LETTER: Final = """
         if (words.length > 1) { throw new DOMException('No room.', 'QuotaExceededError'); }
         setItem.call(this, name, words);
     };"""
+# What the browser's tab says of an incident, from how it stands and its id, and of a
+# front page with none.
+THE_TAB: Final = "{}: DontCareAlert on dont-care-service #{} - Argus"
+THE_TAB_WITH_NO_INCIDENT: Final = "Argus - what is happening now"
 THE_ANNOUNCEMENT: Final = "#announcement"
 THE_CONNECTION_LINE: Final = "#connection"
 THE_REFUSAL_LINE: Final = "#refusal"
@@ -637,6 +641,66 @@ def test_an_incident_that_cannot_be_read_any_more_leaves_the_keyboard_on_the_hea
         .then(
             _the_keyboard_is_on(THE_WORDS_FOR_ONE_IT_CANNOT_READ)
         )
+
+
+@pytest.mark.component
+@pytest.mark.parametrize("address", [THE_FRONT_PAGE, AN_INCIDENTS_PAGE],
+                         ids=["the-front-page", "an-incidents-page"])
+def test_the_tab_says_how_the_incident_stands_as_it_moves_on(address: str, page: Page) -> None:
+    # It is all that somebody in another tab sees of the page.
+    incident_id = _a_running_incident()
+    page.goto(address.format(incident_id))
+    as_it_opened = page.title()
+
+    Scenario() \
+        .given(
+            calling(lambda: _it_ends(incident_id))
+        ) \
+        .when(
+            lambda: _after_one_poll(page)
+        ) \
+        .then(all_of(
+            _the_tab_says(THE_TAB.format(IncidentStatus.MITIGATED, incident_id[:8])),
+            _it_opened_with(as_it_opened,
+                            THE_TAB.format(IncidentStatus.ACKNOWLEDGED, incident_id[:8]))
+        ))
+
+
+@pytest.mark.component
+def test_an_incident_arriving_on_an_idle_page_is_named_in_its_tab(page: Page) -> None:
+    page.goto(THE_FRONT_PAGE)
+    as_it_opened = page.title()
+
+    Scenario() \
+        .given(
+            calling(_a_running_incident)
+        ) \
+        .when(
+            lambda: _after_one_poll(page)
+        ) \
+        .then(all_of(
+            _it_opened_with(as_it_opened, THE_TAB_WITH_NO_INCIDENT),
+            _the_tab_names_the_incident_shown
+        ))
+
+
+@pytest.mark.component
+def test_an_incident_arriving_in_the_history_leaves_its_tab_as_it_was(page: Page) -> None:
+    # It is about every incident, and names none.
+    page.goto(THE_HISTORY)
+    as_it_opened = page.title()
+
+    Scenario() \
+        .given(
+            calling(_a_running_incident)
+        ) \
+        .when(
+            lambda: _after_one_poll(page)
+        ) \
+        .then(all_of(
+            _the_history_has_rows(1),
+            _the_tab_says(as_it_opened)
+        ))
 
 
 @pytest.mark.component
@@ -1914,6 +1978,32 @@ def _the_incident_shown_is(expected: str) -> Assertion[Page]:
 def _the_incident_shown_is_no_longer(incident_id: str) -> Assertion[Page]:
     def assertion(page: Page) -> bool:
         expect(page.locator(".alert")).not_to_have_attribute("data-live-incident", incident_id)
+
+        return True
+
+    return assertion
+
+
+def _the_tab_says(expected: str) -> Assertion[Page]:
+    def assertion(page: Page) -> bool:
+        expect(page).to_have_title(expected)
+
+        return True
+
+    return assertion
+
+
+def _the_tab_names_the_incident_shown(page: Page) -> bool:
+    expect(page).to_have_title(
+        THE_TAB.format(IncidentStatus.ACKNOWLEDGED, _the_incident_shown_on(page)[:8]))
+
+    return True
+
+
+def _it_opened_with(title: str, expected: str) -> Assertion[Page]:
+    def assertion(_page: Page) -> bool:
+        if title != expected:
+            raise AssertionError(f"Expected the tab to open as [{expected}], got [{title}].")
 
         return True
 

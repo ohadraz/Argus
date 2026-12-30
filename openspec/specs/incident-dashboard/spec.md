@@ -229,7 +229,7 @@ The view SHALL offer a history of incidents and their outcomes, and the postmort
 
 ### Requirement: Argus is identifiable
 
-The page SHALL carry Argus's own identity - its favicon and name - so a browser tab showing Argus is distinguishable at a glance from one showing the shop it is watching.
+The page SHALL carry Argus's own identity - its favicon and name - so a browser tab showing Argus is distinguishable at a glance from one showing the shop it is watching. On a page that follows one incident the title SHALL begin with how the incident stands, name it with the start of its id, and end with Argus's name, and SHALL follow the incident as it moves on, without a manual refresh.
 
 #### Scenario: Two tabs open during a demo
 

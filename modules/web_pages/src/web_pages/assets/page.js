@@ -114,6 +114,7 @@
     takeUpTheNotes();
     elapse();
     announceTheStatus();
+    nameTheTab();
     dropWhatIsAnswered();
     // A redraw may have taken away what had it.
     giveTheFocusBackTo(focused);
@@ -308,6 +309,15 @@
 
     announced = status;
     say('announcement', status);
+  }
+
+  // Somebody in another tab sees nothing of this page but its tab, so that is
+  // where they learn that an incident is over. The history has none to name: it
+  // is polled too, and is about every incident.
+  function nameTheTab() {
+    var shown = document.querySelector('[data-tab]');
+
+    if (shown) { document.title = shown.dataset.tab; }
   }
 
   // With the incident's name, because the front page moves to a newer one.

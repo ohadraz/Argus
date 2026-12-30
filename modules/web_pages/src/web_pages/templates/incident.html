@@ -1,5 +1,6 @@
 {% extends "base.html" %}
-{% block title %}Argus - {{ incident.alert.alert_name }} on {{ incident.alert.service }}{% endblock %}
+{% from "tab.html" import tab %}
+{% block title %}{{ tab(incident) }}{% endblock %}
 {% block strapline %}what it saw, and what it did{% endblock %}
 
 {% block content %}

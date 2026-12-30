@@ -15,8 +15,10 @@
 
    `data-now` and `data-speed` are Argus's own time and how fast it runs, for
    the page to count from. Beside the version and no part of it, so that time
-   passing is not a change. #}
+   passing is not a change. `data-tab` is what the browser's tab says of it. #}
+{% from "tab.html" import tab %}
 <section id="now"
+         data-tab="{{ tab(incident) }}"
          data-version="{{ incident.version if incident else unreadable or 'nothing-is-happening' }}-{{ also_open | version }}-{{ finishing | version }}"
          data-now="{{ the_clock.now().isoformat() }}"
          data-speed="{{ the_clock.speed }}"
