@@ -18,7 +18,7 @@ from uuid import UUID
 
 from alert_source import AlertSource
 from conversation_contract import Report, ReportChannel
-from core import Clock, the_clock
+from core import Clock, the_clock, to_iso
 from core.models import IncidentStatus
 from core.stored import NewerShape, RowUnreadable
 from core.telemetry import ARGUS_INCIDENT_ID
@@ -36,7 +36,7 @@ from incident_record import (
     Refused,
 )
 from jinja2 import StrictUndefined
-from narration import said_as_a_confidence, said_as_a_share
+from narration import a_moment, said_as_a_confidence, said_as_a_share
 from postgres import Connections, DatabaseSettings, UnitOfWork, at_one_moment
 from postmortem_rendering import (
     EvidenceKind,
@@ -51,7 +51,6 @@ from postmortem_rendering.pdf import as_pdf, synopsis_as_pdf
 from pydantic import BaseModel, ConfigDict
 from starlette.exceptions import HTTPException as AnyHTTPException
 from web_serving import EndingAtAPersonsWord, connections_of, hear_alerts_from, holding_a_pool
-from wording import said_as_a_time
 
 from web_pages import reads
 from web_pages.assets_served import FreshAssets
@@ -216,7 +215,10 @@ templates.env.undefined = StrictUndefined
 # shows arrives already written, in `postmortem_rendering`'s values.
 templates.env.filters["utc"] = in_utc
 templates.env.filters["clock"] = on_the_clock
-templates.env.filters["time"] = said_as_a_time
+# A time of day read beside another moment, with its day where that is not the
+# other's.
+templates.env.filters["time_beside"] = lambda at, beside: a_moment(to_iso(at),
+                                                                   beside=to_iso(beside))
 # A share and a ranking's confidence too, said as the postmortem says them.
 templates.env.filters["share"] = said_as_a_share
 templates.env.filters["confidence"] = said_as_a_confidence

@@ -6,8 +6,9 @@
     data-undone="{{ attempt.undone if attempt.undone is not none else '' }}">
   <span class="action">{{ attempt.action_type }}</span>
   {# Beside the action, which it is the time of. After the last sentence it reads
-     as when a change was put back. #}
-  <span class="when">{{ attempt.taken_at | time }} UTC</span>
+     as when a change was put back. With its day where that is not the one the
+     incident opened on, as a line of the story has. #}
+  <span class="when">{{ attempt.taken_at | time_beside(incident.created_at) }} UTC</span>
   {# An action taken a moment ago has no answer yet. That is a state to
      show, not an absence to hide. On an incident that is over, no
      answer is coming. #}

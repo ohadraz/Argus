@@ -14,7 +14,6 @@ dependencies = [
     "argus-postgres",
     "argus-incident_record",
     "argus-narration",
-    "argus-wording",
     # The port an alert arrives through. Its adapter is built in `apps`.
     "argus-alert_source",
     # What the postmortem says, in the words the PDF says it in, and the PDF.
@@ -44,6 +43,7 @@ dev = [
     # The app on a real port, for what a browser does as a page arrives.
     "argus-serving_testkit",
     "argus-fix_contract",
+    "argus-wording",
     # What the component suite asks the app with.
     "httpx2",
     # What the app's spans are asserted through: an SDK's in-memory exporter.

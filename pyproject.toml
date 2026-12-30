@@ -810,7 +810,6 @@ ignore_imports = [
     # page says it in too.
     "web_pages.** -> postmortem_contract",
     "web_pages.** -> narration",
-    "web_pages.** -> wording",
     # The postmortem's words, and the file they are printed into, which this
     # package alone installs.
     "web_pages.** -> postmortem_rendering",

@@ -31,7 +31,9 @@
   <tbody>
   {% for line in story.narration %}
     <tr class="line" data-line="{{ line.kind }}">
-      <td class="when">{{ line.at | time }}</td>
+      {# With its day where that is not the one the incident opened on: a time
+         alone reads as that day's, and a person may report one over days on. #}
+      <td class="when">{{ line.at | time_beside(incident.created_at) }}</td>
       <td class="who">{{ line.who }}</td>
       <td class="said">
         {# The marked word arrives as three plain strings rather than as

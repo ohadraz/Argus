@@ -125,6 +125,12 @@ DONT_CARE_CHANGED_AT = to_iso(DONT_CARE_MOMENT)
 SOME_ONSET = datetime(2026, 10, 11, 14, 3, tzinfo=UTC)
 SOME_MINUTE = datetime(2026, 8, 30, 10, 14, tzinfo=UTC)
 
+# When an incident opened, and a moment of that day and of another. Each has its
+# seconds, so that no other time on the page is the same.
+AN_OPENING = datetime(2026, 12, 31, 13, 30, 5, tzinfo=UTC)
+LATER_THAT_DAY = AN_OPENING + timedelta(minutes=7, seconds=8)
+ANOTHER_DAY = AN_OPENING + timedelta(days=1, hours=15, minutes=7, seconds=8)
+
 # The labels a document cites its rows by - one of each kind, and a second
 # where a test needs two.
 SOME_CANDIDATE_LABEL = "C1"
@@ -690,6 +696,45 @@ def test_an_action_attributed_to_no_candidate_shows_its_verdict_and_how_its_chan
             the_page_shows("outcome", "stopped"),
             the_page_says(">stopped<"),
             the_page_says(">still in place<")
+        ))
+
+
+@pytest.mark.component
+def test_a_line_and_an_action_of_another_day_than_the_incidents_say_their_day() -> None:
+    # A person may report an incident over days later. Its time alone, under those
+    # of the day it opened on, reads as hours before them.
+    with connect_from_env() as conn:
+        incident_id = _an_incident_with_a_line_and_an_action(conn, at=ANOTHER_DAY)
+
+    Scenario() \
+        .given(
+            incident_id
+        ) \
+        .when(
+            lambda: page_at(f"/incidents/{incident_id}")
+        ) \
+        .then(all_of(
+            _the_page_reads(f"{ANOTHER_DAY:%b %d %H:%M:%S} {SOME_PERSON}"),
+            _the_page_reads(f"{ANOTHER_DAY:%b %d %H:%M:%S} UTC")
+        ))
+
+
+@pytest.mark.component
+def test_a_line_and_an_action_of_the_day_the_incident_opened_on_say_their_time_alone() -> None:
+    with connect_from_env() as conn:
+        incident_id = _an_incident_with_a_line_and_an_action(conn, at=LATER_THAT_DAY)
+
+    Scenario() \
+        .given(
+            incident_id
+        ) \
+        .when(
+            lambda: page_at(f"/incidents/{incident_id}")
+        ) \
+        .then(all_of(
+            _the_page_reads(f"{LATER_THAT_DAY:%H:%M:%S} {SOME_PERSON}"),
+            _the_page_reads(f"{LATER_THAT_DAY:%H:%M:%S} UTC"),
+            _the_page_does_not_read(f"{LATER_THAT_DAY:%b %d %H:%M:%S}")
         ))
 
 
@@ -3894,7 +3939,9 @@ def _an_attempt_taken_for(conn: psycopg.Connection,
                           hypothesis_id: str,
                           outcome: Verdict,
                           undone: Undone | None = None,
-                          *, performed: bool = True) -> None:
+                          *,
+                          performed: bool = True,
+                          at: datetime | None = None) -> None:
     taken_actions.record(
         conn,
         incident_id,
@@ -3904,11 +3951,27 @@ def _an_attempt_taken_for(conn: psycopg.Connection,
         outcome=outcome,
         undo_descriptor=(FlagUndo(flag=DONT_CARE_SUBJECT, was_enabled=True) if performed
                          else None),
-        at=utc_now(),
+        at=at or utc_now(),
         performed=performed,
         left_behind_known=True,
         undone=undone
     )
+
+
+def _an_incident_with_a_line_and_an_action(conn: psycopg.Connection, at: datetime) -> str:
+    """One opened at `AN_OPENING`, with an action taken `at` a moment and a person's
+    report recorded then."""
+    incident_id = incidents.create(conn, DONT_CARE_ALERT, at=AN_OPENING)
+    candidate = _a_candidate_recorded_for(conn, incident_id, subject=DONT_CARE_SUBJECT, rank=1)
+    _an_attempt_taken_for(conn, incident_id, candidate, outcome=Verdict.CONFIRMED, at=at)
+    events.record(conn, StatusChanged(
+        incident_id=incident_id,
+        at=at,
+        to_status=IncidentStatus.RESOLVED,
+        reported=Report(by=SOME_PERSON, channel=ReportChannel.ARGUS_UI, note=None)
+    ))
+
+    return incident_id
 
 
 def _its_actions_name_no_candidate(conn: psycopg.Connection, incident_id: str) -> None:

@@ -39,7 +39,7 @@ The live view SHALL show the alert, the service it fired on, when it started, th
 
 ### Requirement: The view narrates what Argus did, in the order it did it
 
-The live view SHALL render the incident's recorded events as an ordered narration, each line carrying the time it happened and what happened - the alert acknowledged, an agent invoked, a retrieval made over a named window, an onset detected, a hypothesis formed, an action taken and its verdict.
+The live view SHALL render the incident's recorded events as an ordered narration, each line carrying the time it happened, with the day where that is not the one the incident opened on, and what happened - the alert acknowledged, an agent invoked, a retrieval made over a named window, an onset detected, a hypothesis formed, an action taken and its verdict.
 
 #### Scenario: An investigation in progress
 
