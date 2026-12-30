@@ -15,7 +15,7 @@ import logging
 from collections.abc import Sequence
 from datetime import date
 from enum import StrEnum
-from typing import Final, NamedTuple
+from typing import Final, NamedTuple, assert_never
 
 from agent_runtime import (
     Ask,
@@ -341,15 +341,17 @@ def _stopped(so_far: Answered,
     has just not answered or could not be reached, or to an API that has just
     rejected one, and a chain left as written is what an order not given
     leaves anyway."""
-    if isinstance(stopped, RequestRejected):
-        logger.error("postmortem asking stopped", extra={"failure": str(stopped)})
-        why = AskingStopped.REJECTED
-    elif isinstance(stopped, ModelUnavailable):
-        logger.warning("postmortem asking stopped", extra={"failure": str(stopped)})
-        why = AskingStopped.OUT_OF_REACH
-    else:
-        logger.warning("postmortem asking stopped", extra={"failure": str(stopped)})
-        why = AskingStopped.DID_NOT_ANSWER
+    match stopped:
+        case RequestRejected():
+            level, why = logging.ERROR, AskingStopped.REJECTED
+        case ModelUnavailable():
+            level, why = logging.WARNING, AskingStopped.OUT_OF_REACH
+        case ModelDidNotAnswer():
+            level, why = logging.WARNING, AskingStopped.DID_NOT_ANSWER
+        case _:
+            assert_never(stopped)
+
+    logger.log(level, "postmortem asking stopped", extra={"failure": str(stopped)})
 
     return so_far._replace(
         answer=so_far.answer if cause_asked else _with_no_cause_named(so_far.answer),

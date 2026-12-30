@@ -9,6 +9,7 @@ one.
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from decimal import Decimal
 from typing import Final
 
@@ -52,30 +53,27 @@ def said_as_a_confidence(confidence: float) -> str:
 def level_said_in(level: float, unit: Unit | None) -> str:
     """A level to three figures, in its unit - a share of one as the
     percentage it is, scaled exactly before it is cut."""
-    exact = Decimal(str(level))
-
-    if unit is Unit.SHARE_OF_ONE:
-        return f"{said_as_a_level(exact * _A_HUNDRED)}{_PERCENT_SIGN}"
-
-    return _in(said_as_a_level(exact), unit)
+    return _in(unit, level, said_as_a_level)
 
 
 def level_given_in(level: float, unit: Unit | None) -> str:
     """A level as measured, in its unit: reformatted, never rounded - a share
     of one moves its point two places and loses no digit."""
+    return _in(unit, level, said_exactly)
+
+
+def _in(unit: Unit | None, level: float, as_a_number: Callable[[Decimal], str]) -> str:
+    """`level` in its unit, the number written by `as_a_number`: a share of one is moved
+    its two places before it is written, so that nothing cut is moved."""
     exact = Decimal(str(level))
 
     if unit is Unit.SHARE_OF_ONE:
-        return f"{said_exactly(exact * _A_HUNDRED)}{_PERCENT_SIGN}"
+        return f"{as_a_number(exact * _A_HUNDRED)}{_PERCENT_SIGN}"
 
-    return _in(said_exactly(exact), unit)
-
-
-def _in(number: str, unit: Unit | None) -> str:
     if unit is None:
-        return number
+        return as_a_number(exact)
 
     if unit is Unit.PERCENT:
-        return f"{number}{_PERCENT_SIGN}"
+        return f"{as_a_number(exact)}{_PERCENT_SIGN}"
 
-    return f"{number} {_SYMBOLS[unit]}"
+    return f"{as_a_number(exact)} {_SYMBOLS[unit]}"

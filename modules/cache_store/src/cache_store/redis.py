@@ -23,6 +23,7 @@ from core import (
     without_a_password,
 )
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field, model_validator
+from redis import Redis
 from redis.connection import ConnectionPool
 from redis.exceptions import RedisError
 
@@ -177,8 +178,6 @@ def a_redis_at(cache_url: str) -> StoreClient:
     twice. That a real store answers to it is only true or false against a real
     store, and the port's suite (`test_port.py`) asks one.
     """
-    from redis import Redis
-
     return Redis.from_url(cache_url, socket_connect_timeout=CONNECT_TIMEOUT_SECONDS)
 
 
