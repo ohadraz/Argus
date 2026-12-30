@@ -39,10 +39,6 @@ from mitigation import (
 )
 from mitigation.strategies import DEFAULT_STRATEGIES, NO_MITIGATION_BECAUSE
 from mitigation_contract import (
-    PIN_TO_ACCELERATOR,
-    REVERT_FEATURE_FLAG,
-    ROLL_BACK_DEPLOYMENT,
-    ActionType,
     Circumstances,
     DiscardCacheEntries,
     FlagUndo,
@@ -1063,19 +1059,6 @@ def test_a_deployment_recorded_changes_nothing_for_any_other_mode() -> None:
 
 
 @pytest.mark.unit
-def test_the_strategy_answering_corruption_declares_both_actions_it_may_take() -> None:
-    # Which change is undone is the candidate's to name, so either kind may come
-    # back - and a declaration naming one would be wrong whenever the candidate
-    # named the other.
-    Scenario() \
-        .given(the_mode := FailureMode.SILENT_DATA_CORRUPTION) \
-        .when(lambda: DEFAULT_STRATEGIES[the_mode].action_types) \
-        .then(_the_kinds_declared_are(
-            frozenset({REVERT_FEATURE_FLAG, ROLL_BACK_DEPLOYMENT})
-        ))
-
-
-@pytest.mark.unit
 def test_a_monitoring_blind_spot_is_answered_by_rolling_the_deployment_back() -> None:
     # The fourth mode reaching this strategy, and the only one where what the
     # rollback restores is the sight of the service rather than its behaviour.
@@ -1407,14 +1390,6 @@ def test_the_card_comes_from_the_placement_and_not_from_the_hypothesis_or_a_flag
         .then(_it_pins(SOME_APPLICATION_THE_ALERT_NAMES, THE_FLEETS_CARD))
 
 
-@pytest.mark.unit
-def test_the_strategy_answering_heterogeneity_declares_the_pin_to_a_card() -> None:
-    Scenario() \
-        .given(PinToAcceleratorStrategy()) \
-        .when(lambda: PinToAcceleratorStrategy().action_types) \
-        .then(_the_kinds_declared_are(frozenset({PIN_TO_ACCELERATOR})))
-
-
 def _a_replica_moved_onto_another_card() -> RecordedPlacement:
     """Two pods on the fleet's card since long before the onset, and one
     placed half a minute before it on another."""
@@ -1578,17 +1553,9 @@ def test_the_registry_argus_ships_answers_state_divergence() -> None:
 class _StandInStrategy:
     """A strategy built to answer one particular thing.
 
-    A class rather than `create_autospec`, because what is being stood in for
-    is a `Protocol` carrying an attribute as well as a method, and the
-    attribute is half of what the thing under test reads.
-
-    It answers for the one action type there is. That is the only one a
-    registry can be asked about today, and standing in for a *second* type so
-    that a test could name one would be a branch in every match in the repo,
-    added for this file's benefit.
+    A class rather than `create_autospec`, because it is registered as a strategy
+    and says its one answer to whatever it is asked.
     """
-
-    action_types: frozenset[ActionType] = frozenset({REVERT_FEATURE_FLAG})
 
     def __init__(self, answering: Action | Refusal) -> None:
         self._answering = answering
@@ -1898,21 +1865,6 @@ def _the_entries_discarded_are(expected: tuple[str, ...]) -> Assertion[Action | 
                 f"{action.keys}. Argus composes no key, so anything here the "
                 f"alert did not carry was invented, and anything missing was "
                 f"dropped on the way."
-            )
-
-        return True
-
-    return assertion
-
-
-def _the_kinds_declared_are(
-    expected: frozenset[ActionType]
-) -> Assertion[frozenset[ActionType]]:
-    def assertion(declared: frozenset[ActionType]) -> bool:
-        if declared != expected:
-            raise AssertionError(
-                f"Expected the strategy to declare it may answer with "
-                f"{sorted(expected)}, and it declares {sorted(declared)}."
             )
 
         return True

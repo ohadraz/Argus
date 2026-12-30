@@ -120,11 +120,9 @@ def get_all_by_incident(conn: psycopg.Connection,
                         shapes: Shapes = RECORD_SHAPES) -> list[Hypothesis]:
     """Every candidate an incident formed, in the order it formed them.
 
-    `get_latest_by_incident` answers with one row, which is the shape that hides
-    a walk: an incident resolved on its second candidate looks, through that
-    lens, like an incident with a single candidate. A reader asking what the
-    investigation considered needs all of them, including the ones it never
-    reached - an untried candidate is a fact about the walk, not a gap in it.
+    All of them, including the ones the walk never reached: an untried candidate is
+    a fact about the walk, not a gap in it. Read as its best one alone, an incident
+    resolved on its second candidate would look like one with a single candidate.
 
     Ordered by each candidate's number (`Hypothesis.number`), which counts them
     across the incident's rounds - not by rank, which restarts with each round
@@ -149,45 +147,6 @@ def get_all_by_incident(conn: psycopg.Connection,
 
     with reading_what_was_stored():
         return [_a_hypothesis(row, shapes) for row in rows]
-
-
-def get_latest_by_incident(conn: psycopg.Connection,
-                           incident_id: str,
-                           shapes: Shapes = RECORD_SHAPES) -> Hypothesis | None:
-    """The best answer of the most recent investigation of an incident.
-
-    Rank first, then recency - not recency alone. A round's candidates are
-    written one per transaction, in the order memory left them, so the newest
-    row of an investigation is whichever it left last - ordinarily its *weakest*
-    alternative, the one that names no cause at all. Ordering by time alone
-    therefore answers "what did Argus conclude?" with a reading it ranked below
-    its best, and does so most confidently exactly when the model offered the
-    most alternatives.
-
-    Rank alone would be no better: an incident investigated a second time has
-    two candidates ranked first, and the earlier one has already been refuted.
-    Recency breaks that tie, which leaves this reading the newest round's best
-    answer under both.
-
-    `created_at` orders the rows but is not selected: it is an audit fact the
-    table records, and nothing in the domain reads it.
-    """
-    with conn.cursor(row_factory=dict_row) as cursor:
-        cursor.execute(
-            f"SELECT {_COLUMNS} "
-            "  FROM hypothesis "
-            " WHERE incident_id = %s "
-            "ORDER BY rank, created_at DESC "
-            " LIMIT 1",
-            (incident_id,)
-        )
-        row = cursor.fetchone()
-
-    if row is None:
-        return None
-
-    with reading_what_was_stored():
-        return _a_hypothesis(row, shapes)
 
 
 def _a_hypothesis(row: dict[str, Any], shapes: Shapes) -> Hypothesis:

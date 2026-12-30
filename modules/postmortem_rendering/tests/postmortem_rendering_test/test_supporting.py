@@ -130,7 +130,7 @@ def test_each_revision_a_change_read_names_leads_where_it_opens_short_and_whole(
         ) \
         .when(
             lambda: the_supporting_information(
-                some_postmortem, SOME_INCIDENT_ADDRESS).revision_addresses
+                some_postmortem, SOME_INCIDENT_ADDRESS).prose_addresses
         ) \
         .then(
             the_answer_was({SOME_DEPLOYED_REVISION[:7]: commit, SOME_DEPLOYED_REVISION: commit}))

@@ -484,15 +484,17 @@ def cause_identified_as(expected: FailureMode) -> Assertion[httpx2.Response]:
         incident_id = incident_id_from(response)
 
         with psycopg.connect(DATABASE_URL) as conn:
-            hypothesis = hypotheses.get_latest_by_incident(conn, incident_id)
+            each_rounds_best = [candidate for candidate
+                                in hypotheses.get_all_by_incident(conn, incident_id)
+                                if candidate.rank == 1]
 
-        if hypothesis is None:
+        if not each_rounds_best:
             raise AssertionError(f"No hypothesis found for incident [{incident_id}].")
 
         return all_of(
             the_cause_was_identified_as(expected),
             some_confidence_was_given()
-        )(hypothesis)
+        )(each_rounds_best[-1])
 
     return assertion
 

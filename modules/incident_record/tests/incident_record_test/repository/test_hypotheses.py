@@ -271,85 +271,7 @@ def test_a_candidate_that_was_never_tried_comes_back_saying_why() -> None:
 
 
 @pytest.mark.integration
-def test_the_latest_hypothesis_for_an_incident_is_the_one_returned() -> None:
-    # An incident can be investigated more than once; "latest" is what the
-    # orchestrator reads back, so the order has to be the write order.
-    with connect_from_env() as conn:
-        incident_id = an_incident_created_for(conn, _an_alert())
-        the_first_hypothesis = _a_determined_hypothesis(incident_id, ["an early guess"])
-        the_second_hypothesis = _a_determined_hypothesis(incident_id, ["a later guess"])
-        a_hypothesis_was_recorded = partial(_a_hypothesis_was_recorded, conn)
-        the_stored_hypothesis_is = partial(_the_stored_hypothesis_is, conn, incident_id)
-
-        Scenario() \
-            .given(
-                calling(a_hypothesis_was_recorded(the_first_hypothesis)),
-                # Each round ends before the next begins, as it does in a walk:
-                # two rows from one transaction share their moment, and
-                # nothing then says which came later.
-                calling(conn.commit)
-            ) \
-            .when(
-                lambda: hypotheses.record(conn, the_second_hypothesis)
-            ) \
-            .then(
-                the_stored_hypothesis_is(the_second_hypothesis)
-            )
-
-
-@pytest.mark.integration
-def test_the_best_candidate_of_a_verdict_is_the_one_returned() -> None:
-    # A verdict carries its runners-up, and each candidate is written in its
-    # own transaction, so the newest *row* of a verdict is its weakest - the
-    # alternative that names no cause at all.
-    #
-    # "Latest" has to mean the newest round's best answer, not the newest row.
-    # A reader handed the alternative is told the investigation determined
-    # nothing, by an investigation that determined something and acted on it.
-    dont_care_evidence = ["2026-08-20T11:06:00Z ERROR target-service: request failed"]
-
-    with connect_from_env() as conn:
-        incident_id = an_incident_created_for(conn, _an_alert())
-        the_best_candidate = _a_determined_hypothesis(incident_id, dont_care_evidence)
-        the_alternative_it_carried = _an_alternative_within(incident_id, rank=2)
-        a_hypothesis_was_recorded = partial(_a_hypothesis_was_recorded, conn)
-        the_stored_hypothesis_is = partial(_the_stored_hypothesis_is, conn, incident_id)
-
-        Scenario() \
-            .given(
-                calling(a_hypothesis_was_recorded(the_best_candidate))
-            ) \
-            .when(
-                lambda: hypotheses.record(conn, the_alternative_it_carried)
-            ) \
-            .then(
-                the_stored_hypothesis_is(the_best_candidate)
-            )
-
-
-@pytest.mark.integration
-def test_an_incident_with_no_hypothesis_has_none_to_return() -> None:
-    with connect_from_env() as conn:
-        Scenario() \
-            .given(
-                an_incident_nothing_concluded_about := an_incident_created_for(conn, _an_alert())
-            ) \
-            .when(
-                lambda: hypotheses.get_latest_by_incident(
-                    conn, an_incident_nothing_concluded_about
-                )
-            ) \
-            .then(
-                _no_hypothesis_came_back()
-            )
-
-
-@pytest.mark.integration
 def test_every_candidate_of_an_incident_comes_back_in_the_order_it_was_formed() -> None:
-    # `get_latest_by_incident` answers with one hypothesis, which is exactly the
-    # shape that hides a walk: an incident resolved on its second candidate
-    # looks, through that lens, like an incident with one candidate.
-    #
     # By number, the order formed across rounds, and not by rank: a second
     # round's first ranks with the first round's first, and read by rank it
     # sits between the first round's own - so the number the chat said when it
@@ -448,12 +370,7 @@ def test_evidence_written_in_an_older_shape_is_brought_up_before_it_is_read() ->
 
 
 @pytest.mark.integration
-@pytest.mark.parametrize("read", [
-    hypotheses.get_all_by_incident, hypotheses.get_latest_by_incident
-], ids=["every-candidate", "the-latest"])
-def test_a_candidate_that_cannot_be_read_is_said_to_be_one(
-    read: Callable[[psycopg.Connection, str], object]
-) -> None:
+def test_a_candidate_that_cannot_be_read_is_said_to_be_one() -> None:
     # Passed over, the incident's candidates would be told wrong.
     some_evidence = ["2026-08-20T11:06:00Z ERROR target-service: request failed"]
 
@@ -471,7 +388,7 @@ def test_a_candidate_that_cannot_be_read_is_said_to_be_one(
                 ))
             ) \
             .when(
-                attempting(lambda: read(conn, incident_id))
+                attempting(lambda: hypotheses.get_all_by_incident(conn, incident_id))
             ) \
             .then(
                 an_error_was_raised(RowUnreadable)
@@ -600,10 +517,10 @@ def test_candidates_taken_back_and_rolled_back_by_their_caller_stand() -> None:
                 ))
             ) \
             .when(
-                lambda: hypotheses.get_latest_by_incident(conn, incident_id)
+                lambda: hypotheses.get_all_by_incident(conn, incident_id)
             ) \
             .then(
-                the_answer_was(the_candidate)
+                the_answer_was([the_candidate])
             )
 
 
@@ -674,23 +591,6 @@ def _the_steps_formed_in_are(conn: psycopg.Connection,
     return assertion
 
 
-def _no_hypothesis_came_back() -> Assertion[Hypothesis | None]:
-    """That an incident nothing has concluded about says so with `None`.
-
-    An absence rather than an undetermined hypothesis: those are two different
-    facts, and only one of them means a model was asked. Every caller reads
-    this with `is None`, so anything falsy-but-present would sail past the
-    check and be rendered as a conclusion nobody reached.
-    """
-    def assertion(found: Hypothesis | None) -> bool:
-        if found is not None:
-            raise AssertionError(f"Expected no hypothesis to come back, got [{found}].")
-
-        return True
-
-    return assertion
-
-
 @pytest.mark.integration
 def test_a_candidate_the_walk_reached_leaves_no_column_of_its_row_empty() -> None:
     # A determined candidate the walk went on to test: a cause, a subject, the
@@ -749,10 +649,10 @@ def test_a_hypothesis_rolled_back_by_its_caller_leaves_none_recorded() -> None:
                 ))
             ) \
             .when(
-                lambda: hypotheses.get_latest_by_incident(conn, incident_id)
+                lambda: hypotheses.get_all_by_incident(conn, incident_id)
             ) \
             .then(
-                _no_hypothesis_came_back()
+                the_answer_was([])
             )
 
 
@@ -777,10 +677,10 @@ def test_an_outcome_rolled_back_by_its_caller_leaves_the_candidate_as_it_was() -
                 ))
             ) \
             .when(
-                lambda: hypotheses.get_latest_by_incident(conn, incident_id)
+                lambda: hypotheses.get_all_by_incident(conn, incident_id)
             ) \
             .then(
-                the_answer_was(the_candidate)
+                the_answer_was([the_candidate])
             )
 
 
@@ -819,23 +719,6 @@ def _an_undetermined_hypothesis(incident_id: str) -> Hypothesis:
     )
 
 
-def _an_alternative_within(incident_id: str, rank: int) -> Hypothesis:
-    """A runner-up of the same verdict - a competing account of one evidence set.
-
-    Ranked below the answer it accompanies and written after it, as a verdict's
-    candidates are, which is exactly what makes it the newest row and the wrong
-    answer to "the latest hypothesis".
-    """
-    return Hypothesis(
-        incident_id=incident_id,
-        summary="an alternative reading of the same evidence",
-        failure_mode=None,
-        confidence=None,
-        supporting_evidence=[],
-        rank=rank
-    )
-
-
 def _a_hypothesis_was_recorded(
     conn: psycopg.Connection, hypothesis: Hypothesis
 ) -> Callable[[], None]:
@@ -849,13 +732,10 @@ def _the_stored_hypothesis_is(
     conn: psycopg.Connection, incident_id: str, expected: Hypothesis
 ) -> Assertion[Any]:
     def assertion(_result: Any) -> bool:
-        stored = hypotheses.get_latest_by_incident(conn, incident_id)
+        stored = hypotheses.get_all_by_incident(conn, incident_id)
 
-        if stored is None:
-            raise AssertionError(f"No hypothesis found for incident [{incident_id}].")
-
-        if stored != expected:
-            raise AssertionError(f"Expected [{expected!r}], got [{stored!r}].")
+        if stored != [expected]:
+            raise AssertionError(f"Expected {[expected]!r}, got {stored!r}.")
 
         return True
 
@@ -866,10 +746,7 @@ def _the_stored_hypothesis_names_no_cause(
     conn: psycopg.Connection, incident_id: str
 ) -> Assertion[Any]:
     def assertion(_result: Any) -> bool:
-        stored = hypotheses.get_latest_by_incident(conn, incident_id)
-
-        if stored is None:
-            raise AssertionError(f"No hypothesis found for incident [{incident_id}].")
+        [stored] = hypotheses.get_all_by_incident(conn, incident_id)
 
         if stored.failure_mode is not None or stored.confidence is not None:
             raise AssertionError(

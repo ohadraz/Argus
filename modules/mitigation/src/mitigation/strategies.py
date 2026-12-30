@@ -34,15 +34,7 @@ from change_attribution import names_the_change, the_deploys_that_carried
 from evidence_contract import ChangeEvent, FlagChange, the_changed_file_it_names
 from investigation_contract import FailureMode, Hypothesis
 from mitigation_contract import (
-    DISCARD_CACHE_ENTRIES,
-    PIN_AUTOSCALER,
-    PIN_TO_ACCELERATOR,
-    RESTART_SERVICE,
-    REVERT_FEATURE_FLAG,
-    ROLL_BACK_DEPLOYMENT,
-    SCALE_OUT,
     Action,
-    ActionType,
     Circumstances,
     DiscardCacheEntries,
     FlagUndo,
@@ -77,17 +69,7 @@ __all__ = [
 
 
 class MitigationStrategy(Protocol):
-    """One generic mitigation, and the cause it answers.
-
-    `action_types` is on the strategy rather than only on what it proposes, so
-    that a strategy cannot be registered without saying which actions it
-    answers for - and so that the kinds a cause maps to can be read without
-    building the action first. A set rather than one kind, because one mode
-    names the damage rather than the change, and its strategy answers by
-    undoing the change the candidate named, as the record holds it.
-    """
-
-    action_types: frozenset[ActionType]
+    """One generic mitigation, and the cause it answers."""
 
     # Both positional. A protocol that fixes a parameter's *name* obliges every
     # implementation to repeat it, which is a real constraint on a stand-in whose
@@ -117,8 +99,6 @@ class RevertFeatureFlagStrategy:
     problem: a flag switched off into an incident is off now, exactly like
     every flag that has been off for a year.
     """
-
-    action_types: frozenset[ActionType] = frozenset({REVERT_FEATURE_FLAG})
 
     def propose(self,
                 hypothesis: Hypothesis,
@@ -191,8 +171,6 @@ class RestartServiceStrategy:
     names a service because that is what an alert is about.
     """
 
-    action_types: frozenset[ActionType] = frozenset({RESTART_SERVICE})
-
     def propose(self,
                 hypothesis: Hypothesis,
                 circumstances: Circumstances) -> Action:
@@ -238,8 +216,6 @@ class RollBackDeploymentStrategy:
     behind the write tier, and a strategy inventing an entry would be
     inventing a state to ship.
     """
-
-    action_types: frozenset[ActionType] = frozenset({ROLL_BACK_DEPLOYMENT})
 
     def propose(self,
                 hypothesis: Hypothesis,
@@ -290,8 +266,6 @@ class RestartDependencyStrategy:
     thing that decides how far Argus's authority reaches.
     """
 
-    action_types: frozenset[ActionType] = frozenset({RESTART_SERVICE})
-
     def propose(self,
                 hypothesis: Hypothesis,
                 circumstances: Circumstances) -> Action | Refusal:
@@ -341,8 +315,6 @@ class ScaleOutStrategy:
     stops being true the moment anybody has scaled anything.
     """
 
-    action_types: frozenset[ActionType] = frozenset({SCALE_OUT})
-
     def propose(self,
                 hypothesis: Hypothesis,
                 circumstances: Circumstances) -> Action:
@@ -391,8 +363,6 @@ class PinAutoscalerStrategy:
     principle.
     """
 
-    action_types: frozenset[ActionType] = frozenset({PIN_AUTOSCALER})
-
     def propose(self,
                 hypothesis: Hypothesis,
                 circumstances: Circumstances) -> Action:
@@ -436,8 +406,6 @@ class DiscardCacheEntriesStrategy:
     not be reached - which would narrow the walk away from every action on a store
     that is perfectly well.
     """
-
-    action_types: frozenset[ActionType] = frozenset({DISCARD_CACHE_ENTRIES})
 
     def propose(self,
                 hypothesis: Hypothesis,
@@ -494,10 +462,6 @@ class UndoTheRecordedChangeStrategy:
     else's work for a fault it may not have caused.
     """
 
-    action_types: frozenset[ActionType] = frozenset(
-        {REVERT_FEATURE_FLAG, ROLL_BACK_DEPLOYMENT}
-    )
-
     def propose(self,
                 hypothesis: Hypothesis,
                 circumstances: Circumstances) -> Action | Refusal:
@@ -547,8 +511,6 @@ class PinToAcceleratorStrategy:
     walk moves on, and an ambiguous placement ends with a person - which is how
     "the evidence does not say which card" is escalated without a route of its own.
     """
-
-    action_types: frozenset[ActionType] = frozenset({PIN_TO_ACCELERATOR})
 
     def propose(self,
                 hypothesis: Hypothesis,

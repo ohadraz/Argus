@@ -100,20 +100,18 @@ class SupportingSection(BaseModel):
     into no deployment, and "none read" under a heading for them would say a
     read was missed. The changes and the log messages always say which.
 
-    `revision_addresses` is each revision the changes read name - short, as
-    the prose writes one, and whole - and where it opens: the prose names a
-    deploy by its revision as well as by its label, and a reader follows
-    either. `prose_addresses` is those and the proposed fix, by the name the
-    document gives it: an action item naming "PR #7" leads where the fix
-    opens. Only the document's own - a pull request it holds nothing of has
-    nowhere true to lead.
+    `prose_addresses` is each revision the changes read name - short, as the
+    prose writes one, and whole - and where it opens: the prose names a deploy by
+    its revision as well as by its label, and a reader follows either. And the
+    proposed fix, by the name the document gives it: an action item naming "PR #7"
+    leads where the fix opens. Only the document's own - a pull request it holds
+    nothing of has nowhere true to lead.
     """
 
     model_config = ConfigDict(frozen=True)
 
     links: tuple[Line, ...]
     evidence: tuple[EvidenceList, ...]
-    revision_addresses: dict[str, str]
     prose_addresses: dict[str, str]
     assumptions_heading: str = "Assumptions"
     assumptions: tuple[Line, ...]
@@ -145,7 +143,6 @@ def the_supporting_information(postmortem: PostmortemDocument,
 
     return SupportingSection(links=tuple(links),
                              evidence=_the_evidence(postmortem, revision_addresses),
-                             revision_addresses=revision_addresses,
                              prose_addresses={**revision_addresses,
                                               **({fix.name: fix.url}
                                                  if fix is not None else {})},
