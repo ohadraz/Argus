@@ -39,7 +39,7 @@ from incident_memory import (
     what_it_looked_like,
 )
 from incident_record import IsStillWanted
-from investigation_contract import Disproof, Findings, Hypothesis
+from investigation_contract import Disproof, Findings, Hypothesis, MinutesSinceTheOnset
 from mitigation_contract import Circumstances, WhatWouldBeTried
 
 from orchestrator.walk.candidates import (
@@ -200,7 +200,7 @@ def investigator_node(
         deployments=read.deployments,
         placement=read.placement,
         dependencies=read.dependencies,
-        readings_cover_the_incident=read.readings_cover_the_incident,
+        minutes_since_the_onset=read.minutes_since_the_onset,
         deployment_changes=deployment_changes,
         # Everything read across this incident, not only this round's, so a
         # third round is told about the first as well as the second.
@@ -237,32 +237,31 @@ def _what_the_round_reads(state: IncidentState,
     """
     return RoundEvidence(
         flag_changes=_what_the_provider_recorded(
-            state, readings_cover_the_incident=findings.readings_cover_the_incident,
+            state, minutes_since_the_onset=findings.minutes_since_the_onset,
             fetch_flag_changes=fetch_flag_changes, publisher=publisher
         ),
         deployments=_what_the_platform_recorded(
-            state, readings_cover_the_incident=findings.readings_cover_the_incident,
+            state, minutes_since_the_onset=findings.minutes_since_the_onset,
             fetch_deployments=fetch_deployments, publisher=publisher
         ),
         dependencies=_what_the_register_lists(state, fetch_dependencies, publisher),
         placement=findings.placement,
-        readings_cover_the_incident=findings.readings_cover_the_incident
+        minutes_since_the_onset=findings.minutes_since_the_onset
     )
 
 
 def _what_the_provider_recorded(state: IncidentState,
                                 *,
-                                readings_cover_the_incident: bool,
+                                minutes_since_the_onset: MinutesSinceTheOnset,
                                 fetch_flag_changes: FetchFlagChanges,
                                 publisher: Publisher) -> list[FlagChange] | None:
     """What the flag provider says changed, or `None` where it would not say.
 
-    A provider that cannot be read answers nothing rather than raising. "I
-    could not find out what changed" and "nothing changed" lead to the same
-    place - no action, and a human - and neither is a reason to fail the
-    graph. They are not the same fact, though, which is why the failure is
-    `None` and not an empty list: everything downstream that reasons about a
-    flag reasons differently about the two.
+    A provider that cannot be read answers nothing rather than raising, since
+    neither "I could not find out what changed" nor "nothing changed" is a reason
+    to fail the graph. They are not the same fact, which is why the failure is
+    `None` and not an empty list: a candidate that needs the history is left to a
+    person on the one and answered from it on the other.
 
     Published from here, because this is where it is read. The account carries
     the whole basis of every action this round might propose - which flag
@@ -280,7 +279,7 @@ def _what_the_provider_recorded(state: IncidentState,
         lambda: fetch_flag_changes(
             service=state.alert.service,
             onset=_where_the_change_window_ends(
-                state, readings_cover_the_incident=readings_cover_the_incident
+                state, minutes_since_the_onset=minutes_since_the_onset
             )
         ),
         state=state, publisher=publisher, unread="flag history could not be read",
@@ -303,7 +302,7 @@ def _what_the_provider_recorded(state: IncidentState,
 
 def _what_the_platform_recorded(state: IncidentState,
                                 *,
-                                readings_cover_the_incident: bool,
+                                minutes_since_the_onset: MinutesSinceTheOnset,
                                 fetch_deployments: FetchDeployments,
                                 publisher: Publisher) -> list[ChangeEvent] | None:
     """What the platform says was deployed to the alerting service, or `None`
@@ -322,7 +321,7 @@ def _what_the_platform_recorded(state: IncidentState,
         lambda: fetch_deployments(
             service=state.alert.service,
             onset=_where_the_change_window_ends(
-                state, readings_cover_the_incident=readings_cover_the_incident
+                state, minutes_since_the_onset=minutes_since_the_onset
             )
         ),
         state=state, publisher=publisher, unread="deployment history could not be read",
@@ -363,7 +362,7 @@ def _asked[T](read: Callable[[], T],
 
 def _where_the_change_window_ends(state: IncidentState,
                                   *,
-                                  readings_cover_the_incident: bool
+                                  minutes_since_the_onset: MinutesSinceTheOnset
                                   ) -> datetime | None:
     """The onset a change history's window ends with, or `None` for the present.
 
@@ -371,15 +370,19 @@ def _where_the_change_window_ends(state: IncidentState,
     measured its own says, and what leaves the window ending where it always
     ended.
 
-    Nothing, too, where no reading covers the incident's own minutes. A stated
-    onset is ordinarily the minute the incident began; where the readings stop at
-    it, it is the last one there was, and what ended them is the change - so the
-    change lies at or after that minute and a window ending there holds none of
-    it. Asking for the present is then the right question for the reason it is
-    the wrong one for a weekly check: this incident is happening now, and the
-    change is still in force.
+    Nothing, too, where the service published none of the incident's own minutes. A
+    stated onset is ordinarily the minute the incident began; where the
+    readings stop at it, it is the last one there was, and what ended them is
+    the change - so the change lies at or after that minute and a window ending
+    there holds none of it. Asking for the present is then the right question
+    for the reason it is the wrong one for a weekly check: this incident is
+    happening now, and the change is still in force. Metrics nobody could read
+    are not that: the alert's onset stands.
     """
-    return state.alert.stated_onset if readings_cover_the_incident else None
+    if minutes_since_the_onset is MinutesSinceTheOnset.NONE_PUBLISHED:
+        return None
+
+    return state.alert.stated_onset
 
 
 def _what_the_register_lists(state: IncidentState,
@@ -454,7 +457,7 @@ def _what_memory_holds(state: IncidentState,
 
 def _the_candidates_in_order(state: IncidentState,
                              findings: Findings,
-                             circumstances: Circumstances | None,
+                             circumstances: Circumstances,
                              recalled: Sequence[RememberedIncident],
                              publisher: Publisher) -> list[WhatWouldBeTried]:
     """This round's candidates in the order to try them, each beside the action that
@@ -471,7 +474,7 @@ def _the_candidates_in_order(state: IncidentState,
             # The two facts the gate will read confirmability off, the second as
             # this round found it.
             dated_by_the_alert=state.alert.stated_onset is not None,
-            readings_cover_the_incident=findings.readings_cover_the_incident
+            minutes_since_the_onset=findings.minutes_since_the_onset
         ),
         recalled
     )

@@ -28,7 +28,8 @@ class IncidentStatus(StrEnum):
     # Argus worked out what to do and declined to do it. Not a kind of
     # escalation, which is Argus running out of moves and handing over: here
     # there is a move, it is named, and what stopped it being taken is that
-    # nothing could say afterwards whether it had worked. An action Argus cannot
+    # nothing could say afterwards whether it had worked, or that nobody could
+    # read the metrics that would. An action Argus cannot
     # verify is one it must not take unasked, however sound the diagnosis - and
     # the difference a reader of an outcome most needs is whether somebody has
     # to work out what to do or go and do a named thing, which is exactly what a

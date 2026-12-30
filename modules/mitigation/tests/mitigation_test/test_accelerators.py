@@ -170,13 +170,6 @@ def test_a_pod_whose_card_the_platform_did_not_report_pins_nothing(
         .then(_the_card_to_pin_to_is(None))
 
 
-@pytest.mark.unit
-def test_a_placement_nobody_could_read_pins_nothing() -> None:
-    Scenario() \
-        .when(lambda: the_accelerator_to_pin_to(None)) \
-        .then(_the_card_to_pin_to_is(None))
-
-
 def _placed(*pods: PodPlacement) -> RecordedPlacement:
     return RecordedPlacement(onset=THE_ONSET, pods=pods)
 

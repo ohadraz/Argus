@@ -22,6 +22,7 @@ dependencies = [
     # over the store and hands the walk as `RecallSimilar`.
     "argus-incident_memory",
     "argus-mitigation",
+    "argus-wording",
     "langgraph>=0.2",
     "opentelemetry-api>=1.45",
     "pydantic>=2.0",
@@ -58,6 +59,7 @@ argus-incident_events = { workspace = true }
 argus-postmortem_contract = { workspace = true }
 argus-postgres = { workspace = true }
 argus-incident_memory = { workspace = true }
+argus-wording = { workspace = true }
 argus-incident_record = { workspace = true }
 argus-argus_testkit = { workspace = true }
 argus-investigation_agent = { workspace = true }

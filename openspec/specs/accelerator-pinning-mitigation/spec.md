@@ -35,8 +35,10 @@ answers. That covers:
 - more than one good accelerator;
 - a pod with no accelerator;
 - a placement recorded against the alarm's minute, because nothing dated the
-  incident;
-- no recorded placement.
+  incident.
+
+A placement that was not read, or could not be read, SHALL be refused as that, and
+not as one that named no card.
 
 #### Scenario: A replica moved at the onset
 - **GIVEN** two pods that started hours before the onset on V100 nodes, and one

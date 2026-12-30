@@ -17,9 +17,10 @@ from typing import NamedTuple
 from agent_runtime import ToolCall, ToolResult, served_by_name
 from evidence_contract import DeploymentChanges, EvidenceWindows
 from incident_events import Narrator, ResultWithheld, RetrievalUnanswered
-from investigation_contract import Reading, RetrievalChannel
+from investigation_contract import MinutesSinceTheOnset, Reading, RetrievalChannel
 
 from investigation_agent.budget import InvestigationSettings
+from investigation_agent.onset import what_is_known_since
 from investigation_agent.retrieval import (
     ChangeFetcher,
     DependencyFetcher,
@@ -93,8 +94,12 @@ class Dispatcher:
                  fetch_rollout: RolloutFetcher,
                  *,
                  windows: EvidenceWindows,
-                 # Whether any reading covers the minutes from the onset on.
-                 readings_cover_the_incident: bool,
+                 # What is known of the minutes from the onset on, until a
+                 # metrics read that is sent says.
+                 minutes_since_the_onset: MinutesSinceTheOnset,
+                 # The minute that answer is about, and a later read is asked
+                 # about too: the one the alert states, where it states one.
+                 asked_since: datetime,
                  # The rule that paged, whose series a metrics read carries
                  # beside the five. `None` for an alert naming no rule, which is
                  # read for the five alone.
@@ -107,7 +112,8 @@ class Dispatcher:
         self._windows = windows
         self._alert_time = alert_time
         self._rule = rule
-        self._readings_cover_the_incident = readings_cover_the_incident
+        self._minutes_since_the_onset = minutes_since_the_onset
+        self._asked_since = asked_since
         self._narrator = narrator
         self._fetch_metrics = fetch_metrics
         self._fetch_logs = fetch_logs
@@ -129,6 +135,16 @@ class Dispatcher:
         deploy whose diff names it. A copy, for the reason `readings` is one.
         """
         return dict(self._deployment_changes)
+
+    @property
+    def minutes_since_the_onset(self) -> MinutesSinceTheOnset:
+        """What is known of the minutes from the onset on, by the last read of the
+        metrics that answered.
+
+        Held here because a later read arrives here and the change window asks it
+        here, so the window and the findings cannot disagree.
+        """
+        return self._minutes_since_the_onset
 
     @property
     def channels_unread(self) -> list[RetrievalChannel]:
@@ -203,7 +219,8 @@ class Dispatcher:
         known which the model is shown.
 
         A call sent keeps what it would always have kept: its account
-        published, its reading and any deployment it read. A call in `withheld`
+        published, its reading and any deployment it read - and a metrics read
+        answers what an unanswered first one could not. A call in `withheld`
         keeps none of them - every reader of a read's account takes its lines as
         what the model saw - and leaves one line saying its answer was not
         shown, so the read is neither lost nor taken as read.
@@ -225,6 +242,11 @@ class Dispatcher:
                 self._deployment_changes.setdefault(held.answer.deployment_read.revision,
                                                     held.answer.deployment_read.changes)
 
+            if held.answer.minutes_read is not None:
+                self._minutes_since_the_onset = what_is_known_since(
+                    self._asked_since, held.answer.minutes_read
+                )
+
         self._held.clear()
 
     def _serve(self, call: ToolCall, narrator: Narrator) -> Served:
@@ -239,7 +261,7 @@ class Dispatcher:
             ),
             CHANGES_TOOL: lambda call: read_changes(
                 call, self._service, self._onset, self._alert_time,
-                readings_cover_the_incident=self._readings_cover_the_incident,
+                minutes_since_the_onset=self._minutes_since_the_onset,
                 fetch_change_events=self._fetch_change_events,
                 already_read=self._readings, narrator=narrator, windows=self._windows
             ),

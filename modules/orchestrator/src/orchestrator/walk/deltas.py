@@ -34,7 +34,7 @@ from evidence_contract import (
     RecordedPlacement,
     ServiceDependency,
 )
-from investigation_contract import EstablishedOnset, Hypothesis, Reading
+from investigation_contract import EstablishedOnset, Hypothesis, MinutesSinceTheOnset, Reading
 from mitigation_contract import Action, Attempt, Platform
 from pydantic import BaseModel, ConfigDict
 
@@ -118,11 +118,11 @@ class StateDelta(BaseModel):
     # candidates it had passed over.
     unreachable_platforms: list[Platform] | None = None
     already_read: list[Reading] | None = None
-    # Whether any reading covers the minutes from this incident's onset onwards,
-    # as the round that read the evidence found it. Travels because the gate
+    # What the metrics said of the minutes from this incident's onset onwards, as
+    # the round that read the evidence found it. Travels because the gate
     # decides confirmability on it and holds the onset alone - see `Findings`,
     # where it is measured.
-    readings_cover_the_incident: bool | None = None
+    minutes_since_the_onset: MinutesSinceTheOnset | None = None
     # The minute the incident is dated from and how it is known, set by the
     # investigating node once: the first round's answer stands, as it does for
     # the postmortem, and every later round is handed it.

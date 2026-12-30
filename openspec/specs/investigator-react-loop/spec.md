@@ -261,16 +261,23 @@ The default change window offered to the model SHALL end at the end of the onset
 minute - at the onset itself where it is dated to its second - and reach back from the
 onset by the configured lookback. A change made after the incident began did not begin
 it, and offering it as a candidate invites attribution by mere proximity; a change a few
-seconds into the onset's minute is what broke that minute. Where no reading covers the
-incident's own minutes and the alert says when it fired, the default window SHALL end at
-the alert instead, since an onset dated off readings that stop only bounds the incident
-from below and the change that stopped them lies after it.
+seconds into the onset's minute is what broke that minute. Where the metrics answered and
+hold no reading of the incident's own minutes, and the alert says when it fired, the
+default window SHALL end at the alert instead, since an onset dated off readings that stop
+only bounds the incident from below and the change that stopped them lies after it. Where
+the metrics could not be read it SHALL end with the onset, since nothing is known to have
+stopped.
 
 #### Scenario: The default change window ends with the onset's minute
 - **GIVEN** a model that calls the change-events tool without naming a window
 - **WHEN** the call is dispatched
 - **THEN** the window requested ends at the end of the onset's minute and starts the
   configured change lookback before the onset
+
+#### Scenario: Metrics that could not be read leave the window at the onset
+- **GIVEN** an alert that states an onset, and metrics that could not be read
+- **WHEN** the model calls the change-events tool without naming a window
+- **THEN** the window requested ends with the onset and not at the alert
 
 #### Scenario: Change events reach the model as a tool result
 - **GIVEN** a change source reporting a change before the incident's onset

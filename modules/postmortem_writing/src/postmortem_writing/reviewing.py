@@ -16,7 +16,12 @@ from collections.abc import Sequence
 from typing import Final
 
 from agent_runtime import FlaggedClaim
-from mitigation_contract import Refusal, Verdict, why_it_was_refused
+from mitigation_contract import (
+    RECOMMENDED_RATHER_THAN_TAKEN,
+    Refusal,
+    Verdict,
+    why_it_was_refused,
+)
 from postmortem_contract import (
     HypothesisConsidered,
     ImpactExtent,
@@ -143,21 +148,28 @@ def review_of(document: PostmortemDocument,
 # the candidate named and the record does not hold is one: the analysis said
 # what to undo, and undoing it without the record is a person's. One that
 # several deploys carried is another, and choosing between them is a person's
-# too. A flag somebody put back first is one as well: Argus had nothing left to
-# undo. Not `NO_MITIGATION_PROPOSED`, which is evidence missing - an analysis
-# short of what it needed - nor `ALREADY_TRIED_ENOUGH`, which follows a test
-# rather than standing in for one. The claim's refusal is one too: another
-# change of Argus's to the subject may still stand, and Argus does not act
-# beside it.
+# too. So is one for a record nobody could read: the analysis named its cause,
+# and undoing it without the record is a person's as well. A flag somebody put
+# back first is one as well: Argus had nothing left to undo. Not
+# `NO_MITIGATION_PROPOSED`, which is evidence missing - an analysis short of what
+# it needed - nor `ALREADY_TRIED_ENOUGH`, which follows a test rather than
+# standing in for one. One the metrics could not be read for is one: the action
+# stands, and a person can take it. The claim's refusal is one too: another change
+# of Argus's to the subject may still stand, and Argus does not act beside it.
 _HELD_AT_A_BOUNDARY: Final = frozenset({
     Refusal.NAMED_CHANGE_NOT_RECORDED,
     Refusal.CARRIED_BY_SEVERAL_DEPLOYS,
+    Refusal.FLAG_HISTORY_NOT_READ,
+    Refusal.DEPLOY_HISTORY_NOT_READ,
+    Refusal.NEITHER_HISTORY_READ,
+    Refusal.PLACEMENT_NOT_READ,
     Refusal.FLAG_ALREADY_PUT_BACK,
     Refusal.WOULD_UNDO_A_MEANT_CHANGE,
     Refusal.NOT_A_GENERIC_MITIGATION,
     Refusal.OUTSIDE_WHAT_ARGUS_MAY_TOUCH,
     Refusal.SOMEBODY_ELSES_SERVICE,
     Refusal.NOTHING_COULD_CONFIRM_IT,
+    Refusal.METRICS_NOT_READ,
     Refusal.SUBJECT_ALREADY_OPEN
 })
 
@@ -186,7 +198,7 @@ def _what_would_confirm_a_held_test(document: PostmortemDocument, held: Refusal)
     where there is one."""
     said = why_it_was_refused(held)
     recommended = (_the_item_saying(document, document.recommended_action)
-                   if held is Refusal.NOTHING_COULD_CONFIRM_IT else None)
+                   if held in RECOMMENDED_RATHER_THAN_TAKEN else None)
     if recommended:
         said = f"{said} ({recommended})"
 

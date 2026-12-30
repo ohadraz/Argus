@@ -343,7 +343,8 @@ class IncidentEvidence(BaseModel):
     # the syntax tree - what the reading got wrong when it surveyed those
     # readers in its own words. Empty where nothing does.
     uses_outside: list[CodeUse] = []
-    # The action the gate declined because nothing could confirm it. Structured
+    # The action the gate declined because nothing could confirm it, or because the
+    # metrics could not be read to say whether anything could. Structured
     # rather than left in `timeline` for the model to notice, for the reason the
     # pull request is: what a reader of the finished document goes on to do is
     # exactly this, and a summary is free to be written well without mentioning

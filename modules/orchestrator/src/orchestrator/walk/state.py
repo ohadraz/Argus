@@ -4,14 +4,15 @@ Here rather than in the kernel because one module has a graph: `IncidentState`
 is LangGraph's `StateGraph` state, and a type twenty packages install in order
 to name a `UuidStr` has no business also describing this module's workflow.
 
-`status_after` comes with it. It reads the state's fields and nothing else, so
-wherever the state lives is the only place the machine can be stated without
-one of the two importing the other across a boundary.
+`status_after` comes with it. It reads the state, and works out from it again what
+the gate answered, and nothing else, so wherever the state lives is the only place
+the machine can be stated without one of the two importing the other across a
+boundary.
 """
 from __future__ import annotations
 
 from datetime import datetime
-from typing import Annotated, Final, Literal
+from typing import Annotated, Any, Final, Literal
 
 from core.models import Alert, IncidentStatus
 from core.stored import FIRST_SHAPE
@@ -22,9 +23,18 @@ from evidence_contract import (
     RecordedPlacement,
     ServiceDependency,
 )
-from investigation_contract import Disproof, EstablishedOnset, Hypothesis, Reading
-from mitigation_contract import Action, Attempt, Platform
-from pydantic import BaseModel, ConfigDict, Field
+from investigation_contract import (
+    Disproof,
+    EstablishedOnset,
+    Hypothesis,
+    MinutesSinceTheOnset,
+    Reading,
+)
+from mitigation import propose_action
+from mitigation_contract import Action, Attempt, Platform, Refusal
+from pydantic import BaseModel, ConfigDict, Field, model_validator
+
+from orchestrator.walk.candidates import A_RECORD_NOBODY_READ, the_circumstances
 
 # The shape a walk's state is saved in, marked on the incident as its walk is
 # taken up (`incident.walk_shape`). One higher for every release that adds a
@@ -47,14 +57,14 @@ from pydantic import BaseModel, ConfigDict, Field
 # is meant to fail, a value is taken away only once no saved walk can hold it,
 # and a step is renamed or taken away only once no saved walk can be waiting at
 # it.
-WALK_STATE_SHAPE: Final = FIRST_SHAPE + 2
+WALK_STATE_SHAPE: Final = FIRST_SHAPE + 3
 
 # What a saved walk can hold, as one word that changes when that does
 # (`argus_testkit.digests`), beside the number it was written down at: the state's own
 # schema, the module and the name of each type it is saved under, and the walk's steps.
 # A case compares both with the walk as it is, so that the number above is not raised
 # from memory.
-HELD_AT: Final = (3, "6232d44ee9dc")
+HELD_AT: Final = (4, "5cc2caca8fac")
 
 # Every group and every ending is checked afresh each time the state is built,
 # as a field of the state always was. A group arrives as an instance a node's
@@ -63,6 +73,11 @@ HELD_AT: Final = (3, "6232d44ee9dc")
 # instance as it is - so a `None` written where none may stand would otherwise
 # stay in the state unseen.
 _CHECKED_AFRESH: Final = ConfigDict(revalidate_instances="always")
+
+
+# What a walk saved while a read had two answers held in the place of
+# `RoundEvidence.minutes_since_the_onset`, as yes or no.
+_WHETHER_THE_READINGS_COVER_IT: Final = "readings_cover_the_incident"
 
 
 class CandidateCursor(BaseModel):
@@ -98,9 +113,7 @@ class RoundEvidence(BaseModel):
     # about two different worlds.
     #
     # `None` is not an empty history. It is the provider having failed to
-    # answer, which leads the walk to the same place - no action, and a human -
-    # while meaning the opposite thing, and an account that spelled them the
-    # same would tell a reader nothing changed when nobody could say.
+    # answer, and it stops only the actions worked out from it.
     flag_changes: list[FlagChange] | None = None
     # What the platform recorded as deployed to this service, read in the same
     # breath as the flag history and over the same window. Carried for the same
@@ -129,10 +142,26 @@ class RoundEvidence(BaseModel):
     # restrictive direction and the right one: an estate is not a thing to guess
     # at.
     dependencies: list[ServiceDependency] = []
-    # Whether any reading covers the minutes from the onset onwards, as the round
-    # that investigated found them. `True` until an investigation says otherwise,
-    # which is what every incident before a window could stop was.
-    readings_cover_the_incident: bool = True
+    # What the metrics said of the minutes from the onset onwards, as the round
+    # that investigated found it. `READ` until an investigation says.
+    minutes_since_the_onset: MinutesSinceTheOnset = MinutesSinceTheOnset.READ
+
+    @model_validator(mode="before")
+    @classmethod
+    def _of_a_walk_saved_with_two_answers(cls, saved: Any) -> Any:
+        """The evidence of a walk saved before a read could go unanswered, which
+        held whether the readings cover the incident, as yes or no. A no is read as
+        none published, which is what the walk was going by. Anything else is passed
+        on as it stands."""
+        if not isinstance(saved, dict) or _WHETHER_THE_READINGS_COVER_IT not in saved:
+            return saved
+
+        held = dict(saved)
+        covered = held.pop(_WHETHER_THE_READINGS_COVER_IT)
+
+        return {"minutes_since_the_onset": (MinutesSinceTheOnset.READ if covered
+                                            else MinutesSinceTheOnset.NONE_PUBLISHED),
+                **held}
 
 
 class WhatWasLearnt(BaseModel):
@@ -466,6 +495,12 @@ def status_after(state: IncidentState, max_rounds: int) -> IncidentStatus:
     if another_round_is_bought(state, max_rounds):
         return IncidentStatus.INVESTIGATING
 
+    # Nothing was tried, and every candidate was refused for a record nobody could
+    # read. A permanent fix is not what is missing: a person can read what Argus could
+    # not.
+    if the_records_nobody_read(state):
+        return IncidentStatus.ESCALATED
+
     return IncidentStatus.FIXING
 
 
@@ -493,3 +528,38 @@ def another_round_is_bought(state: IncidentState, max_rounds: int) -> bool:
         return max_rounds > 0
 
     return history.rounds < max_rounds and len(history.attempts) > history.attempts_handed
+
+
+def the_records_nobody_read(state: IncidentState) -> list[str]:
+    """What nobody could read, each record once and in the candidates' order, where
+    nothing was tried and every candidate that names a cause was refused for such a
+    record - and nothing otherwise.
+
+    An attempt answers it alone, since a later round is only ever bought by one: the
+    candidate it tried was not stopped by a record, and one named again since may be
+    the change Argus has just undone to no effect.
+
+    Worked out again rather than kept, from the evidence the gate refused them on: a
+    refusal is published and not carried, and the answer to the same question of the
+    same record is the same.
+
+    Stated once, for the reason `another_round_is_bought` is: `status_after` asks it,
+    and the node that says why the walk moved.
+    """
+    if state.history.attempts:
+        return []
+
+    circumstances = the_circumstances(
+        state.alert, state.evidence.flag_changes, state.evidence.deployments,
+        state.evidence.placement,
+        deployment_changes=state.history.deployment_changes, onset=state.history.onset
+    )
+    answers = [propose_action(candidate, circumstances)
+               for candidate in state.cursor.candidates if candidate.is_actionable()]
+    unread = [A_RECORD_NOBODY_READ[answer] for answer in answers
+              if isinstance(answer, Refusal) and answer in A_RECORD_NOBODY_READ]
+
+    if len(unread) != len(answers):
+        return []
+
+    return list(dict.fromkeys(record for records in unread for record in records))

@@ -49,6 +49,7 @@ from argus_testkit import (
 from conversation_contract import Standing, ThreadMessage, Weighing
 from core import new_id, parse_iso, the_minute, to_iso
 from core.models import AlarmClaim, Alert
+from core.still_wanted import StillWanted
 from evidence_contract import (
     DeploymentChanges,
     FileRead,
@@ -81,6 +82,7 @@ from investigation_contract import (
     Evidence,
     FailureMode,
     HowTheMinuteIsKnown,
+    MinutesSinceTheOnset,
     Reading,
     RetrievalChannel,
 )
@@ -1061,7 +1063,7 @@ def test_the_addresses_the_alert_carried_are_never_put_to_the_model() -> None:
 
 
 @pytest.mark.unit
-def test_an_investigation_whose_window_stops_says_the_incident_was_never_read() -> None:
+def test_an_investigation_whose_window_stops_says_none_of_the_incident_was_published() -> None:
     # The fact the gate needs and cannot get. It refuses an action as unconfirmable
     # where the alert dated the incident, on the inference that an alert-dated
     # incident had no series depart and so has nothing to be watched coming back.
@@ -1083,7 +1085,7 @@ def test_an_investigation_whose_window_stops_says_the_incident_was_never_read() 
             )
         ) \
         .then(
-            _the_readings_cover_the_incident(expected=False)
+            _the_minutes_since_the_onset_are(MinutesSinceTheOnset.NONE_PUBLISHED)
         )
 
 
@@ -1103,15 +1105,15 @@ def test_an_investigation_whose_window_was_read_throughout_says_so() -> None:
             lambda: investigation.investigate(alert=an_alert(stated_onset=A_STATED_ONSET))
         ) \
         .then(
-            _the_readings_cover_the_incident(expected=True)
+            _the_minutes_since_the_onset_are(MinutesSinceTheOnset.READ)
         )
 
 
 @pytest.mark.unit
-def test_an_onset_measured_before_a_stated_absence_leaves_the_incident_unread() -> None:
+def test_an_onset_measured_before_a_stated_absence_leaves_none_of_it_published() -> None:
     # A measured onset is a minute of the very window it is asked about, so asked
     # of that minute the question can only answer yes. Whether the incident was
-    # read is a question about the alert's own claim - that the minutes it dates
+    # published is a question about the alert's own claim - that the minutes it dates
     # were never seen - and only the minute it states can put it.
     investigation = an_investigation(a_model_that_says(a_turn_answering(an_explanation())))
     window = a_window_that_starts_calm()
@@ -1127,7 +1129,132 @@ def test_an_onset_measured_before_a_stated_absence_leaves_the_incident_unread() 
             )
         ) \
         .then(
-            _the_readings_cover_the_incident(expected=False)
+            _the_minutes_since_the_onset_are(MinutesSinceTheOnset.NONE_PUBLISHED)
+        )
+
+
+@pytest.mark.unit
+def test_metrics_that_could_not_be_read_leave_the_minutes_not_read() -> None:
+    # A network error, told as a service that stopped reporting, let the gate take an
+    # action whose answer nobody knew how to read.
+    investigation = an_investigation(a_model_that_says(a_turn_answering(an_explanation())))
+
+    Scenario() \
+        .given(
+            calling(raising(investigation.metrics_fetcher, ChannelFailed("timed out")))
+        ) \
+        .when(
+            lambda: investigation.investigate(alert=an_alert(stated_onset=A_STATED_ONSET))
+        ) \
+        .then(
+            _the_minutes_since_the_onset_are(MinutesSinceTheOnset.NOT_READ)
+        )
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("the_later_read", "known"), [
+    (a_steady_window(), MinutesSinceTheOnset.READ),
+    (a_window_that_stops_reporting(), MinutesSinceTheOnset.NONE_PUBLISHED),
+    (NO_MINUTES, MinutesSinceTheOnset.NONE_PUBLISHED),
+    (ChannelFailed("timed out again"), MinutesSinceTheOnset.NOT_READ)
+], ids=["read-throughout", "stops-before-the-onset", "empty", "fails-too"])
+def test_a_later_read_says_what_the_first_could_not(
+    the_later_read: list[MetricBucket] | Exception, known: MinutesSinceTheOnset
+) -> None:
+    # The model may ask for the metrics where the loop's own read went unanswered. What
+    # that read says of the incident's minutes stands in place of nothing, whether it
+    # is that they were read or that none was published - and one that fails says no
+    # more than the first did.
+    investigation = an_investigation(
+        a_model_that_says(a_turn_calling(METRICS_TOOL), a_turn_answering(an_explanation()))
+    )
+
+    Scenario() \
+        .given(
+            calling(investigation.metrics_showed_in_turn(ChannelFailed("timed out"),
+                                                         the_later_read))
+        ) \
+        .when(
+            lambda: investigation.investigate(
+                alert=an_alert(stated_onset=A_STATED_ONSET_OF_AN_ABSENCE)
+            )
+        ) \
+        .then(
+            _the_minutes_since_the_onset_are(known)
+        )
+
+
+@pytest.mark.unit
+def test_an_investigation_stopped_after_a_later_read_says_what_that_read_said() -> None:
+    # Every ending hands back what was read, and a stopped one is an ending.
+    wanted_until_the_metrics_were_read = create_autospec(StillWanted, instance=True,
+                                                         side_effect=[True, False])
+    investigation = an_investigation(a_model_that_says(a_turn_calling(METRICS_TOOL)))
+
+    Scenario() \
+        .given(
+            calling(investigation.metrics_showed_in_turn(ChannelFailed("timed out"),
+                                                         a_steady_window()))
+        ) \
+        .when(
+            lambda: investigation.investigate(
+                alert=an_alert(stated_onset=A_STATED_ONSET),
+                still_wanted=wanted_until_the_metrics_were_read
+            )
+        ) \
+        .then(
+            _the_minutes_since_the_onset_are(MinutesSinceTheOnset.READ)
+        )
+
+
+@pytest.mark.unit
+def test_a_weekly_check_s_changes_are_looked_for_up_to_its_onset_though_the_metrics_failed(
+) -> None:
+    # The onset the alert states stands whatever became of the read. Taken for a
+    # service that had stopped reporting, the window ran on to the alert and asked for
+    # every change of the week it took somebody to notice.
+    investigation = an_investigation(
+        a_model_that_says(a_turn_calling(CHANGES_TOOL), a_turn_answering(an_explanation()))
+    )
+
+    Scenario() \
+        .given(
+            calling(raising(investigation.metrics_fetcher, ChannelFailed("timed out")))
+        ) \
+        .when(
+            lambda: investigation.investigate(alert=an_alert(stated_onset=A_STATED_ONSET))
+        ) \
+        .then(
+            _the_channel_was_read_up_to(
+                investigation.change_fetcher, to_iso(A_STATED_ONSET + timedelta(minutes=1))
+            )
+        )
+
+
+@pytest.mark.unit
+def test_changes_asked_for_once_the_readings_are_found_to_stop_reach_the_alert() -> None:
+    # The window goes by what is known when it is asked for: a later read that found
+    # none of the incident's minutes says the change lies at or after the onset.
+    investigation = an_investigation(
+        a_model_that_says(
+            a_turn_calling(METRICS_TOOL),
+            a_turn_calling(CHANGES_TOOL),
+            a_turn_answering(an_explanation())
+        )
+    )
+
+    Scenario() \
+        .given(
+            calling(investigation.metrics_showed_in_turn(ChannelFailed("timed out"),
+                                                         a_window_that_stops_reporting()))
+        ) \
+        .when(
+            lambda: investigation.investigate(
+                alert=an_alert(stated_onset=A_STATED_ONSET_OF_AN_ABSENCE)
+            )
+        ) \
+        .then(
+            _the_channel_was_read_up_to(investigation.change_fetcher, to_iso(AN_ALERT_TIME))
         )
 
 
@@ -3470,22 +3597,21 @@ def _every_read_was_of(reader: Mock, service: str, times: int) -> Assertion[Find
     return assertion
 
 
-def _the_readings_cover_the_incident(*, expected: bool) -> Assertion[Findings]:
-    """Whether the findings report any reading of the incident's own minutes.
+def _the_minutes_since_the_onset_are(expected: MinutesSinceTheOnset) -> Assertion[Findings]:
+    """What the findings report of the incident's own minutes.
 
     The gate decides confirmability on this and cannot work it out: it holds the
     onset and never the window. So the investigation has to say, and what it says
     is a property of the evidence rather than a judgement about it - a window with
-    readings from the onset on, or a window with none.
+    readings from the onset on, a window with none, or a window nobody could read.
     """
     def assertion(findings: Findings) -> bool:
-        if findings.readings_cover_the_incident != expected:
+        if findings.minutes_since_the_onset is not expected:
             raise AssertionError(
                 f"Expected the findings to report the incident's minutes as "
-                f"{'read' if expected else 'unread'}, and they report them as "
-                f"{'read' if findings.readings_cover_the_incident else 'unread'} - "
-                f"so the gate decides whether anything could confirm an action on "
-                f"the wrong fact."
+                f"[{expected}], and they report them as "
+                f"[{findings.minutes_since_the_onset}] - so the gate decides whether "
+                f"anything could confirm an action on the wrong fact."
             )
 
         return True

@@ -26,8 +26,8 @@ def mitigation_proposal_node(state: IncidentState) -> StateDelta:
     would let the node that proposes an action and the node that chose the
     candidate reason about two different accounts of the same provider.
 
-    A provider that could not be read leaves no circumstances, and proposes nothing:
-    `investigating` answers such a history with `None`, and says why it fails no graph.
+    A provider that could not be read stops only a candidate whose action needs what
+    it would have said.
 
     Where nothing is proposed, the reason is not kept: the gate asks the same question
     of the same state and says it (`gating`).

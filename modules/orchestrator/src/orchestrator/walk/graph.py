@@ -357,8 +357,9 @@ def _the_routes(graph: StateGraph[IncidentState]) -> None:
         {
             MITIGATING_ROUTE: MITIGATION_NODE,
             NEXT_CANDIDATE_ROUTE: NEXT_CANDIDATE_NODE,
-            # An action the gate declined because nothing could confirm it. The
-            # mitigation phase is over - no candidate after this one would be
+            # An action the gate declined because nothing could confirm it, or
+            # because the metrics could not be read to say whether anything could.
+            # The mitigation phase is over - no candidate after this one would be
             # any more confirmable - and what is left is the fault in the code,
             # which is where a mitigation that worked goes too.
             FIXING_ROUTE: CODEFIX_NODE,
@@ -392,8 +393,9 @@ def _the_routes(graph: StateGraph[IncidentState]) -> None:
             MITIGATING_ROUTE: MITIGATION_PROPOSAL_NODE,
             INVESTIGATING_ROUTE: INVESTIGATOR_NODE,
             FIXING_ROUTE: CODEFIX_NODE,
-            # The list spent on a platform that did not answer. Nothing is left
-            # Argus can act on, and the person it goes to is owed the write-up.
+            # The list spent on a platform that did not answer, or on a record
+            # nobody could read. Nothing is left Argus can act on, and the person
+            # it goes to is owed the write-up.
             ESCALATED_ROUTE: REMEMBERING_NODE,
             RESOLVED_ROUTE: REMEMBERING_NODE,
             WITHDRAWN_ROUTE: END

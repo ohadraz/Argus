@@ -165,13 +165,15 @@ path.
 The incident stays in `mitigating` for the next candidate rather than passing
 through any other status on the way. It leaves `mitigating` for `mitigated` on
 a confirmed action; for `recommended` on an action the tier gate refused because
-nothing could confirm it; for `fixing` when no mitigation answers the mode, or
+nothing could confirm it, or because the metrics could not be read, so nothing
+says whether anything could; for `fixing` when no mitigation answers the mode, or
 when the walk has run out of candidates and no further investigation round is
 bought; for `investigating` when a further round is bought; and for `escalated`
 on an action that settled nothing Argus can go on from - its outcome could not
 be measured, or its change may or may not stand, or nobody can account for it -
 or when the candidates are spent and a platform an action needed did not
-answer. An incident also ends `escalated` once Code-Fix has run with no action
+answer, or nothing was tried and every one that names a cause was refused for a
+record nobody could read. An incident also ends `escalated` once Code-Fix has run with no action
 confirmed and none recommended, and when a round finds nothing worth trying.
 
 #### Scenario: No scenario seeded escalates rather than resolving

@@ -17,7 +17,7 @@ from __future__ import annotations
 from evidence_contract import RecordedPlacement
 
 
-def the_accelerator_to_pin_to(placement: RecordedPlacement | None) -> str | None:
+def the_accelerator_to_pin_to(placement: RecordedPlacement) -> str | None:
     """The one card every pod serving before the onset ran on, where a pod
     started at the onset ran on another - or `None` wherever that is not what the
     placement says.
@@ -37,15 +37,15 @@ def the_accelerator_to_pin_to(placement: RecordedPlacement | None) -> str | None
       fleet's own card at the same moment is evidence the card is not what
       changed.
 
-    `None` is not a refusal made here. It reaches the gate as no mitigation
-    proposed, the walk moves on to its next candidate, and in the end to a
-    person - which is how an ambiguous placement is escalated without a route
-    of its own.
+    An ambiguous placement is not refused here. Its `None` reaches the gate as no
+    mitigation proposed, the walk moves on to its next candidate, and in the end
+    to a person - which is how it is escalated without a route of its own. One
+    nobody could read is the strategy's to refuse, and never handed here.
 
     Which pods were started at the onset is `RecordedPlacement`'s rule, so this
     marks the pods the opening message and the timeline mark.
     """
-    if placement is None or placement.against_the_alarm:
+    if placement.against_the_alarm:
         return None
 
     if any(pod.accelerator is None for pod in placement.pods):

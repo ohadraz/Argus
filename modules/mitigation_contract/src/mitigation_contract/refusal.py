@@ -40,8 +40,8 @@ class Refusal(StrEnum):
 
     # There was a mitigation for this cause and the evidence did not say what
     # to act on - a candidate naming nothing, a dependency nobody named, a
-    # record nobody could read. Not a failure of the gate: there was never an
-    # action for it to judge, and what is missing is evidence.
+    # placement that names no one card. Not a failure of the gate: there was
+    # never an action for it to judge, and what is missing is evidence.
     NO_MITIGATION_PROPOSED = "no-mitigation-proposed"
     # The candidate named the change it blames, and the record of what changed
     # holds no such change - a flag the provider never recorded moving. Not the
@@ -56,6 +56,16 @@ class Refusal(StrEnum):
     # said as evidence that named nothing, it would send a reader looking for a
     # change the incident already has, where what is owed is choosing.
     CARRIED_BY_SEVERAL_DEPLOYS = "carried-by-several-deploys"
+    # A record the mitigation is worked out from could not be read. A value for
+    # each answer and not one for all, because a sentence is made from its value
+    # alone and has to say which system did not answer. Not the first silence:
+    # the candidate may have named everything it had to.
+    FLAG_HISTORY_NOT_READ = "flag-history-not-read"
+    DEPLOY_HISTORY_NOT_READ = "deploy-history-not-read"
+    # Both, for a cause that either kind of change can have. Said as one of the
+    # two, a person who read that one would think there was nothing else to read.
+    NEITHER_HISTORY_READ = "neither-history-read"
+    PLACEMENT_NOT_READ = "placement-not-read"
     # The candidate named a flag the record does hold, and somebody has put it
     # back since the incident began. Nothing is missing and nothing is owed:
     # undoing the newest change would bring the fault back. Said as the first
@@ -99,8 +109,8 @@ class Refusal(StrEnum):
     OUTSIDE_WHAT_ARGUS_MAY_TOUCH = "outside-what-argus-may-touch"
     # There is something to do, its kind is pre-authorised, the subject is
     # Argus's to touch - and nothing could tell Argus afterwards whether it
-    # worked. The only refusal that is about the *evidence after* the action
-    # rather than about the action itself, and the only one that is not a
+    # worked. This one and the next are the only refusals about the *evidence
+    # after* the action rather than about the action itself, and neither is a
     # judgement on the proposal at all: the action may be exactly right, and
     # taking it would still be taking it blind.
     #
@@ -113,9 +123,14 @@ class Refusal(StrEnum):
     #
     # Distinct from the three above it in where it leaves the walk. Each of those
     # rejects a particular action, so the next candidate is worth reaching for;
-    # this rejects the possibility of confirming any action on this incident, and
-    # a second candidate is no better placed than the first.
+    # each of these two rejects the possibility of confirming any action on this
+    # incident, and a second candidate is no better placed than the first.
     NOTHING_COULD_CONFIRM_IT = "nothing-could-confirm-it"
+    # The same action and the same doubt, for another reason: the metrics could
+    # not be read, so whether the readings cover the incident is not known. Not
+    # the one above, which is a finding about the service. This is one about the
+    # read, and a reader goes to the metrics and not to the check.
+    METRICS_NOT_READ = "metrics-not-read"
     # The one refusal the claim makes rather than the gate: another change of
     # Argus's to the same subject is still being made or judged, or may still
     # be in place - another incident's, or this one's own from an earlier
@@ -124,6 +139,13 @@ class Refusal(StrEnum):
     # change. Not a judgement on the action, which may be exactly right.
     SUBJECT_ALREADY_OPEN = "subject-already-open"
 
+
+# The refusals that leave the action standing: the gate recommends it, and the
+# review names the item it is done under.
+RECOMMENDED_RATHER_THAN_TAKEN: Final = frozenset({
+    Refusal.NOTHING_COULD_CONFIRM_IT,
+    Refusal.METRICS_NOT_READ
+})
 
 # Why Argus refused, in the one sentence the timeline, a candidate's row and
 # the review all say it in - three spellings of one reason read as three
@@ -144,6 +166,16 @@ _WHY_IT_WAS_REFUSED = {
     # What there is to choose between, so the person choosing starts from the deploys.
     Refusal.CARRIED_BY_SEVERAL_DEPLOYS: "several recorded deploys made the change the "
                                         "candidate names, and nothing says which to undo",
+    # Which system did not answer, because the person's first step is to read it.
+    Refusal.FLAG_HISTORY_NOT_READ: "the history of the flags could not be read, so undoing "
+                                   "the change the candidate names is left to a person",
+    Refusal.DEPLOY_HISTORY_NOT_READ: "the history of the deploys could not be read, so undoing "
+                                     "the change the candidate names is left to a person",
+    Refusal.NEITHER_HISTORY_READ: "neither the history of the flags nor the history of the "
+                                  "deploys could be read, so undoing the change the candidate "
+                                  "names is left to a person",
+    Refusal.PLACEMENT_NOT_READ: "where the service's replicas run could not be read, so "
+                                "holding them to one card is left to a person",
     # What somebody else already did, so nobody goes to do it again.
     Refusal.FLAG_ALREADY_PUT_BACK: "the flag was already put back, so there is nothing to undo",
     # Said as what it is rather than as an absence. These two are Argus having
@@ -182,6 +214,10 @@ _WHY_IT_WAS_REFUSED = {
     Refusal.NOTHING_COULD_CONFIRM_IT: "nothing would say whether the action that would "
                                       "test the candidate worked inside the time Argus "
                                       "waits, so it is recommended rather than taken",
+    # What went unread, because the person's first step is to read it.
+    Refusal.METRICS_NOT_READ: "the metrics could not be read, so nothing says whether the "
+                              "action that would test the candidate could be confirmed, "
+                              "and it is recommended rather than taken",
     # Said with no incident in it, because the review and the candidate's row
     # read it with no event to name one from: whose change it is travels on the
     # event, and narration says it after this (`whose_open_change`). Nor when

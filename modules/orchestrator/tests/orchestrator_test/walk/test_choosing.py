@@ -438,6 +438,49 @@ def test_an_escalation_over_a_platform_does_not_claim_the_evidence_ran_out() -> 
 
 
 @pytest.mark.unit
+def test_a_list_refused_whole_for_a_record_nobody_read_goes_to_a_person_saying_which() -> None:
+    # Said once each, though both candidates went without the flags' history: two lines
+    # for one record would send a person to look for a second.
+    incident_id = a_new_id()
+
+    Scenario() \
+        .given(
+            a_walk := _a_walk_with_nothing_read(incident_id, [
+                a_candidate_blaming(incident_id, SOME_FLAG),
+                a_corruption_blamed_on(incident_id, ANOTHER_FLAG),
+                an_accelerator_blamed_on(incident_id, "one replica holds far more for review")
+            ])
+        ) \
+        .when(lambda: next_candidate_node(a_walk, SOME_ROUND_BUDGET, _a_publisher_nobody_reads())) \
+        .then(all_of(
+            _the_walk_goes_to(ESCALATED_ROUTE, a_walk),
+            _it_said("no explanation left can be acted on: the history of the flags, the "
+                     "history of the deploys and where the service's replicas run could not be "
+                     "read"),
+            _what_it_said_does_not_name("the evidence offers nothing further")
+        ))
+
+
+@pytest.mark.unit
+def test_a_list_only_partly_stopped_by_an_unread_record_looks_for_a_fix() -> None:
+    # The second names no change at all, which no record would have answered.
+    incident_id = a_new_id()
+
+    Scenario() \
+        .given(
+            a_walk := _a_walk_with_nothing_read(incident_id, [
+                a_candidate_blaming(incident_id, SOME_FLAG),
+                a_determined_hypothesis(incident_id)
+            ])
+        ) \
+        .when(lambda: next_candidate_node(a_walk, SOME_ROUND_BUDGET, _a_publisher_nobody_reads())) \
+        .then(all_of(
+            _the_walk_goes_to(FIXING_ROUTE, a_walk),
+            _what_it_said_does_not_name("could not be read")
+        ))
+
+
+@pytest.mark.unit
 def test_a_doubtful_candidate_is_tried_like_any_other() -> None:
     # Confidence orders the list; it does not decide who gets on it. By the time
     # the walk reaches a doubtful candidate, every explanation the model
@@ -955,6 +998,26 @@ def _nothing_was_narrated() -> Assertion[StateDelta]:
                 f"Expected no narration where the incident moved nowhere, it "
                 f"said [{updates.narration.action}]."
             )
+
+        return True
+
+    return assertion
+
+
+def _a_walk_with_nothing_read(incident_id: str, candidates: list[Hypothesis]) -> IncidentState:
+    """A walk at its last candidate, refused as the rest were, in a round that could read
+    neither history nor where the pods ran."""
+    a_walk = _a_walk_at(incident_id, candidates, index=len(candidates) - 1)
+
+    return a_walk.model_copy(update={"evidence": RoundEvidence(), "action": None})
+
+
+def _it_said(expected: str) -> Assertion[StateDelta]:
+    def assertion(updates: StateDelta) -> bool:
+        said = updates.narration.detail if updates.narration is not None else None
+
+        if said != expected:
+            raise AssertionError(f"Expected the walk to say [{expected}], it said [{said}].")
 
         return True
 

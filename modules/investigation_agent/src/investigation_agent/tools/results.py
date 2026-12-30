@@ -18,7 +18,7 @@ from typing import NamedTuple
 
 from agent_runtime import ToolCall, ToolResult, fenced
 from core import said_in_its_words
-from evidence_contract import DeploymentChanges
+from evidence_contract import DeploymentChanges, MetricBucket
 from investigation_contract import Reading
 
 
@@ -73,12 +73,17 @@ class Served(NamedTuple):
 
     `deployment_read` is set only where a deployment's diff came back, which
     the dispatcher keeps for the walk.
+
+    `minutes_read` is set only where the metrics answered, empty where they held
+    no minute: the dispatcher keeps from it whether the incident's minutes were
+    read.
     """
 
     result: ToolResult
     reading: Reading | None
     unanswered: Unanswered | None = None
     deployment_read: DeploymentRead | None = None
+    minutes_read: Sequence[MetricBucket] | None = None
 
 
 def served(call: ToolCall,

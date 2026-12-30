@@ -56,13 +56,27 @@ def narrowed_to_nothing(raw: Stored) -> Stored:
     return {**raw, "impact": {**impact, "logs_in_the_gap": gap}}
 
 
+def with_no_record_unread(raw: Stored) -> Stored:
+    """A postmortem stored before a step could be refused because a record had gone
+    unread. It stands as it was written: every reason it gives is one still. The step
+    is for the reader of the release before, which cannot read the new ones."""
+    return raw
+
+
+def with_no_metrics_unread(raw: Stored) -> Stored:
+    """A postmortem stored before a step could be refused because the metrics had gone
+    unread. It stands as it was written: every reason it gives is one still. The step
+    is for the reader of the release before, which cannot read the new one."""
+    return raw
+
+
 # Every kind above, the ones that have taken no step among them. A table's
 # writer and its readers take the shape from here alike.
 RECORD_SHAPES: Final = Shapes(upcasters={
     ALERT: (),
     EVIDENCE: (),
     UNDO_DESCRIPTOR: (of_no_recorded_service,),
-    POSTMORTEM: (narrowed_to_nothing,),
+    POSTMORTEM: (narrowed_to_nothing, with_no_record_unread, with_no_metrics_unread),
     EXECUTIVE_SYNOPSIS: (),
     FIX_CLAIM: ()
 })
@@ -74,7 +88,7 @@ HELD_AT: Final[Mapping[str, tuple[int, str]]] = {
     ALERT: (1, "416933662f94"),
     EVIDENCE: (1, "28e32a4597a3"),
     UNDO_DESCRIPTOR: (2, "55a5742f6c78"),
-    POSTMORTEM: (2, "d8c5b6078601"),
+    POSTMORTEM: (4, "cd300a4690f9"),
     EXECUTIVE_SYNOPSIS: (1, "55d5a18a4419"),
     FIX_CLAIM: (1, "a63010f6f5a1")
 }

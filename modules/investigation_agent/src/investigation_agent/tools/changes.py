@@ -25,7 +25,7 @@ from anomaly import the_end_of_the_onset
 from core import the_second, to_iso
 from evidence_contract import EvidenceWindows
 from incident_events import ChangesRetrieved, Narrator, RetrievalRequested
-from investigation_contract import Reading, RetrievalChannel
+from investigation_contract import MinutesSinceTheOnset, Reading, RetrievalChannel
 
 from investigation_agent.retrieval import ChangeFetcher
 from investigation_agent.tools.results import (
@@ -64,7 +64,7 @@ def read_changes(call: ToolCall,
                  onset: datetime,
                  alert_time: datetime | None,
                  *,
-                 readings_cover_the_incident: bool,
+                 minutes_since_the_onset: MinutesSinceTheOnset,
                  fetch_change_events: ChangeFetcher,
                  already_read: Sequence[Reading],
                  narrator: Narrator,
@@ -82,30 +82,32 @@ def read_changes(call: ToolCall,
     anything the log window uses, because how far back a cause may plausibly
     lie is the operator's judgement, not something inferable from the metrics.
 
-    Where no reading covers the incident's own minutes it ends at the alert
-    instead. An onset dated off a window that stops is the last reading before
-    the evidence ran out, which bounds when the incident began from below rather
-    than naming it - and what ended the readings is the change, so the change
-    lies at or after that reading. Ending at the onset there would exclude, by
-    construction, the only change that could explain the incident, and this
-    channel would come back empty on the one incident whose whole evidence is
-    that the readings stop. The alert is the bound that still holds: nothing
-    after it began something it already reports.
+    Where the service published none of the incident's own minutes it ends at the
+    alert instead. An onset dated off a window that stops is the last reading
+    before the evidence ran out, which bounds when the incident began from
+    below rather than naming it - and what ended the readings is the change, so
+    the change lies at or after that reading. Ending at the onset there would
+    exclude, by construction, the only change that could explain the incident,
+    and this channel would come back empty on the one incident whose whole
+    evidence is that the readings stop. The alert is the bound that still
+    holds: nothing after it began something it already reports.
 
-    Asked as whether the minutes were *read* rather than whether the onset was
-    measured, because those differ on the incident this distinction exists
-    beside. A weekly integrity check states an onset nothing measured either,
-    and states it about minutes the window covers perfectly well - so its onset
-    is testimony about when the fault began, the window it names is an hour
-    rather than a week, and moving its end to the alert would ask what changed
-    during the discovery instead of during the fault.
+    Asked of what the metrics answered rather than of whether the onset was
+    measured, because those differ on two incidents. Where nobody could read
+    the metrics nothing is known to have stopped, so the onset stands. And a
+    weekly integrity check states an onset nothing measured either, and states
+    it about minutes the window covers perfectly well - so its onset is
+    testimony about when the fault began, the window it names is an hour rather
+    than a week, and moving its end to the alert would ask what changed during
+    the discovery instead of during the fault.
     """
     # The alert is the ceiling only where there is one to use. An alert that
     # never said when it fired leaves the onset as the only instant there is,
     # and a window ending nowhere is not an improvement on one ending early.
     the_incident_could_have_begun_until = (
         alert_time
-        if not readings_cover_the_incident and alert_time is not None
+        if (minutes_since_the_onset is MinutesSinceTheOnset.NONE_PUBLISHED
+            and alert_time is not None)
         else the_end_of_the_onset(onset)
     )
     window = window_of(

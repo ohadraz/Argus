@@ -14,6 +14,7 @@ node's first read a crash.
 """
 from __future__ import annotations
 
+from collections.abc import Callable
 from datetime import UTC, datetime
 
 import pytest
@@ -51,6 +52,10 @@ from orchestrator.walk.state import (
 from pydantic import ValidationError
 
 SOME_MAX_ROUNDS = 3
+
+# A round one of whose histories nobody could read, the other holding nothing.
+THE_FLAGS_UNREAD = RoundEvidence(flag_changes=None, deployments=[])
+THE_DEPLOYS_UNREAD = RoundEvidence(flag_changes=[], deployments=None)
 
 
 @pytest.mark.unit
@@ -211,6 +216,105 @@ def test_a_walk_out_of_candidates_and_rounds_looks_for_a_permanent_fix() -> None
         ) \
         .then(
             _the_status_is(IncidentStatus.FIXING)
+        )
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("candidates", "evidence"), [
+    (lambda: [_a_candidate()], THE_FLAGS_UNREAD),
+    (lambda: [_a_candidate(), _a_candidate_naming_no_cause()], THE_FLAGS_UNREAD),
+    (lambda: [_a_corruption()], THE_DEPLOYS_UNREAD)
+], ids=["the-flags", "the-flags-beside-one-naming-no-cause", "the-deploys"])
+def test_a_list_refused_whole_for_a_record_nobody_read_goes_to_a_person(
+        candidates: Callable[[], list[Hypothesis]], evidence: RoundEvidence) -> None:
+    # A permanent fix is not what is missing: a person can read what Argus could not. A
+    # candidate that names no cause was never going to be tried, so it says nothing here.
+    Scenario() \
+        .given(
+            refused := candidates(),
+            a_walk_with_a_record_unread := _an_incident(
+                cursor=CandidateCursor(candidates=refused, candidate_index=len(refused)),
+                history=WhatWasLearnt(rounds=1),
+                evidence=evidence
+            )
+        ) \
+        .when(
+            lambda: status_after(a_walk_with_a_record_unread, SOME_MAX_ROUNDS)
+        ) \
+        .then(
+            _the_status_is(IncidentStatus.ESCALATED)
+        )
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("tried", [
+    ActionIdentity(action_type="revert-feature-flag", subject="monthly-spend-feature"),
+    ActionIdentity(action_type="restart-service", subject="kuki")
+], ids=["the-same-flag", "a-restart"])
+def test_a_later_list_refused_whole_for_a_record_nobody_read_looks_for_a_fix(
+        tried: ActionIdentity) -> None:
+    # Something was tried and did not help, so the unread record did not stop every
+    # candidate of the incident. Sent to a person, the first would ask them to undo what
+    # Argus has just undone to no effect.
+    Scenario() \
+        .given(
+            a_later_round_with_the_flags_unread := _an_incident(
+                cursor=CandidateCursor(candidates=[_a_candidate()], candidate_index=1),
+                history=WhatWasLearnt(rounds=2,
+                                      attempts=[_a_refuted_attempt(tried)],
+                                      attempts_handed=1),
+                evidence=THE_FLAGS_UNREAD
+            )
+        ) \
+        .when(
+            lambda: status_after(a_later_round_with_the_flags_unread, SOME_MAX_ROUNDS)
+        ) \
+        .then(
+            _the_status_is(IncidentStatus.FIXING)
+        )
+
+
+@pytest.mark.unit
+def test_a_list_with_a_candidate_refused_for_another_reason_looks_for_a_fix() -> None:
+    # One of the two was answered from everything it needs, so the list was not stopped
+    # by the unread record alone.
+    naming_nothing = _a_candidate().model_copy(update={"subject": None})
+
+    Scenario() \
+        .given(
+            a_walk_refused_for_two_reasons := _an_incident(
+                cursor=CandidateCursor(candidates=[_a_candidate(), naming_nothing],
+                                       candidate_index=2),
+                history=WhatWasLearnt(rounds=1),
+                evidence=RoundEvidence(flag_changes=None, deployments=[])
+            )
+        ) \
+        .when(
+            lambda: status_after(a_walk_refused_for_two_reasons, SOME_MAX_ROUNDS)
+        ) \
+        .then(
+            _the_status_is(IncidentStatus.FIXING)
+        )
+
+
+@pytest.mark.unit
+def test_a_refutation_since_the_round_began_buys_a_round_before_an_unread_record_ends_it() -> None:
+    # It is evidence no round has seen, and the next one reads the flags again.
+    Scenario() \
+        .given(
+            a_walk_with_something_refuted := _an_incident(
+                cursor=CandidateCursor(candidates=[_a_candidate()], candidate_index=1),
+                history=WhatWasLearnt(rounds=1,
+                                      attempts=[_a_refuted_attempt()],
+                                      attempts_handed=0),
+                evidence=RoundEvidence(flag_changes=None, deployments=[])
+            )
+        ) \
+        .when(
+            lambda: status_after(a_walk_with_something_refuted, SOME_MAX_ROUNDS)
+        ) \
+        .then(
+            _the_status_is(IncidentStatus.INVESTIGATING)
         )
 
 
@@ -658,7 +762,10 @@ def _an_incident(cursor: CandidateCursor | None = None,
                  history: WhatWasLearnt | None = None,
                  ending: Ending | None = None,
                  *, fix_found: bool | None = None,
-                 action: ActionInFlight | None = None) -> IncidentState:
+                 action: ActionInFlight | None = None,
+                 evidence: RoundEvidence | None = None) -> IncidentState:
+    """An incident whose histories were read, and hold nothing, unless a case gives the
+    `evidence`: one nobody could read ends a walk of its own."""
     dont_care_alert = Alert(service="kuki", alert_name="HighErrorRate")
 
     return IncidentState(
@@ -670,7 +777,8 @@ def _an_incident(cursor: CandidateCursor | None = None,
         # this change takes it out of.
         status=IncidentStatus.INVESTIGATING,
         cursor=cursor if cursor is not None else CandidateCursor(),
-        evidence=RoundEvidence(),
+        evidence=(evidence if evidence is not None
+                  else RoundEvidence(flag_changes=[], deployments=[])),
         history=history if history is not None else WhatWasLearnt(),
         action=action,
         ending=ending,
@@ -689,10 +797,32 @@ def _a_candidate() -> Hypothesis:
     )
 
 
-def _a_refuted_attempt() -> Attempt:
+def _a_candidate_naming_no_cause() -> Hypothesis:
+    return Hypothesis(
+        incident_id="buki-123",
+        summary="no cause determined from the evidence retrieved",
+        failure_mode=None,
+        confidence=None,
+        supporting_evidence=[]
+    )
+
+
+def _a_corruption() -> Hypothesis:
+    """A cause that a flag or a deploy can have made, blaming a setting."""
+    return Hypothesis(
+        incident_id="buki-123",
+        summary="the month totals are written wrong",
+        failure_mode=FailureMode.SILENT_DATA_CORRUPTION,
+        confidence=0.8,
+        supporting_evidence=[],
+        subject="summary.months-kept"
+    )
+
+
+def _a_refuted_attempt(identity: ActionIdentity | None = None) -> Attempt:
     return Attempt(
-        identity=ActionIdentity(action_type="revert-feature-flag",
-                                subject="monthly-spend-feature"),
+        identity=identity or ActionIdentity(action_type="revert-feature-flag",
+                                            subject="monthly-spend-feature"),
         enabled=False,
         occurred_at="2026-10-28T16:28:07Z"
     )

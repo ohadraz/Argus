@@ -40,7 +40,14 @@ from incident_events import IncidentEvent, Publisher, StepRunAgain
 from incident_memory import RememberedIncident
 from incident_record import EndedByAPerson, WaitForPeople, the_current_step
 from investigation_agent import Findings
-from investigation_contract import EstablishedOnset, Evidence, FailureMode, Hypothesis, Reading
+from investigation_contract import (
+    EstablishedOnset,
+    Evidence,
+    FailureMode,
+    Hypothesis,
+    MinutesSinceTheOnset,
+    Reading,
+)
 from langgraph.checkpoint.memory import MemorySaver
 from mitigation import (
     Action,
@@ -103,6 +110,7 @@ from orchestrator_test.framework.builders import (
     a_corruption_blamed_on,
     a_deployment,
     a_lead,
+    a_leak_blamed_on,
     a_person_ended_the_incident,
     an_incident_state,
     an_undetermined_hypothesis,
@@ -402,6 +410,65 @@ def test_a_last_candidate_on_a_platform_that_does_not_answer_is_escalated_and_wr
 
 
 @pytest.mark.component
+def test_a_flag_s_candidate_with_the_flags_unread_is_escalated_and_written_up(
+    collaborators: Collaborators
+) -> None:
+    # The only explanation names a flag, and nobody could read which way it moved. What is
+    # left is a person's, not Code-Fix's: the change is to undo, and only the record of it
+    # is out of reach.
+    Scenario() \
+        .given(
+            a_provider_that_does_not_answer := _with(
+                collaborators, fetch_flag_changes=_a_provider_that_does_not_answer()
+            )
+        ) \
+        .when(lambda: _the_walk_of(_an_incident_just_alerted(),
+                                   a_provider_that_does_not_answer)) \
+        .then(all_of(
+            _the_walk_went(INVESTIGATOR_NODE,
+                           MITIGATION_PROPOSAL_NODE,
+                           TIER_GATE_NODE,
+                           NEXT_CANDIDATE_NODE,
+                           REMEMBERING_NODE,
+                           POSTMORTEM_NODE,
+                           SYNOPSIS_NODE),
+            _the_incident_ended(IncidentStatus.ESCALATED)))
+
+
+@pytest.mark.component
+def test_a_leak_is_restarted_though_the_flags_were_not_read(
+    collaborators: Collaborators
+) -> None:
+    # Behind a flag's candidate, which is refused: the walk goes on past it, and the
+    # restart needs nothing the provider would have said.
+    Scenario() \
+        .given(
+            a_provider_that_does_not_answer := _with(
+                collaborators,
+                investigate=_an_investigation_offering(
+                    a_candidate_blaming(SOME_FLAG),
+                    a_leak_blamed_on(DONT_CARE_INCIDENT_ID, "kuki heap")),
+                fetch_flag_changes=_a_provider_that_does_not_answer()
+            )
+        ) \
+        .when(lambda: _the_walk_of(_an_incident_just_alerted(),
+                                   a_provider_that_does_not_answer)) \
+        .then(all_of(
+            _the_walk_went(INVESTIGATOR_NODE,
+                           MITIGATION_PROPOSAL_NODE,
+                           TIER_GATE_NODE,
+                           NEXT_CANDIDATE_NODE,
+                           MITIGATION_PROPOSAL_NODE,
+                           TIER_GATE_NODE,
+                           MITIGATION_NODE,
+                           CODEFIX_NODE,
+                           REMEMBERING_NODE,
+                           POSTMORTEM_NODE,
+                           SYNOPSIS_NODE),
+            _the_incident_ended(IncidentStatus.MITIGATED)))
+
+
+@pytest.mark.component
 def test_a_round_naming_only_what_was_refuted_ends_at_code_fix_and_a_human(
     collaborators: Collaborators
 ) -> None:
@@ -426,6 +493,40 @@ def test_a_round_naming_only_what_was_refuted_ends_at_code_fix_and_a_human(
                            MITIGATION_NODE,
                            NEXT_CANDIDATE_NODE,
                            INVESTIGATOR_NODE,
+                           CODEFIX_NODE,
+                           REMEMBERING_NODE,
+                           POSTMORTEM_NODE,
+                           SYNOPSIS_NODE),
+            _the_incident_ended(IncidentStatus.ESCALATED)))
+
+
+@pytest.mark.component
+def test_a_refuted_flag_named_again_with_the_flags_unread_ends_at_code_fix(
+    collaborators: Collaborators
+) -> None:
+    # The first round reverts the flag, which does not help. The second names it again
+    # and the provider no longer answers, so nothing says the two are one change. The
+    # walk still goes to Code-Fix: a person asked to undo the flag would find it undone.
+    Scenario() \
+        .given(
+            a_provider_that_stops_answering := _with(
+                collaborators,
+                attempts=_attempts_with(collaborators, take=_an_action_that(Verdict.REFUTED)),
+                fetch_flag_changes=_a_provider_that_answers_once(_an_enabling_of(SOME_FLAG))
+            )
+        ) \
+        .when(lambda: _the_walk_of(_an_incident_just_alerted(),
+                                   a_provider_that_stops_answering)) \
+        .then(all_of(
+            _the_walk_went(INVESTIGATOR_NODE,
+                           MITIGATION_PROPOSAL_NODE,
+                           TIER_GATE_NODE,
+                           MITIGATION_NODE,
+                           NEXT_CANDIDATE_NODE,
+                           INVESTIGATOR_NODE,
+                           MITIGATION_PROPOSAL_NODE,
+                           TIER_GATE_NODE,
+                           NEXT_CANDIDATE_NODE,
                            CODEFIX_NODE,
                            REMEMBERING_NODE,
                            POSTMORTEM_NODE,
@@ -1017,6 +1118,39 @@ def test_an_action_nothing_could_confirm_is_recommended_rather_than_taken(
 
 
 @pytest.mark.component
+def test_an_action_whose_metrics_were_not_read_is_recommended_rather_than_taken(
+    collaborators: Collaborators
+) -> None:
+    # The same incident with the metrics source down as it was investigated. Nobody
+    # knows whether the readings cover it, so nobody knows whether the revert could be
+    # confirmed, and it reaches a person by the same road.
+    Scenario() \
+        .given(
+            a_cause_found_without_the_metrics := _with(
+                collaborators,
+                investigate=_an_investigation_offering(
+                    a_candidate_blaming(
+                        SOME_FLAG,
+                        failure_mode=FailureMode.SILENT_DATA_CORRUPTION),
+                    minutes=MinutesSinceTheOnset.NOT_READ
+                )
+            )
+        ) \
+        .when(lambda: _the_walk_of(_an_incident_dated_by_its_alert(),
+                                   a_cause_found_without_the_metrics)) \
+        .then(all_of(
+            _the_walk_went(INVESTIGATOR_NODE,
+                           MITIGATION_PROPOSAL_NODE,
+                           TIER_GATE_NODE,
+                           CODEFIX_NODE,
+                           REMEMBERING_NODE,
+                           POSTMORTEM_NODE,
+                           SYNOPSIS_NODE),
+            _the_incident_ended(IncidentStatus.RECOMMENDED),
+            _the_action_recommended_was(SOME_FLAG)))
+
+
+@pytest.mark.component
 def test_a_corruption_a_deployment_left_behind_is_recommended_a_rollback(
     collaborators: Collaborators
 ) -> None:
@@ -1476,12 +1610,16 @@ def _an_investigation_asking_between_its_turns() -> ports.Investigate:
                     earlier_candidates: int) -> Findings:
         still_wanted()
 
-        return Findings(candidates=[], already_read=[])
+        return Findings(candidates=[], already_read=[],
+                        minutes_since_the_onset=MinutesSinceTheOnset.READ)
 
     return investigate
 
 
-def _an_investigation_offering(*candidates: Hypothesis) -> ports.Investigate:
+def _an_investigation_offering(
+    *candidates: Hypothesis,
+    minutes: MinutesSinceTheOnset = MinutesSinceTheOnset.READ
+) -> ports.Investigate:
     def investigate(alert: Alert,
                     incident_id: str,
                     *,
@@ -1494,7 +1632,8 @@ def _an_investigation_offering(*candidates: Hypothesis) -> ports.Investigate:
         return Findings(
             candidates=[candidate.model_copy(update={"incident_id": incident_id})
                         for candidate in candidates],
-            already_read=[]
+            already_read=[],
+            minutes_since_the_onset=minutes
         )
 
     return investigate
@@ -1518,6 +1657,23 @@ def _a_provider_reporting(*changes: FlagChange) -> ports.FetchFlagChanges:
     def fetch_flag_changes(*, service: str, onset: datetime | None) -> FlagHistory:
         return FlagHistory(changes=list(changes), since=DONT_CARE_HISTORY_START,
                            until=DONT_CARE_HISTORY_END)
+
+    return fetch_flag_changes
+
+
+def _a_provider_that_does_not_answer() -> ports.FetchFlagChanges:
+    def fetch_flag_changes(*, service: str, onset: datetime | None) -> FlagHistory:
+        raise ConnectionError("the flag provider did not answer")
+
+    return fetch_flag_changes
+
+
+def _a_provider_that_answers_once(*changes: FlagChange) -> ports.FetchFlagChanges:
+    """What the provider recorded, for the first round that asks, and no answer after."""
+    answers = iter([_a_provider_reporting(*changes)])
+
+    def fetch_flag_changes(*, service: str, onset: datetime | None) -> FlagHistory:
+        return next(answers, _a_provider_that_does_not_answer())(service=service, onset=onset)
 
     return fetch_flag_changes
 
@@ -1840,13 +1996,15 @@ def _an_investigation_resolved_between_its_turns(pressed: list[bool],
         went_on.append(still_wanted())
 
         if not went_on[-1]:
-            return Findings(candidates=[], already_read=[], stopped=True)
+            return Findings(candidates=[], already_read=[],
+                            minutes_since_the_onset=MinutesSinceTheOnset.READ, stopped=True)
 
         return Findings(
             candidates=[a_candidate_blaming(SOME_FLAG).model_copy(
                 update={"incident_id": incident_id}
             )],
-            already_read=[]
+            already_read=[],
+            minutes_since_the_onset=MinutesSinceTheOnset.READ
         )
 
     return investigate
@@ -1946,7 +2104,8 @@ def _an_investigation_whose_question_is_traced(asked: list[str],
             candidates=[a_candidate_blaming(SOME_FLAG).model_copy(
                 update={"incident_id": incident_id}
             )],
-            already_read=[]
+            already_read=[],
+            minutes_since_the_onset=MinutesSinceTheOnset.READ
         )
 
     return investigate
@@ -1971,7 +2130,8 @@ def _an_investigation_noting_what_it_was_told(told: list[list[ThreadMessage]]
             candidates=[a_candidate_blaming(SOME_FLAG).model_copy(
                 update={"incident_id": incident_id}
             )],
-            already_read=[]
+            already_read=[],
+            minutes_since_the_onset=MinutesSinceTheOnset.READ
         )
 
     return investigate
@@ -1993,6 +2153,7 @@ def _an_investigation_weighing(weighed: list[ThreadMessage]) -> ports.Investigat
                 update={"incident_id": incident_id}
             )],
             already_read=[],
+            minutes_since_the_onset=MinutesSinceTheOnset.READ,
             leads_weighed=weighed
         )
 

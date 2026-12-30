@@ -6,7 +6,8 @@ every reader of an incident tells them - and a shape kept inside the agent is
 one all of those install an agent to read. So it lives here: the failure modes
 a cause is one of, a hypothesis and the evidence for it, what each channel was
 read for and what came of it, the minute the incident is dated from and how it
-is known, the window that disproves an alarm, and everything one round found.
+is known, what is known of the minutes since, the window that disproves an alarm,
+and everything one round found.
 It knows the kernel, and the two contracts a round's findings carry values of:
 the evidence's (`evidence_contract`) and the conversation's
 (`conversation_contract`), for the leads a person wrote. A caller names this
@@ -31,6 +32,9 @@ from investigation_contract.findings import (
 from investigation_contract.hypothesis import (
     Hypothesis,
 )
+from investigation_contract.minutes import (
+    MinutesSinceTheOnset,
+)
 from investigation_contract.onset import (
     EstablishedOnset,
     HowTheMinuteIsKnown,
@@ -50,6 +54,7 @@ __all__ = [
     "Findings",
     "HowTheMinuteIsKnown",
     "Hypothesis",
+    "MinutesSinceTheOnset",
     "Reading",
     "RetrievalChannel"
 ]

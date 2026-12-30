@@ -7,8 +7,8 @@ candidate the walk would skip is never the one the investigation begins
 with.
 
 What an action is worked out from is built here too, for those two, the
-proposal node and the gate, so that all four reason from the same
-circumstances.
+proposal node, the gate and the state's own question of which records nobody
+read, so that all five reason from the same circumstances.
 
 So is what ends the trying. The gate ends it, and the investigation has to
 know where it will before the gate is reached, because an order that puts a
@@ -18,10 +18,11 @@ candidate behind such a one has removed it.
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
+from typing import Final
 
 from core.models import Alert
 from evidence_contract import ChangeEvent, DeploymentChanges, FlagChange, RecordedPlacement
-from investigation_contract import EstablishedOnset, Hypothesis
+from investigation_contract import EstablishedOnset, Hypothesis, MinutesSinceTheOnset
 from mitigation import propose_action
 from mitigation_contract import (
     Action,
@@ -43,6 +44,19 @@ THE_MODE_HAS_NO_MITIGATION = frozenset({
     Refusal.WOULD_UNDO_A_MEANT_CHANGE
 })
 
+_THE_FLAGS_HISTORY: Final = "the history of the flags"
+_THE_DEPLOYS_HISTORY: Final = "the history of the deploys"
+
+# The refusals for a record nobody could read, each with what went unread, as the
+# walk says it where every candidate was refused so. The gate goes on past such a
+# refusal: the next candidate may need another record, or none.
+A_RECORD_NOBODY_READ: Final[Mapping[Refusal, tuple[str, ...]]] = {
+    Refusal.FLAG_HISTORY_NOT_READ: (_THE_FLAGS_HISTORY,),
+    Refusal.DEPLOY_HISTORY_NOT_READ: (_THE_DEPLOYS_HISTORY,),
+    Refusal.NEITHER_HISTORY_READ: (_THE_FLAGS_HISTORY, _THE_DEPLOYS_HISTORY),
+    Refusal.PLACEMENT_NOT_READ: ("where the service's replicas run",)
+}
+
 
 def the_circumstances(alert: Alert,
                       flag_changes: Sequence[FlagChange] | None,
@@ -50,9 +64,8 @@ def the_circumstances(alert: Alert,
                       placement: RecordedPlacement | None,
                       deployment_changes: Mapping[str, DeploymentChanges],
                       onset: EstablishedOnset | None
-                      ) -> Circumstances | None:
-    """What every candidate in a round is answered from, or `None` where the
-    flag history could not be read.
+                      ) -> Circumstances:
+    """What every candidate in a round is answered from.
 
     Built here, once, for the four nodes that ask what a candidate would be
     answered with - the investigation ordering its candidates, the walk choosing
@@ -67,51 +80,41 @@ def the_circumstances(alert: Alert,
     compose, so the addresses the evidence carried are the only thing a discard
     can be worked out from. Both histories are what the round read.
 
-    `None` where the provider could not be read, and then nothing is done about
-    anything. Not because every kind of action needs the history - a restart
-    does not - but because "I could not find out what changed" and "nothing
-    changed" lead to the same place, no action and a human, and acting on the
-    one as though it were the other is not something to do in production.
-
-    The alert's keys and an unread platform history are both carried as empty.
-    An alert that mentions no cache says nothing about entries rather than
-    claiming none is stale, and the one mode that reads deployments proposes a
-    rollback only where one was recorded - so neither absence has anything to
-    tell a strategy that an empty sequence does not.
-
-    The placement is the exception, carried as `None` rather than as empty. An
-    empty placement would say the service runs on no pod, and the strategy that
-    reads it would find no replica that moved - an outage read as an all-clear.
+    A history or a placement nobody could read is carried as `None`, never as
+    empty: an empty history says nothing changed, and an empty placement that
+    the service runs on no pod. Which candidates that stops is each strategy's
+    to say. The alert's keys are carried as empty: an alert that mentions no
+    cache says nothing about entries.
 
     What each deployment looked into changed, and the minute the incident is
     dated from, are what a deploy that carried a blamed file is found by: its
     diff names the file, and it came by the end of the onset. Neither looked
     into nor dated, and no deploy carried anything.
     """
-    if flag_changes is None:
-        return None
-
     return Circumstances(
         service=alert.service,
         flag_changes=flag_changes,
         stale_entry_keys=alert.stale_entry_keys or (),
-        deployments=deployments or (),
+        deployments=deployments,
         placement=placement,
         deployment_changes=deployment_changes,
         onset=onset.minute if onset is not None else None
     )
 
 
-def nothing_could_confirm(action_type: ActionType,
-                          *,
-                          dated_by_the_alert: bool,
-                          readings_cover_the_incident: bool) -> bool:
-    """Whether nothing would say afterwards that an action of this kind worked.
+def why_nothing_could_confirm(action_type: ActionType,
+                              *,
+                              dated_by_the_alert: bool,
+                              minutes_since_the_onset: MinutesSinceTheOnset) -> Refusal | None:
+    """Which refusal says that nothing would tell afterwards whether an action of
+    this kind worked, or `None` where something would.
 
-    All three are needed: the alert dated the incident, so no series departed
-    and there is no level to watch coming back; the readings already cover it,
-    so none is still to arrive; and the action would report nothing of its own.
-    One whose answer is a statement about the world rather than an
+    The alert dated the incident, so no series departed and there is no level to
+    watch coming back; and the action would report nothing of its own. Then the
+    minutes decide: read, they already say all they will; none published, their
+    return is the confirmation; not read, nobody knows which of the two it is.
+
+    An action whose answer is a statement about the world rather than an
     acknowledgement of a request has already said what it did, and asking a flat
     window to agree would be asking the one channel that cannot speak.
 
@@ -119,16 +122,23 @@ def nothing_could_confirm(action_type: ActionType,
     this is decided before anything is performed, which is why it is a property
     of the kind, declared beside what admits one unasked.
     """
-    return (dated_by_the_alert
-            and readings_cover_the_incident
-            and not the_kind(action_type).reports_what_it_changed)
+    if not dated_by_the_alert or the_kind(action_type).reports_what_it_changed:
+        return None
+
+    match minutes_since_the_onset:
+        case MinutesSinceTheOnset.READ:
+            return Refusal.NOTHING_COULD_CONFIRM_IT
+        case MinutesSinceTheOnset.NOT_READ:
+            return Refusal.METRICS_NOT_READ
+        case MinutesSinceTheOnset.NONE_PUBLISHED:
+            return None
 
 
 def what_each_would_do(candidates: Sequence[Hypothesis],
-                       circumstances: Circumstances | None,
+                       circumstances: Circumstances,
                        *,
                        dated_by_the_alert: bool,
-                       readings_cover_the_incident: bool
+                       minutes_since_the_onset: MinutesSinceTheOnset
                        ) -> list[WhatWouldBeTried]:
     """Every candidate, beside the action that answers it and whether the gate
     would end the trying there.
@@ -143,11 +153,9 @@ def what_each_would_do(candidates: Sequence[Hypothesis],
     Free of I/O and free of a model, for the same reason `propose_action` is:
     the circumstances arrive as a value.
 
-    No circumstances - a flag history nobody could read - and nothing would be
-    done about anything, because this has to answer the same question the
-    proposal node will, and that node proposes nothing at all then. A mode Argus
-    takes nothing for ends the trying all the same: the gate reads that off the
-    diagnosis and not off the history.
+    A record nobody could read leaves without an action only the candidates whose
+    action needs it. A mode Argus takes nothing for ends the trying all the same:
+    the gate reads that off the diagnosis.
     """
     proposals = ((candidate, propose_action(candidate, circumstances))
                  for candidate in candidates)
@@ -159,7 +167,7 @@ def what_each_would_do(candidates: Sequence[Hypothesis],
             ends_the_trying=_the_gate_would_end_it_at(
                 answered,
                 dated_by_the_alert=dated_by_the_alert,
-                readings_cover_the_incident=readings_cover_the_incident
+                minutes_since_the_onset=minutes_since_the_onset
             )
         )
         for candidate, answered in proposals
@@ -169,10 +177,11 @@ def what_each_would_do(candidates: Sequence[Hypothesis],
 def _the_gate_would_end_it_at(answered: Action | Refusal,
                               *,
                               dated_by_the_alert: bool,
-                              readings_cover_the_incident: bool) -> bool:
+                              minutes_since_the_onset: MinutesSinceTheOnset) -> bool:
     """Whether the gate, handed a candidate answered so, would end the trying: a
     refusal where it is the diagnosis saying Argus takes nothing for the mode, an
-    action where nothing could confirm it.
+    action where nothing could confirm it, or nobody could read whether anything
+    would.
 
     Whether the action is admitted, and how often it was taken already, are the
     gate's alone and not asked here. An action it would turn away for either
@@ -183,9 +192,11 @@ def _the_gate_would_end_it_at(answered: Action | Refusal,
     if isinstance(answered, Refusal):
         return answered in THE_MODE_HAS_NO_MITIGATION
 
-    return nothing_could_confirm(answered.action_type,
-                                 dated_by_the_alert=dated_by_the_alert,
-                                 readings_cover_the_incident=readings_cover_the_incident)
+    return why_nothing_could_confirm(
+        answered.action_type,
+        dated_by_the_alert=dated_by_the_alert,
+        minutes_since_the_onset=minutes_since_the_onset
+    ) is not None
 
 
 def the_next_worth_trying(

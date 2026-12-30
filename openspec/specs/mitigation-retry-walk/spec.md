@@ -35,7 +35,7 @@ Before taking an action for the next candidate, the system SHALL verify that the
 - **THEN** the subject is left as found, the attempt stands refuted, and the walk proceeds to the next candidate
 
 ### Requirement: A rejected candidate is skipped, not fatal
-When the tier gate rejects the action proposed for a candidate - because no action was proposed, because its kind is not one of the generic mitigations or it is addressed to a service outside the estate Argus may touch, or because this incident has already applied it to its subject as often as configured - the system SHALL record the rejection, post it for a human, and continue to the next candidate. Where no candidate remains, the walk SHALL escalate, with no further round and no Code-Fix, if a platform an action needed did not answer; it SHALL otherwise investigate again if an attempt was refuted since the latest round began and rounds remain, and SHALL otherwise go on to Code-Fix, the incident escalating once Code-Fix has run. Three refusals SHALL end the mitigation phase whatever candidates remain: the two that say no mitigation answers the candidate's mode, below, and the one that says nothing could confirm any action on the incident, which leaves a recommendation and goes on to Code-Fix.
+When the tier gate rejects the action proposed for a candidate - because no action was proposed, because its kind is not one of the generic mitigations or it is addressed to a service outside the estate Argus may touch, or because this incident has already applied it to its subject as often as configured - the system SHALL record the rejection, post it for a human, and continue to the next candidate. Where no candidate remains, the walk SHALL escalate, with no further round and no Code-Fix, if a platform an action needed did not answer; it SHALL otherwise investigate again if an attempt was refuted since the latest round began and rounds remain; it SHALL otherwise escalate, with no Code-Fix, if nothing was tried and every candidate that names a cause was refused for a record nobody could read; and SHALL otherwise go on to Code-Fix, the incident escalating once Code-Fix has run. Four refusals SHALL end the mitigation phase whatever candidates remain: the two that say no mitigation answers the candidate's mode, below, and the two that leave a recommendation and go on to Code-Fix - the one that says nothing could confirm any action on the incident, and the one that says the metrics could not be read, so nothing says whether anything could.
 
 #### Scenario: A rejected action does not end a walk with candidates left
 - **GIVEN** an incident whose second candidate yields an action this incident has already applied to its subject as often as configured, and a third candidate
@@ -43,7 +43,7 @@ When the tier gate rejects the action proposed for a candidate - because no acti
 - **THEN** the rejection is recorded and posted, and the third candidate is tried
 
 #### Scenario: A rejected action on the last candidate goes on to Code-Fix
-- **GIVEN** an incident whose final candidate's action is rejected by the gate, no attempt refuted since the latest round began, and every platform its actions needed answering
+- **GIVEN** an incident whose final candidate's action is rejected by the gate, no attempt refuted since the latest round began, every platform its actions needed answering, and at least one candidate refused for something other than a record nobody could read
 - **WHEN** no candidate remains
 - **THEN** no further round is opened, the walk goes on to Code-Fix, and the incident escalates once Code-Fix has run
 
@@ -166,7 +166,8 @@ gave.
 
 No candidate SHALL be moved past one the gate ends the trying at, and that one
 SHALL keep its place: a mode Argus takes no mitigation for, or an action whose
-result nothing could confirm. The walk goes no further than such a candidate, so
+result nothing could confirm, or whose metrics could not be read to say whether
+anything could. The walk goes no further than such a candidate, so
 one moved behind it would have been removed.
 
 A past incident is evidence about a past incident. The same flag can break the

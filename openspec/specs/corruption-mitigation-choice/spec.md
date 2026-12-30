@@ -79,10 +79,9 @@ asks which action answers a candidate.
 The flag history is read there for a reason that holds for this one too: the
 candidate chosen and the action proposed must be reasoned from one account of
 what changed. A deploy history that could not be read SHALL be kept as unread in
-the walk's state and SHALL reach Mitigation as empty: the one mode that reads
-deployments proposes a rollback only where the candidate names one recorded, so
-an unread history proposes no rollback, and no strategy that ignores it SHALL
-change its answer because of it.
+the walk's state and SHALL reach Mitigation as unread: a candidate naming no
+change that was read is then refused for the record nobody could read, and no
+strategy that ignores the history SHALL change its answer because of it.
 
 #### Scenario: Both callers see the same deployments
 - **GIVEN** a round whose deploy history holds a deployment
@@ -90,10 +89,23 @@ change its answer because of it.
 - **THEN** both were asked with that same deployment
 
 #### Scenario: An unread deploy history proposes no rollback for corruption
-- **GIVEN** a candidate naming silent data corruption, an empty flag history, and
-  a deploy history that could not be read
+- **GIVEN** a candidate naming silent data corruption and a revision, an empty flag
+  history, and a deploy history that could not be read
 - **WHEN** Mitigation proposes an action
-- **THEN** it proposes none
+- **THEN** it proposes none, because the history of the deploys could not be read
+
+#### Scenario: A recorded deployment is returned though the flags were not read
+- **GIVEN** a candidate naming silent data corruption and a revision, a deploy
+  history holding it, and a flag history that could not be read
+- **WHEN** Mitigation proposes an action
+- **THEN** it is the rollback of the alerting service's deployment
+
+#### Scenario: Neither history could be read
+- **GIVEN** a candidate naming silent data corruption and a change no diff that was
+  read holds, and neither history read
+- **WHEN** Mitigation proposes an action
+- **THEN** it proposes none, because neither the history of the flags nor the
+  history of the deploys could be read
 
 #### Scenario: Other modes are unaffected by the deploy history
 - **GIVEN** a candidate naming any mode other than silent data corruption

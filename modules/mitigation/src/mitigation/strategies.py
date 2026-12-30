@@ -17,8 +17,8 @@ business also saying what is permitted.
 
 A strategy that proposes nothing says why, as a `Refusal`: it is the one that looked,
 and a reason worked out afterwards by anything else would be a guess at what it found.
-What no strategy is there to see - no candidate, a record nobody could read, a mode Argus
-takes nothing for (`why_no_mitigation_answers`) - is `propose_action`'s, before it asks one.
+What no strategy is there to see - no candidate, no cause named, a mode Argus takes
+nothing for (`why_no_mitigation_answers`) - is `propose_action`'s, before it asks one.
 What Argus can do is all said here, which is what keeps the gate from holding its own copy
 of it.
 """
@@ -30,8 +30,12 @@ from datetime import datetime
 from typing import Protocol
 
 from anomaly import the_end_of_the_onset
-from change_attribution import names_the_change, the_deploys_that_carried
-from evidence_contract import ChangeEvent, FlagChange, the_changed_file_it_names
+from change_attribution import (
+    names_the_change,
+    the_deploys_that_carried,
+    the_diffs_that_carry,
+)
+from evidence_contract import ChangeEvent, FileRead, FlagChange, the_changed_file_it_names
 from investigation_contract import FailureMode, Hypothesis
 from mitigation_contract import (
     Action,
@@ -104,8 +108,8 @@ class RevertFeatureFlagStrategy:
                 hypothesis: Hypothesis,
                 circumstances: Circumstances) -> Action | Refusal:
         """The flag change to reverse, or why there is none: the flag was put back
-        since the incident began (`_has_been_put_back`), the candidate named a change
-        no record holds, or it named no flag at all.
+        since the incident began (`_has_been_put_back`), or the flags' history holds no
+        change of what the candidate named (`_why_no_flag_is_reverted`).
 
         Reading the Investigator's conclusion is not a second investigation.
         This stays a pure function of the hypothesis and the changes handed to
@@ -131,9 +135,7 @@ class RevertFeatureFlagStrategy:
         changes = _the_changes_of(hypothesis.subject, circumstances)
 
         if not changes:
-            return (Refusal.NAMED_CHANGE_NOT_RECORDED
-                    if _names_a_change_nothing_recorded(hypothesis, circumstances)
-                    else Refusal.NO_MITIGATION_PROPOSED)
+            return _why_no_flag_is_reverted(hypothesis, circumstances)
 
         if _has_been_put_back(changes, circumstances.onset):
             return Refusal.FLAG_ALREADY_PUT_BACK
@@ -473,8 +475,9 @@ class UndoTheRecordedChangeStrategy:
         undo: `CARRIED_BY_SEVERAL_DEPLOYS`. Only those made by the end of the onset
         are counted, since a later one did not begin the incident and leaves nothing
         to choose between. One the platform did not record is not the deploy a
-        rollback of the service returns. Where no revision carried it the reason is
-        the flag revert's own, which asks every record there is.
+        rollback of the service returns. Where no revision carried it, the reason is
+        the flag revert's own, which looks in every record that was read, unless the
+        deploys were not (`_why_no_change_is_undone`).
 
         A flag somebody has put back is answered so, whatever the deploys did: it is
         what the candidate named, and it is undone."""
@@ -489,7 +492,10 @@ class UndoTheRecordedChangeStrategy:
         if _names_a_revision_to_roll_back(hypothesis, circumstances) or len(carriers) == 1:
             return RollBackDeploymentStrategy().propose(hypothesis, circumstances)
 
-        return Refusal.CARRIED_BY_SEVERAL_DEPLOYS if carriers else flag_revert
+        if carriers:
+            return Refusal.CARRIED_BY_SEVERAL_DEPLOYS
+
+        return _why_no_change_is_undone(hypothesis, circumstances, flag_revert)
 
 
 class PinToAcceleratorStrategy:
@@ -510,19 +516,23 @@ class PinToAcceleratorStrategy:
     this proposes nothing. That reaches the gate as no mitigation proposed, the
     walk moves on, and an ambiguous placement ends with a person - which is how
     "the evidence does not say which card" is escalated without a route of its own.
+    A placement nobody could read is refused as that.
     """
 
     def propose(self,
                 hypothesis: Hypothesis,
                 circumstances: Circumstances) -> Action | Refusal:
-        """The deployment to hold and the card to hold it to, or
-        `NO_MITIGATION_PROPOSED` where the placement does not name one card
-        unambiguously.
+        """The deployment to hold and the card to hold it to, or why not:
+        `PLACEMENT_NOT_READ` where nobody could read the placement, and
+        `NO_MITIGATION_PROPOSED` where it does not name one card unambiguously.
 
         Neither the hypothesis nor the recorded histories are read. A replica the
         platform moved is not something a flag or a deployment did, and one that
         happened to move meanwhile is a coincidence this must not act on.
         """
+        if circumstances.placement is None:
+            return Refusal.PLACEMENT_NOT_READ
+
         card = the_accelerator_to_pin_to(circumstances.placement)
 
         if card is None:
@@ -664,19 +674,55 @@ def why_no_mitigation_answers(failure_mode: FailureMode,
     return because[failure_mode]
 
 
-def _names_a_change_nothing_recorded(hypothesis: Hypothesis, circumstances: Circumstances) -> bool:
-    """Whether the candidate's subject, no flag the flag history holds, names
-    something no other record holds either - the deploy history, or a diff: naming it
-    among the files a deploy changed, or moving the setting it is. A deploy counts
-    whenever it was made, since the record holds one made too late to be to blame as
-    well."""
-    if hypothesis.subject is None:
-        return False
+def _why_no_flag_is_reverted(hypothesis: Hypothesis, circumstances: Circumstances) -> Refusal:
+    """Why no flag is reverted for a candidate whose subject is no flag that was read
+    as changing.
 
-    return not (any(names_the_change(hypothesis, deployment.reference)
-                    for deployment in circumstances.deployments)
-                or _the_file_named(hypothesis.subject, circumstances) is not None
-                or _the_deploys_that_carried_it(hypothesis, circumstances, by=None))
+    The flags' history alone stops a revert. The deploys are asked only whether they
+    hold what the candidate names, which is then no flag at all: unread, they change
+    nothing, since no deploy is undone here."""
+    if (hypothesis.subject is None
+            or _another_record_holds_it(hypothesis, hypothesis.subject, circumstances)):
+        return Refusal.NO_MITIGATION_PROPOSED
+
+    return (Refusal.FLAG_HISTORY_NOT_READ if circumstances.flag_changes is None
+            else Refusal.NAMED_CHANGE_NOT_RECORDED)
+
+
+def _why_no_change_is_undone(hypothesis: Hypothesis,
+                             circumstances: Circumstances,
+                             no_flag_reverted: Refusal) -> Refusal:
+    """Why neither a flag nor a deploy is undone for a candidate that either could
+    answer, where no deploy that was read made its change: `no_flag_reverted`, the flag
+    revert's own reason, unless the deploys were not read.
+
+    Then they are what would say, and the flags beside them where those went unread too
+    and nothing that was read says the name is no flag."""
+    if circumstances.deployments is not None or hypothesis.subject is None:
+        return no_flag_reverted
+
+    return (Refusal.NEITHER_HISTORY_READ if no_flag_reverted is Refusal.FLAG_HISTORY_NOT_READ
+            else Refusal.DEPLOY_HISTORY_NOT_READ)
+
+
+def _another_record_holds_it(hypothesis: Hypothesis,
+                             subject: str,
+                             circumstances: Circumstances) -> bool:
+    """Whether a record that was read, other than the flags' history, holds what the
+    candidate names - the deploy history, or a diff: naming it among the files a deploy
+    changed, or moving the setting it is. A diff counts whether or not the deploys were
+    read, and a deploy whenever it was made, since the record holds one made too late
+    to be to blame as well."""
+    return (any(names_the_change(hypothesis, deployment.reference)
+                for deployment in _the_deploys_read(circumstances))
+            or _the_file_named(subject, circumstances) is not None
+            or bool(the_diffs_that_carry(hypothesis, _the_files_changed(circumstances))))
+
+
+def _the_deploys_read(circumstances: Circumstances) -> Sequence[ChangeEvent]:
+    """The recorded deploys, none where their history could not be read: what follows
+    from its going unread is said once, in `_why_no_change_is_undone`."""
+    return circumstances.deployments or ()
 
 
 def _the_file_named(subject: str, circumstances: Circumstances) -> str | None:
@@ -697,7 +743,7 @@ def _names_a_revision_to_roll_back(hypothesis: Hypothesis, circumstances: Circum
     return any(deployment.reference == hypothesis.subject
                or (names_the_change(hypothesis, deployment.reference)
                    and (end is None or deployment.occurred_at <= end))
-               for deployment in circumstances.deployments)
+               for deployment in _the_deploys_read(circumstances))
 
 
 def _the_revisions_that_carried_it(hypothesis: Hypothesis,
@@ -707,21 +753,16 @@ def _the_revisions_that_carried_it(hypothesis: Hypothesis,
 
     Revisions rather than deploys: a revision deployed twice is one change to
     undo."""
-    return {deploy.reference for deploy in _the_deploys_that_carried_it(
-        hypothesis, circumstances, by=_the_end_of_its_onset(circumstances))}
+    return {deploy.reference for deploy in the_deploys_that_carried(
+        hypothesis, _the_deploys_read(circumstances), _the_files_changed(circumstances),
+        by=_the_end_of_its_onset(circumstances)
+    )}
 
 
-def _the_deploys_that_carried_it(hypothesis: Hypothesis,
-                                 circumstances: Circumstances,
-                                 *,
-                                 by: datetime | None) -> list[ChangeEvent]:
-    """The recorded deploys that carried what the candidate blames, made by `by`."""
-    return the_deploys_that_carried(
-        hypothesis, circumstances.deployments,
-        {revision: changes.files
-         for revision, changes in circumstances.deployment_changes.items()},
-        by=by
-    )
+def _the_files_changed(circumstances: Circumstances) -> dict[str, Sequence[FileRead]]:
+    """The files each deploy changed, by its revision, for those whose diff was read."""
+    return {revision: changes.files
+            for revision, changes in circumstances.deployment_changes.items()}
 
 
 def _the_end_of_its_onset(circumstances: Circumstances) -> datetime | None:
@@ -732,8 +773,9 @@ def _the_end_of_its_onset(circumstances: Circumstances) -> datetime | None:
 
 
 def _the_changes_of(flag: str | None, circumstances: Circumstances) -> list[FlagChange]:
-    """The recorded changes of the flag so named, oldest first."""
-    return [change for change in circumstances.flag_changes if change.flag == flag]
+    """The recorded changes of the flag so named, oldest first, and none where the
+    flags' history could not be read."""
+    return [change for change in circumstances.flag_changes or () if change.flag == flag]
 
 
 def _has_been_put_back(changes: Sequence[FlagChange], onset: datetime | None) -> bool:

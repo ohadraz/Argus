@@ -90,6 +90,8 @@ from incident_events_test.framework.events import (
 # A spelling no `ActionType` has. Named rather than written inline so the case
 # reads as being about the vocabulary rather than about one typo.
 SOME_KIND_NOBODY_DECLARED = "drain-node"
+# The shape a refusal had while the metrics going unread was no reason for one.
+BEFORE_THE_METRICS_COULD_BE_UNREAD = FIRST_SHAPE + 1
 SOME_REVISION = "7c3ca00"
 SOME_FLEET_SIZE = 3
 # What one deploy changed, claiming to list every file: one file, its patch.
@@ -167,6 +169,34 @@ def test_a_log_read_is_written_past_the_first_shape_of_its_kind(
         ) \
         .when(lambda: EVENT_SHAPES.current(kind)) \
         .then(_it_is_past_the_first_shape())
+
+
+@pytest.mark.unit
+def test_a_refusal_is_written_past_the_first_shape_of_its_kind() -> None:
+    # It came to say that a record could not be read. A release that does not know those
+    # values would pass over the line for good, rather than wait for one that does.
+    Scenario() \
+        .given(kind := ActionRefused.model_fields["kind"].default) \
+        .when(lambda: EVENT_SHAPES.current(kind)) \
+        .then(_it_is_past_the_first_shape())
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("shape", [FIRST_SHAPE, BEFORE_THE_METRICS_COULD_BE_UNREAD],
+                         ids=["before-a-record-could-be", "before-the-metrics-could-be"])
+def test_a_refusal_stored_before_a_reason_could_be_something_unread_is_read_as_it_stands(
+    shape: int
+) -> None:
+    # Every reason it could give is one still. That there is a step at all is for the
+    # reader of the release before, which cannot read the new ones.
+    a_refusal = ActionRefused(incident_id=new_id(), hypothesis_id=None,
+                              refusal=Refusal.NO_MITIGATION_PROPOSED)
+
+    Scenario() \
+        .given(stored := a_refusal.model_dump(mode="json")) \
+        .when(lambda: (shape < EVENT_SHAPES.current(a_refusal.kind),
+                       parse_stored_event(a_refusal.kind, shape, stored))) \
+        .then(the_answer_was((True, a_refusal)))
 
 
 @pytest.mark.unit

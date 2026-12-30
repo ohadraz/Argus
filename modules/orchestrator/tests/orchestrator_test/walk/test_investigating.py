@@ -72,6 +72,7 @@ from investigation_contract import (
     FailureMode,
     HowTheMinuteIsKnown,
     Hypothesis,
+    MinutesSinceTheOnset,
     Reading,
     RetrievalChannel,
 )
@@ -224,7 +225,7 @@ def test_investigator_node_offers_the_cause_it_named_as_the_one_to_try(
                     dependencies=WHAT_THE_REGISTER_LISTS,
                     deployment_changes={},
                     already_read=[],
-                    readings_cover_the_incident=True,
+                    minutes_since_the_onset=MinutesSinceTheOnset.READ,
                     rounds=1,
                     attempts_handed=0,
                     candidates_formed=1,
@@ -237,7 +238,7 @@ def test_investigator_node_offers_the_cause_it_named_as_the_one_to_try(
 
 
 @pytest.mark.unit
-def test_whether_the_incident_was_read_at_all_is_carried_to_the_gate(
+def test_what_is_known_of_the_incident_s_minutes_is_carried_to_the_gate(
     investigate: MagicMock
 ) -> None:
     # The gate decides whether an action on this incident could ever be confirmed,
@@ -250,8 +251,9 @@ def test_whether_the_incident_was_read_at_all_is_carried_to_the_gate(
 
     Scenario() \
         .given(
-            calling(lambda: _the_investigation_found_the_incident_unread(
-                investigate, some_hypothesis
+            calling(lambda: _the_investigation_said_of_the_minutes(
+                investigate, MinutesSinceTheOnset.NONE_PUBLISHED,
+                some_hypothesis
             ))
         ) \
         .when(
@@ -269,7 +271,7 @@ def test_whether_the_incident_was_read_at_all_is_carried_to_the_gate(
                     dependencies=WHAT_THE_REGISTER_LISTS,
                     deployment_changes={},
                     already_read=[],
-                    readings_cover_the_incident=False,
+                    minutes_since_the_onset=MinutesSinceTheOnset.NONE_PUBLISHED,
                     rounds=1,
                     attempts_handed=0,
                     candidates_formed=1,
@@ -345,12 +347,12 @@ def test_an_alert_that_states_no_onset_asks_the_flag_history_for_the_present(
 
 
 @pytest.mark.unit
-def test_an_incident_whose_minutes_nothing_read_asks_the_flag_history_for_the_present(
+def test_an_incident_none_of_whose_minutes_were_published_asks_the_flag_history_for_the_present(
     investigate: MagicMock, fetch_flag_changes: MagicMock
 ) -> None:
     # A stated onset is ordinarily the minute the incident began, and the history
-    # is asked about it. Where no reading covers the incident's own minutes it is
-    # instead the last reading there was - and what ended the readings is the
+    # is asked about it. Where the service published none of the incident's minutes
+    # it is instead the last reading there was - and what ended the readings is the
     # change, so the change lies at or after that minute and a window ending
     # there holds none of it. Mitigation is then handed an empty history and
     # proposes nothing, on the one incident whose only mitigation is reverting
@@ -367,8 +369,9 @@ def test_an_incident_whose_minutes_nothing_read_asks_the_flag_history_for_the_pr
 
     Scenario() \
         .given(
-            calling(lambda: _the_investigation_found_the_incident_unread(
-                investigate, a_determined_hypothesis(
+            calling(lambda: _the_investigation_said_of_the_minutes(
+                investigate, MinutesSinceTheOnset.NONE_PUBLISHED,
+                a_determined_hypothesis(
                     an_incident_nothing_saw.incident_id
                 )
             ))
@@ -380,6 +383,54 @@ def test_an_incident_whose_minutes_nothing_read_asks_the_flag_history_for_the_pr
         .then(
             assert_that(fetch_flag_changes).was_called_with(service=SOME_SERVICE, onset=None)
         )
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("minutes", "asked_up_to_the_onset"), [
+    (MinutesSinceTheOnset.NOT_READ, True),
+    (MinutesSinceTheOnset.NONE_PUBLISHED, False)
+], ids=["not-read", "none-published"])
+def test_both_histories_are_asked_at_the_stated_onset_unless_the_readings_are_known_to_stop(
+    *,
+    minutes: MinutesSinceTheOnset,
+    asked_up_to_the_onset: bool,
+    investigate: MagicMock,
+    fetch_flag_changes: MagicMock
+) -> None:
+    # Metrics nobody could read say nothing of where the readings stop, so the onset the
+    # alert states stands: for a weekly check, asking for the present reaches neither the
+    # flag nor the deploy of a week ago. Only a service known to have published nothing
+    # since has its change looked for after the onset.
+    a_stated_onset = datetime(2026, 9, 22, 14, 10, tzinfo=UTC)
+    fetch_deployments = _a_platform_that_answers()
+    an_incident_found_by_a_check = an_incident_state(
+        Alert(
+            service=SOME_SERVICE,
+            alert_name="SpendTotalsDoNotReconcile",
+            stated_onset=a_stated_onset
+        ),
+        IncidentStatus.INVESTIGATING
+    )
+    asked_at = a_stated_onset if asked_up_to_the_onset else None
+
+    Scenario() \
+        .given(
+            calling(lambda: _the_investigation_said_of_the_minutes(
+                investigate, minutes,
+                a_determined_hypothesis(an_incident_found_by_a_check.incident_id)
+            ))
+        ) \
+        .when(
+            lambda: investigator_node(an_incident_found_by_a_check, investigate=investigate,
+                                      **_run_with(fetch_flag_changes=fetch_flag_changes,
+                                                  fetch_deployments=fetch_deployments))
+        ) \
+        .then(all_of(
+            assert_that(fetch_flag_changes).was_called_with(service=SOME_SERVICE,
+                                                            onset=asked_at),
+            assert_that(fetch_deployments).was_called_with(service=SOME_SERVICE,
+                                                           onset=asked_at)
+        ))
 
 
 @pytest.mark.unit
@@ -446,7 +497,7 @@ def test_investigator_node_reports_a_round_that_named_no_cause_at_all(
                     dependencies=WHAT_THE_REGISTER_LISTS,
                     deployment_changes={},
                     already_read=[],
-                    readings_cover_the_incident=True,
+                    minutes_since_the_onset=MinutesSinceTheOnset.READ,
                     rounds=1,
                     attempts_handed=0,
                     candidates_formed=1,
@@ -1222,26 +1273,26 @@ def test_an_action_refuted_before_is_still_tried_before_one_nothing_could_confir
 def test_an_action_refuted_before_goes_behind_one_whose_readings_are_still_to_arrive(
     investigate: MagicMock
 ) -> None:
-    # The same alert, and a round that found none of the incident's minutes read.
+    # The same alert, and a round that found none of the incident's minutes published.
     # The readings arriving will confirm the flag revert, so the gate would go on
     # past it and memory may move the discard behind it. What decides is what
     # this round read: the state still holds what the last one did.
-    an_incident_nobody_could_read = _a_diverging_incident(
+    an_incident_that_went_unreported = _a_diverging_incident(
         dated_by_the_alert=parse_iso(DONT_CARE_MOMENT)
     )
     some_divergence = "monthly spend totals read low"
 
     Scenario() \
         .given(
-            calling(lambda: _the_investigation_found_the_incident_unread(
-                investigate,
-                a_divergence_blamed_on(an_incident_nobody_could_read.incident_id,
+            calling(lambda: _the_investigation_said_of_the_minutes(
+                investigate, MinutesSinceTheOnset.NONE_PUBLISHED,
+                a_divergence_blamed_on(an_incident_that_went_unreported.incident_id,
                                        some_divergence),
-                a_candidate_blaming(an_incident_nobody_could_read.incident_id, ANOTHER_FLAG)
+                a_candidate_blaming(an_incident_that_went_unreported.incident_id, ANOTHER_FLAG)
             ))
         ) \
         .when(
-            lambda: investigator_node(an_incident_nobody_could_read, investigate=investigate,
+            lambda: investigator_node(an_incident_that_went_unreported, investigate=investigate,
                                       **_run_with(
                                           recall_similar=_an_earlier_incident_that_refuted(
                                               discarding(SOME_SERVICE)
@@ -2417,7 +2468,10 @@ def _the_investigation_was_stopped(investigate: MagicMock,
     with them.
     """
     investigate.return_value = investigation_agent.Findings(
-        candidates=list(candidates), already_read=[], stopped=True
+        candidates=list(candidates),
+        already_read=[],
+        minutes_since_the_onset=MinutesSinceTheOnset.READ,
+        stopped=True
     )
 
 
@@ -2536,7 +2590,10 @@ def _the_investigation_disproved_the_alarm(investigate: MagicMock,
     with them.
     """
     investigate.return_value = investigation_agent.Findings(
-        candidates=list(candidates), already_read=[], disproof=A_DISPROOF
+        candidates=list(candidates),
+        already_read=[],
+        minutes_since_the_onset=MinutesSinceTheOnset.READ,
+        disproof=A_DISPROOF
     )
 
 
@@ -2544,14 +2601,19 @@ def _the_investigation_weighed(investigate: MagicMock,
                                weighed: list[ThreadMessage],
                                *candidates: Hypothesis) -> None:
     investigate.return_value = investigation_agent.Findings(
-        candidates=list(candidates), already_read=[], leads_weighed=weighed
+        candidates=list(candidates),
+        already_read=[],
+        minutes_since_the_onset=MinutesSinceTheOnset.READ,
+        leads_weighed=weighed
     )
 
 
 def _the_investigation_returned(investigate: MagicMock,
                                 *candidates: Hypothesis) -> None:
     investigate.return_value = investigation_agent.Findings(
-        candidates=list(candidates), already_read=[]
+        candidates=list(candidates),
+        already_read=[],
+        minutes_since_the_onset=MinutesSinceTheOnset.READ
     )
 
 
@@ -2561,7 +2623,10 @@ def _the_investigation_dated_the_incident(
         *candidates: Hypothesis,
         deployment_changes: dict[str, DeploymentChanges] | None = None) -> None:
     investigate.return_value = investigation_agent.Findings(
-        candidates=list(candidates), already_read=[], onset=onset,
+        candidates=list(candidates),
+        already_read=[],
+        minutes_since_the_onset=MinutesSinceTheOnset.READ,
+        onset=onset,
         deployment_changes=deployment_changes or {}
     )
 
@@ -2570,7 +2635,10 @@ def _the_investigation_recorded_the_placement(investigate: MagicMock,
                                               placement: RecordedPlacement,
                                               *candidates: Hypothesis) -> None:
     investigate.return_value = investigation_agent.Findings(
-        candidates=list(candidates), already_read=[], placement=placement
+        candidates=list(candidates),
+        already_read=[],
+        minutes_since_the_onset=MinutesSinceTheOnset.READ,
+        placement=placement
     )
 
 
@@ -2579,7 +2647,10 @@ def _the_investigation_read_what_deployments_changed(
         deployment_changes: dict[str, DeploymentChanges],
         *candidates: Hypothesis) -> None:
     investigate.return_value = investigation_agent.Findings(
-        candidates=list(candidates), already_read=[], deployment_changes=deployment_changes
+        candidates=list(candidates),
+        already_read=[],
+        minutes_since_the_onset=MinutesSinceTheOnset.READ,
+        deployment_changes=deployment_changes
     )
 
 
@@ -2605,20 +2676,20 @@ def _the_placement_is_sent_on_as_unread(given: IncidentState) -> Assertion[State
     return assertion
 
 
-def _the_investigation_found_the_incident_unread(investigate: MagicMock,
-                                                 *candidates: Hypothesis) -> None:
-    """An investigation whose window said nothing about the incident's minutes.
+def _the_investigation_said_of_the_minutes(investigate: MagicMock,
+                                           minutes: MinutesSinceTheOnset,
+                                           *candidates: Hypothesis) -> None:
+    """An investigation that says of the incident's own minutes what `minutes` does.
 
-    The shape a monitoring blind spot produces: readings up to the minute before
-    the onset and none at or after it - the onset being the first minute nothing
-    reported. What matters to this node is only that the findings say so and that
-    the saying reaches the gate, which is where the fact is finally asked a
-    question.
+    None published is the shape a monitoring blind spot produces: readings up to the
+    minute before the onset and none at or after it. Not read is a metrics source that
+    never answered. What matters to this node is only that the findings say which, and
+    that the saying reaches the windows it asks over and the gate.
     """
     investigate.return_value = investigation_agent.Findings(
         candidates=list(candidates),
         already_read=[],
-        readings_cover_the_incident=False
+        minutes_since_the_onset=minutes
     )
 
 

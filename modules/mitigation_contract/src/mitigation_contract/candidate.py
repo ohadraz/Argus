@@ -40,7 +40,8 @@ class WhatWouldBeTried(BaseModel):
     candidate rather than pass on to the next, so that whatever sits behind it
     is never tried. Not the same as having no action: a candidate the evidence
     gave nothing to act on has none and the walk goes on past it, and one whose
-    action nothing could confirm has one and the walk stops there.
+    action nothing could confirm, or whose metrics nobody could read, has one
+    and the walk stops there.
 
     It may be said of a candidate the gate would turn away for another reason
     and pass on from, and is never missing where the gate would end it: so an

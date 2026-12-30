@@ -32,20 +32,26 @@ from incident_events import (
     ResultWithheld,
     RetrievalRequested,
 )
-from investigation_agent.retrieval import DeploymentDiffFetcher, LogFetcher
+from investigation_agent.retrieval import DeploymentDiffFetcher, LogFetcher, MetricsFetcher
 from investigation_agent.tools import DEPLOYMENT_DIFF_TOOL, LOGS_TOOL, METRICS_TOOL, Dispatcher
-from investigation_contract import RetrievalChannel
+from investigation_contract import MinutesSinceTheOnset, RetrievalChannel
 
 from investigation_agent_test.framework.assertions.tool_results import (
     the_result_answers,
     the_result_failed,
 )
-from investigation_agent_test.framework.builders.dispatcher import a_call_to, a_dispatcher
+from investigation_agent_test.framework.builders.dispatcher import (
+    AN_ONSET,
+    a_call_to,
+    a_dispatcher,
+)
+from investigation_agent_test.framework.builders.incident import a_steady_window
 from investigation_agent_test.framework.failures import ChannelFailed
 
 SOME_INCIDENT_ID = "3cd00c42-6c21-4209-9d22-8f2f89455386"
 SOME_LINE = "2026-08-29T22:15:00Z ERROR checkout: request failed"
 NOTHING_WITHHELD: list[str] = []
+A_METRICS_CALL_ID = "toolu_metrics"
 
 
 @pytest.mark.unit
@@ -201,6 +207,37 @@ def test_a_call_withheld_leaves_one_line_saying_so_and_nothing_read() -> None:
             _the_kinds_published_were(published, [ResultWithheld]),
             _the_channels_read_were(some_dispatcher, [])
         ))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("withheld", "known"), [
+    ([], MinutesSinceTheOnset.READ),
+    ([A_METRICS_CALL_ID], MinutesSinceTheOnset.NOT_READ)
+], ids=["sent", "withheld"])
+def test_a_later_metrics_read_says_what_is_known_of_the_minutes_only_where_it_is_sent(
+    withheld: list[str], known: MinutesSinceTheOnset
+) -> None:
+    # A read too large to send is in no account and can be asked for again, so nothing
+    # is decided from it: the minutes stay as unread as the first read left them.
+    a_minute_of_the_incident = a_steady_window()[0].model_copy(update={"bucket_id": AN_ONSET})
+    some_dispatcher = a_dispatcher(
+        reads_metrics=create_autospec(MetricsFetcher, instance=True,
+                                      return_value=[a_minute_of_the_incident]),
+        minutes_since_the_onset=MinutesSinceTheOnset.NOT_READ
+    )
+
+    Scenario() \
+        .given(
+            calling(lambda: some_dispatcher.hold(
+                a_call_to(METRICS_TOOL, call_id=A_METRICS_CALL_ID))),
+            calling(lambda: some_dispatcher.settle(withheld))
+        ) \
+        .when(
+            lambda: some_dispatcher.minutes_since_the_onset
+        ) \
+        .then(
+            the_answer_was(known)
+        )
 
 
 @pytest.mark.unit

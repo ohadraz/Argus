@@ -14,7 +14,7 @@ class Circumstances:
 
     One value rather than a parameter each, because what a strategy needs grows
     with the modes it answers: each new kind of evidence was one more parameter
-    on every strategy, on the lookup and on the walk's three callers, read by one
+    on every strategy, on the lookup and on the walk's four callers, read by one
     strategy and named by all of them. Here it is one more field.
 
     The candidate stays outside because it is the one thing that varies within a
@@ -32,9 +32,9 @@ class Circumstances:
     as a value, never through a model's conclusion.
 
     `flag_changes` and `deployments` are what the provider and the platform
-    recorded over the round's window. A flag history nobody could read is not an
-    empty one, and is never represented here: no circumstances are built for it,
-    because nothing is proposed while the provider cannot be read.
+    recorded over the round's window. `None` is a history nobody could read and
+    never an empty one, which says that nothing changed: a strategy that needs a
+    history refuses where it is `None`, and the rest are not stopped by it.
 
     A contract rather than Mitigation's own type, because the walk builds it and
     a shape kept inside the agent is one the Orchestrator installs an agent to
@@ -42,14 +42,14 @@ class Circumstances:
     """
 
     service: str
-    flag_changes: Sequence[FlagChange]
+    flag_changes: Sequence[FlagChange] | None
     # Empty by default, because every mode but one is answered without them -
     # and an alert that mentions no cache says nothing about entries, rather
     # than claiming none is stale.
     stale_entry_keys: Sequence[str] = ()
-    # Empty by default for the same reason: one mode reads them, and that mode
-    # proposes a rollback only where a deployment was recorded.
-    deployments: Sequence[ChangeEvent] = ()
+    # Empty by default for the same reason: few modes read them. `None` where
+    # nobody could read them.
+    deployments: Sequence[ChangeEvent] | None = ()
     # Where the alerting service's pods were running, as the round recorded it
     # against its onset. `None` where it was not read or could not be, and never
     # an empty placement in its place: that would claim the service runs on no

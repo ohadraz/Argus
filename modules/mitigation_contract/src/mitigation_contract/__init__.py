@@ -115,6 +115,7 @@ from mitigation_contract.planned import (
     Planned,
 )
 from mitigation_contract.refusal import (
+    RECOMMENDED_RATHER_THAN_TAKEN,
     Refusal,
     an_incident_said_short,
     whose_open_change,
@@ -239,6 +240,7 @@ __all__ = [
     "PlatformUndo",
     "PutBack",
     "ReadTool",
+    "RECOMMENDED_RATHER_THAN_TAKEN",
     "Refusal",
     "ReplicaUndo",
     "RestartService",

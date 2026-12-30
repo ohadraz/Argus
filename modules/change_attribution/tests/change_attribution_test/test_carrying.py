@@ -12,7 +12,12 @@ from typing import NamedTuple
 import pytest
 from argus_testkit import Assertion, Scenario
 from argus_testkit.assertions import the_answer_was
-from change_attribution import names_the_change, the_deploys_that_carried, the_file_and_key
+from change_attribution import (
+    names_the_change,
+    the_deploys_that_carried,
+    the_diffs_that_carry,
+    the_file_and_key,
+)
 from core import parse_iso
 from evidence_contract import ChangeEvent, ChangeKind, FileRead
 
@@ -101,6 +106,17 @@ def test_a_deploy_nobody_read_the_diff_of_carried_nothing() -> None:
         ) \
         .when(lambda: the_deploys_that_carried(THE_SETTING_BLAMED, deploys, changed, by=None)) \
         .then(_they_are_of())
+
+
+@pytest.mark.unit
+def test_a_diff_carries_a_setting_whether_or_not_its_deploy_is_known() -> None:
+    Scenario() \
+        .given(
+            changed := {SOME_REVISION: [_a_file_with(THE_SETTING_MOVED)],
+                        ANOTHER_REVISION: [_a_file_with(ANOTHER_SETTING_MOVED)]}
+        ) \
+        .when(lambda: the_diffs_that_carry(THE_SETTING_BLAMED, changed)) \
+        .then(the_answer_was({SOME_REVISION}))
 
 
 @pytest.mark.unit

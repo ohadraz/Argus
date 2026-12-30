@@ -13,7 +13,7 @@ from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 
 import pytest
-from argus_testkit import Assertion, Scenario
+from argus_testkit import Assertion, Scenario, the_answer_was
 from core import parse_iso
 from evidence_contract import (
     ChangeEvent,
@@ -42,6 +42,7 @@ from mitigation_contract import (
     Circumstances,
     DiscardCacheEntries,
     FlagUndo,
+    PinAutoscaler,
     PinToAccelerator,
     Refusal,
     RestartService,
@@ -78,6 +79,11 @@ NO_FLAGS_CHANGED: Sequence[FlagChange] = []
 SOME_CIRCUMSTANCES = Circumstances(service=DONT_CARE_SERVICE, flag_changes=NO_FLAGS_CHANGED)
 
 SOME_APPLICATION_THE_ALERT_NAMES = "io-shop"
+
+# A neighbour the investigation blamed, and the entries an alert named, for the answers
+# worked out from them.
+SOME_DEPENDENCY = "kuki-service"
+SOME_STALE_ENTRIES = ("io-shop:summary:2026-09:shopper-4",)
 
 # The card the fleet ran on before the incident, which is the one a pin holds
 # it to.
@@ -378,7 +384,6 @@ def test_a_candidate_naming_a_change_nothing_recorded_is_left_to_a_person(
 @pytest.mark.parametrize(("candidate", "circumstances"), [
     (a_hypothesis_blaming(FailureMode.FEATURE_FLAG_TOGGLE),
      Circumstances(service=DONT_CARE_SERVICE, flag_changes=NO_FLAGS_CHANGED)),
-    (a_hypothesis_blaming(FailureMode.FEATURE_FLAG_TOGGLE, subject="kuki-flag"), None),
     (a_hypothesis_blaming(FailureMode.INTERNAL_DEPENDENCY_FAILURE, subject="kuki-service"),
      Circumstances(service=DONT_CARE_SERVICE, flag_changes=NO_FLAGS_CHANGED)),
     (None, Circumstances(service=DONT_CARE_SERVICE, flag_changes=NO_FLAGS_CHANGED)),
@@ -386,14 +391,13 @@ def test_a_candidate_naming_a_change_nothing_recorded_is_left_to_a_person(
                           subject=(a_recorded_deployment := a_deployment()).reference),
      Circumstances(service=DONT_CARE_SERVICE, flag_changes=NO_FLAGS_CHANGED,
                    deployments=[a_recorded_deployment]))
-], ids=["names-nothing", "the-record-was-not-read", "a-mitigation-that-undoes-no-change",
-        "no-candidate", "a-revision-the-record-holds"])
+], ids=["names-nothing", "a-mitigation-that-undoes-no-change", "no-candidate",
+        "a-revision-the-record-holds"])
 def test_a_candidate_whose_evidence_said_nothing_to_act_on_is_said_so(
-        candidate: Hypothesis | None, circumstances: Circumstances | None) -> None:
+        candidate: Hypothesis | None, circumstances: Circumstances) -> None:
     # Not a change missing from the record. A candidate naming nothing, a
-    # record nobody could read, a mitigation that does not undo a change, and
-    # a change the record does hold each leave nothing the record could be
-    # said to lack.
+    # mitigation that does not undo a change, and a change the record does hold
+    # each leave nothing the record could be said to lack.
     Scenario() \
         .given(candidate) \
         .when(
@@ -507,6 +511,21 @@ def test_a_candidate_naming_what_a_recorded_deploy_did_names_no_change_the_recor
 
 
 @pytest.mark.unit
+def test_a_setting_a_diff_moved_is_on_record_though_the_deploys_read_hold_no_such_revision(
+) -> None:
+    # The diff was read, so the change is there to be seen: only no recorded deploy made it.
+    naming_the_setting = a_hypothesis_blaming(FailureMode.SILENT_DATA_CORRUPTION,
+                                              subject="cache.port",
+                                              from_state="6379", to_state="6380")
+
+    Scenario() \
+        .given(naming_the_setting) \
+        .when(lambda: propose_action(
+            naming_the_setting, _a_round_of({SOME_REVISION: THE_PORT_MOVED}, deploys=[]))) \
+        .then(_the_refusal_is(Refusal.NO_MITIGATION_PROPOSED))
+
+
+@pytest.mark.unit
 @pytest.mark.parametrize(("subject", "from_state", "to_state"), [
     (SOME_VALUES_FILE, None, None),
     (f"{SOME_VALUES_FILE}:cache.port", "6379", "6380"),
@@ -572,10 +591,8 @@ def test_one_revision_deployed_twice_is_one_change_to_roll_back() -> None:
 
 @pytest.mark.unit
 @pytest.mark.parametrize("mode", [FailureMode.INTERNAL_DEPENDENCY_FAILURE,
-                                  FailureMode.STATE_DIVERGENCE,
-                                  FailureMode.ACCELERATOR_HETEROGENEITY],
-                         ids=["a-dependency-nobody-named", "no-entries-named",
-                              "a-placement-nobody-read"])
+                                  FailureMode.STATE_DIVERGENCE],
+                         ids=["a-dependency-nobody-named", "no-entries-named"])
 def test_a_strategy_with_nothing_to_act_on_says_the_evidence_did_not_say(
         mode: FailureMode) -> None:
     Scenario() \
@@ -590,22 +607,263 @@ def test_a_strategy_with_nothing_to_act_on_says_the_evidence_did_not_say(
 @pytest.mark.parametrize(("candidate", "circumstances", "refusal"), [
     (None, SOME_CIRCUMSTANCES, Refusal.NO_MITIGATION_PROPOSED),
     (an_undetermined_hypothesis(), SOME_CIRCUMSTANCES, Refusal.NO_MITIGATION_PROPOSED),
-    (a_hypothesis_blaming(FailureMode.FEATURE_FLAG_TOGGLE), None,
-     Refusal.NO_MITIGATION_PROPOSED),
     (a_hypothesis_blaming(FailureMode.UPSTREAM_DEPENDENCY_FAILURE), SOME_CIRCUMSTANCES,
      Refusal.SOMEBODY_ELSES_SERVICE),
-    (a_hypothesis_blaming(FailureMode.UPSTREAM_DEPENDENCY_FAILURE), None,
+    (a_hypothesis_blaming(FailureMode.UPSTREAM_DEPENDENCY_FAILURE),
+     Circumstances(service=DONT_CARE_SERVICE, flag_changes=None, deployments=None),
      Refusal.SOMEBODY_ELSES_SERVICE)
-], ids=["no-candidate", "no-mode", "a-record-nobody-could-read", "a-mode-with-no-mitigation",
-        "a-mode-with-no-mitigation-and-no-record"])
+], ids=["no-candidate", "no-mode", "a-mode-with-no-mitigation",
+        "a-mode-with-no-mitigation-and-nothing-read"])
 def test_what_no_strategy_can_see_is_answered_before_one_is_asked(
-        candidate: Hypothesis | None, circumstances: Circumstances | None,
-        refusal: Refusal) -> None:
-    # None of these is a strategy's to know: it is handed a candidate that has a
-    # mode, and a record that was read.
+        candidate: Hypothesis | None, circumstances: Circumstances, refusal: Refusal) -> None:
+    # None of these is a strategy's to know: it is handed a candidate that has a mode.
     Scenario() \
         .given(candidate) \
         .when(lambda: propose_action(candidate, circumstances)) \
+        .then(_the_refusal_is(refusal))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("mode", "its_answer"), [
+    (FailureMode.BAD_DEPLOYMENT, RollBackDeployment(application=SOME_APPLICATION_THE_ALERT_NAMES)),
+    (FailureMode.CONFIG_INDUCED_FAILURE,
+     RollBackDeployment(application=SOME_APPLICATION_THE_ALERT_NAMES)),
+    (FailureMode.IN_FLIGHT_COMPATIBILITY_BREAK,
+     RollBackDeployment(application=SOME_APPLICATION_THE_ALERT_NAMES)),
+    (FailureMode.MONITORING_BLIND_SPOT,
+     RollBackDeployment(application=SOME_APPLICATION_THE_ALERT_NAMES)),
+    (FailureMode.OUTPUT_QUALITY_DEGRADATION,
+     RollBackDeployment(application=SOME_APPLICATION_THE_ALERT_NAMES)),
+    (FailureMode.RESOURCE_LEAK, RestartService(service=SOME_APPLICATION_THE_ALERT_NAMES)),
+    (FailureMode.INTERNAL_DEPENDENCY_FAILURE, RestartService(service=SOME_DEPENDENCY)),
+    (FailureMode.DEMAND_SATURATION, ScaleOut(application=SOME_APPLICATION_THE_ALERT_NAMES)),
+    (FailureMode.AUTOSCALING_PATHOLOGY,
+     PinAutoscaler(application=SOME_APPLICATION_THE_ALERT_NAMES)),
+    (FailureMode.STATE_DIVERGENCE,
+     DiscardCacheEntries(service=SOME_APPLICATION_THE_ALERT_NAMES, keys=SOME_STALE_ENTRIES)),
+    (FailureMode.ACCELERATOR_HETEROGENEITY,
+     PinToAccelerator(application=SOME_APPLICATION_THE_ALERT_NAMES, accelerator=THE_FLEETS_CARD))
+], ids=lambda value: value.value if isinstance(value, FailureMode) else "")
+def test_a_mode_that_reads_no_history_is_answered_though_neither_was_read(
+        mode: FailureMode, its_answer: Action) -> None:
+    # A restart is worked out from the alert alone. Refused because the flag provider was
+    # down, a leak went on leaking for the want of a record its answer never reads.
+    Scenario() \
+        .given(
+            a_candidate := a_hypothesis_blaming(mode, faulting_service=SOME_DEPENDENCY)
+        ) \
+        .when(lambda: propose_action(a_candidate, Circumstances(
+            service=SOME_APPLICATION_THE_ALERT_NAMES,
+            flag_changes=None,
+            deployments=None,
+            stale_entry_keys=SOME_STALE_ENTRIES,
+            placement=_a_replica_moved_onto_another_card()
+        ))) \
+        .then(the_answer_was(its_answer))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("mode", [FailureMode.FEATURE_FLAG_TOGGLE,
+                                  FailureMode.SILENT_DATA_CORRUPTION],
+                         ids=["a-flag-toggle", "damage-a-change-left"])
+def test_a_change_no_deploy_made_is_left_to_a_person_where_the_flags_could_not_be_read(
+        mode: FailureMode) -> None:
+    # Not a change missing from the record: the record that would hold it was not read.
+    Scenario() \
+        .given(
+            naming_a_flag := a_hypothesis_blaming(mode, subject=DONT_CARE_FLAG)
+        ) \
+        .when(lambda: propose_action(
+            naming_a_flag,
+            Circumstances(service=DONT_CARE_SERVICE, flag_changes=None,
+                          deployments=[a_deployment()])
+        )) \
+        .then(_the_refusal_is(Refusal.FLAG_HISTORY_NOT_READ))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("subject", "from_state", "to_state"), [
+    (SOME_REVISION, None, None),
+    ("cache.port", "6379", "6380"),
+    (SOME_VALUES_FILE, None, None)
+], ids=["a-revision", "a-setting", "a-file"])
+def test_a_corruption_a_recorded_deploy_made_is_rolled_back_though_the_flags_were_not_read(
+        subject: str, from_state: str | None, to_state: str | None) -> None:
+    # The change is looked for in what was read first, and it is there.
+    naming_it = a_hypothesis_blaming(FailureMode.SILENT_DATA_CORRUPTION, subject=subject,
+                                     from_state=from_state, to_state=to_state)
+
+    Scenario() \
+        .given(naming_it) \
+        .when(lambda: propose_action(naming_it, replace(
+            _a_round_whose_deploys_each_moved_the_port([(SOME_REVISION, IN_THE_ONSET_S_MINUTE)]),
+            flag_changes=None
+        ))) \
+        .then(_it_rolls_back(SOME_APPLICATION_THE_ALERT_NAMES))
+
+
+@pytest.mark.unit
+def test_several_deploys_that_carried_it_are_said_though_the_flags_were_not_read() -> None:
+    naming_the_setting = a_hypothesis_blaming(FailureMode.SILENT_DATA_CORRUPTION,
+                                              subject="cache.port",
+                                              from_state="6379", to_state="6380")
+
+    Scenario() \
+        .given(naming_the_setting) \
+        .when(lambda: propose_action(naming_the_setting, replace(
+            _a_round_whose_deploys_each_moved_the_port(
+                [(SOME_REVISION, IN_THE_ONSET_S_MINUTE),
+                 (ANOTHER_REVISION, IN_THE_ONSET_S_MINUTE)]),
+            flag_changes=None
+        ))) \
+        .then(_the_refusal_is(Refusal.CARRIED_BY_SEVERAL_DEPLOYS))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("subject", "from_state", "to_state"), [
+    (SOME_REVISION, None, None),
+    ("cache.port", "6379", "6380"),
+    (SOME_VALUES_FILE, None, None)
+], ids=["a-revision", "a-setting", "a-file"])
+def test_a_corruption_is_left_to_a_person_where_the_deploys_could_not_be_read(
+        subject: str, from_state: str | None, to_state: str | None) -> None:
+    # The flags were read and hold no such change, so the deploys are what would say.
+    naming_it = a_hypothesis_blaming(FailureMode.SILENT_DATA_CORRUPTION, subject=subject,
+                                     from_state=from_state, to_state=to_state)
+
+    Scenario() \
+        .given(naming_it) \
+        .when(lambda: propose_action(naming_it, replace(
+            _a_round_whose_deploys_each_moved_the_port([(SOME_REVISION, IN_THE_ONSET_S_MINUTE)]),
+            deployments=None
+        ))) \
+        .then(_the_refusal_is(Refusal.DEPLOY_HISTORY_NOT_READ))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("subject", "refusal"), [
+    ("kuki-flag", Refusal.NAMED_CHANGE_NOT_RECORDED),
+    (SOME_FILE, Refusal.NO_MITIGATION_PROPOSED)
+], ids=["a-flag-the-provider-never-recorded", "a-file-a-deploy-changed"])
+def test_a_flag_toggle_is_answered_as_it_would_be_though_the_deploys_were_not_read(
+        subject: str, refusal: Refusal) -> None:
+    # No deploy is undone for this cause, so what the deploys would have said stops
+    # nothing: the walk goes on to Code-Fix, as it does where they were read.
+    Scenario() \
+        .given(
+            a_candidate := a_hypothesis_blaming(FailureMode.FEATURE_FLAG_TOGGLE, subject=subject)
+        ) \
+        .when(lambda: propose_action(a_candidate, replace(
+            _circumstances_where_the_file_was_changed_by([(SOME_REVISION, IN_THE_ONSET_S_MINUTE)]),
+            deployments=None
+        ))) \
+        .then(_the_refusal_is(refusal))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("subject", "deployments"), [
+    ((a_recorded_one := a_deployment()).reference, [a_recorded_one]),
+    (SOME_FILE, [a_recorded_one]),
+    (SOME_FILE, None)
+], ids=["a-revision", "a-file", "a-file-and-the-deploys-unread"])
+def test_a_flag_toggle_naming_no_flag_is_not_told_the_flags_were_unread(
+        subject: str, deployments: list[ChangeEvent] | None) -> None:
+    # What was read says what the name is, and the flags would not have held it.
+    Scenario() \
+        .given(
+            naming_no_flag := a_hypothesis_blaming(FailureMode.FEATURE_FLAG_TOGGLE,
+                                                   subject=subject)
+        ) \
+        .when(lambda: propose_action(naming_no_flag, replace(
+            _circumstances_where_the_file_was_changed_by([(SOME_REVISION, IN_THE_ONSET_S_MINUTE)]),
+            flag_changes=None, deployments=deployments
+        ))) \
+        .then(_the_refusal_is(Refusal.NO_MITIGATION_PROPOSED))
+
+
+@pytest.mark.unit
+def test_a_setting_a_diff_moves_is_no_flag_though_neither_history_was_read() -> None:
+    # The setting named without its file, so only the values it went between find it, and
+    # the diff was read whether or not the deploy it is of was.
+    Scenario() \
+        .given(
+            naming_a_setting := a_hypothesis_blaming(FailureMode.FEATURE_FLAG_TOGGLE,
+                                                     subject="cache.port",
+                                                     from_state="6379", to_state="6380")
+        ) \
+        .when(lambda: propose_action(naming_a_setting, replace(
+            _a_round_whose_deploys_made([THE_PORT_MOVED]),
+            flag_changes=None, deployments=None
+        ))) \
+        .then(_the_refusal_is(Refusal.NO_MITIGATION_PROPOSED))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("mode", [FailureMode.FEATURE_FLAG_TOGGLE,
+                                  FailureMode.SILENT_DATA_CORRUPTION],
+                         ids=["a-flag-toggle", "damage-a-change-left"])
+def test_a_recorded_flag_is_reverted_though_the_deploys_were_not_read(mode: FailureMode) -> None:
+    Scenario() \
+        .given(
+            naming_the_flag := a_hypothesis_blaming(mode, subject=DONT_CARE_FLAG)
+        ) \
+        .when(lambda: propose_action(
+            naming_the_flag,
+            Circumstances(service=DONT_CARE_SERVICE,
+                          flag_changes=[an_enabling_of(DONT_CARE_FLAG)], deployments=None)
+        )) \
+        .then(_it_switches_off(DONT_CARE_FLAG, of=DONT_CARE_SERVICE))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("mode", "subject", "refusal"), [
+    (FailureMode.FEATURE_FLAG_TOGGLE, "kuki-flag", Refusal.FLAG_HISTORY_NOT_READ),
+    (FailureMode.SILENT_DATA_CORRUPTION, "kuki-flag", Refusal.NEITHER_HISTORY_READ),
+    (FailureMode.SILENT_DATA_CORRUPTION, SOME_FILE, Refusal.DEPLOY_HISTORY_NOT_READ)
+], ids=["a-flag-toggle", "damage-a-change-left", "damage-a-named-file-left"])
+def test_where_neither_history_was_read_each_one_the_answer_needed_is_said(
+        mode: FailureMode, subject: str, refusal: Refusal) -> None:
+    # A flag alone answers the first, and either change the second. The third names a file
+    # a diff read changed, which is no flag: only which deploy to undo is not known.
+    Scenario() \
+        .given(a_candidate := a_hypothesis_blaming(mode, subject=subject)) \
+        .when(lambda: propose_action(a_candidate, replace(
+            _circumstances_where_the_file_was_changed_by([(SOME_REVISION, IN_THE_ONSET_S_MINUTE)]),
+            flag_changes=None, deployments=None
+        ))) \
+        .then(_the_refusal_is(refusal))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("mode", [FailureMode.FEATURE_FLAG_TOGGLE,
+                                  FailureMode.SILENT_DATA_CORRUPTION],
+                         ids=["a-flag-toggle", "damage-a-change-left"])
+def test_a_candidate_naming_no_change_is_not_told_a_history_was_unread(mode: FailureMode) -> None:
+    # Neither history would have said what it left out.
+    Scenario() \
+        .given(naming_nothing := a_hypothesis_blaming(mode)) \
+        .when(lambda: propose_action(
+            naming_nothing,
+            Circumstances(service=DONT_CARE_SERVICE, flag_changes=None, deployments=None)
+        )) \
+        .then(_the_refusal_is(Refusal.NO_MITIGATION_PROPOSED))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("placement", "refusal"), [
+    (None, Refusal.PLACEMENT_NOT_READ),
+    (RecordedPlacement(onset=THE_ONSET, pods=()), Refusal.NO_MITIGATION_PROPOSED)
+], ids=["not-read", "read-and-naming-no-one-card"])
+def test_a_placement_nobody_could_read_is_not_said_to_name_no_card(
+        placement: RecordedPlacement | None, refusal: Refusal) -> None:
+    # The first is read by a person, and the second already was: it says no replica moved.
+    Scenario() \
+        .given(a_moved_replica := a_hypothesis_blaming(FailureMode.ACCELERATOR_HETEROGENEITY)) \
+        .when(lambda: propose_action(
+            a_moved_replica,
+            Circumstances(service=DONT_CARE_SERVICE, flag_changes=NO_FLAGS_CHANGED,
+                          placement=placement)
+        )) \
         .then(_the_refusal_is(refusal))
 
 

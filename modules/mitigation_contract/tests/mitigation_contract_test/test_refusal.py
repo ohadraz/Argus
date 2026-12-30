@@ -25,6 +25,18 @@ from mitigation_contract import Refusal, why_it_was_refused
      "which to undo"),
     (Refusal.FLAG_ALREADY_PUT_BACK,
      "the flag was already put back, so there is nothing to undo"),
+    (Refusal.FLAG_HISTORY_NOT_READ,
+     "the history of the flags could not be read, so undoing the change the candidate "
+     "names is left to a person"),
+    (Refusal.DEPLOY_HISTORY_NOT_READ,
+     "the history of the deploys could not be read, so undoing the change the candidate "
+     "names is left to a person"),
+    (Refusal.NEITHER_HISTORY_READ,
+     "neither the history of the flags nor the history of the deploys could be read, so "
+     "undoing the change the candidate names is left to a person"),
+    (Refusal.PLACEMENT_NOT_READ,
+     "where the service's replicas run could not be read, so holding them to one card is "
+     "left to a person"),
     (Refusal.SOMEBODY_ELSES_SERVICE,
      "the failure is in a service another company runs, and nothing Argus can do "
      "reaches it"),
@@ -43,14 +55,19 @@ from mitigation_contract import Refusal, why_it_was_refused
     (Refusal.NOTHING_COULD_CONFIRM_IT,
      "nothing would say whether the action that would test the candidate worked "
      "inside the time Argus waits, so it is recommended rather than taken"),
+    (Refusal.METRICS_NOT_READ,
+     "the metrics could not be read, so nothing says whether the action that would test "
+     "the candidate could be confirmed, and it is recommended rather than taken"),
     (Refusal.SUBJECT_ALREADY_OPEN,
      "another change of Argus's to the same thing is in progress or may still be in "
      "place, so it was left alone")
 ], ids=["no-mitigation-proposed", "named-change-not-recorded",
         "carried-by-several-deploys", "flag-already-put-back",
+        "flag-history-not-read", "deploy-history-not-read", "neither-history-read",
+        "placement-not-read",
         "somebody-elses-service", "would-undo-a-meant-change", "not-a-generic-mitigation",
         "already-tried-enough", "outside-what-argus-may-touch", "nothing-could-confirm-it",
-        "subject-already-open"])
+        "metrics-not-read", "subject-already-open"])
 def test_each_refusal_is_said_in_its_one_sentence(refusal: Refusal, said: str) -> None:
     # Every one the review can show names what it is about - "the candidate",
     # "the action that would test the candidate" - because a review's reason

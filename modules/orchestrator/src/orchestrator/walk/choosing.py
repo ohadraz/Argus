@@ -9,6 +9,7 @@ from core import to_iso
 from core.models import IncidentStatus
 from incident_events import CandidateSelected, Publisher, publish
 from mitigation_contract import Attempt, Platform, the_actions_through, the_identity_of
+from wording import said_as_a_list
 
 from orchestrator.walk.candidates import (
     the_circumstances,
@@ -22,7 +23,11 @@ from orchestrator.walk.routes import (
     INVESTIGATING_ROUTE,
     MITIGATING_ROUTE,
 )
-from orchestrator.walk.state import IncidentState, another_round_is_bought
+from orchestrator.walk.state import (
+    IncidentState,
+    another_round_is_bought,
+    the_records_nobody_read,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -73,7 +78,7 @@ def next_candidate_node(state: IncidentState,
                 deployment_changes=state.history.deployment_changes, onset=state.history.onset
             ),
             dated_by_the_alert=state.alert.stated_onset is not None,
-            readings_cover_the_incident=state.evidence.readings_cover_the_incident
+            minutes_since_the_onset=state.evidence.minutes_since_the_onset
         ),
         attempts,
         start=state.cursor.candidate_index + 1,
@@ -146,6 +151,21 @@ def next_candidate_node(state: IncidentState,
             candidate_index=next_index,
             narration=Narration(
                 action="no explanation left to try, investigating again"
+            )
+        )
+
+    unread = the_records_nobody_read(state)
+
+    # The records and not the refusals' sentences: two candidates can be refused for
+    # one record, and it is the record somebody goes to read.
+    if unread:
+        return StateDelta(
+            attempts=attempts,
+            candidate_index=next_index,
+            narration=Narration(
+                action="no explanation left that Argus can still act on",
+                detail=(f"no explanation left can be acted on: {said_as_a_list(unread)} "
+                        f"could not be read")
             )
         )
 
@@ -259,10 +279,11 @@ def route_after_next_candidate(state: IncidentState) -> str:
     # Named rather than left to the tail below, which is where it used to land.
     # That was right while nothing could derive an escalation here: the list
     # running out meant another round or a permanent fix, and both are `fixing`
-    # eventually. A platform that is not answering derives one now, and a
-    # permanent fix is the wrong destination for it - Code-Fix would propose a
-    # change to code that is not what failed, while what actually needs a person
-    # is that Argus cannot act at all.
+    # eventually. A platform that is not answering derives one, and so does a
+    # list refused whole for a record nobody could read. A permanent fix is the
+    # wrong destination for either - Code-Fix would propose a change to code that
+    # is not what failed, while what a person is needed for is that Argus could
+    # not act.
     if state.status == IncidentStatus.ESCALATED:
         return ESCALATED_ROUTE
 

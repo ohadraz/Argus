@@ -14,6 +14,7 @@ model is asked anything, and two runs of one incident have to decide it alike.
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from datetime import datetime
 from typing import NamedTuple
 
@@ -22,6 +23,7 @@ from anomaly import (
     could_hide_an_incident,
     earliest_bucket_is_anomalous,
     find_onset,
+    has_a_reading_since,
     signals_judged_in,
     where_a_line_seldom_passed_was_passed,
     where_the_level_was_left,
@@ -31,7 +33,13 @@ from core import the_minute, the_second, to_iso
 from core.models import AlarmClaim, Alert
 from evidence_contract import MetricBucket, WorseWhen
 from incident_events import AnchoredOnTheAlarm, Narrator, OnsetDetected
-from investigation_contract import Disproof, EstablishedOnset, Findings, HowTheMinuteIsKnown
+from investigation_contract import (
+    Disproof,
+    EstablishedOnset,
+    Findings,
+    HowTheMinuteIsKnown,
+    MinutesSinceTheOnset,
+)
 
 from investigation_agent.candidates import say_formed, undetermined_hypothesis
 
@@ -150,6 +158,17 @@ def the_onset_or_an_ending(alert: Alert,
             narrator.say(OnsetDetected, incident_id=narrator.incident_id, onset=to_iso(onset))
 
     return TheOnset(established, stated_onset)
+
+
+def what_is_known_since(moment: datetime,
+                        minutes: Sequence[MetricBucket] | None) -> MinutesSinceTheOnset:
+    """What a read of the metrics says of the minutes from `moment` on, where
+    `minutes` is what it answered with, and `None` where it did not answer."""
+    if minutes is None:
+        return MinutesSinceTheOnset.NOT_READ
+
+    return (MinutesSinceTheOnset.READ if has_a_reading_since(minutes, moment)
+            else MinutesSinceTheOnset.NONE_PUBLISHED)
 
 
 def a_flat_window_short_of_the_alarms_minute(alert: Alert,
@@ -333,7 +352,12 @@ def _nothing_to_say(alert: Alert,
     )
     say_formed(narrator, undetermined)
 
-    return Findings(candidates=[undetermined], already_read=[])
+    return Findings(
+        candidates=[undetermined],
+        already_read=[],
+        minutes_since_the_onset=(MinutesSinceTheOnset.READ if metric_buckets
+                                 else MinutesSinceTheOnset.NONE_PUBLISHED)
+    )
 
 
 def _the_alarm_was_disproven(alert: Alert,
@@ -384,7 +408,10 @@ def _the_alarm_was_disproven(alert: Alert,
     )
 
     return Findings(
-        candidates=[undetermined], already_read=[], disproof=disproof
+        candidates=[undetermined],
+        already_read=[],
+        minutes_since_the_onset=MinutesSinceTheOnset.READ,
+        disproof=disproof
     )
 
 
@@ -417,7 +444,11 @@ def _nothing_could_be_read(alert: Alert,
     )
     say_formed(narrator, undetermined)
 
-    return Findings(candidates=[undetermined], already_read=[])
+    return Findings(
+        candidates=[undetermined],
+        already_read=[],
+        minutes_since_the_onset=MinutesSinceTheOnset.NOT_READ
+    )
 
 
 def _reason_nothing_was_found(metric_buckets: list[MetricBucket]) -> str:

@@ -12,9 +12,10 @@ from incident_events import (
     Publisher,
     publish,
 )
-from investigation_contract import Hypothesis
+from investigation_contract import Hypothesis, MinutesSinceTheOnset
 from mitigation import propose_action
 from mitigation_contract import (
+    RECOMMENDED_RATHER_THAN_TAKEN,
     Action,
     Attempt,
     Circumstances,
@@ -25,8 +26,8 @@ from mitigation_contract import (
 
 from orchestrator.walk.candidates import (
     THE_MODE_HAS_NO_MITIGATION,
-    nothing_could_confirm,
     the_circumstances,
+    why_nothing_could_confirm,
 )
 from orchestrator.walk.deltas import Narration, StateDelta
 from orchestrator.walk.ports import Admit, RecordOutcome
@@ -75,7 +76,7 @@ def tier_gate_node(
     unauthorised proposal spend the whole of Argus's autonomy. Where nothing follows,
     the node that decides that says so.
 
-    The rest stop instead, because none is a judgement on the action. One rejects
+    The rest stop instead, because none is a judgement on the action. Two reject
     the possibility of confirming *any* action on this incident, so the next
     candidate would be refused for the same reason and would overwrite the
     recommendation with its own on the way past. The others are the diagnosis
@@ -87,7 +88,7 @@ def tier_gate_node(
     A refusal the walk moves on from takes the incident nowhere - a rejection is the end
     of this attempt, not of the incident, so the status is `mitigating` before and
     after. The ones that stop do move it, because none is an attempt that failed but an
-    ending: one leaves a recommendation and the others a mode Argus takes nothing for,
+    ending: two leave a recommendation and the others a mode Argus takes nothing for,
     and the status derives from each. So this node narrates in exactly those cases and
     in no other, a narration for a move that did not happen being a line in the account
     describing nothing.
@@ -132,11 +133,11 @@ def tier_gate_node(
                           deployment_changes=state.history.deployment_changes,
                           onset=state.history.onset),
         # The two facts confirmability is read off. Dated by the alert rather
-        # than measured from the service's own series, and whether any reading
-        # covers the incident's minutes - both properties of the evidence, and
-        # neither a judgement about the action.
+        # than measured from the service's own series, and what the metrics said of
+        # the incident's minutes - both properties of the evidence, and neither a
+        # judgement about the action.
         dated_by_the_alert=state.alert.stated_onset is not None,
-        readings_cover_the_incident=state.evidence.readings_cover_the_incident
+        minutes_since_the_onset=state.evidence.minutes_since_the_onset
     )
 
     if refusal is None:
@@ -175,13 +176,13 @@ def tier_gate_node(
         publisher
     )
 
-    # Kept only for the refusal that nothing could confirm. The others either
+    # Kept only for the refusals that leave the action standing. The others either
     # reject something Argus should not do - and passing one of those on would be
     # telling a person to go and do the thing Argus was stopped from doing - or
     # had no action to pass on.
     recommended = (
         proposed
-        if refusal is Refusal.NOTHING_COULD_CONFIRM_IT else None
+        if refusal in RECOMMENDED_RATHER_THAN_TAKEN else None
     )
 
     if recommended is not None:
@@ -268,20 +269,22 @@ def _why_the_action_cannot_proceed(action: Action | None,
                                    attempts: Sequence[Attempt],
                                    attempts_per_subject: int,
                                    hypothesis: Hypothesis | None,
-                                   circumstances: Circumstances | None,
+                                   circumstances: Circumstances,
                                    *,
                                    dated_by_the_alert: bool,
-                                   readings_cover_the_incident: bool) -> Refusal | None:
+                                   minutes_since_the_onset: MinutesSinceTheOnset
+                                   ) -> Refusal | None:
     """Which refusal this is, or `None` when there is none to give.
 
     The rejections reach their statuses for different reasons, and a human reading the
     incident needs to know which: a kind of failure Argus takes nothing for and why, a
     change the candidate named that the record does not hold, one that several recorded
-    deploys made, a flag somebody has already put back, nothing to do about a cause that
-    does have an answer, something to do that nobody pre-authorised, something aimed at a
-    service Argus may not touch, or something that has already been done to this subject
-    as often as it may be. Answered as the value, so that the sentence a reader sees is
-    derived from it in one place rather than written here and matched on somewhere else.
+    deploys made, a flag somebody has already put back, a record nobody could read,
+    nothing to do about a cause that does have an answer, something to do that nobody
+    pre-authorised, something aimed at a service Argus may not touch, or something that
+    has already been done to this subject as often as it may be. Answered as the value, so
+    that the sentence a reader sees is derived from it in one place rather than written
+    here and matched on somewhere else.
 
     Those where no action arrived are told apart by asking again what was asked when
     nothing was proposed, of the same candidate and the same record, which is the whole
@@ -327,13 +330,14 @@ def _why_the_action_cannot_proceed(action: Action | None,
     because a channel returns in two ways: a level falling, or a reading
     existing.
 
-    So the second fact is whether any reading covers the incident's minutes.
-    Where they do, the channel is already saying everything it will ever say and
-    will say the same thing after the change goes back; the only thing that would
+    So the second fact is what is known of the incident's minutes. Where they were
+    read, the channel is already saying everything it will ever say and will
+    say the same thing after the change goes back; the only thing that would
     answer is whatever raised the alert, running again on a schedule Argus does
-    not control - days away, or never. Where they do not, the channel is saying
-    nothing yet and will say something, and its saying anything is the
-    confirmation.
+    not control - days away, or never. Where none was published, the channel is
+    saying nothing yet and will say something, and its saying anything is the
+    confirmation. Where nobody could read them, Argus does not know which of
+    the two it is, and the change is left to a person with that as the reason.
 
     An action taken with nothing to judge it would be taken, reported and never
     judged, which is worse than one not taken because the incident looks handled.
@@ -354,12 +358,9 @@ def _why_the_action_cannot_proceed(action: Action | None,
     if _times_already_tried(action, attempts) >= attempts_per_subject:
         return Refusal.ALREADY_TRIED_ENOUGH
 
-    if nothing_could_confirm(action.action_type,
-                             dated_by_the_alert=dated_by_the_alert,
-                             readings_cover_the_incident=readings_cover_the_incident):
-        return Refusal.NOTHING_COULD_CONFIRM_IT
-
-    return None
+    return why_nothing_could_confirm(action.action_type,
+                                     dated_by_the_alert=dated_by_the_alert,
+                                     minutes_since_the_onset=minutes_since_the_onset)
 
 
 def _times_already_tried(action: Action, attempts: Sequence[Attempt]) -> int:

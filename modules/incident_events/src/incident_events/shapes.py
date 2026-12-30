@@ -14,6 +14,7 @@ from core.stored import Stored, Upcaster
 
 from incident_events.event import Event
 from incident_events.investigation import LogsRetrieved, RetrievalRequested, RolloutRead
+from incident_events.mitigation import ActionRefused
 
 
 def read_whole(raw: Stored) -> Stored:
@@ -47,12 +48,27 @@ def with_none_replaced_alike(raw: Stored) -> Stored:
     return raw
 
 
+def with_no_record_unread(raw: Stored) -> Stored:
+    """A refusal stored before one could be that a record had gone unread. It stands
+    as it was written: every reason it could give is one still. The step is for the
+    reader of the release before, which cannot read the new ones."""
+    return raw
+
+
+def with_no_metrics_unread(raw: Stored) -> Stored:
+    """A refusal stored before one could be that the metrics had gone unread. It stands
+    as it was written: every reason it could give is one still. The step is for the
+    reader of the release before, which cannot read the new one."""
+    return raw
+
+
 # By the event rather than by the name of its kind, so a step cannot be kept
 # under a name no event has.
 STEPS_TAKEN: Final[Mapping[type[Event], tuple[Upcaster, ...]]] = {
     RetrievalRequested: (read_whole,),
     LogsRetrieved: (read_whole,),
-    RolloutRead: (looked_at, with_none_unavailable, with_none_replaced_alike)
+    RolloutRead: (looked_at, with_none_unavailable, with_none_replaced_alike),
+    ActionRefused: (with_no_record_unread, with_no_metrics_unread)
 }
 
 # What each kind of event can hold, as one word that changes when that does
@@ -79,7 +95,7 @@ HELD_AT: Final[Mapping[str, tuple[int, str]]] = {
     "anchored-on-the-alarm": (1, "45ff7c27091a"),
     "hypothesis-formed": (1, "1e131eb28580"),
     "candidate-selected": (1, "92abd192bbba"),
-    "action-refused": (1, "d22acf3ebb5f"),
+    "action-refused": (3, "aba9056fc04d"),
     "action-recommended": (1, "18d0f2bb30b1"),
     "alarm-disproven": (1, "ed9955cd5eff"),
     "platform-unavailable": (1, "8973ea529199"),

@@ -10,11 +10,10 @@ either - they belong to the node that reads it, which is the investigation.
 What is left is the part this node owns: which action comes back for a history
 that was read, and what happens for one that could not be.
 
-A provider that could not be read is not an error to raise. "Nothing changed"
-and "I could not find out" both mean there is no action to take, and the
-incident goes to a human either way - crashing the graph instead would drop
-everything already learned about it. They are still not the same fact, which is
-why one arrives here as an empty history and the other as none at all.
+A provider that could not be read is not an error to raise: crashing the graph
+would drop everything already learned about the incident. It stops only what is
+worked out from its history, which arrives here as none at all and never as an
+empty one - "nothing changed" and "I could not find out" are not the same fact.
 
 One cause is answered by neither the history nor the service, and it is the one
 that pins what this node has to carry. An entry in a store is addressed by a key
@@ -79,28 +78,32 @@ def test_the_proposal_node_proposes_an_action_for_the_flag_that_changed() -> Non
 
 @pytest.mark.unit
 def test_the_proposal_node_proposes_nothing_when_the_provider_could_not_be_read() -> None:
-    # The round before this one asked and got no answer. Proposing on an empty
-    # history instead would be acting on "nothing changed" when what happened
-    # is that nobody could say.
+    # Only a flag's candidate is stopped by it: which way to put the flag back is the
+    # history's to say. Proposing on an empty history instead would be acting on
+    # "nothing changed" when what happened is that nobody could say.
+    some_flag = "monthly-spend-feature"
+
     Scenario() \
         .given(
-            a_mitigating_incident := _a_mitigating_incident(read_from_the_provider=None)
+            a_mitigating_incident := _a_mitigating_incident(
+                read_from_the_provider=None,
+                about=lambda incident_id: a_candidate_blaming(incident_id, some_flag)
+            )
         ) \
         .when(lambda: mitigation_proposal_node(a_mitigating_incident)) \
         .then(_nothing_was_proposed())
 
 
 @pytest.mark.unit
-def test_a_leak_is_answered_by_a_restart_even_where_no_flag_moved() -> None:
-    # Which is the whole difference between an empty history and none at all.
-    # A leak is not something a flag did, so a provider that answered "nothing
-    # changed" leaves the restart exactly where it was - and a provider that
-    # could not answer stops it, because the round could not say what it would
-    # do about anything.
+@pytest.mark.parametrize("read_from_the_provider", [[], None], ids=["none-moved", "not-read"])
+def test_a_leak_is_answered_by_a_restart_whatever_the_provider_said(
+        read_from_the_provider: list[FlagChange] | None) -> None:
+    # A leak is not something a flag did, so neither a provider that answered "nothing
+    # changed" nor one that could not answer has anything to say about the restart.
     Scenario() \
         .given(
             a_leaking_incident := _a_mitigating_incident(
-                read_from_the_provider=[], about=_a_leak_nobody_has_words_for
+                read_from_the_provider=read_from_the_provider, about=_a_leak_nobody_has_words_for
             )
         ) \
         .when(lambda: mitigation_proposal_node(a_leaking_incident)) \

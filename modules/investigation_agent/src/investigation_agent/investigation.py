@@ -55,7 +55,6 @@ from agent_runtime import (
 from anomaly import (
     AnomalyThresholds,
     could_hide_an_incident,
-    has_a_reading_since,
 )
 from conversation_contract import (
     Leads,
@@ -98,6 +97,7 @@ from investigation_agent.onset import (
     a_flat_window_short_of_the_alarms_minute,
     the_onset_or_an_ending,
     the_window_opens_inside_the_incident,
+    what_is_known_since,
     where_the_rows_stop,
 )
 from investigation_agent.opening import (
@@ -431,17 +431,21 @@ class Investigator:
             against_the_alarm=how_the_minute_is_known is HowTheMinuteIsKnown.NOTHING_DATES_IT
         )
 
-        # Whether the window says anything at all about the incident's own minutes.
-        # Measured here because here is the only place holding both the onset and the
-        # buckets, and carried out on the findings because what reads it - the gate
-        # deciding whether an action could ever be confirmed - has the onset alone.
+        # What the read said of the incident's own minutes, which an unanswered one
+        # leaves unsaid. Measured here because here is the only place holding both the
+        # onset and the buckets, and carried out on the findings because what reads it -
+        # the gate deciding whether an action could ever be confirmed - has the onset
+        # alone.
         #
         # Asked of the stated minute wherever the alert states one, because the
         # question is about the alert's claim: whether the minutes it dates were ever
         # read. A measured onset cannot answer it - it is a minute of this very window,
         # so asked of that one the answer is yes whatever came after - and the gate
         # pairs this with the stated onset, so the two have to be about one minute.
-        the_incident_was_read = has_a_reading_since(metric_buckets, stated_onset or onset)
+        asked_since = stated_onset or onset
+        minutes_since_the_onset = what_is_known_since(
+            asked_since, metric_buckets if metrics_answered else None
+        )
 
         dispatcher = Dispatcher(
             service=alert.service,
@@ -454,10 +458,11 @@ class Investigator:
             settings=self.settings,
             windows=self.windows,
             # The same measurement the findings carry, handed here because it decides
-            # a window as well as a gate: where no reading covers the incident's
-            # minutes the onset is the last one before the evidence stopped, and what
-            # stopped it lies at or after it.
-            readings_cover_the_incident=the_incident_was_read,
+            # a window as well as a gate: where none was published the onset is the
+            # last one before the evidence stopped, and what stopped it lies at or
+            # after it.
+            minutes_since_the_onset=minutes_since_the_onset,
+            asked_since=asked_since,
             narrator=narrator,
             # The metrics are read above, before the model's first turn, and their
             # buckets go into the opening message - so they are read, and asking
@@ -521,7 +526,6 @@ class Investigator:
                 most_candidates=self.settings.investigation_max_candidates,
                 dispatcher=dispatcher,
                 narrator=narrator,
-                readings_cover_the_incident=the_incident_was_read,
                 placement=placement,
                 onset=established,
                 tools=tools,
@@ -573,7 +577,6 @@ class _Investigating:
                  most_candidates: int,
                  dispatcher: Dispatcher,
                  narrator: Narrator,
-                 readings_cover_the_incident: bool,
                  placement: RecordedPlacement | None,
                  onset: EstablishedOnset,
                  tools: list[ToolDefinition],
@@ -588,7 +591,6 @@ class _Investigating:
         self._most_candidates = most_candidates
         self._dispatcher = dispatcher
         self._narrator = narrator
-        self._readings_cover_the_incident = readings_cover_the_incident
         self._placement = placement
         self._onset = onset
         self._tools = tools
@@ -864,7 +866,7 @@ class _Investigating:
         return Findings(
             candidates=candidates,
             already_read=self._dispatcher.readings,
-            readings_cover_the_incident=self._readings_cover_the_incident,
+            minutes_since_the_onset=self._dispatcher.minutes_since_the_onset,
             placement=self._placement,
             leads_weighed=_the_leads_weighed(self._shown, weighed),
             onset=self._onset,
@@ -1423,6 +1425,7 @@ def _stopped(alert: Alert,
             "the investigation was stopped because the incident is no longer wanted"
         )],
         already_read=dispatcher.readings,
+        minutes_since_the_onset=dispatcher.minutes_since_the_onset,
         stopped=True
     )
 

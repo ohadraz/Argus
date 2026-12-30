@@ -53,14 +53,14 @@ incident, and a second candidate is no better placed than the first.
 #### Scenario: The refusal says what it was
 - **GIVEN** an action refused as unconfirmable
 - **WHEN** the candidate's row is read
-- **THEN** it says that nothing could confirm the action within the time Argus
-  waits
+- **THEN** it says why nothing could: that nothing would confirm the action within
+  the time Argus waits, or that the metrics could not be read
 
 ### Requirement: `RECOMMENDED` is where such an incident ends
 
 The system SHALL derive the status `RECOMMENDED` for an incident in which an
-action was named and none was taken because none could be confirmed, and that
-status SHALL be terminal.
+action was named and none was taken because none could be confirmed, or because the
+metrics could not be read, and that status SHALL be terminal.
 
 It is not escalation. Escalation is Argus running out of moves and handing over;
 here there is a move and Argus is declining to make it. A reader of an outcome
@@ -94,7 +94,7 @@ is worse than escalation - escalation at least announces that a person is needed
 #### Scenario: The dashboard says what is owed
 - **GIVEN** a `RECOMMENDED` incident
 - **WHEN** its page is served
-- **THEN** it names the action and says nothing could confirm it
+- **THEN** it names the action and says why it was not taken
 
 #### Scenario: The postmortem says what is owed
 - **GIVEN** a `RECOMMENDED` incident
@@ -106,8 +106,10 @@ is worse than escalation - escalation at least announces that a person is needed
 The system SHALL treat an action as unconfirmable where the incident's onset was
 stated by the alert, the readings already cover the minutes the incident is about,
 **and** the action proposed reports nothing about what it changed. It SHALL NOT
-treat an action as unconfirmable where those minutes carry no reading at all, nor
-where the action's own answer states what it changed.
+treat an action as unconfirmable where the service published none of those minutes,
+nor where the action's own answer states what it changed. It SHALL also leave the
+action to a person, saying the metrics could not be read, where that is so and the
+other two conditions hold.
 
 An onset stated rather than measured was the whole of this judgement once, and the
 inference behind it was sound: the alert dated the incident because no series
@@ -125,14 +127,16 @@ So the alert-dated shapes part company on their evidence rather than on their mo
   report nothing. The channel is already saying everything it will ever say, and it
   will say the same thing after the change goes back. Unconfirmable, as it has
   always been.
-- No reading covers them. The channel is saying nothing yet and will say something,
-  and the saying-something is the confirmation.
+- The service published none of them. The channel is saying nothing yet and will say
+  something, and the saying-something is the confirmation.
+- The metrics could not be read. That says nothing of the service, so neither of the
+  two above is known, and the action is recommended with that as its reason.
 - The action reports what it changed. The witness is the action rather than the
   channel, and a flat window is not asked.
 
-Read back-to-front on first sight, and correct: an alert-dated incident that still
-has readings has already shown its answer, one with none has a return to look
-forward to, and one whose action answers for itself needs neither.
+Read back-to-front on first sight, and correct: an alert-dated incident whose minutes
+were read has already shown its answer, one whose minutes were never published has a
+return to look forward to, and one whose action answers for itself needs neither.
 
 #### Scenario: An incident whose minutes are all present is still unconfirmable
 - **GIVEN** an incident whose onset the alert stated, whose window carries a
@@ -147,6 +151,13 @@ forward to, and one whose action answers for itself needs neither.
 - **WHEN** the proposed action reaches the gate
 - **THEN** it is not refused as unconfirmable, and the action is taken
 
+#### Scenario: An incident whose metrics could not be read is left to a person
+- **GIVEN** an incident whose onset the alert stated, whose metrics could not be read,
+  and whose proposed action reports nothing about what it changed
+- **WHEN** the proposed action reaches the gate
+- **THEN** it is recommended rather than taken, and the reason given is that the
+  metrics could not be read
+
 #### Scenario: An action that reports its own effect is acted on
 - **GIVEN** an incident whose onset the alert stated and whose window is flat
   throughout, and whose proposed action answers with what it changed
@@ -158,11 +169,13 @@ forward to, and one whose action answers for itself needs neither.
 - **WHEN** the proposed action reaches the gate
 - **THEN** confirmability is not what decides it, exactly as before
 
-### Requirement: Whether the readings cover an incident travels with the findings
+### Requirement: What the metrics said of an incident's minutes travels with the findings
 
-The system SHALL record, as part of what an investigation hands back, whether any
-reading covers the minutes from the incident's onset onwards, and SHALL decide
-confirmability from that record rather than re-deriving it.
+The system SHALL record, as part of what an investigation hands back, what the
+metrics said of the minutes from the incident's onset onwards - that they were read,
+that the service published none, or that the metrics could not be read - and SHALL
+decide confirmability from that record rather than re-deriving it. A read made later
+in the same investigation that answers SHALL replace a first one that did not.
 
 The gate holds the onset and never the window, and the Investigator holds both. So
 the fact is measured once, where the evidence is, and carried on the findings that
@@ -176,12 +189,24 @@ this way, whatever the cause turns out to have been.
 #### Scenario: The findings say whether the incident's minutes were read
 - **GIVEN** an investigation whose window carries no reading at or after the onset
 - **WHEN** it hands back what it found
-- **THEN** what it hands back says so, beside the candidates and what was read
+- **THEN** what it hands back says none was published, beside the candidates and what
+  was read
 
 #### Scenario: A window covering the incident says so too
 - **GIVEN** an investigation whose window carries readings throughout
 - **WHEN** it hands back what it found
 - **THEN** what it hands back says the incident's minutes were read
+
+#### Scenario: A read that failed is not a service that stopped reporting
+- **GIVEN** an investigation whose every read of the metrics went unanswered
+- **WHEN** it hands back what it found
+- **THEN** what it hands back says the minutes could not be read
+
+#### Scenario: A later read that answers settles it
+- **GIVEN** an investigation whose first read of the metrics went unanswered, and whose
+  model then asked for them and was shown them
+- **WHEN** it hands back what it found
+- **THEN** what it hands back says what that later read said of the minutes
 
 ### Requirement: Whether an action answers for itself is a property of its kind
 

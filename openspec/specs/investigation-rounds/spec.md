@@ -31,7 +31,7 @@ A resumed investigation SHALL be given what was already tried and what it did, a
 - **THEN** no untried candidate remains for that round
 
 ### Requirement: The walk terminates when nothing new is available
-The walk SHALL leave its search for a mitigation when no untried candidate that names a cause is left **and** no further round is bought. A further round SHALL be bought only by a refutation made since the latest round began, and only while the configured round budget is not spent. A spent round with a refutation and rounds remaining SHALL investigate again; a spent list with no refutation since the latest round began - every action refused at the gate, or one the tier could not take - SHALL NOT; and a spent round budget that still names something untried SHALL try it. A round naming only candidates already tried SHALL go to Code-Fix, and a round naming nothing worth trying SHALL escalate.
+The walk SHALL leave its search for a mitigation when no untried candidate that names a cause is left **and** no further round is bought. A further round SHALL be bought only by a refutation made since the latest round began, and only while the configured round budget is not spent. A spent round with a refutation and rounds remaining SHALL investigate again; a spent list with no refutation since the latest round began - every action refused at the gate, or one the tier could not take - SHALL NOT, and where nothing was tried and every candidate that names a cause was refused for a record nobody could read, the incident SHALL escalate rather than go to Code-Fix; and a spent round budget that still names something untried SHALL try it. A round naming only candidates already tried SHALL go to Code-Fix, and a round naming nothing worth trying SHALL escalate.
 
 #### Scenario: A refutation with rounds remaining investigates again rather than ending
 - **GIVEN** a spent round whose candidate was refuted, and a round budget not yet
@@ -40,8 +40,8 @@ The walk SHALL leave its search for a mitigation when no untried candidate that 
 - **THEN** it investigates again rather than escalating
 
 #### Scenario: A spent list with no refutation does not buy a round
-- **GIVEN** a spent round whose every action was refused at the tier gate, and a
-  round budget not yet exhausted
+- **GIVEN** a spent round whose every action was refused at the tier gate, not all
+  of them for a record nobody could read, and a round budget not yet exhausted
 - **WHEN** the walk decides what to do next
 - **THEN** it does not investigate again, and goes to Code-Fix
 

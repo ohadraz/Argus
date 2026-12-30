@@ -18,6 +18,7 @@ from core import to_iso
 from evidence_contract import ChangeEvent, ChangeKind, EvidenceWindows, RevisionSource
 from investigation_agent.retrieval import ChangeFetcher
 from investigation_agent.tools import CHANGES_TOOL
+from investigation_contract import MinutesSinceTheOnset
 
 from investigation_agent_test.framework.assertions.tool_results import the_result_failed
 from investigation_agent_test.framework.builders.dispatcher import (
@@ -101,8 +102,8 @@ def test_a_change_call_whose_window_stops_at_the_incident_ends_at_the_alert() ->
     # evidence ran out, which bounds the beginning from below rather than naming
     # it - and what ended the readings is the change, so the change lies at or
     # after it. Ending at the onset excludes by construction the only change that
-    # could explain the incident. Asked as whether the minutes were read rather
-    # than whether the onset was measured, because a weekly integrity check
+    # could explain the incident. Asked as whether the minutes were published
+    # rather than whether the onset was measured, because a weekly integrity check
     # states an onset nothing measured too, about minutes the window covers.
     some_fetch_changes = create_autospec(ChangeFetcher, instance=True, return_value=[])
     the_default_start = to_iso(
@@ -113,7 +114,8 @@ def test_a_change_call_whose_window_stops_at_the_incident_ends_at_the_alert() ->
     Scenario() \
         .given(
             some_dispatcher := a_dispatcher(
-                reads_changes=some_fetch_changes, readings_cover_the_incident=False
+                reads_changes=some_fetch_changes,
+                minutes_since_the_onset=MinutesSinceTheOnset.NONE_PUBLISHED
             )
         ) \
         .when(
@@ -121,6 +123,33 @@ def test_a_change_call_whose_window_stops_at_the_incident_ends_at_the_alert() ->
         ) \
         .then(
             _the_changes_read_were(some_fetch_changes, the_default_start, AN_ALERT_TIME)
+        )
+
+
+@pytest.mark.unit
+def test_a_change_call_where_the_metrics_were_not_read_ends_with_the_onset_s_minute() -> None:
+    # A read that went unanswered says nothing of the service, so nothing is known to
+    # have stopped at the onset. Taken for a service that stopped reporting, the
+    # window reached the alert - for a weekly check, every change of a week.
+    some_fetch_changes = create_autospec(ChangeFetcher, instance=True, return_value=[])
+    the_default_start = to_iso(
+        AN_ONSET
+        - timedelta(minutes=as_handed(EvidenceWindows)().change_lookback_minutes)
+    )
+
+    Scenario() \
+        .given(
+            some_dispatcher := a_dispatcher(
+                reads_changes=some_fetch_changes,
+                minutes_since_the_onset=MinutesSinceTheOnset.NOT_READ
+            )
+        ) \
+        .when(
+            lambda: some_dispatcher.hold(a_call_to(CHANGES_TOOL))
+        ) \
+        .then(
+            _the_changes_read_were(some_fetch_changes, the_default_start,
+                                   "2026-08-29T22:16:00Z")
         )
 
 

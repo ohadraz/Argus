@@ -27,8 +27,7 @@ class FlagChangesRetrieved(Event):
 
     Published only where a history was actually read. A provider that could not
     be reached reports nothing, and nothing is not an empty history - "nobody
-    could say what changed" and "nothing changed" lead to the same place and
-    are not the same fact.
+    could say what changed" and "nothing changed" are not the same fact.
 
     The window it was read over rides with it, in wire format as a retrieval's
     does: "none changed" is only true of those minutes. Absent only on an event

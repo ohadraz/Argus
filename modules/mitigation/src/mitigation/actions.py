@@ -98,18 +98,18 @@ class UndoAttempt(BaseModel):
 
 
 def propose_action(hypothesis: Hypothesis | None,
-                   circumstances: Circumstances | None,
+                   circumstances: Circumstances,
                    strategies: Strategies = DEFAULT_STRATEGIES,
                    because: Reasons = NO_MITIGATION_BECAUSE) -> Action | Refusal:
     """The action that answers `hypothesis`, or why none does (spec §7.3).
 
     A lookup, and nothing else. What to do about a given cause is the
     strategy's to say, and so is why it would do nothing. What this adds is the
-    reason where there is no strategy to ask: no candidate, no cause named, a
-    cause Argus takes nothing for (`why_no_mitigation_answers`), or a record
-    nobody could read. The cause comes before the record, because another
-    company's outage is not Argus's to act on whether or not its own history was
-    read.
+    reason where there is no strategy to ask: no candidate, no cause named, or a
+    cause Argus takes nothing for (`why_no_mitigation_answers`). The cause comes
+    before any record: another company's outage is not Argus's to act on whether
+    or not a history was read. A record nobody could read is the strategy's to
+    answer, since only it knows whether it needs one.
 
     Asked by everything that needs either half - the walk ordering its
     candidates, the node that proposes and the gate that refuses - so the reason
@@ -137,8 +137,5 @@ def propose_action(hypothesis: Hypothesis | None,
 
     if reason is not None:
         return reason
-
-    if circumstances is None:
-        return Refusal.NO_MITIGATION_PROPOSED
 
     return strategies[hypothesis.failure_mode].propose(hypothesis, circumstances)

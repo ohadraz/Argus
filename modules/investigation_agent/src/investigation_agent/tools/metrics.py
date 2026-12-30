@@ -131,11 +131,11 @@ def read_metrics(call: ToolCall,
     no_minute = what_no_minute_means(minutes, metrics_answered=True)
 
     if no_minute is not None:
-        return served(call, None, reading, said_first=[no_minute])
+        return served(call, None, reading, said_first=[no_minute])._replace(minutes_read=minutes)
 
     rules_reading = what_the_rules_reading_is(rule, minutes)
 
     return served(call, the_minutes_as_rows(minutes), reading, said_first=[
         f"{HOW_THE_ROWS_ARE_LAID_OUT} {what_an_empty_cell_is(minutes)}",
         *([rules_reading] if rules_reading is not None else [])
-    ])
+    ])._replace(minutes_read=minutes)

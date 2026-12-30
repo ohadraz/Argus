@@ -22,7 +22,13 @@ from evidence_contract import (
 
 from change_attribution.diffs import it_carries
 
-__all__ = ["Blamed", "names_the_change", "the_deploys_that_carried", "the_file_and_key"]
+__all__ = [
+    "Blamed",
+    "names_the_change",
+    "the_deploys_that_carried",
+    "the_diffs_that_carry",
+    "the_file_and_key"
+]
 
 
 class Blamed(Protocol):
@@ -57,9 +63,22 @@ def the_deploys_that_carried(blamed: Blamed,
                              *,
                              by: datetime | None) -> list[ChangeEvent]:
     """Those of `deploys`, in their order, made by `by`, whose own diff carries
-    what the candidate blamed - whenever they were made where `by` is `None`.
-    `changed` is the files each deploy changed, by its revision; one that is not
-    in it was not read, and carried nothing.
+    what the candidate blamed (`the_diffs_that_carry`) - whenever they were made
+    where `by` is `None`. `changed` is the files each deploy changed, by its
+    revision; one that is not in it was not read, and carried nothing.
+
+    Several can carry one thing, and the diffs cannot then say which did it: what
+    to make of that is the caller's.
+    """
+    carrying = the_diffs_that_carry(blamed, changed)
+
+    return [deploy for deploy in deploys
+            if (by is None or deploy.occurred_at <= by) and deploy.reference in carrying]
+
+
+def the_diffs_that_carry(blamed: Blamed, changed: Mapping[str, Sequence[FileRead]]) -> set[str]:
+    """The revisions, of those in `changed`, whose diff carries what the candidate
+    blamed. Empty where it blames nothing, or names one of the two states alone.
 
     A setting is carried by the deploy whose diff moves it from the state the
     candidate left to the one it went to. Named with the file it lives in, it is
@@ -72,19 +91,15 @@ def the_deploys_that_carried(blamed: Blamed,
     changed - or, with two states, by the one that moves exactly one of its keys
     between them. Two states that are words and no values say nothing a diff can
     be asked, and what is named with its file is then carried as with none.
-
-    Several can carry one thing, and the diffs cannot then say which did it: what
-    to make of that is the caller's.
     """
     subject, from_state, to_state = blamed.subject, blamed.from_state, blamed.to_state
     if subject is None or (from_state is None) != (to_state is None):
-        return []
+        return set()
 
     path, key = the_file_and_key(subject, changed)
 
-    return [deploy for deploy in deploys
-            if (by is None or deploy.occurred_at <= by)
-            and it_carries(changed.get(deploy.reference, ()), path, key, from_state, to_state)]
+    return {revision for revision, files in changed.items()
+            if it_carries(files, path, key, from_state, to_state)}
 
 
 def the_file_and_key(subject: str,

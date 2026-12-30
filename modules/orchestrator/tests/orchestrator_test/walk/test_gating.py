@@ -45,6 +45,7 @@ from investigation_contract import (
     FailureMode,
     HowTheMinuteIsKnown,
     Hypothesis,
+    MinutesSinceTheOnset,
 )
 from mitigation import propose_action
 from mitigation.autonomy import admit
@@ -64,7 +65,11 @@ from mitigation_contract import (
     why_it_was_refused,
 )
 from orchestrator.walk import ports
-from orchestrator.walk.candidates import the_circumstances, what_each_would_do
+from orchestrator.walk.candidates import (
+    A_RECORD_NOBODY_READ,
+    the_circumstances,
+    what_each_would_do,
+)
 from orchestrator.walk.deltas import StateDelta
 from orchestrator.walk.gating import route_after_gate, tier_gate_node
 from orchestrator.walk.routes import (
@@ -560,6 +565,39 @@ def test_a_candidate_naming_a_flag_the_provider_never_recorded_is_left_to_a_pers
 
 
 @pytest.mark.unit
+@pytest.mark.parametrize(("candidate", "evidence", "refusal"), [
+    (a_candidate_blaming(a_new_id(), DONT_CARE_FLAG),
+     RoundEvidence(flag_changes=None, deployments=[]), Refusal.FLAG_HISTORY_NOT_READ),
+    (a_corruption_blamed_on(a_new_id(), a_deployment().reference),
+     RoundEvidence(flag_changes=[], deployments=None), Refusal.DEPLOY_HISTORY_NOT_READ)
+], ids=["a-flag-and-the-flags-unread", "a-revision-and-the-deploys-unread"])
+def test_a_candidate_whose_record_nobody_could_read_is_refused_naming_the_record(
+    candidate: Hypothesis,
+    evidence: RoundEvidence,
+    refusal: Refusal,
+    record_outcome: MagicMock
+) -> None:
+    # Which record, because reading it is what the person who takes over does first.
+    published: list[IncidentEvent] = []
+
+    Scenario() \
+        .given(
+            a_gated_incident := _a_mitigating_incident(about=candidate).model_copy(
+                update={"evidence": evidence})
+        ) \
+        .when(lambda: tier_gate_node(a_gated_incident,
+                                     record_outcome=record_outcome,
+                                     admit=_a_kind_argus_may_take(),
+                                     **_gated_with(publisher=published.append))) \
+        .then(all_of(
+            _the_refusal_was_published(refusal, published),
+            _the_candidate_was_recorded_as_untried(
+                candidate, why_it_was_refused(refusal), record_outcome),
+            _the_trying_ended_there(expected=False)
+        ))
+
+
+@pytest.mark.unit
 def test_a_candidate_naming_a_flag_somebody_has_put_back_is_said_to_be_that(
     record_outcome: MagicMock
 ) -> None:
@@ -874,7 +912,7 @@ def test_an_action_that_answers_for_itself_is_let_through_on_a_stated_onset(
 
 
 @pytest.mark.unit
-def test_an_action_on_an_incident_nobody_could_read_is_let_through(
+def test_an_action_on_an_incident_none_of_whose_minutes_were_published_is_let_through(
     record_outcome: MagicMock
 ) -> None:
     # The other alert-dated shape, and the one the refusal above must not reach.
@@ -882,20 +920,101 @@ def test_an_action_on_an_incident_nobody_could_read_is_let_through(
     # be measured - and the inference that nothing could confirm an action stops
     # holding at the last step. A channel can be watched coming back in two ways,
     # a level falling or a reading existing, and this incident is waiting on the
-    # second: no reading covers its minutes yet, and the readings arriving is what
-    # would say the action worked.
+    # second: none of its minutes has been published yet, and the readings arriving is
+    # what would say the action worked.
     #
     # Refused here, the walk recommends a flag revert it could have taken in
     # seconds and confirmed within a minute - and the incident reads as handled.
     Scenario() \
         .given(
-            an_incident_nobody_could_read := _a_mitigating_incident(
+            an_incident_the_service_said_nothing_of := _a_mitigating_incident(
                 proposing=_a_proposed_action(),
                 dated_by_the_alert=datetime(2026, 9, 22, 9, 19, 43, tzinfo=UTC),
-                whose_minutes_were_read=False
+                minutes=MinutesSinceTheOnset.NONE_PUBLISHED
             )
         ) \
-        .when(lambda: tier_gate_node(an_incident_nobody_could_read,
+        .when(lambda: tier_gate_node(an_incident_the_service_said_nothing_of,
+                                     record_outcome=record_outcome,
+                                     admit=_a_kind_argus_may_take(),
+                                     **_gated_with())) \
+        .then(all_of(_the_gate_changed_nothing(),
+                     _no_outcome_was_recorded(record_outcome)))
+
+
+@pytest.mark.unit
+def test_an_action_is_left_to_a_person_where_the_metrics_could_not_be_read(
+    record_outcome: MagicMock
+) -> None:
+    # Not a service that stopped reporting, whose return would confirm the action, and
+    # not one known to have reported throughout: a read that went unanswered says
+    # neither. The person is told that, and handed the same action.
+    published: list[IncidentEvent] = []
+    some_action = _a_proposed_action()
+    some_candidate = a_determined_hypothesis(a_new_id())
+
+    Scenario() \
+        .given(
+            an_incident_whose_metrics_failed := _a_mitigating_incident(
+                proposing=some_action,
+                about=some_candidate,
+                dated_by_the_alert=datetime(2026, 9, 22, 9, 19, 43, tzinfo=UTC),
+                minutes=MinutesSinceTheOnset.NOT_READ
+            )
+        ) \
+        .when(lambda: tier_gate_node(an_incident_whose_metrics_failed,
+                                     record_outcome=record_outcome,
+                                     admit=_a_kind_argus_may_take(),
+                                     **_gated_with(publisher=published.append))) \
+        .then(all_of(
+            _the_action_was_cleared(),
+            _it_was_kept_as_the_recommendation(some_action),
+            _the_recommendation_was_narrated(Refusal.METRICS_NOT_READ),
+            _the_refusal_was_published(Refusal.METRICS_NOT_READ, published),
+            _the_recommendation_was_published(DONT_CARE_FLAG, published),
+            _the_candidate_was_recorded_as_untried(
+                some_candidate, why_it_was_refused(Refusal.METRICS_NOT_READ),
+                record_outcome)))
+
+
+@pytest.mark.unit
+def test_an_action_a_series_dated_is_let_through_though_the_metrics_were_not_read(
+    record_outcome: MagicMock
+) -> None:
+    # The alert dated nothing, so nothing says no series departed: the wait after the
+    # action asks for the metrics again and has a level to watch. Every ordinary alarm
+    # whose first read timed out would otherwise go to a person.
+    Scenario() \
+        .given(
+            an_ordinary_incident_whose_metrics_failed := _a_mitigating_incident(
+                proposing=_a_proposed_action(),
+                minutes=MinutesSinceTheOnset.NOT_READ
+            )
+        ) \
+        .when(lambda: tier_gate_node(an_ordinary_incident_whose_metrics_failed,
+                                     record_outcome=record_outcome,
+                                     admit=_a_kind_argus_may_take(),
+                                     **_gated_with())) \
+        .then(all_of(_the_gate_changed_nothing(),
+                     _no_outcome_was_recorded(record_outcome)))
+
+
+@pytest.mark.unit
+def test_an_action_that_answers_for_itself_is_let_through_though_the_metrics_were_not_read(
+    record_outcome: MagicMock
+) -> None:
+    # The store says how many of the entries it was named are gone, and no metric is
+    # asked to agree.
+    the_alerting_service = "kuki-service"
+
+    Scenario() \
+        .given(
+            an_incident_whose_metrics_failed := _a_mitigating_incident(
+                proposing=_a_proposed_discard(the_alerting_service),
+                dated_by_the_alert=datetime(2026, 9, 22, 9, 19, 43, tzinfo=UTC),
+                minutes=MinutesSinceTheOnset.NOT_READ
+            )
+        ) \
+        .when(lambda: tier_gate_node(an_incident_whose_metrics_failed,
                                      record_outcome=record_outcome,
                                      admit=_a_kind_argus_may_take(),
                                      **_gated_with())) \
@@ -1107,8 +1226,7 @@ def test_a_failure_in_a_service_the_register_does_not_list_is_still_not_fixed_he
 
 
 @pytest.mark.unit
-@pytest.mark.parametrize("whose_minutes_were_read", [True, False],
-                         ids=["read", "nobody could read"])
+@pytest.mark.parametrize("minutes", list(MinutesSinceTheOnset))
 @pytest.mark.parametrize("dated_by_the_alert", [
     datetime(2026, 9, 22, 9, 19, 43, tzinfo=UTC),
     None
@@ -1118,7 +1236,7 @@ def test_the_gate_ends_the_trying_exactly_where_the_candidate_was_said_to_end_it
     *,
     mode: FailureMode,
     dated_by_the_alert: datetime | None,
-    whose_minutes_were_read: bool,
+    minutes: MinutesSinceTheOnset,
     record_outcome: MagicMock
 ) -> None:
     # Said before the gate is reached and decided at the gate, and memory orders
@@ -1129,7 +1247,7 @@ def test_the_gate_ends_the_trying_exactly_where_the_candidate_was_said_to_end_it
     an_incident = _an_incident_with_evidence_for_every_mode(
         a_candidate,
         dated_by_the_alert=dated_by_the_alert,
-        whose_minutes_were_read=whose_minutes_were_read
+        minutes=minutes
     )
     published: list[IncidentEvent] = []
 
@@ -1139,7 +1257,7 @@ def test_the_gate_ends_the_trying_exactly_where_the_candidate_was_said_to_end_it
                 [a_candidate],
                 _the_circumstances_of(an_incident),
                 dated_by_the_alert=an_incident.alert.stated_onset is not None,
-                readings_cover_the_incident=an_incident.evidence.readings_cover_the_incident
+                minutes_since_the_onset=an_incident.evidence.minutes_since_the_onset
             )[0]
         ) \
         .when(lambda: tier_gate_node(an_incident,
@@ -1183,7 +1301,7 @@ def _a_mitigating_incident(proposing: Action | None = None,
                            already_tried: list[Attempt] | None = None,
                            listing: list[ServiceDependency] | None = None,
                            dated_by_the_alert: datetime | None = None,
-                           *, whose_minutes_were_read: bool = True,
+                           *, minutes: MinutesSinceTheOnset = MinutesSinceTheOnset.READ,
                            whose_mode_has_no_mitigation: bool = False,
                            whose_flag_record_reads: list[FlagChange] | None = None,
                            whose_onset_was: datetime | None = None
@@ -1201,7 +1319,7 @@ def _a_mitigating_incident(proposing: Action | None = None,
         status=IncidentStatus.MITIGATING,
         cursor=CandidateCursor(hypothesis=about or a_determined_hypothesis(some_incident_id)),
         evidence=RoundEvidence(dependencies=listing or [],
-                               readings_cover_the_incident=whose_minutes_were_read,
+                               minutes_since_the_onset=minutes,
                                flag_changes=whose_flag_record_reads),
         history=WhatWasLearnt(
             attempts=already_tried or [],
@@ -1651,7 +1769,7 @@ def _a_candidate_of(mode: FailureMode) -> Hypothesis:
 def _an_incident_with_evidence_for_every_mode(candidate: Hypothesis,
                                               *,
                                               dated_by_the_alert: datetime | None,
-                                              whose_minutes_were_read: bool) -> IncidentState:
+                                              minutes: MinutesSinceTheOnset) -> IncidentState:
     """An incident holding what each strategy looks for, whichever one answers:
     a flag that moved, a deploy, a placement, the entries a check named, and a
     register vouching for the service at fault. The action in hand is the one
@@ -1661,7 +1779,7 @@ def _an_incident_with_evidence_for_every_mode(candidate: Hypothesis,
         about=candidate,
         listing=[_a_dependency_of_ours(DONT_CARE_SERVICE)],
         dated_by_the_alert=dated_by_the_alert,
-        whose_minutes_were_read=whose_minutes_were_read,
+        minutes=minutes,
         whose_flag_record_reads=[FlagChange(flag=DONT_CARE_FLAG, enabled=True,
                                             occurred_at=parse_iso("2026-09-22T09:15:00Z"))]
     )
@@ -1685,15 +1803,10 @@ def _an_incident_with_evidence_for_every_mode(candidate: Hypothesis,
 
 def _the_circumstances_of(incident: IncidentState) -> Circumstances:
     """What the incident's candidates are answered from, as the walk builds it."""
-    built = the_circumstances(incident.alert, incident.evidence.flag_changes,
-                              incident.evidence.deployments, incident.evidence.placement,
-                              deployment_changes=incident.history.deployment_changes,
-                              onset=incident.history.onset)
-
-    if built is None:
-        raise AssertionError("Expected an incident whose flag history was read.")
-
-    return built
+    return the_circumstances(incident.alert, incident.evidence.flag_changes,
+                             incident.evidence.deployments, incident.evidence.placement,
+                             deployment_changes=incident.history.deployment_changes,
+                             onset=incident.history.onset)
 
 
 def _the_trying_ended_there(*, expected: bool) -> Assertion[StateDelta]:
@@ -1722,7 +1835,8 @@ def _the_evidence_said_what_to_act_on(published: list[IncidentEvent]) -> Asserti
             event.refusal for event in published
             if isinstance(event, ActionRefused)
             and event.refusal in (Refusal.NO_MITIGATION_PROPOSED,
-                                  Refusal.NAMED_CHANGE_NOT_RECORDED)
+                                  Refusal.NAMED_CHANGE_NOT_RECORDED,
+                                  *A_RECORD_NOBODY_READ)
         ]
 
         if for_want_of_evidence:

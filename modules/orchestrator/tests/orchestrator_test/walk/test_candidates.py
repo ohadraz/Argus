@@ -21,12 +21,13 @@ two candidates worded nothing alike are the same experiment, and once where one
 subject spelled two ways is two different ones.
 
 What an action is worked out from is built here too, once for every node that
-asks: the alert's service and keys beside the round's two histories, or nothing
-at all where the flag history could not be read.
+asks: the alert's service and keys beside the round's two histories, each `None`
+where it could not be read.
 """
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from datetime import UTC, datetime
 
 import pytest
@@ -46,6 +47,7 @@ from investigation_contract import (
     FailureMode,
     HowTheMinuteIsKnown,
     Hypothesis,
+    MinutesSinceTheOnset,
 )
 from mitigation_contract import (
     DEPLOYMENT_PLATFORM,
@@ -84,7 +86,7 @@ DONT_CARE_MOMENT = "2026-09-10T09:12:00+00:00"
 DONT_CARE_ALERT_NAME = "HighErrorRate"
 # The ordinary incident: dated by its own series, with its minutes read.
 DONT_CARE_DATED_BY_THE_ALERT = False
-DONT_CARE_READINGS_COVER_IT = True
+DONT_CARE_MINUTES = MinutesSinceTheOnset.READ
 SOME_REVISION = "26f1d7e2c82ce2abff8f9b6424dc226f4f37fed2"
 
 type Chosen = tuple[int, Hypothesis] | None
@@ -475,7 +477,7 @@ def test_a_flag_candidate_is_answered_by_reverting_that_flag() -> None:
             [a_candidate_blaming(some_incident_id, SOME_FLAG)],
             Circumstances(service=SOME_SERVICE, flag_changes=the_flag_that_moved),
             dated_by_the_alert=DONT_CARE_DATED_BY_THE_ALERT,
-            readings_cover_the_incident=DONT_CARE_READINGS_COVER_IT
+            minutes_since_the_onset=DONT_CARE_MINUTES
         )) \
         .then(_each_would_do([reverting(SOME_FLAG)]))
 
@@ -495,7 +497,7 @@ def test_a_leak_candidate_is_answered_by_restarting_the_alerts_service() -> None
                               "io-shop process heap (memory_used_bytes)")],
             Circumstances(service=SOME_SERVICE, flag_changes=dont_care_changes),
             dated_by_the_alert=DONT_CARE_DATED_BY_THE_ALERT,
-            readings_cover_the_incident=DONT_CARE_READINGS_COVER_IT
+            minutes_since_the_onset=DONT_CARE_MINUTES
         )) \
         .then(_each_would_do([restarting(SOME_SERVICE)]))
 
@@ -515,29 +517,30 @@ def test_a_candidate_no_strategy_answers_would_have_nothing_done_about_it() -> N
             Circumstances(service=SOME_SERVICE,
                           flag_changes=nothing_the_candidate_blames_moved),
             dated_by_the_alert=DONT_CARE_DATED_BY_THE_ALERT,
-            readings_cover_the_incident=DONT_CARE_READINGS_COVER_IT
+            minutes_since_the_onset=DONT_CARE_MINUTES
         )) \
         .then(_each_would_do([None, None]))
 
 
 @pytest.mark.unit
-def test_a_history_nobody_could_read_answers_nothing_at_all() -> None:
-    # Not because every kind of action needs the history - a restart does not -
-    # but because the proposal node proposes nothing while the provider cannot
-    # be read. An answer here that the node a few steps later contradicts would
-    # be the walk skipping a candidate on the strength of an action it then
-    # declines to take.
+def test_a_leak_would_be_restarted_though_the_flags_were_not_read() -> None:
+    # Only the candidate that needs the unread record goes without an action, and the
+    # walk goes on past it to the one that does not.
     some_incident_id = a_new_id()
 
     Scenario() \
-        .given(nobody_could_say := None) \
+        .given(
+            nothing_read_of_the_flags := Circumstances(service=SOME_SERVICE, flag_changes=None)
+        ) \
         .when(lambda: what_each_would_do(
-            [a_leak_blamed_on(some_incident_id, "io-shop process heap")],
-            nobody_could_say,
+            [a_candidate_blaming(some_incident_id, SOME_FLAG),
+             a_leak_blamed_on(some_incident_id, "kuki heap")],
+            nothing_read_of_the_flags,
             dated_by_the_alert=DONT_CARE_DATED_BY_THE_ALERT,
-            readings_cover_the_incident=DONT_CARE_READINGS_COVER_IT
+            minutes_since_the_onset=DONT_CARE_MINUTES
         )) \
-        .then(_each_would_do([None]))
+        .then(all_of(_each_would_do([None, restarting(SOME_SERVICE)]),
+                     _each_ends_the_trying([False, False])))
 
 
 @pytest.mark.unit
@@ -558,7 +561,7 @@ def test_a_divergence_candidate_is_answered_by_discarding_the_keys_handed_in() -
                           flag_changes=[_a_change_to(SOME_FLAG)],
                           stale_entry_keys=the_keys_the_check_named),
             dated_by_the_alert=DONT_CARE_DATED_BY_THE_ALERT,
-            readings_cover_the_incident=DONT_CARE_READINGS_COVER_IT
+            minutes_since_the_onset=DONT_CARE_MINUTES
         )) \
         .then(_each_would_do([discarding(SOME_SERVICE)]))
 
@@ -580,7 +583,7 @@ def test_a_corruption_candidate_is_answered_by_the_deployment_recorded() -> None
                           flag_changes=[],
                           deployments=the_revision_that_went_out),
             dated_by_the_alert=DONT_CARE_DATED_BY_THE_ALERT,
-            readings_cover_the_incident=DONT_CARE_READINGS_COVER_IT
+            minutes_since_the_onset=DONT_CARE_MINUTES
         )) \
         .then(_each_would_do([rolling_back(SOME_SERVICE)]))
 
@@ -592,11 +595,11 @@ def test_a_corruption_candidate_is_answered_by_the_deployment_recorded() -> None
 ], ids=["upstream", "drift"])
 @pytest.mark.parametrize("circumstances", [
     Circumstances(service=SOME_SERVICE, flag_changes=[]),
-    None
+    Circumstances(service=SOME_SERVICE, flag_changes=None)
 ], ids=["a history that was read", "a history nobody could read"])
 def test_a_mode_argus_takes_nothing_for_ends_the_trying(
     mode: FailureMode,
-    circumstances: Circumstances | None
+    circumstances: Circumstances
 ) -> None:
     # The gate stops at such a candidate instead of passing on, so whatever sits
     # behind it is never tried. Read off the diagnosis alone, which is why a flag
@@ -612,7 +615,7 @@ def test_a_mode_argus_takes_nothing_for_ends_the_trying(
             [a_cause_with_no_mitigation],
             circumstances,
             dated_by_the_alert=DONT_CARE_DATED_BY_THE_ALERT,
-            readings_cover_the_incident=DONT_CARE_READINGS_COVER_IT
+            minutes_since_the_onset=DONT_CARE_MINUTES
         )) \
         .then(all_of(_each_would_do([None]),
                      _each_ends_the_trying([True])))
@@ -631,21 +634,42 @@ def test_an_action_nothing_could_confirm_ends_the_trying() -> None:
             [a_candidate_blaming(some_incident_id, SOME_FLAG)],
             Circumstances(service=SOME_SERVICE, flag_changes=the_flag_that_moved),
             dated_by_the_alert=True,
-            readings_cover_the_incident=True
+            minutes_since_the_onset=MinutesSinceTheOnset.READ
         )) \
         .then(all_of(_each_would_do([reverting(SOME_FLAG)]),
                      _each_ends_the_trying([True])))
 
 
 @pytest.mark.unit
-@pytest.mark.parametrize(("dated_by_the_alert", "readings_cover_the_incident"), [
-    (False, True),
-    (True, False)
-], ids=["a series that departed", "readings still to arrive"])
+def test_an_action_on_an_incident_whose_metrics_were_not_read_ends_the_trying() -> None:
+    # Nobody knows whether the readings cover the incident, so nobody knows whether
+    # the revert could be confirmed: the gate recommends it, as it does one nothing
+    # could confirm, and an order putting a candidate behind it would remove that one.
+    some_incident_id = a_new_id()
+
+    Scenario() \
+        .given(the_flag_that_moved := [_a_change_to(SOME_FLAG)]) \
+        .when(lambda: what_each_would_do(
+            [a_candidate_blaming(some_incident_id, SOME_FLAG)],
+            Circumstances(service=SOME_SERVICE, flag_changes=the_flag_that_moved),
+            dated_by_the_alert=True,
+            minutes_since_the_onset=MinutesSinceTheOnset.NOT_READ
+        )) \
+        .then(all_of(_each_would_do([reverting(SOME_FLAG)]),
+                     _each_ends_the_trying([True])))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("dated_by_the_alert", "minutes_since_the_onset"), [
+    (False, MinutesSinceTheOnset.READ),
+    (False, MinutesSinceTheOnset.NOT_READ),
+    (True, MinutesSinceTheOnset.NONE_PUBLISHED)
+], ids=["a series that departed", "a series that departed, the metrics not read since",
+        "readings still to arrive"])
 def test_an_action_something_could_confirm_does_not_end_the_trying(
     *,
     dated_by_the_alert: bool,
-    readings_cover_the_incident: bool
+    minutes_since_the_onset: MinutesSinceTheOnset
 ) -> None:
     # Either is enough to judge the action by: a level that can be watched coming
     # back down, or a reading that is not there yet and will be.
@@ -657,7 +681,7 @@ def test_an_action_something_could_confirm_does_not_end_the_trying(
             [a_candidate_blaming(some_incident_id, SOME_FLAG)],
             Circumstances(service=SOME_SERVICE, flag_changes=the_flag_that_moved),
             dated_by_the_alert=dated_by_the_alert,
-            readings_cover_the_incident=readings_cover_the_incident
+            minutes_since_the_onset=minutes_since_the_onset
         )) \
         .then(all_of(_each_would_do([reverting(SOME_FLAG)]),
                      _each_ends_the_trying([False])))
@@ -679,7 +703,7 @@ def test_an_action_that_answers_for_itself_does_not_end_the_trying() -> None:
                           flag_changes=[],
                           stale_entry_keys=the_keys_the_check_named),
             dated_by_the_alert=True,
-            readings_cover_the_incident=True
+            minutes_since_the_onset=MinutesSinceTheOnset.READ
         )) \
         .then(all_of(_each_would_do([discarding(SOME_SERVICE)]),
                      _each_ends_the_trying([False])))
@@ -701,7 +725,7 @@ def test_a_candidate_with_nothing_to_act_on_does_not_end_the_trying() -> None:
             Circumstances(service=SOME_SERVICE,
                           flag_changes=nothing_the_candidate_blames_moved),
             dated_by_the_alert=True,
-            readings_cover_the_incident=True
+            minutes_since_the_onset=MinutesSinceTheOnset.READ
         )) \
         .then(all_of(_each_would_do([None, None]),
                      _each_ends_the_trying([False, False])))
@@ -733,7 +757,7 @@ def test_a_change_several_deploys_carried_does_not_end_the_trying() -> None:
                 },
                 onset=the_onset),
             dated_by_the_alert=True,
-            readings_cover_the_incident=True
+            minutes_since_the_onset=MinutesSinceTheOnset.READ
         )) \
         .then(all_of(_each_would_do([None]),
                      _each_ends_the_trying([False])))
@@ -770,27 +794,31 @@ def test_the_circumstances_carry_the_alerts_addresses_beside_the_rounds_historie
 
 
 @pytest.mark.unit
-def test_a_history_nobody_could_read_leaves_no_circumstances() -> None:
-    # The one place this is decided, so the node choosing a candidate and the node
-    # proposing for it cannot come to disagree about it. "I could not find out
-    # what changed" proposes nothing for anything - a restart included.
+def test_a_flag_history_nobody_could_read_is_carried_as_none() -> None:
+    # Beside what was read, which stands. Carried as empty it would say that no flag
+    # moved, and a candidate blaming one would be told the record lacks its change.
+    some_deployments = [a_deployment()]
+
     Scenario() \
         .given(
-            dont_care_alert := Alert(service=SOME_SERVICE,
-                                     alert_name=DONT_CARE_ALERT_NAME)
+            an_alert := Alert(service=SOME_SERVICE, alert_name=DONT_CARE_ALERT_NAME)
         ) \
         .when(lambda: the_circumstances(
-            dont_care_alert, None, [a_deployment()], None, deployment_changes={}, onset=None
+            an_alert, None, some_deployments, None, deployment_changes={}, onset=None
         )) \
-        .then(_there_are_no_circumstances())
+        .then(_the_circumstances_carry(
+            service=SOME_SERVICE,
+            flag_changes=None,
+            stale_entry_keys=(),
+            deployments=some_deployments
+        ))
 
 
 @pytest.mark.unit
-def test_an_alert_naming_no_entries_and_an_unread_platform_carry_neither() -> None:
-    # Both arrive as `None` and both are carried as empty. An alert that mentions
-    # no cache says nothing about entries rather than claiming none is stale, and
-    # the one mode that reads deployments proposes a rollback only where one was
-    # recorded - so neither absence has anything to tell a strategy.
+def test_an_alert_naming_no_entries_carries_none_and_an_unread_platform_is_said_unread() -> None:
+    # Both arrive as `None` and they are not the same thing. An alert that mentions no
+    # cache says nothing about entries, and a platform nobody could read may have
+    # deployed what a candidate blames.
     Scenario() \
         .given(
             an_alert_naming_no_entries := Alert(service=SOME_SERVICE,
@@ -803,7 +831,7 @@ def test_an_alert_naming_no_entries_and_an_unread_platform_carry_neither() -> No
             service=SOME_SERVICE,
             flag_changes=[],
             stale_entry_keys=(),
-            deployments=[]
+            deployments=None
         ))
 
 
@@ -853,11 +881,9 @@ def test_the_circumstances_carry_the_diffs_read_and_when_the_incident_began() ->
 
 @pytest.mark.unit
 def test_a_placement_nobody_could_read_is_carried_as_none() -> None:
-    # Unlike the deploy history, never as empty. An empty placement says the
+    # Never as empty, for the histories' reason. An empty placement says the
     # service runs on no pod, and a strategy deciding from it finds no replica
-    # that moved - which is an outage read as an all-clear. The flag history is
-    # what decides whether there are circumstances at all, so this leaves them
-    # standing and says only that the placement is unknown.
+    # that moved - which is an outage read as an all-clear.
     Scenario() \
         .given(
             dont_care_alert := Alert(service=SOME_SERVICE,
@@ -870,14 +896,8 @@ def test_a_placement_nobody_could_read_is_carried_as_none() -> None:
 
 
 def _the_circumstances_hold(deployment_changes: dict[str, DeploymentChanges],
-                            onset: datetime | None) -> Assertion[Circumstances | None]:
-    def assertion(built: Circumstances | None) -> bool:
-        if built is None:
-            raise AssertionError(
-                "Expected circumstances to be built from a readable flag history, "
-                "and there were none."
-            )
-
+                            onset: datetime | None) -> Assertion[Circumstances]:
+    def assertion(built: Circumstances) -> bool:
         if (built.deployment_changes, built.onset) != (deployment_changes, onset):
             raise AssertionError(
                 f"Expected the circumstances to hold what each deployment changed, "
@@ -892,14 +912,8 @@ def _the_circumstances_hold(deployment_changes: dict[str, DeploymentChanges],
 
 def _the_circumstances_hold_the_placement(
     expected: RecordedPlacement | None
-) -> Assertion[Circumstances | None]:
-    def assertion(built: Circumstances | None) -> bool:
-        if built is None:
-            raise AssertionError(
-                "Expected circumstances to be built from a readable flag history, "
-                "and there were none."
-            )
-
+) -> Assertion[Circumstances]:
+    def assertion(built: Circumstances) -> bool:
         if built.placement != expected:
             raise AssertionError(
                 f"Expected the circumstances to hold the placement {expected!r}, "
@@ -974,30 +988,25 @@ def _each_ends_the_trying(expected: list[bool]) -> Assertion[list[WhatWouldBeTri
 
 
 def _the_circumstances_carry(service: str,
-                             flag_changes: list[FlagChange],
+                             flag_changes: list[FlagChange] | None,
                              stale_entry_keys: tuple[str, ...],
-                             deployments: list[ChangeEvent]
-                             ) -> Assertion[Circumstances | None]:
+                             deployments: list[ChangeEvent] | None
+                             ) -> Assertion[Circumstances]:
     """Every field compared, and every one that differs reported.
 
-    Compared as lists, because what is asserted is which items arrive in which
-    order - not which kind of sequence happens to hold them.
+    A history is compared as a list, or as the `None` that says nobody could read
+    it: what is asserted is which items arrive in which order, not which kind of
+    sequence happens to hold them.
     """
-    def assertion(built: Circumstances | None) -> bool:
-        if built is None:
-            raise AssertionError(
-                "Expected circumstances to be built from a readable flag history, "
-                "and there were none."
-            )
-
+    def assertion(built: Circumstances) -> bool:
         wrong = [
             f"{name} expected {expected}, got {got}"
             for name, expected, got in (
                 ("service", service, built.service),
-                ("flag_changes", flag_changes, list(built.flag_changes)),
+                ("flag_changes", flag_changes, _as_a_list(built.flag_changes)),
                 ("stale_entry_keys", list(stale_entry_keys),
                  list(built.stale_entry_keys)),
-                ("deployments", deployments, list(built.deployments))
+                ("deployments", deployments, _as_a_list(built.deployments))
             )
             if expected != got
         ]
@@ -1013,17 +1022,8 @@ def _the_circumstances_carry(service: str,
     return assertion
 
 
-def _there_are_no_circumstances() -> Assertion[Circumstances | None]:
-    def assertion(built: Circumstances | None) -> bool:
-        if built is not None:
-            raise AssertionError(
-                f"Expected no circumstances where the flag history could not be "
-                f"read, got {built!r}."
-            )
-
-        return True
-
-    return assertion
+def _as_a_list[T](history: Sequence[T] | None) -> list[T] | None:
+    return None if history is None else list(history)
 
 
 def _the_candidate_taken_up_is(expected: Hypothesis) -> Assertion[Chosen]:

@@ -15,7 +15,7 @@ from datetime import UTC, datetime
 from enum import Enum
 
 import pytest
-from argus_testkit import Assertion, Scenario, the_answer_was
+from argus_testkit import Assertion, Scenario, all_of, the_answer_was
 from core import parse_iso
 from core.models import AlarmClaim, Alert, IncidentStatus, Reference
 from evidence_contract import (
@@ -39,6 +39,7 @@ from investigation_contract import (
     FailureMode,
     HowTheMinuteIsKnown,
     Hypothesis,
+    MinutesSinceTheOnset,
     Reading,
     RetrievalChannel,
 )
@@ -131,6 +132,18 @@ A_DISPROOF_AS_SAVED = (
     b"\xaeminutes_judged\xcc\xb5\xb3model_validate_json"
 )
 A_ROUND_S_EVIDENCE_AS_SAVED = (
+    b"\xc8\x01\xbf\x05\x94\xb7orchestrator.walk.state\xadRoundEvidence\x85\xacflag_changes"
+    b"\x91\x85\xa4flag\xa9some-flag\xa7enabled\xc3\xaboccurred_at\xb42026-12-14T20:23:41Z"
+    b"\xa5actor\xa5admin\xadmade_by_argus\xc2\xabdeployments\x91\x86\xa4kind\xc72\x00\x93"
+    b"\xbeevidence_contract.change_event\xaaChangeKind\xa6deploy\xaboccurred_at\xb42026-12-"
+    b"14T16:23:41Z\xa9reference\xa89f4c1e7b\xa7summary\xb1deployed 9f4c1e7b\xa5actor\xa4kuk"
+    b"i\xafrevision_source\xc0\xa9placement\xc0\xacdependencies\x90\xb7minutes_since_the_on"
+    b"set\xc7:\x00\x93\xbeinvestigation_contract.minutes\xb4MinutesSinceTheOnset\xa4read"
+    b"\xb3model_validate_json"
+)
+# The same evidence as a release saved it while a read of the metrics had two answers, with
+# yes for whether the readings cover the incident.
+EVIDENCE_SAVED_WITH_TWO_ANSWERS = (
     b"\xc8\x01\x87\x05\x94\xb7orchestrator.walk.state\xadRoundEvidence\x85\xacflag_change"
     b"s\x91\x85\xa4flag\xa9some-flag\xa7enabled\xc3\xaboccurred_at\xb42026-12-14T20:23:41"
     b"Z\xa5actor\xa5admin\xadmade_by_argus\xc2\xabdeployments\x91\x86\xa4kind\xc72\x00"
@@ -139,6 +152,9 @@ A_ROUND_S_EVIDENCE_AS_SAVED = (
     b"r\xa4kuki\xafrevision_source\xc0\xa9placement\xc0\xacdependencies\x90\xbbreadings_c"
     b"over_the_incident\xc3\xb3model_validate_json"
 )
+# How msgpack writes a yes and a no.
+SAVED_YES = b"\xc3"
+SAVED_NO = b"\xc2"
 
 
 @pytest.mark.unit
@@ -213,6 +229,30 @@ def test_a_walk_with_its_moments_saved_as_text_is_read_and_saved_again_the_same(
 
 
 @pytest.mark.unit
+@pytest.mark.parametrize(("covered", "known"), [
+    (SAVED_YES, MinutesSinceTheOnset.READ),
+    (SAVED_NO, MinutesSinceTheOnset.NONE_PUBLISHED)
+], ids=["read", "none-published"])
+def test_a_walk_saved_while_a_read_had_two_answers_is_read_with_the_one_it_went_by(
+    covered: bytes, known: MinutesSinceTheOnset
+) -> None:
+    # The old field is one this release does not have, and a name nobody reads is
+    # dropped: a no would come back as the default, and the gate would leave to a person
+    # an action the walk was about to take. What the round read beside it is kept.
+    serializer = the_walks_serializer()
+    saved = _saved_saying(EVIDENCE_SAVED_WITH_TWO_ANSWERS, "readings_cover_the_incident", covered)
+
+    Scenario() \
+        .given(saved) \
+        .when(lambda: _a_walk_resumed_with(serializer.loads_typed((A_SAVED_KIND, saved)))) \
+        .then(all_of(
+            _it_knows_of_the_minutes(known),
+            _it_kept_the_moves_of([SOME_FLAG]),
+            _it_kept_the_deploys_of(["9f4c1e7b"])
+        ))
+
+
+@pytest.mark.unit
 def test_the_types_a_walk_saves_are_every_model_and_enum_it_can_hold() -> None:
     # Held against states that between them hold everything: a type missing from
     # the list is read as a plain value with a warning, and one held by none of
@@ -259,6 +299,59 @@ def _a_walk_holding_everything(action: Action = SOME_REVERT,
         fix_found=True,
         steps=1
     )
+
+
+def _saved_saying(saved: bytes, field: str, value: bytes) -> bytes:
+    """What was saved, with the one byte after `field`'s name saying `value` instead."""
+    where = saved.index(field.encode()) + len(field)
+
+    return saved[:where] + value + saved[where + 1:]
+
+
+def _a_walk_resumed_with(evidence: object) -> IncidentState:
+    """The state LangGraph builds from what it read, with `evidence` for the round's."""
+    return IncidentState.model_validate({
+        **dict(_a_walk_holding_everything()), "evidence": evidence
+    })
+
+
+def _it_knows_of_the_minutes(expected: MinutesSinceTheOnset) -> Assertion[IncidentState]:
+    def assertion(walk: IncidentState) -> bool:
+        if walk.evidence.minutes_since_the_onset is not expected:
+            raise AssertionError(
+                f"Expected the walk to know of the incident's minutes [{expected}], and "
+                f"it knows [{walk.evidence.minutes_since_the_onset}]."
+            )
+
+        return True
+
+    return assertion
+
+
+def _it_kept_the_moves_of(flags: Sequence[str]) -> Assertion[IncidentState]:
+    def assertion(walk: IncidentState) -> bool:
+        kept = [change.flag for change in walk.evidence.flag_changes or []]
+
+        if kept != list(flags):
+            raise AssertionError(f"Expected the moves of {flags} kept, got those of {kept}.")
+
+        return True
+
+    return assertion
+
+
+def _it_kept_the_deploys_of(revisions: Sequence[str]) -> Assertion[IncidentState]:
+    def assertion(walk: IncidentState) -> bool:
+        kept = [deploy.reference for deploy in walk.evidence.deployments or []]
+
+        if kept != list(revisions):
+            raise AssertionError(
+                f"Expected the deploys of {revisions} kept, got those of {kept}."
+            )
+
+        return True
+
+    return assertion
 
 
 def _a_hypothesis(mode: FailureMode) -> Hypothesis:
@@ -309,7 +402,7 @@ def _evidence_of_everything() -> RoundEvidence:
         dependencies=[ServiceDependency(name="some-dependency", purpose="some purpose",
                                         host="some-host", owner="some-team",
                                         ownership="internal")],
-        readings_cover_the_incident=False
+        minutes_since_the_onset=MinutesSinceTheOnset.NOT_READ
     )
 
 

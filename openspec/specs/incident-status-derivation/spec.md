@@ -33,7 +33,23 @@ inference would make the auditable part of an incident depend on a sampled call.
 
 #### Scenario: A walk out of candidates and rounds yields fixing
 
-- **GIVEN** a state with no untried candidate and no investigation round left
+- **GIVEN** a state with no untried candidate and no investigation round left,
+  where something was tried or a candidate was refused for something other than a
+  record nobody could read
+- **WHEN** the status is derived
+- **THEN** it is `fixing`
+
+#### Scenario: Nothing tried and every candidate refused for an unread record yields escalated
+
+- **GIVEN** a state with no untried candidate and no attempt, whose every candidate
+  that names a cause was refused for a record nobody could read
+- **WHEN** the status is derived
+- **THEN** it is `escalated`
+
+#### Scenario: A later round refused for an unread record yields fixing
+
+- **GIVEN** a state holding a refuted attempt, whose latest round names only
+  candidates refused for a record nobody could read, and which buys no further round
 - **WHEN** the status is derived
 - **THEN** it is `fixing`
 
@@ -182,8 +198,8 @@ reaching Code-Fix SHALL go on to the postmortem.
 ### Requirement: An action named and not taken is derived as `RECOMMENDED`, wherever the walk got to afterwards
 
 The system SHALL derive `RECOMMENDED` from a state in which an action was named
-and refused as unconfirmable, and SHALL derive it in preference to the status the
-rest of that walk would otherwise produce.
+and refused as unconfirmable, or because the metrics could not be read, and SHALL
+derive it in preference to the status the rest of that walk would otherwise produce.
 
 An incident of this kind still goes on to Code-Fix - the fault is in the code
 whether or not anybody may act on it - with its status already `RECOMMENDED`,

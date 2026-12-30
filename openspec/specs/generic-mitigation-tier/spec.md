@@ -85,15 +85,17 @@ approval step.
 - **THEN** it is allowed
 
 ### Requirement: A determined mode Argus takes nothing for is refused for its own reason
-The system SHALL distinguish four silences at the gate. An incident whose
+The system SHALL distinguish five silences at the gate. An incident whose
 hypothesis names no mode, or whose mode names no action anything could
 identify, SHALL be refused as evidence that did not say what to act on. An
 incident whose hypothesis names the change it blames, under a mitigation that
 undoes a recorded change, where the record that was read holds no such change,
-SHALL be refused as a named change the record does not hold. An incident whose
-mode *is* determined, and for which Argus takes no member of the closed set of
-generic mitigations, SHALL be refused for the reason it takes none: the fault
-is in a service another company runs, which nothing Argus may do reaches; or
+SHALL be refused as a named change the record does not hold. One whose mitigation
+is worked out from a record nobody could read SHALL be refused as that, naming the
+record: the flag history, the deploy history, both, or where the replicas run. An
+incident whose mode *is* determined, and for which Argus takes no member of the
+closed set of generic mitigations, SHALL be refused for the reason it takes none:
+the fault is in a service another company runs, which nothing Argus may do reaches; or
 the one action that reaches it would undo a change somebody meant. An incident
 with an action that was proposed and addressed outside what Argus may touch
 SHALL be refused as an action outside its reach.
@@ -101,11 +103,11 @@ SHALL be refused as an action outside its reach.
 The distinction SHALL be published on the refusal and SHALL reach the candidate's
 own row, the timeline and the postmortem in words a reader can act on: the first
 says somebody has to work out what to do, the second says undoing the named
-change is left to a person, the third says somebody outside this system has to
-do it and why, and the fourth says Argus knew what to do and was not permitted
-to do it there.
+change is left to a person, the third says so too and which record to read first,
+the fourth says somebody outside this system has to do it and why, and the fifth
+says Argus knew what to do and was not permitted to do it there.
 
-Which of the four a refusal is, and which reason a mode carries, SHALL be
+Which of the five a refusal is, and which reason a mode carries, SHALL be
 answered by the policy that holds the set of mitigations and the bound on what
 may be addressed, not by the gate keeping a second copy of either. Every mode
 SHALL have either a mitigation or a reason it has none, and never both.
@@ -138,6 +140,20 @@ SHALL have either a mitigation or a reason it has none, and never both.
 - **THEN** the refusal says the change the candidate names is not in the record
   of what changed and undoing it is left to a person, and nothing says Argus
   has no mitigation for a flag
+
+#### Scenario: A record nobody could read is named
+- **GIVEN** a hypothesis naming `feature-flag-toggle` and the flag it blames, with
+  the provider's record unreadable
+- **WHEN** the gate is reached with no proposed action
+- **THEN** the refusal says the history of the flags could not be read and undoing
+  the change is left to a person, and the next candidate is tried
+
+#### Scenario: Every candidate refused for an unread record goes to a person
+- **GIVEN** an incident whose every candidate that names a cause is refused for a
+  record nobody could read, and on which nothing was tried
+- **WHEN** no further candidate remains to try
+- **THEN** the incident ends escalated without Code-Fix, naming each record that
+  could not be read once, with a postmortem
 
 #### Scenario: An action outside the estate is refused in its own words
 - **GIVEN** a proposed action of an admitted kind, addressed to a service outside

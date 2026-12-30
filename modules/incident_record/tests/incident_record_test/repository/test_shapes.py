@@ -74,6 +74,35 @@ def test_a_postmortem_is_written_past_its_first_shape() -> None:
 
 
 @pytest.mark.unit
+def test_a_postmortem_from_before_a_record_could_be_said_unread_is_passed_on_as_it_stands(
+) -> None:
+    # A step it refused then was refused for a reason that is still one, so nothing is
+    # rewritten. The step is there for the release before, which cannot read the new ones.
+    before_the_step = FIRST_SHAPE + 1
+    from_before: Stored = {"resolution": [{"refused": "no-mitigation-proposed"}]}
+
+    Scenario() \
+        .given(from_before) \
+        .when(lambda: (RECORD_SHAPES.current(POSTMORTEM) > before_the_step,
+                       up_to_date(POSTMORTEM, before_the_step, from_before, RECORD_SHAPES))) \
+        .then(the_answer_was((True, from_before)))
+
+
+@pytest.mark.unit
+def test_a_postmortem_from_before_the_metrics_could_be_said_unread_is_passed_on_as_it_stands(
+) -> None:
+    # As the case before this one, of the reason that came after.
+    before_the_step = FIRST_SHAPE + 2
+    from_before: Stored = {"resolution": [{"refused": "flag-history-not-read"}]}
+
+    Scenario() \
+        .given(from_before) \
+        .when(lambda: (RECORD_SHAPES.current(POSTMORTEM) > before_the_step,
+                       up_to_date(POSTMORTEM, before_the_step, from_before, RECORD_SHAPES))) \
+        .then(the_answer_was((True, from_before)))
+
+
+@pytest.mark.unit
 def test_what_puts_a_change_back_is_written_past_its_first_shape() -> None:
     # A flag's came to say whose the flag is. A release that does not know that would
     # pass over it, and put the flag back in the project every flag was in.

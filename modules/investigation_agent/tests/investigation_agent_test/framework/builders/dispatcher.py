@@ -23,6 +23,7 @@ from investigation_agent.retrieval import (
     RolloutFetcher,
 )
 from investigation_agent.tools import Dispatcher
+from investigation_contract import MinutesSinceTheOnset
 
 from investigation_agent_test.framework.builders.configuration import (
     some_evidence_windows,
@@ -46,7 +47,8 @@ def a_dispatcher(reads_metrics: Mock | None = None,
                  reads_a_deployment: Mock | None = None,
                  reads_the_rollout: Mock | None = None,
                  alert_time: datetime | None = AN_ALERT_MOMENT,
-                 *, readings_cover_the_incident: bool = True,
+                 *,
+                 minutes_since_the_onset: MinutesSinceTheOnset = MinutesSinceTheOnset.READ,
                  rule: str | None = None,
                  narrator: Narrator | None = None) -> Dispatcher:
     """A dispatcher whose unnamed channels answer with nothing.
@@ -63,9 +65,10 @@ def a_dispatcher(reads_metrics: Mock | None = None,
     real case - an alert that never said when it started - and it changes where
     a default log window ends.
 
-    `readings_cover_the_incident` is a parameter for the same reason: a window
-    that stops before the incident's own minutes dates the onset off the last
-    reading there was, and it changes where a default change window ends.
+    `minutes_since_the_onset` is a parameter for the same reason: a service that
+    published none of the incident's own minutes has its onset dated off the last
+    reading there was, and it changes where a default change window ends. It is
+    about `AN_ONSET`, and so is what a later read of the metrics says instead.
 
     `rule` is absent by default because most tool tests are about a channel the
     rule has nothing to do with. It is a parameter because the metrics channel
@@ -80,7 +83,8 @@ def a_dispatcher(reads_metrics: Mock | None = None,
         onset=AN_ONSET,
         alert_time=alert_time,
         rule=rule,
-        readings_cover_the_incident=readings_cover_the_incident,
+        minutes_since_the_onset=minutes_since_the_onset,
+        asked_since=AN_ONSET,
         settings=some_investigation_settings(),
         windows=some_evidence_windows(),
         fetch_metrics=reads_metrics or create_autospec(
