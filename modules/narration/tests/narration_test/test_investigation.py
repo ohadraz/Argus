@@ -917,6 +917,27 @@ def test_every_signal_a_window_is_judged_on_is_said_as_the_metrics_table_heads_i
 
 
 @pytest.mark.unit
+def test_a_disproof_that_does_not_speak_for_the_memory_says_so() -> None:
+    # A list one signal shorter is nothing a reader would miss it from.
+    some_disproof = AlarmDisproven(
+        incident_id=new_id(),
+        condition="dont care",
+        signals_judged=tuple(name for name in THE_JUDGED_SIGNALS if name != "memory_used_bytes"),
+        earliest_minute=to_iso(SOME_FIRST_MINUTE_JUDGED_AT),
+        latest_minute=to_iso(SOME_LAST_MINUTE_JUDGED_AT),
+        minutes_judged=SOME_MINUTES_JUDGED
+    )
+
+    Scenario() \
+        .given(some_disproof) \
+        .when(lambda: build_narration([some_disproof])) \
+        .then(the_only_line_says(
+            "The rule fired rather than the service failing. The memory in use was not reported "
+            "in every minute, so nothing here says that it did not move"
+        ))
+
+
+@pytest.mark.unit
 def test_a_read_that_went_unanswered_names_what_was_asked_and_the_minute() -> None:
     # The stretch of an incident with the least to show for itself is the wait
     # after an action, and a pass that could not read the service leaves no

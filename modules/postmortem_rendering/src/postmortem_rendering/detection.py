@@ -10,10 +10,11 @@ from __future__ import annotations
 from datetime import timedelta
 
 from core.models import Alert
+from evidence_contract import THE_MEMORY_WENT_UNREAD
 from narration import shorter_than_the_rules_wait
 from postmortem_contract import Detection, PostmortemDocument
 from pydantic import BaseModel, ConfigDict
-from wording import said_as_a_span
+from wording import as_a_sentence_opens, said_as_a_span
 
 from postmortem_rendering.impact import the_alert_s_own_finding
 from postmortem_rendering.lines import Line, Role, Run
@@ -52,8 +53,10 @@ def the_detection(postmortem: PostmortemDocument, alert: Alert) -> DetectionSect
                 Run(text=f". {alert.alert_name} fired at ")]
     elif postmortem.disproven_at is not None:
         # Not unknown: the window was read, and no minute of it departed.
+        unread = (f"{as_a_sentence_opens(THE_MEMORY_WENT_UNREAD)}. "
+                  if detection.memory_unread else "")
         runs = [Run(text=f"There was no onset: no minute departed from the baseline. "
-                         f"{alert.alert_name} fired at ")]
+                         f"{unread}{alert.alert_name} fired at ")]
     else:
         runs = [Run(text=f"The onset is unknown. {alert.alert_name} fired at ")]
 

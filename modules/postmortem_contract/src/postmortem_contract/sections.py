@@ -517,6 +517,10 @@ class Detection(BaseModel):
     could read it - written by code, because a write-up whose model was told
     only that nobody was paged said nobody was told at all. `None` where no
     post was accepted, and in a document written before it was carried.
+
+    `memory_unread` is whether a minute of the metrics lacked the memory in use, so that
+    no minute having departed is said of the rest of what was measured. `False` in a
+    document written before it was carried: every minute had it then.
     """
 
     alerted_at: datetime
@@ -528,6 +532,7 @@ class Detection(BaseModel):
     rule_wait_unread: bool = False
     held_before_the_onset: bool | None = None
     first_told: FirstTold | None = None
+    memory_unread: bool = False
 
     @model_validator(mode="after")
     def _a_wait_read_is_not_unread(self) -> Detection:

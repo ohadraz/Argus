@@ -68,7 +68,8 @@ class BucketRow(BaseModel):
     # it in. A byte count is the wrong thing to put in a table a reader scans
     # for a climb: nine digits changing in their middle is a column nobody can
     # see a trend in.
-    memory: str
+    # `None` where neither the use nor the limit was reported.
+    memory: str | None = None
     # What the service's CPU was doing, in cores and against the capacity it had.
     # Rendered rather than reported for the reason memory is, and with one thing
     # memory does not need: usage clamps at capacity, so a saturated minute is two
@@ -84,8 +85,8 @@ class BucketRow(BaseModel):
     cache_hit_ratio: str | None = None
     # When the process serving the minute began, as measured. Carried for the
     # comparison that finds a restart rather than to be read: a column of epoch
-    # seconds is a column nobody scans.
-    process_start_time_seconds: float
+    # seconds is a column nobody scans. `None` where nobody reported it.
+    process_start_time_seconds: float | None = None
     # Whether this minute was served by a process that began later than the one
     # serving the minute before it on the page - the restart, marked in the
     # minute it happened. Only later: a restart only ever moves the start
@@ -143,20 +144,21 @@ def in_minute_order(rows: Iterable[BucketRow]) -> list[BucketRow]:
     is the first row the new process shows on. Never where it began earlier:
     a restart only moves the start later, and a start that moved earlier is
     the newest replicas going - a scale-out put back - with every process
-    still serving one that was serving already. The first row is never
-    marked: nothing above it on the page had a process to be replaced.
+    still serving one that was serving already. A row that does not say when its
+    process began is not marked, and the next that does is compared with the last
+    above it that did. The first that does is never marked: nothing above it on the
+    page had a process known to be replaced.
     """
     ordered = sorted(rows, key=lambda row: row.bucket_id)
+    starts = [(row.bucket_id, row.process_start_time_seconds) for row in ordered
+              if row.process_start_time_seconds is not None]
+    restarted = {minute for (_, before), (minute, began) in pairwise(starts) if began > before}
 
-    return ordered[:1] + [
-        row.model_copy(update={"restarted": True})
-        if row.process_start_time_seconds > above.process_start_time_seconds
-        else row
-        for above, row in pairwise(ordered)
-    ]
+    return [row.model_copy(update={"restarted": True}) if row.bucket_id in restarted else row
+            for row in ordered]
 
 
-def _memory_said(used_bytes: int, limit_bytes: int | None) -> str:
+def _memory_said(used_bytes: int | None, limit_bytes: int | None) -> str | None:
     """What the service was using, against what it was allowed.
 
     The limit is said beside the usage rather than left to be looked up: a
@@ -164,7 +166,13 @@ def _memory_said(used_bytes: int, limit_bytes: int | None) -> str:
     of this column is how close to the ceiling it has got. A deployment with no
     limit configured has no ceiling to be close to, and the usage is said
     alone - not against a zero that would read as a service already over.
+
+    A use nobody reported is said to be that beside the limit, and is `None` where that
+    is unknown too, as the CPU's is.
     """
+    if used_bytes is None:
+        return f"not reported, of {_a_size(limit_bytes)}" if limit_bytes is not None else None
+
     if limit_bytes is None:
         return _a_size(used_bytes)
 

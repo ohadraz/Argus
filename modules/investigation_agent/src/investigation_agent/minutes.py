@@ -34,14 +34,32 @@ _WHAT_AN_EMPTY_CPU_CELL_IS: Final = (
     "reported rather than one the service does not have."
 )
 
+_WHAT_AN_EMPTY_MEMORY_CELL_IS: Final = (
+    "Every service uses memory too, so an empty cell under memory_used_bytes is a use "
+    "nobody reported: what the memory did in that minute is unknown, and it is no sign "
+    "that the memory held still."
+)
+_WHAT_AN_EMPTY_START_CELL_IS: Final = (
+    "An empty cell under process_start_time_seconds is a start nobody reported: a "
+    "restart in that minute would not show in the rows, so none showing says nothing "
+    "of whether there was one."
+)
+
 
 def what_an_empty_cell_is(metric_buckets: list[MetricBucket]) -> str:
-    """What the empty cells of these minutes' rows say, for beside the rows - and of
-    an empty cell for the CPU in use, where a minute has one, that it is unknown."""
-    if all(bucket.cpu_used_cores is not None for bucket in metric_buckets):
-        return WHAT_AN_EMPTY_CELL_IS
+    """What the empty cells of these minutes' rows say, for beside the rows - and of an
+    empty cell for the CPU in use, the memory in use or the process's start, each only
+    where a minute has one, that it is unknown."""
+    what_is_unknown = {
+        "cpu_used_cores": _WHAT_AN_EMPTY_CPU_CELL_IS,
+        "memory_used_bytes": _WHAT_AN_EMPTY_MEMORY_CELL_IS,
+        "process_start_time_seconds": _WHAT_AN_EMPTY_START_CELL_IS
+    }
 
-    return f"{WHAT_AN_EMPTY_CELL_IS} {_WHAT_AN_EMPTY_CPU_CELL_IS}"
+    return " ".join([WHAT_AN_EMPTY_CELL_IS, *(
+        said for figure, said in what_is_unknown.items()
+        if any(getattr(bucket, figure) is None for bucket in metric_buckets)
+    )])
 
 
 def what_the_rules_reading_is(rule: str | None,

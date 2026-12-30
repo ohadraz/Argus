@@ -327,6 +327,20 @@ def test_metrics_that_cannot_be_read_leave_the_rise_unknown_and_the_money_alone(
 
 
 @pytest.mark.unit
+@pytest.mark.parametrize("unread", [True, False])
+def test_a_memory_missing_from_a_minute_read_is_measured_as_unread(*, unread: bool) -> None:
+    a_window = [a_bucket(at=ONSET + minute * A_MINUTE, error_rate=0.0) for minute in range(3)]
+
+    if unread:
+        a_window[1] = a_window[1].model_copy(update={"memory_used_bytes": None})
+
+    Scenario() \
+        .given(sources := some_sources(metrics=create_autospec(Metrics, return_value=a_window))) \
+        .when(lambda: measure(an_evidence_bundle(), sources).memory_unread) \
+        .then(the_answer_was(unread))
+
+
+@pytest.mark.unit
 def test_metrics_that_cannot_be_read_say_why_the_rise_is_unknown() -> None:
     # An unknown rise alone leaves the reader to guess: an empty read and a read
     # that held no calm minute are different gaps, and only one is an outage.

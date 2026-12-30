@@ -24,7 +24,8 @@ class MetricsSource(Protocol):
     Raises `MetricsSourceUnavailable` where the source cannot be read, holds
     another service's metrics with nothing to tell the two apart, or answers for some
     figures of a service and never for another, which it then has under some other name.
-    The CPU in use is no such figure: where nobody reports it, the minutes come without.
+    What a service has and perhaps nobody reports (`MAY_GO_UNREPORTED`) is no such
+    figure: the minutes come without it.
     An empty list already means a window nobody heard from - of a service that is down
     or new, or whose samples aged out or were never taken - and another service's
     minutes would come back in the shape of a right answer. A source asked by names that

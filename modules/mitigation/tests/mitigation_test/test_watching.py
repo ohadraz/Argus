@@ -22,7 +22,7 @@ from argus_testkit import (
 )
 from core import Now, Sleep, new_id, the_minute, to_iso
 from core.still_wanted import StillWanted
-from evidence_contract import AlertRuleStanding, MetricBucket, ServiceUnderRule
+from evidence_contract import AlertRuleStanding, MetricBucket, RuleReading, ServiceUnderRule
 from incident_events import (
     AwaitingRecovery,
     IncidentEvent,
@@ -2159,6 +2159,29 @@ def test_a_restart_is_not_confirmed_by_a_window_that_never_departed() -> None:
 
 
 @pytest.mark.unit
+def test_nothing_having_departed_is_not_said_of_a_memory_nobody_read() -> None:
+    # Read by the next round of the investigation: told that nothing departed, it takes a
+    # leak for ruled out.
+    a_window = [bucket.model_copy(update={"memory_used_bytes": None})
+                for bucket in a_window_that_never_departed()]
+
+    Scenario() \
+        .given(a_window) \
+        .when(
+            lambda: what_watching_the_service_settled(
+                _metrics_reading(a_window), an_action_in_force_at_once,
+                **_watched_with(action_type=RESTART_SERVICE),
+                now=a_clock_that_runs_out_after_one_look(ACTION_TIME)
+            )
+        ) \
+        .then(all_of(
+            _the_verdict_is(Verdict.REFUTED),
+            _the_reason_mentions("no improvement for it to show - the memory in use was not "
+                                 "reported in every minute")
+        ))
+
+
+@pytest.mark.unit
 def test_a_verdict_reached_on_the_actions_own_receipt_announces_no_wait() -> None:
     # The receipt settles the action on the first window that comes back, and
     # reads no minute to do it. Announced, the page said it was waiting "from
@@ -2313,10 +2336,14 @@ class _AWatchOf(_WatchedWith):
     now: Now
 
 
-def _a_watch_of(incident: _ALongIncident, **instead: Unpack[_Instead]) -> _AWatchOf:
+def _a_watch_of(incident: _ALongIncident,
+                *,
+                reading: list[MetricBucket] | None = None,
+                **instead: Unpack[_Instead]) -> _AWatchOf:
     """What the watch is handed to judge `incident` at the look its deadline is
-    owed, for an incident its metrics dated unless a case says otherwise."""
-    window = incident.minutes()
+    owed, for an incident its metrics dated unless a case says otherwise. `reading` is what
+    was read of its minutes, left out where all of them were."""
+    window = reading if reading is not None else incident.minutes()
     acted_at = incident.the_action_was_at()
     watched_with = _watched_with(acted_from=acted_at,
                                  incident_began=_dated_from(window[incident.its_first_minute()]))
@@ -2434,6 +2461,93 @@ def test_a_window_that_cannot_say_whether_the_action_helped_is_handed_to_a_perso
         ))
 
 
+# A calm the onset leaves enough minutes of, and too few that say what the figure read in
+# half of them is usually at.
+_CALM_ENOUGH_READ_WHOLE = 38
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("rule_over_the_cpu", [
+    pytest.param(False, id="the memory"),
+    pytest.param(True, id="the CPU a rule pages over")
+])
+def test_an_incident_in_a_figure_seldom_read_before_it_is_not_said_to_be_as_it_was_before(
+    *, rule_over_the_cpu: bool
+) -> None:
+    # The service was calm. What its figure usually is was read in nineteen minutes, so it
+    # is drawn from minutes of the incident as well, and nothing rises above that.
+    incident = _ALongIncident([(60, _HEAVY)], since=_HEAVY,
+                              window=_CALM_ENOUGH_READ_WHOLE + 60 + _FROM_THE_ACTION_ON)
+    a_window = _read_in_every_other_minute_of(_CALM_ENOUGH_READ_WHOLE, (
+        _with_its_memory_as_a_rules_cpu(incident.minutes()) if rule_over_the_cpu
+        else incident.minutes()
+    ))
+
+    Scenario() \
+        .given(a_window) \
+        .when(lambda: what_watching_the_service_settled(**_a_watch_of(
+            incident, reading=a_window
+        ))) \
+        .then(all_of(
+            _the_verdict_is(Verdict.ESCALATED),
+            _the_reason_mentions("too few minutes from before the incident")
+        ))
+
+
+@pytest.mark.unit
+def test_errors_unsettled_before_are_said_to_be_however_little_of_the_memory_was_read() -> None:
+    # The errors are the incident, and every minute of them was read.
+    incident = _ALongIncident([(240, _FAILING)], since=_FAILING, before=_an_older_episode(5))
+    a_window = _read_in_every_other_minute_of(
+        _CALM_ENOUGH_READ_WHOLE, _with_no_memory_until(incident.its_first_minute()
+                                                       - _CALM_ENOUGH_READ_WHOLE,
+                                                       incident.minutes()),
+        starting_at=incident.its_first_minute() - _CALM_ENOUGH_READ_WHOLE
+    )
+
+    Scenario() \
+        .given(a_window) \
+        .when(lambda: what_watching_the_service_settled(**_a_watch_of(
+            incident, reading=a_window
+        ))) \
+        .then(all_of(
+            _the_verdict_is(Verdict.ESCALATED),
+            _the_reason_mentions("as unsettled in the minutes before the incident")
+        ))
+
+
+def _with_its_memory_as_a_rules_cpu(minutes: list[MetricBucket]) -> list[MetricBucket]:
+    """These minutes with the memory's shape in the CPU, which the paging rule is over, and
+    the memory itself calm."""
+    def cores(bucket: MetricBucket) -> float:
+        return 0.3 * (bucket.memory_used_bytes or 0) / CALM_MEMORY_BYTES
+
+    return [bucket.model_copy(update={
+        "memory_used_bytes": CALM_MEMORY_BYTES,
+        "cpu_used_cores": cores(bucket),
+        "rule_reading": RuleReading(value=cores(bucket), worse_when="above", line=None)
+    }) for bucket in minutes]
+
+
+def _read_in_every_other_minute_of(calm_minutes: int,
+                                   minutes: list[MetricBucket],
+                                   *,
+                                   starting_at: int = 0) -> list[MetricBucket]:
+    """`minutes` with the figures that can go unreported missing from every other one of
+    these."""
+    unread = range(starting_at, starting_at + calm_minutes, 2)
+    the_figures = (["cpu_used_cores", "rule_reading"] if minutes[-1].rule_reading is not None
+                   else ["memory_used_bytes"])
+
+    return [bucket.model_copy(update=dict.fromkeys(the_figures)) if index in unread else bucket
+            for index, bucket in enumerate(minutes)]
+
+
+def _with_no_memory_until(minute: int, minutes: list[MetricBucket]) -> list[MetricBucket]:
+    return [bucket.model_copy(update={"memory_used_bytes": None}) if index < minute else bucket
+            for index, bucket in enumerate(minutes)]
+
+
 _MOST_REQUESTS_FAIL = _Reads(error_rate=0.6)
 _A_TENTH_FAILS = _Reads(error_rate=0.1)
 _ANOTHER_PROCESS_STARTED_AT = WINDOW_START.timestamp() + _AN_HOUR_IN_SECONDS
@@ -2452,11 +2566,12 @@ class _AServiceAsItRuns:
     `since` at a time from the first whole one after the action, the last of them for
     good. The clock and the sleeper move it on, its metrics come a minute late, the
     first `unread_for` minutes of asking for them go unanswered, and the change is in
-    force once `rolls_out_for` whole minutes have passed."""
+    force once `rolls_out_for` whole minutes have passed. Where `a_new_process` is
+    `None`, nobody reports when its process began."""
 
     def __init__(self, during: list[_Stretch], since: list[_Reads],
                  before: tuple[_Stretch, ...] = (),
-                 *, a_new_process: bool = False, unread_for: int = 0,
+                 *, a_new_process: bool | None = False, unread_for: int = 0,
                  rolls_out_for: int = 0) -> None:
         self._incident = _ALongIncident(during, since=_CALM, before=before)
         self._since = since
@@ -2487,7 +2602,11 @@ class _AServiceAsItRuns:
         before = self._incident.minutes()[:-(_FROM_THE_ACTION_ON - 1)]
         over = (self._now - self.first_whole_minute) // _A_MINUTE - _A_MINUTE_LATE
 
-        return before + [self._read_in(minute) for minute in range(over)]
+        minutes = before + [self._read_in(minute) for minute in range(over)]
+
+        return minutes if self._a_new_process is not None else [
+            bucket.model_copy(update={"process_start_time_seconds": None}) for bucket in minutes
+        ]
 
     def its_rule(self) -> AlertRuleStanding:
         """The rule on its latency, evaluated each minute: normal once none of the
@@ -2810,11 +2929,13 @@ def test_a_look_that_finds_the_rule_still_firing_names_no_minute_of_recovery() -
                  id="a restart that restarted nothing"),
     pytest.param(RESTART_SERVICE, True, Verdict.ESCALATED, "part of what was wrong cleared",
                  id="a restart"),
+    pytest.param(RESTART_SERVICE, None, Verdict.ESCALATED, "part of what was wrong cleared",
+                 id="a restart of a service that reports no start"),
     pytest.param(REVERT_FEATURE_FLAG, False, Verdict.ESCALATED, "part of what was wrong cleared",
                  id="a flag, which starts no process")
 ])
 def test_what_came_back_is_not_put_down_to_a_restart_that_never_happened(
-    action_type: ActionType, verdict: Verdict, because: str, *, a_new_process: bool
+    action_type: ActionType, verdict: Verdict, because: str, *, a_new_process: bool | None
 ) -> None:
     # The errors ended and the memory is as high as it was. Of a restart after which the
     # same process serves, they ended by themselves.

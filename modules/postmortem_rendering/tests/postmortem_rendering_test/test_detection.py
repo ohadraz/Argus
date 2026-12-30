@@ -325,3 +325,24 @@ def test_detection_nobody_recorded_says_so() -> None:
         .then(
             the_answer_was(DetectionSection(line=None,
                                             absent="How it was detected was not recorded.")))
+
+
+@pytest.mark.unit
+def test_no_onset_over_a_memory_nobody_read_says_it_was_not() -> None:
+    Scenario() \
+        .given(
+            some_postmortem := a_postmortem(
+                disproven_at=SOME_ALERT + timedelta(seconds=5),
+                detection=Detection(alerted_at=SOME_ALERT, rule="dont care", onset_at=None,
+                                    gap=None, memory_unread=True))
+        ) \
+        .when(
+            lambda: the_detection(some_postmortem, an_alert("HighErrorRate", "io-shop")).line
+        ) \
+        .then(
+            the_answer_was(Line(runs=(Run(text="There was no onset: no minute departed from the "
+                                               "baseline. The memory in use was not reported in "
+                                               "every minute, so nothing here says that it did "
+                                               "not move. HighErrorRate fired at "),
+                                      Run.a_moment(SOME_ALERT),
+                                      Run(text=".")))))

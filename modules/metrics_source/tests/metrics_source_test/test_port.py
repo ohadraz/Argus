@@ -28,7 +28,15 @@ from argus_testkit import (
     the_answer_was,
     the_error_mentioned,
 )
-from evidence_contract import Measure, MetricBucket, RuleLine, RuleReading, RuleSeries, SeriesQuery
+from evidence_contract import (
+    MAY_GO_UNREPORTED,
+    Measure,
+    MetricBucket,
+    RuleLine,
+    RuleReading,
+    RuleSeries,
+    SeriesQuery,
+)
 from metrics_source import (
     MetricsSource,
     MetricsSourceUnavailable,
@@ -61,16 +69,15 @@ A_RULE_SERIES_NOT_HELD = RuleSeries(query=A_QUERY_THE_SOURCE_CANNOT_READ, worse_
 # The figures a minute cannot be made without, but the error rate, which a service that has
 # not failed yet has none of.
 FIGURES_A_SERVICE_HAS_HAD = [
-    "p50_ms", "p95_ms", "p99_ms", "request_volume", "memory_used_bytes",
-    "process_start_time_seconds"
+    "p50_ms", "p95_ms", "p99_ms", "request_volume"
 ]
 
 
 def _a_minute(at: int) -> MetricBucket:
     """The minute `at` minutes after the first, every figure its own - here
     rather than among the helpers below, since the cases' parameters are built
-    from it. The odd minutes keep no cache, set no limit and have a CPU use
-    nobody reported: absent stays absent."""
+    from it. The odd minutes keep no cache, set no limit, and have a CPU use, a
+    memory use and a start nobody reported: absent stays absent."""
     return MetricBucket(
         bucket_id=MINUTES[at],
         error_rate=0.0125 * (at + 1),
@@ -78,9 +85,9 @@ def _a_minute(at: int) -> MetricBucket:
         p95_ms=120 + at,
         p99_ms=300 + at,
         request_volume=1000 + at,
-        memory_used_bytes=200_000_000 + at,
+        memory_used_bytes=None if at % 2 else 200_000_000 + at,
         memory_limit_bytes=None if at % 2 else 512_000_000,
-        process_start_time_seconds=1_764_316_800.0 + at,
+        process_start_time_seconds=None if at % 2 else 1_764_316_800.0 + at,
         cpu_used_cores=None if at % 2 else 0.25 + at / 100,
         cpu_limit_cores=None if at % 2 else 2.0,
         cache_hit_ratio=None if at % 2 else 0.875 - at / 100
@@ -303,6 +310,20 @@ def test_a_minute_lacking_a_figure_others_have_is_not_reported(stand_up: _Stands
         ))) \
         .when(lambda: source(SOME_SERVICE, MINUTES[0], MINUTES[2], rule_series=None)) \
         .then(the_answer_was([_a_minute(0), _a_minute(2)]))
+
+
+@pytest.mark.unit
+@EVERY_ADAPTER
+@pytest.mark.parametrize("figure", sorted(MAY_GO_UNREPORTED))
+def test_a_figure_nobody_ever_reported_is_left_out_of_the_minutes(stand_up: _StandsUp,
+                                                                  figure: str) -> None:
+    # Refused, the service's errors and latencies would go unread with it.
+    minutes = [_a_minute(at).model_copy(update={figure: None}) for at in range(3)]
+
+    Scenario() \
+        .given(source := stand_up(MetricsState(service=SOME_SERVICE, minutes=tuple(minutes)))) \
+        .when(lambda: source(SOME_SERVICE, MINUTES[0], MINUTES[2], rule_series=None)) \
+        .then(the_answer_was(minutes))
 
 
 @pytest.mark.unit

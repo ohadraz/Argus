@@ -9,8 +9,9 @@ from __future__ import annotations
 from collections.abc import Sequence
 from datetime import datetime, timedelta
 from itertools import groupby
-from typing import Final
+from typing import Final, NamedTuple
 
+from core import the_minute
 from evidence_contract import MetricBucket
 
 from anomaly.departing import (
@@ -100,9 +101,54 @@ def find_onset(buckets: Sequence[MetricBucket],
     (`_the_onset_against`), since a bar drawn from the incident's own minutes finds
     its last dip and not its start.
 
-    A minute the CPU went unread in is no break in a run the paging rule sees in the CPU
+    A minute a figure went unread in is no break in a run seen in that figure
     (`the_minutes_that_say`).
     """
+    dated = _the_onset_dated(buckets, thresholds)
+
+    return dated.buckets[dated.minute].bucket_id if dated is not None else None
+
+
+def its_calm_was_read(buckets: Sequence[MetricBucket],
+                      thresholds: AnomalyThresholds,
+                      onset: datetime | None) -> bool:
+    """Whether a series this window dates an incident in was read in twenty of the minutes
+    before the incident, or more: enough to say what is usual for it.
+
+    `onset` is where the incident began, and `None` takes the minute this window dates it
+    from. `False` where the window dates none.
+
+    Asked of its readings and not of the window's minutes. A figure can go unread through
+    a calm every minute of which is there, and what is usual for it is then drawn from the
+    incident as well.
+    """
+    dated = _the_onset_dated(buckets, thresholds)
+
+    if dated is None:
+        return False
+
+    began = the_minute(onset) if onset is not None else dated.buckets[dated.minute].bucket_id
+
+    return any(
+        sum(value is not None and bucket.bucket_id < began
+            for bucket, value in zip(dated.buckets, series.values, strict=True))
+        >= FEWEST_CALM_MINUTES
+        for series in dated.departed_in
+    )
+
+
+class _AnOnset(NamedTuple):
+    """A minute an incident is dated from, by its place among `buckets`, and the series
+    that had departed there."""
+
+    minute: int
+    buckets: Sequence[MetricBucket]
+    departed_in: Sequence[JudgedSeries]
+
+
+def _the_onset_dated(buckets: Sequence[MetricBucket],
+                     thresholds: AnomalyThresholds) -> _AnOnset | None:
+    """`find_onset`, with what it was found in."""
     def departed_in(series: JudgedSeries) -> list[bool]:
         return minutes_above(series.values, min(
             departure_threshold(series, thresholds, calm)
@@ -111,13 +157,13 @@ def find_onset(buckets: Sequence[MetricBucket],
 
     buckets = the_minutes_that_say(buckets, departed_in, thresholds)
     found = [
-        index
-        for index in (_the_onset_against(buckets, thresholds, THE_QUIETEST_MINUTES),
+        dated
+        for dated in (_the_onset_against(buckets, thresholds, THE_QUIETEST_MINUTES),
                       _the_onset_against(buckets, thresholds, THE_WINDOWS_OPENING))
-        if index is not None
+        if dated is not None
     ]
 
-    return buckets[min(found)].bucket_id if found else None
+    return min(found, key=lambda dated: dated.minute) if found else None
 
 
 def where_the_level_was_left(buckets: Sequence[MetricBucket],
@@ -249,9 +295,9 @@ def _how_many_in_runs_that_last(past: Sequence[bool]) -> int:
 
 def _the_onset_against(buckets: Sequence[MetricBucket],
                        thresholds: AnomalyThresholds,
-                       calm: CalmStretch) -> int | None:
-    """Which minute one calm stretch dates the incident from, or `None` if it
-    sees no departure that persisted.
+                       calm: CalmStretch) -> _AnOnset | None:
+    """Which minute one calm stretch dates the incident from and in which series, or
+    `None` if it sees no departure that persisted.
 
     Where a series past its bar at that departure left the level it had kept, if one
     did. The stretch holds the incident's own minutes as well, so its bar can stand
@@ -266,18 +312,17 @@ def _the_onset_against(buckets: Sequence[MetricBucket],
     if departed is None:
         return None
 
-    left = where_one_left_its_level(
-        [series for series in the_judged_series(buckets)
-         if minutes_above(series.values, departure_threshold(series, thresholds, calm))[departed]],
-        thresholds,
-        up_to=departed,
-        unread=minutes_unread(buckets)
-    )
-    if left is not None:
-        return left
+    departed_there = [
+        series for series in the_judged_series(buckets)
+        if minutes_above(series.values, departure_threshold(series, thresholds, calm))[departed]
+    ]
+    minute = where_one_left_its_level(departed_there, thresholds, up_to=departed,
+                                      unread=minutes_unread(buckets))
+    if minute is None:
+        minute = (_the_start_the_opening_can_claim(departed, len(buckets))
+                  if calm is THE_WINDOWS_OPENING else departed)
 
-    return (_the_start_the_opening_can_claim(departed, len(buckets))
-            if calm is THE_WINDOWS_OPENING else departed)
+    return _AnOnset(minute, buckets, departed_there)
 
 
 def _where_the_latest_lasting_run_began(departures: Sequence[bool],

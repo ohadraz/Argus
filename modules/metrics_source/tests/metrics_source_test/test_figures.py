@@ -26,10 +26,9 @@ MONTHS_LATER = THE_WINDOWS_END + timedelta(days=90)
 # to what Argus asks of a service, and this is what says so.
 NEEDED = {
     "error_rate": 0.25, "p50_ms": 40.0, "p95_ms": 120.0, "p99_ms": 300.0,
-    "request_volume": 1000.0, "memory_used_bytes": 200_000_000.0,
-    "process_start_time_seconds": 1_764_316_800.5
+    "request_volume": 1000.0
 }
-WHAT_NOBODY_MAY_REPORT = {"cpu_used_cores"}
+WHAT_NOBODY_MAY_REPORT = {"cpu_used_cores", "memory_used_bytes", "process_start_time_seconds"}
 EVERY_SERVICE_HAS_HAD = (set(NEEDED) - {"error_rate"}) | WHAT_NOBODY_MAY_REPORT
 
 
@@ -38,8 +37,10 @@ def test_a_minute_is_made_of_the_figures_it_needs_and_what_else_was_read() -> No
     some_reading = RuleReading(value=0.5, worse_when="above")
 
     Scenario() \
-        .when(lambda: the_minutes_read({SOME_MINUTE: {**NEEDED, "cache_hit_ratio": 0.75}},
-                                       {SOME_MINUTE: some_reading})) \
+        .when(lambda: the_minutes_read({SOME_MINUTE: {
+            **NEEDED, "memory_used_bytes": 200_000_000.0,
+            "process_start_time_seconds": 1_764_316_800.5, "cache_hit_ratio": 0.75
+        }}, {SOME_MINUTE: some_reading})) \
         .then(the_answer_was([MetricBucket(
             bucket_id=SOME_MINUTE, error_rate=0.25, p50_ms=40, p95_ms=120, p99_ms=300,
             request_volume=1000, memory_used_bytes=200_000_000,
@@ -125,7 +126,8 @@ def test_only_what_the_window_lacks_and_every_service_has_had_is_asked_after() -
                                               _had_everything(asked_after),
                                               until=THE_WINDOWS_END, today=MONTHS_LATER)) \
         .then(_these_were_asked_after({("p95_ms", THE_WINDOWS_END),
-                                       ("cpu_used_cores", THE_WINDOWS_END)}, asked_after))
+                                       *((figure, THE_WINDOWS_END)
+                                         for figure in WHAT_NOBODY_MAY_REPORT)}, asked_after))
 
 
 @pytest.mark.unit

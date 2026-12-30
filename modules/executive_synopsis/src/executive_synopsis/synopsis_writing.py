@@ -43,6 +43,7 @@ class Overviewing(Protocol):
                  said: Mapping[str, str],
                  paging: Paging,
                  disproven: bool,
+                 memory_unread: bool,
                  resolution: Sequence[str],
                  judge: LLMClient,
                  document: str,
@@ -82,6 +83,8 @@ def write_executive_synopsis(postmortem: PostmortemDocument,
                            paging=paging_of(paged=postmortem.paged,
                                             responders=postmortem.responders),
                            disproven=postmortem.disproven_at is not None,
+                           memory_unread=(postmortem.detection is not None
+                                          and postmortem.detection.memory_unread),
                            resolution=resolution, judge=judge, document=document,
                            labels=labels, outage_ends_it=outage_ends_it)
 

@@ -86,6 +86,7 @@ def the_overview(llm: LLMClient,
                  said: Mapping[str, str],
                  paging: Paging,
                  disproven: bool,
+                 memory_unread: bool,
                  resolution: Sequence[str],
                  judge: LLMClient,
                  document: str,
@@ -118,7 +119,7 @@ def the_overview(llm: LLMClient,
     last one included, which is given up rather than sent back.
     """
     asked = overview_ask(service, symptom, cause, figures, paging, disproven=disproven,
-                         resolution=resolution)
+                         memory_unread=memory_unread, resolution=resolution)
     grounding = _the_grounding(grounding_for, judge, asked, document, labels)
     try:
         submitted = llm.converse(asked, [SUBMIT_EXECUTIVE_OVERVIEW])

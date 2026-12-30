@@ -118,7 +118,8 @@ def detection_of(evidence: IncidentEvidence,
                  rule_waits: timedelta | None = None,
                  *,
                  rule_wait_unread: bool = False,
-                 held_before_the_onset: bool | None = None) -> Detection:
+                 held_before_the_onset: bool | None = None,
+                 memory_unread: bool = False) -> Detection:
     """When the alert fired, which rule fired it, and how long after the onset.
 
     No gap without an onset: the alert's own time is not when the service
@@ -131,7 +132,7 @@ def detection_of(evidence: IncidentEvidence,
     And whether the series bore out what an alert sooner than that claims
     (`held_before_the_onset`), which only the writer, holding the series, can
     say. And when Argus first posted about it where people could read it, as
-    recorded.
+    recorded, and whether a minute lacked the memory (`memory_unread`).
     """
     return Detection(
         alerted_at=evidence.alerted_at,
@@ -143,7 +144,8 @@ def detection_of(evidence: IncidentEvidence,
         rule_waits=rule_waits,
         rule_wait_unread=rule_wait_unread,
         held_before_the_onset=held_before_the_onset,
-        first_told=evidence.first_told
+        first_told=evidence.first_told,
+        memory_unread=memory_unread
     )
 
 

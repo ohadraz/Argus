@@ -14,7 +14,12 @@ from core import parse_iso, to_iso
 from core.stored import Stored, Upcaster
 
 from incident_events.event import Event
-from incident_events.investigation import LogsRetrieved, RetrievalRequested, RolloutRead
+from incident_events.investigation import (
+    LogsRetrieved,
+    MetricsRetrieved,
+    RetrievalRequested,
+    RolloutRead,
+)
 from incident_events.mitigation import ActionRefused
 
 # What the read tier's own word about a read opened with, where it was stored among
@@ -106,11 +111,18 @@ def with_no_metrics_unread(raw: Stored) -> Stored:
     return raw
 
 
+def with_every_figure_reported(raw: Stored) -> Stored:
+    """A read of the metrics stored before a minute could lack its memory or its
+    process's start. It stands as it was written: every minute of it has both."""
+    return raw
+
+
 # By the event rather than by the name of its kind, so a step cannot be kept
 # under a name no event has.
 STEPS_TAKEN: Final[Mapping[type[Event], tuple[Upcaster, ...]]] = {
     RetrievalRequested: (read_whole,),
     LogsRetrieved: (read_whole, with_its_lines_dated),
+    MetricsRetrieved: (with_every_figure_reported,),
     RolloutRead: (looked_at, with_none_unavailable, with_none_replaced_alike),
     ActionRefused: (with_no_record_unread, with_no_metrics_unread)
 }
@@ -126,7 +138,7 @@ HELD_AT: Final[Mapping[str, tuple[int, str]]] = {
     "recovery-checked": (1, "3d6e84de8477"),
     "status-changed": (1, "1435a6bbcfd9"),
     "retrieval-requested": (2, "96fe716b993b"),
-    "metrics-retrieved": (1, "2fc12a06d8b3"),
+    "metrics-retrieved": (2, "69c4f392b80a"),
     "logs-retrieved": (3, "66a09ec2d455"),
     "changes-retrieved": (1, "809c2d171942"),
     "deployment-changes-read": (1, "4945de4fde23"),

@@ -120,6 +120,43 @@ def test_a_flat_window_under_a_series_alarm_reports_the_alarm_disproven() -> Non
 
 
 @pytest.mark.unit
+def test_a_disproof_over_a_memory_nobody_read_says_it_was_not() -> None:
+    a_window = [bucket.model_copy(update={"memory_used_bytes": None})
+                for bucket in a_steady_window()]
+
+    Scenario() \
+        .given(a_window) \
+        .when(
+            lambda: the_onset_or_an_ending(
+                an_alert(stated_onset=None), DONT_CARE_INCIDENT_ID, NO_EARLIER_CANDIDATES,
+                a_window, metrics_answered=True, thresholds=some_thresholds(),
+                established_onset=None, narrator=DONT_CARE_NARRATOR
+            )
+        ) \
+        .then(all_of(
+            _an_ending_where(the_alarm_was_disproven_over(
+                tuple(signal for signal in THE_JUDGED_SIGNALS if signal != "memory_used_bytes")
+            )),
+            _an_ending_where(_the_reason_ends(
+                "; the memory in use was not reported in every minute, so nothing here says "
+                "that it did not move"
+            ))
+        ))
+
+
+def _the_reason_ends(wanted: str) -> Assertion[Findings]:
+    def assertion(findings: Findings) -> bool:
+        (candidate,) = findings.candidates
+
+        if not candidate.model_dump_json().count(wanted):
+            raise AssertionError(f"Expected the reason to say [{wanted}], got [{candidate}].")
+
+        return True
+
+    return assertion
+
+
+@pytest.mark.unit
 def test_a_disproof_spans_the_window_from_its_first_minute_to_its_last() -> None:
     # The span is the other half of what a disproof claims. A reader weighs "no
     # departure" by how long it was looked for, and a disproof naming the wrong

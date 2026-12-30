@@ -9,6 +9,8 @@ dependencies = [
     # figures of both are written, and their claims judged, in one way.
     "argus-grounded_writing",
     "argus-postmortem_contract",
+    # What is said of a memory nobody read, as every other reader is told it.
+    "argus-evidence_contract",
     # The bands the response is priced at, and the pricing.
     "argus-incident_cost",
     # How a sentence lists several names, as every other reader is told them.
@@ -37,6 +39,7 @@ dev = [
 argus-agent_runtime = { workspace = true }
 argus-conversation_contract = { workspace = true }
 argus-core = { workspace = true }
+argus-evidence_contract = { workspace = true }
 argus-fix_contract = { workspace = true }
 argus-grounded_writing = { workspace = true }
 argus-incident_events = { workspace = true }

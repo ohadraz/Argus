@@ -8,6 +8,7 @@ from anomaly import (
     find_onset,
     has_a_departure_in_it,
     has_recovered_since,
+    its_calm_was_read,
     the_end_of_the_onset,
     where_a_line_seldom_passed_was_passed,
     where_the_level_was_left,
@@ -85,6 +86,9 @@ FAILING_NOW_AND_THEN = [0.0005, 0.005]
 FEWER_AND_MORE_REQUESTS = [30, 200]
 AN_INCIDENTS_RATE = 0.3
 MINUTES_OF_AN_INCIDENT = 10
+
+# A calm half as long again as the fewest minutes that are one.
+MINUTES_OF_A_CALM = 30
 
 # How many windows each is asked of, how many of them may say the wrong thing, and
 # how many where the paging rule's own series is judged beside the rest (§16).
@@ -1537,6 +1541,55 @@ def test_a_flat_window_recovers_from_an_incident_it_never_had() -> None:
         .then(
             _a_recovery_from_nothing_is_visible_as_one()
         )
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(
+    ("minutes_read", "it_was_read"),
+    [
+        pytest.param(FEWEST_CALM_MINUTES, True, id="read-in-the-fewest-minutes"),
+        pytest.param(FEWEST_CALM_MINUTES - 1, False, id="read-in-one-minute-fewer")
+    ]
+)
+def test_a_calm_was_read_where_the_figure_that_left_it_was(
+        minutes_read: int, *, it_was_read: bool) -> None:
+    """Every minute before the incident is there. What the incident was found in was read
+    in some of them."""
+    a_window = a_window_paged_on_the_cpu(
+        [A_CALM_READING if minute < minutes_read else None for minute in range(MINUTES_OF_A_CALM)]
+        + [A_RAISED_READING] * MINUTES_OF_AN_INCIDENT,
+        A_LINE_NEITHER_PASSES
+    )
+
+    (Scenario()
+        .given(a_window)
+        .when(lambda: its_calm_was_read(a_window, DEFAULT_THRESHOLDS, onset=None))
+        .then(the_answer_was(expected=it_was_read)))
+
+
+@pytest.mark.unit
+def test_a_calm_is_counted_up_to_the_minute_the_incident_is_said_to_have_begun() -> None:
+    a_window = a_window_of(
+        [A_RATE_UNDER_ITS_LINE] * MINUTES_OF_A_CALM
+        + [A_RATE_PAST_ITS_LINE] * MINUTES_OF_AN_INCIDENT
+    )
+    an_onset_soon_after_it_opens = a_window[FEWEST_CALM_MINUTES - 1].bucket_id
+
+    (Scenario()
+        .given(a_window)
+        .when(lambda: its_calm_was_read(a_window, DEFAULT_THRESHOLDS,
+                                        onset=an_onset_soon_after_it_opens))
+        .then(the_answer_was(expected=False)))
+
+
+@pytest.mark.unit
+def test_a_window_that_dates_no_incident_says_nothing_of_its_calm() -> None:
+    a_calm_window = a_window_of([A_RATE_UNDER_ITS_LINE] * MINUTES_OF_A_CALM)
+
+    (Scenario()
+        .given(a_calm_window)
+        .when(lambda: its_calm_was_read(a_calm_window, DEFAULT_THRESHOLDS, onset=None))
+        .then(the_answer_was(expected=False)))
 
 
 def _a_recovery_from_nothing_is_visible_as_one() -> Assertion[dict[str, bool]]:

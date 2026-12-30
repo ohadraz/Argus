@@ -34,6 +34,7 @@ from argus_testkit import (
 )
 from core import to_iso
 from evidence_contract import (
+    MAY_GO_UNREPORTED,
     Measure,
     MetricBucket,
     RuleLine,
@@ -160,9 +161,9 @@ NO_METRICS_OF_THE_SERVICE = (
     "no metrics of the service, which is down, new or asked for by the wrong names"
 )
 
-# What is logged of a service whose CPU use nothing answers for.
-NO_CPU_USE_OF_THE_SERVICE = (
-    "no CPU use of the service, which nothing reports, is asked for by the wrong "
+# What is logged of a figure nothing answers for, on a service heard from.
+A_FIGURE_NOBODY_REPORTS = (
+    "a figure of the service, which nothing reports, is asked for by the wrong "
     "name or is scraped too seldom for its query's range"
 )
 
@@ -607,7 +608,7 @@ def test_a_window_with_an_error_rate_in_every_minute_is_asked_nothing_more() -> 
 
 @pytest.mark.unit
 @pytest.mark.parametrize("field", [
-    field for field in EVERY_SERVICE_HAS_HAD if field != "cpu_used_cores"
+    field for field in EVERY_SERVICE_HAS_HAD if field not in MAY_GO_UNREPORTED
 ])
 def test_a_figure_that_never_existed_is_an_error_naming_it_and_its_query(field: str) -> None:
     # A service that counts its requests under another name is up and well, and
@@ -640,8 +641,9 @@ def test_a_figure_that_never_existed_is_an_error_naming_it_and_its_query(field: 
 
 
 @pytest.mark.unit
-def test_a_service_whose_cpu_nobody_reports_is_read_by_everything_else(
-    caplog: pytest.LogCaptureFixture
+@pytest.mark.parametrize("figure", sorted(MAY_GO_UNREPORTED))
+def test_a_service_with_a_figure_nobody_reports_is_read_by_everything_else(
+    caplog: pytest.LogCaptureFixture, figure: str
 ) -> None:
     # The platform's exporter reports it and not the service, so a platform that runs
     # none is no reason to know nothing of the service's errors and its latencies. One
@@ -652,7 +654,7 @@ def test_a_service_whose_cpu_nobody_reports_is_read_by_everything_else(
         .given(
             prometheus := _a_prometheus_answering({
                 **_every_fixed_query_answering_for(a_minute),
-                QUERY_FOR["cpu_used_cores"]: []
+                QUERY_FOR[figure]: []
             })
         ) \
         .when(
@@ -662,13 +664,14 @@ def test_a_service_whose_cpu_nobody_reports_is_read_by_everything_else(
                 get=prometheus, rule_series=None)
         ) \
         .then(all_of(
-            _the_only_bucket_left_absent(["cpu_used_cores"]),
+            _the_only_bucket_left_absent([figure]),
             one_record_was_logged(
                 caplog, "metrics_source.prometheus_adapter", logging.WARNING,
-                NO_CPU_USE_OF_THE_SERVICE,
+                A_FIGURE_NOBODY_REPORTS,
                 values={
                     "service": SOME_SERVICE,
-                    "query": QUERY_FOR["cpu_used_cores"],
+                    "figure": figure,
+                    "query": QUERY_FOR[figure],
                     "looked_in_the_days_to": [to_iso(a_minute + timedelta(minutes=1))],
                     "names_are_set_in": ["PROMETHEUS_QUERIES", "PROMETHEUS_SERVICE_LABEL"]
                 }
@@ -730,7 +733,7 @@ def test_an_old_window_is_empty_and_warned_of_where_today_lacks_the_cpu_alone(
             the_answer_was([]),
             one_record_was_logged(
                 caplog, "metrics_source.prometheus_adapter", logging.WARNING,
-                NO_CPU_USE_OF_THE_SERVICE,
+                A_FIGURE_NOBODY_REPORTS,
                 values={"looked_in_the_days_to": [to_iso(a_minute + timedelta(minutes=1)),
                                                   to_iso(months_later)]}
             )
@@ -1012,13 +1015,13 @@ def test_a_service_scraped_once_a_minute_is_an_error_naming_its_rates() -> None:
 def test_of_a_window_nothing_is_left_of_only_the_figure_today_lacks_is_named() -> None:
     a_minute = datetime(2026, 10, 4, 12, 0, tzinfo=UTC)
     months_later = a_minute + timedelta(days=90)
-    answered_today = [field for field in EVERY_SERVICE_HAS_HAD if field != "memory_used_bytes"]
+    answered_today = [field for field in EVERY_SERVICE_HAS_HAD if field != "p99_ms"]
 
     Scenario() \
         .given(
             prometheus := _a_prometheus_answering({
                 **_every_fixed_query_answering_for(months_later - timedelta(hours=1)),
-                QUERY_FOR["memory_used_bytes"]: []
+                QUERY_FOR["p99_ms"]: []
             })
         ) \
         .when(
@@ -1029,7 +1032,7 @@ def test_of_a_window_nothing_is_left_of_only_the_figure_today_lacks_is_named() -
         ) \
         .then(all_of(
             an_error_was_raised(MetricsSourceUnavailable),
-            the_error_mentioned(QUERY_FOR["memory_used_bytes"]),
+            the_error_mentioned(QUERY_FOR["p99_ms"]),
             *(_the_error_never_mentioned(QUERY_FOR[field]) for field in answered_today)
         ))
 

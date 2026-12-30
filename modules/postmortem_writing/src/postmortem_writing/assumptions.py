@@ -28,6 +28,7 @@ from __future__ import annotations
 
 from datetime import timedelta
 
+from evidence_contract import THE_MEMORY_WENT_UNREAD
 from incident_cost import (
     NO_RATE_PUBLISHED_REASON,
     RATES_UNAVAILABLE_REASON,
@@ -100,7 +101,8 @@ def assumptions_of(answer: SubmittedPostmortem, measured: Measurements) -> list[
     if measured.onset_at is None:
         assumptions.append(NOTHING_READ_ASSUMPTION
                            if measured.error_rates_unmeasured is Unmeasured.NOTHING_READ
-                           else ONSET_UNKNOWN_ASSUMPTION)
+                           else ONSET_UNKNOWN_ASSUMPTION
+                           + (f"; {THE_MEMORY_WENT_UNREAD}" if measured.memory_unread else ""))
 
     assumptions.extend(_rates_applied(measured))
     assumptions.extend(_currencies_left_out_of(measured))

@@ -31,7 +31,12 @@ from anomaly import (
 )
 from core import the_minute, the_second, to_iso
 from core.models import AlarmClaim, Alert
-from evidence_contract import MetricBucket, WorseWhen
+from evidence_contract import (
+    THE_MEMORY_WENT_UNREAD,
+    MetricBucket,
+    WorseWhen,
+    memory_was_read_throughout,
+)
 from incident_events import AnchoredOnTheAlarm, Narrator, OnsetDetected
 from investigation_contract import (
     Disproof,
@@ -376,8 +381,9 @@ def _the_alarm_was_disproven(alert: Alert,
     series carries is not contradicted by a flat window and never arrives here,
     and nor is a rule whose own series the window was read without.
 
-    The signals named are the ones this window was judged on: the five, and the
-    rule's own series wherever the window carries it.
+    The signals named are the ones this window can speak for: the five, and the
+    rule's own series wherever the window carries it - without the memory where a minute
+    lacks it, which is said after them.
 
     It still carries an undetermined candidate, because `Findings.candidates` is
     never empty - and does not say it was formed. A candidate is an explanation
@@ -403,7 +409,7 @@ def _the_alarm_was_disproven(alert: Alert,
             f"({disproof.minutes_judged} in all) no departure from the service's baseline "
             f"lasted long enough to be an onset in any of "
             f"{', '.join(disproof.signals_judged)} - so what fired is the rule rather "
-            f"than the service"
+            f"than the service{_unless_the_memory_did(metric_buckets)}"
         )
     )
 
@@ -455,5 +461,11 @@ def _reason_nothing_was_found(metric_buckets: list[MetricBucket]) -> str:
     if not metric_buckets:
         return "no metrics were retrieved for the incident window"
 
-    return ("no departure from the service's baseline in the metrics window lasted "
-            "long enough to be an onset")
+    return (f"no departure from the service's baseline in the metrics window lasted "
+            f"long enough to be an onset{_unless_the_memory_did(metric_buckets)}")
+
+
+def _unless_the_memory_did(metric_buckets: list[MetricBucket]) -> str:
+    """What goes after a claim that nothing departed in these minutes: that the memory
+    was not read in all of them, and nothing where it was."""
+    return "" if memory_was_read_throughout(metric_buckets) else f"; {THE_MEMORY_WENT_UNREAD}"

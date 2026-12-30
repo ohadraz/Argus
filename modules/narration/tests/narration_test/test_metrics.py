@@ -29,7 +29,7 @@ from datetime import datetime
 from typing import Final
 
 import pytest
-from argus_testkit import Assertion, Scenario, all_of
+from argus_testkit import Assertion, Scenario, all_of, the_answer_was
 from core import parse_iso
 from evidence_contract import MetricBucket, RuleReading
 from narration.metrics import BucketRow, a_bucket_row, in_minute_order
@@ -418,6 +418,44 @@ def test_a_restart_is_looked_for_once_the_minutes_are_in_order() -> None:
 
 
 @pytest.mark.unit
+@pytest.mark.parametrize(("limit", "said"), [
+    pytest.param(SOME_MEMORY_LIMIT, "not reported, of 2.0 GB", id="beside-a-limit"),
+    pytest.param(None, None, id="with-no-limit-either")
+])
+def test_a_memory_nobody_reported_is_said_to_be_that(limit: int | None, said: str | None) -> None:
+    Scenario() \
+        .given(a_minute := _a_bucket(memory_used_bytes=None, memory_limit_bytes=limit)) \
+        .when(lambda: a_bucket_row(a_minute).memory) \
+        .then(the_answer_was(said))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("began_later", "marked"), [
+    pytest.param(A_REPLACEMENT_STARTED_AT, True, id="another-process"),
+    pytest.param(SOME_PROCESS_STARTED_AT, False, id="the-same-process")
+])
+def test_a_restart_is_marked_on_the_first_minute_that_says_when_its_process_began(
+    began_later: float, *, marked: bool
+) -> None:
+    # The minute between says nothing of its process: marked, it would claim a restart
+    # nobody saw, and taken for the one above it the restart would be lost.
+    Scenario() \
+        .given(
+            rows := [
+                a_bucket_row(_a_bucket(minute=AN_EARLIER_MINUTE,
+                                       process_start_time_seconds=SOME_PROCESS_STARTED_AT)),
+                a_bucket_row(_a_bucket(minute=SOME_MINUTE, process_start_time_seconds=None)),
+                a_bucket_row(_a_bucket(minute=A_LATER_MINUTE,
+                                       process_start_time_seconds=began_later))
+            ]
+        ) \
+        .when(lambda: in_minute_order(rows)) \
+        .then(_the_restarts_marked_are([
+            (AN_EARLIER_MINUTE, False), (SOME_MINUTE, False), (A_LATER_MINUTE, marked)
+        ]))
+
+
+@pytest.mark.unit
 def test_the_first_minute_shown_is_never_marked_restarted() -> None:
     # Nothing came before it on the page for its start time to have moved
     # from, and a process that began before the window began before anything
@@ -435,12 +473,12 @@ def test_the_first_minute_shown_is_never_marked_restarted() -> None:
 
 def _a_bucket(error_rate: float = DONT_CARE_ERROR_RATE,
               minute: str = SOME_MINUTE,
-              memory_used_bytes: int = SOME_MEMORY_USED,
+              memory_used_bytes: int | None = SOME_MEMORY_USED,
               memory_limit_bytes: int | None = SOME_MEMORY_LIMIT,
               cpu_used_cores: float | None = SOME_CPU_USED,
               cpu_limit_cores: float | None = SOME_CPU_CAPACITY,
               cache_hit_ratio: float | None = None,
-              process_start_time_seconds: float = DONT_CARE_STARTED_AT,
+              process_start_time_seconds: float | None = DONT_CARE_STARTED_AT,
               rule_reading: RuleReading | None = None) -> MetricBucket:
     """One minute of metrics, with latencies and a volume no test here sets."""
     return MetricBucket(

@@ -10,11 +10,11 @@ from datetime import datetime
 from typing import Final
 
 from anomaly import the_end_of_the_onset
-from evidence_contract import ChangeEvent
+from evidence_contract import THE_MEMORY_WENT_UNREAD, ChangeEvent
 from grounded_writing import Figure
 from narration import what_narrowed_reads_leave_out
 from postmortem_contract import ImpactExtent
-from wording import as_a_sentence_goes_on
+from wording import as_a_sentence_goes_on, as_a_sentence_opens
 
 from postmortem_writing.answer import LOGS_SHOW_SERVING_AS_BEFORE_FIELD
 from postmortem_writing.evidence import ActionRecord, IncidentEvidence
@@ -92,7 +92,8 @@ def the_outage_told(evidence: IncidentEvidence, measured: Measurements) -> list[
         return [
             "Not broken: the alarm was disproven - no minute of the window Argus read "
             "departed from the service's baseline, so there is no onset, duration or "
-            "impact to report."
+            "impact to report.",
+            *([f"{as_a_sentence_opens(THE_MEMORY_WENT_UNREAD)}."] if measured.memory_unread else [])
         ]
 
     figures = figures_of(evidence, measured)

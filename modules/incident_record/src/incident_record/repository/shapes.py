@@ -119,6 +119,12 @@ def _with_its_path(cited: Stored) -> Stored:
     return {**cited, "path": path} if at else cited
 
 
+def with_the_memory_read(raw: Stored) -> Stored:
+    """A postmortem stored before a minute could lack its memory. It stands as it was
+    written: saying nothing of that is how one whose minutes all have it is written."""
+    return raw
+
+
 # Every kind above, the ones that have taken no step among them. A table's
 # writer and its readers take the shape from here alike.
 RECORD_SHAPES: Final = Shapes(upcasters={
@@ -126,7 +132,7 @@ RECORD_SHAPES: Final = Shapes(upcasters={
     EVIDENCE: (),
     UNDO_DESCRIPTOR: (of_no_recorded_service, under_no_other_name),
     POSTMORTEM: (narrowed_to_nothing, with_no_record_unread, with_no_metrics_unread,
-                 with_its_facts_as_fields),
+                 with_its_facts_as_fields, with_the_memory_read),
     EXECUTIVE_SYNOPSIS: (),
     FIX_CLAIM: ()
 })
@@ -138,7 +144,7 @@ HELD_AT: Final[Mapping[str, tuple[int, str]]] = {
     ALERT: (1, "416933662f94"),
     EVIDENCE: (1, "28e32a4597a3"),
     UNDO_DESCRIPTOR: (3, "a26e5837ebdc"),
-    POSTMORTEM: (5, "259d6752d99c"),
+    POSTMORTEM: (6, "fb5d7fef535e"),
     EXECUTIVE_SYNOPSIS: (1, "55d5a18a4419"),
     FIX_CLAIM: (1, "a63010f6f5a1")
 }

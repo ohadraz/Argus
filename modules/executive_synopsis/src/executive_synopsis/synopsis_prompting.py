@@ -19,8 +19,9 @@ from enum import StrEnum
 from typing import Final
 
 from agent_runtime import Ask, ModelPolicy, Reasoning, ToolDefinition, Transcript
+from evidence_contract import THE_MEMORY_WENT_UNREAD
 from postmortem_contract import SynopsisFigure
-from wording import said_as_a_list
+from wording import as_a_sentence_opens, said_as_a_list
 
 OVERVIEW_TOOL_NAME: Final = "submit_executive_overview"
 OVERVIEW_FIELD: Final = "overview"
@@ -144,6 +145,11 @@ def required_figures(figures: Mapping[str, str]) -> tuple[str, ...]:
     return tuple(name for name in _REQUIRED if name in figures)
 
 
+def _nothing_lasted(*, memory_unread: bool) -> str:
+    return (f"{NOTHING_LASTED} {as_a_sentence_opens(THE_MEMORY_WENT_UNREAD)}." if memory_unread
+            else NOTHING_LASTED)
+
+
 def overview_ask(service: str,
                  symptom: str | None,
                  cause: str | None,
@@ -151,10 +157,12 @@ def overview_ask(service: str,
                  paging: Paging,
                  *,
                  disproven: bool,
+                 memory_unread: bool,
                  resolution: Sequence[str]) -> Transcript:
     """The finished incident in one message, and what the overview must and
     must not say - with why nobody responded, where that is known, and why
-    nothing lasted, where the alarm was disproven."""
+    nothing lasted, where the alarm was disproven: beside it, where a minute lacked the
+    memory (`memory_unread`), that nothing here speaks for it."""
     in_place_of_the_response = _SAID_IN_PLACE_OF_THE_RESPONSE.get(paging)
     required = required_figures(figures)
 
@@ -169,7 +177,7 @@ def overview_ask(service: str,
         *([f"Why, in plain words: {cause}"] if cause else []),
         "",
         "Figures:",
-        *([NOTHING_LASTED] if disproven else []),
+        *([_nothing_lasted(memory_unread=memory_unread)] if disproven else []),
         *(_a_figure(name, written) for name, written in figures.items()),
         *([in_place_of_the_response] if in_place_of_the_response else []),
         "",

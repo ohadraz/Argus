@@ -28,6 +28,7 @@ from anomaly import (
     has_recovered_in_part_since,
     has_recovered_since,
     has_too_little_calm_before,
+    its_calm_was_read,
     minutes_failing_more_since,
     minutes_to_wait_for_a_recovery,
     persists_above_its_calm,
@@ -35,7 +36,13 @@ from anomaly import (
 )
 from core import Now, Sleep, said_in_its_words, the_minute, to_iso
 from core.still_wanted import StillWanted
-from evidence_contract import AlertRuleStanding, MetricBucket, ServiceUnderRule
+from evidence_contract import (
+    THE_MEMORY_WENT_UNREAD,
+    AlertRuleStanding,
+    MetricBucket,
+    ServiceUnderRule,
+    memory_was_read_throughout,
+)
 from incident_events import (
     AwaitingRecovery,
     Narrator,
@@ -595,11 +602,11 @@ class _Wait:
 
         Lasted is as long as a state does. Counted from the change and from where these
         minutes began as well: one noisy minute late in a long wait is no state. From the
-        change a new process has longer (`_A_NEW_PROCESS_MAY_FAIL_FOR`). How it started is
-        not how it runs, so a recovery is looked for after the last minute of its start it
-        failed more in, and is waited for as long from there. A minute it fails more in
-        once that is over is how it runs, and moves no deadline: a service failing on and
-        off would be waited for without an end.
+        change a new process has longer (`_A_NEW_PROCESS_MAY_FAIL_FOR`), as has one nobody
+        can say is not new. How it started is not how it runs, so a recovery is looked for
+        after the last minute of its start it failed more in, and is waited for as long
+        from there. A minute it fails more in once that is over is how it runs, and moves
+        no deadline: a service failing on and off would be waited for without an end.
         """
         self.narrator.say(
             RecoveryChecked,
@@ -1240,8 +1247,9 @@ class _ByTheWindow:
         """What a window settles that holds no level to judge the change by - or `None`
         where it holds one, or where the rows are still to return.
 
-        Too little calm to compare with is asked whether or not a level departed, "as
-        unsettled before" only where one did, and the rest only where none did."""
+        Too little calm to compare with is asked whether or not a level departed. Where one
+        did and none is above its calm, that is "as unsettled before" of a figure whose calm
+        was read, and too little of it otherwise. The rest is asked only where none did."""
         # What the rules below are measured against, and asked once because it
         # is one fact about one window. A departure is what makes a recovery
         # measurable at all: `has_recovered_since` reports every minute of a
@@ -1302,7 +1310,9 @@ class _ByTheWindow:
 
         if (not self.the_sight_was_absent and departed_by_the_onsets_rule
                 and not rises_above_its_calm(buckets, self.wait.thresholds, self.wait.began)):
-            return _AS_UNSETTLED_BEFORE_THE_INCIDENT
+            return (_AS_UNSETTLED_BEFORE_THE_INCIDENT
+                    if its_calm_was_read(buckets, self.wait.thresholds, self.wait.began)
+                    else _NOTHING_LEFT_TO_COMPARE_WITH)
 
         if not self.the_sight_was_absent and not departed and self.the_metrics_dated_it:
             return _THE_INCIDENT_IS_LOST_FROM_THE_WINDOW
@@ -1329,6 +1339,7 @@ class _ByTheWindow:
                 Verdict.REFUTED,
                 "nothing in this window ever departed, so there was no "
                 "improvement for it to show"
+                + ("" if memory_was_read_throughout(buckets) else f" - {THE_MEMORY_WENT_UNREAD}")
             )
 
         return None
@@ -1417,8 +1428,8 @@ class _ByTheWindow:
         )
 
     def nothing_was_restarted(self, buckets: list[MetricBucket]) -> bool:
-        """Whether the change was a restart and the process from before it still serves:
-        what came back since came back by itself."""
+        """Whether the change was a restart and the process from before it is known to
+        serve still: what came back since came back by itself."""
         return (self.action_type == RESTART_SERVICE
                 and not a_new_process_serves_since(
                     buckets, self.wait.first_minute_begins, self.wait.acted_in

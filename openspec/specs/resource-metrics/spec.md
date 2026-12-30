@@ -17,10 +17,15 @@ those of metrics that already exist in ordinary monitoring - the process's
 resident memory (`process_resident_memory_bytes`), taken at its peak over the
 minute, and a configured limit - rather than names invented for this system.
 
+Both SHALL be nullable. Every service uses memory, so an absent `memory_used_bytes`
+SHALL mean that nobody reported it and never that the memory held still: a minute
+without it SHALL be served with everything else it carries, and what is concluded
+from such minutes SHALL say that the memory was not read in all of them.
+
 #### Scenario: Usage and limit both reach the model
 - **WHEN** a metrics summary is retrieved for a window
 - **THEN** every bucket in it carries `memory_used_bytes` and
-  `memory_limit_bytes`
+  `memory_limit_bytes`, each absent where nobody reported it
 
 #### Scenario: A service with no configured limit still reports usage
 - **GIVEN** a deployment that imposes no memory limit
@@ -28,13 +33,21 @@ minute, and a configured limit - rather than names invented for this system.
 - **THEN** every bucket carries `memory_used_bytes`, and `memory_limit_bytes` is
   absent rather than reported as zero
 
+#### Scenario: A service nobody reports the memory of is still read
+- **GIVEN** a service whose memory no series reports
+- **WHEN** a metrics summary is retrieved
+- **THEN** every bucket carries its other figures, and `memory_used_bytes` is absent
+
 ### Requirement: A restart is visible in the metrics as a change of start time
 The system SHALL carry `process_start_time_seconds` on every metric bucket - the
 instant the serving process began, as a gauge. A restart SHALL be recognised as
 a change in that value between two buckets, rather than by a counter of
 restarts. A counter of restarts is a Kubernetes-specific metric; a process start
-time is exposed by every ordinary client library on every orchestrator and on
-none, and this system SHALL NOT assume which one is running it.
+time is a client library's to expose, on every orchestrator and on none, and this
+system SHALL NOT assume which one is running it.
+
+It SHALL be nullable. An absent start SHALL be read as one nobody reported, so that
+no restart showing in such minutes is no evidence that there was none.
 
 #### Scenario: Memory falling after a restart is distinguishable from load falling
 - **GIVEN** two windows in which `memory_used_bytes` drops sharply, one where
@@ -45,7 +58,7 @@ none, and this system SHALL NOT assume which one is running it.
 #### Scenario: A window with no restart reports one unchanging start time
 - **GIVEN** a window over a service that has not restarted
 - **WHEN** the buckets are read
-- **THEN** every bucket reports the same `process_start_time_seconds`
+- **THEN** every bucket that reports a `process_start_time_seconds` reports the same one
 
 ### Requirement: A gauge is aggregated per minute by a stated rule
 The system SHALL state, for each resource field, how a minute's single value is

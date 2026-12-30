@@ -1,22 +1,21 @@
-"""The minutes nobody read of an incident the paging rule sees in the CPU (spec §16).
+"""The minutes nobody read of an incident seen in a figure that can go unreported: in the
+memory in use, or in what the paging rule reads of it or of the CPU (spec §16).
 
-Internal to `anomaly`. A rule on the CPU has no reading in a minute the platform reported
-no CPU for, and such a minute is neither the incident nor its end: read as clear, it ended
-an incident nobody could see any more, or dated one from after the gap.
+Internal to `anomaly`. Such a minute is neither the incident nor its end: read as clear,
+it ended an incident nobody could see any more, or dated one from after the gap.
 """
 
 from __future__ import annotations
 
 from collections.abc import Callable, Sequence
 
-from evidence_contract import MetricBucket
+from evidence_contract import MAY_GO_UNREPORTED, MetricBucket
 
 from anomaly.departing import (
     FEWEST_CALM_MINUTES,
     AnomalyThresholds,
     JudgedSeries,
     the_judged_series,
-    the_rules_series_in,
 )
 from anomaly.pauses import clear_minutes_a_recovery_has_to_show
 
@@ -25,67 +24,85 @@ def the_minutes_that_say(buckets: Sequence[MetricBucket],
                          departed_in: Callable[[JudgedSeries], Sequence[bool]],
                          thresholds: AnomalyThresholds) -> Sequence[MetricBucket]:
     """`buckets` without the unread minutes that say nothing of an incident: those that
-    come while the rule's series is in one, where no other series is up. `departed_in`
-    says which minutes of a series are.
+    come while the series they are missing from is in one, where no other series is up.
+    `departed_in` says which minutes of a series are.
 
-    The series is in its incident from a minute it was up in until it has read clear for
+    A series is in its incident from a minute it was up in until it has read clear for
     as long as a recovery from it has to show. One good minute of a flap ends nothing,
     and a gap that begins after it is a gap inside the incident. Twenty clear minutes end
     any: they are a calm of their own.
 
-    A minute another series is up in is the incident whatever the rule's would have said.
-    One that comes after the rule's series was back is kept, since the five others say
-    what they say of it.
+    A minute another series is up in is the incident whatever this one would have said.
+    One that comes after the series was back is kept, since the others say what they say
+    of it.
     """
     unread = minutes_unread(buckets)
 
     if not any(unread):
         return buckets
 
-    # The rule's series is the last of those judged (`the_judged_series`).
-    *the_five, in_the_rules = [departed_in(series) for series in the_judged_series(buckets)]
-    another_is_up = [any(minute) for minute in zip(*the_five, strict=True)]
-    where_it_was_read = [is_up for bucket, is_up in zip(buckets, in_the_rules, strict=True)
-                         if bucket.rule_reading is not None]
+    each_series = the_judged_series(buckets)
+    each_departed = [departed_in(series) for series in each_series]
+    lost_from_one = [any(minute) for minute in zip(*(
+        _lost_while_in_an_incident(series, is_up, unread, thresholds)
+        for series, is_up in zip(each_series, each_departed, strict=True)
+    ), strict=True)]
+    one_is_up = [any(minute) for minute in zip(*each_departed, strict=True)]
+
+    return [bucket for bucket, is_lost, is_up
+            in zip(buckets, lost_from_one, one_is_up, strict=True) if is_up or not is_lost]
+
+
+def _lost_while_in_an_incident(series: JudgedSeries,
+                               departed: Sequence[bool],
+                               unread: Sequence[bool],
+                               thresholds: AnomalyThresholds) -> list[bool]:
+    """Whether each minute is one `series` went unread in while it was in an incident."""
+    if None not in series.values:
+        return [False] * len(series.values)
+
+    where_it_was_read = [is_up for value, is_up in zip(series.values, departed, strict=True)
+                         if value is not None]
     minutes_to_be_back = min(
         clear_minutes_a_recovery_has_to_show(where_it_was_read, thresholds, began=None),
         FEWEST_CALM_MINUTES
     )
-    say: list[MetricBucket] = []
+    lost: list[bool] = []
     clear_minutes = minutes_to_be_back
 
-    for bucket, is_unread, is_up, another in zip(buckets, unread, in_the_rules, another_is_up,
-                                                 strict=True):
-        if bucket.rule_reading is not None:
+    for value, is_unread, is_up in zip(series.values, unread, departed, strict=True):
+        lost.append(value is None and is_unread and clear_minutes < minutes_to_be_back)
+
+        if value is not None:
             clear_minutes = 0 if is_up else clear_minutes + 1
-        elif is_unread and clear_minutes < minutes_to_be_back and not another:
-            continue
 
-        say.append(bucket)
-
-    return say
+    return lost
 
 
 def the_minutes_read(buckets: Sequence[MetricBucket]) -> Sequence[MetricBucket]:
-    """`buckets` without its unread minutes, whatever was read before them.
+    """`buckets` without the minutes the rule's series went unread in, whatever was read
+    before them - and all of them in a window read for no rule.
 
     For what is asked of the rule's series alone, where only a calm long enough to judge
     from ends an incident: twenty minutes nobody read are no such calm.
     """
+    if all(bucket.rule_reading is None for bucket in buckets):
+        return buckets
+
     return [bucket for bucket, is_unread in zip(buckets, minutes_unread(buckets), strict=True)
-            if not is_unread]
+            if bucket.rule_reading is not None or not is_unread]
 
 
 def minutes_unread(buckets: Sequence[MetricBucket]) -> list[bool]:
-    """Whether each minute is one nobody read: with neither the CPU nor the rule's series.
+    """Whether each minute lacks a figure that can go unreported (`MAY_GO_UNREPORTED`)
+    and that the window has elsewhere: where one of its series has no reading either,
+    nobody read it.
 
-    A minute the CPU was read in is not one. A rule that counts failures has no series once
-    new replicas serve, since nothing alive has failed, and there no reading is the
-    recovery. No minute is one in a window with the CPU in none, where the rule read what it
-    did of something else, nor in a window read for no rule.
+    A series with none in a minute that lacks no such figure is no unread one. A rule
+    that counts failures has no series once new replicas serve, since nothing alive has
+    failed, and there no reading is the recovery.
     """
-    if (the_rules_series_in(buckets) is None
-            or all(bucket.cpu_used_cores is None for bucket in buckets)):
-        return [False] * len(buckets)
+    reported = [figure for figure in MAY_GO_UNREPORTED
+                if any(getattr(bucket, figure) is not None for bucket in buckets)]
 
-    return [bucket.cpu_used_cores is None and bucket.rule_reading is None for bucket in buckets]
+    return [any(getattr(bucket, figure) is None for figure in reported) for bucket in buckets]

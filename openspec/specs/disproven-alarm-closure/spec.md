@@ -54,7 +54,8 @@ minute the alarm fired, and - where the alert names a rule - the window carries
 that rule's series. The conclusion SHALL record which signals were judged, the
 paging rule's series among them where it was read, and over what window, because
 an assertion that nothing departed is only as good as the span and the signals it
-was made over.
+was made over. It SHALL name the memory in use only where every minute of the window
+has it, and SHALL say so where one has not.
 
 #### Scenario: A well service under a series alarm is disproven
 - **GIVEN** an alert reporting a high error rate, and a window in which no judged

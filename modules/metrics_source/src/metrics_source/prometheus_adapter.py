@@ -393,8 +393,8 @@ def _refuse_figures_that_never_were(read: _WindowRead,
                                     now: Now) -> None:
     """Raises `MetricsSourceUnavailable`, naming the query of each, where figures every
     service has had were never there beside others that were
-    (`figures.the_figures_never_there`). A service nobody heard from, and one whose use of
-    its CPU alone nobody reports, are each logged as a warning, for whoever set the names.
+    (`figures.the_figures_never_there`). A service nobody heard from, and each figure
+    that perhaps nobody reports, are logged as a warning, for whoever set the names.
 
     Asked by each figure's own query, so that what is tried is what was read by. A
     latency is therefore looked for at its quantile, which a histogram has none of.
@@ -420,12 +420,13 @@ def _refuse_figures_that_never_were(read: _WindowRead,
                 }
             )
         case Missing.WHAT_NOBODY_REPORTS:
-            for query in asked_by.values():
+            for figure, query in asked_by.items():
                 logger.warning(
-                    "no CPU use of the service, which nothing reports, is asked for by the "
+                    "a figure of the service, which nothing reports, is asked for by the "
                     "wrong name or is scraped too seldom for its query's range",
                     extra={
                         "service": read.service,
+                        "figure": figure,
                         "query": query,
                         **_where_to_look(never_there)
                     }

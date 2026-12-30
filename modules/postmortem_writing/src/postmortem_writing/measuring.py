@@ -47,6 +47,7 @@ from evidence_contract import (
     SeriesQuery,
     Unit,
     Window,
+    memory_was_read_throughout,
 )
 from incident_cost import RateTable, estimate_loss
 from pydantic import BaseModel, Field
@@ -227,6 +228,9 @@ class Measurements(BaseModel):
     # ending, where no rule paged or it went unread, or where no minute there
     # carried the series.
     rule_series_before_the_alert: RuleSeriesSpan | None = None
+    # Whether a minute that was read lacked the memory in use: where no minute departed,
+    # that is said of the rest alone.
+    memory_unread: bool = False
 
     @property
     def rule_watches(self) -> WatchedSeries:
@@ -337,7 +341,8 @@ def measure(evidence: IncidentEvidence, sources: Sources) -> Measurements:
             rule_series_before(metrics, evidence.alerted_at,
                                timedelta(seconds=alert_rule.pending_seconds
                                          + alert_rule.range_seconds))
-            if evidence.disproven and alert_rule is not None else None)
+            if evidence.disproven and alert_rule is not None else None),
+        memory_unread=not memory_was_read_throughout(metrics)
     )
 
 

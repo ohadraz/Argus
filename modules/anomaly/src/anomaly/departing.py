@@ -12,7 +12,13 @@ from collections.abc import Callable, Iterator, Sequence
 from statistics import median
 from typing import Final, NamedTuple
 
-from evidence_contract import RULE_READING_FIELD, MetricBucket, RuleLine, RuleReading
+from evidence_contract import (
+    RULE_READING_FIELD,
+    MetricBucket,
+    RuleLine,
+    RuleReading,
+    memory_was_read_throughout,
+)
 
 from anomaly.chance import chance_of_at_most
 from anomaly.rare_failures import how_high_chance_takes, the_highest_the_rule_let_pass
@@ -71,6 +77,9 @@ _THE_LOWEST_LEFT_OUT: Final = 0.1
 # minutes look like when one of them caught one more failure.
 _WITHIN_THE_NOISE_OF_ITS_OWN_STEPS = 2.0
 
+# The one of the five that can go unreported (`MAY_GO_UNREPORTED`).
+THE_MEMORY: Final = "memory_used_bytes"
+
 # How often chance has to reach a count of failures for it to be noise.
 _RARER_THAN_NOISE: Final = 1 / 1000
 
@@ -113,8 +122,8 @@ class JudgedSeries(NamedTuple):
     """One of a window's series that a departure can appear in, turned so that
     worse is higher, and what else its bar is drawn from."""
 
-    # A reading for each minute, `None` where the minute has none - which only
-    # the rule's series has.
+    # A reading for each minute, `None` where the minute has none - as the memory in
+    # use and the rule's series can, and no other.
     values: Sequence[float | None]
     # How many requests each reading is a share of, minute for minute: the error
     # rate's alone, and `None` for a series that is no share of requests.
@@ -212,9 +221,8 @@ def minutes_above(values: Sequence[float | None], ceiling: float) -> list[bool]:
     caller's question and not this one's. `minutes_departed` ors them; the
     exclusion in `recovery` asks about the single series it is being asked about.
 
-    A minute with no reading is never above anything. Only the rule's series has
-    such minutes, and a minute nobody read is not evidence of the incident. Of its end
-    it is none either where it is the CPU that went unread (`the_minutes_that_say`).
+    A minute with no reading is never above anything: one nobody read is not evidence
+    of the incident. Of its end it is none either (`the_minutes_that_say`).
     """
     return [value is not None and value > ceiling for value in values]
 
@@ -250,7 +258,7 @@ def minutes_departed(buckets: Sequence[MetricBucket],
 
 
 # The five series a departure can appear in, each beside the name it is reported
-# under.
+# under. The memory's is one of a window that some minute reports it in.
 #
 # One declaration carrying both halves, because both are now read. The arithmetic
 # below asks these five whether a signal moved; a consumer reporting that nothing
@@ -260,13 +268,14 @@ def minutes_departed(buckets: Sequence[MetricBucket],
 # be the one nobody can check: a disproof naming a signal nobody judged reads
 # exactly like one naming a signal that was.
 _THE_SERIES_A_DEPARTURE_APPEARS_IN: tuple[
-    tuple[str, Callable[[MetricBucket], float]], ...
+    tuple[str, Callable[[MetricBucket], float | None]], ...
 ] = (
     ("error_rate", lambda bucket: bucket.error_rate),
     ("p50_ms", lambda bucket: float(bucket.p50_ms)),
     ("p95_ms", lambda bucket: float(bucket.p95_ms)),
     ("p99_ms", lambda bucket: float(bucket.p99_ms)),
-    ("memory_used_bytes", lambda bucket: float(bucket.memory_used_bytes))
+    (THE_MEMORY, lambda bucket: (float(bucket.memory_used_bytes)
+                                 if bucket.memory_used_bytes is not None else None))
 )
 
 # What those five are called, for whoever has to say which signals were judged.
@@ -286,18 +295,22 @@ _THE_RULES_SERIES = RULE_READING_FIELD
 
 
 def signals_judged_in(buckets: Sequence[MetricBucket]) -> tuple[str, ...]:
-    """The signals this window is judged on: the five, and the paging rule's own
-    series wherever a minute of the window carries it.
+    """The signals this window can say nothing departed in: the five, and the paging
+    rule's own series wherever a minute of the window carries it - without the memory
+    where a minute lacks a reading of it, since the climb may be in that minute.
 
-    Per window rather than a constant, because the sixth is there only where the
-    window was read for a rule whose series could be followed - and a disproof
-    naming a signal the window never held reads exactly like one naming a signal
-    it judged.
+    Per window rather than a constant: a disproof naming a signal the window never
+    held reads exactly like one naming a signal it judged.
     """
-    if _carries_the_rules_series(buckets):
-        return (*THE_JUDGED_SIGNALS, _THE_RULES_SERIES)
+    return tuple(name for name in names_of_the_judged_series(buckets)
+                 if name != THE_MEMORY or memory_was_read_throughout(buckets))
 
-    return THE_JUDGED_SIGNALS
+
+def names_of_the_judged_series(buckets: Sequence[MetricBucket]) -> tuple[str, ...]:
+    """What each of `the_judged_series` is called, in their order."""
+    the_rules = (_THE_RULES_SERIES,) if _carries_the_rules_series(buckets) else ()
+
+    return (*(name for name in THE_JUDGED_SIGNALS if _is_judged_in(buckets, name)), *the_rules)
 
 
 def the_judged_series(buckets: Sequence[MetricBucket]) -> list[JudgedSeries]:
@@ -305,20 +318,36 @@ def the_judged_series(buckets: Sequence[MetricBucket]) -> list[JudgedSeries]:
 
     Named once, because every question about whether a signal moved is asked of
     these same series and an answer derived from fewer of them would be a
-    different rule wearing this one's name. The five always; the rule's series
-    where the window carries it, turned so that worse is higher.
+    different rule wearing this one's name. The memory where some minute reports it, the
+    other four always, and last the rule's series where the window carries it, turned so
+    that worse is higher.
     """
-    five = [
+    the_services_own = [
         JudgedSeries(
             [read(bucket) for bucket in buckets],
             requests=([bucket.request_volume for bucket in buckets]
                       if name == _A_SHARE_OF_REQUESTS else None)
         )
-        for name, read in _THE_SERIES_A_DEPARTURE_APPEARS_IN
+        for name, read in _the_series_read_in(buckets)
     ]
     the_rules = the_rules_series_in(buckets)
 
-    return five if the_rules is None else [*five, the_rules]
+    return the_services_own if the_rules is None else [*the_services_own, the_rules]
+
+
+def _the_series_read_in(
+    buckets: Sequence[MetricBucket]
+) -> list[tuple[str, Callable[[MetricBucket], float | None]]]:
+    """The five, without the memory where no minute reports it: a series with no reading
+    has no level to depart from or to come back to."""
+    return [(name, read) for name, read in _THE_SERIES_A_DEPARTURE_APPEARS_IN
+            if _is_judged_in(buckets, name)]
+
+
+def _is_judged_in(buckets: Sequence[MetricBucket], name: str) -> bool:
+    """Whether the signal called `name`, one of the five, is judged in this window."""
+    return (name != THE_MEMORY
+            or any(bucket.memory_used_bytes is not None for bucket in buckets))
 
 
 def the_rules_series_in(buckets: Sequence[MetricBucket]) -> JudgedSeries | None:

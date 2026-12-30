@@ -23,9 +23,11 @@ from conversation_contract import ThreadMessage, cut_to_fit, labelled
 from core import parse_iso, to_iso
 from core.models import AlarmClaim, Alert
 from evidence_contract import (
+    THE_MEMORY_WENT_UNREAD,
     MetricBucket,
     PodPlacement,
     RecordedPlacement,
+    memory_was_read_throughout,
 )
 from investigation_contract import HowTheMinuteIsKnown, Reading
 from mitigation_contract import Attempt, what_was_tried
@@ -159,6 +161,11 @@ def the_opening_message(alert: Alert,
             could_hide_an_incident=could_hide_an_incident
         )
     ]
+
+    if (no_minute is None and not memory_was_read_throughout(metric_buckets)
+            and _says_no_series_departs(how_the_minute_is_known, rows_stop_at)):
+        said.append(f"That no series departs is said of what was read: "
+                    f"{THE_MEMORY_WENT_UNREAD}.")
 
     if opened_already_elevated:
         said.append(
@@ -435,6 +442,19 @@ def _the_onset_paragraph(alert: Alert,
         f"gives is long before the alert fired. The change that caused it is at "
         f"that minute, not at this one."
     )
+
+
+def _says_no_series_departs(how_the_minute_is_known: HowTheMinuteIsKnown,
+                            rows_stop_at: str | None) -> bool:
+    """Whether `_the_onset_paragraph` says of the rows that nothing in them departs."""
+    match how_the_minute_is_known:
+        case HowTheMinuteIsKnown.MEASURED:
+            return False
+        case HowTheMinuteIsKnown.STATED_BY_THE_ALERT:
+            return rows_stop_at is None
+        case (HowTheMinuteIsKnown.MEASURED_BY_THE_RULES_LINE
+              | HowTheMinuteIsKnown.NOTHING_DATES_IT):
+            return True
 
 
 def _what_raised_it(alert: Alert,

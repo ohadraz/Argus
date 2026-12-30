@@ -650,6 +650,33 @@ def test_a_metrics_retrieval_of_a_service_whose_cpu_nobody_reports_shows_no_cpu(
 
 
 @pytest.mark.component
+def test_a_metrics_retrieval_of_a_service_whose_memory_nobody_reports_shows_no_memory() -> None:
+    # The CPU's rule.
+    with connect_from_env() as conn:
+        _no_incidents_at_all(conn)
+        incident_id = incidents.create(conn, _an_alert(DONT_CARE_SERVICE), at=utc_now())
+        _recorded(conn, _a_metrics_read_back(
+            incident_id,
+            _a_bucket(SOME_FIRST_MINUTE, error_rate=DONT_CARE_ERROR_RATE,
+                      memory_used_bytes=None)
+        ))
+
+    Scenario() \
+        .given(
+            incident_id
+        ) \
+        .when(
+            lambda: page_at("/")
+        ) \
+        .then(
+            all_of(
+                the_page_says("CPU</th>"),
+                the_page_does_not_say("memory</th>")
+            )
+        )
+
+
+@pytest.mark.component
 def test_a_metrics_retrieval_of_a_service_whose_cpu_went_unread_for_a_minute_leaves_it_blank(
 ) -> None:
     with connect_from_env() as conn:
@@ -1053,6 +1080,7 @@ def _an_entry(minute: str, text: str) -> DatedEntry:
 def _a_bucket(minute: str,
               error_rate: float,
               rule_reading: RuleReading | None = None,
+              memory_used_bytes: int | None = DONT_CARE_MEMORY_USED_BYTES,
               cpu_used_cores: float | None = SOME_CPU_USED,
               cpu_limit_cores: float | None = SOME_CPU_CAPACITY,
               cache_hit_ratio: float | None = None,
@@ -1064,7 +1092,7 @@ def _a_bucket(minute: str,
         p95_ms=DONT_CARE_P95_MS,
         p99_ms=DONT_CARE_P99_MS,
         request_volume=DONT_CARE_REQUEST_VOLUME,
-        memory_used_bytes=DONT_CARE_MEMORY_USED_BYTES,
+        memory_used_bytes=memory_used_bytes,
         process_start_time_seconds=process_started_at,
         cpu_used_cores=cpu_used_cores,
         cpu_limit_cores=cpu_limit_cores,

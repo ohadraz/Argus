@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from collections.abc import Iterable
 from dataclasses import dataclass
 from typing import Final, Literal, NewType
 
@@ -145,6 +146,12 @@ class MetricBucket(BaseModel):
     service whose platform runs none still has its errors, its latencies and its
     heap to be judged by. No reader may take it for an idle minute.
 
+    `memory_used_bytes` and `process_start_time_seconds` are absent for that reason
+    too: a client library reports them where it and the operating system can, and not
+    every service has one that does. A minute without a memory reading says nothing of
+    the heap, and least of all that it held still; a minute without a start says
+    neither that the process is the one before it nor that it is another.
+
     `cache_hit_ratio` is the share of the minute's lookups a cache answered,
     and it is a ratio where memory is a pair - unlike a limit there is no
     threshold whose crossing anybody forecasts, so what a reader asks of it is
@@ -174,9 +181,9 @@ class MetricBucket(BaseModel):
     p95_ms: int
     p99_ms: int
     request_volume: int
-    memory_used_bytes: int
+    memory_used_bytes: int | None = None
     memory_limit_bytes: int | None = None
-    process_start_time_seconds: float
+    process_start_time_seconds: float | None = None
     cpu_used_cores: float | None = None
     cpu_limit_cores: float | None = None
     cache_hit_ratio: float | None = None
@@ -187,7 +194,23 @@ class MetricBucket(BaseModel):
 # absent one says nothing of the service. Said once beside the type: a source asks whether
 # such a figure was ever there and serves the minutes without it, and no other optional
 # figure is one, since a service may set no limit and keep no cache.
-MAY_GO_UNREPORTED: Final = frozenset({"cpu_used_cores"})
+MAY_GO_UNREPORTED: Final = frozenset({
+    "memory_used_bytes", "process_start_time_seconds", "cpu_used_cores"
+})
+
+# What is said beside a conclusion that nothing moved, where the memory was not read in
+# every minute it rests on (`memory_was_read_throughout`). The memory alone of the three:
+# whether anything departed is asked of it, and of neither of the others.
+THE_MEMORY_WENT_UNREAD: Final = (
+    "the memory in use was not reported in every minute, so nothing here says that it "
+    "did not move"
+)
+
+
+def memory_was_read_throughout(buckets: Iterable[MetricBucket]) -> bool:
+    """Whether every one of these minutes has a reading of the memory in use, so that
+    nothing having moved is true of it as well."""
+    return all(bucket.memory_used_bytes is not None for bucket in buckets)
 
 # The name `MetricBucket.rule_reading` is keyed and reported by, for whoever has
 # to name the field rather than reach it: a source building a bucket from keys,

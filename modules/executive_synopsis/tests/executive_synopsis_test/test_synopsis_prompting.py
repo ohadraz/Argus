@@ -235,14 +235,31 @@ def test_where_the_alarm_was_disproven_the_ask_says_so_first_among_the_figures()
 
 
 @pytest.mark.unit
+def test_nothing_having_broken_is_not_said_alone_over_a_memory_nobody_read() -> None:
+    # Whoever leads the company is shown no metrics, so this is the only place a reader of
+    # the synopsis can learn of it.
+    no_figures: dict[str, str] = {}
+
+    Scenario() \
+        .when(
+            lambda: _an_ask(figures=no_figures, disproven=True, memory_unread=True)
+        ) \
+        .then(
+            _says(f"Figures:\n{NOTHING_LASTED} The memory in use was not reported in every "
+                  f"minute, so nothing here says that it did not move.\n")
+        )
+
+
+@pytest.mark.unit
 def test_where_the_alarm_was_not_disproven_the_ask_says_nothing_of_it() -> None:
     Scenario() \
         .when(
-            lambda: _an_ask(figures=SOME_FIGURES)
+            lambda: _an_ask(figures=SOME_FIGURES, memory_unread=True)
         ) \
-        .then(
-            _never_says(NOTHING_LASTED)
-        )
+        .then(all_of(
+            _never_says(NOTHING_LASTED),
+            _never_says("The memory in use")
+        ))
 
 
 @pytest.mark.unit
@@ -311,13 +328,14 @@ def test_the_overview_is_asked_under_no_brief_of_the_postmortem_s() -> None:
 
 def _an_ask(figures: dict[str, str],
             paging: Paging = Paging.ANSWERED,
-            *, disproven: bool = False) -> Transcript:
+            *, disproven: bool = False, memory_unread: bool = False) -> Transcript:
     return overview_ask(service="io-shop",
                         symptom=SOME_SYMPTOM,
                         cause=SOME_CAUSE,
                         figures=figures,
                         paging=paging,
                         disproven=disproven,
+                        memory_unread=memory_unread,
                         resolution=SOME_RESOLUTION)
 
 

@@ -860,3 +860,36 @@ def _the_signals_judged_are(expected: tuple[str, ...]) -> Assertion[tuple[str, .
         return True
 
     return the_signals_judged_are
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("unread_in", [
+    pytest.param(range(1), id="in-one-minute"), pytest.param(range(CALM_MINUTES), id="in-every-one")
+])
+def test_a_window_does_not_speak_for_a_memory_not_read_throughout(unread_in: range) -> None:
+    # A disproof naming the memory says that it did not move, in a minute nobody read it.
+    a_window = _with_no_memory_in(unread_in, a_window_of([CALM_ERROR_RATE] * CALM_MINUTES))
+
+    Scenario() \
+        .given(a_window) \
+        .when(lambda: signals_judged_in(a_window)) \
+        .then(the_answer_was(tuple(
+            signal for signal in THE_JUDGED_SIGNALS if signal != "memory_used_bytes"
+        )))
+
+
+@pytest.mark.unit
+def test_a_window_with_no_memory_is_judged_by_everything_else() -> None:
+    a_window = _with_no_memory_in(
+        range(CALM_MINUTES + 5), a_window_of([CALM_ERROR_RATE] * CALM_MINUTES + [0.4] * 5)
+    )
+
+    Scenario() \
+        .given(a_window) \
+        .when(lambda: minutes_departed(a_window, DEFAULT_THRESHOLDS, THE_QUIETEST_MINUTES)) \
+        .then(_only_these_minutes_departed(range(CALM_MINUTES, CALM_MINUTES + 5)))
+
+
+def _with_no_memory_in(minutes: range, window: Sequence[MetricBucket]) -> list[MetricBucket]:
+    return [bucket.model_copy(update={"memory_used_bytes": None})
+            if minute in minutes else bucket for minute, bucket in enumerate(window)]

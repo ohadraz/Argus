@@ -104,6 +104,45 @@ def test_the_model_is_told_when_no_series_corroborates_the_onset() -> None:
 
 
 @pytest.mark.unit
+@pytest.mark.parametrize("how_known", [
+    HowTheMinuteIsKnown.STATED_BY_THE_ALERT, HowTheMinuteIsKnown.NOTHING_DATES_IT,
+    HowTheMinuteIsKnown.MEASURED_BY_THE_RULES_LINE
+])
+def test_no_series_departing_is_not_said_of_a_memory_nobody_read(
+    how_known: HowTheMinuteIsKnown
+) -> None:
+    # Told that no series departs, a model rules out the leak nobody could have seen.
+    a_window = a_steady_window()
+    a_window_without_it = [bucket.model_copy(update={"memory_used_bytes": None})
+                           for bucket in a_window]
+
+    Scenario() \
+        .given(a_window_without_it) \
+        .when(
+            lambda: [the_opening_message(
+                an_alert(stated_onset=A_STATED_ONSET), to_iso(A_STATED_ONSET), window,
+                how_the_minute_is_known=how_known, **_told_with()
+            ) for window in (a_window_without_it, a_window)]
+        ) \
+        .then(all_of(
+            _the_first_alone_says("That no series departs is said of what was read: the memory in "
+                                  "use was not reported in every minute"),
+        ))
+
+
+def _the_first_alone_says(wanted: str) -> Assertion[list[str]]:
+    def assertion(messages: list[str]) -> bool:
+        saying = [wanted in message for message in messages]
+
+        if saying != [True, False]:
+            raise AssertionError(f"Expected the first alone to say [{wanted}], got {saying}.")
+
+        return True
+
+    return assertion
+
+
+@pytest.mark.unit
 def test_the_model_is_told_the_rows_stop_and_when_they_stopped() -> None:
     # A window that stops is the one shape a model misreads without prompting. An
     # empty table provokes a question; a plausible window that merely ends provokes

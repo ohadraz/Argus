@@ -64,7 +64,7 @@ Prometheus's own.
 
 #### Scenario: An optional series that is absent becomes None
 - **GIVEN** Prometheus answers an empty result for a series a bucket holds as
-  optional, such as the memory limit
+  optional, such as the memory in use or its limit
 - **WHEN** the adapter is asked for a window
 - **THEN** the buckets carry `None` for that field
 

@@ -7,10 +7,11 @@ whatever two instants stand beside a figure.
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from datetime import timedelta
 
 import pytest
-from argus_testkit import Scenario, all_of
+from argus_testkit import Assertion, Scenario, all_of
 from core import parse_iso, to_iso
 from evidence_contract import ChangeEvent, ChangeKind
 from mitigation_contract import Verdict
@@ -693,3 +694,18 @@ def test_the_brief_says_nothing_is_known_of_the_service_where_no_log_line_reache
                 says_on_one_line("Nothing is known of how the service did over that stretch: "
                                  "say nothing of it.")
         )
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("memory_unread", "says_it"), [(True, says), (False, does_not_say)])
+def test_an_alarm_disproven_over_a_memory_nobody_read_is_told_so(
+    *, memory_unread: bool, says_it: Callable[[str], Assertion[list[str]]]
+) -> None:
+    measured = a_measured_incident(onset_at=None).model_copy(
+        update={"memory_unread": memory_unread}
+    )
+
+    Scenario() \
+        .given(evidence := an_evidence_bundle(onset_at=None, disproven=True)) \
+        .when(lambda: the_outage_told(evidence, measured)) \
+        .then(says_it("The memory in use was not reported in every minute"))

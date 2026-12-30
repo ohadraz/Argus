@@ -20,6 +20,7 @@ from executive_synopsis.synopsis_prompting import Paging
 from executive_synopsis.synopsis_writing import Overviewing, write_executive_synopsis
 from fix_contract import OpenedPullRequest
 from postmortem_contract import (
+    Detection,
     ExecutiveSynopsisDocument,
     PostmortemDocument,
     PricedResponse,
@@ -143,7 +144,8 @@ def test_the_overview_is_asked_of_the_postmortem_and_judged_against_it() -> None
             _asked_with(asked, {"service": SOME_SERVICE, "symptom": SOME_SYMPTOM,
                                 "cause": SOME_CAUSE, "figures": SOME_FIGURES,
                                 "said": SOME_FIGURES_SAID, "paging": Paging.ANSWERED,
-                                "disproven": False, "resolution": SOME_RESOLUTION,
+                                "disproven": False,
+                                "memory_unread": False, "resolution": SOME_RESOLUTION,
                                 "judge": some_judge, "document": SOME_DOCUMENT,
                                 "labels": SOME_LABELS, "outage_ends_it": False})
         )
@@ -212,6 +214,26 @@ def test_the_overview_is_asked_saying_the_alarm_was_disproven() -> None:
         ) \
         .then(
             _asked_as_disproven(asked)
+        )
+
+
+@pytest.mark.unit
+def test_the_overview_is_asked_saying_whether_the_memory_went_unread() -> None:
+    asked: Kept[dict[str, Any]] = Kept()
+    dont_care_when = datetime.now(UTC)
+
+    Scenario() \
+        .given(
+            an_overview := _an_overview_of(Overview(text=SOME_OVERVIEW), asked_into=asked)
+        ) \
+        .when(
+            lambda: _the_synopsis_of(_a_postmortem_of_two_seniors().model_copy(
+                update={"detection": Detection(rule=None, alerted_at=dont_care_when,
+                                               onset_at=None, gap=None,
+                                               memory_unread=True)}), an_overview)
+        ) \
+        .then(
+            _asked_over_an_unread_memory(asked)
         )
 
 
@@ -298,6 +320,7 @@ def _an_overview_of(overview: Overview,
                     said: Mapping[str, str],
                     paging: Paging,
                     disproven: bool,
+                    memory_unread: bool,
                     resolution: Sequence[str],
                     judge: LLMClient,
                     document: str,
@@ -306,7 +329,8 @@ def _an_overview_of(overview: Overview,
         if asked_into is not None:
             asked_into.take({"service": service, "symptom": symptom, "cause": cause,
                              "figures": figures, "said": said, "paging": paging,
-                             "disproven": disproven, "resolution": resolution,
+                             "disproven": disproven, "memory_unread": memory_unread,
+                             "resolution": resolution,
                              "judge": judge, "document": document, "labels": labels,
                              "outage_ends_it": outage_ends_it})
 
@@ -386,6 +410,19 @@ def _asked_as_disproven(asked: Kept[dict[str, Any]]) -> Assertion[ExecutiveSynop
         if asked.only()["disproven"] is not True:
             raise AssertionError(f"Expected the overview asked as disproven, "
                                  f"got [{asked.only()['disproven']}].")
+
+        return True
+
+    return assertion
+
+
+def _asked_over_an_unread_memory(
+    asked: Kept[dict[str, Any]]
+) -> Assertion[ExecutiveSynopsisDocument]:
+    def assertion(_: ExecutiveSynopsisDocument) -> bool:
+        if asked.only()["memory_unread"] is not True:
+            raise AssertionError(f"Expected the overview asked saying the memory went unread, "
+                                 f"got [{asked.only()['memory_unread']}].")
 
         return True
 

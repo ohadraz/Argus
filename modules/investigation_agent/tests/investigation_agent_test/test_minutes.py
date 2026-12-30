@@ -104,6 +104,48 @@ def test_an_empty_cell_for_the_cpu_is_told_as_a_use_nobody_reported() -> None:
 
 
 @pytest.mark.unit
+@pytest.mark.parametrize(("figure", "says"), [
+    ("cpu_used_cores", "says neither that the service was busy nor that it was idle"),
+    ("memory_used_bytes", "no sign that the memory held still"),
+    ("process_start_time_seconds", "a restart in that minute would not show")
+])
+def test_an_empty_cell_is_told_as_unknown_only_where_a_minute_has_one(figure: str,
+                                                                     says: str) -> None:
+    a_minute, a_minute_without_it = a_window_of([CALM_ERROR_RATE, CALM_ERROR_RATE])
+    a_window = [a_minute, a_minute_without_it.model_copy(update={figure: None})]
+    the_others = {"cpu_used_cores column", "under memory_used_bytes",
+                  "under process_start_time_seconds"}
+
+    Scenario() \
+        .given(a_window) \
+        .when(lambda: what_an_empty_cell_is(a_window)) \
+        .then(all_of(
+            _it_was_said(WHAT_AN_EMPTY_CELL_IS),
+            _it_was_said(says),
+            *(_it_was_not_said(other) for other in the_others if figure not in other)
+        ))
+
+
+@pytest.mark.unit
+def test_a_minute_that_lacks_its_cpu_alone_is_told_of_word_for_word_as_it_always_was() -> None:
+    a_window = [bucket.model_copy(update={"cpu_used_cores": None})
+                for bucket in a_window_of([CALM_ERROR_RATE])]
+
+    Scenario() \
+        .given(a_window) \
+        .when(lambda: what_an_empty_cell_is(a_window)) \
+        .then(the_answer_was(
+            "An empty cell is a reading this service does not have at all, which is not the "
+            "same as a reading of zero. The cpu_used_cores column is the exception: every "
+            "service uses CPU, so an empty cell there is a use nobody reported, and says "
+            "neither that the service was busy nor that it was idle. The limits are not the "
+            "service's own to report either, so an empty cell under memory_limit_bytes or "
+            "cpu_limit_cores may be a limit nobody reported rather than one the service does "
+            "not have."
+        ))
+
+
+@pytest.mark.unit
 def test_the_rules_reading_is_its_value_and_a_minute_without_one_is_empty() -> None:
     a_window = a_window_of(
         [CALM_ERROR_RATE, CALM_ERROR_RATE],
@@ -234,6 +276,16 @@ def _it_was_said(expected: str) -> Assertion[str]:
     def assertion(said: str) -> bool:
         if expected not in said:
             raise AssertionError(f"Expected [{expected}] to be said, got [{said}].")
+
+        return True
+
+    return assertion
+
+
+def _it_was_not_said(unwanted: str) -> Assertion[str]:
+    def assertion(said: str) -> bool:
+        if unwanted in said:
+            raise AssertionError(f"Expected nothing said of [{unwanted}], got [{said}].")
 
         return True
 

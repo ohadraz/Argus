@@ -26,6 +26,7 @@ from decimal import Decimal
 
 import pytest
 from argus_testkit import Assertion, Scenario, all_of
+from evidence_contract import THE_MEMORY_WENT_UNREAD
 from incident_cost import (
     EXCHANGE_RATE_ASSUMPTION_LABEL,
     NO_RATE_PUBLISHED_REASON,
@@ -232,6 +233,16 @@ def test_an_incident_with_no_onset_says_so() -> None:
         .then(
             _names(ONSET_UNKNOWN_ASSUMPTION)
         )
+
+
+@pytest.mark.unit
+def test_an_incident_with_no_onset_and_an_unread_memory_says_both() -> None:
+    measured = a_measured_incident(onset_at=None).model_copy(update={"memory_unread": True})
+
+    Scenario() \
+        .given(measured) \
+        .when(lambda: assumptions_of(DONT_CARE_ANSWER, measured)) \
+        .then(_names(f"{ONSET_UNKNOWN_ASSUMPTION}; {THE_MEMORY_WENT_UNREAD}"))
 
 
 @pytest.mark.unit

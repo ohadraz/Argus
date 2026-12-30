@@ -915,6 +915,27 @@ def test_the_detection_carries_whether_the_rule_held_before_the_onset_as_measure
 
 
 @pytest.mark.unit
+def test_the_detection_carries_whether_the_memory_went_unread_as_measured() -> None:
+    a_measurement = a_measured_incident().model_copy(update={"memory_unread": True})
+
+    Scenario() \
+        .given(an_incident_s_evidence := an_evidence_bundle()) \
+        .when(
+            lambda: write_postmortem(an_incident_s_evidence,
+                                     some_sources(),
+                                     _dont_care_llm(),
+                                     measure=_measuring_that_returns(a_measurement),
+                                     ask=_asking_that_answers(a_submitted_answer()),
+                                     disclose=_disclosing_that_returns([]),
+                                     **asked_as_usual())
+        ) \
+        .then(
+            _publishes("the detection", lambda document: document.detection,
+                       detection_of(an_incident_s_evidence, memory_unread=True))
+        )
+
+
+@pytest.mark.unit
 def test_the_detection_lesson_is_worked_out_from_what_was_measured() -> None:
     # Written by code, never asked of the model: every part of it is measured.
     some_alert_moment = ONSET + timedelta(minutes=12)

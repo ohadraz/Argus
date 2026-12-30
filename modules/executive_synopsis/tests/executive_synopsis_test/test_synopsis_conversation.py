@@ -539,7 +539,7 @@ def _the_overview_from(llm: LLMClient,
     return the_overview(llm, service="io-shop", symptom="Checkout failed",
                         cause="A flag change turned off the path checkout relies on.",
                         figures=SOME_FIGURES, said=said, paging=Paging.ANSWERED,
-                        disproven=False, resolution=DONT_CARE_RESOLUTION,
+                        disproven=False, memory_unread=False, resolution=DONT_CARE_RESOLUTION,
                         document=SOME_DOCUMENT, labels=SOME_LABELS,
                         grounding_for=grounding_for, rejected=rejected,
                         **asked_as_usual(**instead))

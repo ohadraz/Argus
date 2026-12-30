@@ -2633,7 +2633,7 @@ def test_a_new_process_serves_where_the_start_time_is_not_the_one_from_before(
 ) -> None:
     a_window = a_window_of([CALM_ERROR_RATE] * (minutes_before + 4))
     the_change = a_window[minutes_before]
-    later = the_change.process_start_time_seconds + 60 * 60
+    later = a_window[0].bucket_id.timestamp() + 60 * 60
     as_read = [
         bucket.model_copy(update={"process_start_time_seconds": later})
         if started_again_after is not None and index >= minutes_before + started_again_after
@@ -2657,7 +2657,7 @@ def test_a_new_process_seen_only_in_the_minute_holding_the_moment_serves_since_i
     a_window = a_window_of([CALM_ERROR_RATE] * CALM_MINUTES)
     *before, the_last = a_window
     the_change = before[-1]
-    started_again = the_change.process_start_time_seconds + 60 * 60
+    started_again = a_window[0].bucket_id.timestamp() + 60 * 60
     as_read = [
         *before, the_last.model_copy(update={"process_start_time_seconds": started_again})
     ]
@@ -3013,6 +3013,30 @@ def test_an_incident_ends_at_a_minute_that_was_read(read: _ReadAfterwards) -> No
         .then(the_answer_was(expected))
 
 
+@pytest.mark.unit
+@pytest.mark.parametrize(("read", "back_after"), [
+    pytest.param([None], None, id="unread-for-a-minute"),
+    pytest.param([None] * 20, None, id="unread-for-good"),
+    pytest.param([None, CALM_MEMORY_BYTES], 1, id="unread-and-then-calm"),
+    pytest.param([CALM_MEMORY_BYTES, None], 0, id="calm-and-then-unread")
+])
+def test_an_incident_seen_in_the_memory_ends_at_a_minute_that_was_read(
+    read: list[int | None], back_after: int | None
+) -> None:
+    memory = [*[CALM_MEMORY_BYTES] * _JUST_ENOUGH_CALM,
+              *[CALM_MEMORY_BYTES * 3] * _MINUTES_IT_WAS_UP, *read]
+    a_window = [bucket.model_copy(update={"memory_used_bytes": used}) for bucket, used in
+                zip(a_window_of([CALM_ERROR_RATE] * len(memory)), memory, strict=True)]
+    afterwards = _JUST_ENOUGH_CALM + _MINUTES_IT_WAS_UP
+    expected = a_window[afterwards + back_after].bucket_id if back_after is not None else None
+
+    Scenario() \
+        .given(a_window) \
+        .when(lambda: find_recovery(a_window, DEFAULT_THRESHOLDS,
+                                    since=a_window[_JUST_ENOUGH_CALM].bucket_id)) \
+        .then(the_answer_was(expected))
+
+
 # A CPU under the line its rule pages above, and past it by less than its calm's bar
 # allows: an incident the rule's line alone dates.
 _THE_CPUS_LINE = RuleLine(at=0.70, fires_on_it=False)
@@ -3198,3 +3222,45 @@ def test_a_service_whose_cpu_was_back_and_then_unread_is_well_once_its_errors_en
         .when(lambda: has_recovered_since(a_window, the_errors_ended, DEFAULT_THRESHOLDS,
                                           onset=began)) \
         .then(the_answer_was(expected=True))
+
+
+_HALF_AN_HOUR = 30
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("unreported", [
+    pytest.param(range(_HALF_AN_HOUR), id="in-any-minute"),
+    pytest.param(range(_HALF_AN_HOUR - 5), id="before-the-change"),
+    pytest.param(range(_HALF_AN_HOUR - 5, _HALF_AN_HOUR), id="since-the-change")
+])
+def test_a_process_whose_start_nobody_reported_may_be_a_new_one(unreported: range) -> None:
+    # Taken for the process of before, the restart that ended a leak is one that restarted
+    # nothing, and what came back since is put down to the service.
+    a_window = _with_no_start_in(unreported, a_window_of([CALM_ERROR_RATE] * _HALF_AN_HOUR))
+    the_change = a_window[_HALF_AN_HOUR - 6]
+
+    Scenario() \
+        .given(a_window) \
+        .when(lambda: a_new_process_serves_since(
+            a_window, _the_minute_after(the_change.bucket_id), acted_in=the_change.bucket_id
+        )) \
+        .then(the_answer_was(expected=True))
+
+
+@pytest.mark.unit
+def test_a_start_unreported_in_some_minutes_is_read_from_the_others() -> None:
+    a_window = _with_no_start_in(range(_HALF_AN_HOUR - 8, _HALF_AN_HOUR - 2),
+                                 a_window_of([CALM_ERROR_RATE] * _HALF_AN_HOUR))
+    the_change = a_window[_HALF_AN_HOUR - 6]
+
+    Scenario() \
+        .given(a_window) \
+        .when(lambda: a_new_process_serves_since(
+            a_window, _the_minute_after(the_change.bucket_id), acted_in=the_change.bucket_id
+        )) \
+        .then(the_answer_was(expected=False))
+
+
+def _with_no_start_in(minutes: range, window: Sequence[MetricBucket]) -> list[MetricBucket]:
+    return [bucket.model_copy(update={"process_start_time_seconds": None})
+            if minute in minutes else bucket for minute, bucket in enumerate(window)]

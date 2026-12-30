@@ -56,6 +56,7 @@ from evidence_contract.measure import Measure
 from evidence_contract.metrics import (
     MAY_GO_UNREPORTED,
     RULE_READING_FIELD,
+    THE_MEMORY_WENT_UNREAD,
     MetricBucket,
     Quantile,
     RuleLine,
@@ -63,6 +64,7 @@ from evidence_contract.metrics import (
     RuleSeries,
     SeriesQuery,
     WorseWhen,
+    memory_was_read_throughout,
 )
 from evidence_contract.placement import (
     PodPlacement,
@@ -93,6 +95,7 @@ __all__ = [
     "MAY_GO_UNREPORTED",
     "PATCH_LINE_INDENT",
     "RULE_READING_FIELD",
+    "THE_MEMORY_WENT_UNREAD",
     "WHAT_ENDS_A_FILE",
     "AlertRuleStanding",
     "ChangeEvent",
@@ -131,6 +134,7 @@ __all__ = [
     "WorseWhen",
     "as_a_change",
     "flag_state_name",
+    "memory_was_read_throughout",
     "the_changed_file_it_names",
     "the_identity_of_change"
 ]

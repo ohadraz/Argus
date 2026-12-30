@@ -19,6 +19,7 @@ from evidence_contract import MetricBucket
 from anomaly.chance import A_ROUNDING, chance_of_at_most
 from anomaly.departing import (
     FEWEST_CALM_MINUTES,
+    THE_MEMORY,
     THE_QUIETEST_MINUTES,
     WHAT_MOST_RULES_PAGE_ON,
     AnomalyThresholds,
@@ -27,9 +28,9 @@ from anomaly.departing import (
     is_nought_when_quiet,
     minutes_above,
     minutes_past_the_rules_line,
+    names_of_the_judged_series,
     persisted_runs,
     run_length_from,
-    signals_judged_in,
     the_error_rate_in,
     the_judged_series,
 )
@@ -49,7 +50,6 @@ _NEARLY_ALL: Final = 9 / 10
 
 # The signals that are one thing read at three places: how slowly the service answers.
 _THE_SLOWNESS: Final = ("p50_ms", "p95_ms", "p99_ms")
-_THE_HEAP: Final = "memory_used_bytes"
 
 
 class _AgainstItsCalm(NamedTuple):
@@ -121,8 +121,8 @@ def has_recovered_since(buckets: Sequence[MetricBucket],
     See `_the_incidents_own_level` for what the window Mitigation reads does to
     a level computed over the whole of it.
 
-    A minute the CPU went unread in is no minute here of an incident the paging rule
-    sees in the CPU (`_the_minutes_that_say`), so a stretch of nothing else is not
+    A minute a figure went unread in is no minute here of an incident seen in that
+    figure (`_the_minutes_that_say`), so a stretch of nothing else is not
     recovery either.
     """
     buckets = _the_minutes_that_say(buckets, thresholds, onset)
@@ -193,19 +193,20 @@ def _something_of_it_came_back(buckets: Sequence[MetricBucket],
 
     The slowness is one thing read at three places, and came back where every one of
     them that was up did: a tail that reads clear by luck while the middle is still
-    slow is no recovery. The heap says nothing where a new process serves, since
-    starting one empties it whatever else it did.
+    slow is no recovery. The heap says nothing where a new process serves, or may, since
+    starting one empties it whatever else it did - nor where nobody reported it.
     """
-    each = dict(zip(signals_judged_in(buckets), _each_series(buckets, thresholds, onset),
+    each = dict(zip(names_of_the_judged_series(buckets), _each_series(buckets, thresholds, onset),
                     strict=True))
     alone = [[judged] for signal, judged in each.items()
-             if signal not in (*_THE_SLOWNESS, _THE_HEAP, *remaining)]
+             if signal not in (*_THE_SLOWNESS, THE_MEMORY, *remaining)]
     the_slowness = ([] if remaining & {*_THE_SLOWNESS} else
                     [each[signal] for signal in _THE_SLOWNESS])
     a_new_process_serves = a_new_process_serves_since(
         buckets, buckets[from_index].bucket_id, buckets[acted_at].bucket_id
     )
-    the_heap = [] if a_new_process_serves or _THE_HEAP in remaining else [each[_THE_HEAP]]
+    the_heap = ([] if a_new_process_serves or THE_MEMORY in remaining else
+                [judged for signal, judged in each.items() if signal == THE_MEMORY])
 
     began = _the_minutes_before(buckets, onset)
     must_hold = _minutes_to_hold_from(from_index, buckets, thresholds, onset)
@@ -325,13 +326,24 @@ def a_new_process_serves_since(buckets: Sequence[MetricBucket],
                                moment: datetime,
                                acted_in: datetime) -> bool:
     """Whether a minute from `moment` on was served by another process than the last
-    minute before the one the change was made in, `acted_in` - `True` where none was
-    read before it, since nothing says the process is the same."""
-    before = [bucket.process_start_time_seconds
-              for bucket in buckets[:_how_many_come_before(buckets, acted_in)]]
+    minute before the one the change was made in, `acted_in` - or by one nobody can say
+    is the same: `True` where no start was reported before it, or none in the minutes
+    read since. So it is no evidence that a new process was seen, and nothing said to a
+    person or a model may rest on it as that."""
+    before = _starts_reported_in(buckets[:_how_many_come_before(buckets, acted_in)])
+    minutes_since = buckets[_how_many_come_before(buckets, moment):]
+    since = _starts_reported_in(minutes_since)
 
-    return not before or any(bucket.process_start_time_seconds != before[-1]
-                             for bucket in buckets[_how_many_come_before(buckets, moment):])
+    if not before or (minutes_since and not since):
+        return True
+
+    return any(start != before[-1] for start in since)
+
+
+def _starts_reported_in(buckets: Sequence[MetricBucket]) -> list[float]:
+    """When the process serving each of these minutes began, of those that say."""
+    return [bucket.process_start_time_seconds for bucket in buckets
+            if bucket.process_start_time_seconds is not None]
 
 
 def has_too_little_calm_before(buckets: Sequence[MetricBucket],
@@ -710,7 +722,7 @@ def _the_series_it_is_in(buckets: Sequence[MetricBucket],
     """The series that departed in one of `its_minutes`, and all three places the
     slowness is read at where one of them did: a service whose tail is over its bar is
     slow in the middle as well, and says so more plainly there."""
-    each = dict(zip(signals_judged_in(buckets), _each_series(buckets, thresholds, onset),
+    each = dict(zip(names_of_the_judged_series(buckets), _each_series(buckets, thresholds, onset),
                     strict=True))
     departed = {signal for signal, judged in each.items()
                 if any(judged.departed[minute] for minute in its_minutes)}
