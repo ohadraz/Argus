@@ -85,6 +85,7 @@ def the_line(event: IncidentEvent, said: Said) -> NarrationLine:
         before_emphasis=before,
         emphasis=marked,
         after_emphasis=after,
+        note=_the_note_it_ends_in(event),
         moved_from=said.moved_from,
         moved_to=said.moved_to,
         names_minute=_the_minute_it_names(event),
@@ -114,6 +115,15 @@ def the_line(event: IncidentEvent, said: Said) -> NarrationLine:
         may_rule_out=event.may_rule_out,
         put_back=what_its_undo_did(event)
     )
+
+
+def _the_note_it_ends_in(event: IncidentEvent) -> str:
+    """What the person who reported the incident over added to it, or nothing
+    where they added nothing or no person did."""
+    if not isinstance(event, StatusChanged) or event.reported is None:
+        return ""
+
+    return event.reported.note or ""
 
 
 def _outside_the_walk(event: IncidentEvent) -> bool:

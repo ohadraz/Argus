@@ -81,6 +81,11 @@ class NarrationLine(BaseModel):
     before_emphasis: str = ""
     emphasis: str = ""
     after_emphasis: str = ""
+    # What the person who reported the incident over added, in their own words:
+    # the end of `after_emphasis`, and nothing on every other line. Carried so a
+    # destination can lay it out in a direction of its own. Kept out of every
+    # dump, because the sentence says it already.
+    note: str = Field(default="", exclude=True)
     # A state the line's subject left and the state it arrived in, said the way
     # the flag table says them: struck through and picked out, so a change
     # reads as a change wherever it appears on the page.

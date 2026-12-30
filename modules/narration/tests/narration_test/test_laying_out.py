@@ -300,6 +300,35 @@ def test_a_line_written_outside_the_walk_says_so(event: IncidentEvent) -> None:
 
 
 @pytest.mark.unit
+def test_the_line_of_an_ending_a_person_reported_carries_the_note_it_ends_in() -> None:
+    # In their own words, which may be in a script that reads the other way: a page
+    # lays them out by themselves, and cannot tell them from Argus's own sentence.
+    some_note = "rolled the flag back by hand"
+    a_report_with_a_note = StatusChanged(
+        incident_id=new_id(), to_status=IncidentStatus.RESOLVED,
+        reported=Report(by=SOME_PERSON, channel=ReportChannel.ARGUS_UI, note=some_note))
+
+    Scenario() \
+        .given(a_report_with_a_note) \
+        .when(lambda: build_narration([a_report_with_a_note])) \
+        .then(_the_only_line_ends_in_the_note(some_note))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("event", [
+    StatusChanged(incident_id=new_id(), to_status=IncidentStatus.RESOLVED,
+                  reported=Report(by=SOME_PERSON, channel=ReportChannel.ARGUS_UI, note=None)),
+    StatusChanged(incident_id=new_id(), to_status=IncidentStatus.MITIGATED),
+    OnsetDetected(incident_id=new_id(), onset=SOME_MINUTE)
+], ids=["reported-with-no-note", "argus-s-own-move", "another-kind"])
+def test_a_line_nobody_added_a_note_to_carries_none(event: IncidentEvent) -> None:
+    Scenario() \
+        .given(event) \
+        .when(lambda: [line.note for line in build_narration([event])]) \
+        .then(the_answer_was([""]))
+
+
+@pytest.mark.unit
 @pytest.mark.parametrize("event", [
     StatusChanged(incident_id=new_id(), to_status=IncidentStatus.MITIGATED),
     OnsetDetected(incident_id=new_id(), onset=SOME_MINUTE),
@@ -503,6 +532,20 @@ def _the_only_line_carries_no_aside() -> Assertion[list[NarrationLine]]:
         if line.aside:
             raise AssertionError(f"Expected the line to carry no aside, and it carried "
                                  f"[{line.aside}].")
+
+        return True
+
+    return assertion
+
+
+def _the_only_line_ends_in_the_note(expected: str) -> Assertion[list[NarrationLine]]:
+    def assertion(narration: list[NarrationLine]) -> bool:
+        line = the_only(narration)
+
+        if line.note != expected or not line.after_emphasis.endswith(expected):
+            raise AssertionError(f"Expected the line to end in the note [{expected}] and to "
+                                 f"carry it, and it carried [{line.note}] and ended in "
+                                 f"[{line.after_emphasis}].")
 
         return True
 

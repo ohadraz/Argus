@@ -20,10 +20,18 @@ from typing import Final
 
 import pytest
 from argus_testkit import Assertion, Scenario, all_of, calling
+from conversation_contract import Report, ReportChannel
 from core import Clock, the_clock, to_iso, utc_now
-from core.models import Alert, IncidentStatus
+from core.models import Alert, IncidentStatus, Reference
 from fastapi.testclient import TestClient
-from incident_events import LogsRetrieved, OnsetDetected
+from incident_events import (
+    IncidentEvent,
+    LogsRetrieved,
+    OnsetDetected,
+    PersonWrote,
+    QuestionAnswered,
+    StatusChanged,
+)
 from incident_record.repository import events, incidents
 from playwright.sync_api import (
     Browser,
@@ -176,6 +184,37 @@ WITH_ROOM_FOR_ONE_LETTER: Final = """
 # front page with none.
 THE_TAB: Final = "{}: DontCareAlert on dont-care-service #{} - Argus"
 THE_TAB_WITH_NO_INCIDENT: Final = "Argus - what is happening now"
+# A sentence in Hebrew with an English word in it, "I rolled back the flag by hand", and
+# the two words it begins and ends with.
+WHERE_IT_BEGINS: Final = "\u05d4\u05d7\u05d6\u05e8\u05ea\u05d9"
+WHERE_IT_ENDS: Final = "\u05d1\u05e2\u05e6\u05de\u05d9"
+A_SENTENCE_IN_HEBREW: Final = f"{WHERE_IT_BEGINS} \u05d0\u05ea \u05d4 flag {WHERE_IT_ENDS}"
+# How far right of the word it ends with the word it begins with starts, in the one
+# place the element says the sentence.
+HOW_FAR_RIGHT_IT_BEGINS: Final = """(element, [sentence, first, last]) => {
+    const words = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
+
+    while (words.nextNode()) {
+        const at = words.currentNode.data.indexOf(sentence);
+        if (at === -1) { continue; }
+
+        const leftOf = (word, from) => {
+            const said = document.createRange();
+            said.setStart(words.currentNode, from);
+            said.setEnd(words.currentNode, from + word.length);
+            return said.getBoundingClientRect().left;
+        };
+        return leftOf(first, at) - leftOf(last, at + sentence.length - last.length);
+    }
+
+    return null;
+}"""
+DONT_CARE_MESSAGE: Final = Reference(source="dont-care", kind="dont-care", value="dont-care")
+THE_STORY: Final = ".timeline-table"
+WHO_RESOLVED_IT: Final = "p.resolution"
+THE_DIRECTION_IT_IS_TYPED_IN: Final = "element => getComputedStyle(element).direction"
+RIGHT_TO_LEFT: Final = "rtl"
+LEFT_TO_RIGHT: Final = "ltr"
 THE_ANNOUNCEMENT: Final = "#announcement"
 THE_CONNECTION_LINE: Final = "#connection"
 THE_REFUSAL_LINE: Final = "#refusal"
@@ -1685,6 +1724,82 @@ def test_a_newer_incident_opens_at_its_newest_rows_on_a_page_opened_at_a_row(pag
         ))
 
 
+@pytest.mark.component
+@pytest.mark.parametrize("said", [
+    lambda incident_id: PersonWrote(incident_id=incident_id,
+                                    message=DONT_CARE_MESSAGE,
+                                    person_id="dont-care-id", text=A_SENTENCE_IN_HEBREW),
+    lambda incident_id: QuestionAnswered(incident_id=incident_id,
+                                         message=DONT_CARE_MESSAGE,
+                                         answer=A_SENTENCE_IN_HEBREW),
+    lambda incident_id: _a_report_of(incident_id, note=A_SENTENCE_IN_HEBREW)
+], ids=["a-message", "an-answer", "the-note-on-an-ending"])
+def test_a_sentence_in_hebrew_reads_from_the_right_in_the_story(
+    said: Callable[[str], IncidentEvent], page: Page
+) -> None:
+    # Laid out left to right, as the page is, the English word in it swaps its halves.
+    incident_id = _a_running_incident()
+
+    Scenario() \
+        .given(
+            calling(lambda: _recorded(said(incident_id)))
+        ) \
+        .when(
+            lambda: _opened(AN_INCIDENTS_PAGE.format(incident_id), page)
+        ) \
+        .then(
+            _it_reads_from_the_right(A_SENTENCE_IN_HEBREW, inside=THE_STORY)
+        )
+
+
+@pytest.mark.component
+def test_a_sentence_in_hebrew_reads_from_the_right_in_the_postmortem(page: Page) -> None:
+    incident_id = an_incident_with_every_table()
+
+    Scenario() \
+        .given(
+            calling(lambda: _recorded(_a_report_of(incident_id, note=A_SENTENCE_IN_HEBREW)))
+        ) \
+        .when(
+            lambda: _opened(A_POSTMORTEM.format(incident_id), page)
+        ) \
+        .then(
+            _it_reads_from_the_right(A_SENTENCE_IN_HEBREW, inside=WHO_RESOLVED_IT)
+        )
+
+
+@pytest.mark.component
+@pytest.mark.parametrize(("typed", "expected"), [
+    (A_SENTENCE_IN_HEBREW, RIGHT_TO_LEFT),
+    (HALF_A_NOTE, LEFT_TO_RIGHT)
+], ids=["hebrew", "english"])
+def test_a_note_is_typed_in_its_own_direction(typed: str, expected: str, page: Page) -> None:
+    _a_running_incident()
+
+    Scenario() \
+        .given(
+            calling(lambda: page.goto(THE_FRONT_PAGE)),
+            calling(lambda: page.locator(THE_NOTE).focus())
+        ) \
+        .when(
+            lambda: _having_typed(typed, page)
+        ) \
+        .then(
+            _the_note_is_typed(expected)
+        )
+
+
+def _a_report_of(incident_id: str, *, note: str) -> StatusChanged:
+    return StatusChanged(incident_id=incident_id, to_status=IncidentStatus.RESOLVED,
+                         reported=Report(by=DONT_CARE_WORDS, channel=ReportChannel.ARGUS_UI,
+                                         note=note))
+
+
+def _recorded(event: IncidentEvent) -> None:
+    with connect_from_env() as conn:
+        events.record(conn, event)
+
+
 def _a_running_incident(*, opened_at: datetime | None = None) -> str:
     with connect_from_env() as conn:
         return incidents.create(conn, DONT_CARE_ALERT, at=opened_at or utc_now())
@@ -2004,6 +2119,35 @@ def _it_opened_with(title: str, expected: str) -> Assertion[Page]:
     def assertion(_page: Page) -> bool:
         if title != expected:
             raise AssertionError(f"Expected the tab to open as [{expected}], got [{title}].")
+
+        return True
+
+    return assertion
+
+
+def _it_reads_from_the_right(sentence: str, inside: str) -> Assertion[Page]:
+    def assertion(page: Page) -> bool:
+        further_right = page.locator(inside).first.evaluate(
+            HOW_FAR_RIGHT_IT_BEGINS, [sentence, WHERE_IT_BEGINS, WHERE_IT_ENDS])
+
+        if further_right is None:
+            raise AssertionError(f"Expected [{inside}] to say the sentence, it did not.")
+
+        if further_right <= 0:
+            raise AssertionError(f"Expected the sentence to begin to the right of where it "
+                                 f"ends, it begins {-further_right} pixels to the left.")
+
+        return True
+
+    return assertion
+
+
+def _the_note_is_typed(expected: str) -> Assertion[Page]:
+    def assertion(page: Page) -> bool:
+        direction = page.locator(THE_NOTE).evaluate(THE_DIRECTION_IT_IS_TYPED_IN)
+
+        if direction != expected:
+            raise AssertionError(f"Expected the note typed [{expected}], it is [{direction}].")
 
         return True
 

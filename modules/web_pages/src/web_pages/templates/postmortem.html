@@ -53,7 +53,7 @@
   {%- elif run.role == Role.FROM_STATE -%}<span class="state-from" data-from-state="{{ run.text | lower }}">{{ state(run) }}</span>
   {%- elif run.role == Role.TO_STATE -%}<span class="state-to" data-to-state="{{ run.text | lower }}">{{ state(run) }}</span>
   {%- elif run.role == Role.STATUS -%}<span class="{{ status }}">{{ run.text }}</span>
-  {%- elif run.role == Role.QUOTE -%}<q>{{ run.text }}</q>
+  {%- elif run.role == Role.QUOTE -%}<q dir="auto">{{ run.text }}</q>
   {%- elif run.role == Role.LINK -%}<a href="{{ run.address }}"{% if link %} data-{{ link }}="{{ run.address }}"{% endif %} target="_blank" rel="noopener noreferrer">{{ run.text }}</a>
   {%- elif run.role == Role.MOMENT -%}{{ run.text }}
     {#- No space before the box: the script adds one with the time it fills it

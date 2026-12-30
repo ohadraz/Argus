@@ -11,6 +11,10 @@ from argus_testkit import (
     attempting,
     the_error_mentioned,
 )
+from conversation_contract import Report, ReportChannel
+from core import new_id
+from core.models import IncidentStatus
+from incident_events import StatusChanged
 from narration.lines import NarrationLine
 from narration.narrating import a_narration_line
 from pydantic import ValidationError
@@ -20,6 +24,7 @@ from narration_test.framework.builders import a_person_writing
 WHETHER_IT_IS_OUTSIDE_THE_WALK = "outside_the_walk"
 WHETHER_IT_MAY_RULE_OUT = "may_rule_out"
 WHICH_EVENTS_IT_TELLS = "tells"
+THE_NOTE_IT_ENDS_IN = "note"
 
 
 @pytest.mark.unit
@@ -57,6 +62,31 @@ def test_which_events_a_line_tells_is_in_no_dump_of_it() -> None:
         .given(some_event := a_person_writing()) \
         .when(lambda: a_narration_line(some_event).model_dump_json()) \
         .then(_it_does_not_hold(some_event.id))
+
+
+@pytest.mark.unit
+def test_the_note_a_line_ends_in_is_no_field_of_its_dump() -> None:
+    # The line's own sentence says it already, so whatever the dump reaches would
+    # be told it twice.
+    a_report_with_a_note = StatusChanged(
+        incident_id=new_id(), to_status=IncidentStatus.RESOLVED,
+        reported=Report(by="dont care who", channel=ReportChannel.ARGUS_UI, note="some note"))
+
+    Scenario() \
+        .given(a_report_with_a_note) \
+        .when(lambda: a_narration_line(a_report_with_a_note).model_dump()) \
+        .then(_it_has_no_field(THE_NOTE_IT_ENDS_IN))
+
+
+def _it_has_no_field(left_out: str) -> Assertion[dict[str, object]]:
+    def assertion(dumped: dict[str, object]) -> bool:
+        if left_out in dumped:
+            raise AssertionError(f"Expected a dump with no [{left_out}], got one saying "
+                                 f"[{dumped[left_out]}].")
+
+        return True
+
+    return assertion
 
 
 def _it_does_not_hold(left_out: str) -> Assertion[str]:

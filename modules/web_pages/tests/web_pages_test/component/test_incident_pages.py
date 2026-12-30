@@ -1335,6 +1335,33 @@ def test_the_postmortem_page_says_who_resolved_the_incident_and_what_they_said()
 
 
 @pytest.mark.component
+def test_a_name_between_backticks_in_the_note_on_an_ending_is_code_in_the_story() -> None:
+    # The note is laid out by itself, and is still the end of a sentence whose other
+    # names are said as code.
+    some_name = "checkout-worker"
+
+    with connect_from_env() as conn:
+        incident_id = incidents.create(conn, DONT_CARE_ALERT, at=utc_now())
+        events.record(conn, StatusChanged(
+            incident_id=incident_id,
+            to_status=IncidentStatus.RESOLVED,
+            reported=Report(by=SOME_PERSON, channel=ReportChannel.ARGUS_UI,
+                            note=f"restarted `{some_name}` by hand")
+        ))
+
+    Scenario() \
+        .given(
+            incident_id
+        ) \
+        .when(
+            lambda: page_at(f"/incidents/{incident_id}")
+        ) \
+        .then(
+            the_page_says(f"restarted <code>{some_name}</code> by hand")
+        )
+
+
+@pytest.mark.component
 def test_an_incident_a_person_resolved_before_any_postmortem_says_who_on_its_page() -> None:
     # The document may never come - the walk can end without one - and the
     # person who ended the incident is owed the line either way.
