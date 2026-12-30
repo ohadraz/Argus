@@ -41,7 +41,7 @@ from mitigation.strategies import (
     NO_MITIGATION_BECAUSE,
     Reasons,
     Strategies,
-    why_nothing_was_proposed,
+    why_no_mitigation_answers,
 )
 
 __all__ = [
@@ -105,9 +105,11 @@ def propose_action(hypothesis: Hypothesis | None,
 
     A lookup, and nothing else. What to do about a given cause is the
     strategy's to say, and so is why it would do nothing. What this adds is the
-    reason where there is no strategy to ask (`why_nothing_was_proposed`): no
-    candidate, no cause named, a cause Argus takes nothing for, or a record
-    nobody could read.
+    reason where there is no strategy to ask: no candidate, no cause named, a
+    cause Argus takes nothing for (`why_no_mitigation_answers`), or a record
+    nobody could read. The cause comes before the record, because another
+    company's outage is not Argus's to act on whether or not its own history was
+    read.
 
     Asked by everything that needs either half - the walk ordering its
     candidates, the node that proposes and the gate that refuses - so the reason
@@ -128,12 +130,15 @@ def propose_action(hypothesis: Hypothesis | None,
     rather than nothing, because proposing is policy: a caller that had to
     supply the policy in order to ask the question would be answering it.
     """
-    refusal = why_nothing_was_proposed(hypothesis, circumstances, strategies, because)
+    if hypothesis is None or hypothesis.failure_mode is None:
+        return Refusal.NO_MITIGATION_PROPOSED
 
-    if refusal is not None:
-        return refusal
+    reason = why_no_mitigation_answers(hypothesis.failure_mode, strategies, because)
 
-    if hypothesis is None or hypothesis.failure_mode is None or circumstances is None:
-        raise AssertionError("Unreachable: each of these is refused above.")
+    if reason is not None:
+        return reason
+
+    if circumstances is None:
+        return Refusal.NO_MITIGATION_PROPOSED
 
     return strategies[hypothesis.failure_mode].propose(hypothesis, circumstances)

@@ -36,7 +36,6 @@ from mitigation import (
     Strategies,
     propose_action,
     why_no_mitigation_answers,
-    why_nothing_was_proposed,
 )
 from mitigation.strategies import DEFAULT_STRATEGIES, NO_MITIGATION_BECAUSE
 from mitigation_contract import (
@@ -600,19 +599,17 @@ def test_a_strategy_with_nothing_to_act_on_says_the_evidence_did_not_say(
     (a_hypothesis_blaming(FailureMode.UPSTREAM_DEPENDENCY_FAILURE), SOME_CIRCUMSTANCES,
      Refusal.SOMEBODY_ELSES_SERVICE),
     (a_hypothesis_blaming(FailureMode.UPSTREAM_DEPENDENCY_FAILURE), None,
-     Refusal.SOMEBODY_ELSES_SERVICE),
-    (a_hypothesis_blaming(FailureMode.FEATURE_FLAG_TOGGLE), SOME_CIRCUMSTANCES, None)
+     Refusal.SOMEBODY_ELSES_SERVICE)
 ], ids=["no-candidate", "no-mode", "a-record-nobody-could-read", "a-mode-with-no-mitigation",
-        "a-mode-with-no-mitigation-and-no-record", "a-mode-a-strategy-answers"])
+        "a-mode-with-no-mitigation-and-no-record"])
 def test_what_no_strategy_can_see_is_answered_before_one_is_asked(
         candidate: Hypothesis | None, circumstances: Circumstances | None,
-        refusal: Refusal | None) -> None:
+        refusal: Refusal) -> None:
     # None of these is a strategy's to know: it is handed a candidate that has a
-    # mode, and a record that was read. Where one is to be asked there is no
-    # reason yet, and what it finds is its own to say.
+    # mode, and a record that was read.
     Scenario() \
         .given(candidate) \
-        .when(lambda: why_nothing_was_proposed(candidate, circumstances)) \
+        .when(lambda: propose_action(candidate, circumstances)) \
         .then(_the_refusal_is(refusal))
 
 

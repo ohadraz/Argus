@@ -18,9 +18,9 @@ business also saying what is permitted.
 A strategy that proposes nothing says why, as a `Refusal`: it is the one that looked,
 and a reason worked out afterwards by anything else would be a guess at what it found.
 What no strategy is there to see - no candidate, a record nobody could read, a mode Argus
-takes nothing for (`why_no_mitigation_answers`) - is `why_nothing_was_proposed`'s, asked
-before one is. Both are said here, which is what keeps the gate from holding its own copy
-of what Argus can do.
+takes nothing for (`why_no_mitigation_answers`) - is `propose_action`'s, before it asks one.
+What Argus can do is all said here, which is what keeps the gate from holding its own copy
+of it.
 """
 
 from __future__ import annotations
@@ -72,8 +72,7 @@ __all__ = [
     "Strategies",
     "UndoTheRecordedChangeStrategy",
     "Reasons",
-    "why_no_mitigation_answers",
-    "why_nothing_was_proposed"
+    "why_no_mitigation_answers"
 ]
 
 
@@ -680,7 +679,7 @@ def why_no_mitigation_answers(failure_mode: FailureMode,
     """Why Argus takes nothing for this kind of failure, or `None` where a
     mitigation answers it.
 
-    Asked by `why_nothing_was_proposed`, which tells an incident Argus takes
+    Asked by `propose_action`, which tells an incident Argus takes
     nothing for from one whose mode a mitigation does answer. They end differently and mean
     different things to whoever picks the incident up - and the first has two
     reasons, which mean different things again.
@@ -701,32 +700,6 @@ def why_no_mitigation_answers(failure_mode: FailureMode,
         return None
 
     return because[failure_mode]
-
-
-def why_nothing_was_proposed(hypothesis: Hypothesis | None,
-                             circumstances: Circumstances | None,
-                             strategies: Strategies = DEFAULT_STRATEGIES,
-                             because: Reasons = NO_MITIGATION_BECAUSE) -> Refusal | None:
-    """Why nothing is proposed for `hypothesis` whatever a strategy would say, or
-    `None` where one is to be asked.
-
-    Only what no strategy sees, since each is handed a candidate that has a mode
-    and a record that was read: no candidate, or no mode; a mode Argus takes
-    nothing for (`why_no_mitigation_answers`); and a record nobody could read. The
-    mode comes before the record, because another company's outage is not Argus's
-    to act on whether or not its own history was read.
-
-    Why a strategy that was asked proposes nothing is its own answer, and is not
-    worked out again here.
-    """
-    if hypothesis is None or hypothesis.failure_mode is None:
-        return Refusal.NO_MITIGATION_PROPOSED
-
-    reason = why_no_mitigation_answers(hypothesis.failure_mode, strategies, because)
-    if reason is not None:
-        return reason
-
-    return Refusal.NO_MITIGATION_PROPOSED if circumstances is None else None
 
 
 def _names_a_change_nothing_recorded(hypothesis: Hypothesis, circumstances: Circumstances) -> bool:

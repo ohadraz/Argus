@@ -108,7 +108,6 @@ from mitigation.strategies import (
     ScaleOutStrategy,
     Strategies,
     why_no_mitigation_answers,
-    why_nothing_was_proposed,
 )
 from mitigation.tier_ports import PerformingWrites, PuttingBack
 from mitigation.trying import (
@@ -174,6 +173,5 @@ __all__ = [
     "undo_change",
     "undo_unaccounted_change",
     "undoing_kind_where_a_flag_takes",
-    "why_no_mitigation_answers",
-    "why_nothing_was_proposed"
+    "why_no_mitigation_answers"
 ]
