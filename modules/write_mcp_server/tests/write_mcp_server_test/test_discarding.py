@@ -290,7 +290,8 @@ def test_a_discard_naming_no_keys_is_logged_as_a_warning(
         ) \
         .then(
             one_record_was_logged(caplog, "write_mcp_server.discarding", logging.WARNING,
-                                  "no cache entries named")
+                                  "no cache entries named",
+                                  values={"service": SOME_SERVICE})
         )
 
 

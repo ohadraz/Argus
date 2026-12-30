@@ -786,7 +786,8 @@ def _not_performed(error: Exception,
         # its cap, a floor already at its ceiling - where this says nothing was
         # there to answer. A record carrying it would report a bound that was
         # never reached.
-        logger.warning("deployment platform unreachable", extra={"action_type": action_type})
+        logger.warning("platform unreachable",
+                       extra={"action_type": action_type, "failure": words})
 
         # Carries what the action left behind, where it left anything. Every
         # action through the deployment platform but a restart suspends its

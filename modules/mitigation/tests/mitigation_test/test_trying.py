@@ -2977,8 +2977,10 @@ def test_a_platform_that_was_not_there_is_logged_as_a_warning(
         ) \
         .then(
             one_record_was_logged(caplog, THE_TRYING, logging.WARNING,
-                                  "deployment platform unreachable",
-                                  values={"action_type": a_rollback.action_type})
+                                  "platform unreachable",
+                                  values={"action_type": a_rollback.action_type,
+                                          "failure": f"{DEPLOYMENT_PLATFORM} "
+                                                     f"{THE_PLATFORM_DID_NOT_ANSWER}"})
         )
 
 

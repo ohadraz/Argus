@@ -114,7 +114,7 @@ def discard_cache_entries(service: str,
     asked of the store.
     """
     if not keys:
-        logger.warning("no cache entries named")
+        logger.warning("no cache entries named", extra={"service": service})
         raise EntriesNotDiscarded(a_refusal_saying_what_it_left(
             f"no cache entries of [{service}] were named to discard, so nothing was asked "
             f"of its cache",
