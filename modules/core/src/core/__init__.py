@@ -27,6 +27,7 @@ from core.addresses import without_a_password
 from core.answers import text_under
 from core.clock import Clock, the_clock_named_by
 from core.config import AdapterSettings, DeclaredSettings, TelemetrySettings
+from core.declared import WrittenStr, services_left_out
 from core.failures import (
     UNREADABLE,
     said_in_its_words,
@@ -62,11 +63,13 @@ __all__ = [
     "TelemetrySettings",
     "UNREADABLE",
     "UuidStr",
+    "WrittenStr",
     "in_real_time",
     "new_id",
     "parse_iso",
     "said_in_its_words",
     "said_with_its_type",
+    "services_left_out",
     "sleep_on_the_clock",
     "text_under",
     "the_clock",

@@ -10,10 +10,10 @@ repository Argus was given.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Annotated, Final, Protocol, Self
+from typing import Final, Protocol, Self
 
-from core import DeclaredSettings
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
+from core import DeclaredSettings, WrittenStr
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 # How far one scale-out may take a deployment, and how high a pin may raise an
 # autoscaler's floor, where nothing is declared: two doublings past the three replicas
@@ -22,10 +22,6 @@ from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_vali
 # available: a cap of two with no ceiling permits an unbounded second attempt, and a
 # ceiling with no cap permits attempts without end below it.
 _THE_MOST_UNLESS_DECLARED: Final = 12
-
-# A name somebody has to have written: never blank, and with no space at either
-# end, which would make it another name.
-_Name = Annotated[str, StringConstraints(min_length=1, pattern=r"^\S(.*\S)?$")]
 
 
 @dataclass(frozen=True)
@@ -63,14 +59,14 @@ class DeployedService(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
 
     # The service, by the name its alerts call it.
-    service: _Name
+    service: WrittenStr
     # What the platform calls it, and what its Deployment is called: the service's own
     # name, each where it is left out.
-    application: _Name | None = None
-    deployment: _Name | None = None
+    application: WrittenStr | None = None
+    deployment: WrittenStr | None = None
     # The namespace its Deployment is read, scaled and restarted in. Left out, the
     # adapter's settings say.
-    namespace: _Name | None = None
+    namespace: WrittenStr | None = None
     # The most replicas Argus may ask for of it.
     most_replicas: int = Field(default=_THE_MOST_UNLESS_DECLARED, gt=0)
 

@@ -7,10 +7,10 @@ and a register records neither.
 
 from __future__ import annotations
 
-from typing import Annotated, Final, Self
+from typing import Final, Self
 
-from core import DeclaredSettings
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
+from core import DeclaredSettings, WrittenStr
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from target_repository.code_search import CodeSearch
 from target_repository.repository import DECLARED_IN, TargetRepository
@@ -21,10 +21,6 @@ from target_repository.suite_naming import SuiteNaming
 # run on what the declaration says and nothing would say so.
 _RETIRED_BRANCH: Final = "DEPLOYED_BRANCH"
 _RETIRED_SOURCE_PATHS: Final = "SERVICE_SOURCE_PATHS"
-
-# A name somebody has to have written: never blank, and with no space at either
-# end, which would make it another name.
-_Name = Annotated[str, StringConstraints(min_length=1, pattern=r"^\S(.*\S)?$")]
 
 
 class DeclaredRepository(BaseModel):
@@ -38,14 +34,14 @@ class DeclaredRepository(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
 
     # The service, by the name its alerts call it.
-    service: _Name
+    service: WrittenStr
     # The repository, in full, as its host names it - `owner/name` on GitHub.
-    repository: _Name
+    repository: WrittenStr
     # The branch a fix is cut from and proposed onto - the one that is actually
     # deployed, since a fix against anything else patches a repository nobody
     # is running. So it is also the branch the index describes and the one a
     # push to is a push of what is deployed.
-    deployed_branch: _Name
+    deployed_branch: WrittenStr
     # Which directories of the repository hold the service itself. None at all is
     # the whole repository, and is right whenever the repository is nothing but
     # the service.

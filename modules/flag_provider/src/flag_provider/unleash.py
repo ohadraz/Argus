@@ -36,16 +36,18 @@ from collections.abc import Callable, Iterator, Sequence
 from contextlib import contextmanager
 from datetime import datetime
 from itertools import takewhile
-from typing import Annotated, Any, Final, Self
+from typing import Any, Final, Self
 
 import httpx2
 from core import (
     AUTHORIZATION_HEADER,
     UNREADABLE,
     AdapterSettings,
+    WrittenStr,
     parse_iso,
     said_in_its_words,
     said_with_its_type,
+    services_left_out,
     text_under,
     without_a_password,
 )
@@ -58,7 +60,7 @@ from http_applying import (
     the_status_said,
 )
 from mitigation_contract import FlagState, FlagUndo
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 from pydantic_settings import SettingsConfigDict
 
 from flag_provider.failures import FlagProviderUnavailable, FlagWriteFailed
@@ -137,11 +139,6 @@ _SECONDS_BETWEEN_ATTEMPTS: Final = 0.2
 Sleeper = Callable[[float], None]
 
 
-# A name somebody has to have written: never blank, and with no space at either
-# end, which would make it another name.
-_Name = Annotated[str, StringConstraints(min_length=1, pattern=r"^\S(.*\S)?$")]
-
-
 class ServiceProject(BaseModel):
     """The project one service's flags are in.
 
@@ -151,8 +148,8 @@ class ServiceProject(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
 
     # The service, by the name its alerts call it.
-    service: _Name
-    project: _Name
+    service: WrittenStr
+    project: WrittenStr
 
 
 class UnleashSettings(AdapterSettings):
@@ -252,13 +249,9 @@ class UnleashSettings(AdapterSettings):
         """Which of `services` have no flags Argus can ask for, as whoever is refused
         a start by it is told: the ones left out of a list that names others. `None`
         where none is, and where there is no list."""
-        declared = [entry.service for entry in self.projects]
-        left_out = [service for service in services if service not in declared]
+        left_out = services_left_out(services, [entry.service for entry in self.projects])
 
-        if not declared or not left_out:
-            return None
-
-        return f"UNLEASH_PROJECTS declares no project for {_each_named(left_out)}"
+        return f"UNLEASH_PROJECTS declares no project for {left_out}" if left_out else None
 
 
 class Unleash:
@@ -616,10 +609,6 @@ class Unleash:
             return None
 
         return actor is not None and actor.casefold() == self._settings.actor.casefold()
-
-
-def _each_named(services: Sequence[str]) -> str:
-    return ", ".join(f"[{service}]" for service in services)
 
 
 def _a_client(base_url: str,

@@ -11,10 +11,17 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Callable, Sequence
-from typing import Annotated, Any, Final, Protocol, Self
+from typing import Any, Final, Protocol, Self
 
-from core import AdapterSettings, said_in_its_words, said_with_its_type, without_a_password
-from pydantic import BaseModel, ConfigDict, StringConstraints, model_validator
+from core import (
+    AdapterSettings,
+    WrittenStr,
+    said_in_its_words,
+    said_with_its_type,
+    services_left_out,
+    without_a_password,
+)
+from pydantic import BaseModel, ConfigDict, model_validator
 from redis.connection import ConnectionPool
 from redis.exceptions import RedisError
 
@@ -35,11 +42,6 @@ DEFAULT_PORT: Final = 6379
 DEFAULT_DATABASE: Final = 0
 
 
-# A name or an address somebody has to have written: never blank, and with no space at
-# either end, which would make it another one.
-_Written = Annotated[str, StringConstraints(min_length=1, pattern=r"^\S(.*\S)?$")]
-
-
 class ServiceCache(BaseModel):
     """The address one service's cache answers at.
 
@@ -49,8 +51,8 @@ class ServiceCache(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
 
     # The service, by the name its alerts call it.
-    service: _Written
-    url: _Written
+    service: WrittenStr
+    url: WrittenStr
 
 
 class RedisSettings(AdapterSettings):
@@ -118,15 +120,9 @@ class RedisSettings(AdapterSettings):
         """Which of `services` have no cache Argus can ask, as whoever is refused a
         start by it is told: the ones left out of a list that names others. `None`
         where none is, and where there is no list."""
-        declared = [entry.service for entry in self.cache_urls]
-        left_out = [service for service in services if service not in declared]
+        left_out = services_left_out(services, [entry.service for entry in self.cache_urls])
 
-        if not declared or not left_out:
-            return None
-
-        named = ", ".join(f"[{service}]" for service in left_out)
-
-        return f"CACHE_URLS declares no cache for {named}"
+        return f"CACHE_URLS declares no cache for {left_out}" if left_out else None
 
 
 def _the_database_at(url: str) -> tuple[str, ...]:
