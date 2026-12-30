@@ -1,8 +1,9 @@
 """That the double still stands for the API it stands in for.
 
 Every case asks the real service. Some ask whether it still behaves as Argus's
-adapter assumes - that a model given tools asks for one, that the schemas the
-loop offers are accepted, that a repeated prefix is served from cache. The rest
+adapter assumes - that a model given tools asks for one, that a call that did not
+fit its tool may be sent back and is made again, that the schemas the loop offers
+are accepted, that a repeated prefix is served from cache. The rest
 compare it with the double - the error a refusal raises, and the message a
 stream is read into. That the stored answers still parse needs no service, so
 `llm_anthropic`'s own suite holds it.
@@ -20,17 +21,21 @@ from uuid import uuid4
 import anthropic
 import httpx2
 import pytest
-from anthropic.types import ToolParam
+from anthropic.types import MessageParam, ToolParam
 from anthropic_double.server import DEFAULT_BASE_URL
 from anthropic_double.streaming import SSE_MEDIA_TYPE, from_stream
 from argus_testkit import Assertion, Scenario, all_of, calling
 from investigation_agent import investigator_tools
 from llm_anthropic import (
     ADDITIONAL_PROPERTIES_KEY,
+    ASSISTANT_ROLE,
     CONTENT_KEY,
     DESCRIPTION_KEY,
     EPHEMERAL_CACHE,
+    ID_KEY,
+    INPUT_KEY,
     INPUT_SCHEMA_KEY,
+    IS_ERROR_KEY,
     MAX_TOKENS,
     MAX_TOKENS_KEY,
     MESSAGES_KEY,
@@ -45,6 +50,8 @@ from llm_anthropic import (
     STREAM_KEY,
     STRICT_KEY,
     STRING_TYPE,
+    TOOL_RESULT_TYPE,
+    TOOL_USE_ID_KEY,
     TOOL_USE_STOP_REASON,
     TOOL_USE_TYPE,
     TOOLS_KEY,
@@ -82,6 +89,9 @@ VERSION_HEADER: Final = "anthropic-version"
 CONTENT_TYPE_HEADER: Final = "content-type"
 JSON_MEDIA_TYPE: Final = "application/json"
 
+# The id of a call written into a history by hand, in the form the API gives its own.
+SOME_CALL_ID: Final = "toolu_01SomeCallShortOfItsEnd"
+
 # Enough room for the model to say anything at all. The request is rejected on
 # its schema before a token is generated, so what is being paid for here is the
 # validation, not the answer.
@@ -96,6 +106,10 @@ SOME_QUESTION_ONLY_THE_TOOL_ANSWERS = (
     "Use the tool to find out; do not guess."
 )
 
+# The two arguments that question's tool requires.
+WINDOW_START: Final = "window_start"
+WINDOW_END: Final = "window_end"
+
 # A tool definition minimal enough to be free and specific enough that a model
 # given it has an obvious reason to call it. The contract being checked is the
 # shape of a tool-use turn, not the model's judgement about when to take one,
@@ -107,10 +121,10 @@ TOOL_THE_MODEL_MUST_USE_TO_ANSWER: ToolParam = {
     INPUT_SCHEMA_KEY: {
         TYPE_KEY: OBJECT_TYPE,
         PROPERTIES_KEY: {
-            "window_start": {TYPE_KEY: STRING_TYPE},
-            "window_end": {TYPE_KEY: STRING_TYPE}
+            WINDOW_START: {TYPE_KEY: STRING_TYPE},
+            WINDOW_END: {TYPE_KEY: STRING_TYPE}
         },
-        REQUIRED_KEY: ["window_start", "window_end"],
+        REQUIRED_KEY: [WINDOW_START, WINDOW_END],
         ADDITIONAL_PROPERTIES_KEY: False
     }
 }
@@ -160,6 +174,53 @@ def test_the_real_api_still_answers_a_tool_call_with_a_tool_use_turn() -> None:
             _a_tool_was_asked_for(),
             _every_tool_asked_for_was("get_log_lines"),
             _every_tool_call_carried_an_input()
+        ))
+
+
+@pytest.mark.contract
+@needs_the_real_api
+def test_the_real_api_answers_a_call_sent_back_for_what_it_was_short_of() -> None:
+    # What an answer that did not fit is asked for again with: the call as the
+    # model wrote it, short of a key its strict tool requires, under a failed
+    # result naming the key. Nothing offline can say the API takes such a call
+    # back - the double answers whatever it is sent - and one that refused it
+    # would turn every second asking into a rejected request.
+    #
+    # The call is written here rather than waited for, because a model cannot be
+    # made to leave a key out. What is asserted is that the next turn makes it
+    # again with both keys, which is the reason for sending it back.
+    a_call_short_of_its_end: list[MessageParam] = [
+        {ROLE_KEY: USER_ROLE, CONTENT_KEY: SOME_QUESTION_ONLY_THE_TOOL_ANSWERS},
+        {ROLE_KEY: ASSISTANT_ROLE, CONTENT_KEY: [
+            {TYPE_KEY: TOOL_USE_TYPE,
+             ID_KEY: SOME_CALL_ID,
+             NAME_KEY: TOOL_THE_MODEL_MUST_USE_TO_ANSWER[NAME_KEY],
+             INPUT_KEY: {WINDOW_START: "2026-08-29T22:10:00Z"}}
+        ]},
+        {ROLE_KEY: USER_ROLE, CONTENT_KEY: [
+            {TYPE_KEY: TOOL_RESULT_TYPE,
+             TOOL_USE_ID_KEY: SOME_CALL_ID,
+             IS_ERROR_KEY: True,
+             CONTENT_KEY: f"{WINDOW_END} is missing. Answer again, whole."}
+        ]}
+    ]
+
+    Scenario() \
+        .given(
+            real := anthropic.Anthropic(api_key=AnthropicSettings().anthropic_api_key)
+        ) \
+        .when(
+            lambda: real.messages.create(
+                model=MODEL,
+                max_tokens=MAX_TOKENS,
+                tools=[TOOL_THE_MODEL_MUST_USE_TO_ANSWER],
+                messages=a_call_short_of_its_end
+            )
+        ) \
+        .then(all_of(
+            _the_turn_stopped_for(TOOL_USE_STOP_REASON),
+            _a_tool_was_asked_for(),
+            _every_tool_call_carried(WINDOW_START, WINDOW_END)
         ))
 
 
@@ -335,6 +396,18 @@ def _every_tool_call_carried_an_input() -> Assertion[anthropic.types.Message]:
 
         if unparsed:
             raise AssertionError(f"Expected every input to parse, {unparsed} did not.")
+
+        return True
+
+    return assertion
+
+
+def _every_tool_call_carried(*keys: str) -> Assertion[anthropic.types.Message]:
+    def assertion(answer: anthropic.types.Message) -> bool:
+        inputs = [call.input for call in _the_tool_calls_in(answer)]
+
+        if any(sorted(given) != sorted(keys) for given in inputs):
+            raise AssertionError(f"Expected every call to carry {sorted(keys)}, got {inputs}.")
 
         return True
 

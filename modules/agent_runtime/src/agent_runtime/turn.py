@@ -15,7 +15,7 @@ from pydantic import (
 class ToolCall(BaseModel):
     """One thing the model asked to have run, and how to answer it.
 
-    All three fields are needed to complete the round trip. `name` picks the
+    Three fields are needed to complete the round trip. `name` picks the
     function, `arguments` are what to call it with, and `id` is what the
     result has to be labelled with on the way back - a result sent without it
     answers nothing, and the model waits for a reply that never comes.
@@ -25,11 +25,28 @@ class ToolCall(BaseModel):
     offered with is the client's to promise (`LLMClient`); what is valid beyond
     that is the dispatcher's business, and validating it here would mean this
     module knowing every tool.
+
+    `arguments` are as the tool asks for them, and `as_written` as the model
+    wrote them, where the two differ: that is what goes back to it.
     """
 
     id: str
     name: str
     arguments: dict[str, Any]
+    # Left out of what a call is written as when there is none, so every record
+    # and recording of a call read as it came holds its three fields alone.
+    as_written: dict[str, Any] | None = None
+
+    @model_serializer(mode="wrap")
+    def _written_without_what_it_does_not_hold(
+            self, handler: SerializerFunctionWrapHandler, info: SerializationInfo
+    ) -> dict[str, JsonValue]:
+        written: dict[str, JsonValue] = handler(self)
+
+        if self.as_written is None:
+            written.pop("as_written", None)
+
+        return written
 
 
 class Verbatim(BaseModel):
@@ -109,8 +126,8 @@ class Turn(BaseModel):
     # a double that does not cache reports.
     cache_read_tokens: int = 0
     cache_write_tokens: int = 0
-    # What the same request was billed for an answer that did not fit its
-    # schema, where this turn is the answer to it sent again
+    # What the attempt before this one was billed, where its answer did not fit
+    # its schema and this turn is the answer to asking again
     # (`RetriedLLMClient`); zero otherwise. Beside the counts above and never in
     # them: they say how long the conversation is, and this only what was paid.
     # Left out of what a turn is written as when it is zero, as `verbatim` is.

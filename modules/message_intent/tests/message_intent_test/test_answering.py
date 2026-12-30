@@ -21,7 +21,6 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from datetime import UTC, datetime
-from typing import Any
 
 import pytest
 from agent_runtime import Ask, ModelPolicy, Reasoning, ToolCall, Turn
@@ -393,7 +392,7 @@ def test_an_answer_is_posted_with_the_moment_of_the_line_it_rests_on() -> None:
         .when(lambda: answer(SOME_QUESTION, _a_timeline(), a_model_never_asked(),
                              platform=SOME_PLATFORM, ask=an_asker)) \
         .then(reads(asked,
-                    _a_submission({ANSWER_FIELD: SOME_ANSWER, RESTS_ON_FIELD: [FIRST_LABEL]}),
+                    _a_submission(SOME_ANSWER, resting_on=[FIRST_LABEL]),
                     f"{SOME_ANSWER} (From the record at {FIRST_MOMENT_SAID} UTC.)"))
 
 
@@ -406,8 +405,8 @@ def test_the_moments_are_said_once_each_in_time_order() -> None:
         .when(lambda: answer(SOME_QUESTION, _a_timeline(), a_model_never_asked(),
                              platform=SOME_PLATFORM, ask=an_asker)) \
         .then(reads(asked,
-                    _a_submission({ANSWER_FIELD: SOME_ANSWER,
-                                   RESTS_ON_FIELD: [LATER_LABEL, FIRST_LABEL, LATER_LABEL]}),
+                    _a_submission(SOME_ANSWER,
+                                  resting_on=[LATER_LABEL, FIRST_LABEL, LATER_LABEL]),
                     f"{SOME_ANSWER} (From the record at {FIRST_MOMENT_SAID} and "
                     f"{LATER_MOMENT_SAID} UTC.)"))
 
@@ -427,8 +426,8 @@ def test_two_lines_of_one_second_are_said_as_one_moment() -> None:
         .when(lambda: answer(SOME_QUESTION, some_timeline, a_model_never_asked(),
                              platform=SOME_PLATFORM, ask=an_asker)) \
         .then(reads(asked,
-                    _a_submission({ANSWER_FIELD: SOME_ANSWER,
-                                   RESTS_ON_FIELD: [LATER_LABEL, the_line_beside_the_later]}),
+                    _a_submission(SOME_ANSWER,
+                                  resting_on=[LATER_LABEL, the_line_beside_the_later]),
                     f"{SOME_ANSWER} (From the record at {LATER_MOMENT_SAID} UTC.)"))
 
 
@@ -449,8 +448,8 @@ def test_moments_on_different_days_are_said_with_their_day() -> None:
         .when(lambda: answer(SOME_QUESTION, some_timeline, a_model_never_asked(),
                              platform=SOME_PLATFORM, ask=an_asker)) \
         .then(reads(asked,
-                    _a_submission({ANSWER_FIELD: SOME_ANSWER,
-                                   RESTS_ON_FIELD: [FIRST_LABEL, the_line_of_the_day_after]}),
+                    _a_submission(SOME_ANSWER,
+                                  resting_on=[FIRST_LABEL, the_line_of_the_day_after]),
                     f"{SOME_ANSWER} (From the record at Oct 11 {FIRST_MOMENT_SAID} and "
                     f"Oct 12 00:30 UTC.)"))
 
@@ -466,27 +465,20 @@ def test_a_silent_record_is_said_in_argus_own_words(the_models_words: str) -> No
         .when(lambda: answer(SOME_QUESTION, _a_timeline(), a_model_never_asked(),
                              platform=SOME_PLATFORM, ask=an_asker)) \
         .then(reads(asked,
-                    _a_submission({SILENT_FIELD: True, ANSWER_FIELD: the_models_words}),
+                    _a_submission(the_models_words, resting_on=[], silent=True),
                     THE_RECORD_IS_SILENT))
 
 
 @pytest.mark.unit
 @pytest.mark.parametrize("unusable", [
     lambda: a_reply_in_prose(),
-    lambda: _a_submission({ANSWER_FIELD: A_BLANK_ANSWER, RESTS_ON_FIELD: [FIRST_LABEL]}),
-    lambda: _a_submission({}),
-    lambda: _a_submission({ANSWER_FIELD: SOME_ANSWER}),
-    lambda: _a_submission({ANSWER_FIELD: SOME_ANSWER, RESTS_ON_FIELD: []}),
-    lambda: _a_submission({ANSWER_FIELD: SOME_ANSWER, RESTS_ON_FIELD: FIRST_LABEL}),
-    lambda: _a_submission({ANSWER_FIELD: SOME_ANSWER, RESTS_ON_FIELD: [1]}),
-    lambda: _a_submission({ANSWER_FIELD: SOME_ANSWER, RESTS_ON_FIELD: [A_LABEL_NOT_HELD]}),
-    lambda: _a_submission({ANSWER_FIELD: SOME_ANSWER,
-                           RESTS_ON_FIELD: [FIRST_LABEL, A_LABEL_NOT_HELD]}),
-    lambda: _a_submission({ANSWER_FIELD: SOME_ANSWER, RESTS_ON_FIELD: [to_iso(FIRST_MOMENT)]}),
-    lambda: _a_submission({SILENT_FIELD: False, ANSWER_FIELD: SOME_ANSWER})
-], ids=["prose", "blank-answer", "nothing-submitted", "no-labels", "empty-labels",
-        "labels-not-a-list", "a-number-for-a-label", "a-label-not-held",
-        "one-of-them-not-held", "a-moment-for-a-label", "not-silent-and-no-labels"])
+    lambda: _a_submission(A_BLANK_ANSWER, resting_on=[FIRST_LABEL]),
+    lambda: _a_submission(SOME_ANSWER, resting_on=[]),
+    lambda: _a_submission(SOME_ANSWER, resting_on=[A_LABEL_NOT_HELD]),
+    lambda: _a_submission(SOME_ANSWER, resting_on=[FIRST_LABEL, A_LABEL_NOT_HELD]),
+    lambda: _a_submission(SOME_ANSWER, resting_on=[to_iso(FIRST_MOMENT)])
+], ids=["prose", "blank-answer", "empty-labels", "a-label-not-held", "one-of-them-not-held",
+        "a-moment-for-a-label"])
 def test_an_answer_that_cannot_be_used_is_read_as_no_answer(
         unusable: Callable[[], Turn]) -> None:
     # Read as none, which is what the asking asks again about.
@@ -544,11 +536,14 @@ def _a_timeline() -> list[NarrationLine]:
     ]
 
 
-def _a_submission(arguments: dict[str, Any]) -> Turn:
+def _a_submission(answer: str, *, resting_on: list[str], silent: bool = False) -> Turn:
+    """A call giving all three fields, as its tool requires."""
     dont_care_call_id = "dont-care-call-id"
     dont_care_tokens = 0
 
     return Turn(text="",
                 tool_calls=[ToolCall(id=dont_care_call_id, name=ANSWER_TOOL_NAME,
-                                     arguments=arguments)],
+                                     arguments={ANSWER_FIELD: answer,
+                                                RESTS_ON_FIELD: resting_on,
+                                                SILENT_FIELD: silent})],
                 input_tokens=dont_care_tokens, output_tokens=dont_care_tokens)

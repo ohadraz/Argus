@@ -1,12 +1,12 @@
 """What is wrong with an answer, said in words the model can act on.
 
-Checked together because they are answered together. A required field the
-model left out is the obvious fault - and a lead it said nothing about is one
-of those, whose names only the incident knows. So is a step of the cause that
-cites no evidence, cites a label nobody gave it, or cites a candidate cause - a
-hypothesis, where the chain wants what was observed - and a contributing factor
-no action item answers: an analysis without its evidence is a story, and one
-without its actions is a document that prevents nothing.
+Checked together because they are answered together. A lead the model said nothing
+about is a fault, since only the incident knows the leads and no schema can
+require one. So is a step of the cause that cites no evidence, cites a label
+nobody gave it, or cites a candidate cause - a hypothesis, where the chain wants
+what was observed - and a contributing factor no action item answers: an analysis
+without its evidence is a story, and one without its actions is a document that
+prevents nothing.
 
 The other kind is a figure the prose writes itself: an amount, a share, a time
 or a date, a duration, a count. The document's figures are measured, and one the
@@ -36,10 +36,10 @@ replay - rebuilding the world its recording was made in - gives the same ones.
 So does a working's verdict (`grounded_writing`): a difference that comes out below
 nothing, or a division by nothing, is read from the figures this run gave.
 
-Faults are phrased for the model rather than for a log. "Missing field" and
-"your answer writes [$1.2M] in digits - write the figure's name" are both
-things a second attempt can be about; "invalid answer" is not, and a model told
-only that its answer was wrong rewrites the part it liked least.
+Faults are phrased for the model rather than for a log. "Your answer writes
+[$1.2M] in digits - write the figure's name" is a thing a second attempt can be
+about; "invalid answer" is not, and a model told only that its answer was wrong
+rewrites the part it liked least.
 """
 
 from __future__ import annotations
@@ -82,18 +82,13 @@ from postmortem_writing.answer import (
     CONTRIBUTING_FACTORS_FIELD,
     HAD_IT_BEEN_OTHERWISE_FIELD,
     LEAD_EFFECTS_FIELD,
-    LOGS_SHOW_SERVING_AS_BEFORE_FIELD,
-    REQUIRED_FIELDS,
     ROOT_CAUSE_FIELD,
     STILL_AT_RISK_FIELD,
-    STOPS_THE_HARM_FIELD,
     SUBMIT_TOOL_NAME,
     SYMPTOM_FIELD,
     SYMPTOM_WORDS_AT_MOST,
-    THE_CAUSE_FIELDS,
     TIMED_BY_FIELD,
     WENT_WELL_FIELD,
-    WHY_IT_DID_NOT_HELP_FIELD,
     SubmittedPostmortem,
 )
 from postmortem_writing.figures import (
@@ -240,18 +235,6 @@ class Given(BaseModel):
     figures: dict[str, Figure] = {}
     # Each file shown as it ran - its path at its revision - by its label.
     as_it_ran: dict[str, str] = {}
-    # Whether it was asked if the logs show the service serving as before -
-    # which it is wherever a line reaches into a stretch the metrics missed.
-    serving_as_before_asked: bool = False
-    # Whether it was asked for the item that stops the harm - which it is
-    # wherever a change put back left the harm standing.
-    stops_the_harm_asked: bool = False
-    # Whether it was asked for the item to find out why that change did not
-    # help - which it is wherever the item that stops the harm is.
-    why_it_did_not_help_asked: bool = False
-    # Whether it was asked what the cause was - which it is wherever the
-    # investigation named one (`undetermined`).
-    cause_asked: bool = True
     # Each line outside Code-Fix's patch that uses what it changes, by label.
     uses: dict[str, CodeUse] = {}
     # Each change only Argus's own read of the flag provider's history found,
@@ -307,10 +290,6 @@ def faults_by_check(answer: SubmittedPostmortem,
     field, the lead, the step, the factor - and a figure's rule is one rule
     wherever the figure sits, so those are by the check alone."""
     checks: list[partial[_Placed] | partial[list[str]]] = [
-        partial(_missing_fields, answer, given),
-        partial(_how_it_served_left_unanswered, answer, given),
-        partial(_what_stops_the_harm_left_unanswered, answer, given),
-        partial(_why_it_did_not_help_left_unanswered, answer, given),
         partial(_a_symptom_of_more_than_one_sentence, answer),
         partial(_a_symptom_over_its_words, answer),
         partial(_summary_sentences_of_more_than_one, answer),
@@ -394,72 +373,14 @@ def _leads_left_unanswered(answer: SubmittedPostmortem,
                            leads: Sequence[ThreadMessage]) -> _Placed:
     """Which leads the answer said nothing about, by the label it knows them by.
 
-    A required field whose names only the incident knows, and refused as one:
-    the person who wrote a lead is owed the line, and a model told which lead it
-    skipped has one thing to put right.
+    A required entry whose names only the incident knows, so no schema holds the
+    model to it: the person who wrote a lead is owed the line, and a model told
+    which lead it skipped has one thing to put right.
     """
     return [(label, f"the lead [{label}] was not answered - say in {LEAD_EFFECTS_FIELD} "
                     f"whether it changed what was done")
             for label, _lead in labelled(leads)
             if label not in answer.lead_effects]
-
-
-def _missing_fields(answer: SubmittedPostmortem, given: Given) -> _Placed:
-    """Which of the fields the tool declared required went unanswered.
-
-    Read off the same list the tool declares, by name, rather than field by
-    field: a field the model is told it must send and this does not check for
-    is the pair going out of step in the direction nothing would notice. The
-    cause fields only where they were asked for: where the investigation named
-    no cause the tool leaves them out, and the document writes them itself.
-    """
-    not_asked = frozenset() if given.cause_asked else THE_CAUSE_FIELDS
-
-    return [(field, f"the field [{field}] was missing from your answer")
-            for field in REQUIRED_FIELDS
-            if getattr(answer, field) is None
-            and field not in _UNANSWERED_BEFORE_IT_WAS_ASKED
-            and field not in not_asked]
-
-
-# Required fields whose absence means an answer recorded before the question
-# existed - a live call always sends them - and so is never sent back: a retry
-# would ask each such recording for a turn it does not hold.
-_UNANSWERED_BEFORE_IT_WAS_ASKED: Final = frozenset({CAUSE_RESTS_ON_AN_UNRUN_READING_FIELD})
-
-
-def _how_it_served_left_unanswered(answer: SubmittedPostmortem, given: Given) -> list[str]:
-    """That the answer left out whether the logs show the service serving as
-    before, where it was asked - a required field only some incidents are
-    asked for, and refused as one: the document's sentence on that stretch is
-    written from it."""
-    if not given.serving_as_before_asked or answer.logs_show_serving_as_before is not None:
-        return []
-
-    return [f"the field [{LOGS_SHOW_SERVING_AS_BEFORE_FIELD}] was missing from your answer"]
-
-
-def _what_stops_the_harm_left_unanswered(answer: SubmittedPostmortem,
-                                         given: Given) -> list[str]:
-    """That the answer left out the item that stops the harm, where it was
-    asked - a required field only some incidents are asked for, and refused as
-    one: an optional field is one a model leaves out whenever its prose reads
-    well without it."""
-    if not given.stops_the_harm_asked or answer.stops_the_harm is not None:
-        return []
-
-    return [f"the field [{STOPS_THE_HARM_FIELD}] was missing from your answer"]
-
-
-def _why_it_did_not_help_left_unanswered(answer: SubmittedPostmortem,
-                                         given: Given) -> list[str]:
-    """That the answer left out the item to find out why the change put back did
-    not help, where it was asked - refused for the reason the item that stops
-    the harm is."""
-    if not given.why_it_did_not_help_asked or answer.why_it_did_not_help is not None:
-        return []
-
-    return [f"the field [{WHY_IT_DID_NOT_HELP_FIELD}] was missing from your answer"]
 
 
 def _a_reading_the_answer_says_otherwise_of(answer: SubmittedPostmortem) -> list[str]:
@@ -469,15 +390,15 @@ def _a_reading_the_answer_says_otherwise_of(answer: SubmittedPostmortem) -> list
     mechanism nothing read shows - or yes, with no step citing a reading at
     all, which leaves the document's sentence naming none.
 
-    Not asked of an answer that never said, which was recorded before the
-    question was. Nor is the no asked of an answer whose chain reaches no
-    cause: the box is crossed for that already (`reviewing`), so no box is
-    ticked beside the mechanism, and the yes it would be sent back for would
-    add the sentence calling a cause unverified to a root cause naming none."""
+    The no is not asked of an answer whose chain reaches no cause: the box is
+    crossed for that already (`reviewing`), so no box is ticked beside the
+    mechanism, and the yes it would be sent back for would add the sentence
+    calling a cause unverified to a root cause naming none. An answer the cause
+    was not asked of is one of those."""
     said = answer.cause_rests_on_an_unrun_reading
     steps = answer.causal_chain or []
 
-    if said is None or (not said and not answer.reaches_a_cause):
+    if not said and not answer.reaches_a_cause:
         return []
 
     if said:

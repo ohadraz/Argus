@@ -42,6 +42,7 @@ from unittest.mock import create_autospec
 
 import httpx2
 import pytest
+from agent_runtime import fitted
 from anthropic.types import Message
 from anthropic_double import recordings
 from argus_testkit import Assertion, Scenario, all_of, calling
@@ -154,13 +155,14 @@ def _a_hypothesis_about(incident_id: str) -> Hypothesis:
 def _the_patch_in(recording: str) -> dict[str, str]:
     """Every file the recorded answer submitted, as Code-Fix writes it to a branch.
 
-    Read as the grader reads it - the answer through the adapter's `to_turn`,
-    with the offer it was given to, and the call through `SubmittedFix` - rather
-    than out of the JSON by hand: what reaches the branch is the patch the agent
+    Read as the grader reads it - the answer through the adapter's `to_turn` and
+    `fitted`, with the offer it was given to, and the call through `SubmittedFix`
+    - rather than out of the JSON by hand: what reaches the branch is the patch the agent
     makes of the answer, and a second reading of it kept here would be one more
     to drift.
     """
-    answered = to_turn(Message.model_validate(recordings.load(recording)), [SUBMIT_FIX])
+    answered = fitted(to_turn(Message.model_validate(recordings.load(recording)), [SUBMIT_FIX]),
+                      [SUBMIT_FIX])
     submitted = next(call.arguments for call in answered.tool_calls
                      if call.name == SUBMIT_FIX.name)
 

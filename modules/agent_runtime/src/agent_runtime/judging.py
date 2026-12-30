@@ -8,18 +8,16 @@ matched against the text it quotes. What a flagged claim is checked against,
 and what is done with one, is each caller's.
 
 A judge that cannot be had - one that did not answer, could not be reached, or
-whose request was refused - and one that answered without its call, or with a
-call that cannot be read, are one failure to a caller: nothing was judged, and
-what was being judged is its writer's either way. Any other failure, the time
-running out included, is the caller's own and reaches it as it was raised.
+whose request was refused - and one that answered without its call are one
+failure to a caller: nothing was judged, and what was being judged is its
+writer's either way. Any other failure, the time running out included, is the
+caller's own and reaches it as it was raised.
 """
 
 from __future__ import annotations
 
 import re
 from typing import Final
-
-from pydantic import BaseModel, ValidationError
 
 from agent_runtime.calls import the_call
 from agent_runtime.client import Conversation, ModelDidNotAnswer, ModelUnavailable, RequestRejected
@@ -93,18 +91,14 @@ JUDGE_CLAIMS: Final = ToolDefinition(
 
 class JudgeDidNotAnswer(Exception):
     """Nothing was judged: the judge did not answer, could not be reached, had
-    its request refused, answered without its call, or made a call that cannot
-    be read - said in the words of what failed.
+    its request refused, or answered without its call - said in the words of
+    what failed.
 
     Not a `ModelDidNotAnswer`, nor any failure a caller asking a model of its
     own catches: what was being judged is its writer's either way, and a
     caller that read the judge's failure as its own would let a judge nobody
     could reach cost its writer the answer.
     """
-
-
-class _Submitted(BaseModel):
-    flags: list[FlaggedClaim]
 
 
 def the_claims_flagged(converse: Conversation,
@@ -118,7 +112,8 @@ def the_claims_flagged(converse: Conversation,
     `within` is how long the caller has left to ask in, and `None` no bound
     of the caller's own. Raises `JudgeDidNotAnswer` where nothing was judged;
     anything else, `OutOfTime` included, reaches the caller as it was raised.
-    What the judge found supported is its working, and is not read.
+    What the judge found supported is its working, and is not read; neither is
+    a key its tool does not declare.
     """
     try:
         turn = converse(asked, [JUDGE_CLAIMS], within=within)
@@ -128,12 +123,10 @@ def the_claims_flagged(converse: Conversation,
     call = the_call(turn, JUDGE_TOOL_NAME)
     if call is None:
         raise JudgeDidNotAnswer(ANSWERED_WITHOUT_THE_CALL)
-    try:
-        submitted = _Submitted.model_validate(call.arguments)
-    except ValidationError as malformed:
-        raise JudgeDidNotAnswer(str(malformed)) from malformed
 
-    return submitted.flags
+    return [FlaggedClaim(quote=flag[QUOTE_FIELD], rows=tuple(flag[ROWS_FIELD]),
+                         why=flag[WHY_FIELD])
+            for flag in call.arguments[FLAGS_FIELD]]
 
 
 def is_quoted_in(quote: str, text: str) -> bool:

@@ -38,7 +38,6 @@ from postmortem_writing import (
 )
 from postmortem_writing.answer import (
     CITES_FIELD,
-    ROOT_CAUSE_FIELD,
     STEP_FIELD,
 )
 from postmortem_writing.sources import NotPaged
@@ -71,7 +70,7 @@ from postmortem_writing_test.framework.builders import (
     a_postmortem_written_with,
     a_revenue_source_that_cannot_answer,
     an_answer,
-    an_answer_without,
+    an_answer_titled_in_two_sentences,
     an_engagement_source_reporting,
     an_engagement_source_reporting_each,
     an_engagement_source_that_cannot_answer,
@@ -378,7 +377,7 @@ def test_an_answer_refused_twice_still_produces_a_document_that_says_it_is_parti
             lambda: a_postmortem_written_with(
                 evidence,
                 llm=a_model_answering_in_prose_then(
-                    an_answer_without(ROOT_CAUSE_FIELD)),
+                    an_answer_titled_in_two_sentences()),
                 sources=some_sources(
                     revenue=_takings_that_were_normal_until_the_onset()))
         ) \

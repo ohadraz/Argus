@@ -74,6 +74,7 @@ from postmortem_writing.answer import (
     CAUSAL_CHAIN_FIELD,
     CAUSE_IN_PLAIN_WORDS_FIELD,
     CITES_FIELD,
+    GOT_LUCKY_FIELD,
     ITEM_FIELD,
     LEAD_EFFECTS_FIELD,
     LOGS_SHOW_SERVING_AS_BEFORE_FIELD,
@@ -83,6 +84,7 @@ from postmortem_writing.answer import (
     STEP_FIELD,
     STILL_AT_RISK_FIELD,
     STOPS_THE_HARM_FIELD,
+    SUBMIT_TOOL_NAME,
     SYMPTOM_FIELD,
     TIMED_BY_FIELD,
     WENT_WELL_FIELD,
@@ -119,7 +121,7 @@ from postmortem_writing_test.framework.builders import (
     a_timeline_entry,
     an_action,
     an_answer,
-    an_answer_without,
+    an_answer_titled_in_two_sentences,
     an_evidence_bundle,
     asked_as_usual,
 )
@@ -153,13 +155,19 @@ A_FLAG_ON_THE_CLAIM = FlaggedClaim(quote=SOME_UNGROUNDED_CLAIM, rows=(),
                                    why=SOME_REASON_IT_IS_NOT, fields=(ROOT_CAUSE_FIELD,))
 THE_CONVERSATION_S_LOGGER = "postmortem_writing.conversation"
 
-# What a refused write-up is counted as, and four of the checks it is counted
+# What a refused write-up is counted as, and five of the checks it is counted
 # under: names a chart is drawn by, so restated here rather than imported.
 THE_POSTMORTEM = "postmortem"
-MISSING_FIELDS = "missing_fields"
+SYMPTOM_IN_TWO_SENTENCES = "a_symptom_of_more_than_one_sentence"
+NO_CALL = "no_call"
 NUMBERS_IN_DIGITS = "numbers_in_digits"
 GIVEN_MORE_THAN_ONCE = "given_more_than_once"
 GROUNDING = "grounding"
+
+# What a title of two sentences is told, and what a turn that never submitted is -
+# words rather than the first one's sentence, whose prose is free to be improved.
+WHAT_A_TITLE_IN_TWO_SENTENCES_IS = "is more than one sentence"
+ANSWERED_WITHOUT_THE_CALL = f"you answered without calling {SUBMIT_TOOL_NAME}"
 
 DONT_CARE_STEP = "dont care which step"
 DONT_CARE_WORDS = "dont care what the model wrote for it"
@@ -214,22 +222,22 @@ type Reading = Answered
 
 
 @pytest.mark.unit
-def test_an_answer_missing_a_field_is_asked_for_again_naming_what_was_missing() -> None:
+def test_an_answer_with_a_fault_is_asked_for_again_naming_what_was_wrong() -> None:
     # Naming it matters as much as asking again. A model told only that its
     # answer was wrong will rewrite the part it liked least, which is rarely
-    # the part that was missing.
+    # the part that was.
     some_root_cause = "the checkout fallback was disabled"
     asks: Kept[Transcript] = Kept()
 
     Scenario() \
         .given(
-            a_model_that_forgot_the_root_cause := a_model_answering_in_turn(
-                an_answer_without(ROOT_CAUSE_FIELD),
+            a_model_titling_it_in_two_sentences := a_model_answering_in_turn(
+                an_answer_titled_in_two_sentences(),
                 an_answer(root_cause=some_root_cause),
                 recording_into=asks)
         ) \
         .when(
-            lambda: answer_worth_writing(a_model_that_forgot_the_root_cause,
+            lambda: answer_worth_writing(a_model_titling_it_in_two_sentences,
                                          an_evidence_bundle(),
                                          a_measured_incident(),
                                          **asked_as_usual())
@@ -237,7 +245,7 @@ def test_an_answer_missing_a_field_is_asked_for_again_naming_what_was_missing() 
         .then(
             all_of(
                 _was_asked(asks, times=2),
-                _the_correction_named(asks, ROOT_CAUSE_FIELD),
+                _the_correction_named(asks, WHAT_A_TITLE_IN_TWO_SENTENCES_IS),
                 _the_correction_answered_the_call_it_rejected(asks),
                 _answered_with(ROOT_CAUSE_FIELD, some_root_cause),
                 _found_no_fault()
@@ -246,7 +254,7 @@ def test_an_answer_missing_a_field_is_asked_for_again_naming_what_was_missing() 
 
 
 @pytest.mark.unit
-def test_a_second_answer_that_is_still_missing_a_field_is_handed_back_anyway() -> None:
+def test_a_second_answer_with_the_same_fault_is_handed_back_anyway() -> None:
     # The terminating case. Whatever came back is the postmortem, and the
     # faults come back with it: a document that says it is partial is worth
     # more than an agent still trying while the incident is over.
@@ -254,13 +262,13 @@ def test_a_second_answer_that_is_still_missing_a_field_is_handed_back_anyway() -
 
     Scenario() \
         .given(
-            a_model_that_forgets_twice := a_model_answering_in_turn(
-                an_answer_without(ROOT_CAUSE_FIELD),
-                an_answer_without(ROOT_CAUSE_FIELD),
+            a_model_doing_so_twice := a_model_answering_in_turn(
+                an_answer_titled_in_two_sentences(),
+                an_answer_titled_in_two_sentences(),
                 recording_into=asks)
         ) \
         .when(
-            lambda: answer_worth_writing(a_model_that_forgets_twice,
+            lambda: answer_worth_writing(a_model_doing_so_twice,
                                          an_evidence_bundle(),
                                          a_measured_incident(),
                                          **asked_as_usual())
@@ -282,7 +290,7 @@ def test_a_second_answer_wrong_in_a_way_it_was_not_told_of_is_asked_for_once_mor
     Scenario() \
         .given(
             a_model_wrong_anew_in_its_rewrite := a_model_answering_in_turn(
-                an_answer_without(ROOT_CAUSE_FIELD),
+                an_answer_titled_in_two_sentences(),
                 an_answer(cause_in_plain_words=f"the outage cost {SOME_INVENTED_FIGURE}"),
                 an_answer(cause_in_plain_words=SOME_CAUSE_WITHOUT_A_FIGURE),
                 recording_into=asks)
@@ -315,7 +323,7 @@ def test_a_third_answer_is_handed_back_whatever_is_wrong_with_it() -> None:
     Scenario() \
         .given(
             a_model_wrong_anew_each_time := a_model_answering_in_turn(
-                an_answer_without(ROOT_CAUSE_FIELD),
+                an_answer_titled_in_two_sentences(),
                 an_answer(cause_in_plain_words=f"the outage cost {SOME_INVENTED_FIGURE}"),
                 an_answer(root_cause=f"revision {some_revision_nobody_read} broke it"),
                 an_answer(),
@@ -332,7 +340,8 @@ def test_a_third_answer_is_handed_back_whatever_is_wrong_with_it() -> None:
             all_of(
                 _was_asked(asks, times=3),
                 _found_a_fault(),
-                _the_rejections_counted_were(rejected, [[MISSING_FIELDS], [NUMBERS_IN_DIGITS]])
+                _the_rejections_counted_were(rejected, [[SYMPTOM_IN_TWO_SENTENCES],
+                                                        [NUMBERS_IN_DIGITS]])
             )
         )
 
@@ -618,9 +627,12 @@ def test_a_figure_the_incident_never_gave_is_asked_for_again_naming_it() -> None
 def test_a_model_that_ignored_the_tool_is_asked_again_from_the_beginning() -> None:
     # There is no call to answer, so the correction cannot be a tool result: a
     # rejection has to be attached to something the model submitted, and this
-    # model submitted a paragraph. The whole incident goes again.
+    # model submitted a paragraph. The whole incident goes again, and it is told
+    # the one thing it did wrong: a list of the fields it left out would read as
+    # an answer that was nearly right.
     some_root_cause = "the checkout fallback was disabled"
     asks: Kept[Transcript] = Kept()
+    rejected = _a_count_of_rejections()
 
     Scenario() \
         .given(
@@ -631,12 +643,15 @@ def test_a_model_that_ignored_the_tool_is_asked_again_from_the_beginning() -> No
             lambda: answer_worth_writing(a_model_that_wrote_prose_first,
                                          an_evidence_bundle(),
                                          a_measured_incident(),
+                                         rejected=rejected,
                                          **asked_as_usual())
         ) \
         .then(
             all_of(
                 _was_asked(asks, times=2),
                 _the_correction_was_a_fresh_ask(asks),
+                _the_correction_named(asks, ANSWERED_WITHOUT_THE_CALL),
+                _the_rejections_counted_were(rejected, [[NO_CALL]]),
                 _answered_with(ROOT_CAUSE_FIELD, some_root_cause),
                 _found_no_fault()
             )
@@ -665,7 +680,7 @@ def test_a_model_that_ignores_the_tool_twice_answers_nothing() -> None:
             all_of(
                 _was_asked(asks, times=2),
                 _answered_nothing(),
-                _found_a_fault()
+                _the_faults_were([ANSWERED_WITHOUT_THE_CALL])
             )
         )
 
@@ -695,9 +710,58 @@ def test_an_answer_calling_some_other_tool_is_read_as_no_answer() -> None:
             all_of(
                 _was_asked(asks, times=2),
                 _answered_nothing(),
-                _found_a_fault()
+                _the_faults_were([ANSWERED_WITHOUT_THE_CALL])
             )
         )
+
+
+@pytest.mark.unit
+def test_an_incident_people_wrote_about_answered_without_the_tool_has_that_one_fault() -> None:
+    # An answer nobody gave leaves every lead unanswered too, and naming each says
+    # nothing the model could put right by itself.
+    Scenario() \
+        .given(
+            a_model_that_only_writes_prose := a_model_answering_in_prose_then()
+        ) \
+        .when(
+            lambda: answer_worth_writing(a_model_that_only_writes_prose,
+                                         an_evidence_bundle(leads=[a_lead(DONT_CARE_WORDS)]),
+                                         a_measured_incident(),
+                                         **asked_as_usual())
+        ) \
+        .then(
+            _the_faults_were([ANSWERED_WITHOUT_THE_CALL])
+        )
+
+
+@pytest.mark.unit
+def test_a_key_the_tool_did_not_offer_is_not_read() -> None:
+    # Where the investigation named no cause the model is offered no place for
+    # one, so nothing holds what it writes there to a shape: a number here is no
+    # reason to lose the whole answer.
+    some_still_at_risk = "the flag is still on"
+    a_cause_nobody_asked_for = {**an_answer(still_at_risk=some_still_at_risk),
+                                ROOT_CAUSE_FIELD: 41, REACHES_A_CAUSE_FIELD: "certainly"}
+
+    Scenario() \
+        .given(
+            a_model := a_model_answering_in_turn(a_cause_nobody_asked_for)
+        ) \
+        .when(
+            lambda: answer_worth_writing(
+                a_model,
+                an_evidence_bundle(candidates=[
+                    a_candidate("no cause determined for HighErrorRate on io-shop",
+                                confidence=None).model_copy(update={"failure_mode": None})]),
+                a_measured_incident(),
+                **asked_as_usual())
+        ) \
+        .then(all_of(
+            _answered_with(ROOT_CAUSE_FIELD,
+                           "Not determined: the investigation named no cause."),
+            _answered_with(STILL_AT_RISK_FIELD, some_still_at_risk),
+            _found_no_fault()
+        ))
 
 
 @pytest.mark.unit
@@ -848,33 +912,6 @@ def test_an_incident_whose_logs_reach_where_the_metrics_stopped_is_asked_how_the
 
 
 @pytest.mark.unit
-def test_an_answer_silent_on_how_the_logs_show_the_service_is_asked_for_again_naming_it() -> None:
-    asks: Kept[Transcript] = Kept()
-
-    Scenario() \
-        .given(
-            a_model_that_left_it_out := a_model_answering_in_turn(
-                an_answer(),
-                an_answer() | {LOGS_SHOW_SERVING_AS_BEFORE_FIELD: True},
-                recording_into=asks)
-        ) \
-        .when(
-            lambda: answer_worth_writing(
-                a_model_that_left_it_out,
-                an_evidence_bundle(log_lines=[A_LINE_INSIDE_THE_GAP]),
-                a_measured_incident(back_to_normal_at=None, metrics_stopped_at=ONSET),
-                **asked_as_usual())
-        ) \
-        .then(
-            all_of(
-                _was_asked(asks, times=2),
-                _the_correction_named(asks, LOGS_SHOW_SERVING_AS_BEFORE_FIELD),
-                _found_no_fault()
-            )
-        )
-
-
-@pytest.mark.unit
 def test_an_incident_a_change_put_back_left_standing_is_asked_what_stops_the_harm() -> None:
     # The tool for this incident offers a place for the item, and which tool
     # that is turns on what the record holds of the change and the service.
@@ -904,66 +941,8 @@ def test_an_incident_a_change_put_back_left_standing_is_asked_what_stops_the_har
 
 
 @pytest.mark.unit
-def test_an_answer_silent_on_what_stops_the_harm_is_asked_for_again_naming_it() -> None:
-    asks: Kept[Transcript] = Kept()
-
-    Scenario() \
-        .given(
-            a_model_that_left_it_out := a_model_answering_in_turn(
-                an_answer() | {WHY_IT_DID_NOT_HELP_FIELD: "dont care"},
-                an_answer() | {STOPS_THE_HARM_FIELD: "dont care",
-                               WHY_IT_DID_NOT_HELP_FIELD: "dont care"},
-                recording_into=asks)
-        ) \
-        .when(
-            lambda: answer_worth_writing(
-                a_model_that_left_it_out,
-                an_evidence_bundle(
-                    actions=[an_action("dont care", verdict=Verdict.REFUTED, put_back=True)]),
-                a_measured_incident(back_to_normal_at=None),
-                **asked_as_usual())
-        ) \
-        .then(
-            all_of(
-                _was_asked(asks, times=2),
-                _the_correction_named(asks, STOPS_THE_HARM_FIELD),
-                _found_no_fault()
-            )
-        )
-
-
-@pytest.mark.unit
-def test_an_answer_silent_on_why_it_did_not_help_is_asked_for_again_naming_it() -> None:
-    asks: Kept[Transcript] = Kept()
-
-    Scenario() \
-        .given(
-            a_model_that_left_it_out := a_model_answering_in_turn(
-                an_answer() | {STOPS_THE_HARM_FIELD: "dont care"},
-                an_answer() | {STOPS_THE_HARM_FIELD: "dont care",
-                               WHY_IT_DID_NOT_HELP_FIELD: "dont care"},
-                recording_into=asks)
-        ) \
-        .when(
-            lambda: answer_worth_writing(
-                a_model_that_left_it_out,
-                an_evidence_bundle(
-                    actions=[an_action("dont care", verdict=Verdict.REFUTED, put_back=True)]),
-                a_measured_incident(back_to_normal_at=None),
-                **asked_as_usual())
-        ) \
-        .then(
-            all_of(
-                _was_asked(asks, times=2),
-                _the_correction_named(asks, WHY_IT_DID_NOT_HELP_FIELD),
-                _found_no_fault()
-            )
-        )
-
-
-@pytest.mark.unit
 def test_an_answer_silent_about_a_lead_is_asked_for_again_naming_it() -> None:
-    # As a missing field is: the person who wrote it is owed the line, and a
+    # No schema requires it: the person who wrote it is owed the line, and a
     # model told which lead it skipped has one thing to put right.
     asks: Kept[Transcript] = Kept()
     some_leads = [a_lead("the kuki flag was flipped at noon", ts="1760000100.000200"),
@@ -1556,7 +1535,8 @@ def test_a_credit_moved_into_another_item_is_asked_for_once_more() -> None:
     Scenario() \
         .given(
             a_model_moving_the_credit := a_model_answering_in_turn(
-                an_answer(lessons={WENT_WELL_FIELD: [the_slip]}),
+                an_answer(lessons={WENT_WELL_FIELD: [{ITEM_FIELD: the_slip}],
+                                   WENT_WRONG_FIELD: [], GOT_LUCKY_FIELD: []}),
                 an_answer(causal_chain=[{STEP_FIELD: "dont care", CITES_FIELD: ["T1"],
                                          RULED_OUT_FIELD: [{WHAT_FIELD: the_slip,
                                                             CITES_FIELD: ["T1"]}]}]),
@@ -1613,7 +1593,7 @@ def test_a_chain_asked_for_again_is_put_in_order_once_the_second_answer_is_read(
     Scenario() \
         .given(
             a_model_answering_twice_then_ordering := a_model_answering_in_turn(
-                an_answer_without(ROOT_CAUSE_FIELD),
+                an_answer_titled_in_two_sentences(),
                 an_answer(causal_chain=some_chain),
                 {ORDER_FIELD: [1, 3, 2, 4]})
         ) \
@@ -1936,12 +1916,12 @@ def test_an_answer_asked_for_again_is_logged_as_a_warning(
     # nowhere but here.
     Scenario() \
         .given(
-            a_model_that_forgot_the_root_cause := a_model_answering_in_turn(
-                an_answer_without(ROOT_CAUSE_FIELD),
+            a_model_titling_it_in_two_sentences := a_model_answering_in_turn(
+                an_answer_titled_in_two_sentences(),
                 an_answer(root_cause="the checkout fallback was disabled"))
         ) \
         .when(
-            lambda: answer_worth_writing(a_model_that_forgot_the_root_cause,
+            lambda: answer_worth_writing(a_model_titling_it_in_two_sentences,
                                          an_evidence_bundle(),
                                          a_measured_incident(),
                                          **asked_as_usual())
@@ -1949,7 +1929,7 @@ def test_an_answer_asked_for_again_is_logged_as_a_warning(
         .then(
             one_record_was_logged(caplog, "postmortem_writing.conversation", logging.WARNING,
                                   "postmortem answer rejected",
-                                  values={"checks": [MISSING_FIELDS]})
+                                  values={"checks": [SYMPTOM_IN_TWO_SENTENCES]})
         )
 
 
@@ -1961,16 +1941,16 @@ def test_an_answer_sent_back_is_counted_under_the_checks_that_sent_it_back() -> 
 
     Scenario() \
         .given(
-            a_model_that_forgot_the_root_cause := a_model_answering_in_turn(
-                an_answer_without(ROOT_CAUSE_FIELD), an_answer())
+            a_model_titling_it_in_two_sentences := a_model_answering_in_turn(
+                an_answer_titled_in_two_sentences(), an_answer())
         ) \
         .when(
-            lambda: answer_worth_writing(a_model_that_forgot_the_root_cause,
+            lambda: answer_worth_writing(a_model_titling_it_in_two_sentences,
                                          an_evidence_bundle(), a_measured_incident(),
                                          rejected=rejected, **asked_as_usual())
         ) \
         .then(
-            _the_rejections_counted_were(rejected, [[MISSING_FIELDS]])
+            _the_rejections_counted_were(rejected, [[SYMPTOM_IN_TWO_SENTENCES]])
         )
 
 
@@ -2020,7 +2000,7 @@ def test_an_answer_sent_back_twice_is_counted_for_both() -> None:
 
     Scenario() \
         .given(
-            a_model := a_model_answering_in_turn(an_answer_without(ROOT_CAUSE_FIELD),
+            a_model := a_model_answering_in_turn(an_answer_titled_in_two_sentences(),
                                                  an_answer(root_cause=A_ROOT_CAUSE_CLAIMING_IT),
                                                  an_answer()),
             a_grounding := a_grounding_flagging([_a_flag_on(SOME_UNGROUNDED_CLAIM)])
@@ -2031,7 +2011,7 @@ def test_an_answer_sent_back_twice_is_counted_for_both() -> None:
                                          **asked_as_usual())
         ) \
         .then(
-            _the_rejections_counted_were(rejected, [[MISSING_FIELDS], [GROUNDING]])
+            _the_rejections_counted_were(rejected, [[SYMPTOM_IN_TWO_SENTENCES], [GROUNDING]])
         )
 
 
@@ -2118,7 +2098,7 @@ def test_a_model_that_stops_answering_on_the_third_ask_leaves_the_second_answer(
     Scenario() \
         .given(
             a_model := _a_model_answering_then(
-                an_answer_without(ROOT_CAUSE_FIELD),
+                an_answer_titled_in_two_sentences(),
                 an_answer(root_cause=A_ROOT_CAUSE_CLAIMING_IT),
                 failing_with=ModelRefused(SOME_REASON), recording_into=asks),
             a_grounding := a_grounding_flagging([_a_flag_on(SOME_UNGROUNDED_CLAIM)])
@@ -2533,7 +2513,7 @@ def test_the_grounding_reads_no_answer_the_checks_sent_back() -> None:
     # rewritten before anyone reads its meaning.
     Scenario() \
         .given(
-            a_model := a_model_answering_in_turn(an_answer_without(ROOT_CAUSE_FIELD),
+            a_model := a_model_answering_in_turn(an_answer_titled_in_two_sentences(),
                                                  an_answer(root_cause=A_GROUNDED_ROOT_CAUSE)),
             a_grounding := a_grounding_flagging([])
         ) \
@@ -2642,7 +2622,7 @@ def test_a_third_answer_flagged_again_is_kept_and_doubted_apart_from_faults() ->
 
     Scenario() \
         .given(
-            a_model := a_model_answering_in_turn(an_answer_without(ROOT_CAUSE_FIELD),
+            a_model := a_model_answering_in_turn(an_answer_titled_in_two_sentences(),
                                                  an_answer(root_cause=A_ROOT_CAUSE_CLAIMING_IT),
                                                  an_answer(root_cause=A_ROOT_CAUSE_CLAIMING_IT),
                                                  recording_into=asks),
@@ -2689,13 +2669,13 @@ def test_an_answer_kept_on_its_first_reading_is_doubted_by_nobody() -> None:
 @pytest.mark.unit
 @pytest.mark.parametrize(("answers", "flags", "doubting"), [
     pytest.param([an_answer(root_cause=A_GROUNDED_ROOT_CAUSE)], [None], [], id="the-first"),
-    pytest.param([an_answer_without(ROOT_CAUSE_FIELD),
+    pytest.param([an_answer_titled_in_two_sentences(),
                   an_answer(root_cause=A_GROUNDED_ROOT_CAUSE)],
                  [None], [], id="the-second-first-judged-there"),
     pytest.param([an_answer(root_cause=A_ROOT_CAUSE_CLAIMING_IT),
                   an_answer(root_cause=A_GROUNDED_ROOT_CAUSE)],
                  [[A_FLAG_ON_THE_CLAIM]], None, id="the-second-after-flags"),
-    pytest.param([an_answer_without(ROOT_CAUSE_FIELD),
+    pytest.param([an_answer_titled_in_two_sentences(),
                   an_answer(root_cause=A_ROOT_CAUSE_CLAIMING_IT),
                   an_answer(root_cause=A_GROUNDED_ROOT_CAUSE)],
                  [[A_FLAG_ON_THE_CLAIM]], None, id="the-third")
@@ -2726,11 +2706,11 @@ def test_an_answer_kept_whose_judge_did_not_answer_says_so_whichever_answer_it_i
 
 @pytest.mark.unit
 @pytest.mark.parametrize(("answers", "flags"), [
-    pytest.param([an_answer_without(ROOT_CAUSE_FIELD), an_answer_without(ROOT_CAUSE_FIELD)],
+    pytest.param([an_answer_titled_in_two_sentences(), an_answer_titled_in_two_sentences()],
                  [], id="the-second"),
-    pytest.param([an_answer_without(ROOT_CAUSE_FIELD),
+    pytest.param([an_answer_titled_in_two_sentences(),
                   an_answer(root_cause=A_ROOT_CAUSE_CLAIMING_IT),
-                  an_answer_without(ROOT_CAUSE_FIELD)],
+                  an_answer_titled_in_two_sentences()],
                  [[A_FLAG_ON_THE_CLAIM]], id="the-third")
 ])
 def test_an_answer_kept_with_faults_says_nothing_of_a_judge_never_asked_of_it(
@@ -2763,7 +2743,7 @@ def test_an_answer_kept_with_faults_says_nothing_of_a_judge_never_asked_of_it(
 ])
 @pytest.mark.parametrize("answers", [
     pytest.param([an_answer(root_cause=A_ROOT_CAUSE_CLAIMING_IT)], id="the-second-ask"),
-    pytest.param([an_answer_without(ROOT_CAUSE_FIELD),
+    pytest.param([an_answer_titled_in_two_sentences(),
                   an_answer(root_cause=A_ROOT_CAUSE_CLAIMING_IT)], id="the-third-ask")
 ])
 def test_a_claim_flagged_in_the_answer_kept_when_the_asking_stopped_is_a_doubt_on_it(
@@ -2821,7 +2801,7 @@ def test_an_answer_with_faults_kept_when_the_asking_stopped_carries_no_doubt() -
     # not said of it either.
     Scenario() \
         .given(
-            a_model := _a_model_answering_then(an_answer_without(ROOT_CAUSE_FIELD),
+            a_model := _a_model_answering_then(an_answer_titled_in_two_sentences(),
                                                failing_with=ModelRefused(DONT_CARE_REASON)),
             a_grounding := a_grounding_flagging(doubting=None)
         ) \

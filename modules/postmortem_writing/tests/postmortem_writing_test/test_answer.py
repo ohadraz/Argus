@@ -1,11 +1,12 @@
 """The one shape the model's answer may take, read off its call and said back.
 
-The answer arrives as a tool call, and each field of it costs only itself: one
-that did not arrive in its declared shape is read as unanswered, never as a
-refusal of the whole call, so a root cause the model did write still reaches the
-document. And every sentence it would publish is read by one walk over its
-fields - the one the checks read, and the one the figures are written in by - so
-a field one of them left out would be prose the other's rule never sees.
+The answer arrives as a tool call already held to its tool's schema, by the
+client every agent is given. What is read here is what the wire says one way and
+the document another - each lead's effect by its lead, each item of what went well
+beside the row that times it - and what a schema leaves open: a kind of action
+item nobody declared. And every sentence it would publish is read by one walk over
+its fields - the one the checks read, and the one the figures are written in by -
+so a field one of them left out would be prose the other's rule never sees.
 """
 
 from __future__ import annotations
@@ -17,21 +18,17 @@ from postmortem_writing.answer import (
     ACTION_ITEMS_FIELD,
     ADDRESSED_BY_FIELD,
     ANSWERS_FIELD,
-    ASSUMPTIONS_FIELD,
     CAUSAL_CHAIN_FIELD,
     CAUSE_IN_PLAIN_WORDS_FIELD,
     CAUSE_RESTS_ON_AN_UNRUN_READING_FIELD,
     CITES_FIELD,
     CONTRIBUTING_FACTORS_FIELD,
-    EFFECT_FIELD,
     FACTOR_FIELD,
     GOT_LUCKY_FIELD,
     HAD_IT_BEEN_OTHERWISE_FIELD,
     ITEM_FIELD,
     ITEM_TYPE_FIELD,
     LABEL_FIELD,
-    LEAD_EFFECTS_FIELD,
-    LEAD_FIELD,
     LESSONS_FIELD,
     LOGS_SHOW_SERVING_AS_BEFORE_FIELD,
     REACHES_A_CAUSE_FIELD,
@@ -50,7 +47,7 @@ from postmortem_writing.answer import (
     SubmittedStep,
 )
 
-from postmortem_writing_test.framework.builders import an_answer, an_answer_without
+from postmortem_writing_test.framework.builders import an_answer
 
 
 @pytest.mark.unit
@@ -255,30 +252,16 @@ def test_what_went_well_is_read_with_the_row_each_item_happened_on() -> None:
     # is one naming it in blanks.
     Scenario() \
         .when(
-            lambda: SubmittedPostmortem.model_validate({LESSONS_FIELD: {WENT_WELL_FIELD: [
-                {ITEM_FIELD: "THE FIRST", TIMED_BY_FIELD: "T13"},
-                {ITEM_FIELD: "THE SECOND"},
-                {ITEM_FIELD: "THE THIRD", TIMED_BY_FIELD: "  "}]}})
+            lambda: SubmittedPostmortem.model_validate({LESSONS_FIELD: {
+                WENT_WELL_FIELD: [{ITEM_FIELD: "THE FIRST", TIMED_BY_FIELD: "T13"},
+                                  {ITEM_FIELD: "THE SECOND"},
+                                  {ITEM_FIELD: "THE THIRD", TIMED_BY_FIELD: "  "}],
+                WENT_WRONG_FIELD: [],
+                GOT_LUCKY_FIELD: []}})
         ) \
         .then(all_of(
             _what_went_well_reads(["THE FIRST", "THE SECOND", "THE THIRD"]),
             _timed_by(["T13", None, None])
-        ))
-
-
-@pytest.mark.unit
-def test_what_went_well_sent_as_sentences_is_read_as_the_shape_before_rows() -> None:
-    # The shape every answer recorded before the rows were asked for came in,
-    # which a replay of one still sends - and which `checking` holds to none
-    # of what it asks of the new one.
-    Scenario() \
-        .when(
-            lambda: SubmittedPostmortem.model_validate({LESSONS_FIELD: {WENT_WELL_FIELD: [
-                "THE FIRST", "THE SECOND"]}})
-        ) \
-        .then(all_of(
-            _what_went_well_reads(["THE FIRST", "THE SECOND"]),
-            _timed_by(None)
         ))
 
 
@@ -302,37 +285,15 @@ def test_what_each_lead_changed_is_read_by_the_lead_it_names() -> None:
 
 
 @pytest.mark.unit
-def test_a_lead_effect_not_in_its_declared_shape_costs_only_itself() -> None:
-    # As an assumption that is not a sentence costs that line: one unreadable
-    # entry is one lead the check then names and asks about again, where
-    # refusing the list would lose what was said of every other.
-    Scenario() \
-        .given(
-            a_submission_with_one_readable_effect := {
-                LEAD_EFFECTS_FIELD: [
-                    {LEAD_FIELD: "L1", EFFECT_FIELD: "it named the flag reverted"},
-                    {LEAD_FIELD: "L2"},
-                    "not an entry"
-                ]
-            }
-        ) \
-        .when(
-            lambda: SubmittedPostmortem.model_validate(
-                a_submission_with_one_readable_effect)
-        ) \
-        .then(
-            _says_of_the_leads({"L1": "it named the flag reverted"})
-        )
-
-
-@pytest.mark.unit
 def test_the_cause_is_read_as_steps_each_citing_its_evidence() -> None:
     Scenario() \
         .given(
             a_submission_with_a_chain := {
                 CAUSAL_CHAIN_FIELD: [
-                    {STEP_FIELD: "account pages returned 500", CITES_FIELD: ["E1", "E2"]},
-                    {STEP_FIELD: "the divisor was zero", CITES_FIELD: ["E3"]}
+                    {STEP_FIELD: "account pages returned 500", CITES_FIELD: ["E1", "E2"],
+                     RULED_OUT_FIELD: []},
+                    {STEP_FIELD: "the divisor was zero", CITES_FIELD: ["E3"],
+                     RULED_OUT_FIELD: []}
                 ]
             }
         ) \
@@ -370,56 +331,29 @@ def test_what_a_step_ruled_out_is_read_with_what_it_cites() -> None:
 
 
 @pytest.mark.unit
-def test_what_a_step_ruled_out_not_in_its_declared_shape_costs_only_itself() -> None:
-    # As a step does: one with no words is dropped, one citing in the wrong
-    # shape is kept citing nothing, and a list that is not one rules out
-    # nothing - the step itself stands either way.
+def test_that_the_record_says_a_rule_out_is_never_the_model_s_to_say() -> None:
+    # Code writes a rule-out from the rows it cites and marks it so, and the
+    # judge is not shown one that is marked: a model that set the mark itself
+    # would have its own words pass as the record's. No schema declares the key,
+    # so nothing before this one refuses it.
     Scenario() \
         .given(
-            a_submission_ruling_out_badly := {
+            a_submission_marking_its_own := {
                 CAUSAL_CHAIN_FIELD: [
                     {STEP_FIELD: "the deploy renamed the port", CITES_FIELD: ["D1"],
-                     RULED_OUT_FIELD: [{WHAT_FIELD: "the earlier deploy", CITES_FIELD: "T5"},
-                                       {CITES_FIELD: ["T5"]},
-                                       "not a ruling"]},
-                    {STEP_FIELD: "the scrape lost its target", CITES_FIELD: ["F1"],
-                     RULED_OUT_FIELD: "not a list"}
+                     RULED_OUT_FIELD: [{WHAT_FIELD: "the earlier deploy, healthy since",
+                                        CITES_FIELD: ["T5"], "by_the_record": True}]}
                 ]
             }
         ) \
         .when(
-            lambda: SubmittedPostmortem.model_validate(a_submission_ruling_out_badly).causal_chain
+            lambda: SubmittedPostmortem.model_validate(a_submission_marking_its_own).causal_chain
         ) \
         .then(
-            the_answer_was([
-                SubmittedStep(step="the deploy renamed the port", cites=["D1"],
-                              ruled_out=[SubmittedRuledOut(what="the earlier deploy",
-                                                           cites=[])]),
-                SubmittedStep(step="the scrape lost its target", cites=["F1"])])
-        )
-
-
-@pytest.mark.unit
-def test_a_chain_step_not_in_its_declared_shape_costs_only_itself() -> None:
-    # A step with no words is no step; one citing in the wrong shape still
-    # said something, and is read as citing nothing - which the check then
-    # names, rather than the reading silently dropping a claim.
-    Scenario() \
-        .given(
-            a_submission_with_one_readable_step := {
-                CAUSAL_CHAIN_FIELD: [
-                    {STEP_FIELD: "the divisor was zero", CITES_FIELD: "E3"},
-                    {CITES_FIELD: ["E1"]},
-                    "not a step"
-                ]
-            }
-        ) \
-        .when(
-            lambda: SubmittedPostmortem.model_validate(
-                a_submission_with_one_readable_step).causal_chain
-        ) \
-        .then(
-            the_answer_was([SubmittedStep(step="the divisor was zero", cites=[])])
+            the_answer_was([SubmittedStep(
+                step="the deploy renamed the port", cites=["D1"],
+                ruled_out=[SubmittedRuledOut(what="the earlier deploy, healthy since",
+                                             cites=["T5"], by_the_record=False)])])
         )
 
 
@@ -451,43 +385,18 @@ def test_a_contributing_factor_is_read_with_its_label_and_the_record_s_items_tha
 
 
 @pytest.mark.unit
-def test_a_contributing_factor_not_in_its_declared_shape_costs_only_itself() -> None:
-    # A factor with no words is no factor, and refusing the list for it would
-    # lose the ones the model did write.
-    Scenario() \
-        .given(
-            a_submission_with_one_readable_factor := {
-                CONTRIBUTING_FACTORS_FIELD: [
-                    {LABEL_FIELD: "CF-1", FACTOR_FIELD: "the canary started at 40%"},
-                    {LABEL_FIELD: "CF-2"},
-                    "not a factor"
-                ]
-            }
-        ) \
-        .when(
-            lambda: SubmittedPostmortem.model_validate(
-                a_submission_with_one_readable_factor).contributing_factors
-        ) \
-        .then(
-            the_answer_was([SubmittedFactor(label="CF-1", factor="the canary started at 40%",
-                                            addressed_by=[])])
-        )
+def test_a_proposed_item_of_a_kind_nobody_declared_costs_only_itself() -> None:
+    # The four kinds are Google's, and a fifth is a proposal nobody can file.
+    a_fifth_kind = "vibes"
 
-
-@pytest.mark.unit
-@pytest.mark.parametrize("no_declared_kind", ["vibes", ["prevent"], {"kind": "prevent"}],
-                         ids=["another-word", "a-list", "an-object"])
-def test_a_proposed_item_of_a_kind_nobody_declared_costs_only_itself(
-        no_declared_kind: object) -> None:
-    # The four kinds are Google's, and a fifth is a proposal nobody can file. So is
-    # a kind that is no word at all, which a model can send.
     Scenario() \
         .given(
             a_submission_proposing_two := {
                 ACTION_ITEMS_FIELD: [
                     {ITEM_FIELD: "add a test for an empty month",
-                     ITEM_TYPE_FIELD: "prevent"},
-                    {ITEM_FIELD: "be more careful", ITEM_TYPE_FIELD: no_declared_kind}
+                     ITEM_TYPE_FIELD: "prevent", ANSWERS_FIELD: []},
+                    {ITEM_FIELD: "be more careful", ITEM_TYPE_FIELD: a_fifth_kind,
+                     ANSWERS_FIELD: []}
                 ]
             }
         ) \
@@ -532,7 +441,7 @@ def test_the_lessons_are_read_as_three_lists() -> None:
     Scenario() \
         .given(
             a_submission_with_lessons := {
-                LESSONS_FIELD: {WENT_WELL_FIELD: ["the alert fired fast"],
+                LESSONS_FIELD: {WENT_WELL_FIELD: [{ITEM_FIELD: "the alert fired fast"}],
                                 WENT_WRONG_FIELD: ["no test covered an empty month"],
                                 GOT_LUCKY_FIELD: []}
             }
@@ -548,106 +457,10 @@ def test_the_lessons_are_read_as_three_lists() -> None:
 
 
 @pytest.mark.unit
-def test_a_field_that_did_not_arrive_as_prose_costs_only_itself() -> None:
-    # The whole reason the answer is read leniently. A submission refused
-    # outright over one badly typed field would throw away a root cause the
-    # model wrote, and the document would then record as unanswered something
-    # that was answered - a manufactured absence, in an agent whose entire
-    # discipline is telling a real one from a missing measurement.
-    some_root_cause = "the checkout fallback was disabled by a flag toggle"
-
-    Scenario() \
-        .given(
-            a_submission_whose_cause_is_not_prose := {
-                ROOT_CAUSE_FIELD: some_root_cause,
-                CAUSE_IN_PLAIN_WORDS_FIELD: {"nested": "in the wrong shape"}
-            }
-        ) \
-        .when(
-            lambda: SubmittedPostmortem.model_validate(
-                a_submission_whose_cause_is_not_prose)
-        ) \
-        .then(
-            all_of(
-                _answered(ROOT_CAUSE_FIELD, some_root_cause),
-                _left_unanswered(CAUSE_IN_PLAIN_WORDS_FIELD)
-            )
-        )
-
-
-@pytest.mark.unit
-def test_a_figure_where_prose_was_asked_for_is_still_an_answer() -> None:
-    # Dropped, it would be a root cause the model supplied and the document
-    # denies. Written out, it is an answer in the wrong register - which the
-    # reader can see, argue with, and ask about.
-    some_figure_the_model_sent = 1200
-
-    Scenario() \
-        .given(
-            a_submission_answering_with_a_number := {
-                ROOT_CAUSE_FIELD: some_figure_the_model_sent
-            }
-        ) \
-        .when(
-            lambda: SubmittedPostmortem.model_validate(
-                a_submission_answering_with_a_number)
-        ) \
-        .then(
-            _answered(ROOT_CAUSE_FIELD, str(some_figure_the_model_sent))
-        )
-
-
-@pytest.mark.unit
-def test_a_single_assumption_sent_on_its_own_is_the_list_containing_it() -> None:
-    # A model with one thing to disclose sends it as a sentence rather than as
-    # a list of one often enough to be worth reading. Refused, the disclosure
-    # would go missing - and a disclosure is the one field whose absence the
-    # document has no other way to admit to.
-    some_assumption = "the log lines shown were the whole of the failing traffic"
-
-    Scenario() \
-        .given(
-            a_submission_disclosing_one_thing := {
-                ASSUMPTIONS_FIELD: some_assumption
-            }
-        ) \
-        .when(
-            lambda: SubmittedPostmortem.model_validate(
-                a_submission_disclosing_one_thing)
-        ) \
-        .then(
-            _disclosed([some_assumption])
-        )
-
-
-@pytest.mark.unit
-def test_an_assumption_that_is_not_a_sentence_costs_that_line_and_no_other() -> None:
-    # One unreadable disclosure is one line lost. Refusing the list would lose
-    # every other disclosure with it, and the root cause besides.
-    some_assumption = "takings in NZD are not in the figure"
-
-    Scenario() \
-        .given(
-            a_submission_disclosing_one_of_each := {
-                ASSUMPTIONS_FIELD: [some_assumption, {"not": "a sentence"}]
-            }
-        ) \
-        .when(
-            lambda: SubmittedPostmortem.model_validate(
-                a_submission_disclosing_one_of_each)
-        ) \
-        .then(
-            _disclosed([some_assumption])
-        )
-
-
-@pytest.mark.unit
-def test_a_submission_carrying_nothing_usable_is_empty_rather_than_refused() -> None:
-    # The terminating case, and the one the rest of the agent is built on: an
-    # answer nothing can be read out of is an empty answer, not an exception.
-    # `checking` names every field that went unanswered, the model is asked once
-    # more, and a second unusable answer is written down as an incomplete
-    # document rather than thrown away entirely.
+def test_a_submission_carrying_no_field_of_it_is_empty_rather_than_refused() -> None:
+    # What a turn that never submitted is read as: the model is asked once more,
+    # and a second is written down as an incomplete document rather than thrown
+    # away entirely.
     Scenario() \
         .given(
             a_submission_of_something_else := {"nonsense": 1}
@@ -671,17 +484,8 @@ def test_a_submission_carrying_nothing_usable_is_empty_rather_than_refused() -> 
 
 
 @pytest.mark.unit
-@pytest.mark.parametrize(("answered", "read_as"), [
-    (True, True),
-    (False, False),
-    ("yes", False),
-    (1, False),
-    (None, False)
-], ids=["yes", "no", "a word", "a number", "null"])
-def test_only_a_plain_yes_reads_as_a_chain_that_reaches_a_cause(answered: object,
-                                                                *, read_as: bool) -> None:
-    # The box it ticks is one a person signs off on, so anything short of a
-    # plain yes reads as no - and costs that box alone, never the answer.
+@pytest.mark.parametrize("answered", [True, False], ids=["yes", "no"])
+def test_whether_the_chain_reaches_a_cause_is_read_as_it_was_said(*, answered: bool) -> None:
     Scenario() \
         .given(
             a_submission := {REACHES_A_CAUSE_FIELD: answered}
@@ -690,40 +494,13 @@ def test_only_a_plain_yes_reads_as_a_chain_that_reaches_a_cause(answered: object
             lambda: SubmittedPostmortem.model_validate(a_submission).reaches_a_cause
         ) \
         .then(
-            the_answer_was(read_as)
+            the_answer_was(answered)
         )
 
 
 @pytest.mark.unit
-def test_an_answer_that_never_said_whether_its_chain_reaches_a_cause_reads_as_no() -> None:
-    # Every answer recorded before the question existed carries no such field.
-    # Read as a chain that stopped at the change, it unticks one box; refused,
-    # it would cost a document that was otherwise whole.
-    Scenario() \
-        .given(
-            an_answer_from_before_the_question := an_answer_without(REACHES_A_CAUSE_FIELD)
-        ) \
-        .when(
-            lambda: SubmittedPostmortem.model_validate(
-                an_answer_from_before_the_question).reaches_a_cause
-        ) \
-        .then(
-            the_answer_was(expected=False)
-        )
-
-
-@pytest.mark.unit
-@pytest.mark.parametrize(("answered", "read_as"), [
-    (True, True),
-    (False, False),
-    ("yes", None),
-    (1, None),
-    (None, None)
-], ids=["yes", "no", "a word", "a number", "null"])
-def test_only_a_plain_yes_or_no_reads_as_how_the_logs_show_the_service(
-        answered: object, *, read_as: bool | None) -> None:
-    # Anything else is unanswered, and asked for again where it was asked -
-    # never a guess the document then says, and never the whole answer refused.
+@pytest.mark.parametrize("answered", [True, False], ids=["yes", "no"])
+def test_how_the_logs_show_the_service_is_read_as_it_was_said(*, answered: bool) -> None:
     Scenario() \
         .given(
             a_submission := {LOGS_SHOW_SERVING_AS_BEFORE_FIELD: answered}
@@ -732,21 +509,14 @@ def test_only_a_plain_yes_or_no_reads_as_how_the_logs_show_the_service(
             lambda: SubmittedPostmortem.model_validate(a_submission).logs_show_serving_as_before
         ) \
         .then(
-            the_answer_was(read_as)
+            the_answer_was(answered)
         )
 
 
 @pytest.mark.unit
-@pytest.mark.parametrize(("answered", "read_as"), [
-    (True, True),
-    (False, False),
-    ("yes", None),
-    (1, None),
-    (None, None)
-], ids=["yes", "no", "a word", "a number", "null"])
-def test_only_a_plain_yes_or_no_reads_as_whether_the_cause_rests_on_an_unrun_reading(
-        answered: object, *, read_as: bool | None) -> None:
-    # Anything else is unanswered - never a guess the document then says.
+@pytest.mark.parametrize("answered", [True, False], ids=["yes", "no"])
+def test_whether_the_cause_rests_on_an_unrun_reading_is_read_as_it_was_said(
+        *, answered: bool) -> None:
     Scenario() \
         .given(
             a_submission := {CAUSE_RESTS_ON_AN_UNRUN_READING_FIELD: answered}
@@ -756,26 +526,7 @@ def test_only_a_plain_yes_or_no_reads_as_whether_the_cause_rests_on_an_unrun_rea
                 a_submission).cause_rests_on_an_unrun_reading
         ) \
         .then(
-            the_answer_was(read_as)
-        )
-
-
-@pytest.mark.unit
-def test_an_answer_from_before_the_question_leaves_whether_it_rests_on_a_reading_unanswered(
-) -> None:
-    # Every answer recorded before the question existed carries no such field,
-    # and its root cause already says whether the cause is unverified.
-    Scenario() \
-        .given(
-            an_answer_from_before_the_question := an_answer_without(
-                CAUSE_RESTS_ON_AN_UNRUN_READING_FIELD)
-        ) \
-        .when(
-            lambda: SubmittedPostmortem.model_validate(
-                an_answer_from_before_the_question).cause_rests_on_an_unrun_reading
-        ) \
-        .then(
-            the_answer_was(None)
+            the_answer_was(answered)
         )
 
 
@@ -842,18 +593,6 @@ def test_a_root_cause_resting_on_an_unrun_reading_the_chain_never_cites_names_no
             the_answer_was(f"{some_root_cause} It rests on a reading of the source nothing "
                            f"ran, so it is unverified.")
         )
-
-
-def _answered(field: str, expected: str) -> Assertion[SubmittedPostmortem]:
-    def assertion(submitted: SubmittedPostmortem) -> bool:
-        if getattr(submitted, field) != expected:
-            raise AssertionError(
-                f"Expected [{field}] to be [{expected}], got "
-                f"[{getattr(submitted, field)}].")
-
-        return True
-
-    return assertion
 
 
 def _left_unanswered(field: str) -> Assertion[SubmittedPostmortem]:

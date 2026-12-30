@@ -330,7 +330,7 @@ def _parts_of(turn: Turn) -> list[dict[str, Any]]:
         {PART_TYPE: PART_TOOL_CALL,
          PART_ID: call.id,
          PART_NAME: call.name,
-         PART_ARGUMENTS: call.arguments}
+         PART_ARGUMENTS: call.arguments if call.as_written is None else call.as_written}
         for call in turn.tool_calls
     )
 

@@ -1,4 +1,6 @@
-"""Whether a tool call's arguments are of the shape its tool was offered with.
+"""What a tool call's arguments are, held to the schema its tool was offered
+with: a text that holds JSON of the type asked for is read as it, and each place
+that still does not fit is named.
 
 The shape and nothing past it: the keys a schema requires and the type of each
 value, at every depth, which is what a reader trips over before it can read. How
@@ -8,8 +10,9 @@ agent's that reads them, and so is a key nobody declared.
 
 from __future__ import annotations
 
+import json
 from collections.abc import Callable, Mapping
-from typing import Any, Final
+from typing import Any, Final, NoReturn
 
 from agent_runtime.tool_definition import ToolDefinition
 
@@ -62,6 +65,65 @@ _SAID: Final[Mapping[str, str]] = {
     _NUMBER_TYPE: "a number",
     _INTEGER_TYPE: "an integer"
 }
+
+
+def as_asked_for(arguments: Mapping[str, Any], tool: ToolDefinition) -> dict[str, Any]:
+    """`arguments` with each text that holds JSON of the type `tool` asks for
+    read as that JSON, at every depth. Anything else is left as it came, for
+    `what_does_not_fit` to name.
+
+    Only where the schema asks for no string: a string is what was asked for
+    there, whatever it holds.
+    """
+    return _keys_read(arguments, tool.properties)
+
+
+def _keys_read(given: Mapping[str, Any], properties: Mapping[str, Any]) -> dict[str, Any]:
+    return {key: _read(value, properties[key]) if key in properties else value
+            for key, value in given.items()}
+
+
+def _read(value: Any, schema: Mapping[str, Any]) -> Any:
+    """`value` as `schema` asks for it, where a text in it holds that.
+
+    Where a schema offers several, the first of them the reading fits, and the
+    first of its own type where it fits none, which is the one `_unfit` names
+    it against.
+    """
+    types = _the_types_of(schema)
+    if isinstance(value, str) and types and _STRING_TYPE not in types:
+        value = _the_value_in(value, types)
+
+    offered = [one for one in schema.get(_ANY_OF_KEY, [])
+               if any(_is_of(value, name) for name in _the_types_of(one))]
+    if offered:
+        readings = [_read(value, one) for one in offered]
+
+        return next((reading for reading, one in zip(readings, offered, strict=True)
+                     if not _unfit(reading, one, "")), readings[0])
+
+    if isinstance(value, dict):
+        return _keys_read(value, schema.get(_PROPERTIES_KEY, {}))
+
+    if isinstance(value, list):
+        return [_read(item, schema.get(_ITEMS_KEY, {})) for item in value]
+
+    return value
+
+
+def _the_value_in(text: str, types: list[str]) -> Any:
+    """What `text` holds, where it is JSON of one of `types`, or `text` itself."""
+    try:
+        held = json.loads(text, parse_constant=_refused)
+    except (ValueError, RecursionError):
+        return text
+
+    return held if any(_is_of(held, name) for name in types) else text
+
+
+def _refused(constant: str) -> NoReturn:
+    """NaN and the infinities, which Python reads and JSON does not have."""
+    raise ValueError(constant)
 
 
 def what_does_not_fit(arguments: Mapping[str, Any], tool: ToolDefinition) -> list[str]:

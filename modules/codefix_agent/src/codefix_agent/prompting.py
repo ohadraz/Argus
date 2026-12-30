@@ -31,24 +31,16 @@ fenced block is source that can be parsed wrongly, and every failure mode is
 silent: a stray line of commentary becomes a line of Python, and a closing fence
 the model forgot truncates the module at the point it was fixing.
 
-The leniency below is deliberate, as the postmortem's is. A malformed entry
-costs that entry and nothing else, because refusing a whole submission would
-throw away three correct files over a fourth - and an incident that recorded
-"no fix was found" would be describing the reader rather than the agent.
+The answer's shape is the client's to hold (`FittedLLMClient`). What is read here
+is what a schema does not say: a closing tag the model wrote round a file.
 """
 
 from __future__ import annotations
 
-import json
 from collections.abc import Iterable
 from typing import Any, Final
 
-from agent_runtime import (
-    RETRIEVED_TAG,
-    RETRIEVED_TEXT_IS_DATA,
-    ToolDefinition,
-    prose_however_it_arrived,
-)
+from agent_runtime import RETRIEVED_TAG, RETRIEVED_TEXT_IS_DATA, ToolDefinition
 from code_reading import is_one_bare_word, the_language_of
 from pydantic import BaseModel, field_validator
 from target_repository import SuiteNaming
@@ -155,8 +147,7 @@ CONTENT_FIELD: Final = "content"
 
 # The explanation among them: left optional, a recorded walk submitted its
 # patch without one, and the postmortem, which reads the fault's mechanism from
-# it, wrote that nothing showed why. Parsing still reads it as optional, so a
-# recording made before it was asked for replays.
+# it, wrote that nothing showed why.
 REQUIRED_FIELDS: Final = [SUMMARY_FIELD, EXPLANATION_FIELD, FILES_FIELD]
 
 # The tag a model closed around a file it was asked for the contents of, named
@@ -305,27 +296,6 @@ def changes_only_configuration(paths: Iterable[str]) -> bool:
     return bool(listed) and all(path.endswith(_CONFIGURATION_ENDINGS) for path in listed)
 
 
-def _the_array_inside(submitted: str) -> Any:
-    """The patch a model sent as text, where the array itself was asked for.
-
-    A real answer, on the largest fix recorded: the model wrote `files` as a
-    string holding the array's JSON - seventy-odd kilobytes of it - and dropped
-    as "not a list" that fix reached a human as "there is nothing here to
-    change", with the incident recording the verdict and nothing anywhere saying
-    it was the shape of the answer rather than the state of the code. The
-    wrapping was wrong; the answer was not.
-
-    `None` for anything that is not JSON, which the caller reads as no patch. A
-    path typed where an array belonged is a malformed submission however
-    willingly it is read, and guessing at one would invent a patch the model did
-    not send.
-    """
-    try:
-        return json.loads(submitted)
-    except ValueError:
-        return None
-
-
 class ProposedFile(BaseModel):
     """One file of a patch: where it goes, and everything it says afterwards.
 
@@ -350,10 +320,9 @@ class ProposedFile(BaseModel):
         `SyntaxError`. Nothing rejected it: the content was a string, and a
         non-empty one.
 
-        Repaired rather than refused, for the reason the array inside a string
-        is: the wrapping was wrong and the answer was not. A patch dropped here
-        reaches a human as an agent that found nothing to change, which is a
-        verdict nobody reached.
+        Repaired rather than refused: the wrapping was wrong and the answer was
+        not. A patch dropped here reaches a human as an agent that found nothing
+        to change, which is a verdict nobody reached.
 
         Only at the end, and only that one tag. A `</content>` in the middle of a
         file is somebody's HTML and none of this function's business.
@@ -364,10 +333,9 @@ class ProposedFile(BaseModel):
 class SubmittedFix(BaseModel):
     """What the model submitted, said as fields rather than as a mapping.
 
-    Every field is optional, so a submission missing any of them still parses.
-    A summary or explanation left out is `None`, and is published with a stated
-    default - the incident in the title, "no explanation was given" in the
-    body. `files` left out is an empty patch, read as below.
+    Every field is optional, because it is read from two tools and the one that
+    reports nothing to change sends an explanation alone: the summary is then
+    `None` and the patch empty. `submit_fix` requires all three.
 
     An empty `files` parses, and what it means depends on the tool it came by.
     From the one that reports nothing to change it is the conclusion itself -
@@ -396,45 +364,6 @@ class SubmittedFix(BaseModel):
         with an obvious reading.
         """
         return {proposed.path: proposed.content for proposed in self.files}
-
-    @field_validator(SUMMARY_FIELD, EXPLANATION_FIELD, mode="before")
-    @classmethod
-    def _costing_only_itself(cls, value: object) -> str | None:
-        """A prose field that is no prose costs itself, and not the fix."""
-        return prose_however_it_arrived(value)
-
-    @field_validator(FILES_FIELD, mode="before")
-    @classmethod
-    def _however_many_were_readable(cls, value: Any) -> Any:
-        """The patch, as the list of whole files it was asked for.
-
-        An entry is kept only when it has both halves as text. A path with no
-        readable content is the dangerous one: written out it would put an empty
-        file over the module it was fixing, which is a patch that deletes the
-        thing it was sent to repair. A path that is missing has nowhere to go at
-        all. What the text says is not asked here: a file sent as `PLACEHOLDER`
-        is kept, so that the loop can say which file it was and send it back.
-
-        Dropped rather than refused, one entry at a time, so a model that got
-        three files right and one wrong proposes the three.
-
-        A submission that arrived as text is read for the array inside it before
-        anything else, because a model asked for a large array sometimes sends
-        one - see `_the_array_inside`, which is where what that cost is written
-        down.
-        """
-        if isinstance(value, str):
-            value = _the_array_inside(value)
-
-        if not isinstance(value, list):
-            return []
-
-        return [
-            entry for entry in value
-            if isinstance(entry, dict)
-            and isinstance(entry.get(PATH_FIELD), str)
-            and isinstance(entry.get(CONTENT_FIELD), str)
-        ]
 
 
 # What the explanation is written under, as `submit_fix` describes the field -
@@ -592,7 +521,7 @@ class AnswerToTheQuestion(BaseModel):
 
     `answer` is yes where the change helps nobody until code outside the
     repository changes too, and `explanation` is then what would have to change
-    there. Both required by the schema, so a call missing either does not parse.
+    there. Both required by the schema.
     """
 
     answer: bool

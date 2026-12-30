@@ -208,20 +208,3 @@ def test_an_item_with_no_row_of_the_timeline_to_time_it_by_is_left_as_written(
         .then(
             the_answer_was(Lessons(went_well=[SOME_ITEM_LEFT_AS_WRITTEN]))
         )
-
-
-@pytest.mark.unit
-def test_what_went_well_sent_as_sentences_is_left_as_written() -> None:
-    # The shape answers recorded before rows were asked for came in.
-    some_items = ["THE FIRST", "THE SECOND"]
-
-    Scenario() \
-        .given(
-            an_answer := SubmittedPostmortem(lessons=Lessons(went_well=some_items))
-        ) \
-        .when(
-            lambda: with_each_moment_timed(an_answer, SOME_FIGURES, SOME_ROWS).lessons
-        ) \
-        .then(
-            the_answer_was(Lessons(went_well=some_items))
-        )

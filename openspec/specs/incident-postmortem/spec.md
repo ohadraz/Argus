@@ -223,10 +223,13 @@ mitigation and the end of the incident is not in what it stored.
 - **THEN** the window it requests ends no earlier than the incident's end
 
 ### Requirement: The document is checked, each fault sent back once, and then handed off regardless
-The system SHALL check its own document for missing required fields, for chain
-steps that cite no evidence or a label never given, for contributing factors no
-action item answers, and for figures the prose may not name; an answer those
-checks pass SHALL be read by the grounding judge, whose flags count as faults.
+An answer short of a field its tool requires SHALL be sent back once, saying
+which, before any check reads it. The system SHALL check its own document for
+leads the answer says nothing about, for chain steps that cite no evidence or a
+label never given, for contributing factors no action item answers, and for
+figures the prose may not name, and a turn that submitted no answer SHALL have
+that for its one fault; an answer those checks pass SHALL be read by the grounding
+judge, whose flags count as faults.
 Where any are found it SHALL ask the model once more, naming them. Where the
 second answer has faults the first was never told of - a fault being a check at
 the place it names, so the same check at another step is a fault of its own -
@@ -249,8 +252,7 @@ document and SHALL NOT send it anywhere, so that what a postmortem says and
 where it is read stay separate concerns.
 
 #### Scenario: A complete document is written without a second attempt
-- **WHEN** the first answer carries every required field, passes every check,
-  and the judge flags nothing
+- **WHEN** the first answer passes every check, and the judge flags nothing
 - **THEN** the document is written with the review checks met, and the model
   is not asked for a second answer
 
@@ -276,10 +278,16 @@ where it is read stay separate concerns.
 
 #### Scenario: A fault the second answer introduced is sent back once
 - **GIVEN** a first answer with a chain step citing nothing
-- **WHEN** the second answer fixes it and misses a required field the first
-  carried
-- **THEN** the model is asked a third time, naming the missing field, and the
-  third answer is written whatever it holds
+- **WHEN** the second answer fixes it and says nothing about a lead the first
+  answered
+- **THEN** the model is asked a third time, naming the lead, and the third answer
+  is written whatever it holds
+
+#### Scenario: A turn that submits nothing is told that and no more
+- **GIVEN** an incident people wrote about
+- **WHEN** the first turn answers in prose, submitting no document
+- **THEN** the model is asked again and told it submitted nothing, and no field
+  or lead is named as missing
 
 #### Scenario: The written document is handed over for delivery
 - **GIVEN** a written postmortem

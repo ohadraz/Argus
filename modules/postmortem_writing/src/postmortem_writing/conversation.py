@@ -25,6 +25,7 @@ from agent_runtime import (
     ModelDidNotAnswer,
     ModelUnavailable,
     RequestRejected,
+    ToolDefinition,
     Transcript,
     Turn,
     count_rejections,
@@ -41,15 +42,12 @@ from wording import A_REVISION
 from postmortem_writing.answer import (
     CAUSAL_CHAIN_FIELD,
     CAUSE_IN_PLAIN_WORDS_FIELD,
-    LOGS_SHOW_SERVING_AS_BEFORE_FIELD,
     ROOT_CAUSE_FIELD,
     RULED_OUT_FIELD,
     STILL_AT_RISK_FIELD,
-    STOPS_THE_HARM_FIELD,
     SUBMIT_TOOL_NAME,
     WENT_WELL_FIELD,
     WENT_WRONG_FIELD,
-    WHY_IT_DID_NOT_HELP_FIELD,
     SubmittedPostmortem,
 )
 from postmortem_writing.checking import (
@@ -112,9 +110,11 @@ logger = logging.getLogger(__name__)
 WRITE_UP_TOOLS: Final = frozenset({SUBMIT_TOOL_NAME, ORDER_TOOL_NAME})
 
 # The checks that are not one of the code's: the grounding judge's flags are filed
-# under the first, and a turn that submitted more than one answer under the second.
+# under the first, a turn that submitted more than one answer under the second, and
+# one that submitted none under the third.
 _GROUNDING: Final = "grounding"
 _GIVEN_MORE_THAN_ONCE: Final = "given_more_than_once"
+_NO_CALL: Final = "no_call"
 
 # Which answer a refusal here is counted as one of.
 _THE_ANSWER: Final = "postmortem"
@@ -179,7 +179,7 @@ def answer_worth_writing(llm: LLMClient,
 
     Two attempts, and a third only for what the second got wrong that the
     first was never told of (spec §7.6). The second is worth making because the
-    faults are nameable - a missing field, a figure Argus never computed - and
+    faults are nameable - a lead left unanswered, a figure Argus never computed - and
     a model told which is a model that can fix it. A rewrite told to fix one
     thing got another wrong that its first answer had right, and was kept with
     it: it was never told. Each fault is sent back once, so a third answer is
@@ -235,12 +235,7 @@ def answer_worth_writing(llm: LLMClient,
     # And as the summary's paragraph says them, which the two sentences it
     # carries are written with.
     off_the_page = the_day_said_off_the_page(evidence, measured)
-    given = _what_was_given(evidence, measured, figures,
-                            shown=_what_was_shown(asked)).model_copy(update={
-        "serving_as_before_asked": LOGS_SHOW_SERVING_AS_BEFORE_FIELD in submit.required,
-        "stops_the_harm_asked": STOPS_THE_HARM_FIELD in submit.required,
-        "why_it_did_not_help_asked": WHY_IT_DID_NOT_HELP_FIELD in submit.required,
-        "cause_asked": cause_asked})
+    given = _what_was_given(evidence, measured, figures, shown=_what_was_shown(asked))
     grounding = _the_grounding(grounding_for, judge, given)
     # The answer read last, its faults and what the judge flagged in it, kept if
     # the asking stops: none before the first turn comes back.
@@ -252,7 +247,7 @@ def answer_worth_writing(llm: LLMClient,
     try:
         for attempt in range(1, _ANSWERS + 1):
             submitted = llm.converse(asking, [submit])
-            read = _reading_of(submitted, evidence.leads, given, figures, off_the_page,
+            read = _reading_of(submitted, submit, evidence.leads, given, figures, off_the_page,
                                evidence.pull_request)
             flags, found = _judged(
                 read, grounding,
@@ -519,6 +514,7 @@ def _asking_again(asked: Transcript,
 
 
 def _reading_of(turn: Turn,
+                submit: ToolDefinition,
                 leads: Sequence[ThreadMessage],
                 given: Given,
                 figures: dict[str, Figure],
@@ -531,7 +527,9 @@ def _reading_of(turn: Turn,
 
     The leads go with it, because whether every one was answered is a fault of
     the turn too, and what was given, because a citation is checked against it.
-    A turn that submitted twice is a fault of its own (`faults_in_the_turn`).
+    A turn that submitted twice is a fault of its own (`faults_in_the_turn`), and
+    one that never submitted has no other: no check reads the answer of nothing it
+    stands for, or each would ask for a part of what was never given.
     A revision a few characters off is written as the real one first, since
     code knows which it was; only one starting like none is left to refuse.
     So is any pull request it names, as the one the record holds
@@ -545,8 +543,7 @@ def _reading_of(turn: Turn,
     posted where no head dates the incident.
     """
     answer = with_the_pull_request_named(
-        with_revisions_corrected(_answer_from(turn), given.revisions), pull_request)
-    of_the_turn = faults_in_the_turn(turn)
+        with_revisions_corrected(_answer_from(turn, submit), given.revisions), pull_request)
     # What the record rules out said as the record says it, and each moment
     # that went well timed by code off the row the model named and said as that
     # row - both before the figures are written in, since a rule-out names a
@@ -565,10 +562,21 @@ def _reading_of(turn: Turn,
     return _Reading(answer=written.model_copy(update={
                         "cause_in_plain_words": in_the_summary.cause_in_plain_words,
                         "still_at_risk": in_the_summary.still_at_risk}),
-                    faults={**({_GIVEN_MORE_THAN_ONCE: of_the_turn} if of_the_turn else {}),
-                            **faults_by_check(_as_checked(answer, figures, given), leads,
-                                              given=given)},
+                    faults=_faults_of(turn, _as_checked(answer, figures, given), leads, given),
                     shown=_as_the_judge_reads_it(ruled, figures, given.rows, given.headings))
+
+
+def _faults_of(turn: Turn, answer: SubmittedPostmortem, leads: Sequence[ThreadMessage],
+               given: Given) -> dict[str, list[str]]:
+    """What is wrong with the turn and with the answer read from it, by the check
+    that found it - or, where the turn made no call, that alone."""
+    if the_call(turn, SUBMIT_TOOL_NAME) is None:
+        return {_NO_CALL: [f"you answered without calling {SUBMIT_TOOL_NAME}"]}
+
+    of_the_turn = faults_in_the_turn(turn)
+
+    return {**({_GIVEN_MORE_THAN_ONCE: of_the_turn} if of_the_turn else {}),
+            **faults_by_check(answer, leads, given=given)}
 
 
 def _as_checked(answer: SubmittedPostmortem,
@@ -656,15 +664,20 @@ def _every_one_of(faults: dict[str, list[str]]) -> list[str]:
     return [fault for found in faults.values() for fault in found]
 
 
-def _answer_from(turn: Turn) -> SubmittedPostmortem:
-    """What the model submitted, or nothing at all.
+def _answer_from(turn: Turn, submit: ToolDefinition) -> SubmittedPostmortem:
+    """What the model submitted under the keys `submit` declares, or nothing at
+    all.
 
     A turn carrying no call to the tool it was offered is an answer in the
     wrong shape rather than a failure to answer, and it is read as an empty
     one: the document is then written incomplete, which is what its review
-    exists to say.
+    exists to say. A key the tool does not declare is held to nothing, and some
+    are code's own to set, so none is read.
     """
     submitting = the_call(turn, SUBMIT_TOOL_NAME)
+    if submitting is None:
+        return SubmittedPostmortem()
 
-    return (SubmittedPostmortem() if submitting is None
-            else SubmittedPostmortem.model_validate(submitting.arguments))
+    return SubmittedPostmortem.model_validate(
+        {field: given for field, given in submitting.arguments.items()
+         if field in submit.properties})

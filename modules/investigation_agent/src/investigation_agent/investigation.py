@@ -645,8 +645,8 @@ class _Investigating:
 
     def unusable(self, unusable: ModelDidNotAnswer, /) -> Findings:
         # Charged as a turn cut short is, and ended rather than asked again:
-        # where sending the request again could help, it was sent again before
-        # this was raised. An error in the log, because the likeliest reason is
+        # where asking again could help, it was asked again before this was
+        # raised. An error in the log, because the likeliest reason is
         # Argus's to put right - a schema the model cannot fit its answer in, or
         # an ending the adapter has to learn.
         self._spend.record(unusable.billed)

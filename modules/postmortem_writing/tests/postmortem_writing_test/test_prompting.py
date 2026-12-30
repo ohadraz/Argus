@@ -97,7 +97,7 @@ from postmortem_writing_test.framework.telling import (
     what_was_said,
 )
 
-SOME_FAULT = "the field [root_cause] was missing from your answer"
+SOME_FAULT = "you answered without calling submit_postmortem"
 
 # What a lead nobody weighed is said to be, and where people wrote - words
 # rather than sentences, so the prose around them is free to be improved.

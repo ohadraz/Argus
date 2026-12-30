@@ -53,8 +53,7 @@ def _the_meaning_in(turn: Turn) -> Meaning | None:
     """The meaning the turn submitted, or `None` where it submitted none of the
     five, or two that differ: they do not say which was meant, and the order they
     came in is no reason to act on one."""
-    submitted = {said if isinstance(said := call.arguments.get(MEANING_FIELD), str) else None
-                 for call in the_calls(turn, SUBMIT_TOOL_NAME)}
+    submitted = {call.arguments[MEANING_FIELD] for call in the_calls(turn, SUBMIT_TOOL_NAME)}
 
     if len(submitted) != 1:
         return None

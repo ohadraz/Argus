@@ -19,7 +19,7 @@ line. What it is asked with is the incident's.
 `SubmittedFix` is a door because one thing outside has to answer the question
 "what would be written to the branch?" - the grader that runs each recorded
 patch against the Target Service's own tests. It read the recordings itself and
-kept its own copy of this leniency, which made it a grade of what the model said
+kept its own copy of what is repaired here, which made it a grade of what the model said
 rather than of what a human would review, and the two part company the moment
 anything here repairs a malformed answer. `changes_only_configuration` is a door
 for the same grader: a patch that may come without a test is one rule, and the

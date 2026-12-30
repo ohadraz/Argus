@@ -84,9 +84,8 @@ def review_of(document: PostmortemDocument,
 
     Whether it does is `rests_on_an_unrun_reading`, the answer's own word: a
     reading cited beside a line showing the error still carries the mechanism
-    alone, and only a reader of both can tell. `None` is an answer recorded
-    before the question was asked, and is judged as it always was - on a step
-    citing readings and nothing else.
+    alone, and only a reader of both can tell. `None` is an answer nobody gave,
+    whose document has no cause to rest on anything.
 
     So is one that confirmed nothing only because the one test of its cause was
     refused - at the gate as not Argus's to take, or at the claim because
@@ -112,12 +111,8 @@ def review_of(document: PostmortemDocument,
              if not short else [])
 
     if unrun:
-        # The root cause says it rests on the reading wherever the answer said
-        # so and gave one (`writing`): said here as well, a page told it twice.
-        said_beside_the_cause = bool(rests_on_an_unrun_reading and document.root_cause)
         analysis = ReviewCriterion(criterion=ANALYSIS_COMPLETE, met=None,
-                                   because=_what_would_confirm(document, unrun,
-                                                               said_beside_the_cause=said_beside_the_cause))
+                                   because=_what_would_confirm(document, unrun))
     elif NONE_TRIED in short and (held := _the_leader_s_refusal(document)) is not None:
         because = _what_would_confirm_a_held_test(document, held)
         analysis = (ReviewCriterion(criterion=ANALYSIS_COMPLETE, met=None, because=because)
@@ -288,11 +283,8 @@ def _the_readings_it_rests_on(document: PostmortemDocument,
                               *,
                               rests_on_an_unrun_reading: bool | None) -> list[str]:
     """The readings of the source the cause rests on, where it rests on one
-    nothing ran: every one the chain cites where the answer says so, none where
-    it says not, and those a step cites alone where it never said."""
-    if rests_on_an_unrun_reading is None:
-        return _readings_resting_alone(document)
-
+    nothing ran: every one the chain cites where the answer says so, and none
+    where it says not or there was no answer."""
     if not rests_on_an_unrun_reading:
         return []
 
@@ -302,46 +294,21 @@ def _the_readings_it_rests_on(document: PostmortemDocument,
                               if is_a_code_reading(cited.label)))
 
 
-def _readings_resting_alone(document: PostmortemDocument) -> list[str]:
-    """The labels of the readings of the source some step of the chain rests on
-    and on nothing else, in the order the chain cites them.
-
-    Any step rather than the deepest: the chain runs from the symptom down, and
-    its last step is often the change that set it off, which is well evidenced -
-    the mechanism is in the steps above it. A step citing a reading beside
-    something observed rests on more than the reading.
-    """
-    return list(dict.fromkeys(
-        cited.label
-        for step in document.causal_chain
-        if step.cites and all(is_a_code_reading(cited.label) for cited in step.cites)
-        for cited in step.cites))
-
-
-def _what_would_confirm(document: PostmortemDocument, readings: list[str],
-                        *,
-                        said_beside_the_cause: bool) -> str:
-    """What the cause rests on, and - where a fix was proposed - what would
-    confirm it and the item a person does it under. What it rests on only where
-    the root cause does not say it (`said_beside_the_cause`), unless nothing
-    else is left to say here."""
-    rests = f"the cause rests on {', '.join(readings)}, a reading of the source nothing ran"
+def _what_would_confirm(document: PostmortemDocument, readings: list[str]) -> str:
+    """What would confirm the cause and the item a person does it under, where a
+    fix was proposed, and otherwise what the cause rests on. The root cause says
+    that itself, naming the readings, so it is said here only where nothing else
+    is left to say."""
     item = _the_fix_s_item(document)
 
     if item is None:
-        return rests
+        return f"the cause rests on {', '.join(readings)}, a reading of the source nothing ran"
 
     if not _the_fix_brings_a_test(document):
-        return (f"the proposed fix ({item}) brings no test that would confirm the reading"
-                if said_beside_the_cause
-                else f"{rests}; the proposed fix ({item}) brings no test that would confirm it")
+        return f"the proposed fix ({item}) brings no test that would confirm the reading"
 
-    if said_beside_the_cause:
-        return (f"running the proposed fix's tests against the current code would confirm "
-                f"the reading, not that the code it reads is what ran ({item})")
-
-    return (f"{rests}; running the proposed fix's tests against the current code would "
-            f"confirm that reading, not that the code it reads is what ran ({item})")
+    return (f"running the proposed fix's tests against the current code would confirm "
+            f"the reading, not that the code it reads is what ran ({item})")
 
 
 def _the_fix_brings_a_test(document: PostmortemDocument) -> bool:

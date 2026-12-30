@@ -1519,13 +1519,17 @@ request parameter, how a tool offer is laid out, or how the model's own slips
 into its native call syntax are repaired; each process's root (§20.1) builds it and
 hands it to every agent, and no agent has a default way to reach a model of its
 own. Before an agent reads an answer, each tool call in it is held to the schema
-its tool was offered with, whichever provider gave it: one that does not fit is
-asked for once more, and a second is no answer at all, which every agent has an
-ending for. The single seam below the adapter is a base URL - which is what lets the
-offline suites replay a recorded conversation through the real adapter, the real
-request parameters and the real response parsing. A second provider would be a
-second adapter, a second recording format and a second set of failure shapes to
-classify, bought for a saving that is not the constraint here.
+its tool was offered with, whichever provider gave it. A text that holds JSON of
+the type asked for is read as that JSON, and this is the only repair of an
+answer's shape: no agent makes one of its own. An answer that still does not fit
+is sent back once, with the places that do not fit, and a second is no answer at
+all, which every agent has an ending for. The receipt keeps the answer as the
+model wrote it, and so does the conversation it is sent back in. The single seam
+below the adapter is a base URL - which is what lets the offline suites replay a
+recorded conversation through the real adapter, the real request parameters and
+the real response parsing. A second provider would be a second adapter, a second
+recording format and a second set of failure shapes to classify, bought for a
+saving that is not the constraint here.
 
 Which model answers, and how hard it is asked to think, is **per agent and is
 configuration rather than code**. The agents are not the same shape of work:

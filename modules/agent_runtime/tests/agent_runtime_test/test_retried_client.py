@@ -1,8 +1,9 @@
 """A malformed answer, asked for once more.
 
 What the wrapper adds, and nothing the client inside it does: which failure is
-asked about again and which are not, that the second request is the first one
-over, and that a caller keeping a budget or a clock is told about both.
+asked about again and which are not, that the second request is the first one with
+the answer and what did not fit in it, and that a caller keeping a budget or a
+clock is told about both.
 """
 
 from __future__ import annotations
@@ -17,12 +18,16 @@ from agent_runtime import (
     Ask,
     EndingUnknown,
     LLMClient,
+    Misfit,
     ModelDidNotAnswer,
     ModelRefused,
     ModelUnavailable,
     OutOfTime,
     RetriedLLMClient,
+    ToolCall,
     ToolDefinition,
+    ToolResult,
+    ToolResults,
     Transcript,
     Turn,
     TurnPaused,
@@ -49,7 +54,8 @@ NO_BOUND = None
 
 @pytest.mark.unit
 def test_an_answer_that_did_not_fit_its_schema_is_asked_for_once_more() -> None:
-    # The same request over, word for word: nothing was wrong with it.
+    # Its provider refused it, so there is no answer to send back and nothing to
+    # say of one: the same request over, word for word.
     the_request = call(SOME_TRANSCRIPT, SOME_TOOLS, within=NO_BOUND)
 
     Scenario() \
@@ -61,6 +67,43 @@ def test_an_answer_that_did_not_fit_its_schema_is_asked_for_once_more() -> None:
         ) \
         .then(
             _it_was_asked(a_client, the_request, the_request)
+        )
+
+
+@pytest.mark.unit
+def test_an_answer_that_did_not_fit_is_sent_back_with_what_did_not() -> None:
+    # A model asked the same thing over has only chance to do better by; told
+    # which places did not fit, it has those. A result for every call, since a
+    # provider goes on with a conversation only once each is answered. The first
+    # request is untouched, and so is the caller's own transcript.
+    some_call_id, some_other_call_id = "call-1", "call-2"
+    some_places = ["submit_fix: files[3].content is missing",
+                   "submit_fix: summary is a number, not a string"]
+    what_the_model_wrote = _a_turn_calling(some_call_id, some_other_call_id)
+    the_correction = ("This answer does not fit the schema of the tool it calls, and nothing in "
+                      "it was used:\n"
+                      "  - submit_fix: files[3].content is missing\n"
+                      "  - submit_fix: summary is a number, not a string\n"
+                      "Answer again, whole.")
+
+    Scenario() \
+        .given(
+            a_client := _a_client_answering(
+                _malformed(misfit=Misfit(written=what_the_model_wrote, places=some_places)),
+                _a_turn_costing())
+        ) \
+        .when(
+            lambda: RetriedLLMClient(a_client).converse(SOME_TRANSCRIPT, SOME_TOOLS)
+        ) \
+        .then(
+            _it_was_asked(
+                a_client,
+                call(SOME_TRANSCRIPT, SOME_TOOLS, within=NO_BOUND),
+                call([*SOME_TRANSCRIPT, what_the_model_wrote, ToolResults(results=[
+                    ToolResult(call_id=some_call_id, content=the_correction, failed=True),
+                    ToolResult(call_id=some_other_call_id, content=the_correction, failed=True)
+                ])], SOME_TOOLS, within=NO_BOUND)
+            )
         )
 
 
@@ -236,8 +279,19 @@ def _a_client_answering(*answers: Turn | Exception) -> Mock:
     return client
 
 
-def _malformed(billed: Turn | None = None) -> AnswerMalformed:
-    return AnswerMalformed(DONT_CARE_REASON, billed)
+def _malformed(billed: Turn | None = None, *, misfit: Misfit | None = None) -> AnswerMalformed:
+    """An answer that did not fit: refused by its provider, where no `misfit`
+    says what the model wrote."""
+    return AnswerMalformed(DONT_CARE_REASON, billed, misfit)
+
+
+def _a_turn_calling(*call_ids: str) -> Turn:
+    """A turn making one call under each of these ids."""
+    dont_care_text = "dont care what it said"
+
+    return Turn(text=dont_care_text, input_tokens=1, output_tokens=1,
+                tool_calls=[ToolCall(id=one, name="submit_fix", arguments={})
+                            for one in call_ids])
 
 
 def _a_turn_costing(*,

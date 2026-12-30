@@ -48,7 +48,6 @@ from argus_testkit import (
     an_error_was_raised,
     attempting,
     the_answer_was,
-    the_error_mentioned,
     the_same_error_reached_the_caller,
 )
 from pydantic import ValidationError
@@ -67,10 +66,6 @@ SOME_MESSAGE = "the model was overloaded"
 # What a judge answering without its call is said as. MIRRORED FROM THE FAILURE
 # THE POSTMORTEM'S GROUNDING LOGS TODAY - NOT AN ARBITRARY VALUE.
 WHAT_ANSWERING_WITHOUT_THE_CALL_IS_SAID_AS = "it answered without the call"
-# The words a call that cannot be read is said with: the parse's validation
-# error names its model. MIRRORED FROM THE PARSE MODEL'S NAME TODAY'S LOG
-# CARRIES - NOT AN ARBITRARY VALUE.
-WHAT_A_CALL_THAT_CANNOT_BE_READ_IS_SAID_WITH = "validation error for _Submitted"
 # A word inside SOME_CLAIM, for a judge to wrap in its own quote marks or set
 # off with a dash.
 A_WORD_OF_THE_CLAIM = SOME_CLAIM.split()[3]
@@ -104,9 +99,8 @@ DONT_CARE_WHAT_IT_SAID_WITH_ITS_CALL = ""
 DONT_CARE_WHAT_IT_SAID = "The explanation looks grounded to me."
 # The words a failure other than silence carries: only its identity is read.
 DONT_CARE_MESSAGE = "the walk's time ran out"
-# A validation error raised asking the judge - by a turn its own validator
-# refuses - rather than reading the judge's arguments: only its identity is
-# read.
+# A validation error raised asking the judge, by a turn its own validator
+# refuses: only its identity is read.
 SOME_VALIDATION_ERROR = ValidationError.from_exception_data(Turn.__name__, [])
 
 
@@ -214,26 +208,21 @@ def test_a_judge_answering_in_prose_did_not_answer() -> None:
 
 
 @pytest.mark.unit
-def test_a_judge_whose_call_cannot_be_read_did_not_answer() -> None:
-    # Said with what could not be read, in the parse's own words and no others:
-    # a flag with no quote names the field it was missing. Its reason and rows
-    # given, so the quote is the one error the parse finds.
+def test_a_key_the_judge_was_not_asked_for_is_not_read() -> None:
+    # Which fields hold a quote is each caller's to find. A key nobody declared
+    # is held to nothing before it gets here, so a judge that wrote one of its
+    # own would be setting them, in whatever shape it liked.
+    a_flag_naming_fields_of_its_own = {**_a_flag(SOME_CLAIM, [SOME_ROW]), "fields": 5}
+
     Scenario() \
         .given(
-            a_judge := _a_judge_answering({FLAGS_FIELD: [{WHY_FIELD: SOME_REASON,
-                                                          ROWS_FIELD: [SOME_ROW]}]})
+            a_judge := _a_judge_answering(_judged(a_flag_naming_fields_of_its_own))
         ) \
         .when(
-            attempting(lambda: the_claims_flagged(a_judge, SOME_ASKED))
+            lambda: the_claims_flagged(a_judge, SOME_ASKED)
         ) \
         .then(
-            all_of(
-                an_error_was_raised(JudgeDidNotAnswer),
-                the_error_mentioned(QUOTE_FIELD),
-                the_error_mentioned(WHAT_A_CALL_THAT_CANNOT_BE_READ_IS_SAID_WITH),
-                _said_in_the_validation_error_s_own_words()
-            )
-        )
+            the_answer_was([FlaggedClaim(quote=SOME_CLAIM, rows=(SOME_ROW,), why=SOME_REASON)]))
 
 
 @pytest.mark.unit
@@ -280,8 +269,7 @@ def test_a_failure_that_is_not_the_judge_s_reaches_the_caller_as_it_was_raised(
     # silent judge, it would be logged as one. Nor is a bug a silent judge:
     # read as one, every text would go out unjudged, logged as a judge that
     # did not answer, and replay green. A validation error raised asking the
-    # judge is such a bug: only one raised reading the judge's arguments is
-    # the judge's.
+    # judge is such a bug.
     Scenario() \
         .given(
             a_judge := _a_judge_failing_with(a_failure_other_than_silence)
@@ -523,22 +511,6 @@ def _raised_as_none_of(*callers_own: type[Exception]) -> Assertion[Exception | N
             raise AssertionError(
                 f"Expected the error to be none of the caller's own failures, and it was "
                 f"[{type(error).__name__}], caught as {caught_as}")
-
-        return True
-
-    return assertion
-
-
-def _said_in_the_validation_error_s_own_words() -> Assertion[Exception | None]:
-    """The error was raised reading a validation error, and says what that
-    error says and nothing else."""
-    def assertion(error: Exception | None) -> bool:
-        read = error.__context__ if error is not None else None
-
-        if not isinstance(read, ValidationError) or str(error) != str(read):
-            raise AssertionError(
-                f"Expected the error raised reading a validation error, in its words, and it "
-                f"said [{error}], raised reading [{read!r}].")
 
         return True
 

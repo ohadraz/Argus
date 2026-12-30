@@ -6,9 +6,9 @@ rule: a fault there is visible only as a second ask, so a rule that fired for
 the wrong reason and a rule that fired for the right one read identically.
 Here the answer goes in and the faults come out.
 
-The faults are not alike. A required field the model left out is a fact about
-the answer - and so is a lead it said nothing about, a step of the cause that
-cites nothing, and a contributing factor nothing answers. A number written in
+The faults are not alike. A lead the model said nothing about is a fact about the
+answer, and so is a step of the cause that cites nothing, and a contributing
+factor nothing answers. A number written in
 digits is a fact about the answer too, and deliberately so: the document's
 figures are measured, and a figure the prose states is written in by code from
 the name the model gives it (`figures_written`). Prose writing one itself is
@@ -46,24 +46,18 @@ from fix_contract import CodeUse
 from grounded_writing import Figure
 from postmortem_contract import ActionItemType, Lessons
 from postmortem_writing.answer import (
-    ACTION_ITEMS_FIELD,
     ANSWERS_FIELD,
     CAUSAL_CHAIN_FIELD,
     CAUSE_IN_PLAIN_WORDS_FIELD,
     CAUSE_RESTS_ON_AN_UNRUN_READING_FIELD,
     CONTRIBUTING_FACTORS_FIELD,
     HAD_IT_BEEN_OTHERWISE_FIELD,
-    LESSONS_FIELD,
-    LOGS_SHOW_SERVING_AS_BEFORE_FIELD,
     ROOT_CAUSE_FIELD,
     RULED_OUT_FIELD,
     STILL_AT_RISK_FIELD,
-    STOPS_THE_HARM_FIELD,
     SUBMIT_TOOL_NAME,
-    SYMPTOM_FIELD,
     SYMPTOM_WORDS_AT_MOST,
     WENT_WELL_FIELD,
-    WHY_IT_DID_NOT_HELP_FIELD,
     SubmittedFactor,
     SubmittedItem,
     SubmittedPostmortem,
@@ -98,20 +92,6 @@ SOME_GIVEN = Given(labels=frozenset({"E1", "E2"}), items_on_record=1)
 SOME_GIVEN_WITH_A_FILE_AS_IT_RAN = SOME_GIVEN.model_copy(update={
     "labels": SOME_GIVEN.labels | {"F1", "S1"},
     "as_it_ran": {"S1": "deploy/scrape.yaml at 53f02e9"}})
-
-# What a model whose logs reach into a stretch the metrics did not watch was
-# given: it is asked whether they show the service serving as before.
-SOME_GIVEN_ASKING_HOW_IT_SERVED = SOME_GIVEN.model_copy(
-    update={"serving_as_before_asked": True})
-
-# What a model whose incident a change put back left harmed was given: it is
-# asked for the item that stops the harm.
-SOME_GIVEN_ASKING_WHAT_STOPS_THE_HARM = SOME_GIVEN.model_copy(
-    update={"stops_the_harm_asked": True})
-
-# And asked for the item to find out why the change put back did not help.
-SOME_GIVEN_ASKING_WHY_IT_DID_NOT_HELP = SOME_GIVEN.model_copy(
-    update={"why_it_did_not_help_asked": True})
 
 # What a model shown Code-Fix's reading and a deployment's diff was given.
 SOME_GIVEN_WITH_A_READING = SOME_GIVEN.model_copy(update={
@@ -173,72 +153,6 @@ def _timed(item: str, row: str | None) -> SubmittedPostmortem:
 
 
 @pytest.mark.unit
-def test_a_required_field_the_model_left_out_is_named() -> None:
-    # Named rather than counted. The fault is handed back to the model as the
-    # whole of its second chance, and a model told only that its answer was
-    # wrong has nothing to correct.
-    Scenario() \
-        .given(
-            an_answer_with_no_root_cause := _an_answer(root_cause=None)
-        ) \
-        .when(
-            lambda: faults_in(an_answer_with_no_root_cause, given=SOME_GIVEN)
-        ) \
-        .then(
-            all_of(
-                _named(ROOT_CAUSE_FIELD),
-                _found(1)
-            )
-        )
-
-
-@pytest.mark.unit
-def test_every_required_field_missing_is_named_and_not_just_the_first() -> None:
-    # A check that stopped at the first would spend the one retry on half the
-    # problem, and the second answer would come back missing the other fields
-    # with no chances left.
-    Scenario() \
-        .given(
-            an_answer_carrying_nothing := SubmittedPostmortem()
-        ) \
-        .when(
-            lambda: faults_in(an_answer_carrying_nothing, given=SOME_GIVEN)
-        ) \
-        .then(
-            all_of(
-                _named(ROOT_CAUSE_FIELD),
-                _named(CAUSE_IN_PLAIN_WORDS_FIELD),
-                _named(STILL_AT_RISK_FIELD),
-                _named(CAUSAL_CHAIN_FIELD),
-                _named(CONTRIBUTING_FACTORS_FIELD),
-                _named(ACTION_ITEMS_FIELD),
-                _named(LESSONS_FIELD),
-                _named(SYMPTOM_FIELD),
-                _found(8)
-            )
-        )
-
-
-@pytest.mark.unit
-def test_a_cause_the_model_was_not_asked_for_is_not_missing() -> None:
-    # Where the investigation named no cause the tool leaves the cause fields
-    # out and the document writes them itself: sent back for them, a model is
-    # asked for what it was never offered.
-    Scenario() \
-        .given(
-            an_answer_saying_nothing_of_the_cause := _an_answer(
-                root_cause=None, cause_in_plain_words=None)
-        ) \
-        .when(
-            lambda: faults_in(an_answer_saying_nothing_of_the_cause,
-                              given=SOME_GIVEN.model_copy(update={"cause_asked": False}))
-        ) \
-        .then(
-            _found(0)
-        )
-
-
-@pytest.mark.unit
 def test_an_answer_carrying_what_was_required_has_nothing_wrong_with_it() -> None:
     # The accepting case, which is the one that decides whether the document
     # says it is complete.
@@ -248,57 +162,6 @@ def test_an_answer_carrying_what_was_required_has_nothing_wrong_with_it() -> Non
         ) \
         .when(
             lambda: faults_in(a_complete_answer, given=SOME_GIVEN)
-        ) \
-        .then(
-            _found_nothing_wrong()
-        )
-
-
-@pytest.mark.unit
-def test_a_field_the_tool_never_required_is_not_missed() -> None:
-    # The model is asked for its assumptions and allowed to have none. A check
-    # reading every field rather than the required ones would make an honest
-    # empty answer into a fault, and spend the retry asking for it again.
-    Scenario() \
-        .given(
-            an_answer_assuming_nothing := _an_answer(assumptions=[])
-        ) \
-        .when(
-            lambda: faults_in(an_answer_assuming_nothing, given=SOME_GIVEN)
-        ) \
-        .then(
-            _found_nothing_wrong()
-        )
-
-
-@pytest.mark.unit
-def test_how_the_logs_show_the_service_left_out_where_it_was_asked_is_named() -> None:
-    # Asked only where a log line reaches into the stretch the metrics did not
-    # watch, and required there: the document's sentence on that stretch is
-    # written from it, and nothing else in the answer may say it.
-    Scenario() \
-        .given(
-            an_answer_not_saying := _an_answer()
-        ) \
-        .when(
-            lambda: faults_in(an_answer_not_saying, given=SOME_GIVEN_ASKING_HOW_IT_SERVED)
-        ) \
-        .then(
-            all_of(
-                _named(LOGS_SHOW_SERVING_AS_BEFORE_FIELD),
-                _found(1)
-            )
-        )
-
-
-@pytest.mark.unit
-def test_how_the_logs_show_the_service_said_where_it_was_asked_is_accepted() -> None:
-    Scenario() \
-        .given(
-            an_answer_saying := _an_answer(logs_show_serving_as_before=False)
-        ) \
-        .when(
-            lambda: faults_in(an_answer_saying, given=SOME_GIVEN_ASKING_HOW_IT_SERVED)
         ) \
         .then(
             _found_nothing_wrong()
@@ -387,22 +250,6 @@ def test_an_item_saying_a_span_of_its_own_is_named(row: str | None) -> None:
                 _named("says a span of its own"),
                 _found(1)
             )
-        )
-
-
-@pytest.mark.unit
-def test_what_went_well_sent_as_sentences_is_held_to_none_of_it() -> None:
-    # The shape answers recorded before rows were asked for came in, a span of
-    # the model's own among them.
-    Scenario() \
-        .when(
-            lambda: faults_in(
-                _an_answer(lessons=Lessons(went_well=[
-                    "The Investigator Agent formed C1 {T13.1 - T13.1} in."])),
-                given=SOME_GIVEN_WITH_A_ROW)
-        ) \
-        .then(
-            _found_nothing_wrong()
         )
 
 
@@ -529,74 +376,6 @@ def test_a_size_in_words_in_a_rule_out_a_reader_sees_is_named() -> None:
 
 
 @pytest.mark.unit
-def test_what_stops_the_harm_left_out_where_it_was_asked_is_named() -> None:
-    # Asked only where a change put back left the harm standing, and required
-    # there: an optional field is one a model leaves out whenever its prose
-    # reads well without it.
-    Scenario() \
-        .given(
-            an_answer_not_saying := _an_answer()
-        ) \
-        .when(
-            lambda: faults_in(an_answer_not_saying, given=SOME_GIVEN_ASKING_WHAT_STOPS_THE_HARM)
-        ) \
-        .then(
-            all_of(
-                _named(STOPS_THE_HARM_FIELD),
-                _found(1)
-            )
-        )
-
-
-@pytest.mark.unit
-def test_what_stops_the_harm_said_where_it_was_asked_is_accepted() -> None:
-    Scenario() \
-        .given(
-            an_answer_saying := _an_answer(stops_the_harm=DONT_CARE_PROSE)
-        ) \
-        .when(
-            lambda: faults_in(an_answer_saying, given=SOME_GIVEN_ASKING_WHAT_STOPS_THE_HARM)
-        ) \
-        .then(
-            _found_nothing_wrong()
-        )
-
-
-@pytest.mark.unit
-def test_why_it_did_not_help_left_out_where_it_was_asked_is_named() -> None:
-    # Required for the reason what stops the harm is: left to the action items,
-    # a write-up filed the revert that never reached the service under what went
-    # wrong and asked nobody to find out why.
-    Scenario() \
-        .given(
-            an_answer_not_saying := _an_answer()
-        ) \
-        .when(
-            lambda: faults_in(an_answer_not_saying, given=SOME_GIVEN_ASKING_WHY_IT_DID_NOT_HELP)
-        ) \
-        .then(
-            all_of(
-                _named(WHY_IT_DID_NOT_HELP_FIELD),
-                _found(1)
-            )
-        )
-
-
-@pytest.mark.unit
-def test_why_it_did_not_help_said_where_it_was_asked_is_accepted() -> None:
-    Scenario() \
-        .given(
-            an_answer_saying := _an_answer(why_it_did_not_help=DONT_CARE_PROSE)
-        ) \
-        .when(
-            lambda: faults_in(an_answer_saying, given=SOME_GIVEN_ASKING_WHY_IT_DID_NOT_HELP)
-        ) \
-        .then(
-            _found_nothing_wrong()
-        )
-
-
-@pytest.mark.unit
 def test_a_cause_said_to_rest_on_more_than_a_reading_nothing_read_bears_out_is_named() -> None:
     # A step resting on a reading, beside nothing that shows the code - only the
     # error it caused. Said to rest on more, the box would be ticked beside a
@@ -672,25 +451,6 @@ def test_a_cause_said_to_rest_on_a_reading_the_chain_never_cites_is_named() -> N
             _named(CAUSE_RESTS_ON_AN_UNRUN_READING_FIELD),
             _found(1)
         ))
-
-
-@pytest.mark.unit
-def test_an_answer_from_before_the_question_is_not_asked_it() -> None:
-    # Recorded before the question existed, so asked for it again it would
-    # need a turn its recording does not hold - and its own root cause already
-    # says whether the cause is unverified.
-    Scenario() \
-        .given(
-            an_answer_from_before_the_question := _an_answer(
-                causal_chain=[SubmittedStep(step=DONT_CARE_PROSE, cites=["F1"])])
-        ) \
-        .when(
-            lambda: faults_in(an_answer_from_before_the_question,
-                              given=SOME_GIVEN_WITH_A_READING)
-        ) \
-        .then(
-            _found_nothing_wrong()
-        )
 
 
 @pytest.mark.unit
@@ -2003,30 +1763,11 @@ def test_a_name_joined_by_a_slash_or_a_dash_is_still_a_name() -> None:
 
 
 @pytest.mark.unit
-def test_a_cause_the_model_never_wrote_is_missing_rather_than_numbered() -> None:
-    # An absent cause has no numbers in it, and the fault it earns is the one
-    # about the field.
-    Scenario() \
-        .given(
-            an_answer_with_no_cause := _an_answer(cause_in_plain_words=None)
-        ) \
-        .when(
-            lambda: faults_in(an_answer_with_no_cause, given=SOME_GIVEN)
-        ) \
-        .then(
-            all_of(
-                _named(CAUSE_IN_PLAIN_WORDS_FIELD),
-                _found(1)
-            )
-        )
-
-
-@pytest.mark.unit
 def test_a_lead_the_answer_says_nothing_about_is_named() -> None:
-    # Refused as a missing field is, because it is one: what a person told the
-    # incident and whether it changed anything is a question the document owes
-    # them, and an answer that skipped one lead would leave it unanswered on
-    # the page. Named by its label, which is what the model calls it.
+    # No schema can require it, since only the incident knows its leads. What a
+    # person told the incident and whether it changed anything is a question the
+    # document owes them, and an answer that skipped one lead would leave it
+    # unanswered on the page. Named by its label, which is what the model calls it.
     some_leads = [a_lead("the kuki flag was flipped at noon", ts="1760000100.000200"),
                   a_lead("it is the database again", ts="1760000200.000300")]
 

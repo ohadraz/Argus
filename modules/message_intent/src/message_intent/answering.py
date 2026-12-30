@@ -215,34 +215,30 @@ def _the_answer_in(story: Sequence[NarrationLine], turn: Turn) -> str | None:
     if answering is None:
         return None
 
-    if answering.arguments.get(SILENT_FIELD) is True:
+    if answering.arguments[SILENT_FIELD]:
         return THE_RECORD_IS_SILENT
 
-    submitted = answering.arguments.get(ANSWER_FIELD)
-    if not isinstance(submitted, str) or not submitted.strip():
+    submitted = answering.arguments[ANSWER_FIELD].strip()
+    if not submitted:
         return None
 
-    moments = _the_moments_cited(answering.arguments.get(RESTS_ON_FIELD), story)
+    moments = _the_moments_cited(answering.arguments[RESTS_ON_FIELD], story)
     if not moments:
         return None
 
-    return f"{submitted.strip()} {_where_it_rests(moments)}"
+    return f"{submitted} {_where_it_rests(moments)}"
 
 
-def _the_moments_cited(cited: object, story: Sequence[NarrationLine]) -> list[datetime]:
+def _the_moments_cited(cited: list[str], story: Sequence[NarrationLine]) -> list[datetime]:
     """The moments of the lines `cited` names by label, each once and in time
-    order - or none where it is no list, or any entry is not the label of a
-    line of `story`.
+    order - or none where any entry is not the label of a line of `story`.
 
     A moment is said to the second, as a line gives it, so two lines of one
     second are one moment."""
-    if not isinstance(cited, list):
-        return []
-
     held = {label: _to_the_second(line.at) for label, line in _labelled(story)}
     named: set[datetime] = set()
     for entry in cited:
-        if not isinstance(entry, str) or entry.strip() not in held:
+        if entry.strip() not in held:
             return []
 
         named.add(held[entry.strip()])

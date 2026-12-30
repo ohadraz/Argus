@@ -1038,11 +1038,10 @@ def an_answer(root_cause: str = "dont care",
     return answer
 
 
-def an_answer_without(field: str) -> dict[str, Any]:
-    answer = an_answer()
-    del answer[field]
-
-    return answer
+def an_answer_titled_in_two_sentences() -> dict[str, Any]:
+    """An answer in the shape its tool asks for that a check sends back: the
+    document's title is one sentence."""
+    return an_answer(symptom="Checkout failed. Nobody could pay.")
 
 
 def a_submitted_answer(root_cause: str = "dont care",

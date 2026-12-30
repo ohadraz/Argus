@@ -81,7 +81,6 @@ from fix_contract import (
 )
 from investigation_contract import Hypothesis
 from mitigation_contract import WhatArgusDid
-from pydantic import ValidationError
 from target_repository import CodeSearch, RepositoryOf, SuiteNaming, TargetRepository
 from wording import said_as_a_list
 
@@ -1204,9 +1203,9 @@ def _why_it_cannot_be_proposed(files: Sequence[ProposedFile],
     propose - the first of what is wrong with it - or `None` where nothing is."""
     if not files:
         # A patch with nothing in it, which the submission's own schema
-        # refuses - so this is one whose every entry was dropped as
-        # unreadable rather than one the model sent empty on purpose. It
-        # meant to attach a patch, and sent back it gets the turn to.
+        # refuses and the client does not count (`what_does_not_fit`), so it
+        # arrives from a provider that holds no model to `minItems`. The
+        # model meant to attach a patch, and sent back it gets the turn to.
         #
         # Never read as a verdict, however often it arrives. The verdict is
         # a tool of its own, so a model that wanted it would have called
@@ -1432,31 +1431,17 @@ def _the_verdict_in(turn: Turn) -> SubmittedFix | None:
     if reporting is None:
         return None
 
-    try:
-        return SubmittedFix.model_validate(
-            {EXPLANATION_FIELD: reporting.arguments.get(EXPLANATION_FIELD)}
-        )
-    except (ValidationError, TypeError):
-        return None
+    return SubmittedFix(explanation=reporting.arguments[EXPLANATION_FIELD])
 
 
 def _the_answer_in(turn: Turn) -> AnswerToTheQuestion | None:
-    """The answer to the question a submission is asked, if this turn gave one
-    that could be read - and none where it gave both, a yes and a no: which came
-    first says nothing of which was meant, and one opens a pull request that the
-    other holds back."""
-    readable = [answer for call in the_calls(turn, ANSWER_TOOL_NAME)
-                if (answer := _the_answer_given_by(call)) is not None]
+    """The answer to the question a submission is asked, if this turn gave one -
+    and none where it gave both, a yes and a no: which came first says nothing of
+    which was meant, and one opens a pull request that the other holds back."""
+    given = [AnswerToTheQuestion.model_validate(call.arguments)
+             for call in the_calls(turn, ANSWER_TOOL_NAME)]
 
-    return readable[0] if len({answer.answer for answer in readable}) == 1 else None
-
-
-def _the_answer_given_by(answering: ToolCall) -> AnswerToTheQuestion | None:
-    """What one call answered, or `None` where it could not be read."""
-    try:
-        return AnswerToTheQuestion.model_validate(answering.arguments)
-    except (ValidationError, TypeError):
-        return None
+    return given[0] if len({answer.answer for answer in given}) == 1 else None
 
 
 def _the_question_or_not_run(call: ToolCall) -> ToolResult:
@@ -1477,10 +1462,10 @@ def _the_question_or_not_run(call: ToolCall) -> ToolResult:
 
 def _an_answer_that_counts_for_nothing(call: ToolCall,
                                        asked: SubmittedFix | None) -> ToolResult:
-    """An answer with no question open, or one that could not be read.
+    """An answer with no question open, or one of two that disagree.
 
-    With no patch asked about, it is told so. With one, the answer did not
-    parse, or the turn answered both ways, so the question is put again.
+    With no patch asked about, it is told so. With one, the turn answered both
+    ways, so the question is put again.
     """
     if asked is None:
         return ToolResult(call_id=call.id, content=NOT_AN_ANSWER, failed=True)
@@ -1491,22 +1476,10 @@ def _an_answer_that_counts_for_nothing(call: ToolCall,
 
 
 def _the_submission_in(turn: Turn) -> SubmittedFix | None:
-    """The fix, if this turn carried one that could be read.
-
-    A submission that will not validate is treated as no submission, which
-    leaves the loop running and the model free to answer again. Every field of
-    `SubmittedFix` is optional and its validators drop rather than refuse, so
-    reaching here at all takes an argument payload that is not an object.
-    """
+    """The fix, if this turn carried one."""
     submitting = the_call(turn, SUBMIT_TOOL_NAME)
 
-    if submitting is None:
-        return None
-
-    try:
-        return SubmittedFix.model_validate(submitting.arguments)
-    except (ValidationError, TypeError):
-        return None
+    return SubmittedFix.model_validate(submitting.arguments) if submitting is not None else None
 
 
 def _a_branch_for(incident_id: str) -> str:

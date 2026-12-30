@@ -55,7 +55,7 @@ def build_llm_client(provider: ModelProvider,
     provider gives itself.
 
     And held to its tools' schemas, always, whichever provider answered
-    (`FittedLLMClient`), then asked again where it did not fit
+    (`FittedLLMClient`), then sent back once where it did not fit
     (`RetriedLLMClient`): both outside the receipt and the span, so that each of
     the two calls has its own of each, holding what the model wrote.
 

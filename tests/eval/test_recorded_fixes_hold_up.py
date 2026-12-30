@@ -67,13 +67,13 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 import pytest
+from agent_runtime import AnswerMalformed, fitted
 from anthropic.types import Message
 from anthropic_double.recordings import is_a_question
 from argus_testkit.assertions import Assertion, all_of
 from argus_testkit.scenario import Scenario
 from codefix_agent import SUBMIT_FIX, SubmittedFix, changes_only_configuration
 from llm_anthropic import to_turn
-from pydantic import ValidationError
 
 from tests.e2e.framework.argus import THE_RECORDINGS_THAT_MUST_CARRY_A_FIX
 
@@ -242,15 +242,15 @@ def _the_patch_in(corpus: list[Path]) -> dict[str, str]:
     walk that failed.
 
     Read the way the agent is handed it - the answer through the adapter's
-    `to_turn`, which repairs what the model's own habits broke and needs the
-    offer the answer was given to, and its arguments through `SubmittedFix` -
-    rather than out of the JSON, and that is
-    the whole of what this grades: a human reviews the files that reach the
-    branch, so the question is whether *those* hold up. A copy of the agent's
-    leniency lived here and answered a different question - what the model said
-    - and the two part company the moment anything between the API and the
-    branch repairs a malformed answer, which is the day a patch that lands
-    correct would be graded on the mangled text it arrived as.
+    `to_turn` and then `fitted`, which between them repair what the model's own
+    habits broke and need the offer the answer was given to, and its arguments
+    through `SubmittedFix` - rather than out of the JSON, and that is the whole
+    of what this grades: a human reviews the files that reach the branch, so the
+    question is whether *those* hold up. A reading of its own here would answer a
+    different question - what the model said - and the two part company the moment
+    anything between the API and the branch repairs a malformed answer, which is
+    the day a patch that lands correct would be graded on the mangled text it
+    arrived as. A submission that does not fit is no fix, as it is to the agent.
 
     Not a loss of independence. What must not grade this agent is the model, and
     the model is nowhere in here; the writer is deterministic production code
@@ -267,14 +267,15 @@ def _the_patch_in(corpus: list[Path]) -> dict[str, str]:
         answered = to_turn(Message.model_validate_json(recording.read_text(encoding="utf-8")),
                            [SUBMIT_FIX])
 
-        for call in answered.tool_calls:
-            if call.name != SUBMIT_FIX.name:
-                continue
+        try:
+            handed = fitted(answered, [SUBMIT_FIX])
+        except AnswerMalformed:
+            submitted = {}
+            continue
 
-            try:
+        for call in handed.tool_calls:
+            if call.name == SUBMIT_FIX.name:
                 submitted = SubmittedFix.model_validate(call.arguments).patch()
-            except ValidationError:
-                submitted = {}
 
     return submitted
 

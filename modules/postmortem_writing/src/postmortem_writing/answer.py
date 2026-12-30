@@ -12,7 +12,6 @@ from __future__ import annotations
 from collections.abc import Callable, Iterator
 from typing import Any, Final
 
-from agent_runtime import prose_however_it_arrived
 from postmortem_contract import ActionItemType, Lessons
 from pydantic import BaseModel, field_validator, model_validator
 
@@ -123,8 +122,7 @@ class SubmittedRuledOut(BaseModel):
     what: str
     cites: list[str]
     # Whether code wrote `what` from the rows it cites. Never read from the
-    # model: `_what_was_ruled_out` builds this from the call's `what` and
-    # `cites` alone.
+    # model: a step reads the call's `what` and `cites` alone (`SubmittedStep`).
     by_the_record: bool = False
 
 
@@ -136,11 +134,21 @@ class SubmittedStep(BaseModel):
     cites: list[str]
     ruled_out: list[SubmittedRuledOut] = []
 
+    @field_validator(RULED_OUT_FIELD, mode="before")
+    @classmethod
+    def _by_its_words_and_what_they_cite_alone(cls, value: Any) -> Any:
+        """What the step ruled out, less anything else the model wrote beside it:
+        whether the record says it is code's to say, and a key no schema declares
+        is held to nothing before it gets here."""
+        return [entry if isinstance(entry, SubmittedRuledOut)
+                else {WHAT_FIELD: entry[WHAT_FIELD], CITES_FIELD: entry[CITES_FIELD]}
+                for entry in value]
+
 
 class SubmittedFactor(BaseModel):
     """One contributing factor as the model wrote it, the label it wrote it
     under, what it would have changed had it been otherwise, and the record's
-    items it named. `None` where it did not say, which `checking` names."""
+    items it named. Its tool requires all four."""
 
     label: str | None = None
     factor: str
@@ -170,21 +178,15 @@ class SubmittedPostmortem(BaseModel):
     those named its fields in strings. A field renamed here is now a type error
     in all four rather than a key that quietly returns nothing in three.
 
-    Every field is optional, because finding out what is missing is the point:
-    a required field the model left out is a fault to send back to it (see
-    `checking`), not an answer that failed to arrive. `None` means unanswered,
-    and reaches the document as an absent column rather than an empty one.
+    Every field is optional, though its tool requires most of them, because a
+    turn may carry no call at all and is then read as an answer of nothing, and
+    because some fields are asked of some incidents only. `None` means
+    unanswered, and reaches the document as an absent column rather than an
+    empty one.
 
     The attribute names are the wire names above, and have to be: the call's
-    arguments are validated into this as they stand.
-
-    Nothing here refuses a submission, which is what the validators below are
-    for. A field that did not arrive in its declared shape costs that field and
-    no other: refusing the whole call would throw away a root cause the model
-    wrote over an `assumptions` it sent as a bare string, and the document would
-    then record as unanswered something that was answered. The Postmortem Writer spends its
-    whole discipline telling an absence that was measured from one that was
-    never asked, and an absence manufactured here would be neither.
+    arguments are validated into this as they stand, each of the type its tool
+    asks for, which is the client's to hold (`FittedLLMClient`).
     """
 
     root_cause: str | None = None
@@ -203,12 +205,10 @@ class SubmittedPostmortem(BaseModel):
     action_items: list[SubmittedItem] | None = None
     lessons: Lessons | None = None
     # The row each item of what went well happened on, by its label, in the
-    # items' order - `None` for one whose time is not the point of it, or sent
-    # as a plain sentence. The whole list `None` where every item came as a
-    # plain sentence, as recordings made before the rows were asked for did:
-    # the shape is the answer's, and `checking` holds only the new one to it.
-    # Read off the same list the items are (`_the_rows_each_happened_on`); not
-    # a wire name, so set from that.
+    # items' order - `None` for one whose time is not the point of it. The whole
+    # list `None` where there are no lessons, and where code handed them over as
+    # sentences (`Lessons`). Read off the same list the items are
+    # (`_the_rows_each_happened_on`); not a wire name, so set from that.
     went_well_timed_by: list[str | None] | None = None
     # The places, as `placed_sentences` names them, whose words code says
     # instead or drops - an item of what went well said as its row (`timing`),
@@ -217,23 +217,14 @@ class SubmittedPostmortem(BaseModel):
     # by `conversation` on the answer the checks read; never the model's to say.
     said_by_code: frozenset[str] = frozenset()
     # Never `None`: an answer that did not say reads as a chain that stopped at
-    # the change, which unticks one box of the review. So `checking`, which
-    # names a required field that is `None`, never sends it back - a retry spent
-    # on it would ask every answer recorded before the question for a turn more.
+    # the change, which unticks one box of the review.
     reaches_a_cause: bool = False
-    # `None` where unanswered, which a live call never is: only an answer
-    # recorded before the question was asked. Never sent back for the reason
-    # `reaches_a_cause` is not, and read as that answer's own root cause and the
-    # review's older rule already say it (`reviewing`).
+    # `None` where unanswered: no call was made, or the investigation named no
+    # cause and it was not asked.
     cause_rests_on_an_unrun_reading: bool | None = None
-    # `None` where unanswered - which is an answer only where it was not asked
-    # (`checking`).
+    # Each of these three `None` where the incident gave no reason to ask it.
     logs_show_serving_as_before: bool | None = None
-    # `None` where unanswered - which is an answer only where it was not asked
-    # (`checking`).
     stops_the_harm: str | None = None
-    # `None` where unanswered - which is an answer only where it was not asked
-    # (`checking`).
     why_it_did_not_help: str | None = None
 
     def root_cause_as_written(self) -> str | None:
@@ -351,217 +342,55 @@ class SubmittedPostmortem(BaseModel):
                             }))
         })
 
-    @field_validator(ROOT_CAUSE_FIELD, CAUSE_IN_PLAIN_WORDS_FIELD, STILL_AT_RISK_FIELD,
-                     SYMPTOM_FIELD, STOPS_THE_HARM_FIELD, WHY_IT_DID_NOT_HELP_FIELD,
-                     mode="before")
-    @classmethod
-    def _costing_only_itself(cls, value: object) -> str | None:
-        """A prose field that is no prose costs itself, and not the write-up:
-        `checking` names it as unanswered and asks about it."""
-        return prose_however_it_arrived(value)
-
-    @field_validator(ASSUMPTIONS_FIELD, mode="before")
-    @classmethod
-    def _however_many_were_stated(cls, value: Any) -> Any:
-        """The assumptions, as the list they were asked for.
-
-        A model with one thing to say sends it as a string often enough to be
-        worth reading as the list containing it. Anything else in the list that
-        is not a sentence is dropped rather than refused - a disclosure that
-        cannot be read costs one line, and refusing it would cost the document.
-        """
-        if isinstance(value, str):
-            return [value]
-
-        if isinstance(value, list):
-            return [stated for stated in value if isinstance(stated, str)]
-
-        return []
-
     @field_validator(LEAD_EFFECTS_FIELD, mode="before")
     @classmethod
     def _each_effect_by_its_lead(cls, value: Any) -> Any:
-        """What each lead changed, keyed by the lead it names.
-
-        An entry that is not an object naming a lead and an effect in words is
-        dropped rather than refused, as an unreadable assumption is: it costs
-        that lead, which the check then names and asks about again. Two entries
-        for one lead keep the later.
+        """What each lead changed, keyed by the lead it names. Two entries for one
+        lead keep the later.
 
         Already keyed by lead, it is taken as it stands - which is the shape
         the answer has once read, and the one anything building it directly
         hands over.
         """
         if isinstance(value, dict):
-            return {lead: effect for lead, effect in value.items()
-                    if isinstance(lead, str) and isinstance(effect, str)}
+            return value
 
-        if not isinstance(value, list):
-            return {}
-
-        return {
-            entry[LEAD_FIELD]: entry[EFFECT_FIELD]
-            for entry in value
-            if isinstance(entry, dict)
-            and isinstance(entry.get(LEAD_FIELD), str)
-            and isinstance(entry.get(EFFECT_FIELD), str)
-        }
-
-    @field_validator(CAUSAL_CHAIN_FIELD, mode="before")
-    @classmethod
-    def _each_step_that_says_something(cls, value: Any) -> Any:
-        """The steps that carry words, each with whichever citations are labels.
-
-        A step with no words is no step and is dropped. One whose citations
-        arrived in the wrong shape still said something, so it is kept citing
-        nothing - which the check then names, rather than this dropping a claim
-        the model made.
-        """
-        if not isinstance(value, list):
-            return None
-
-        return [
-            entry if isinstance(entry, SubmittedStep)
-            else SubmittedStep(step=entry[STEP_FIELD],
-                               cites=_the_strings_in(entry.get(CITES_FIELD)),
-                               ruled_out=_what_was_ruled_out(entry.get(RULED_OUT_FIELD)))
-            for entry in value
-            if isinstance(entry, SubmittedStep)
-            or (isinstance(entry, dict) and isinstance(entry.get(STEP_FIELD), str))
-        ]
-
-    @field_validator(CONTRIBUTING_FACTORS_FIELD, mode="before")
-    @classmethod
-    def _each_factor_that_says_something(cls, value: Any) -> Any:
-        """The factors that carry words, each with whichever names are strings."""
-        if not isinstance(value, list):
-            return None
-
-        return [
-            entry if isinstance(entry, SubmittedFactor)
-            else SubmittedFactor(label=_a_string_or_none(entry.get(LABEL_FIELD)),
-                                 factor=entry[FACTOR_FIELD],
-                                 had_it_been_otherwise=_a_string_or_none(
-                                     entry.get(HAD_IT_BEEN_OTHERWISE_FIELD)),
-                                 addressed_by=_the_strings_in(entry.get(ADDRESSED_BY_FIELD)))
-            for entry in value
-            if isinstance(entry, SubmittedFactor)
-            or (isinstance(entry, dict) and isinstance(entry.get(FACTOR_FIELD), str))
-        ]
+        return {entry[LEAD_FIELD]: entry[EFFECT_FIELD] for entry in value}
 
     @field_validator(ACTION_ITEMS_FIELD, mode="before")
     @classmethod
     def _each_item_of_a_declared_kind(cls, value: Any) -> Any:
-        """The proposals in words, each of one of the four kinds.
-
-        A kind nobody declared, or one that is no word at all, is a proposal
-        nobody can file, and costs that proposal alone.
-        """
-        if not isinstance(value, list):
-            return None
-
+        """The proposals of one of the four kinds. Any other word is a proposal
+        nobody can file, and costs that proposal alone: which words a schema
+        allows is not held to before the answer gets here."""
         kinds = {kind.value for kind in ActionItemType}
 
-        return [
-            entry if isinstance(entry, SubmittedItem)
-            else SubmittedItem(item=entry[ITEM_FIELD], type=ActionItemType(entry[ITEM_TYPE_FIELD]),
-                               answers=_the_strings_in(entry.get(ANSWERS_FIELD)))
-            for entry in value
-            if isinstance(entry, SubmittedItem)
-            or (isinstance(entry, dict)
-                and isinstance(entry.get(ITEM_FIELD), str)
-                and isinstance(entry.get(ITEM_TYPE_FIELD), str)
-                and entry[ITEM_TYPE_FIELD] in kinds)
-        ]
+        return [entry for entry in value
+                if isinstance(entry, SubmittedItem) or entry[ITEM_TYPE_FIELD] in kinds]
 
     @field_validator(LESSONS_FIELD, mode="before")
     @classmethod
-    def _the_three_lists(cls, value: Any) -> Any:
-        """Each list as far as it is sentences; a list left out is an empty one.
+    def _what_went_well_in_words(cls, value: Any) -> Any:
+        """The three lists, each item of what went well as its sentence - the row
+        it happened on is kept beside them (`_the_rows_each_happened_on`).
 
         Already three lists, it is taken as it stands - the shape anything
-        building an answer directly hands over, as with every field here.
+        building an answer directly hands over.
         """
         if isinstance(value, Lessons):
             return value
 
-        if not isinstance(value, dict):
-            return None
-
-        return Lessons(went_well=[item for item, _ in _what_went_well(value.get(WENT_WELL_FIELD))],
-                       went_wrong=_the_strings_in(value.get(WENT_WRONG_FIELD)),
-                       got_lucky=_the_strings_in(value.get(GOT_LUCKY_FIELD)))
+        return {**value, WENT_WELL_FIELD: [item[ITEM_FIELD] for item in value[WENT_WELL_FIELD]]}
 
     @model_validator(mode="before")
     @classmethod
     def _the_rows_each_happened_on(cls, value: Any) -> Any:
-        """The row each item of what went well happened on, beside the items,
-        off the same list - so the two cannot fall out of step. None at all
-        where every item is a plain sentence, the shape of the old recordings."""
+        """The row each item of what went well happened on, beside the items, off
+        the same list - so the two cannot fall out of step. `None` for one that
+        names none, or names it in nothing but blanks."""
         if (not isinstance(value, dict) or _TIMED_BY_ATTRIBUTE in value
                 or not isinstance(lessons := value.get(LESSONS_FIELD), dict)):
             return value
 
-        went_well = lessons.get(WENT_WELL_FIELD)
-        if not isinstance(went_well, list) or all(isinstance(entry, str) for entry in went_well):
-            return value
-
-        return {**value, _TIMED_BY_ATTRIBUTE: [row for _, row in _what_went_well(went_well)]}
-
-    @field_validator(REACHES_A_CAUSE_FIELD, mode="before")
-    @classmethod
-    def _only_a_plain_yes(cls, value: Any) -> Any:
-        """Yes only where the model said so plainly. The box this ticks is one a
-        person signs off on, so "yes" in words, a one or a null reads as no."""
-        return value is True
-
-    @field_validator(LOGS_SHOW_SERVING_AS_BEFORE_FIELD, CAUSE_RESTS_ON_AN_UNRUN_READING_FIELD,
-                     mode="before")
-    @classmethod
-    def _a_plain_yes_or_no(cls, value: Any) -> Any:
-        """Yes or no only where the model said one plainly. Anything else is
-        unanswered, which `checking` asks about where it was asked - rather than
-        a refusal of the whole call, or a guess the document then says."""
-        return value if isinstance(value, bool) else None
-
-
-def _what_went_well(value: Any) -> list[tuple[str, str | None]]:
-    """Each item of what went well, with the row it happened on - `None` where
-    it names none, or names it in nothing but blanks. An item sent as a plain
-    sentence is one, timed by nothing: recordings made before the rows were
-    asked for sent them so."""
-    if not isinstance(value, list):
-        return []
-
-    return [(entry, None) if isinstance(entry, str)
-            else (entry[ITEM_FIELD], row.strip() or None
-                  if isinstance(row := entry.get(TIMED_BY_FIELD), str) else None)
-            for entry in value
-            if isinstance(entry, str)
-            or isinstance(entry, dict) and isinstance(entry.get(ITEM_FIELD), str)]
-
-
-def _the_strings_in(value: Any) -> list[str]:
-    """The sentences in a list, and nothing where there is no list."""
-    if not isinstance(value, list):
-        return []
-
-    return [each for each in value if isinstance(each, str)]
-
-
-def _a_string_or_none(value: Any) -> str | None:
-    """A sentence, or unanswered where what arrived is not one."""
-    return value if isinstance(value, str) else None
-
-
-def _what_was_ruled_out(value: Any) -> list[SubmittedRuledOut]:
-    """What a step ruled out, read as a step is: an entry with no words is
-    dropped, one citing in the wrong shape is kept citing nothing, and a list
-    that is not one rules out nothing - the step stands either way."""
-    if not isinstance(value, list):
-        return []
-
-    return [SubmittedRuledOut(what=entry[WHAT_FIELD],
-                              cites=_the_strings_in(entry.get(CITES_FIELD)))
-            for entry in value
-            if isinstance(entry, dict) and isinstance(entry.get(WHAT_FIELD), str)]
+        return {**value, _TIMED_BY_ATTRIBUTE: [item.get(TIMED_BY_FIELD, "").strip() or None
+                                               for item in lessons[WENT_WELL_FIELD]]}

@@ -510,7 +510,7 @@ def test_an_analysis_resting_on_a_reading_the_judge_also_doubts_is_left_for_a_pe
         ) \
         .when(
             lambda: review_of(a_document_resting_on_a_reading, faults=[], reaches_a_cause=True,
-                              doubts=[_a_doubt(some_claim)])
+                              rests_on_an_unrun_reading=True, doubts=[_a_doubt(some_claim)])
         ) \
         .then(
             _says_because(ANALYSIS_COMPLETE, met=None,
@@ -1023,62 +1023,6 @@ def test_an_analysis_short_in_several_ways_says_each_in_the_order_checked() -> N
 
 
 @pytest.mark.unit
-def test_an_analysis_resting_on_a_reading_nothing_ran_is_left_for_a_person() -> None:
-    # Code-Fix read the source and nothing ran it, so a step resting on that
-    # reading alone is a mechanism proposed rather than confirmed: the document
-    # says so in its words, and a ticked box beside it says the opposite. Not
-    # failed either - the analysis went as far as the evidence allowed, and
-    # what is left is a task for a person: running the reading.
-    Scenario() \
-        .given(
-            a_document_resting_on_a_reading := _a_document(causal_chain=[
-                _a_step("account pages failed"),
-                ChainStep(text="the divisor was zero",
-                          cites=[CitedEvidence(label="F1", text="dont care")])
-            ])
-        ) \
-        .when(
-            lambda: review_of(a_document_resting_on_a_reading, faults=[], reaches_a_cause=True)
-        ) \
-        .then(
-            _says_because(ANALYSIS_COMPLETE, met=None,
-                          because="the cause rests on F1, a reading of the source nothing ran")
-        )
-
-
-@pytest.mark.unit
-def test_a_reading_a_proposed_fix_can_confirm_names_the_item_that_would() -> None:
-    # Where Code-Fix proposed a fix, its tests run against the code as it is
-    # are what would confirm the reading, and the item tracking the fix is
-    # where a person does it.
-    some_fix = OpenedPullRequest(number=7, url="https://github.invalid/acme/shop/pull/7",
-                                 branch="argus/fix")
-
-    Scenario() \
-        .given(
-            a_document_with_a_fix := _a_document(
-                causal_chain=[_a_step("account pages failed"),
-                              ChainStep(text="the divisor was zero",
-                                        cites=[CitedEvidence(label="F1", text="dont care")])],
-                pull_request=some_fix,
-                action_items=[ActionItem(number="AI-2", text="dont care",
-                                         type=ActionItemType.PREVENT, owner=None,
-                                         tracking=some_fix.url,
-                                         status=ActionItemStatus.OPEN)])
-        ) \
-        .when(
-            lambda: review_of(a_document_with_a_fix, faults=[], reaches_a_cause=True)
-        ) \
-        .then(
-            _says_because(ANALYSIS_COMPLETE, met=None,
-                          because="the cause rests on F1, a reading of the source nothing ran; "
-                                  "running the proposed fix's tests against the current code "
-                                  "would confirm that reading, not that the code it reads is "
-                                  "what ran (AI-2)")
-        )
-
-
-@pytest.mark.unit
 def test_a_reading_the_root_cause_already_names_is_left_to_it_beside_the_fix_s_item() -> None:
     # Where the answer says the cause rests on the reading, the root cause says
     # so itself, naming it: said here as well, a page told it twice. What would
@@ -1112,36 +1056,6 @@ def test_a_reading_the_root_cause_already_names_is_left_to_it_beside_the_fix_s_i
 
 
 @pytest.mark.unit
-def test_a_proposed_fix_bringing_no_test_is_said_to_bring_none() -> None:
-    # A fix to configuration alone comes with no test, and the box sent its
-    # reader to run tests that did not exist.
-    some_fix = OpenedPullRequest(number=7, url="https://github.invalid/acme/shop/pull/7",
-                                 branch="argus/fix", brings_a_test=False)
-
-    Scenario() \
-        .given(
-            a_document_with_a_fix_bringing_no_test := _a_document(
-                causal_chain=[_a_step("account pages failed"),
-                              ChainStep(text="the window was zero",
-                                        cites=[CitedEvidence(label="F1", text="dont care")])],
-                pull_request=some_fix,
-                action_items=[ActionItem(number="AI-2", text="dont care",
-                                         type=ActionItemType.PREVENT, owner=None,
-                                         tracking=some_fix.url,
-                                         status=ActionItemStatus.OPEN)])
-        ) \
-        .when(
-            lambda: review_of(a_document_with_a_fix_bringing_no_test, faults=[],
-                              reaches_a_cause=True)
-        ) \
-        .then(
-            _says_because(ANALYSIS_COMPLETE, met=None,
-                          because="the cause rests on F1, a reading of the source nothing ran; "
-                                  "the proposed fix (AI-2) brings no test that would confirm it")
-        )
-
-
-@pytest.mark.unit
 def test_a_proposed_fix_bringing_no_test_is_said_to_bring_none_beside_the_root_cause() -> None:
     some_fix = OpenedPullRequest(number=7, url="https://github.invalid/acme/shop/pull/7",
                                  branch="argus/fix", brings_a_test=False)
@@ -1167,28 +1081,6 @@ def test_a_proposed_fix_bringing_no_test_is_said_to_bring_none_beside_the_root_c
             _says_because(ANALYSIS_COMPLETE, met=None,
                           because="the proposed fix (AI-2) brings no test that would confirm "
                                   "the reading")
-        )
-
-
-@pytest.mark.unit
-def test_a_step_a_reading_and_an_observation_both_support_is_supported() -> None:
-    # A reading beside something observed is evidence the observation bears
-    # out, and the step rests on more than the reading.
-    Scenario() \
-        .given(
-            a_document_with_a_supported_reading := _a_document(causal_chain=[
-                _a_step("account pages failed"),
-                ChainStep(text="the divisor was zero",
-                          cites=[CitedEvidence(label="F1", text="dont care"),
-                                 CitedEvidence(label="E1", text="dont care")])
-            ])
-        ) \
-        .when(
-            lambda: review_of(a_document_with_a_supported_reading, faults=[],
-                              reaches_a_cause=True)
-        ) \
-        .then(
-            _says_because(ANALYSIS_COMPLETE, met=True, because=None)
         )
 
 

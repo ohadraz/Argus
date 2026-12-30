@@ -43,7 +43,10 @@ was not warranted.
 ### Requirement: A patch is whole files
 The system SHALL submit each changed or added file in full rather than as a
 diff, and SHALL bring a regression test with the fix where one can be written.
-A malformed entry in a submission SHALL cost that entry alone.
+Files sent as a text that holds them SHALL be read as the files they are. A
+submission that still does not fit the shape its tool asks for SHALL be sent back
+once, saying which part of it does not, and none of it SHALL be proposed: a patch
+short of a file is not the patch the model meant.
 
 A submitted file whose content is not the language its path names SHALL be put
 back to the model for another attempt rather than written out. A path in no
@@ -80,15 +83,16 @@ compared, and the pull request SHALL say so. A replaced file in no language
 Argus reads, or one that does not parse as its own, SHALL NOT be compared, and
 the pull request SHALL name it.
 
-#### Scenario: A file with no readable content is dropped
-- **GIVEN** a submission naming a path whose content is not text
+#### Scenario: Files sent as text are the patch they hold
+- **GIVEN** a submission whose files arrive as a text holding the list of them
 - **WHEN** the submission is read
-- **THEN** that entry is dropped and the remaining files are proposed
+- **THEN** the files the text holds are proposed, and the model is not asked again
 
-#### Scenario: A whole submission is not lost to one bad entry
-- **GIVEN** a submission of four files, one of them malformed
+#### Scenario: A submission short of a file's content is sent back whole
+- **GIVEN** a submission of four files, one of them with no content
 - **WHEN** the submission is read
-- **THEN** the three readable files are proposed
+- **THEN** none of the four is proposed, the model is told which file has no
+  content, and what it submits next is the fix proposed
 
 #### Scenario: Content that is not source is put back rather than written
 - **GIVEN** a submission whose file names a Python path and whose content does

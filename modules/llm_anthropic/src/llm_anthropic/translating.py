@@ -768,11 +768,11 @@ def _a_tool_use_block_for(call: ToolCall) -> ToolUseBlockParam:
 
     The model's turn has to be replayed for its results to mean anything - a
     result answers a request by id, and an id the conversation never issued
-    answers nothing.
+    answers nothing. As the model wrote it, where Argus read a text in it.
     """
     return {
         TYPE_FIELD: TOOL_USE_TYPE,
         ID_KEY: call.id,
         NAME_KEY: call.name,
-        INPUT_KEY: call.arguments
+        INPUT_KEY: call.arguments if call.as_written is None else call.as_written
     }

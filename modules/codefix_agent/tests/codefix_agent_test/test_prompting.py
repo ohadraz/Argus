@@ -5,15 +5,12 @@ this agent is most easily fooled. A diff that half-applies produces a file that
 is subtly not what anyone wrote; a file entry missing its content produces one
 that is empty and valid. Both reach a branch looking like work.
 
-So the leniency here is deliberate, the way the postmortem's is: a malformed
-entry costs that entry and nothing else. Refusing the whole submission would
-throw away three correct files over a fourth, and an agent that proposed nothing
-is indistinguishable, downstream, from one that was never asked.
+The shape of an answer is held before it gets here, by the client every agent is
+given. What is read here is what a schema does not say: a tag the model wrote
+round a file, and a file it named twice.
 """
 
 from __future__ import annotations
-
-import json
 
 import pytest
 from agent_runtime import RETRIEVED_TAG, ToolDefinition, fenced
@@ -88,125 +85,6 @@ def test_a_fix_may_touch_more_than_one_file() -> None:
                     SOME_PATH: SOME_CONTENT,
                     "tests/io_shop/test_new.py": "assert True"
                 })
-            )
-        )
-
-
-@pytest.mark.unit
-def test_a_prose_field_that_arrived_as_a_number_is_written_out() -> None:
-    # A figure where a sentence was asked for is still an answer. Dropping it
-    # would record as unwritten something the model wrote.
-    Scenario() \
-        .when(
-            lambda: SubmittedFix.model_validate({
-                "summary": 41, "files": []
-            })
-        ) \
-        .then(
-            all_of(
-                _the_summary_is("41")
-            )
-        )
-
-
-@pytest.mark.unit
-def test_a_prose_field_that_arrived_structural_is_read_as_unanswered() -> None:
-    # A dict stringified into a summary reaches a human as the words
-    # "{'a': 1}", which reads as an answer and is not one.
-    Scenario() \
-        .when(
-            lambda: SubmittedFix.model_validate({
-                "summary": {"unexpected": "shape"}, "files": []
-            })
-        ) \
-        .then(
-            all_of(
-                _the_summary_is(None)
-            )
-        )
-
-
-@pytest.mark.unit
-def test_a_file_with_no_path_is_dropped_and_the_rest_survive() -> None:
-    # THE ONE THAT COSTS ONLY ITSELF. Refusing the whole submission over one
-    # malformed entry would throw away a correct patch, and the incident would
-    # record that no fix was found when one very nearly was.
-    Scenario() \
-        .when(
-            lambda: SubmittedFix.model_validate({
-                "summary": "dont care",
-                "files": [
-                    {"content": "content with nowhere to go"},
-                    {"path": SOME_PATH, "content": SOME_CONTENT}
-                ]
-            })
-        ) \
-        .then(
-            all_of(
-                _the_patch_is({SOME_PATH: SOME_CONTENT})
-            )
-        )
-
-
-@pytest.mark.unit
-def test_a_file_whose_content_is_not_text_is_dropped() -> None:
-    # An entry with a path and no readable content would write an empty file
-    # over a working module - a patch that deletes the thing it was fixing.
-    Scenario() \
-        .when(
-            lambda: SubmittedFix.model_validate({
-                "summary": "dont care",
-                "files": [
-                    {"path": "src/io_shop/accounts.py", "content": {"not": "text"}},
-                    {"path": SOME_PATH, "content": SOME_CONTENT}
-                ]
-            })
-        ) \
-        .then(
-            all_of(
-                _the_patch_is({SOME_PATH: SOME_CONTENT})
-            )
-        )
-
-
-@pytest.mark.unit
-def test_files_that_did_not_arrive_as_a_list_are_read_as_no_patch() -> None:
-    Scenario() \
-        .when(
-            lambda: SubmittedFix.model_validate({
-                "summary": "dont care", "files": "src/io_shop/spend_summary.py"
-            })
-        ) \
-        .then(
-            all_of(
-                _the_patch_is({})
-            )
-        )
-
-
-@pytest.mark.unit
-def test_files_that_arrived_as_json_text_are_read_as_the_patch_they_are() -> None:
-    # Measured on a real walk rather than imagined. Asked to rewrite one large
-    # file, the model sent `files` as a *string* holding the array's JSON - 72KB
-    # of it - where the schema asks for the array itself. Dropped as "not a
-    # list", that fix reached a human as "there is nothing here to change", and
-    # the incident recorded the verdict with nothing anywhere to say it was the
-    # shape of the answer rather than the state of the code.
-    #
-    # Read rather than dropped, for the reason a number where a sentence was
-    # asked for is written out: the answer arrived and is recoverable, and only
-    # its wrapping is wrong. A string that is not JSON at all is still no patch -
-    # the test above says so, and must keep saying it.
-    Scenario() \
-        .when(
-            lambda: SubmittedFix.model_validate({
-                "summary": "dont care",
-                "files": json.dumps([{"path": SOME_PATH, "content": SOME_CONTENT}])
-            })
-        ) \
-        .then(
-            all_of(
-                _the_patch_is({SOME_PATH: SOME_CONTENT})
             )
         )
 
@@ -307,9 +185,9 @@ def test_a_file_wrapped_in_a_stray_closing_tag_is_read_without_it() -> None:
     # that would have been written to the branch and reviewed by somebody. The
     # field is named `content`, and the model closed a tag it never opened.
     #
-    # Repaired rather than refused, for the reason `_the_array_inside` is: the
-    # wrapping was wrong and the answer was not, and a patch dropped here
-    # reaches a human as "there was nothing to change".
+    # Repaired rather than refused: the wrapping was wrong and the answer was
+    # not, and a patch dropped here reaches a human as "there was nothing to
+    # change".
     Scenario() \
         .when(
             lambda: SubmittedFix.model_validate({

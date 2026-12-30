@@ -366,6 +366,41 @@ def test_the_conversation_is_on_the_span_in_the_conventions_message_shape() -> N
 
 
 @pytest.mark.unit
+def test_a_call_read_from_text_is_on_the_span_as_the_model_wrote_it() -> None:
+    # What the span says was sent is what was sent, and a call goes back to the
+    # model as it wrote it.
+    as_the_model_wrote_it = {"services": '["checkout"]'}
+    a_transcript: Transcript = [
+        Turn(
+            text="",
+            tool_calls=[ToolCall(id="toolu_01", name="get_logs",
+                                 arguments={"services": ["checkout"]},
+                                 as_written=as_the_model_wrote_it)],
+            input_tokens=1,
+            output_tokens=1
+        )
+    ]
+
+    Scenario() \
+        .given(
+            observed := observing()
+        ) \
+        .when(
+            lambda: (_a_traced_client(a_client_that_answers(a_turn_that_said("dont care")),
+                                      observed)
+                     .converse(a_transcript, []))
+        ) \
+        .then(
+            _the_span_says(observed, GEN_AI_INPUT_MESSAGES, [
+                {"role": "assistant", "parts": [
+                    {"type": "tool_call", "id": "toolu_01", "name": "get_logs",
+                     "arguments": as_the_model_wrote_it}
+                ]}
+            ])
+        )
+
+
+@pytest.mark.unit
 def test_a_notice_is_on_the_span_as_the_system_s_whichever_way_the_model_was_sent_it() -> None:
     # Argus's own word to the model between two turns: the operator's, which
     # the convention calls the system. A reader of the trace sees who said it,

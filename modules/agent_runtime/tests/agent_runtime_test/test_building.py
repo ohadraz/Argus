@@ -34,7 +34,7 @@ from agent_runtime import (
 )
 from agent_runtime.recorded_client import BRIEF_DIGEST_KEY, EFFORT_KEY
 from argus_testkit import Assertion, Scenario, all_of, attempting, the_answer_was
-from core.replay import Replay
+from core.replay import ADDED_KEY, Replay
 
 from agent_runtime_test.framework.llm import a_turn_that_said
 from agent_runtime_test.framework.replay import (
@@ -125,7 +125,9 @@ def test_a_malformed_answer_is_asked_for_again_with_a_receipt_of_each_call() -> 
 def test_an_answer_short_of_a_key_its_tool_requires_is_asked_for_again_and_kept() -> None:
     # Whichever provider answered, and whether or not it checks. The receipt of
     # the first holds what the model wrote: refused inside the recorder, it
-    # would say only that something was wrong with an answer nobody can read.
+    # would say only that something was wrong with an answer nobody can read. The
+    # second's holds the request as it was made: the first answer, and what did
+    # not fit in it.
     an_answer_short_of_its_key = _an_answer_giving({"another_key": "some words"})
     an_answer_that_fits = _an_answer_giving({"answer": "some answer"})
 
@@ -142,7 +144,9 @@ def test_an_answer_short_of_a_key_its_tool_requires_is_asked_for_again_and_kept(
         .then(all_of(
             _the_answer_called_with({"answer": "some answer"}),
             _the_receipts_hold_the_turns(recorded, an_answer_short_of_its_key,
-                                         an_answer_that_fits)
+                                         an_answer_that_fits),
+            _the_second_was_asked_with(recorded, an_answer_short_of_its_key,
+                                       "submit_answer: answer is missing")
         ))
 
 
@@ -261,6 +265,29 @@ def _the_receipts_hold_the_turns(recorded: KeptEntries, *turns: Turn) -> Asserti
         kept = [entry.response for entry in recorded.taken]
         if kept != expected:
             raise AssertionError(f"Expected the receipts to hold {expected}, got {kept}.")
+
+        return True
+
+    return assertion
+
+
+def _the_second_was_asked_with(recorded: KeptEntries, answer: Turn,
+                               what_did_not_fit: str) -> Assertion[object]:
+    """That the second receipt's request continues the first's with `answer`, then
+    its call's failed result naming the place that did not fit."""
+    def assertion(_: object) -> bool:
+        _, second = recorded.taken
+        added: Any = second.request.get(ADDED_KEY)
+
+        if added is None or added[:-1] != [answer.model_dump(mode="json")]:
+            raise AssertionError(
+                f"Expected the first request continued with {answer}, got {second.request}")
+
+        results = [(result["failed"], what_did_not_fit in result["content"])
+                   for result in added[-1]["results"]]
+        if results != [(True, True)]:
+            raise AssertionError(
+                f"Expected one failed result saying [{what_did_not_fit}], got {added[-1]}")
 
         return True
 

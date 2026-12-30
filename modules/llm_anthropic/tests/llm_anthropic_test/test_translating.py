@@ -409,6 +409,32 @@ def test_an_exchange_reaches_the_model_in_the_order_it_happened() -> None:
 
 
 @pytest.mark.unit
+def test_a_call_read_from_text_goes_back_as_the_model_wrote_it() -> None:
+    # The model is shown its own answer. One it never gave would be a history
+    # that did not happen, and the prefix of it cached before would be lost.
+    as_the_model_wrote_it: dict[str, JsonValue] = {FILES: "[]"}
+
+    Scenario() \
+        .given(
+            a_transcript := [Turn(
+                text="",
+                tool_calls=[ToolCall(id=SOME_CALL_ID, name=SOME_TOOL, arguments={FILES: []},
+                                     as_written=as_the_model_wrote_it)],
+                input_tokens=DONT_CARE_TOKENS,
+                output_tokens=DONT_CARE_TOKENS
+            )]
+        ) \
+        .when(
+            lambda: to_messages(a_transcript)
+        ) \
+        .then(
+            the_answer_was([{ROLE_KEY: ASSISTANT_ROLE, CONTENT_KEY: [
+                _a_call(SOME_CALL_ID, as_the_model_wrote_it)
+            ]}])
+        )
+
+
+@pytest.mark.unit
 def test_a_turn_that_only_talked_goes_back_as_what_it_said() -> None:
     # A turn that asked for nothing is the model's words alone, and a loop that
     # carries on after one sends it back. Sent as its calls - none - it is an

@@ -30,6 +30,7 @@ from agent_runtime.client import (
     Conversation,
     EndingUnknown,
     LLMClient,
+    Misfit,
     ModelDidNotAnswer,
     ModelProvider,
     ModelRefused,
@@ -41,7 +42,7 @@ from agent_runtime.client import (
 from agent_runtime.conversing import Conversations, conversations_through
 from agent_runtime.dispatching import served_by_name
 from agent_runtime.escapes import with_escapes_resolved
-from agent_runtime.fitted_client import FittedLLMClient
+from agent_runtime.fitted_client import FittedLLMClient, fitted
 from agent_runtime.flagged_claim import FlaggedClaim
 from agent_runtime.judging import (
     FLAGS_FIELD,
@@ -63,7 +64,6 @@ from agent_runtime.model_policy import (
     ModelPolicy,
     Reasoning,
 )
-from agent_runtime.prose_fields import prose_however_it_arrived
 from agent_runtime.recorded_client import RecordedLLMClient
 from agent_runtime.rejections import CountsRejections, count_rejections
 from agent_runtime.replying import told_next
@@ -100,6 +100,7 @@ __all__ = [
     "JUDGE_TOOL_NAME",
     "JudgeDidNotAnswer",
     "LLMClient",
+    "Misfit",
     "ModelDidNotAnswer",
     "ModelPolicy",
     "ModelProvider",
@@ -135,10 +136,10 @@ __all__ = [
     "converse_until",
     "count_rejections",
     "fenced",
+    "fitted",
     "has_anything_to_quote",
     "is_quoted_in",
     "on_one_line",
-    "prose_however_it_arrived",
     "sent_back",
     "served_by_name",
     "the_call",

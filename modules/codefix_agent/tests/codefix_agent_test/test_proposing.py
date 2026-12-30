@@ -1784,39 +1784,6 @@ def test_a_model_that_only_talks_once_asked_is_asked_again() -> None:
 
 
 @pytest.mark.unit
-def test_an_answer_that_cannot_be_read_is_asked_again() -> None:
-    # The schema makes this rare, not impossible. Read as either answer, it
-    # would open a fix nobody said works, or hold back one that does. Asked
-    # again as a failure, so the model takes it as something to put right and
-    # not as what its answer was found to be.
-    answering = f"call-{ANSWER_TOOL_NAME}"
-    repository = a_repository()
-    model = a_model_that(
-        submits_a_fix_touching(SOME_PATH),
-        _a_turn_calling(ANSWER_TOOL_NAME, {}),
-        answers_it_works_on_its_own()
-    )
-
-    Scenario() \
-        .when(
-            lambda: _a_code_fix(
-                conversations=model.conversations,
-                **repository.ports()
-            ).propose_fix(
-                DONT_CARE_HYPOTHESIS, DONT_CARE_INCIDENT, **_asked_with()
-            )
-        ) \
-        .then(
-            all_of(
-                _the_conversation_said(model, THE_QUESTION_A_SUBMISSION_IS_ASKED, times=2),
-                _the_call_was_first_answered(model, answering, failed=True,
-                                             said=THE_QUESTION_A_SUBMISSION_IS_ASKED),
-                _a_pull_request_was_opened(repository)
-            )
-        )
-
-
-@pytest.mark.unit
 def test_a_read_sent_with_the_submission_waits_for_the_answer() -> None:
     # Once a patch is in, what is wanted is the answer about it. A read sent
     # alongside it is told so rather than served.
@@ -4543,11 +4510,10 @@ def _the_reads_made_were(repository: _Repository,
 
 @pytest.mark.unit
 def test_a_submission_with_no_files_is_sent_back_rather_than_read_as_a_verdict() -> None:
-    # The schema forbids an empty patch, so one arriving here is a submission
-    # whose every entry was dropped as unreadable - see the leniency in
-    # `SubmittedFix`. That is a model that meant to attach a patch, not one
-    # reaching a verdict: the verdict has a tool of its own, and a model that
-    # wanted it would have called that.
+    # The schema forbids an empty patch, and only a provider that holds the
+    # model to `minItems` keeps one from arriving here. That is a model that
+    # meant to attach a patch, not one reaching a verdict: the verdict has a
+    # tool of its own, and a model that wanted it would have called that.
     #
     # Sent back once, because the model has already decided what to write and
     # needs the turn rather than the judgement. Ending here instead would throw

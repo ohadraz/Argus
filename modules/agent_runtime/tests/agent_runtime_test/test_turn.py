@@ -11,7 +11,7 @@ which every sum over it would then charge at a fraction of what was read.
 from __future__ import annotations
 
 import pytest
-from agent_runtime import Turn, Verbatim
+from agent_runtime import ToolCall, Turn, Verbatim
 from argus_testkit import (
     Assertion,
     Scenario,
@@ -194,11 +194,45 @@ def test_a_turn_holding_its_blocks_verbatim_reads_back_as_it_was_written() -> No
         )
 
 
+@pytest.mark.unit
+def test_a_call_read_as_it_came_is_written_as_calls_always_were() -> None:
+    # Every receipt and every recording of a call holds these keys and no other.
+    every_key_a_call_was_written_with = {"id", "name", "arguments"}
+
+    Scenario() \
+        .given(
+            some_call := ToolCall(id="call-1", name="submit_fix", arguments={"files": []})
+        ) \
+        .when(
+            lambda: set(some_call.model_dump(mode="json"))
+        ) \
+        .then(
+            _written_with_exactly(every_key_a_call_was_written_with)
+        )
+
+
+@pytest.mark.unit
+def test_a_call_read_from_text_reads_back_as_it_was_written() -> None:
+    # Both halves of it: what the agent was handed, and what goes back to the
+    # model.
+    Scenario() \
+        .given(
+            some_call := ToolCall(id="call-1", name="submit_fix", arguments={"files": []},
+                                  as_written={"files": "[]"})
+        ) \
+        .when(
+            lambda: ToolCall.model_validate(some_call.model_dump(mode="json"))
+        ) \
+        .then(
+            the_answer_was(some_call)
+        )
+
+
 def _written_with_exactly(expected: set[str]) -> Assertion[set[str]]:
     def assertion(written: set[str]) -> bool:
         if written != expected:
             raise AssertionError(
-                f"Expected a turn written with the keys {sorted(expected)}, got "
+                f"Expected it written with the keys {sorted(expected)}, got "
                 f"{sorted(written)}."
             )
 

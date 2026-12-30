@@ -133,10 +133,8 @@ def test_a_submission_of_one_of_the_five_meanings_is_read_as_it(meaning: Meaning
 @pytest.mark.unit
 @pytest.mark.parametrize("unusable", [
     lambda: a_reply_in_prose(),
-    lambda: _a_submission({MEANING_FIELD: A_MEANING_NOBODY_OFFERED}),
-    lambda: _a_submission({}),
-    lambda: _a_submission({MEANING_FIELD: [str(SOME_MEANING)]})
-], ids=["prose", "unoffered-meaning", "no-meaning", "a-list-of-one"])
+    lambda: _a_submission({MEANING_FIELD: A_MEANING_NOBODY_OFFERED})
+], ids=["prose", "unoffered-meaning"])
 def test_an_answer_that_names_none_of_the_five_is_read_as_no_meaning(
         unusable: Callable[[], Turn]) -> None:
     # Read as none, which is what the asking asks again about.

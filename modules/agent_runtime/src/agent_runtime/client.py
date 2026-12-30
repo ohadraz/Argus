@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from typing import Protocol
+from typing import NamedTuple, Protocol
 
 from core.replay import Replay
 
@@ -102,16 +102,35 @@ class TurnPaused(ModelDidNotAnswer):
     """
 
 
+class Misfit(NamedTuple):
+    """An answer that did not fit, as the model wrote it, and each place in it
+    that did not."""
+
+    written: Turn
+    places: list[str]
+
+
 class AnswerMalformed(ModelDidNotAnswer):
     """What the model wrote does not fit the schema it was asked in.
 
     Said by the provider, where it checked, or by the client around it
     (`FittedLLMClient`), and never by a caller that read the answer: what came
     back may be cut short or empty, and a tool call in it was never made. The one
-    failure here the same request can be cured of by being sent again, which
-    `RetriedLLMClient` does once for every caller - so one reaching a caller is
-    the second, or a first that left no time for another.
+    failure here that asking again can cure, which `RetriedLLMClient` does once
+    for every caller - so one reaching a caller is the second, or a first that
+    left no time for another.
+
+    `misfit` is the answer and what did not fit in it, for whoever asks again to
+    say. None where the provider refused the answer: it hands over no turn, so
+    there is none to send back.
     """
+
+    def __init__(self,
+                 message: str,
+                 billed: Turn | None = None,
+                 misfit: Misfit | None = None) -> None:
+        super().__init__(message, billed)
+        self.misfit = misfit
 
 
 class EndingUnknown(ModelDidNotAnswer):
@@ -192,8 +211,9 @@ class LLMClient(Protocol):
 
     A tool call's arguments are of the shape its tool was offered with: every
     key the schema requires is there, and every value is of its type, at every
-    depth. The client `build_llm_client` builds holds any provider to it, and
-    raises `AnswerMalformed` where an answer does not fit. What the values mean
+    depth. A text that held one was read as it. The client `build_llm_client`
+    builds holds any provider to it, and raises `AnswerMalformed` where an answer
+    does not fit. What the values mean
     is the caller's to read, and so is a call to a tool it never offered.
 
     How much room the answer gets is no caller's to say: it is the policy's the
