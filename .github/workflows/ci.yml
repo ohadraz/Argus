@@ -50,6 +50,13 @@ jobs:
           guard_exports guard_written_columns guard_recordings guard_compose_demo
           guard_compose_roles guard_spec_diagram
 
+      # A file that reads a setting as it is imported stops every root test where there
+      # is no `.env`, and a developer's machine has one. Reports only, until it has been
+      # green here.
+      - name: the root tests load with no settings
+        continue-on-error: true
+        run: uv run python -m pytest tests --collect-only -q
+
   # Whether the fixes Code-Fix proposed actually work, decided by the Target
   # Service's own tests rather than by a model or a threshold: each recorded
   # patch's tests alone must not pass, and the whole patch must leave

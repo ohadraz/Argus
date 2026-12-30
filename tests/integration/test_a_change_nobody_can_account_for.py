@@ -550,10 +550,16 @@ def _a_running_write_tier() -> Generator[_AWriteTierOfItsOwn]:
                 "ARGOCD_ROLLBACK_PATH": ROLLBACK,
                 "ARGOCD_MANIFESTS_PATH": MANIFESTS,
                 "ARGOCD_ACTOR": ARGUS,
+                # None: these cases change flags and deployments, and ask the code host
+                # for nothing.
+                "TARGET_REPOSITORIES": "[]",
                 # Empty on purpose: the double takes no credential, and an
                 # inherited one would be sent to it.
                 "ARGOCD_AUTH_TOKEN": ""
-            }
+            },
+            # Where there is no `.env`, so it reads what is named above and never a
+            # developer's own.
+            cwd=telemetry
         )
 
         try:

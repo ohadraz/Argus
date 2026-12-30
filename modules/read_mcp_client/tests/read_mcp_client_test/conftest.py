@@ -286,7 +286,7 @@ def a_read_server_for_every_test(postgres: None) -> Iterator[RunningReadServer]:
     read_mcp_port = a_free_port()
     env = os.environ.copy()
     # Somewhere of its own, so a suite never writes into the repository's
-    # telemetry directory.
+    # telemetry directory - and where it starts, so it never reads a developer's `.env`.
     telemetry = TemporaryDirectory(prefix="argus-telemetry-", ignore_cleanup_errors=True)
 
     try:
@@ -324,7 +324,7 @@ def a_read_server_for_every_test(postgres: None) -> Iterator[RunningReadServer]:
             env["READ_MCP_HOST"] = LOOPBACK
             env["READ_MCP_PORT"] = str(read_mcp_port)
             read_mcp_process = subprocess.Popen([sys.executable, "-m", "apps.read_mcp"],
-                                                env=env)
+                                                env=env, cwd=telemetry.name)
 
             endpoint = as_handed(ReadMcpEndpoint)(read_mcp_host=LOOPBACK,
                                                   read_mcp_port=read_mcp_port)

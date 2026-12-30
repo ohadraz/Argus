@@ -48,10 +48,8 @@ from metrics_source.prometheus_settings import PrometheusSettings
 # Where each half answers. The real one is the `prometheus` service in Argus's
 # `docker-compose.yml`, published there on 9090 and read by nothing but this
 # suite. The stand-in, and the shop it stands in for, are wherever Argus itself
-# is configured to find them.
+# is configured to find them (`_the_stand_in`, `_the_shop`).
 THE_REAL_ONE = "http://localhost:9090"
-THE_STAND_IN = PrometheusSettings().prometheus_base_url
-THE_SHOP = TargetServiceLogSettings().target_service_url
 
 # The one service either half watches, as its alerts name it.
 THE_SERVICE = "io-shop"
@@ -125,7 +123,7 @@ def test_a_window_prometheus_watched_reads_as_the_stand_in_reads_it(
         .then(all_of(
             _some_minute_came_back(),
             _it_reads_as(at_the_stand_in := buckets_between(
-                THE_SERVICE, *_the_last_few_minutes(), _settings_for(THE_STAND_IN),
+                THE_SERVICE, *_the_last_few_minutes(), _settings_for(_the_stand_in()),
                 rule_series=None, reported_by=THE_SERVICE
             )),
             _its_still_figures_are_the_stand_ins(at_the_stand_in)
@@ -157,18 +155,30 @@ def test_a_rules_series_prometheus_watched_reads_as_the_stand_in_reads_it(
         .then(all_of(
             _the_rules_series_came_back(),
             _it_reads_as(buckets_between(
-                THE_SERVICE, *_the_last_few_minutes(), _settings_for(THE_STAND_IN),
+                THE_SERVICE, *_the_last_few_minutes(), _settings_for(_the_stand_in()),
                 rule_series=RuleSeries(SeriesQuery(rules_query), DONT_CARE_DIRECTION),
                 reported_by=THE_SERVICE
             ))
         ))
 
 
+# Both read where they are used and never as this file is imported: with no `.env` that
+# would stop every root test from being collected, and not only these.
+def _the_stand_in() -> str:
+    """Where Argus is configured to find its Prometheus."""
+    return PrometheusSettings().prometheus_base_url
+
+
+def _the_shop() -> str:
+    """Where Argus is configured to find the Target Service."""
+    return TargetServiceLogSettings().target_service_url
+
+
 def _the_shop_was_seeded_with(scenario_id: str) -> datetime:
     """Stages a scenario, and says when - the instant Prometheus's watch of
     it starts from."""
     httpx2.post(
-        f"{THE_SHOP}/scenario/seed", json={"scenario_id": scenario_id}, timeout=10.0
+        f"{_the_shop()}/scenario/seed", json={"scenario_id": scenario_id}, timeout=10.0
     ).raise_for_status()
 
     return datetime.now(UTC)
@@ -201,7 +211,7 @@ def _settings_for(base_url: str) -> PrometheusSettings:
     """Refuses a stand-in configured as the real one: the two halves would
     then be one Prometheus compared with itself, which passes and proves
     nothing."""
-    if base_url == THE_STAND_IN == THE_REAL_ONE:
+    if base_url == _the_stand_in() == THE_REAL_ONE:
         raise AssertionError(
             f"Expected PROMETHEUS_BASE_URL to name the stand-in, it names the real "
             f"Prometheus [{THE_REAL_ONE}]."

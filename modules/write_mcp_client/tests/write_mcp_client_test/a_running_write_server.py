@@ -154,7 +154,7 @@ def a_running_write_mcp() -> Generator[RunningWriteServer]:
         env["WRITE_MCP_HOST"] = LOOPBACK
         env["WRITE_MCP_PORT"] = str(write_mcp_port)
         # Somewhere of its own, so a suite never writes into the repository's
-        # telemetry directory.
+        # telemetry directory - and where it starts, so it never reads a developer's `.env`.
         telemetry = TemporaryDirectory(prefix="argus-telemetry-", ignore_cleanup_errors=True)
         env["TELEMETRY_DIRECTORY"] = telemetry.name
         env["UNLEASH_BASE_URL"] = provider_url
@@ -176,7 +176,8 @@ def a_running_write_mcp() -> Generator[RunningWriteServer]:
         env["PYTHONPATH"] = str(Path(__file__).resolve().parents[1])
         write_mcp_process = subprocess.Popen(
             [sys.executable, "-m", "write_mcp_client_test.a_write_server_holding_one_run"],
-            env=env
+            env=env,
+            cwd=telemetry.name
         )
 
         try:
