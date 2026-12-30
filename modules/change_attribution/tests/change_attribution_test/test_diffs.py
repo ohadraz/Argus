@@ -26,6 +26,33 @@ ANOTHER_DEFINITION = " def refund_purchase(account, cents):"
 # A line of a body, taken away.
 A_LINE_CHANGED = "-    account.month += cents"
 
+# A deploy that renames a section and moves a setting in it: where git shows a line that
+# did not change between the two, and where it does not.
+A_SECTION_RENAMED = [
+    A_HEADER, " services:", "-  checkout:", "+  orders:", "     retries: 3",
+    "-    timeout: 5", "+    timeout: 1"
+]
+A_SECTION_RENAMED_WITH_ITS_FIRST_LINE = [
+    A_HEADER, " services:", "-  checkout:", "-    timeout: 5", "+  orders:", "+    timeout: 1"
+]
+A_SECTION_RENAMED_BELOW_A_NEW_ONE = [
+    A_HEADER, " services:", "-  checkout:", "+  billing:", "+    retries: 2", "+  orders:",
+    "     retries: 3", "-    timeout: 5", "+    timeout: 1"
+]
+A_SECTION_RENAMED_ABOVE_A_NEW_ONE = [
+    A_HEADER, " services:", "-  checkout:", "-    timeout: 5", "+  orders:", "+    timeout: 1",
+    "+  billing:", "+    retries: 2"
+]
+A_SECTION_RENAMED_ABOVE_ONE_TAKEN_OUT = [
+    A_HEADER, " services:", "-  checkout:", "-    timeout: 5", "-  billing:", "-    retries: 2",
+    "+  orders:", "+    timeout: 1"
+]
+_WHERE_A_SECTION_IS_RENAMED = pytest.mark.parametrize("patch", [
+    A_SECTION_RENAMED, A_SECTION_RENAMED_WITH_ITS_FIRST_LINE, A_SECTION_RENAMED_BELOW_A_NEW_ONE,
+    A_SECTION_RENAMED_ABOVE_A_NEW_ONE, A_SECTION_RENAMED_ABOVE_ONE_TAKEN_OUT
+], ids=["with-a-line-between", "with-no-line-between", "below-a-new-section",
+        "above-a-new-section", "above-a-section-taken-out"])
+
 
 @pytest.mark.unit
 @pytest.mark.parametrize("patch", [
@@ -59,6 +86,42 @@ def test_a_setting_that_did_not_move_between_its_states_is_not_carried(patch: li
         .given(files := [_a_file_with(patch)]) \
         .when(lambda: it_carries(files, NO_FILE_NAMED, "cache.port", "6379", "6380")) \
         .then(_it_was_carried(expected=False))
+
+
+@pytest.mark.unit
+@_WHERE_A_SECTION_IS_RENAMED
+@pytest.mark.parametrize(("path", "setting", "carried"), [
+    (NO_FILE_NAMED, "checkout.timeout", True),
+    (NO_FILE_NAMED, "orders.timeout", True),
+    (NO_FILE_NAMED, "services.checkout.timeout", True),
+    (NO_FILE_NAMED, "billing.timeout", False),
+    (NO_FILE_NAMED, "checkout timeout", True),
+    (NO_FILE_NAMED, "orders timeout", True),
+    (NO_FILE_NAMED, "billing timeout", False),
+    (SOME_FILE, NO_KEY_NAMED, True)
+], ids=["its-old-name", "its-new-name", "from-the-top", "another-section", "its-old-name-in-words",
+        "its-new-name-in-words", "another-section-in-words", "its-file-alone"])
+def test_a_setting_that_moved_in_a_renamed_section_is_carried_under_either_name(
+        patch: list[str], path: str | None, setting: str, *, carried: bool) -> None:
+    Scenario() \
+        .given(files := [_a_file_with(patch)]) \
+        .when(lambda: it_carries(files, path, setting, "5", "1")) \
+        .then(_it_was_carried(expected=carried))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("setting", "carried"), [
+    ("checkout.timeout", True), ("orders.timeout", True), ("billing.timeout", False)
+], ids=["its-old-name", "its-new-name", "another-section"])
+def test_a_setting_taken_out_of_a_renamed_section_is_a_change_to_it(
+        setting: str, *, carried: bool) -> None:
+    patch = [A_HEADER, " services:", "-  checkout:", "+  orders:", "     retries: 3",
+             "-    timeout: 5"]
+
+    Scenario() \
+        .given(files := [_a_file_with(patch)]) \
+        .when(lambda: it_carries(files, SOME_FILE, setting, None, None)) \
+        .then(_it_was_carried(expected=carried))
 
 
 @pytest.mark.unit

@@ -231,8 +231,8 @@ def _a_key_like_it_moves(hunk: list[str], subject: str, from_state: str, to_stat
     words = _the_words_of(subject)
     needed = min(2, len(words))
 
-    return any(len(words & _the_words_of(key, parent)) >= needed
-               for key, parent in _the_keys_moved(hunk, from_state, to_state))
+    return any(len(words & _the_words_of(moved.key, *moved.under)) >= needed
+               for moved in _the_keys_moved(hunk, from_state, to_state))
 
 
 def _one_key_moves(hunks: list[_Hunk], from_state: str, to_state: str) -> bool:
@@ -243,34 +243,138 @@ def _one_key_moves(hunks: list[_Hunk], from_state: str, to_state: str) -> bool:
                 for moved in _the_keys_moved(hunk.lines, from_state, to_state)}) == 1
 
 
-def _the_keys_moved(hunk: list[str], from_state: str, to_state: str) -> set[tuple[str, str]]:
-    """Each key in `hunk`, with the key it sits under, removed at `from_state`
-    and added at `to_state` under the same parent, each the key's whole value."""
+class _AKey(NamedTuple):
+    """A key, and every name the key it sits under goes by in the diff: both of them
+    where the deploy renamed it, and none where it sits under no key."""
+
+    key: str
+    under: frozenset[str]
+
+
+class _AChangedLine(NamedTuple):
+    """A line the diff removes or adds that sets a key to a value: the marker git put
+    before it, the key, and the value without quotes."""
+
+    marker: str
+    key: _AKey
+    value: str
+
+
+def _the_keys_moved(hunk: list[str], from_state: str, to_state: str) -> set[_AKey]:
+    """Each key in `hunk` removed at `from_state` and added at `to_state` under the
+    same parent, each the key's whole value."""
     keyed = _the_keyed_lines(hunk)
-    left = {(key, parent) for marker, key, value, parent in keyed
-            if marker == "-" and value == from_state}
+    left = {line.key for line in keyed if line.marker == "-" and line.value == from_state}
 
-    return {(key, parent) for marker, key, value, parent in keyed
-            if marker == "+" and value == to_state and (key, parent) in left}
+    return {line.key for line in keyed
+            if line.marker == "+" and line.value == to_state and line.key in left}
 
 
-def _the_keyed_lines(hunk: list[str]) -> list[tuple[str, str, str, str]]:
-    """Each line of `hunk` setting a key to a value: its marker, the key, the
-    value without quotes, and the key it sits under - the nearest line above
-    set in less far that names something, or nothing."""
+def _the_keyed_lines(hunk: list[str]) -> list[_AChangedLine]:
+    """Each line `hunk` removes or adds that sets a key to a value."""
     keyed = []
+
     for at, line in enumerate(hunk):
         found = _A_KEYED_LINE.match(_code_of(line))
-        if found is None:
+        if found is None or not line.startswith(("-", "+")):
             continue
-        indent = _indent_of(line)
-        above = next((hunk[place] for place in range(at - 1, -1, -1)
-                      if _it_names_something(hunk[place]) and _indent_of(hunk[place]) < indent),
-                     None)
-        parent = _A_KEYED_LINE.match(_code_of(above)) if above is not None else None
-        keyed.append((line[:1], found["key"], found["value"].strip("'\""),
-                      parent["key"] if parent is not None else ""))
+
+        above = _the_line_it_sits_under(hunk, at, side=line[:1])
+        parents = [_A_KEYED_LINE.match(_code_of(parent))
+                   for parent in (_before_and_after(hunk, above) if above is not None else [])]
+        keyed.append(_AChangedLine(
+            line[:1],
+            _AKey(found["key"], frozenset(parent["key"] for parent in parents
+                                          if parent is not None)),
+            found["value"].strip("'\"")
+        ))
+
     return keyed
+
+
+def _the_line_it_sits_under(lines: list[str], at: int, *, side: str) -> int | None:
+    """Where the nearest line above the one at `at` is that names something and is set in
+    less far, or `None`. Read in one file alone, as it was for a `side` of `-` and as it
+    became for one of `+`: a line of the other file is above nothing in this one."""
+    return next((place for place in range(at - 1, -1, -1)
+                 if lines[place].startswith((side, " "))
+                 and _it_names_something(lines[place])
+                 and _indent_of(lines[place]) < _indent_of(lines[at])),
+                None)
+
+
+def _before_and_after(lines: list[str], at: int) -> list[str]:
+    """The line at `at`, which opens a section, and the one it was before the deploy or
+    became with it, where the deploy renamed the section.
+
+    A rename is a line taken away and one added in the same run of changed lines, each
+    set in as far and each with something set in under it. Of several, two go together
+    where each is the other's most alike by what is set under it: a deploy may add or
+    take away another section right beside the one it renames."""
+    if lines[at].startswith(" "):
+        return [lines[at]]
+
+    first, end = at, at + 1
+    while first > 0 and lines[first - 1].startswith(("-", "+")):
+        first -= 1
+    while end < len(lines) and lines[end].startswith(("-", "+")):
+        end += 1
+
+    side, other = lines[at][:1], "+" if lines[at].startswith("-") else "-"
+    its_own, the_others = [
+        [place for place in range(first, end)
+         if lines[place].startswith(marker) and _indent_of(lines[place]) == _indent_of(lines[at])
+         and _it_opens_a_section(lines, place)]
+        for marker in (side, other)
+    ]
+    renamed = _the_most_alike(lines, at, the_others)
+
+    return ([lines[at], lines[renamed]]
+            if renamed is not None and _the_most_alike(lines, renamed, its_own) == at
+            else [lines[at]])
+
+
+def _the_most_alike(lines: list[str], at: int, others: list[int]) -> int | None:
+    """Where the section most like the one opened at `at` is opened, of those opened at
+    `others`: the one of whose keys and its own the largest share is in both. Of two as
+    alike, the later, since what follows the run is under it. `None` where there are no
+    others."""
+    its_keys = _the_keys_under(lines, at)
+
+    def alike(other: int) -> tuple[float, int]:
+        the_others_keys = _the_keys_under(lines, other)
+
+        return len(its_keys & the_others_keys) / len(its_keys | the_others_keys), other
+
+    return max(others, key=alike, default=None)
+
+
+def _the_keys_under(lines: list[str], at: int) -> set[str]:
+    """The keys set in under the line at `at`, at any depth, in the file it is a line of. A
+    line that sets no key, as one of a list does, is its own."""
+    under = set()
+
+    for line in lines[at + 1:]:
+        if not line.startswith((lines[at][:1], " ")) or not _it_names_something(line):
+            continue
+
+        if _indent_of(line) <= _indent_of(lines[at]):
+            break
+
+        found = _A_KEYED_LINE.match(_code_of(line))
+        under.add(found["key"] if found is not None else _code_of(line).strip())
+
+    return under
+
+
+def _it_opens_a_section(lines: list[str], at: int) -> bool:
+    """Whether the line at `at` names something and has another set in under it, in the
+    file it is a line of."""
+    after = next((line for line in lines[at + 1:]
+                  if line.startswith((lines[at][:1], " ")) and _it_names_something(line)), None)
+
+    return (_it_names_something(lines[at]) and after is not None
+            and _indent_of(after) > _indent_of(lines[at]))
 
 
 # A line setting a key, flat or nested: `key: value` or `key = value`, the
@@ -305,7 +409,8 @@ def _it_is_the_setting(hunk: _Hunk, at: int, subject: str, parents: list[str]) -
     of the same last name: it names the whole of it, as a flat `a.b = v` does,
     or - walking up from it - each nearest line set in less far names the next
     of its parents in turn, as a nested `a:` over `  b: v` does. A blank line
-    and a comment name nothing, and are walked past.
+    and a comment name nothing, and are walked past. A parent the deploy renamed
+    goes by either name.
 
     A setting far down its section is shown without the line that opens it.
     So where no line of the hunk is set in less far, the section its header
@@ -315,17 +420,15 @@ def _it_is_the_setting(hunk: _Hunk, at: int, subject: str, parents: list[str]) -
     if _names(_code_of(lines[at]), subject):
         return True
 
-    indent = _indent_of(lines[at])
+    side = lines[at][:1]
     for depth, parent in reversed(list(enumerate(parents))):
-        above = next((place for place in range(at - 1, -1, -1)
-                      if _it_names_something(lines[place]) and _indent_of(lines[place]) < indent),
-                     None)
+        above = _the_line_it_sits_under(lines, at, side=side)
         if above is None:
-            return (depth == 0 and _indent_of(section) < indent
+            return (depth == 0 and _indent_of(section) < _indent_of(lines[at])
                     and _names(_code_of(section), parent))
-        if not _names(_code_of(lines[above]), parent):
+        if not any(_names(_code_of(line), parent) for line in _before_and_after(lines, above)):
             return False
-        at, indent = above, _indent_of(lines[above])
+        at = above
 
     return True
 
