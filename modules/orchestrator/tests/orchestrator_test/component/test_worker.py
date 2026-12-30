@@ -125,6 +125,22 @@ AN_UNREADABLE_ENDING = RuntimeError("no such ending")
 SOME_REASON = "LookupError: no such rule"
 
 
+@pytest.fixture
+def an_incident_that_cannot_be_escalated(a_clean_database: None) -> Iterator[None]:
+    """A database that refuses to mark any incident escalated, for one test."""
+    with connect_from_env() as conn:
+        conn.execute("ALTER TABLE incident ADD CONSTRAINT never_escalated "
+                     "CHECK (status <> 'escalated')")
+        conn.commit()
+
+    try:
+        yield
+    finally:
+        with connect_from_env() as conn:
+            conn.execute("ALTER TABLE incident DROP CONSTRAINT never_escalated")
+            conn.commit()
+
+
 @pytest.mark.component
 def test_a_queued_run_is_walked_and_settled_by_the_worker(a_clean_database: None) -> None:
     # Nobody is waiting on an answer: the alert was acknowledged minutes ago
@@ -1276,6 +1292,40 @@ def test_an_escalation_whose_line_cannot_be_written_costs_the_failed_run_nothing
             .then(all_of(
                 _the_run_is_failed(conn, incident_id, reason=RuntimeError.__name__),
                 _the_incident_is(conn, incident_id, IncidentStatus.ESCALATED),
+                _its_actions_are_seen_as(incident_id, [ActionProgress.UNKNOWN])
+            ))
+
+
+@pytest.mark.component
+def test_an_escalation_that_cannot_be_written_costs_the_failed_run_nothing(
+    an_incident_that_cannot_be_escalated: None
+) -> None:
+    # The escalation itself refused, where the case above refuses only the line that
+    # tells of it. The run is still failed, with its reason, and the claim it left
+    # open is still settled.
+    dont_care_alert = Alert(service="kuki-service", alert_name="HighErrorRate")
+    dont_care_worker = "a-worker"
+
+    with connect_from_env() as conn:
+        incident_id = incidents.create(conn, dont_care_alert, at=utc_now())
+        runs.enqueue(conn, incident_id)
+        conn.commit()  # the worker claims it on a connection of its own
+
+        Scenario() \
+            .given(
+                incident_id
+            ) \
+            .when(
+                lambda: worker.take_one_run(
+                    dont_care_worker,
+                    A_GENEROUS_LEASE,
+                    walk=_a_walk_that_claims_an_action_and_fails(),
+                    unwind=_an_unwind_recording_what_it_was_given([]),
+                    **_taken_with()
+                )
+            ) \
+            .then(all_of(
+                _the_run_is_failed(conn, incident_id, reason=RuntimeError.__name__),
                 _its_actions_are_seen_as(incident_id, [ActionProgress.UNKNOWN])
             ))
 

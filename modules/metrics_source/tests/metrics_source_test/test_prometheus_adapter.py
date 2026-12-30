@@ -1439,6 +1439,30 @@ def test_a_memory_limit_of_nought_is_no_limit() -> None:
 
 
 @pytest.mark.unit
+def test_a_cache_that_only_misses_is_not_read_as_no_cache() -> None:
+    # Nought is a reading here, where a memory limit's is none: a cache that stopped
+    # answering is what an incident may be about.
+    some_minute = datetime(2026, 10, 4, 12, 0, tzinfo=UTC)
+
+    Scenario() \
+        .given(
+            prometheus := _a_prometheus_answering({
+                **_every_fixed_query_answering_for(some_minute),
+                QUERY_FOR["cache_hit_ratio"]: [(_the_end_of(some_minute), "0")]
+            })
+        ) \
+        .when(
+            lambda: [bucket.cache_hit_ratio for bucket in buckets_between(
+                SOME_SERVICE, some_minute, some_minute,
+                settings=WATCHING_ONE_SERVICE, reported_by=SOME_SERVICE,
+                get=prometheus, rule_series=None)]
+        ) \
+        .then(
+            the_answer_was([0.0])
+        )
+
+
+@pytest.mark.unit
 @pytest.mark.parametrize(("field", "answered"), [
     ("p95_ms", "NaN"),
     ("p95_ms", "+Inf"),

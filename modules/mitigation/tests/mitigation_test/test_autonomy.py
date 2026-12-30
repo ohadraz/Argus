@@ -476,6 +476,29 @@ def test_an_action_aimed_outside_the_estate_is_refused_for_where_it_was_aimed() 
 
 
 @pytest.mark.unit
+def test_an_action_of_a_kind_nobody_declared_is_refused_wherever_it_is_aimed() -> None:
+    # Aimed out of reach as well, so the answer says which question came first: a kind
+    # nobody argued for is not reported as aimed at the wrong address. The type checker
+    # refuses such a kind too, which is what the ignore is for.
+    a_restart_out_of_reach = _a_restart_of(SOME_SERVICE_NOBODY_LISTED)
+
+    Scenario() \
+        .given(
+            an_action_nobody_declared := a_restart_out_of_reach.model_copy(
+                update={"action_type": "a-kind-nobody-declared"}  # type: ignore[misc]
+            )
+        ) \
+        .when(
+            lambda: admit(
+                an_action_nobody_declared,
+                alerting_service=SOME_SERVICE,
+                dependencies=[]
+            )
+        ) \
+        .then(_it_was_refused_because(Refusal.NOT_A_GENERIC_MITIGATION))
+
+
+@pytest.mark.unit
 def test_an_admission_is_made_by_admit_and_by_nothing_else() -> None:
     # What the write accepts is only worth anything if nothing but the policy
     # can make one. The constructor's key is one nothing outside the policy can

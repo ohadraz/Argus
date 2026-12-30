@@ -1107,6 +1107,31 @@ def test_an_incident_with_no_deploy_recorded_tells_the_agent_of_none() -> None:
 
 
 @pytest.mark.unit
+def test_an_incident_deployed_to_only_since_its_alert_tells_the_agent_of_none() -> None:
+    # A deploy made since the alert is not what ran when it fired, and with none before
+    # it nobody knows what did. The agent is asked all the same.
+    some_service = "kuki"
+
+    Scenario() \
+        .given(
+            an_incident_deployed_to_since := _an_incident_in(
+                IncidentStatus.FIXING,
+                alert=Alert(service=some_service, alert_name="HighErrorRate",
+                            started_at=THE_ALERT_FIRED_AT),
+                deployments=[_a_deploy(A_LATER_REVISION, "2026-09-27T09:30:00Z")]
+            ),
+            the_agent := _AnAgentRememberingWhatItWasAsked()
+        ) \
+        .when(
+            lambda: codefix_node(an_incident_deployed_to_since, the_agent.propose, **_run_with())
+        ) \
+        .then(all_of(
+            _the_agent_was_asked_about_service(the_agent, some_service),
+            _the_agent_was_told_what_ran(the_agent, None)
+        ))
+
+
+@pytest.mark.unit
 def test_an_alert_that_dated_nothing_tells_the_agent_of_none() -> None:
     # With no instant to bound it, the newest deploy could be the walk's own
     # rollback - and Code-Fix would be told of a revision that never caused
@@ -1133,7 +1158,8 @@ def test_an_alert_that_dated_nothing_tells_the_agent_of_none() -> None:
 def test_an_incident_with_no_hypothesis_is_still_asked_about() -> None:
     # A walk can reach here having concluded nothing. Code-Fix is asked anyway,
     # about nothing, because "I looked and found nothing" and "I never looked"
-    # reach the same human and only one of them would be true.
+    # reach the same human and only one of them would be true. The service is what
+    # says it was asked: no hypothesis is also what an agent nobody asked was given.
     Scenario() \
         .given(
             an_incident_that_concluded_nothing := _an_incident_in(IncidentStatus.FIXING),
@@ -1143,9 +1169,12 @@ def test_an_incident_with_no_hypothesis_is_still_asked_about() -> None:
             lambda: codefix_node(an_incident_that_concluded_nothing, the_agent.propose,
                                  **_run_with())
         ) \
-        .then(
+        .then(all_of(
+            _the_agent_was_asked_about_service(
+                the_agent, an_incident_that_concluded_nothing.alert.service
+            ),
             _the_agent_was_asked_about(the_agent, None)
-        )
+        ))
 
 
 @pytest.mark.unit

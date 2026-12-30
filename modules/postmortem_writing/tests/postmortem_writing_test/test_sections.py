@@ -519,6 +519,26 @@ def test_a_revision_blamed_by_name_moved_from_the_one_deployed_before_it() -> No
 
 
 @pytest.mark.unit
+def test_a_flag_switched_between_two_deploys_is_not_what_the_second_replaced() -> None:
+    # The change just before a deploy need not be a deploy, and only a deploy puts out
+    # a revision that another can replace.
+    Scenario() \
+        .given(
+            evidence := an_evidence_bundle(
+                candidates=[a_candidate("dont care", subject=SOME_REVISION)],
+                changes=[_a_deploy_of(SOME_EARLIER_REVISION, at="2026-10-15T15:41:00Z"),
+                         _a_change_to(SOME_FLAG, at="2026-10-15T17:41:00Z"),
+                         _a_deploy_of(SOME_REVISION, at="2026-10-15T19:41:00Z")])
+        ) \
+        .when(
+            lambda: _the_move(trigger_of(evidence))
+        ) \
+        .then(
+            the_answer_was((SOME_EARLIER_REVISION, SOME_REVISION))
+        )
+
+
+@pytest.mark.unit
 def test_a_revision_blamed_by_name_with_no_deploy_read_before_it_moved_from_unknown() -> None:
     # What it put out is its own; what it replaced is only known where that
     # deploy was read, and is not guessed.

@@ -141,6 +141,22 @@ def test_a_setting_named_in_words_is_carried_by_a_key_that_shares_them(
 
 
 @pytest.mark.unit
+@pytest.mark.parametrize(("setting", "patch", "carried"), [
+    ("timeout", [A_HEADER, " gateway:", "-  requestTimeout: 5", "+  requestTimeout: 1"], True),
+    ("orders timeout", [A_HEADER, " services:", "   checkout:", "     retries: 3",
+                        "-  orders:", "-    timeout: 5", "+    timeout: 1"], False)
+], ids=["a-name-of-one-word", "a-section-taken-out-right-above-it"])
+def test_a_setting_named_in_words_is_looked_for_in_a_key_and_the_section_it_is_in(
+        setting: str, patch: list[str], *, carried: bool) -> None:
+    # A name of one word has no second to share. And the timeout added is checkout's:
+    # the line that opened orders is above it in the diff, and in no file.
+    Scenario() \
+        .given(files := [_a_file_with(patch)]) \
+        .when(lambda: it_carries(files, NO_FILE_NAMED, setting, "5", "1")) \
+        .then(_it_was_carried(expected=carried))
+
+
+@pytest.mark.unit
 @pytest.mark.parametrize(("path", "carried"), [(SOME_FILE, True), (ANOTHER_FILE, False)],
                          ids=["the-file-it-moved-in", "another-file"])
 @pytest.mark.parametrize("states", [("6379", "6380"), (None, None)],
