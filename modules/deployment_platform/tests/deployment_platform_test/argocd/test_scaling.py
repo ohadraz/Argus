@@ -75,12 +75,9 @@ from deployment_platform import (
 )
 from deployment_platform.argocd.scaling import (
     AlreadyAtItsLargest,
+    ScaleOutsOnArgoCd,
     ScaleRefused,
     plan_scale_out,
-    restore_replica_count,
-    scale_out,
-    still_argus_s,
-    whether_it_was_made,
 )
 from deployment_platform.argocd.server import ArgoCdServer, Autoscaler, MarkedObject, MarkFound
 from evidence_contract import RolloutProgress
@@ -97,6 +94,7 @@ from deployment_platform_test.framework.assertions import (
     the_sync_policy_was_not_touched,
     the_time_was_read_first,
 )
+from deployment_platform_test.framework.deploying import every_service_deployed
 from deployment_platform_test.framework.marks import (
     ANOTHER_CLAIM,
     THE_MOMENT_A_MARK_SAYS,
@@ -185,6 +183,11 @@ def _running(replicas: int) -> RolloutProgress:
         is_paused=False,
         has_failed=False
     )
+
+
+def _scale_outs(platform: ArgoCdServer, *, most: int = THE_MOST) -> ScaleOutsOnArgoCd:
+    """The scale-outs on `platform`, where Argus may ask for `most` replicas of the service."""
+    return ScaleOutsOnArgoCd(platform, every_service_deployed(most_replicas=most))
 
 
 def a_platform(replicas: int = THE_COUNT_RUNNING,
@@ -458,7 +461,7 @@ def test_a_scale_out_asks_for_the_count_its_plan_asked_for() -> None:
 
     Scenario() \
         .given(a_plan := _a_plan(was_reconciling_itself=True)) \
-        .when(lambda: scale_out(a_plan, platform, SOME_MARK, most=THE_MOST)) \
+        .when(lambda: _scale_outs(platform).make(a_plan, SOME_MARK)) \
         .then(_it_asked_for(platform, replicas=TWICE_THAT))
 
 
@@ -468,7 +471,7 @@ def test_a_scale_out_answers_with_the_descriptor_its_plan_carried() -> None:
 
     Scenario() \
         .given(a_plan := _a_plan(was_reconciling_itself=True)) \
-        .when(lambda: scale_out(a_plan, platform, SOME_MARK, most=THE_MOST)) \
+        .when(lambda: _scale_outs(platform).make(a_plan, SOME_MARK)) \
         .then(_it_answered_with(a_plan.descriptor))
 
 
@@ -482,7 +485,7 @@ def test_reconciliation_is_suspended_before_the_count_is_changed() -> None:
 
     Scenario() \
         .given(a_plan := _a_plan(was_reconciling_itself=True)) \
-        .when(lambda: scale_out(a_plan, platform, SOME_MARK, most=THE_MOST)) \
+        .when(lambda: _scale_outs(platform).make(a_plan, SOME_MARK)) \
         .then(it_was_asked_in_order(platform, "suspend_sync", "scale"))
 
 
@@ -494,7 +497,7 @@ def test_every_write_a_scale_out_makes_carries_its_actions_mark() -> None:
 
     Scenario() \
         .given(a_plan := _a_plan(was_reconciling_itself=True)) \
-        .when(lambda: scale_out(a_plan, platform, SOME_MARK, most=THE_MOST)) \
+        .when(lambda: _scale_outs(platform).make(a_plan, SOME_MARK)) \
         .then(all_of(
             every_write_carried(platform, "suspend_sync", SOME_MARK),
             every_write_carried(platform, "scale", SOME_MARK)
@@ -507,7 +510,7 @@ def test_an_application_nobody_was_reconciling_is_left_alone() -> None:
 
     Scenario() \
         .given(a_plan := _a_plan(was_reconciling_itself=False)) \
-        .when(lambda: scale_out(a_plan, platform, SOME_MARK, most=THE_MOST)) \
+        .when(lambda: _scale_outs(platform).make(a_plan, SOME_MARK)) \
         .then(the_sync_policy_was_not_touched(platform))
 
 
@@ -520,7 +523,7 @@ def test_a_count_where_the_plan_found_it_under_another_claims_mark_is_written() 
 
     Scenario() \
         .given(a_plan := _a_plan(was_reconciling_itself=True)) \
-        .when(lambda: scale_out(a_plan, platform, SOME_MARK, most=THE_MOST)) \
+        .when(lambda: _scale_outs(platform).make(a_plan, SOME_MARK)) \
         .then(_it_asked_for(platform, replicas=TWICE_THAT))
 
 
@@ -542,7 +545,7 @@ def test_a_scale_out_this_claim_already_made_is_answered_as_made_and_writes_noth
 
     Scenario() \
         .given(a_plan := _a_plan(was_reconciling_itself=was_reconciling_itself)) \
-        .when(lambda: scale_out(a_plan, platform, SOME_MARK, most=THE_MOST)) \
+        .when(lambda: _scale_outs(platform).make(a_plan, SOME_MARK)) \
         .then(all_of(
             _nothing_was_written(platform),
             _it_answered_with(a_plan.descriptor)
@@ -561,7 +564,7 @@ def test_a_scale_out_already_made_is_answered_as_made_though_less_may_be_asked_f
 
     Scenario() \
         .given(a_plan := _a_plan(was_reconciling_itself=True)) \
-        .when(lambda: scale_out(a_plan, platform, SOME_MARK, most=a_limit_lowered_since)) \
+        .when(lambda: _scale_outs(platform, most=a_limit_lowered_since).make(a_plan, SOME_MARK)) \
         .then(all_of(
             _nothing_was_written(platform),
             _it_answered_with(a_plan.descriptor)
@@ -582,7 +585,7 @@ def test_a_count_at_what_the_plan_asked_for_without_this_claims_mark_is_changed_
 
     Scenario() \
         .given(a_plan := _a_plan(was_reconciling_itself=True)) \
-        .when(attempting(lambda: scale_out(a_plan, platform, SOME_MARK, most=THE_MOST))) \
+        .when(attempting(lambda: _scale_outs(platform).make(a_plan, SOME_MARK))) \
         .then(all_of(
             it_was_refused_as_changed_since(),
             its_change_is_said_performed(expected=False),
@@ -607,7 +610,7 @@ def test_a_count_under_this_claims_mark_but_not_what_it_asked_for_is_changed_sin
 
     Scenario() \
         .given(a_plan := _a_plan(was_reconciling_itself=True)) \
-        .when(attempting(lambda: scale_out(a_plan, platform, SOME_MARK, most=THE_MOST))) \
+        .when(attempting(lambda: _scale_outs(platform).make(a_plan, SOME_MARK))) \
         .then(all_of(
             it_was_refused_as_changed_since(),
             its_change_is_said_performed(expected=True),
@@ -626,7 +629,7 @@ def test_a_count_moved_where_sync_was_already_off_is_still_this_claims_to_put_ba
 
     Scenario() \
         .given(a_plan := _a_plan(was_reconciling_itself=False)) \
-        .when(attempting(lambda: scale_out(a_plan, platform, SOME_MARK, most=THE_MOST))) \
+        .when(attempting(lambda: _scale_outs(platform).make(a_plan, SOME_MARK))) \
         .then(all_of(
             it_was_refused_as_changed_since(),
             its_change_is_said_performed(expected=True),
@@ -643,7 +646,7 @@ def test_a_count_somebody_set_since_the_plan_is_refused_before_anything_is_writt
 
     Scenario() \
         .given(a_plan := _a_plan(was_reconciling_itself=True)) \
-        .when(attempting(lambda: scale_out(a_plan, platform, SOME_MARK, most=THE_MOST))) \
+        .when(attempting(lambda: _scale_outs(platform).make(a_plan, SOME_MARK))) \
         .then(all_of(
             it_was_refused_as_changed_since(),
             its_change_is_said_performed(expected=False),
@@ -664,7 +667,7 @@ def test_a_count_somebody_set_under_this_claims_suspension_leaves_the_suspension
 
     Scenario() \
         .given(a_plan := _a_plan(was_reconciling_itself=True)) \
-        .when(attempting(lambda: scale_out(a_plan, platform, SOME_MARK, most=THE_MOST))) \
+        .when(attempting(lambda: _scale_outs(platform).make(a_plan, SOME_MARK))) \
         .then(all_of(
             it_was_refused_as_changed_since(),
             its_change_is_said_performed(expected=False),
@@ -684,7 +687,7 @@ def test_a_sync_somebody_turned_off_where_a_scale_out_is_made_is_refused_naming_
 
     Scenario() \
         .given(a_plan := _a_plan(was_reconciling_itself=True)) \
-        .when(attempting(lambda: scale_out(a_plan, platform, SOME_MARK, most=THE_MOST))) \
+        .when(attempting(lambda: _scale_outs(platform).make(a_plan, SOME_MARK))) \
         .then(all_of(
             it_was_refused_as_changed_since(),
             the_error_mentioned("without this action's mark on the sync"),
@@ -702,7 +705,7 @@ def test_a_scale_out_made_and_undone_since_is_refused_saying_so() -> None:
 
     Scenario() \
         .given(a_plan := _a_plan(was_reconciling_itself=True)) \
-        .when(attempting(lambda: scale_out(a_plan, platform, SOME_MARK, most=THE_MOST))) \
+        .when(attempting(lambda: _scale_outs(platform).make(a_plan, SOME_MARK))) \
         .then(all_of(
             it_was_refused_as_changed_since(),
             its_change_is_said_performed(expected=True),
@@ -726,7 +729,7 @@ def test_a_scale_out_half_undone_since_is_not_said_to_be_where_it_was_found(
 
     Scenario() \
         .given(a_plan := _a_plan(was_reconciling_itself=True)) \
-        .when(attempting(lambda: scale_out(a_plan, platform, SOME_MARK, most=THE_MOST))) \
+        .when(attempting(lambda: _scale_outs(platform).make(a_plan, SOME_MARK))) \
         .then(all_of(
             it_was_refused_as_changed_since(),
             the_error_mentioned("which is not where"),
@@ -743,7 +746,7 @@ def test_a_suspension_alone_made_and_undone_since_is_refused_saying_so() -> None
 
     Scenario() \
         .given(a_plan := _a_plan(was_reconciling_itself=True)) \
-        .when(attempting(lambda: scale_out(a_plan, platform, SOME_MARK, most=THE_MOST))) \
+        .when(attempting(lambda: _scale_outs(platform).make(a_plan, SOME_MARK))) \
         .then(all_of(
             it_was_refused_as_changed_since(),
             its_change_is_said_performed(expected=False),
@@ -764,7 +767,7 @@ def test_a_count_somebody_sets_while_the_sync_is_read_is_not_written_over() -> N
 
     Scenario() \
         .given(a_plan := _a_plan(was_reconciling_itself=True)) \
-        .when(attempting(lambda: scale_out(a_plan, platform, SOME_MARK, most=THE_MOST))) \
+        .when(attempting(lambda: _scale_outs(platform).make(a_plan, SOME_MARK))) \
         .then(all_of(
             it_was_refused_as_changed_since(),
             the_error_mentioned(f"[{A_COUNT_SOMEBODY_SET}]"),
@@ -787,7 +790,7 @@ def test_a_count_somebody_set_to_what_the_plan_asks_for_is_refused_naming_the_mi
 
     Scenario() \
         .given(a_plan := _a_plan(was_reconciling_itself=True)) \
-        .when(attempting(lambda: scale_out(a_plan, platform, SOME_MARK, most=THE_MOST))) \
+        .when(attempting(lambda: _scale_outs(platform).make(a_plan, SOME_MARK))) \
         .then(all_of(
             it_was_refused_as_changed_since(),
             its_change_is_said_performed(expected=False),
@@ -808,7 +811,7 @@ def test_a_plan_asking_past_the_ceiling_is_refused_by_the_write() -> None:
 
     Scenario() \
         .given(a_plan := _a_plan_asking_for(past_the_ceiling)) \
-        .when(attempting(lambda: scale_out(a_plan, platform, SOME_MARK, most=THE_MOST))) \
+        .when(attempting(lambda: _scale_outs(platform).make(a_plan, SOME_MARK))) \
         .then(all_of(
             it_was_refused_as(ScaleRefused),
             it_left_behind(None),
@@ -828,7 +831,7 @@ def test_a_re_ask_of_a_plan_the_rule_does_not_give_still_carries_the_suspension(
 
     Scenario() \
         .given(a_plan := _a_plan_asking_for(past_the_doubling)) \
-        .when(attempting(lambda: scale_out(a_plan, platform, SOME_MARK, most=THE_MOST))) \
+        .when(attempting(lambda: _scale_outs(platform).make(a_plan, SOME_MARK))) \
         .then(all_of(
             it_was_refused_as(ScaleRefused),
             what_it_left_is_known(expected=True),
@@ -846,7 +849,7 @@ def test_a_plan_the_rule_does_not_give_is_not_judged_on_a_platform_that_cannot_b
 
     Scenario() \
         .given(a_plan := _a_plan_asking_for(TWICE_THAT + 1)) \
-        .when(attempting(lambda: scale_out(a_plan, platform, SOME_MARK, most=THE_MOST))) \
+        .when(attempting(lambda: _scale_outs(platform).make(a_plan, SOME_MARK))) \
         .then(all_of(
             it_was_refused_as(ScaleRefused),
             it_is_refused_as_unreachable(expected=True),
@@ -871,7 +874,7 @@ def test_a_plan_asking_for_anything_but_the_doubling_is_refused_by_the_write(
 
     Scenario() \
         .given(a_plan := _a_plan_asking_for(replicas)) \
-        .when(attempting(lambda: scale_out(a_plan, platform, SOME_MARK, most=THE_MOST))) \
+        .when(attempting(lambda: _scale_outs(platform).make(a_plan, SOME_MARK))) \
         .then(all_of(
             it_was_refused_as(ScaleRefused),
             it_is_refused_as_unreachable(expected=False),
@@ -890,7 +893,7 @@ def test_a_sync_this_claim_suspended_is_not_suspended_again() -> None:
 
     Scenario() \
         .given(a_plan := _a_plan(was_reconciling_itself=True)) \
-        .when(lambda: scale_out(a_plan, platform, SOME_MARK, most=THE_MOST)) \
+        .when(lambda: _scale_outs(platform).make(a_plan, SOME_MARK)) \
         .then(all_of(
             the_sync_policy_was_not_touched(platform),
             _it_asked_for(platform, replicas=TWICE_THAT)
@@ -911,7 +914,7 @@ def test_a_sync_suspended_since_the_plan_without_this_claims_mark_is_changed_sin
 
     Scenario() \
         .given(a_plan := _a_plan(was_reconciling_itself=True)) \
-        .when(attempting(lambda: scale_out(a_plan, platform, SOME_MARK, most=THE_MOST))) \
+        .when(attempting(lambda: _scale_outs(platform).make(a_plan, SOME_MARK))) \
         .then(all_of(
             it_was_refused_as_changed_since(),
             its_change_is_said_performed(expected=False),
@@ -928,7 +931,7 @@ def test_a_sync_running_again_under_this_claims_mark_is_changed_since() -> None:
 
     Scenario() \
         .given(a_plan := _a_plan(was_reconciling_itself=True)) \
-        .when(attempting(lambda: scale_out(a_plan, platform, SOME_MARK, most=THE_MOST))) \
+        .when(attempting(lambda: _scale_outs(platform).make(a_plan, SOME_MARK))) \
         .then(all_of(
             it_was_refused_as_changed_since(),
             its_change_is_said_performed(expected=False),
@@ -944,7 +947,7 @@ def test_a_sync_turned_on_since_a_plan_that_found_it_off_is_changed_since() -> N
 
     Scenario() \
         .given(a_plan := _a_plan(was_reconciling_itself=False)) \
-        .when(attempting(lambda: scale_out(a_plan, platform, SOME_MARK, most=THE_MOST))) \
+        .when(attempting(lambda: _scale_outs(platform).make(a_plan, SOME_MARK))) \
         .then(all_of(
             it_was_refused_as_changed_since(),
             its_change_is_said_performed(expected=False),
@@ -961,7 +964,7 @@ def test_a_count_an_autoscaler_moved_since_the_plan_is_scaled_out_from_where_it_
 
     Scenario() \
         .given(a_plan := _a_plan(was_reconciling_itself=True)) \
-        .when(lambda: scale_out(a_plan, platform, SOME_MARK, most=THE_MOST)) \
+        .when(lambda: _scale_outs(platform).make(a_plan, SOME_MARK)) \
         .then(all_of(
             _it_asked_for(platform, replicas=TWICE_THE_AUTOSCALER_S_COUNT),
             _it_answered_with(ReplicaUndo(
@@ -984,7 +987,7 @@ def test_a_count_an_autoscaler_moved_to_the_ceiling_is_refused_as_exhausted() ->
 
     Scenario() \
         .given(a_plan := _a_plan(was_reconciling_itself=True)) \
-        .when(attempting(lambda: scale_out(a_plan, platform, SOME_MARK, most=THE_MOST))) \
+        .when(attempting(lambda: _scale_outs(platform).make(a_plan, SOME_MARK))) \
         .then(all_of(
             an_error_was_raised(AlreadyAtItsLargest),
             its_kind_is(ChangeRefusalKind.EXHAUSTED),
@@ -1004,7 +1007,7 @@ def test_a_re_ask_whose_autoscaler_reached_the_ceiling_still_carries_the_suspens
 
     Scenario() \
         .given(a_plan := _a_plan(was_reconciling_itself=True)) \
-        .when(attempting(lambda: scale_out(a_plan, platform, SOME_MARK, most=THE_MOST))) \
+        .when(attempting(lambda: _scale_outs(platform).make(a_plan, SOME_MARK))) \
         .then(all_of(
             it_was_refused_as(ScaleRefused),
             what_it_left_is_known(expected=True),
@@ -1032,7 +1035,7 @@ def test_a_scale_out_under_an_autoscaler_carrying_this_claims_mark_is_answered_a
 
     Scenario() \
         .given(a_plan := _a_plan(was_reconciling_itself=True)) \
-        .when(lambda: scale_out(a_plan, platform, SOME_MARK, most=THE_MOST)) \
+        .when(lambda: _scale_outs(platform).make(a_plan, SOME_MARK)) \
         .then(all_of(
             _nothing_was_written(platform),
             _it_answered_with(a_plan.descriptor)
@@ -1050,7 +1053,7 @@ def test_a_scale_out_that_could_not_read_what_is_there_now_writes_nothing(read: 
 
     Scenario() \
         .given(a_plan := _a_plan(was_reconciling_itself=True)) \
-        .when(attempting(lambda: scale_out(a_plan, platform, SOME_MARK, most=THE_MOST))) \
+        .when(attempting(lambda: _scale_outs(platform).make(a_plan, SOME_MARK))) \
         .then(all_of(
             it_was_refused_as(ScaleRefused),
             what_it_left_is_known(expected=True),
@@ -1065,7 +1068,7 @@ def test_every_write_a_restore_makes_carries_its_mark() -> None:
 
     Scenario() \
         .given(a_descriptor := _a_descriptor(was_reconciling_itself=True)) \
-        .when(lambda: restore_replica_count(a_descriptor, platform, SOME_MARK, most=THE_MOST)) \
+        .when(lambda: _scale_outs(platform).put_back(a_descriptor, SOME_MARK)) \
         .then(all_of(
             every_write_carried(platform, "scale", SOME_MARK),
             every_write_carried(platform, "resume_sync", SOME_MARK)
@@ -1078,7 +1081,7 @@ def test_restoring_puts_back_the_count_that_was_running() -> None:
 
     Scenario() \
         .given(a_descriptor := _a_descriptor(was_reconciling_itself=True)) \
-        .when(lambda: restore_replica_count(a_descriptor, platform, SOME_MARK, most=THE_MOST)) \
+        .when(lambda: _scale_outs(platform).put_back(a_descriptor, SOME_MARK)) \
         .then(all_of(
             _it_asked_for(platform, replicas=THE_COUNT_RUNNING),
             _it_reports_restored(count=True, automated_sync=True)
@@ -1093,7 +1096,7 @@ def test_restoring_turns_reconciliation_back_on_after_the_count() -> None:
 
     Scenario() \
         .given(a_descriptor := _a_descriptor(was_reconciling_itself=True)) \
-        .when(lambda: restore_replica_count(a_descriptor, platform, SOME_MARK, most=THE_MOST)) \
+        .when(lambda: _scale_outs(platform).put_back(a_descriptor, SOME_MARK)) \
         .then(it_was_asked_in_order(platform, "scale", "resume_sync"))
 
 
@@ -1103,7 +1106,7 @@ def test_restoring_leaves_reconciliation_off_where_argus_found_it_off() -> None:
 
     Scenario() \
         .given(a_descriptor := _a_descriptor(was_reconciling_itself=False)) \
-        .when(lambda: restore_replica_count(a_descriptor, platform, SOME_MARK, most=THE_MOST)) \
+        .when(lambda: _scale_outs(platform).put_back(a_descriptor, SOME_MARK)) \
         .then(all_of(
             the_sync_policy_was_not_touched(platform),
             _it_reports_restored(count=True, automated_sync=True)
@@ -1120,7 +1123,7 @@ def test_a_restore_that_only_managed_the_count_says_so() -> None:
 
     Scenario() \
         .given(a_descriptor := _a_descriptor(was_reconciling_itself=True)) \
-        .when(lambda: restore_replica_count(a_descriptor, platform, SOME_MARK, most=THE_MOST)) \
+        .when(lambda: _scale_outs(platform).put_back(a_descriptor, SOME_MARK)) \
         .then(_it_reports_restored(count=True, automated_sync=False))
 
 
@@ -1132,7 +1135,7 @@ def test_a_restore_that_could_not_reach_the_platform_at_all_says_so() -> None:
 
     Scenario() \
         .given(a_descriptor := _a_descriptor(was_reconciling_itself=True)) \
-        .when(lambda: restore_replica_count(a_descriptor, platform, SOME_MARK, most=THE_MOST)) \
+        .when(lambda: _scale_outs(platform).put_back(a_descriptor, SOME_MARK)) \
         .then(_it_reports_restored(count=False, automated_sync=False))
 
 
@@ -1143,7 +1146,7 @@ def test_a_count_still_argus_s_is_put_back_and_said_to_be_nobody_else_s() -> Non
 
     Scenario() \
         .given(a_descriptor := _a_descriptor(was_reconciling_itself=True)) \
-        .when(lambda: restore_replica_count(a_descriptor, platform, SOME_MARK, most=THE_MOST)) \
+        .when(lambda: _scale_outs(platform).put_back(a_descriptor, SOME_MARK)) \
         .then(all_of(
             _it_asked_for(platform, replicas=THE_COUNT_RUNNING),
             _it_reports_restored(count=True, automated_sync=True),
@@ -1160,7 +1163,7 @@ def test_a_count_already_back_where_argus_found_it_is_not_written_again() -> Non
 
     Scenario() \
         .given(a_descriptor := _a_descriptor(was_reconciling_itself=True)) \
-        .when(lambda: restore_replica_count(a_descriptor, platform, SOME_MARK, most=THE_MOST)) \
+        .when(lambda: _scale_outs(platform).put_back(a_descriptor, SOME_MARK)) \
         .then(all_of(
             _the_count_was_not_written(platform),
             every_write_carried(platform, "resume_sync", SOME_MARK),
@@ -1178,7 +1181,7 @@ def test_a_count_somebody_set_since_is_left_as_they_set_it() -> None:
 
     Scenario() \
         .given(a_descriptor := _a_descriptor(was_reconciling_itself=True)) \
-        .when(lambda: restore_replica_count(a_descriptor, platform, SOME_MARK, most=THE_MOST)) \
+        .when(lambda: _scale_outs(platform).put_back(a_descriptor, SOME_MARK)) \
         .then(all_of(
             _nothing_was_written(platform),
             it_was_left_because(f"[{A_COUNT_SOMEBODY_SET}]", "neither the")
@@ -1205,7 +1208,7 @@ def test_a_count_left_as_somebody_set_it_says_whether_argus_s_suspension_still_s
 
     Scenario() \
         .given(a_descriptor := _a_descriptor(was_reconciling_itself=was_reconciling_itself)) \
-        .when(lambda: restore_replica_count(a_descriptor, platform, SOME_MARK, most=THE_MOST)) \
+        .when(lambda: _scale_outs(platform).put_back(a_descriptor, SOME_MARK)) \
         .then(all_of(
             _nothing_was_written(platform),
             the_suspension_is_said_to_stand(expected=still_suspended)
@@ -1223,7 +1226,7 @@ def test_a_count_somebody_sets_while_the_mark_is_read_is_left_as_they_set_it() -
 
     Scenario() \
         .given(a_descriptor := _a_descriptor(was_reconciling_itself=True)) \
-        .when(lambda: restore_replica_count(a_descriptor, platform, SOME_MARK, most=THE_MOST)) \
+        .when(lambda: _scale_outs(platform).put_back(a_descriptor, SOME_MARK)) \
         .then(all_of(
             _nothing_was_written(platform),
             it_was_left_because(f"[{A_COUNT_SOMEBODY_SET}]"),
@@ -1244,7 +1247,7 @@ def test_the_count_argus_asked_for_set_by_somebody_else_is_left_as_they_set_it(
 
     Scenario() \
         .given(a_descriptor := _a_descriptor(was_reconciling_itself=True)) \
-        .when(lambda: restore_replica_count(a_descriptor, platform, SOME_MARK, most=THE_MOST)) \
+        .when(lambda: _scale_outs(platform).put_back(a_descriptor, SOME_MARK)) \
         .then(all_of(
             _nothing_was_written(platform),
             it_was_left_because(f"[{TWICE_THAT}]", "without this action's mark"),
@@ -1264,7 +1267,7 @@ def test_the_count_argus_asked_for_set_by_somebody_else_is_said_to_miss_the_mark
 
     Scenario() \
         .given(a_descriptor := _a_descriptor(was_reconciling_itself=True)) \
-        .when(lambda: still_argus_s(a_descriptor, platform, THIS_CLAIM, most=THE_MOST)) \
+        .when(lambda: _scale_outs(platform).still_argus_s(a_descriptor, THIS_CLAIM)) \
         .then(it_was_changed_since(f"[{TWICE_THAT}]", "without this action's mark"))
 
 
@@ -1282,7 +1285,7 @@ def test_a_count_argus_never_moved_needs_no_mark_for_the_sync_to_be_put_back(
 
     Scenario() \
         .given(a_descriptor := _a_descriptor(was_reconciling_itself=True)) \
-        .when(lambda: restore_replica_count(a_descriptor, platform, SOME_MARK, most=THE_MOST)) \
+        .when(lambda: _scale_outs(platform).put_back(a_descriptor, SOME_MARK)) \
         .then(all_of(
             _the_count_was_not_written(platform),
             every_write_carried(platform, "resume_sync", SOME_MARK),
@@ -1301,7 +1304,7 @@ def test_a_count_an_autoscaler_owns_is_left_to_it_and_the_sync_is_put_back() -> 
 
     Scenario() \
         .given(a_descriptor := _a_descriptor(was_reconciling_itself=True)) \
-        .when(lambda: restore_replica_count(a_descriptor, platform, SOME_MARK, most=THE_MOST)) \
+        .when(lambda: _scale_outs(platform).put_back(a_descriptor, SOME_MARK)) \
         .then(all_of(
             _the_count_was_not_written(platform),
             every_write_carried(platform, "resume_sync", SOME_MARK),
@@ -1316,7 +1319,7 @@ def test_a_count_an_autoscaler_owns_leaves_reconciliation_off_where_argus_found_
 
     Scenario() \
         .given(a_descriptor := _a_descriptor(was_reconciling_itself=False)) \
-        .when(lambda: restore_replica_count(a_descriptor, platform, SOME_MARK, most=THE_MOST)) \
+        .when(lambda: _scale_outs(platform).put_back(a_descriptor, SOME_MARK)) \
         .then(all_of(
             _the_count_was_not_written(platform),
             the_sync_policy_was_not_touched(platform),
@@ -1335,7 +1338,7 @@ def test_a_restore_that_could_not_read_whose_the_count_is_writes_nothing(read: s
 
     Scenario() \
         .given(a_descriptor := _a_descriptor(was_reconciling_itself=True)) \
-        .when(lambda: restore_replica_count(a_descriptor, platform, SOME_MARK, most=THE_MOST)) \
+        .when(lambda: _scale_outs(platform).put_back(a_descriptor, SOME_MARK)) \
         .then(all_of(
             _nothing_was_written(platform),
             _it_reports_restored(count=False, automated_sync=False),
@@ -1353,7 +1356,7 @@ def test_a_restore_that_could_not_read_whether_sync_is_back_on_writes_nothing() 
 
     Scenario() \
         .given(a_descriptor := _a_descriptor(was_reconciling_itself=True)) \
-        .when(lambda: restore_replica_count(a_descriptor, platform, SOME_MARK, most=THE_MOST)) \
+        .when(lambda: _scale_outs(platform).put_back(a_descriptor, SOME_MARK)) \
         .then(all_of(
             _nothing_was_written(platform),
             _it_reports_restored(count=False, automated_sync=False),
@@ -1374,7 +1377,7 @@ def test_a_scale_out_recorded_without_the_count_it_asked_for_is_not_written_over
 
     Scenario() \
         .given(from_before) \
-        .when(lambda: restore_replica_count(from_before, platform, SOME_MARK, most=THE_MOST)) \
+        .when(lambda: _scale_outs(platform).put_back(from_before, SOME_MARK)) \
         .then(all_of(
             _nothing_was_written(platform),
             _it_reports_restored(count=False, automated_sync=False),
@@ -1392,7 +1395,7 @@ def test_a_platform_unavailable_when_sync_is_suspended_is_reported_as_unreachabl
 
     Scenario() \
         .given(a_plan := _a_plan(was_reconciling_itself=True)) \
-        .when(attempting(lambda: scale_out(a_plan, platform, SOME_MARK, most=THE_MOST))) \
+        .when(attempting(lambda: _scale_outs(platform).make(a_plan, SOME_MARK))) \
         .then(_it_is_reported_as_an_unreachable_platform())
 
 
@@ -1408,7 +1411,7 @@ def test_a_platform_that_died_before_a_scale_out_that_changed_nothing_is_unreach
 
     Scenario() \
         .given(a_plan := _a_plan(was_reconciling_itself=False)) \
-        .when(attempting(lambda: scale_out(a_plan, platform, SOME_MARK, most=THE_MOST))) \
+        .when(attempting(lambda: _scale_outs(platform).make(a_plan, SOME_MARK))) \
         .then(_it_is_reported_as_an_unreachable_platform())
 
 
@@ -1426,7 +1429,7 @@ def test_a_scale_out_that_left_sync_suspended_says_so_and_still_reports_the_plat
 
     Scenario() \
         .given(a_plan := _a_plan(was_reconciling_itself=True)) \
-        .when(attempting(lambda: scale_out(a_plan, platform, SOME_MARK, most=THE_MOST))) \
+        .when(attempting(lambda: _scale_outs(platform).make(a_plan, SOME_MARK))) \
         .then(all_of(
             _it_is_reported_as_an_unreachable_platform(),
             it_left_behind(THE_SUSPENSION)
@@ -1442,7 +1445,7 @@ def test_a_suspension_whose_answer_was_lost_is_not_said_to_have_changed_nothing(
 
     Scenario() \
         .given(a_plan := _a_plan(was_reconciling_itself=True)) \
-        .when(attempting(lambda: scale_out(a_plan, platform, SOME_MARK, most=THE_MOST))) \
+        .when(attempting(lambda: _scale_outs(platform).make(a_plan, SOME_MARK))) \
         .then(all_of(
             it_was_refused_as(ScaleRefused),
             it_is_refused_as_unreachable(expected=False),
@@ -1461,7 +1464,7 @@ def test_a_scale_out_rejected_after_sync_was_suspended_says_the_suspension_is_le
 
     Scenario() \
         .given(a_plan := _a_plan(was_reconciling_itself=True)) \
-        .when(attempting(lambda: scale_out(a_plan, platform, SOME_MARK, most=THE_MOST))) \
+        .when(attempting(lambda: _scale_outs(platform).make(a_plan, SOME_MARK))) \
         .then(all_of(
             it_is_refused_as_unreachable(expected=False),
             what_it_left_is_known(expected=True),
@@ -1479,7 +1482,7 @@ def test_a_scale_out_whose_answer_was_lost_carries_the_suspension_and_no_more() 
 
     Scenario() \
         .given(a_plan := _a_plan(was_reconciling_itself=True)) \
-        .when(attempting(lambda: scale_out(a_plan, platform, SOME_MARK, most=THE_MOST))) \
+        .when(attempting(lambda: _scale_outs(platform).make(a_plan, SOME_MARK))) \
         .then(all_of(
             it_is_refused_as_unreachable(expected=False),
             what_it_left_is_known(expected=False),
@@ -1497,7 +1500,7 @@ def test_a_platform_that_answered_and_refused_is_not_reported_as_unreachable() -
 
     Scenario() \
         .given(a_plan := _a_plan(was_reconciling_itself=False)) \
-        .when(attempting(lambda: scale_out(a_plan, platform, SOME_MARK, most=THE_MOST))) \
+        .when(attempting(lambda: _scale_outs(platform).make(a_plan, SOME_MARK))) \
         .then(_it_is_not_reported_as_an_unreachable_platform())
 
 
@@ -1511,7 +1514,7 @@ def test_a_scale_out_is_logged(caplog: pytest.LogCaptureFixture) -> None:
             calling(lambda: caplog.set_level(logging.INFO)),
             a_plan := _a_plan(was_reconciling_itself=True)
         ) \
-        .when(lambda: scale_out(a_plan, platform, SOME_MARK, most=THE_MOST)) \
+        .when(lambda: _scale_outs(platform).make(a_plan, SOME_MARK)) \
         .then(
             one_record_was_logged(caplog, ITS_LOGGER, logging.INFO,
                                   "deployment scaled out",
@@ -1535,7 +1538,7 @@ def test_a_scale_out_refused_after_sync_was_suspended_is_logged_as_a_warning(
 
     Scenario() \
         .given(a_plan := _a_plan(was_reconciling_itself=True)) \
-        .when(attempting(lambda: scale_out(a_plan, platform, SOME_MARK, most=THE_MOST))) \
+        .when(attempting(lambda: _scale_outs(platform).make(a_plan, SOME_MARK))) \
         .then(
             one_record_was_logged(caplog, ITS_LOGGER, logging.WARNING,
                                   "scale-out refused",
@@ -1555,7 +1558,7 @@ def test_a_complete_restore_is_logged(caplog: pytest.LogCaptureFixture) -> None:
             calling(lambda: caplog.set_level(logging.INFO)),
             descriptor := _a_descriptor(was_reconciling_itself=True)
         ) \
-        .when(lambda: restore_replica_count(descriptor, platform, SOME_MARK, most=THE_MOST)) \
+        .when(lambda: _scale_outs(platform).put_back(descriptor, SOME_MARK)) \
         .then(
             one_record_was_logged(caplog, ITS_LOGGER, logging.INFO,
                                   "change restored",
@@ -1575,7 +1578,7 @@ def test_a_restore_that_only_managed_the_count_is_logged_as_a_warning(
 
     Scenario() \
         .given(descriptor := _a_descriptor(was_reconciling_itself=True)) \
-        .when(lambda: restore_replica_count(descriptor, platform, SOME_MARK, most=THE_MOST)) \
+        .when(lambda: _scale_outs(platform).put_back(descriptor, SOME_MARK)) \
         .then(
             one_record_was_logged(caplog, ITS_LOGGER, logging.WARNING,
                                   "change not fully restored",
@@ -1597,7 +1600,7 @@ def test_a_restore_step_that_failed_is_logged_as_an_error(
 
     Scenario() \
         .given(descriptor := _a_descriptor(was_reconciling_itself=True)) \
-        .when(lambda: restore_replica_count(descriptor, platform, SOME_MARK, most=THE_MOST)) \
+        .when(lambda: _scale_outs(platform).put_back(descriptor, SOME_MARK)) \
         .then(
             one_record_was_logged(caplog, ITS_LOGGER, logging.ERROR,
                                   "restore step failed",
@@ -1860,7 +1863,7 @@ def test_a_scale_out_made_is_answered_dated_by_the_platform_s_answer_to_it() -> 
 
     Scenario() \
         .given(a_plan := _a_plan(was_reconciling_itself=True)) \
-        .when(lambda: scale_out(a_plan, platform, SOME_MARK, most=THE_MOST)) \
+        .when(lambda: _scale_outs(platform).make(a_plan, SOME_MARK)) \
         .then(_it_answered_with(
             a_plan.descriptor.model_copy(update={"written_at": THE_MOMENT_THE_PLATFORM_ANSWERED})
         ))
@@ -1891,7 +1894,7 @@ def test_a_scale_out_as_argus_left_it_is_still_argus_s(
 
     Scenario() \
         .given(a_descriptor := _a_descriptor(was_reconciling_itself=was_reconciling_itself)) \
-        .when(lambda: still_argus_s(a_descriptor, platform, THIS_CLAIM, most=THE_MOST)) \
+        .when(lambda: _scale_outs(platform).still_argus_s(a_descriptor, THIS_CLAIM)) \
         .then(it_is_still_argus_s())
 
 
@@ -1908,7 +1911,7 @@ def test_a_scale_out_under_an_autoscaler_is_still_argus_s_by_its_mark_alone(
 
     Scenario() \
         .given(a_descriptor := _a_descriptor(was_reconciling_itself=True)) \
-        .when(lambda: still_argus_s(a_descriptor, platform, THIS_CLAIM, most=THE_MOST)) \
+        .when(lambda: _scale_outs(platform).still_argus_s(a_descriptor, THIS_CLAIM)) \
         .then(it_is_still_argus_s())
 
 
@@ -1924,7 +1927,7 @@ def test_a_count_moved_since_the_scale_out_is_a_change_since(replicas: int) -> N
 
     Scenario() \
         .given(a_descriptor := _a_descriptor(was_reconciling_itself=True)) \
-        .when(lambda: still_argus_s(a_descriptor, platform, THIS_CLAIM, most=THE_MOST)) \
+        .when(lambda: _scale_outs(platform).still_argus_s(a_descriptor, THIS_CLAIM)) \
         .then(it_was_changed_since(f"[{replicas}]"))
 
 
@@ -1942,7 +1945,7 @@ def test_the_count_asked_for_without_this_claims_mark_is_a_change_since(
 
     Scenario() \
         .given(a_descriptor := _a_descriptor(was_reconciling_itself=True)) \
-        .when(lambda: still_argus_s(a_descriptor, platform, THIS_CLAIM, most=THE_MOST)) \
+        .when(lambda: _scale_outs(platform).still_argus_s(a_descriptor, THIS_CLAIM)) \
         .then(all_of(
             it_was_changed_since("without this action's mark on the count"),
             what_was_found_does_not_say("or the sync")
@@ -1971,7 +1974,7 @@ def test_a_sync_running_again_since_the_scale_out_is_a_change_since(
 
     Scenario() \
         .given(a_descriptor := _a_descriptor(was_reconciling_itself=was_reconciling_itself)) \
-        .when(lambda: still_argus_s(a_descriptor, platform, THIS_CLAIM, most=THE_MOST)) \
+        .when(lambda: _scale_outs(platform).still_argus_s(a_descriptor, THIS_CLAIM)) \
         .then(it_was_changed_since("is syncing itself", "which is not where"))
 
 
@@ -1989,7 +1992,7 @@ def test_a_scale_out_whose_platform_could_not_be_read_is_nobody_s_to_say(read: s
 
     Scenario() \
         .given(a_descriptor := _a_descriptor(was_reconciling_itself=True)) \
-        .when(lambda: still_argus_s(a_descriptor, platform, THIS_CLAIM, most=THE_MOST)) \
+        .when(lambda: _scale_outs(platform).still_argus_s(a_descriptor, THIS_CLAIM)) \
         .then(nobody_can_say("could not read", some_words))
 
 
@@ -2003,7 +2006,7 @@ def test_a_scale_out_recorded_without_the_count_it_asked_for_is_nobody_s_to_say(
     Scenario() \
         .given(a_descriptor := _a_descriptor(was_reconciling_itself=True).model_copy(
             update={"replicas_asked_for": None})) \
-        .when(lambda: still_argus_s(a_descriptor, platform, THIS_CLAIM, most=THE_MOST)) \
+        .when(lambda: _scale_outs(platform).still_argus_s(a_descriptor, THIS_CLAIM)) \
         .then(nobody_can_say("without the count it asked for"))
 
 
@@ -2017,7 +2020,7 @@ def test_asking_whether_a_scale_out_is_still_argus_s_writes_nothing(replicas: in
 
     Scenario() \
         .given(a_descriptor := _a_descriptor(was_reconciling_itself=True)) \
-        .when(lambda: still_argus_s(a_descriptor, platform, THIS_CLAIM, most=THE_MOST)) \
+        .when(lambda: _scale_outs(platform).still_argus_s(a_descriptor, THIS_CLAIM)) \
         .then(_nothing_was_written(platform))
 
 
@@ -2036,7 +2039,7 @@ def test_a_count_back_where_it_was_with_this_claims_mark_gone_is_a_change_since(
 
     Scenario() \
         .given(a_descriptor := _a_descriptor(was_reconciling_itself=True)) \
-        .when(lambda: still_argus_s(a_descriptor, platform, THIS_CLAIM, most=THE_MOST)) \
+        .when(lambda: _scale_outs(platform).still_argus_s(a_descriptor, THIS_CLAIM)) \
         .then(it_was_changed_since("is not syncing itself", "which is not where"))
 
 
@@ -2067,7 +2070,7 @@ def test_a_scale_out_this_claim_made_is_found_made_and_dated_by_its_mark(
 
     Scenario() \
         .given(a_plan := _a_plan(was_reconciling_itself=True)) \
-        .when(lambda: whether_it_was_made(a_plan, platform, THIS_CLAIM, most=THE_MOST)) \
+        .when(lambda: _scale_outs(platform).was_made(a_plan, THIS_CLAIM)) \
         .then(all_of(
             it_was_made(a_plan.descriptor, made_at=THE_MOMENT_THE_COUNT_WAS_MARKED),
             _nothing_was_written(platform)
@@ -2085,7 +2088,7 @@ def test_a_scale_out_made_under_a_mark_saying_no_moment_is_found_made_undated() 
 
     Scenario() \
         .given(a_plan := _a_plan(was_reconciling_itself=True)) \
-        .when(lambda: whether_it_was_made(a_plan, platform, THIS_CLAIM, most=THE_MOST)) \
+        .when(lambda: _scale_outs(platform).was_made(a_plan, THIS_CLAIM)) \
         .then(it_was_made(a_plan.descriptor, made_at=no_moment))
 
 
@@ -2099,7 +2102,7 @@ def test_a_scale_out_nothing_of_which_landed_has_nothing_landed_and_nothing_left
 
     Scenario() \
         .given(a_plan := _a_plan(was_reconciling_itself=True)) \
-        .when(lambda: whether_it_was_made(a_plan, platform, THIS_CLAIM, most=THE_MOST)) \
+        .when(lambda: _scale_outs(platform).was_made(a_plan, THIS_CLAIM)) \
         .then(all_of(
             nothing_landed(left_behind=no_suspension),
             _nothing_was_written(platform)
@@ -2115,7 +2118,7 @@ def test_a_scale_out_planned_with_sync_off_nothing_of_which_landed_leaves_nothin
 
     Scenario() \
         .given(a_plan := _a_plan(was_reconciling_itself=False)) \
-        .when(lambda: whether_it_was_made(a_plan, platform, THIS_CLAIM, most=THE_MOST)) \
+        .when(lambda: _scale_outs(platform).was_made(a_plan, THIS_CLAIM)) \
         .then(all_of(
             nothing_landed(left_behind=no_suspension),
             _nothing_was_written(platform)
@@ -2133,7 +2136,7 @@ def test_a_scale_out_whose_suspension_alone_landed_has_nothing_landed_carrying_i
 
     Scenario() \
         .given(a_plan := _a_plan(was_reconciling_itself=True)) \
-        .when(lambda: whether_it_was_made(a_plan, platform, THIS_CLAIM, most=THE_MOST)) \
+        .when(lambda: _scale_outs(platform).was_made(a_plan, THIS_CLAIM)) \
         .then(all_of(
             nothing_landed(left_behind=a_plan.descriptor),
             _nothing_was_written(platform)
@@ -2168,14 +2171,10 @@ def test_a_scale_out_changed_since_its_plan_is_refused_as_the_write_refuses_it(
 
     Scenario() \
         .given(a_plan := _a_plan(was_reconciling_itself=True)) \
-        .when(attempting(lambda: whether_it_was_made(
-            a_plan, platform, THIS_CLAIM, most=THE_MOST
-        ))) \
+        .when(attempting(lambda: _scale_outs(platform).was_made(a_plan, THIS_CLAIM))) \
         .then(all_of(
             it_was_refused_as_changed_since(),
-            it_refused_as_the_write_does(lambda: scale_out(
-                a_plan, platform, SOME_MARK, most=THE_MOST
-            )),
+            it_refused_as_the_write_does(lambda: _scale_outs(platform).make(a_plan, SOME_MARK)),
             _nothing_was_changed(platform)
         ))
 
@@ -2192,14 +2191,10 @@ def test_a_scale_out_whose_platform_could_not_be_read_is_refused_as_the_write_re
 
     Scenario() \
         .given(a_plan := _a_plan(was_reconciling_itself=True)) \
-        .when(attempting(lambda: whether_it_was_made(
-            a_plan, platform, THIS_CLAIM, most=THE_MOST
-        ))) \
+        .when(attempting(lambda: _scale_outs(platform).was_made(a_plan, THIS_CLAIM))) \
         .then(all_of(
             it_was_refused_as(ScaleRefused),
-            it_refused_as_the_write_does(lambda: scale_out(
-                a_plan, platform, SOME_MARK, most=THE_MOST
-            )),
+            it_refused_as_the_write_does(lambda: _scale_outs(platform).make(a_plan, SOME_MARK)),
             _nothing_was_changed(platform)
         ))
 
@@ -2212,13 +2207,9 @@ def test_a_plan_the_module_s_own_rule_does_not_give_is_refused_as_the_write_refu
 
     Scenario() \
         .given(a_plan := _a_plan_asking_for(THE_COUNT_RUNNING + 1)) \
-        .when(attempting(lambda: whether_it_was_made(
-            a_plan, platform, THIS_CLAIM, most=THE_MOST
-        ))) \
+        .when(attempting(lambda: _scale_outs(platform).was_made(a_plan, THIS_CLAIM))) \
         .then(all_of(
             it_was_refused_as(ScaleRefused),
-            it_refused_as_the_write_does(lambda: scale_out(
-                a_plan, platform, SOME_MARK, most=THE_MOST
-            )),
+            it_refused_as_the_write_does(lambda: _scale_outs(platform).make(a_plan, SOME_MARK)),
             _nothing_was_changed(platform)
         ))

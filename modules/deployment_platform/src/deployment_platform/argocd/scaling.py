@@ -64,6 +64,7 @@ from __future__ import annotations
 
 import logging
 from datetime import datetime
+from typing import Final
 
 from core import said_in_its_words
 from mitigation_contract import (
@@ -79,7 +80,13 @@ from mitigation_contract import (
     an_exhausted_action,
 )
 
-from deployment_platform.argocd.marked_change import MarkedChange, Place, Reading, Words
+from deployment_platform.argocd.marked_change import (
+    MarkedChange,
+    MarkedKind,
+    Place,
+    Reading,
+    Words,
+)
 from deployment_platform.argocd.server import ArgoCdServer, MarkedObject
 from deployment_platform.deployed import DeployedAsOf
 from deployment_platform.failures import DeploymentPlatformError
@@ -106,45 +113,13 @@ class ScaleRefused(ChangeRefused):
     """The platform would not report the size, or would not change it."""
 
 
-class _RaisedCount:
-    """The replica count, as `marked_change` is told of it: the mark on the
-    Deployment, and the count the platform says it is asked to run.
+class _TheCount:
+    """The count the platform says the Deployment is asked to run, read and written.
 
     Under an autoscaler the count is the controller's to move, within a sync period
     of any write. So it says nothing of whose the change is, this action's mark
     alone does, and nothing is written for it by a put-back.
-
-    `most` is the most replicas Argus may ask for of the service, which only a write
-    is held to.
     """
-
-    marked = MarkedObject.DEPLOYMENT
-    logger = logger
-    refusal = ScaleRefused
-    found_made = Made[ReplicaUndo]
-    found_not_made = NotMade[ReplicaUndo]
-    words = Words(
-        noun="count",
-        half="count",
-        whose_sync="",
-        put_back_of="replica count",
-        already_made="deployment already scaled out",
-        refused="scale-out refused",
-        made="deployment scaled out",
-        from_field="from_replicas",
-        to_field="to_replicas",
-        record_field="replicas_asked_for"
-    )
-
-    def __init__(self, most: int) -> None:
-        self._most = most
-
-    def asked_for(self, record: ReplicaUndo, /) -> int | None:
-        """The count, or `None` for a scale-out recorded without it."""
-        return record.replicas_asked_for
-
-    def found_at(self, record: ReplicaUndo, /) -> int:
-        return record.was_replicas
 
     def the_place(self, application: str, server: ArgoCdServer, /) -> Place:
         autoscaler = server.autoscaler_of(application)
@@ -167,19 +142,37 @@ class _RaisedCount:
               /) -> datetime | None:
         return server.scale(application, value, mark)
 
+
+class _WhatAScaleOutDecides:
+    """What a scale-out asked for and found, what it is held to, and what its put-back
+    answers. `deployed_as` says the most replicas Argus may ask for of the service, which
+    only a write is held to."""
+
+    def __init__(self, deployed_as: DeployedAsOf) -> None:
+        self._deployed_as = deployed_as
+
+    def asked_for(self, record: ReplicaUndo, /) -> int | None:
+        """The count, or `None` for a scale-out recorded without it."""
+        return record.replicas_asked_for
+
+    def found_at(self, record: ReplicaUndo, /) -> int:
+        return record.was_replicas
+
     def why_the_rule_gives_no_such_plan(self,
                                         record: ReplicaUndo,
                                         reading: Reading[int],
                                         /) -> str | None:
         """Held against the count the plan found, not the one read now: an
         autoscaler may have moved that, and it is doubled again from there."""
+        most = self._deployed_as(record.application).most_replicas
+
         if may_ask_for_the_count(record.replicas_asked_for, found=record.was_replicas,
-                                 most=self._most):
+                                 most=most):
             return None
 
-        return (f"{self.named(record.application)} asks for "
+        return (f"{_named(record.application)} asks for "
                 f"[{record.replicas_asked_for}] replicas from [{record.was_replicas}], which is "
-                f"not twice that within the [{self._most}] Argus may ask for")
+                f"not twice that within the [{most}] Argus may ask for")
 
     def what_to_write(self,
                       record: ReplicaUndo,
@@ -193,16 +186,17 @@ class _RaisedCount:
         it - and plainly, carrying `left_behind`, where this claim's suspension
         stands: an exhausted action says it left nothing.
         """
+        most = self._deployed_as(record.application).most_replicas
         running = record.was_replicas if reading.value is None else reading.value
 
-        if left_behind is not None and is_as_large_as_it_may_be(running, most=self._most):
+        if left_behind is not None and is_as_large_as_it_may_be(running, most=most):
             raise ScaleRefused(a_refusal_saying_what_it_left(
-                _as_large_as_it_may_be(record.application, running, most=self._most), left_behind
+                _as_large_as_it_may_be(record.application, running, most=most), left_behind
             ))
 
-        _refuse_where_it_is_as_large_as_it_may_be(record.application, running, most=self._most)
+        _refuse_where_it_is_as_large_as_it_may_be(record.application, running, most=most)
 
-        asked_for = the_count_to_ask_for(running, most=self._most)
+        asked_for = the_count_to_ask_for(running, most=most)
 
         return record.model_copy(update={
             "was_replicas": running, "replicas_asked_for": asked_for
@@ -219,25 +213,53 @@ class _RaisedCount:
                                 reconciliation_still_suspended=sync_still_suspended,
                                 count_left_to_its_autoscaler=left_to_what_moves_it)
 
-    def the_change(self, record: ReplicaUndo, /) -> str:
-        return f"the scale-out from [{record.was_replicas}] to [{record.replicas_asked_for}]"
 
-    def named(self, application: str, /) -> str:
-        return f"the scale-out of [{application}]"
+def _named(application: str) -> str:
+    return f"the scale-out of [{application}]"
 
-    def as_it_reads(self, application: str, reading: Reading[int], /) -> str:
-        return f"[{application}] is asked to run [{reading.value}] replicas"
 
-    def neither(self, record: ReplicaUndo, /) -> str:
-        return (f"neither the [{record.was_replicas}] Argus found nor the "
-                f"[{record.replicas_asked_for}] it asked for")
+_WORDS: Final = Words[ReplicaUndo, int](
+    noun="count",
+    half="count",
+    whose_sync="",
+    put_back_of="replica count",
+    already_made="deployment already scaled out",
+    refused="scale-out refused",
+    made="deployment scaled out",
+    from_field="from_replicas",
+    to_field="to_replicas",
+    record_field="replicas_asked_for",
+    the_change=lambda record: (
+        f"the scale-out from [{record.was_replicas}] to [{record.replicas_asked_for}]"
+    ),
+    named=_named,
+    as_it_reads=lambda application, reading: (
+        f"[{application}] is asked to run [{reading.value}] replicas"
+    ),
+    neither=lambda record: (
+        f"neither the [{record.was_replicas}] Argus found nor the "
+        f"[{record.replicas_asked_for}] it asked for"
+    ),
+    could_not_read=lambda application: f"could not read what [{application}] is now",
+    could_not_write=lambda record: (
+        f"[{record.application}] could not be scaled to "
+        f"[{record.replicas_asked_for}] replicas"
+    )
+)
 
-    def could_not_read(self, application: str, /) -> str:
-        return f"could not read what [{application}] is now"
 
-    def could_not_write(self, record: ReplicaUndo, /) -> str:
-        return (f"[{record.application}] could not be scaled to "
-                f"[{record.replicas_asked_for}] replicas")
+def _a_scale_out(deployed_as: DeployedAsOf) -> MarkedKind[ReplicaUndo, CapacityRestored, int]:
+    """The scale-out, as `marked_change` is told of it: the mark is on the Deployment."""
+    return MarkedKind(
+        marked=MarkedObject.DEPLOYMENT,
+        logger=logger,
+        refusal=ScaleRefused,
+        found_made=Made[ReplicaUndo],
+        found_not_made=NotMade[ReplicaUndo],
+        words=_WORDS,
+        kept=_TheCount(),
+        decides=_WhatAScaleOutDecides(deployed_as)
+    )
 
 
 def _refusing_the_plan(said: str, error: DeploymentPlatformError) -> ScaleRefused:
@@ -296,19 +318,6 @@ def plan_scale_out(application: str,
     )
 
 
-def scale_out(planned: Planned[ReplicaUndo],
-              platform: ArgoCdServer,
-              mark: Mark,
-              *,
-              most: int) -> ReplicaUndo:
-    """Makes the scale-out `planned` describes (`MarkedChange.make`): the Deployment
-    asked for its count. Under an autoscaler the count is no evidence of whose
-    change it is, so this claim's mark alone says the scale-out was made, and a
-    count moved since the plan is doubled from where it is now - refused as
-    exhausted where that is already as large as Argus may make it."""
-    return MarkedChange(_RaisedCount(most), platform).make(planned, mark)
-
-
 def _refuse_where_it_is_as_large_as_it_may_be(application: str,
                                               running: int,
                                               *,
@@ -325,71 +334,43 @@ def _as_large_as_it_may_be(application: str, running: int, *, most: int) -> str:
             f"large as Argus may make it ([{most}])")
 
 
-def whether_it_was_made(planned: Planned[ReplicaUndo],
-                        platform: ArgoCdServer,
-                        action_id: str,
-                        *,
-                        most: int
-                        ) -> Made[ReplicaUndo] | NotMade[ReplicaUndo]:
-    """Whether the scale-out `planned` describes was made under the claim
-    `action_id` (`MarkedChange.was_made`)."""
-    return MarkedChange(_RaisedCount(most), platform).was_made(planned, action_id)
-
-
-def still_argus_s(descriptor: ReplicaUndo,
-                  platform: ArgoCdServer,
-                  action_id: str,
-                  *,
-                  most: int) -> ChangeFound:
-    """Whether the scale-out `descriptor` records is still as Argus left it - under
-    an autoscaler, by the mark alone (`MarkedChange.still_argus_s`)."""
-    return MarkedChange(_RaisedCount(most), platform).still_argus_s(descriptor, action_id)
-
-
-def restore_replica_count(descriptor: ReplicaUndo,
-                          platform: ArgoCdServer,
-                          mark: Mark,
-                          *,
-                          most: int) -> CapacityRestored:
-    """Asks for the count Argus found and resumes the sync, where both are still
-    Argus's (`MarkedChange.put_back`). Where an autoscaler owns the count, none is
-    written whatever it reads: a figure written here would be re-derived within a
-    sync period. The sync is still Argus's, and is resumed, and the answer says the
-    count was left to its autoscaler."""
-    return MarkedChange(_RaisedCount(most), platform).put_back(descriptor, mark)
-
-
 class ScaleOutsOnArgoCd:
-    """The port's `scale_outs` on one Argo CD server: each question answered by
-    the function of this module that asks the server, with the most replicas Argus may
-    ask for of the service it is asked about."""
+    """The port's `scale_outs` on one Argo CD server: the plan worked out here, and the
+    rest what `MarkedChange` answers of every change that carries a mark - each held to
+    the most replicas Argus may ask for of the service it is about."""
 
     def __init__(self, server: ArgoCdServer, deployed_as: DeployedAsOf) -> None:
         self._server = server
         self._deployed_as = deployed_as
+        self._change = MarkedChange(_a_scale_out(deployed_as), server)
 
     def plan(self, asked: OnAnApplication, /) -> Planned[ReplicaUndo]:
         return plan_scale_out(asked.application, self._server,
-                              most=self._the_most_for(asked.application))
+                              most=self._deployed_as(asked.application).most_replicas)
 
     def make(self, planned: Planned[ReplicaUndo], mark: Mark, /) -> ReplicaUndo:
-        return scale_out(planned, self._server, mark,
-                         most=self._the_most_for(planned.descriptor.application))
+        """Asks the Deployment for the count of `planned` (`MarkedChange.make`). Under an
+        autoscaler the count is no evidence of whose change it is, so this claim's mark
+        alone says the scale-out was made, and a count moved since the plan is doubled
+        from where it is now - refused as exhausted where that is already as large as
+        Argus may make it."""
+        return self._change.make(planned, mark)
 
     def was_made(self,
                  planned: Planned[ReplicaUndo],
                  action_id: str,
                  /) -> Made[ReplicaUndo] | NotMade[ReplicaUndo]:
-        return whether_it_was_made(planned, self._server, action_id,
-                                   most=self._the_most_for(planned.descriptor.application))
+        return self._change.was_made(planned, action_id)
 
     def still_argus_s(self, record: ReplicaUndo, action_id: str, /) -> ChangeFound:
-        return still_argus_s(record, self._server, action_id,
-                             most=self._the_most_for(record.application))
+        """Whether the scale-out is still as Argus left it - under an autoscaler, by the
+        mark alone (`MarkedChange.still_argus_s`)."""
+        return self._change.still_argus_s(record, action_id)
 
     def put_back(self, record: ReplicaUndo, mark: Mark, /) -> CapacityRestored:
-        return restore_replica_count(record, self._server, mark,
-                                     most=self._the_most_for(record.application))
-
-    def _the_most_for(self, application: str) -> int:
-        return self._deployed_as(application).most_replicas
+        """Asks for the count Argus found and resumes the sync, where both are still
+        Argus's (`MarkedChange.put_back`). Where an autoscaler owns the count, none is
+        written whatever it reads: a figure written here would be re-derived within a
+        sync period. The sync is still Argus's, and is resumed, and the answer says the
+        count was left to its autoscaler."""
+        return self._change.put_back(record, mark)

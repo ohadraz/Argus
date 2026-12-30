@@ -71,12 +71,9 @@ from deployment_platform import (
 )
 from deployment_platform.argocd.pinning import (
     AlreadyHeldStill,
+    AutoscalerPinsOnArgoCd,
     PinRefused,
-    pin_autoscaler,
     plan_autoscaler_pin,
-    restore_autoscaler_floor,
-    still_argus_s,
-    whether_it_was_made,
 )
 from deployment_platform.argocd.server import (
     ArgoCdServer,
@@ -98,6 +95,7 @@ from deployment_platform_test.framework.assertions import (
     the_sync_policy_was_not_touched,
     the_time_was_read_first,
 )
+from deployment_platform_test.framework.deploying import every_service_deployed
 from deployment_platform_test.framework.marks import (
     ANOTHER_CLAIM,
     THE_MOMENT_A_MARK_SAYS,
@@ -175,6 +173,12 @@ THE_SUSPENSION = AutoscalerUndo(
 
 # Where the change under test logs its records.
 ITS_LOGGER = "deployment_platform.argocd.pinning"
+
+
+def _pins(platform: ArgoCdServer, *, most: int = THE_MOST) -> AutoscalerPinsOnArgoCd:
+    """The autoscaler pins on `platform`, where Argus may ask for `most` replicas of the
+    service."""
+    return AutoscalerPinsOnArgoCd(platform, every_service_deployed(most_replicas=most))
 
 
 def a_platform(floor: int = THE_FLOOR,
@@ -515,7 +519,7 @@ def test_a_pin_raises_the_floor_its_plan_asked_for_on_the_autoscaler_the_platfor
 
     Scenario() \
         .given(a_plan := _a_plan(was_reconciling_itself=True)) \
-        .when(lambda: pin_autoscaler(a_plan, platform, SOME_MARK, most=THE_MOST)) \
+        .when(lambda: _pins(platform).make(a_plan, SOME_MARK)) \
         .then(_it_asked_for_a_floor_of(platform, THE_CEILING))
 
 
@@ -525,7 +529,7 @@ def test_a_pin_answers_with_the_descriptor_its_plan_carried() -> None:
 
     Scenario() \
         .given(a_plan := _a_plan(was_reconciling_itself=True)) \
-        .when(lambda: pin_autoscaler(a_plan, platform, SOME_MARK, most=THE_MOST)) \
+        .when(lambda: _pins(platform).make(a_plan, SOME_MARK)) \
         .then(_it_answered_with(a_plan.descriptor))
 
 
@@ -537,7 +541,7 @@ def test_every_write_a_pin_makes_carries_its_actions_mark() -> None:
 
     Scenario() \
         .given(a_plan := _a_plan(was_reconciling_itself=True)) \
-        .when(lambda: pin_autoscaler(a_plan, platform, SOME_MARK, most=THE_MOST)) \
+        .when(lambda: _pins(platform).make(a_plan, SOME_MARK)) \
         .then(all_of(
             every_write_carried(platform, "suspend_sync", SOME_MARK),
             every_write_carried(platform, "set_autoscaler_floor", SOME_MARK)
@@ -553,7 +557,7 @@ def test_reconciliation_is_suspended_before_the_floor_is_raised() -> None:
 
     Scenario() \
         .given(a_plan := _a_plan(was_reconciling_itself=True)) \
-        .when(lambda: pin_autoscaler(a_plan, platform, SOME_MARK, most=THE_MOST)) \
+        .when(lambda: _pins(platform).make(a_plan, SOME_MARK)) \
         .then(it_was_asked_in_order(platform, "suspend_sync", "set_autoscaler_floor"))
 
 
@@ -563,7 +567,7 @@ def test_an_application_nobody_was_reconciling_is_left_alone() -> None:
 
     Scenario() \
         .given(a_plan := _a_plan(was_reconciling_itself=False)) \
-        .when(lambda: pin_autoscaler(a_plan, platform, SOME_MARK, most=THE_MOST)) \
+        .when(lambda: _pins(platform).make(a_plan, SOME_MARK)) \
         .then(the_sync_policy_was_not_touched(platform))
 
 
@@ -575,7 +579,7 @@ def test_a_floor_where_the_plan_found_it_under_another_claims_mark_is_raised() -
 
     Scenario() \
         .given(a_plan := _a_plan(was_reconciling_itself=True)) \
-        .when(lambda: pin_autoscaler(a_plan, platform, SOME_MARK, most=THE_MOST)) \
+        .when(lambda: _pins(platform).make(a_plan, SOME_MARK)) \
         .then(_it_asked_for_a_floor_of(platform, THE_CEILING))
 
 
@@ -597,7 +601,7 @@ def test_a_pin_this_claim_already_made_is_answered_as_made_and_writes_nothing(
 
     Scenario() \
         .given(a_plan := _a_plan(was_reconciling_itself=was_reconciling_itself)) \
-        .when(lambda: pin_autoscaler(a_plan, platform, SOME_MARK, most=THE_MOST)) \
+        .when(lambda: _pins(platform).make(a_plan, SOME_MARK)) \
         .then(all_of(
             _nothing_was_written(platform),
             _it_answered_with(a_plan.descriptor)
@@ -616,7 +620,7 @@ def test_a_pin_already_made_is_answered_as_made_though_less_may_be_asked_for_sin
 
     Scenario() \
         .given(a_plan := _a_plan(was_reconciling_itself=True)) \
-        .when(lambda: pin_autoscaler(a_plan, platform, SOME_MARK, most=a_limit_lowered_since)) \
+        .when(lambda: _pins(platform, most=a_limit_lowered_since).make(a_plan, SOME_MARK)) \
         .then(all_of(
             _nothing_was_written(platform),
             _it_answered_with(a_plan.descriptor)
@@ -637,7 +641,7 @@ def test_a_floor_at_what_the_plan_asked_for_without_this_claims_mark_is_changed_
 
     Scenario() \
         .given(a_plan := _a_plan(was_reconciling_itself=True)) \
-        .when(attempting(lambda: pin_autoscaler(a_plan, platform, SOME_MARK, most=THE_MOST))) \
+        .when(attempting(lambda: _pins(platform).make(a_plan, SOME_MARK))) \
         .then(all_of(
             it_was_refused_as_changed_since(),
             its_change_is_said_performed(expected=False),
@@ -662,7 +666,7 @@ def test_a_floor_under_this_claims_mark_but_not_what_it_asked_for_is_changed_sin
 
     Scenario() \
         .given(a_plan := _a_plan(was_reconciling_itself=True)) \
-        .when(attempting(lambda: pin_autoscaler(a_plan, platform, SOME_MARK, most=THE_MOST))) \
+        .when(attempting(lambda: _pins(platform).make(a_plan, SOME_MARK))) \
         .then(all_of(
             it_was_refused_as_changed_since(),
             its_change_is_said_performed(expected=True),
@@ -681,7 +685,7 @@ def test_a_floor_moved_where_sync_was_already_off_is_still_this_claims_to_put_ba
 
     Scenario() \
         .given(a_plan := _a_plan(was_reconciling_itself=False)) \
-        .when(attempting(lambda: pin_autoscaler(a_plan, platform, SOME_MARK, most=THE_MOST))) \
+        .when(attempting(lambda: _pins(platform).make(a_plan, SOME_MARK))) \
         .then(all_of(
             it_was_refused_as_changed_since(),
             its_change_is_said_performed(expected=True),
@@ -698,7 +702,7 @@ def test_a_floor_somebody_set_since_the_plan_is_refused_before_anything_is_writt
 
     Scenario() \
         .given(a_plan := _a_plan(was_reconciling_itself=True)) \
-        .when(attempting(lambda: pin_autoscaler(a_plan, platform, SOME_MARK, most=THE_MOST))) \
+        .when(attempting(lambda: _pins(platform).make(a_plan, SOME_MARK))) \
         .then(all_of(
             it_was_refused_as_changed_since(),
             its_change_is_said_performed(expected=False),
@@ -719,7 +723,7 @@ def test_a_floor_somebody_set_under_this_claims_suspension_leaves_the_suspension
 
     Scenario() \
         .given(a_plan := _a_plan(was_reconciling_itself=True)) \
-        .when(attempting(lambda: pin_autoscaler(a_plan, platform, SOME_MARK, most=THE_MOST))) \
+        .when(attempting(lambda: _pins(platform).make(a_plan, SOME_MARK))) \
         .then(all_of(
             it_was_refused_as_changed_since(),
             its_change_is_said_performed(expected=False),
@@ -739,7 +743,7 @@ def test_a_sync_somebody_turned_off_where_a_pin_is_made_is_refused_naming_the_mi
 
     Scenario() \
         .given(a_plan := _a_plan(was_reconciling_itself=True)) \
-        .when(attempting(lambda: pin_autoscaler(a_plan, platform, SOME_MARK, most=THE_MOST))) \
+        .when(attempting(lambda: _pins(platform).make(a_plan, SOME_MARK))) \
         .then(all_of(
             it_was_refused_as_changed_since(),
             the_error_mentioned("without this action's mark on the sync"),
@@ -757,7 +761,7 @@ def test_a_pin_made_and_undone_since_is_refused_saying_so() -> None:
 
     Scenario() \
         .given(a_plan := _a_plan(was_reconciling_itself=True)) \
-        .when(attempting(lambda: pin_autoscaler(a_plan, platform, SOME_MARK, most=THE_MOST))) \
+        .when(attempting(lambda: _pins(platform).make(a_plan, SOME_MARK))) \
         .then(all_of(
             it_was_refused_as_changed_since(),
             its_change_is_said_performed(expected=True),
@@ -776,7 +780,7 @@ def test_a_suspension_alone_made_and_undone_since_is_refused_saying_so() -> None
 
     Scenario() \
         .given(a_plan := _a_plan(was_reconciling_itself=True)) \
-        .when(attempting(lambda: pin_autoscaler(a_plan, platform, SOME_MARK, most=THE_MOST))) \
+        .when(attempting(lambda: _pins(platform).make(a_plan, SOME_MARK))) \
         .then(all_of(
             it_was_refused_as_changed_since(),
             its_change_is_said_performed(expected=False),
@@ -797,7 +801,7 @@ def test_a_floor_somebody_sets_while_the_sync_is_read_is_not_written_over() -> N
 
     Scenario() \
         .given(a_plan := _a_plan(was_reconciling_itself=True)) \
-        .when(attempting(lambda: pin_autoscaler(a_plan, platform, SOME_MARK, most=THE_MOST))) \
+        .when(attempting(lambda: _pins(platform).make(a_plan, SOME_MARK))) \
         .then(all_of(
             it_was_refused_as_changed_since(),
             the_error_mentioned(f"[{A_FLOOR_SOMEBODY_SET}]"),
@@ -820,7 +824,7 @@ def test_a_floor_somebody_set_to_what_the_plan_asks_for_is_refused_naming_the_mi
 
     Scenario() \
         .given(a_plan := _a_plan(was_reconciling_itself=True)) \
-        .when(attempting(lambda: pin_autoscaler(a_plan, platform, SOME_MARK, most=THE_MOST))) \
+        .when(attempting(lambda: _pins(platform).make(a_plan, SOME_MARK))) \
         .then(all_of(
             it_was_refused_as_changed_since(),
             its_change_is_said_performed(expected=False),
@@ -841,7 +845,7 @@ def test_a_plan_asking_past_the_autoscaler_s_ceiling_is_refused_by_the_write() -
 
     Scenario() \
         .given(a_plan := _a_plan_asking_for(past_the_ceiling)) \
-        .when(attempting(lambda: pin_autoscaler(a_plan, platform, SOME_MARK, most=THE_MOST))) \
+        .when(attempting(lambda: _pins(platform).make(a_plan, SOME_MARK))) \
         .then(all_of(
             it_was_refused_as(PinRefused),
             it_left_behind(None),
@@ -859,7 +863,7 @@ def test_a_plan_asking_past_what_argus_may_ask_for_is_refused_by_the_write() -> 
 
     Scenario() \
         .given(a_plan := _a_plan_asking_for(past_what_argus_may_ask_for)) \
-        .when(attempting(lambda: pin_autoscaler(a_plan, platform, SOME_MARK, most=THE_MOST))) \
+        .when(attempting(lambda: _pins(platform).make(a_plan, SOME_MARK))) \
         .then(all_of(
             it_was_refused_as(PinRefused),
             it_left_behind(None),
@@ -882,7 +886,7 @@ def test_a_plan_asking_for_no_higher_floor_than_it_found_is_refused_by_the_write
 
     Scenario() \
         .given(a_plan := _a_plan_asking_for(floor)) \
-        .when(attempting(lambda: pin_autoscaler(a_plan, platform, SOME_MARK, most=THE_MOST))) \
+        .when(attempting(lambda: _pins(platform).make(a_plan, SOME_MARK))) \
         .then(all_of(
             it_was_refused_as(PinRefused),
             it_is_refused_as_unreachable(expected=False),
@@ -903,7 +907,7 @@ def test_a_re_ask_past_a_ceiling_lowered_since_still_carries_the_suspension() ->
 
     Scenario() \
         .given(a_plan := _a_plan(was_reconciling_itself=True)) \
-        .when(attempting(lambda: pin_autoscaler(a_plan, platform, SOME_MARK, most=THE_MOST))) \
+        .when(attempting(lambda: _pins(platform).make(a_plan, SOME_MARK))) \
         .then(all_of(
             it_was_refused_as(PinRefused),
             what_it_left_is_known(expected=True),
@@ -920,7 +924,7 @@ def test_an_autoscaler_removed_since_the_plan_is_changed_since() -> None:
 
     Scenario() \
         .given(a_plan := _a_plan(was_reconciling_itself=True)) \
-        .when(attempting(lambda: pin_autoscaler(a_plan, platform, SOME_MARK, most=THE_MOST))) \
+        .when(attempting(lambda: _pins(platform).make(a_plan, SOME_MARK))) \
         .then(all_of(
             it_was_refused_as_changed_since(),
             its_change_is_said_performed(expected=False),
@@ -937,7 +941,7 @@ def test_a_sync_this_claim_suspended_is_not_suspended_again() -> None:
 
     Scenario() \
         .given(a_plan := _a_plan(was_reconciling_itself=True)) \
-        .when(lambda: pin_autoscaler(a_plan, platform, SOME_MARK, most=THE_MOST)) \
+        .when(lambda: _pins(platform).make(a_plan, SOME_MARK)) \
         .then(all_of(
             the_sync_policy_was_not_touched(platform),
             _it_asked_for_a_floor_of(platform, THE_CEILING)
@@ -958,7 +962,7 @@ def test_a_sync_suspended_since_the_plan_without_this_claims_mark_is_changed_sin
 
     Scenario() \
         .given(a_plan := _a_plan(was_reconciling_itself=True)) \
-        .when(attempting(lambda: pin_autoscaler(a_plan, platform, SOME_MARK, most=THE_MOST))) \
+        .when(attempting(lambda: _pins(platform).make(a_plan, SOME_MARK))) \
         .then(all_of(
             it_was_refused_as_changed_since(),
             its_change_is_said_performed(expected=False),
@@ -975,7 +979,7 @@ def test_a_sync_running_again_under_this_claims_mark_is_changed_since() -> None:
 
     Scenario() \
         .given(a_plan := _a_plan(was_reconciling_itself=True)) \
-        .when(attempting(lambda: pin_autoscaler(a_plan, platform, SOME_MARK, most=THE_MOST))) \
+        .when(attempting(lambda: _pins(platform).make(a_plan, SOME_MARK))) \
         .then(all_of(
             it_was_refused_as_changed_since(),
             its_change_is_said_performed(expected=False),
@@ -991,7 +995,7 @@ def test_a_sync_turned_on_since_a_plan_that_found_it_off_is_changed_since() -> N
 
     Scenario() \
         .given(a_plan := _a_plan(was_reconciling_itself=False)) \
-        .when(attempting(lambda: pin_autoscaler(a_plan, platform, SOME_MARK, most=THE_MOST))) \
+        .when(attempting(lambda: _pins(platform).make(a_plan, SOME_MARK))) \
         .then(all_of(
             it_was_refused_as_changed_since(),
             its_change_is_said_performed(expected=False),
@@ -1010,7 +1014,7 @@ def test_a_pin_that_could_not_read_what_is_there_now_writes_nothing(read: str) -
 
     Scenario() \
         .given(a_plan := _a_plan(was_reconciling_itself=True)) \
-        .when(attempting(lambda: pin_autoscaler(a_plan, platform, SOME_MARK, most=THE_MOST))) \
+        .when(attempting(lambda: _pins(platform).make(a_plan, SOME_MARK))) \
         .then(all_of(
             it_was_refused_as(PinRefused),
             what_it_left_is_known(expected=True),
@@ -1025,7 +1029,7 @@ def test_every_write_a_restore_makes_carries_its_mark() -> None:
 
     Scenario() \
         .given(descriptor := _a_descriptor(was_reconciling_itself=True)) \
-        .when(lambda: restore_autoscaler_floor(descriptor, platform, SOME_MARK, most=THE_MOST)) \
+        .when(lambda: _pins(platform).put_back(descriptor, SOME_MARK)) \
         .then(all_of(
             every_write_carried(platform, "set_autoscaler_floor", SOME_MARK),
             every_write_carried(platform, "resume_sync", SOME_MARK)
@@ -1038,7 +1042,7 @@ def test_restoring_puts_back_the_floor_the_autoscaler_had() -> None:
 
     Scenario() \
         .given(a_descriptor := _a_descriptor(was_reconciling_itself=True)) \
-        .when(lambda: restore_autoscaler_floor(a_descriptor, platform, SOME_MARK, most=THE_MOST)) \
+        .when(lambda: _pins(platform).put_back(a_descriptor, SOME_MARK)) \
         .then(all_of(
             _it_asked_for_a_floor_of(platform, THE_FLOOR),
             _it_reports_restored(floor=True, automated_sync=True)
@@ -1055,7 +1059,7 @@ def test_a_restore_asks_again_where_the_autoscaler_is() -> None:
 
     Scenario() \
         .given(a_descriptor := _a_descriptor(was_reconciling_itself=True)) \
-        .when(lambda: restore_autoscaler_floor(a_descriptor, platform, SOME_MARK, most=THE_MOST)) \
+        .when(lambda: _pins(platform).put_back(a_descriptor, SOME_MARK)) \
         .then(all_of(
             _the_autoscaler_was_asked_for(platform),
             _it_asked_for_a_floor_of(platform, THE_FLOOR)
@@ -1084,7 +1088,7 @@ def test_an_autoscaler_somebody_removed_since_is_left_removed(
 
     Scenario() \
         .given(a_descriptor := _a_descriptor(was_reconciling_itself=was_reconciling_itself)) \
-        .when(lambda: restore_autoscaler_floor(a_descriptor, platform, SOME_MARK, most=THE_MOST)) \
+        .when(lambda: _pins(platform).put_back(a_descriptor, SOME_MARK)) \
         .then(all_of(
             _nothing_was_written(platform),
             it_was_left_because("no autoscaler"),
@@ -1101,7 +1105,7 @@ def test_the_floor_is_put_back_before_reconciliation_is() -> None:
 
     Scenario() \
         .given(a_descriptor := _a_descriptor(was_reconciling_itself=True)) \
-        .when(lambda: restore_autoscaler_floor(a_descriptor, platform, SOME_MARK, most=THE_MOST)) \
+        .when(lambda: _pins(platform).put_back(a_descriptor, SOME_MARK)) \
         .then(it_was_asked_in_order(platform, "set_autoscaler_floor", "resume_sync"))
 
 
@@ -1111,7 +1115,7 @@ def test_restoring_leaves_reconciliation_off_where_argus_found_it_off() -> None:
 
     Scenario() \
         .given(a_descriptor := _a_descriptor(was_reconciling_itself=False)) \
-        .when(lambda: restore_autoscaler_floor(a_descriptor, platform, SOME_MARK, most=THE_MOST)) \
+        .when(lambda: _pins(platform).put_back(a_descriptor, SOME_MARK)) \
         .then(all_of(
             the_sync_policy_was_not_touched(platform),
             _it_reports_restored(floor=True, automated_sync=True)
@@ -1128,7 +1132,7 @@ def test_a_restore_that_only_managed_the_floor_says_so() -> None:
 
     Scenario() \
         .given(a_descriptor := _a_descriptor(was_reconciling_itself=True)) \
-        .when(lambda: restore_autoscaler_floor(a_descriptor, platform, SOME_MARK, most=THE_MOST)) \
+        .when(lambda: _pins(platform).put_back(a_descriptor, SOME_MARK)) \
         .then(_it_reports_restored(floor=True, automated_sync=False))
 
 
@@ -1142,7 +1146,7 @@ def test_a_restore_that_could_not_reach_the_platform_at_all_says_so() -> None:
 
     Scenario() \
         .given(a_descriptor := _a_descriptor(was_reconciling_itself=True)) \
-        .when(lambda: restore_autoscaler_floor(a_descriptor, platform, SOME_MARK, most=THE_MOST)) \
+        .when(lambda: _pins(platform).put_back(a_descriptor, SOME_MARK)) \
         .then(_it_reports_restored(floor=False, automated_sync=False))
 
 
@@ -1154,7 +1158,7 @@ def test_a_floor_still_argus_s_is_put_back_and_said_to_be_nobody_else_s() -> Non
 
     Scenario() \
         .given(a_descriptor := _a_descriptor(was_reconciling_itself=True)) \
-        .when(lambda: restore_autoscaler_floor(a_descriptor, platform, SOME_MARK, most=THE_MOST)) \
+        .when(lambda: _pins(platform).put_back(a_descriptor, SOME_MARK)) \
         .then(all_of(
             _it_asked_for_a_floor_of(platform, THE_FLOOR),
             _it_reports_restored(floor=True, automated_sync=True),
@@ -1171,7 +1175,7 @@ def test_a_floor_already_back_where_argus_found_it_is_not_written_again() -> Non
 
     Scenario() \
         .given(a_descriptor := _a_descriptor(was_reconciling_itself=True)) \
-        .when(lambda: restore_autoscaler_floor(a_descriptor, platform, SOME_MARK, most=THE_MOST)) \
+        .when(lambda: _pins(platform).put_back(a_descriptor, SOME_MARK)) \
         .then(all_of(
             _the_floor_was_not_written(platform),
             every_write_carried(platform, "resume_sync", SOME_MARK),
@@ -1189,7 +1193,7 @@ def test_a_floor_somebody_set_since_is_left_as_they_set_it() -> None:
 
     Scenario() \
         .given(a_descriptor := _a_descriptor(was_reconciling_itself=True)) \
-        .when(lambda: restore_autoscaler_floor(a_descriptor, platform, SOME_MARK, most=THE_MOST)) \
+        .when(lambda: _pins(platform).put_back(a_descriptor, SOME_MARK)) \
         .then(all_of(
             _nothing_was_written(platform),
             it_was_left_because(f"[{A_FLOOR_SOMEBODY_SET}]")
@@ -1207,7 +1211,7 @@ def test_a_floor_somebody_sets_while_the_mark_is_read_is_left_as_they_set_it() -
 
     Scenario() \
         .given(a_descriptor := _a_descriptor(was_reconciling_itself=True)) \
-        .when(lambda: restore_autoscaler_floor(a_descriptor, platform, SOME_MARK, most=THE_MOST)) \
+        .when(lambda: _pins(platform).put_back(a_descriptor, SOME_MARK)) \
         .then(all_of(
             _nothing_was_written(platform),
             it_was_left_because(f"[{A_FLOOR_SOMEBODY_SET}]"),
@@ -1228,7 +1232,7 @@ def test_the_floor_argus_asked_for_set_by_somebody_else_is_left_as_they_set_it(
 
     Scenario() \
         .given(a_descriptor := _a_descriptor(was_reconciling_itself=True)) \
-        .when(lambda: restore_autoscaler_floor(a_descriptor, platform, SOME_MARK, most=THE_MOST)) \
+        .when(lambda: _pins(platform).put_back(a_descriptor, SOME_MARK)) \
         .then(all_of(
             _nothing_was_written(platform),
             it_was_left_because(f"[{THE_CEILING}]", "without this action's mark"),
@@ -1245,7 +1249,7 @@ def test_a_floor_argus_never_moved_needs_no_mark_for_the_sync_to_be_put_back() -
 
     Scenario() \
         .given(a_descriptor := _a_descriptor(was_reconciling_itself=True)) \
-        .when(lambda: restore_autoscaler_floor(a_descriptor, platform, SOME_MARK, most=THE_MOST)) \
+        .when(lambda: _pins(platform).put_back(a_descriptor, SOME_MARK)) \
         .then(all_of(
             _the_floor_was_not_written(platform),
             every_write_carried(platform, "resume_sync", SOME_MARK),
@@ -1274,7 +1278,7 @@ def test_a_floor_left_as_somebody_set_it_says_whether_argus_s_suspension_still_s
 
     Scenario() \
         .given(a_descriptor := _a_descriptor(was_reconciling_itself=was_reconciling_itself)) \
-        .when(lambda: restore_autoscaler_floor(a_descriptor, platform, SOME_MARK, most=THE_MOST)) \
+        .when(lambda: _pins(platform).put_back(a_descriptor, SOME_MARK)) \
         .then(all_of(
             _nothing_was_written(platform),
             the_suspension_is_said_to_stand(expected=still_suspended)
@@ -1293,7 +1297,7 @@ def test_a_restore_that_could_not_read_whose_the_floor_is_writes_nothing(read: s
 
     Scenario() \
         .given(a_descriptor := _a_descriptor(was_reconciling_itself=True)) \
-        .when(lambda: restore_autoscaler_floor(a_descriptor, platform, SOME_MARK, most=THE_MOST)) \
+        .when(lambda: _pins(platform).put_back(a_descriptor, SOME_MARK)) \
         .then(all_of(
             _nothing_was_written(platform),
             _it_reports_restored(floor=False, automated_sync=False),
@@ -1311,7 +1315,7 @@ def test_a_restore_that_could_not_read_whether_sync_is_back_on_writes_nothing() 
 
     Scenario() \
         .given(a_descriptor := _a_descriptor(was_reconciling_itself=True)) \
-        .when(lambda: restore_autoscaler_floor(a_descriptor, platform, SOME_MARK, most=THE_MOST)) \
+        .when(lambda: _pins(platform).put_back(a_descriptor, SOME_MARK)) \
         .then(all_of(
             _nothing_was_written(platform),
             _it_reports_restored(floor=False, automated_sync=False),
@@ -1329,7 +1333,7 @@ def test_a_platform_unavailable_when_sync_is_suspended_is_reported_as_unreachabl
 
     Scenario() \
         .given(a_plan := _a_plan(was_reconciling_itself=True)) \
-        .when(attempting(lambda: pin_autoscaler(a_plan, platform, SOME_MARK, most=THE_MOST))) \
+        .when(attempting(lambda: _pins(platform).make(a_plan, SOME_MARK))) \
         .then(_it_is_reported_as_an_unreachable_platform())
 
 
@@ -1345,7 +1349,7 @@ def test_a_platform_that_died_before_a_pin_that_changed_nothing_is_unreachable()
 
     Scenario() \
         .given(a_plan := _a_plan(was_reconciling_itself=False)) \
-        .when(attempting(lambda: pin_autoscaler(a_plan, platform, SOME_MARK, most=THE_MOST))) \
+        .when(attempting(lambda: _pins(platform).make(a_plan, SOME_MARK))) \
         .then(_it_is_reported_as_an_unreachable_platform())
 
 
@@ -1367,7 +1371,7 @@ def test_a_pin_that_left_sync_suspended_says_so_and_still_reports_the_platform()
 
     Scenario() \
         .given(a_plan := _a_plan(was_reconciling_itself=True)) \
-        .when(attempting(lambda: pin_autoscaler(a_plan, platform, SOME_MARK, most=THE_MOST))) \
+        .when(attempting(lambda: _pins(platform).make(a_plan, SOME_MARK))) \
         .then(all_of(
             _it_is_reported_as_an_unreachable_platform(),
             it_left_behind(THE_SUSPENSION)
@@ -1383,7 +1387,7 @@ def test_a_suspension_whose_answer_was_lost_is_not_said_to_have_changed_nothing(
 
     Scenario() \
         .given(a_plan := _a_plan(was_reconciling_itself=True)) \
-        .when(attempting(lambda: pin_autoscaler(a_plan, platform, SOME_MARK, most=THE_MOST))) \
+        .when(attempting(lambda: _pins(platform).make(a_plan, SOME_MARK))) \
         .then(all_of(
             it_was_refused_as(PinRefused),
             it_is_refused_as_unreachable(expected=False),
@@ -1401,7 +1405,7 @@ def test_a_pin_rejected_after_sync_was_suspended_says_the_suspension_is_left() -
 
     Scenario() \
         .given(a_plan := _a_plan(was_reconciling_itself=True)) \
-        .when(attempting(lambda: pin_autoscaler(a_plan, platform, SOME_MARK, most=THE_MOST))) \
+        .when(attempting(lambda: _pins(platform).make(a_plan, SOME_MARK))) \
         .then(all_of(
             it_is_refused_as_unreachable(expected=False),
             what_it_left_is_known(expected=True),
@@ -1420,7 +1424,7 @@ def test_a_pin_whose_answer_was_lost_carries_the_suspension_and_no_more() -> Non
 
     Scenario() \
         .given(a_plan := _a_plan(was_reconciling_itself=True)) \
-        .when(attempting(lambda: pin_autoscaler(a_plan, platform, SOME_MARK, most=THE_MOST))) \
+        .when(attempting(lambda: _pins(platform).make(a_plan, SOME_MARK))) \
         .then(all_of(
             it_is_refused_as_unreachable(expected=False),
             what_it_left_is_known(expected=False),
@@ -1438,7 +1442,7 @@ def test_a_platform_that_answered_and_refused_is_not_reported_as_unreachable() -
 
     Scenario() \
         .given(a_plan := _a_plan(was_reconciling_itself=False)) \
-        .when(attempting(lambda: pin_autoscaler(a_plan, platform, SOME_MARK, most=THE_MOST))) \
+        .when(attempting(lambda: _pins(platform).make(a_plan, SOME_MARK))) \
         .then(_it_is_not_reported_as_an_unreachable_platform())
 
 
@@ -1452,7 +1456,7 @@ def test_a_pin_is_logged(caplog: pytest.LogCaptureFixture) -> None:
             calling(lambda: caplog.set_level(logging.INFO)),
             a_plan := _a_plan(was_reconciling_itself=True)
         ) \
-        .when(lambda: pin_autoscaler(a_plan, platform, SOME_MARK, most=THE_MOST)) \
+        .when(lambda: _pins(platform).make(a_plan, SOME_MARK)) \
         .then(
             one_record_was_logged(caplog, ITS_LOGGER, logging.INFO,
                                   "autoscaler floor raised",
@@ -1476,7 +1480,7 @@ def test_a_pin_refused_after_sync_was_suspended_is_logged_as_a_warning(
 
     Scenario() \
         .given(a_plan := _a_plan(was_reconciling_itself=True)) \
-        .when(attempting(lambda: pin_autoscaler(a_plan, platform, SOME_MARK, most=THE_MOST))) \
+        .when(attempting(lambda: _pins(platform).make(a_plan, SOME_MARK))) \
         .then(
             one_record_was_logged(caplog, ITS_LOGGER, logging.WARNING,
                                   "autoscaler pin refused",
@@ -1496,7 +1500,7 @@ def test_a_complete_restore_is_logged(caplog: pytest.LogCaptureFixture) -> None:
             calling(lambda: caplog.set_level(logging.INFO)),
             descriptor := _a_descriptor(was_reconciling_itself=True)
         ) \
-        .when(lambda: restore_autoscaler_floor(descriptor, platform, SOME_MARK, most=THE_MOST)) \
+        .when(lambda: _pins(platform).put_back(descriptor, SOME_MARK)) \
         .then(
             one_record_was_logged(caplog, ITS_LOGGER, logging.INFO,
                                   "change restored",
@@ -1516,7 +1520,7 @@ def test_a_restore_that_only_managed_the_floor_is_logged_as_a_warning(
 
     Scenario() \
         .given(descriptor := _a_descriptor(was_reconciling_itself=True)) \
-        .when(lambda: restore_autoscaler_floor(descriptor, platform, SOME_MARK, most=THE_MOST)) \
+        .when(lambda: _pins(platform).put_back(descriptor, SOME_MARK)) \
         .then(
             one_record_was_logged(caplog, ITS_LOGGER, logging.WARNING,
                                   "change not fully restored",
@@ -1538,7 +1542,7 @@ def test_a_restore_step_that_failed_is_logged_as_an_error(
 
     Scenario() \
         .given(descriptor := _a_descriptor(was_reconciling_itself=True)) \
-        .when(lambda: restore_autoscaler_floor(descriptor, platform, SOME_MARK, most=THE_MOST)) \
+        .when(lambda: _pins(platform).put_back(descriptor, SOME_MARK)) \
         .then(
             one_record_was_logged(caplog, ITS_LOGGER, logging.ERROR,
                                   "restore step failed",
@@ -1825,7 +1829,7 @@ def test_a_pin_made_is_answered_dated_by_the_platform_s_answer_to_it() -> None:
 
     Scenario() \
         .given(a_plan := _a_plan(was_reconciling_itself=True)) \
-        .when(lambda: pin_autoscaler(a_plan, platform, SOME_MARK, most=THE_MOST)) \
+        .when(lambda: _pins(platform).make(a_plan, SOME_MARK)) \
         .then(_it_answered_with(
             a_plan.descriptor.model_copy(update={"written_at": THE_MOMENT_THE_PLATFORM_ANSWERED})
         ))
@@ -1856,7 +1860,7 @@ def test_a_pin_as_argus_left_it_is_still_argus_s(
 
     Scenario() \
         .given(a_descriptor := _a_descriptor(was_reconciling_itself=was_reconciling_itself)) \
-        .when(lambda: still_argus_s(a_descriptor, platform, THIS_CLAIM, most=THE_MOST)) \
+        .when(lambda: _pins(platform).still_argus_s(a_descriptor, THIS_CLAIM)) \
         .then(it_is_still_argus_s())
 
 
@@ -1870,7 +1874,7 @@ def test_a_floor_moved_since_the_pin_is_a_change_since(floor: int) -> None:
 
     Scenario() \
         .given(a_descriptor := _a_descriptor(was_reconciling_itself=True)) \
-        .when(lambda: still_argus_s(a_descriptor, platform, THIS_CLAIM, most=THE_MOST)) \
+        .when(lambda: _pins(platform).still_argus_s(a_descriptor, THIS_CLAIM)) \
         .then(it_was_changed_since(f"[{floor}]"))
 
 
@@ -1888,7 +1892,7 @@ def test_the_floor_asked_for_without_this_claims_mark_is_a_change_since(
 
     Scenario() \
         .given(a_descriptor := _a_descriptor(was_reconciling_itself=True)) \
-        .when(lambda: still_argus_s(a_descriptor, platform, THIS_CLAIM, most=THE_MOST)) \
+        .when(lambda: _pins(platform).still_argus_s(a_descriptor, THIS_CLAIM)) \
         .then(it_was_changed_since("without this action's mark"))
 
 
@@ -1901,7 +1905,7 @@ def test_an_autoscaler_taken_away_since_the_pin_is_a_change_since() -> None:
 
     Scenario() \
         .given(a_descriptor := _a_descriptor(was_reconciling_itself=True)) \
-        .when(lambda: still_argus_s(a_descriptor, platform, THIS_CLAIM, most=THE_MOST)) \
+        .when(lambda: _pins(platform).still_argus_s(a_descriptor, THIS_CLAIM)) \
         .then(it_was_changed_since("autoscaler is gone"))
 
 
@@ -1927,7 +1931,7 @@ def test_a_sync_running_again_since_the_pin_is_a_change_since(
 
     Scenario() \
         .given(a_descriptor := _a_descriptor(was_reconciling_itself=was_reconciling_itself)) \
-        .when(lambda: still_argus_s(a_descriptor, platform, THIS_CLAIM, most=THE_MOST)) \
+        .when(lambda: _pins(platform).still_argus_s(a_descriptor, THIS_CLAIM)) \
         .then(it_was_changed_since("is syncing itself", "which is not where"))
 
 
@@ -1943,7 +1947,7 @@ def test_a_pin_whose_platform_could_not_be_read_is_nobody_s_to_say(read: str) ->
 
     Scenario() \
         .given(a_descriptor := _a_descriptor(was_reconciling_itself=True)) \
-        .when(lambda: still_argus_s(a_descriptor, platform, THIS_CLAIM, most=THE_MOST)) \
+        .when(lambda: _pins(platform).still_argus_s(a_descriptor, THIS_CLAIM)) \
         .then(nobody_can_say("could not read", some_words))
 
 
@@ -1956,7 +1960,7 @@ def test_asking_whether_a_pin_is_still_argus_s_writes_nothing(floor: int) -> Non
 
     Scenario() \
         .given(a_descriptor := _a_descriptor(was_reconciling_itself=True)) \
-        .when(lambda: still_argus_s(a_descriptor, platform, THIS_CLAIM, most=THE_MOST)) \
+        .when(lambda: _pins(platform).still_argus_s(a_descriptor, THIS_CLAIM)) \
         .then(_nothing_was_written(platform))
 
 
@@ -1975,7 +1979,7 @@ def test_a_floor_back_where_it_was_with_this_claims_mark_gone_is_a_change_since(
 
     Scenario() \
         .given(a_descriptor := _a_descriptor(was_reconciling_itself=True)) \
-        .when(lambda: still_argus_s(a_descriptor, platform, THIS_CLAIM, most=THE_MOST)) \
+        .when(lambda: _pins(platform).still_argus_s(a_descriptor, THIS_CLAIM)) \
         .then(it_was_changed_since("is not syncing itself", "which is not where"))
 
 
@@ -1996,7 +2000,7 @@ def test_a_pin_this_claim_made_is_found_made_and_dated_by_its_mark() -> None:
 
     Scenario() \
         .given(a_plan := _a_plan(was_reconciling_itself=True)) \
-        .when(lambda: whether_it_was_made(a_plan, platform, THIS_CLAIM, most=THE_MOST)) \
+        .when(lambda: _pins(platform).was_made(a_plan, THIS_CLAIM)) \
         .then(all_of(
             it_was_made(a_plan.descriptor, made_at=THE_MOMENT_THE_FLOOR_WAS_MARKED),
             _nothing_was_written(platform)
@@ -2012,7 +2016,7 @@ def test_a_pin_made_under_a_mark_saying_no_moment_is_found_made_undated() -> Non
 
     Scenario() \
         .given(a_plan := _a_plan(was_reconciling_itself=True)) \
-        .when(lambda: whether_it_was_made(a_plan, platform, THIS_CLAIM, most=THE_MOST)) \
+        .when(lambda: _pins(platform).was_made(a_plan, THIS_CLAIM)) \
         .then(it_was_made(a_plan.descriptor, made_at=no_moment))
 
 
@@ -2026,7 +2030,7 @@ def test_a_pin_nothing_of_which_landed_has_nothing_landed_and_nothing_left() -> 
 
     Scenario() \
         .given(a_plan := _a_plan(was_reconciling_itself=True)) \
-        .when(lambda: whether_it_was_made(a_plan, platform, THIS_CLAIM, most=THE_MOST)) \
+        .when(lambda: _pins(platform).was_made(a_plan, THIS_CLAIM)) \
         .then(all_of(
             nothing_landed(left_behind=no_suspension),
             _nothing_was_written(platform)
@@ -2042,7 +2046,7 @@ def test_a_pin_planned_with_sync_off_nothing_of_which_landed_leaves_nothing() ->
 
     Scenario() \
         .given(a_plan := _a_plan(was_reconciling_itself=False)) \
-        .when(lambda: whether_it_was_made(a_plan, platform, THIS_CLAIM, most=THE_MOST)) \
+        .when(lambda: _pins(platform).was_made(a_plan, THIS_CLAIM)) \
         .then(all_of(
             nothing_landed(left_behind=no_suspension),
             _nothing_was_written(platform)
@@ -2060,7 +2064,7 @@ def test_a_pin_whose_suspension_alone_landed_has_nothing_landed_carrying_it() ->
 
     Scenario() \
         .given(a_plan := _a_plan(was_reconciling_itself=True)) \
-        .when(lambda: whether_it_was_made(a_plan, platform, THIS_CLAIM, most=THE_MOST)) \
+        .when(lambda: _pins(platform).was_made(a_plan, THIS_CLAIM)) \
         .then(all_of(
             nothing_landed(left_behind=a_plan.descriptor),
             _nothing_was_written(platform)
@@ -2096,14 +2100,10 @@ def test_a_pin_changed_since_its_plan_is_refused_as_the_write_refuses_it(
 
     Scenario() \
         .given(a_plan := _a_plan(was_reconciling_itself=True)) \
-        .when(attempting(lambda: whether_it_was_made(
-            a_plan, platform, THIS_CLAIM, most=THE_MOST
-        ))) \
+        .when(attempting(lambda: _pins(platform).was_made(a_plan, THIS_CLAIM))) \
         .then(all_of(
             it_was_refused_as_changed_since(),
-            it_refused_as_the_write_does(lambda: pin_autoscaler(
-                a_plan, platform, SOME_MARK, most=THE_MOST
-            )),
+            it_refused_as_the_write_does(lambda: _pins(platform).make(a_plan, SOME_MARK)),
             _nothing_was_changed(platform)
         ))
 
@@ -2120,14 +2120,10 @@ def test_a_pin_whose_platform_could_not_be_read_is_refused_as_the_write_refuses_
 
     Scenario() \
         .given(a_plan := _a_plan(was_reconciling_itself=True)) \
-        .when(attempting(lambda: whether_it_was_made(
-            a_plan, platform, THIS_CLAIM, most=THE_MOST
-        ))) \
+        .when(attempting(lambda: _pins(platform).was_made(a_plan, THIS_CLAIM))) \
         .then(all_of(
             it_was_refused_as(PinRefused),
-            it_refused_as_the_write_does(lambda: pin_autoscaler(
-                a_plan, platform, SOME_MARK, most=THE_MOST
-            )),
+            it_refused_as_the_write_does(lambda: _pins(platform).make(a_plan, SOME_MARK)),
             _nothing_was_changed(platform)
         ))
 
@@ -2140,13 +2136,9 @@ def test_a_pin_plan_past_the_ceiling_is_refused_as_the_write_refuses_it() -> Non
 
     Scenario() \
         .given(a_plan := _a_plan_asking_for(THE_CEILING + 1)) \
-        .when(attempting(lambda: whether_it_was_made(
-            a_plan, platform, THIS_CLAIM, most=THE_MOST
-        ))) \
+        .when(attempting(lambda: _pins(platform).was_made(a_plan, THIS_CLAIM))) \
         .then(all_of(
             it_was_refused_as(PinRefused),
-            it_refused_as_the_write_does(lambda: pin_autoscaler(
-                a_plan, platform, SOME_MARK, most=THE_MOST
-            )),
+            it_refused_as_the_write_does(lambda: _pins(platform).make(a_plan, SOME_MARK)),
             _nothing_was_changed(platform)
         ))

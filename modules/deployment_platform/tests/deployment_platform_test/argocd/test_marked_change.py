@@ -1,9 +1,9 @@
 """One change to an object that carries Argus's mark, whatever kind of change it is.
 
-The kind is told here by a double of its description, so what is pinned is what
-holds for every kind: what is asked of the platform and of the description, and what
-is decided from the answers. Which asks a scale-out, a raised floor or a pin to a
-card takes, and what each says, is its own suite's.
+What the kind here reads and writes and what it decides are doubles, so what is pinned
+is what holds for every kind: what is asked of the platform and of the kind, and what
+is decided from the answers. Which asks a scale-out, a raised floor or a pin to a card
+takes, and what each says, is its own suite's.
 
 Each case is about a place no one kind shows alone. An object that is gone reads as
 nothing, and nothing is also what pods held to no card read as. A value something
@@ -13,6 +13,7 @@ once the platform has said what of this claim's is out there.
 
 from __future__ import annotations
 
+import logging
 from typing import Any
 from unittest.mock import create_autospec
 
@@ -24,6 +25,8 @@ from deployment_platform.argocd.marked_change import (
     MarkedKind,
     Place,
     Reading,
+    WhatIsDecided,
+    WhereItIsKept,
     Words,
 )
 from deployment_platform.argocd.server import ArgoCdServer, MarkedObject
@@ -67,6 +70,24 @@ MOVED_BY_SOMETHING_ELSE = Place(says_nothing=True)
 A_CHANGE_FROM_NOTHING = AcceleratorPinUndo(application=SOME_APPLICATION, was_pinned_to=None,
                                            pinned_to=SOME_CARD, was_reconciling_itself=True)
 A_PLAN_FROM_NOTHING = Planned(descriptor=A_CHANGE_FROM_NOTHING, since=DONT_CARE_SINCE)
+
+SOME_WORDS: Words[AcceleratorPinUndo, str | None] = Words(
+    noun="card",
+    half="pin",
+    whose_sync="",
+    put_back_of="pin",
+    already_made="already made",
+    refused="refused",
+    made="made",
+    from_field=None,
+    to_field="to",
+    the_change=lambda record: f"the pin to {record.pinned_to}",
+    named=lambda application: f"the pin of {application}",
+    as_it_reads=lambda application, reading: f"{application} is held to {reading.value}",
+    neither=lambda record: f"neither {record.was_pinned_to} nor {record.pinned_to}",
+    could_not_read=lambda application: f"could not read {application}",
+    could_not_write=lambda record: f"could not pin {record.application}"
+)
 
 type _AChange = MarkedChange[AcceleratorPinUndo, AcceleratorPinRestored, str | None]
 
@@ -183,8 +204,8 @@ def test_a_plan_is_not_held_to_the_rule_where_the_platform_cannot_be_read() -> N
 @pytest.mark.unit
 def test_a_record_that_does_not_say_what_was_asked_for_puts_nothing_back() -> None:
     kind = _a_kind(at=THERE, reading=SOME_CARD)
-    kind.asked_for.side_effect = None
-    kind.asked_for.return_value = None
+    kind.decides.asked_for.side_effect = None
+    kind.decides.asked_for.return_value = None
     platform = _a_platform(reconciling_itself=False, switch_marked=True, marked=True)
 
     Scenario() \
@@ -217,28 +238,32 @@ def test_a_value_back_where_it_was_found_counts_as_put_back_under_argus_s_own_ma
 def _a_kind(*, at: Place, reading: str | None, refusing_the_plan: bool = False) -> Any:
     """A kind of change whose value is `at` a place and reads `reading` there, and
     whose rule gives the plan it is asked about unless `refusing_the_plan`."""
-    kind = create_autospec(MarkedKind, instance=True)
-    kind.marked = MarkedObject.DEPLOYMENT
-    kind.words = Words(noun="card", half="pin", whose_sync="", put_back_of="pin",
-                       already_made="already made", refused="refused", made="made",
-                       from_field=None, to_field="to")
-    kind.refusal = ChangeRefused
-    kind.found_made = Made[AcceleratorPinUndo]
-    kind.found_not_made = NotMade[AcceleratorPinUndo]
-    kind.asked_for.side_effect = lambda record: record.pinned_to
-    kind.found_at.side_effect = lambda record: record.was_pinned_to
-    kind.the_place.return_value = at
-    kind.the_value_at.return_value = Reading(place=at, value=reading)
-    kind.why_the_rule_gives_no_such_plan.return_value = (
+    kept = create_autospec(WhereItIsKept, instance=True)
+    kept.the_place.return_value = at
+    kept.the_value_at.return_value = Reading(place=at, value=reading)
+    kept.write.return_value = None
+
+    decides = create_autospec(WhatIsDecided, instance=True)
+    decides.asked_for.side_effect = lambda record: record.pinned_to
+    decides.found_at.side_effect = lambda record: record.was_pinned_to
+    decides.why_the_rule_gives_no_such_plan.return_value = (
         WHY_THE_RULE_GIVES_NO_SUCH_PLAN if refusing_the_plan else None
     )
-    kind.what_to_write.side_effect = (
+    decides.what_to_write.side_effect = (
         lambda record, dont_care_reading, dont_care_left: (record, record.pinned_to)
     )
-    kind.write.return_value = None
-    kind.answered.side_effect = _answered
+    decides.answered.side_effect = _answered
 
-    return kind
+    return MarkedKind(
+        marked=MarkedObject.DEPLOYMENT,
+        logger=logging.getLogger(__name__),
+        refusal=ChangeRefused,
+        found_made=Made[AcceleratorPinUndo],
+        found_not_made=NotMade[AcceleratorPinUndo],
+        words=SOME_WORDS,
+        kept=kept,
+        decides=decides
+    )
 
 
 def _answered(*, half: bool, sync: bool, left_because: str | None,
@@ -271,7 +296,7 @@ def _a_change(kind: Any, platform: Any) -> _AChange:
 def _it_answered(kind: Any, **expected: object) -> Assertion[object]:
     """What the kind was asked to answer with, the one time it was."""
     def assertion(dont_care_answer: object) -> bool:
-        asked = [call.kwargs for call in kind.answered.call_args_list]
+        asked = [call.kwargs for call in kind.decides.answered.call_args_list]
 
         if asked != [expected]:
             raise AssertionError(
@@ -285,7 +310,7 @@ def _it_answered(kind: Any, **expected: object) -> Assertion[object]:
 
 def _the_value_was_written(kind: Any, value: str) -> Assertion[object]:
     def assertion(dont_care_answer: object) -> bool:
-        written = [call.args[2] for call in kind.write.call_args_list]
+        written = [call.args[2] for call in kind.kept.write.call_args_list]
 
         if written != [value]:
             raise AssertionError(f"Expected [{value}] to be written once, got {written}.")
@@ -297,9 +322,9 @@ def _the_value_was_written(kind: Any, value: str) -> Assertion[object]:
 
 def _no_value_was_written(kind: Any) -> Assertion[object]:
     def assertion(dont_care_answer: object) -> bool:
-        if kind.write.called:
+        if kind.kept.write.called:
             raise AssertionError(
-                f"Expected no value to be written, got {kind.write.call_args_list}."
+                f"Expected no value to be written, got {kind.kept.write.call_args_list}."
             )
 
         return True

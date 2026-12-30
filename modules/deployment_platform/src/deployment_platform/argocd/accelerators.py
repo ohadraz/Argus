@@ -35,6 +35,7 @@ from __future__ import annotations
 
 import logging
 from datetime import datetime
+from typing import Final
 
 from core import said_in_its_words
 from mitigation_contract import (
@@ -49,7 +50,13 @@ from mitigation_contract import (
     an_exhausted_action,
 )
 
-from deployment_platform.argocd.marked_change import MarkedChange, Place, Reading, Words
+from deployment_platform.argocd.marked_change import (
+    MarkedChange,
+    MarkedKind,
+    Place,
+    Reading,
+    Words,
+)
 from deployment_platform.argocd.server import ArgoCdServer, MarkedObject
 from deployment_platform.failures import DeploymentPlatformError
 from deployment_platform.policy import may_ask_for_the_card
@@ -72,33 +79,9 @@ class AcceleratorPinRefused(ChangeRefused):
     change it."""
 
 
-class _PinToACard:
-    """The pin to a card, as `marked_change` is told of it: the mark on the
-    Deployment, and the card its pods are held to - `None` where they are held to
-    none, which is a value to put back like any other."""
-
-    marked = MarkedObject.DEPLOYMENT
-    logger = logger
-    refusal = AcceleratorPinRefused
-    found_made = Made[AcceleratorPinUndo]
-    found_not_made = NotMade[AcceleratorPinUndo]
-    words = Words(
-        noun="card",
-        half="pin",
-        whose_sync="the application ",
-        put_back_of="accelerator pin",
-        already_made="deployment already pinned to accelerator",
-        refused="accelerator pin refused",
-        made="deployment pinned to accelerator",
-        from_field=None,
-        to_field="accelerator"
-    )
-
-    def asked_for(self, record: AcceleratorPinUndo, /) -> str:
-        return record.pinned_to
-
-    def found_at(self, record: AcceleratorPinUndo, /) -> str | None:
-        return record.was_pinned_to
+class _TheCard:
+    """The card the Deployment's pods are held to, read and written - `None` where they
+    are held to none, which is a value to put back like any other."""
 
     def the_place(self, application: str, server: ArgoCdServer, /) -> Place:
         """The Deployment itself, which nothing has to look for."""
@@ -123,6 +106,17 @@ class _PinToACard:
         from."""
         return server.set_accelerator_pin(application, value, mark)
 
+
+class _WhatAPinDecides:
+    """What a pin to a card asked for and found, what it is held to, and what its
+    put-back answers."""
+
+    def asked_for(self, record: AcceleratorPinUndo, /) -> str:
+        return record.pinned_to
+
+    def found_at(self, record: AcceleratorPinUndo, /) -> str | None:
+        return record.was_pinned_to
+
     def why_the_rule_gives_no_such_plan(self,
                                         record: AcceleratorPinUndo,
                                         reading: Reading[str | None],
@@ -130,7 +124,7 @@ class _PinToACard:
         if may_ask_for_the_card(record.pinned_to, found=record.was_pinned_to):
             return None
 
-        return (f"{self.named(record.application)} asks to hold its pods to "
+        return (f"{_named(record.application)} asks to hold its pods to "
                 f"[{record.pinned_to}], where it found them held already")
 
     def what_to_write(self,
@@ -151,24 +145,59 @@ class _PinToACard:
                                       left_because=left_because,
                                       reconciliation_still_suspended=sync_still_suspended)
 
-    def the_change(self, record: AcceleratorPinUndo, /) -> str:
-        return f"the pin from {_the_card(record.was_pinned_to)} to [{record.pinned_to}]"
 
-    def named(self, application: str, /) -> str:
-        return f"the pin of [{application}]"
+def _named(application: str) -> str:
+    return f"the pin of [{application}]"
 
-    def as_it_reads(self, application: str, reading: Reading[str | None], /) -> str:
-        return f"[{application}]'s pods are held to {_the_card(reading.value)}"
 
-    def neither(self, record: AcceleratorPinUndo, /) -> str:
-        return (f"neither {_the_card(record.was_pinned_to)} Argus found nor "
-                f"{_the_card(record.pinned_to)} it pinned them to")
+def _the_card(card: str | None) -> str:
+    """A card as a sentence names it - including that there was none."""
+    return "no card at all" if card is None else f"[{card}]"
 
-    def could_not_read(self, application: str, /) -> str:
-        return f"could not read which card [{application}] is held to now"
 
-    def could_not_write(self, record: AcceleratorPinUndo, /) -> str:
-        return f"[{record.application}] could not be held to [{record.pinned_to}]"
+_WORDS: Final = Words[AcceleratorPinUndo, str | None](
+    noun="card",
+    half="pin",
+    whose_sync="the application ",
+    put_back_of="accelerator pin",
+    already_made="deployment already pinned to accelerator",
+    refused="accelerator pin refused",
+    made="deployment pinned to accelerator",
+    from_field=None,
+    to_field="accelerator",
+    the_change=lambda record: (
+        f"the pin from {_the_card(record.was_pinned_to)} to [{record.pinned_to}]"
+    ),
+    named=_named,
+    as_it_reads=lambda application, reading: (
+        f"[{application}]'s pods are held to {_the_card(reading.value)}"
+    ),
+    neither=lambda record: (
+        f"neither {_the_card(record.was_pinned_to)} Argus found nor "
+        f"{_the_card(record.pinned_to)} it pinned them to"
+    ),
+    could_not_read=lambda application: (
+        f"could not read which card [{application}] is held to now"
+    ),
+    could_not_write=lambda record: (
+        f"[{record.application}] could not be held to [{record.pinned_to}]"
+    )
+)
+
+
+def _a_pin_to_a_card() -> MarkedKind[AcceleratorPinUndo, AcceleratorPinRestored, str | None]:
+    """The pin to a card, as `marked_change` is told of it: the mark is on the
+    Deployment."""
+    return MarkedKind(
+        marked=MarkedObject.DEPLOYMENT,
+        logger=logger,
+        refusal=AcceleratorPinRefused,
+        found_made=Made[AcceleratorPinUndo],
+        found_not_made=NotMade[AcceleratorPinUndo],
+        words=_WORDS,
+        kept=_TheCard(),
+        decides=_WhatAPinDecides()
+    )
 
 
 def _refusing_the_plan(said: str, error: DeploymentPlatformError) -> AcceleratorPinRefused:
@@ -222,67 +251,34 @@ def plan_accelerator_pin(application: str,
     )
 
 
-def pin_to_accelerator(planned: Planned[AcceleratorPinUndo],
-                       platform: ArgoCdServer,
-                       mark: Mark) -> AcceleratorPinUndo:
-    """Makes the pin `planned` describes (`MarkedChange.make`): the Deployment's
-    pods held to its card. A selector somebody took off since is somebody's change
-    as much as one somebody moved."""
-    return MarkedChange(_PinToACard(), platform).make(planned, mark)
-
-
-def whether_it_was_made(planned: Planned[AcceleratorPinUndo],
-                        platform: ArgoCdServer,
-                        action_id: str
-                        ) -> Made[AcceleratorPinUndo] | NotMade[AcceleratorPinUndo]:
-    """Whether the pin `planned` describes was made under the claim `action_id`
-    (`MarkedChange.was_made`)."""
-    return MarkedChange(_PinToACard(), platform).was_made(planned, action_id)
-
-
-def still_argus_s(descriptor: AcceleratorPinUndo,
-                  platform: ArgoCdServer,
-                  action_id: str) -> ChangeFound:
-    """Whether the pin `descriptor` records is still as Argus left it
-    (`MarkedChange.still_argus_s`)."""
-    return MarkedChange(_PinToACard(), platform).still_argus_s(descriptor, action_id)
-
-
-def restore_accelerator_pin(descriptor: AcceleratorPinUndo,
-                            platform: ArgoCdServer,
-                            mark: Mark) -> AcceleratorPinRestored:
-    """Puts the pods back where Argus found them and resumes the sync, where both
-    are still Argus's (`MarkedChange.put_back`). Where there was no pin, that is
-    taking this one off."""
-    return MarkedChange(_PinToACard(), platform).put_back(descriptor, mark)
-
-
-def _the_card(card: str | None) -> str:
-    """A card as a sentence names it - including that there was none."""
-    return "no card at all" if card is None else f"[{card}]"
-
-
 class AcceleratorPinsOnArgoCd:
-    """The port's `accelerator_pins` on one Argo CD server: each question answered
-    by the function of this module that asks the server."""
+    """The port's `accelerator_pins` on one Argo CD server: the plan worked out here, and
+    the rest what `MarkedChange` answers of every change that carries a mark."""
 
     def __init__(self, server: ArgoCdServer) -> None:
         self._server = server
+        self._change = MarkedChange(_a_pin_to_a_card(), server)
 
     def plan(self, asked: OnAnApplicationsCard, /) -> Planned[AcceleratorPinUndo]:
         return plan_accelerator_pin(asked.application, asked.accelerator, self._server)
 
     def make(self, planned: Planned[AcceleratorPinUndo], mark: Mark, /) -> AcceleratorPinUndo:
-        return pin_to_accelerator(planned, self._server, mark)
+        """Holds the Deployment's pods to the card of `planned` (`MarkedChange.make`). A
+        selector somebody took off since is somebody's change as much as one somebody
+        moved."""
+        return self._change.make(planned, mark)
 
     def was_made(self,
                  planned: Planned[AcceleratorPinUndo],
                  action_id: str,
                  /) -> Made[AcceleratorPinUndo] | NotMade[AcceleratorPinUndo]:
-        return whether_it_was_made(planned, self._server, action_id)
+        return self._change.was_made(planned, action_id)
 
     def still_argus_s(self, record: AcceleratorPinUndo, action_id: str, /) -> ChangeFound:
-        return still_argus_s(record, self._server, action_id)
+        return self._change.still_argus_s(record, action_id)
 
     def put_back(self, record: AcceleratorPinUndo, mark: Mark, /) -> AcceleratorPinRestored:
-        return restore_accelerator_pin(record, self._server, mark)
+        """Puts the pods back where Argus found them and resumes the sync, where both
+        are still Argus's (`MarkedChange.put_back`). Where there was no pin, that is
+        taking this one off."""
+        return self._change.put_back(record, mark)

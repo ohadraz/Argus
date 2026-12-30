@@ -45,6 +45,7 @@ from __future__ import annotations
 
 import logging
 from datetime import datetime
+from typing import Final
 
 from core import said_in_its_words
 from mitigation_contract import (
@@ -60,7 +61,13 @@ from mitigation_contract import (
     with_what_it_left,
 )
 
-from deployment_platform.argocd.marked_change import MarkedChange, Place, Reading, Words
+from deployment_platform.argocd.marked_change import (
+    MarkedChange,
+    MarkedKind,
+    Place,
+    Reading,
+    Words,
+)
 from deployment_platform.argocd.server import ArgoCdServer, Autoscaler, MarkedObject
 from deployment_platform.deployed import DeployedAsOf
 from deployment_platform.failures import DeploymentPlatformError, DeploymentPlatformRefused
@@ -83,43 +90,14 @@ class PinRefused(ChangeRefused):
     """The platform would not report the bounds, or would not change them."""
 
 
-class _RaisedFloor:
-    """The autoscaler's floor, as `marked_change` is told of it: the mark on the
-    autoscaler, and the floor its live resource declares.
+class _TheFloor:
+    """The floor the application's autoscaler declares, on its live resource, read and
+    written.
 
     The autoscaler is looked for each time rather than remembered: a put-back can
     arrive hours later, and where a resource lives is the platform's to answer at
     the moment it is asked. One no longer there is gone, which no floor says.
-
-    `most` is the most replicas Argus may ask for of the service, which only a write
-    is held to.
     """
-
-    marked = MarkedObject.AUTOSCALER
-    logger = logger
-    refusal = PinRefused
-    found_made = Made[AutoscalerUndo]
-    found_not_made = NotMade[AutoscalerUndo]
-    words = Words(
-        noun="floor",
-        half="floor",
-        whose_sync="the application ",
-        put_back_of="autoscaler floor",
-        already_made="autoscaler floor already raised",
-        refused="autoscaler pin refused",
-        made="autoscaler floor raised",
-        from_field="from_floor",
-        to_field="to_floor"
-    )
-
-    def __init__(self, most: int) -> None:
-        self._most = most
-
-    def asked_for(self, record: AutoscalerUndo, /) -> int:
-        return record.min_replicas_asked_for
-
-    def found_at(self, record: AutoscalerUndo, /) -> int:
-        return record.was_min_replicas
 
     def the_place(self, application: str, server: ArgoCdServer, /) -> Place:
         autoscaler = server.autoscaler_of(application)
@@ -155,6 +133,21 @@ class _RaisedFloor:
 
         return server.set_autoscaler_floor(application, place.autoscaler, value, mark)
 
+
+class _WhatAPinDecides:
+    """What a raised floor asked for and found, what it is held to, and what its
+    put-back answers. `deployed_as` says the most replicas Argus may ask for of the
+    service, which only a write is held to."""
+
+    def __init__(self, deployed_as: DeployedAsOf) -> None:
+        self._deployed_as = deployed_as
+
+    def asked_for(self, record: AutoscalerUndo, /) -> int:
+        return record.min_replicas_asked_for
+
+    def found_at(self, record: AutoscalerUndo, /) -> int:
+        return record.was_min_replicas
+
     def why_the_rule_gives_no_such_plan(self,
                                         record: AutoscalerUndo,
                                         reading: Reading[int],
@@ -162,10 +155,11 @@ class _RaisedFloor:
         """Held against the ceiling as it reads now, which may have come down since
         the plan."""
         if may_ask_for_the_floor(record.min_replicas_asked_for, found=record.was_min_replicas,
-                                 ceiling=reading.ceiling, most=self._most):
+                                 ceiling=reading.ceiling,
+                                 most=self._deployed_as(record.application).most_replicas):
             return None
 
-        return (f"{self.named(record.application)} asks for a floor of "
+        return (f"{_named(record.application)} asks for a floor of "
                 f"[{record.min_replicas_asked_for}] from [{record.was_min_replicas}], which is "
                 f"not a floor raised within what Argus may ask for")
 
@@ -187,27 +181,58 @@ class _RaisedFloor:
                                    left_because=left_because,
                                    reconciliation_still_suspended=sync_still_suspended)
 
-    def the_change(self, record: AutoscalerUndo, /) -> str:
-        return (f"the pin from [{record.was_min_replicas}] to "
-                f"[{record.min_replicas_asked_for}]")
 
-    def named(self, application: str, /) -> str:
-        return f"the pin of [{application}]'s autoscaler"
+def _named(application: str) -> str:
+    return f"the pin of [{application}]'s autoscaler"
 
-    def as_it_reads(self, application: str, reading: Reading[int], /) -> str:
-        return (f"[{application}]'s autoscaler "
-                f"{'is gone' if reading.place.gone else f'may fall to [{reading.value}]'}")
 
-    def neither(self, record: AutoscalerUndo, /) -> str:
-        return (f"neither the [{record.was_min_replicas}] Argus found nor the "
-                f"[{record.min_replicas_asked_for}] it asked for")
+_WORDS: Final = Words[AutoscalerUndo, int](
+    noun="floor",
+    half="floor",
+    whose_sync="the application ",
+    put_back_of="autoscaler floor",
+    already_made="autoscaler floor already raised",
+    refused="autoscaler pin refused",
+    made="autoscaler floor raised",
+    from_field="from_floor",
+    to_field="to_floor",
+    the_change=lambda record: (
+        f"the pin from [{record.was_min_replicas}] to [{record.min_replicas_asked_for}]"
+    ),
+    named=_named,
+    as_it_reads=lambda application, reading: (
+        f"[{application}]'s autoscaler "
+        f"{'is gone' if reading.place.gone else f'may fall to [{reading.value}]'}"
+    ),
+    neither=lambda record: (
+        f"neither the [{record.was_min_replicas}] Argus found nor the "
+        f"[{record.min_replicas_asked_for}] it asked for"
+    ),
+    could_not_read=lambda application: (
+        f"could not read what [{application}]'s autoscaler is now"
+    ),
+    could_not_write=lambda record: (
+        f"[{record.application}]'s autoscaler floor could not be raised to "
+        f"[{record.min_replicas_asked_for}]"
+    )
+)
 
-    def could_not_read(self, application: str, /) -> str:
-        return f"could not read what [{application}]'s autoscaler is now"
 
-    def could_not_write(self, record: AutoscalerUndo, /) -> str:
-        return (f"[{record.application}]'s autoscaler floor could not be raised to "
-                f"[{record.min_replicas_asked_for}]")
+def _a_raised_floor(
+        deployed_as: DeployedAsOf
+) -> MarkedKind[AutoscalerUndo, AutoscalingRestored, int]:
+    """The raised floor, as `marked_change` is told of it: the mark is on the
+    autoscaler."""
+    return MarkedKind(
+        marked=MarkedObject.AUTOSCALER,
+        logger=logger,
+        refusal=PinRefused,
+        found_made=Made[AutoscalerUndo],
+        found_not_made=NotMade[AutoscalerUndo],
+        words=_WORDS,
+        kept=_TheFloor(),
+        decides=_WhatAPinDecides(deployed_as)
+    )
 
 
 def _refusing_the_plan(said: str, error: DeploymentPlatformError) -> PinRefused:
@@ -275,52 +300,6 @@ def plan_autoscaler_pin(application: str,
     )
 
 
-def pin_autoscaler(planned: Planned[AutoscalerUndo],
-                   platform: ArgoCdServer,
-                   mark: Mark,
-                   *,
-                   most: int) -> AutoscalerUndo:
-    """Makes the pin `planned` describes (`MarkedChange.make`): the autoscaler's
-    floor raised. An autoscaler gone since is somebody's change, since a pin would
-    have nowhere to go. The plan is held to the ceiling as the platform reads it
-    now, as well as to the most Argus may ask for."""
-    return MarkedChange(_RaisedFloor(most), platform).make(planned, mark)
-
-
-def whether_it_was_made(planned: Planned[AutoscalerUndo],
-                        platform: ArgoCdServer,
-                        action_id: str,
-                        *,
-                        most: int
-                        ) -> Made[AutoscalerUndo] | NotMade[AutoscalerUndo]:
-    """Whether the pin `planned` describes was made under the claim `action_id`
-    (`MarkedChange.was_made`)."""
-    return MarkedChange(_RaisedFloor(most), platform).was_made(planned, action_id)
-
-
-def still_argus_s(descriptor: AutoscalerUndo,
-                  platform: ArgoCdServer,
-                  action_id: str,
-                  *,
-                  most: int) -> ChangeFound:
-    """Whether the pin `descriptor` records is still as Argus left it, on an
-    autoscaler still there (`MarkedChange.still_argus_s`)."""
-    return MarkedChange(_RaisedFloor(most), platform).still_argus_s(descriptor, action_id)
-
-
-def restore_autoscaler_floor(descriptor: AutoscalerUndo,
-                             platform: ArgoCdServer,
-                             mark: Mark,
-                             *,
-                             most: int) -> AutoscalingRestored:
-    """Lowers the floor to where Argus found it and resumes the sync, where both are
-    still Argus's (`MarkedChange.put_back`). An autoscaler no longer among the
-    application's resources was taken away by somebody, and resuming the sync would
-    have the platform bring back what they removed; one the platform could not be
-    asked about is not one somebody removed."""
-    return MarkedChange(_RaisedFloor(most), platform).put_back(descriptor, mark)
-
-
 def _where_the_autoscaler_is(application: str,
                              platform: ArgoCdServer) -> Autoscaler:
     """The autoscaler the platform names for `application`, or a refusal.
@@ -343,36 +322,41 @@ def _where_the_autoscaler_is(application: str,
 
 
 class AutoscalerPinsOnArgoCd:
-    """The port's `autoscaler_pins` on one Argo CD server: each question answered
-    by the function of this module that asks the server, with the most replicas Argus
-    may ask for of the service it is asked about."""
+    """The port's `autoscaler_pins` on one Argo CD server: the plan worked out here, and
+    the rest what `MarkedChange` answers of every change that carries a mark - each held
+    to the most replicas Argus may ask for of the service it is about."""
 
     def __init__(self, server: ArgoCdServer, deployed_as: DeployedAsOf) -> None:
         self._server = server
         self._deployed_as = deployed_as
+        self._change = MarkedChange(_a_raised_floor(deployed_as), server)
 
     def plan(self, asked: OnAnApplication, /) -> Planned[AutoscalerUndo]:
         return plan_autoscaler_pin(asked.application, self._server,
-                                   most=self._the_most_for(asked.application))
+                                   most=self._deployed_as(asked.application).most_replicas)
 
     def make(self, planned: Planned[AutoscalerUndo], mark: Mark, /) -> AutoscalerUndo:
-        return pin_autoscaler(planned, self._server, mark,
-                              most=self._the_most_for(planned.descriptor.application))
+        """Raises the autoscaler's floor as `planned` says (`MarkedChange.make`). An
+        autoscaler gone since is somebody's change, since a pin would have nowhere to
+        go. The plan is held to the ceiling as the platform reads it now, as well as to
+        the most Argus may ask for."""
+        return self._change.make(planned, mark)
 
     def was_made(self,
                  planned: Planned[AutoscalerUndo],
                  action_id: str,
                  /) -> Made[AutoscalerUndo] | NotMade[AutoscalerUndo]:
-        return whether_it_was_made(planned, self._server, action_id,
-                                   most=self._the_most_for(planned.descriptor.application))
+        return self._change.was_made(planned, action_id)
 
     def still_argus_s(self, record: AutoscalerUndo, action_id: str, /) -> ChangeFound:
-        return still_argus_s(record, self._server, action_id,
-                             most=self._the_most_for(record.application))
+        """Whether the floor is still as Argus left it, on an autoscaler still there
+        (`MarkedChange.still_argus_s`)."""
+        return self._change.still_argus_s(record, action_id)
 
     def put_back(self, record: AutoscalerUndo, mark: Mark, /) -> AutoscalingRestored:
-        return restore_autoscaler_floor(record, self._server, mark,
-                                        most=self._the_most_for(record.application))
-
-    def _the_most_for(self, application: str) -> int:
-        return self._deployed_as(application).most_replicas
+        """Lowers the floor to where Argus found it and resumes the sync, where both are
+        still Argus's (`MarkedChange.put_back`). An autoscaler no longer among the
+        application's resources was taken away by somebody, and resuming the sync would
+        have the platform bring back what they removed; one the platform could not be
+        asked about is not one somebody removed."""
+        return self._change.put_back(record, mark)
