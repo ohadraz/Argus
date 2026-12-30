@@ -67,11 +67,22 @@ AMOUNT_REFUNDED: Final = "amount_refunded"
 # charge can say which service it was taken by.
 METADATA: Final = "metadata"
 
-# Money is reported in the currency's minor unit - cents, agorot, pence. Every
-# currency this shop can be paid in has two decimal places; the ones that do
-# not (JPY has none, KWD three) would need the provider's own table rather
-# than a second guess here.
+# Money is reported in the currency's minor unit: a hundredth - a cent, an agora, a
+# penny - in every currency but those of the two lists below, which are Stripe's own.
 MINOR_UNITS_IN_A_MAJOR_ONE: Final = Decimal(100)
+
+# The currencies Stripe counts whole (docs.stripe.com/currencies, "Zero-decimal
+# currencies"). ISK and UGX have no decimals either and are not here: Stripe still
+# counts both in hundredths (the same page, "Special cases").
+_COUNTED_WHOLE: Final = frozenset({
+    "bif", "clp", "djf", "gnf", "jpy", "kmf", "krw", "mga", "pyg", "rwf", "vnd", "vuv",
+    "xaf", "xof", "xpf"
+})
+
+# The currencies Stripe counts in thousandths. That page lists none of them; the
+# amounts of docs.stripe.com/global-payouts/payout-methods show all five.
+_COUNTED_IN_THOUSANDTHS: Final = frozenset({"bhd", "jod", "kwd", "omr", "tnd"})
+_THOUSANDTHS_IN_A_MAJOR_UNIT: Final = Decimal(1000)
 
 # The most charges to ask for at once. Stripe's own maximum; fewer would mean
 # more round trips for the same window and no other difference.
@@ -263,13 +274,25 @@ def _as_a_charge(reported: Mapping[str, Any]) -> Charge:
     nothing refunded - the silent zero refusing it here stops reaching the
     estimate.
     """
+    currency = text_under(reported, CURRENCY)
+
     return Charge(
         succeeded=reported[STATUS] == SUCCEEDED,
-        currency=text_under(reported, CURRENCY),
-        amount=_in_major_units(reported[AMOUNT]),
-        refunded=_in_major_units(reported[AMOUNT_REFUNDED])
+        currency=currency,
+        amount=_in_major_units(reported[AMOUNT], currency),
+        refunded=_in_major_units(reported[AMOUNT_REFUNDED], currency)
     )
 
 
-def _in_major_units(minor_units: Any) -> Decimal:
-    return Decimal(int(minor_units)) / MINOR_UNITS_IN_A_MAJOR_ONE
+def _in_major_units(minor_units: Any, currency: str) -> Decimal:
+    """What Stripe counts in `currency`'s minor unit, as money: 10500 `jpy` is 10,500
+    yen and 1050 `usd` is 10.50 dollars."""
+    counted = Decimal(int(minor_units))
+
+    if currency in _COUNTED_WHOLE:
+        return counted
+
+    if currency in _COUNTED_IN_THOUSANDTHS:
+        return counted / _THOUSANDTHS_IN_A_MAJOR_UNIT
+
+    return counted / MINOR_UNITS_IN_A_MAJOR_ONE

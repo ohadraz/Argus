@@ -171,6 +171,41 @@ def test_what_the_provider_counts_in_minor_units_leaves_here_as_money() -> None:
 
 
 @pytest.mark.unit
+@pytest.mark.parametrize(("currency", "in_minor_units", "in_money"), [
+    pytest.param("usd", 1050, Decimal("10.50"), id="in-hundredths"),
+    pytest.param("jpy", 10500, Decimal(10500), id="whole"),
+    pytest.param("kwd", 1050, Decimal("1.05"), id="in-thousandths"),
+    pytest.param("isk", 1050_00, Decimal(1050), id="isk-has-no-decimals-and-comes-in-hundredths"),
+    pytest.param("ugx", 1050_00, Decimal(1050), id="ugx-has-no-decimals-and-comes-in-hundredths")
+])
+def test_an_amount_is_counted_by_the_minor_unit_stripe_gives_its_currency(
+    currency: str, in_minor_units: int, in_money: Decimal
+) -> None:
+    # Divided by a hundred whatever the currency, a sale of 10,500 yen is told as
+    # 105 in the postmortem. Taken and given back in one charge, since the amount
+    # and the refund are each converted.
+    Scenario() \
+        .given(
+            provider := _a_provider_reporting(
+                _a_reported_charge(of=in_minor_units, refunded=in_minor_units,
+                                   currency=currency))
+        ) \
+        .when(
+            lambda: list(charges_between(
+                SOME_SERVICE, SOME_WINDOW_START, SOME_WINDOW_END,
+                settings=_settings_with(api_key=DONT_CARE_KEY),
+                client_of=provider,
+                http_client_of=_an_http_client))
+        ) \
+        .then(
+            all_of(
+                _the_charge_at(0, was_for=in_money),
+                _the_charge_at(0, had_refunded=in_money)
+            )
+        )
+
+
+@pytest.mark.unit
 def test_a_window_is_asked_for_in_whole_seconds_both_ends_included_a_full_page_at_a_time() -> None:
     # Stripe dates a charge to the second and takes `gte`/`lte` as inclusive,
     # which is what a window between two instants means everywhere in Argus;
