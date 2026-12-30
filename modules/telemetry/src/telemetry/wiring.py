@@ -86,9 +86,9 @@ _NOTHING_WRONG: Final = (None, 0)
 # statement rather than an expression, which is the form a type checker reads
 # a platform from.
 if sys.platform == "win32":
-    _STOP_SIGNALS: Final = (signal.SIGTERM, signal.SIGBREAK)
+    STOP_SIGNALS: Final = (signal.SIGTERM, signal.SIGBREAK)
 else:
-    _STOP_SIGNALS: Final = (signal.SIGTERM,)
+    STOP_SIGNALS: Final = (signal.SIGTERM,)
 
 
 class Telemetry:
@@ -263,13 +263,11 @@ def _closed_when_stopped(telemetry: Telemetry) -> None:
     """Flushes on a stop signal, then lets the signal do what it would have.
 
     Only the "service stopped" line and the flush are added. The process still
-    ends where it stands, exactly as the signal's default would end it -
-    nothing else in it learns it was stopped, so a walk interrupted mid-step is
-    left for its lease to expire, rather than unwound by an exception it never
-    expected.
-
-    A server whose framework handles the same signal replaces this while it
-    serves, and puts it back when it stops; either way the batch is flushed.
+    ends where it stands, exactly as the signal's default would end it. Nothing
+    here tells the rest of the process. One that has something to give back first
+    answers the signal itself, in place of this, then puts this back and raises the
+    signal again - as the worker's root does, and as a server's framework does with
+    the requests it is answering. Either way the batch is flushed.
 
     The first process of a container is the exception: Linux lets it ignore a
     signal's default, so there it would go on working, with nothing logged,
@@ -282,7 +280,7 @@ def _closed_when_stopped(telemetry: Telemetry) -> None:
         signal.signal(signal_number, signal.SIG_DFL)
         signal.raise_signal(signal_number)
 
-    for stop in _STOP_SIGNALS:
+    for stop in STOP_SIGNALS:
         signal.signal(stop, flush_then_stop)
 
 

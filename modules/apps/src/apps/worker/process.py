@@ -7,11 +7,12 @@ hands the `Worker` it repeats the walk and the unwind built over them.
 
 from __future__ import annotations
 
+import signal
 import time
 from collections.abc import Callable
 from typing import Final, NoReturn
 
-from background_loop import pass_forever
+from background_loop import pass_forever, run_until_told_to_stop
 from core import Holding, Sleep, TelemetrySettings, the_clock
 from core.replay import Receipts
 from core.stored import NewerShape
@@ -30,7 +31,7 @@ from orchestrator import (
 )
 from postgres import DatabaseSettings, StoreUnavailable
 from read_mcp_client import read_mcp
-from telemetry import start_telemetry
+from telemetry import STOP_SIGNALS, start_telemetry
 from write_mcp_client import write_mcp
 
 from apps.adapters.trace_backend import TraceBackendSettings, to_the_trace_backend
@@ -73,7 +74,7 @@ def fit_to_start_on(settings: Configuration, vendors: Vendors) -> tuple[Configur
 
 
 def main() -> None:
-    """The process itself: a pool, three sessions, then take runs until killed.
+    """The process itself: a pool, three sessions, then take runs until told to stop.
 
     Where everything this process needs is built, and the only place that knows
     a pool exists, that either MCP server has an address, or that the vector
@@ -178,7 +179,26 @@ def main() -> None:
                 settings=runs
             )
 
-            keep_taking_runs(worker.take_a_run, pause=runs.run_poll_interval_seconds)
+            take_runs_until_told_to_stop(worker, pause=runs.run_poll_interval_seconds)
+
+
+def take_runs_until_told_to_stop(worker: Worker, *, pause: float) -> None:
+    """Takes runs until the process is told to stop, gives back the one it is walking,
+    and ends the process. Raises what taking runs failed with, where that ends first.
+
+    By the signal and not by returning: a walk still waiting for an answer would find
+    its clients closed, and its incident would be escalated for that. Telemetry's own
+    handler, back in place by then, writes out what it holds first.
+
+    Ctrl+C is answered the same way. Left to Python it would be raised in the main
+    thread, and close those clients all the same.
+    """
+    run_until_told_to_stop(
+        lambda: keep_taking_runs(worker.take_a_run, pause=pause),
+        told_by=(signal.SIGINT, *STOP_SIGNALS),
+        before_it_ends=worker.stop
+    )
+    signal.raise_signal(signal.SIGTERM)
 
 
 def keep_taking_runs(pass_once: Callable[[], bool],

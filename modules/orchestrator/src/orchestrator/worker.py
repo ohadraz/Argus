@@ -20,7 +20,7 @@ import socket
 import threading
 from collections.abc import Callable, Generator
 from contextlib import contextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import timedelta
 from functools import partial
 from os import getpid
@@ -47,6 +47,7 @@ from opentelemetry.trace import Tracer
 from postgres import Connections, StoreUnavailable, UnitOfWork, atomic, fence, unit_of_work
 from pydantic import BaseModel, ConfigDict, Field
 
+from orchestrator.giving_back import Claims, give_back
 from orchestrator.later_tries import A_LATER_TRY_MAY_PASS
 from orchestrator.renewing import between_renewals, keep_renewing
 from orchestrator.unwinding import (
@@ -83,9 +84,9 @@ _LEASES_PER_LONGEST_WAIT: Final = 4
 # again (spec §19), and is given to a person with the worker still up.
 #
 # Two walks and not more: each is paid for, and uses one of the five. Two and not
-# one, because the common reason is no fault of the incident's - a redeployment, a
-# machine restarted. A worker stopped on purpose counts as one that died, though,
-# so two redeployments within one incident's walk hand it to a person.
+# one, because the common reason is no fault of the incident's - a machine that
+# failed. A worker told to stop gives its run back, which is not counted
+# (`give_back`), unless a change was being made for the run at that moment.
 _TAKEN_BACK_TOO_OFTEN_TO_WALK: Final = 2
 _TAKEN_BACK_TOO_OFTEN_TO_PUT_BACK: Final = 3
 
@@ -102,7 +103,7 @@ class TakenBackTooOften(Exception):
 
     def __init__(self, times: int, *, nothing_put_back: bool) -> None:
         super().__init__(
-            f"the worker stopped, or could not record how the run ended, {times} times, "
+            f"the worker died, or could not record how the run ended, {times} times, "
             f"so the incident was not walked again"
             f"{', and this time nothing was put back' if nothing_put_back else ''}"
         )
@@ -117,7 +118,7 @@ class RunSettings(DeclaredSettings):
     """
 
     # How long a claim holds a run before another worker may take it back. A
-    # worker renews this while it walks, so it bounds how long a *stopped*
+    # worker renews this while it walks, so it bounds how long a *dead*
     # worker's run sits unwalked - not how long a run may take.
     #
     # A multiple of the longest wait a walk takes with nothing measured
@@ -220,7 +221,8 @@ def take_one_run(claimed_by: str,
                  tracer: Tracer | None = None,
                  *,
                  holding: Holding,
-                 trying_again: TryingAgain) -> bool:
+                 trying_again: TryingAgain,
+                 claims: Claims) -> bool:
     """Takes one run if there is one, walks it, and says whether it found any.
 
     Answers `False` for an empty queue rather than blocking on it, so the
@@ -254,11 +256,12 @@ def take_one_run(claimed_by: str,
     instead (`say_what_may_still_stand`). A withdrawn incident is never walked,
     so only the second holds for it. Claims are counted whatever each was doing
     when it ended, so a run lost twice in its walk has its putting back tried once.
+    A claim that gave its run back, its worker told to stop, is not one of them.
 
     A walk that failed is over from the moment the failure is on its run, which is
     before anything it changed is put back: walked again after that, the walk would
     go on from a change that is no longer there, and judge the service without it.
-    So a run claimed with a failure on it - its worker stopped, lost the database or
+    So a run claimed with a failure on it - its worker died, lost the database or
     met a row of a newer Argus while putting back or settling - is put back and
     settled from there,
     as its incident stands by then, and never walked. Where the failure cannot be
@@ -321,12 +324,18 @@ def take_one_run(claimed_by: str,
     wherever the write was made, and it is answered here and nowhere else - with
     nothing written after it. `holding` is the one the walk's connections are
     fenced by: any other fences nothing the walk writes.
+
+    `claims` is what the claim is made through, so that none is made once the
+    worker is told to stop.
     """
     # Committed before anything is done about it, and whether or not there was a
     # run to take: a claim nobody else can see yet is a run a second worker takes
     # as well.
-    with unit_of_work(connections) as claiming:
-        claimed = run_queue_on(claiming).claim(claimed_by, lease)
+    def claim() -> Run | None:
+        with unit_of_work(connections) as claiming:
+            return run_queue_on(claiming).claim(claimed_by, lease)
+
+    claimed = claims.make(claim)
 
     if claimed is None:
         return False
@@ -519,7 +528,7 @@ def _with_nothing_put_back(failed: Run) -> str:
     This time, since an earlier claim may have put some of them back before it
     ended."""
     return (f"{failed.failure_reason} - and this time nothing was put back: the worker "
-            f"stopped, or could not record how the run ended, {failed.taken_back} times")
+            f"died, or could not record how the run ended, {failed.taken_back} times")
 
 
 def _record_the_failure(held: Run, reason: str, connections: Connections) -> None:
@@ -795,7 +804,8 @@ class Worker:
     """What takes runs, over what its process holds and the walk its root built.
 
     Built once and asked for one run at a time (`take_a_run`), for its process
-    to repeat. What a walk needs, the walk was given when it was built.
+    to repeat until it tells the worker to `stop`. What a walk needs, the walk was
+    given when it was built.
     """
 
     connections: Connections
@@ -804,6 +814,7 @@ class Worker:
     ended_by_a_person: EndedByAPerson
     holding: Holding
     settings: RunSettings
+    claims: Claims = field(default_factory=Claims)
 
     def take_a_run(self) -> bool:
         """Takes one run if there is one, works it, and says whether it found
@@ -825,7 +836,15 @@ class Worker:
                             timedelta(seconds=self.settings.run_lease_seconds),
                             self.walk, self.unwind, self.ended_by_a_person,
                             self.connections, holding=self.holding,
-                            trying_again=TryingAgain.of(self.settings))
+                            trying_again=TryingAgain.of(self.settings), claims=self.claims)
+
+    def stop(self) -> None:
+        """Takes no more runs, and gives back the one being walked (`give_back`), so
+        that the next worker takes it at once.
+
+        The walk itself goes on until the process ends, which is to be at once:
+        nothing it does from here is kept."""
+        give_back(self.claims, self.connections)
 
 
 def this_worker() -> str:

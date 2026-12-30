@@ -56,6 +56,20 @@ def test_a_run_finished_is_no_longer_its_claims_to_renew() -> None:
 
 
 @pytest.mark.integration
+def test_a_run_handed_back_is_no_longer_its_claims_and_is_there_to_be_claimed() -> None:
+    with connect_from_env() as conn:
+        incident_id = _an_incident_waiting_to_be_walked(conn)
+        held = _claimed(conn)
+        queue = run_queue_on(conn)
+
+        Scenario() \
+            .given(calling(lambda: queue.hand_back(held))) \
+            .when(lambda: (queue.claim(SOME_OTHER_WORKER, A_GENEROUS_LEASE),
+                           queue.claim(SOME_WORKER, A_GENEROUS_LEASE))) \
+            .then(_only_the_first_claimed(incident_id))
+
+
+@pytest.mark.integration
 def test_a_failure_is_recorded_for_the_claim_that_holds_the_run_and_for_none_after() -> None:
     dont_care_reason = "the walk ran out of tool calls"
 

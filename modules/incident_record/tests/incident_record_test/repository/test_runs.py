@@ -513,7 +513,7 @@ def test_a_run_taken_back_once_its_claims_write_ended_refuses_that_claims_next_o
 
 
 @pytest.mark.integration
-@pytest.mark.parametrize("since", ["nothing", "taken-back", "settled"])
+@pytest.mark.parametrize("since", ["nothing", "taken-back", "settled", "handed-back"])
 def test_a_run_is_held_by_a_claim_only_while_the_run_is_still_at_it(since: str) -> None:
     # Asked between a walk's turns, so a walk paused past its lease learns it
     # lost the run before it pays for another turn of a model.
@@ -535,7 +535,7 @@ def test_a_run_is_held_by_a_claim_only_while_the_run_is_still_at_it(since: str) 
 
 
 @pytest.mark.integration
-@pytest.mark.parametrize("since", ["nothing", "taken-back", "settled"])
+@pytest.mark.parametrize("since", ["nothing", "taken-back", "settled", "handed-back"])
 def test_a_change_is_held_for_a_claim_only_while_the_run_is_still_at_it(since: str) -> None:
     # Asked by the write tier before it changes the world for a walk: a change
     # made for a claim the run has moved past is a second walk acting on an
@@ -1110,6 +1110,178 @@ def test_requeueing_a_run_leaves_committing_it_to_the_caller() -> None:
 
 
 @pytest.mark.integration
+def test_a_run_handed_back_waits_with_no_holder_no_lease_and_no_try_counted() -> None:
+    # Its worker was told to stop, which says nothing of the incident: no wait is
+    # owed, and neither count a run is given up on moves on.
+    dont_care_alert = Alert(service="kuki-service", alert_name="HighErrorRate")
+
+    with connect_from_env() as conn:
+        Scenario() \
+            .given(
+                held := _a_claimed_run_for(conn, dont_care_alert)
+            ) \
+            .when(
+                lambda: runs.hand_back(conn, held)
+            ) \
+            .then(all_of(
+                _it_says_the_run_was_handed_back(expected=True),
+                _the_run_is_as_its_holder_left_it(conn, held.model_copy(update={
+                    "state": runs.RunState.QUEUED, "claimed_by": None, "leased_until": None,
+                    "handed_back": 1
+                }))
+            ))
+
+
+@pytest.mark.integration
+def test_a_run_handed_back_is_taken_at_once_by_the_next_claim() -> None:
+    # A redeployment starts the next worker within seconds of the last one's end.
+    dont_care_alert = Alert(service="kuki-service", alert_name="HighErrorRate")
+    the_worker_that_came_after = "worker-that-started-next"
+
+    with connect_from_env() as conn:
+        Scenario() \
+            .given(
+                held := _a_claimed_run_for(conn, dont_care_alert),
+                calling(lambda: _handed_back(conn, held))
+            ) \
+            .when(
+                lambda: runs.claim(conn, the_worker_that_came_after, A_GENEROUS_LEASE)
+            ) \
+            .then(all_of(
+                _taken_at_once(expected=True),
+                _the_run_is_held_by(the_worker_that_came_after),
+                _a_later_epoch_than(held)
+            ))
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize("change", ["being-made", "done"])
+def test_a_run_held_for_a_change_is_handed_back_only_once_the_change_is_done(
+    change: str
+) -> None:
+    # A change can take longer than a stopping process is given, so the hand-back is
+    # refused rather than made to wait - its connection waits a moment at most, and a
+    # wait fails the case. The lease then covers the run.
+    dont_care_alert = Alert(service="kuki-service", alert_name="HighErrorRate")
+
+    with (
+        connect_from_env() as conn,
+        autocommitting(connect_from_env()) as the_tiers_conn,
+        ExitStack() as the_change
+    ):
+        Scenario() \
+            .given(
+                held := _a_claimed_run_for(conn, dont_care_alert),
+                calling(lambda: _waiting_a_moment_at_most(conn)),
+                calling(lambda: the_change.enter_context(runs.hold_for_a_change(
+                    the_tiers_conn, Fence(run_id=held.id, epoch=held.epoch)
+                ))),
+                calling(the_change.close if change == "done" else lambda: None)
+            ) \
+            .when(
+                lambda: runs.hand_back(conn, held)
+            ) \
+            .then(all_of(
+                _it_says_the_run_was_handed_back(expected=change == "done"),
+                _the_run_is_as_its_holder_left_it(
+                    conn, held if change == "being-made" else held.model_copy(update={
+                        "state": runs.RunState.QUEUED, "claimed_by": None,
+                        "leased_until": None, "handed_back": 1
+                    }))
+            ))
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize("since", ["settled", "requeued", "taken-back"])
+def test_a_run_no_longer_its_claims_is_not_handed_back(since: str) -> None:
+    # A worker told to stop hands back the last run it claimed without asking
+    # whether it has settled: the statement asks. A settled run put back in line
+    # would be walked again, and one taken back is another worker's.
+    dont_care_alert = Alert(service="kuki-service", alert_name="HighErrorRate")
+
+    with connect_from_env() as conn:
+        Scenario() \
+            .given(
+                _an_enqueued_run_for(conn, dont_care_alert),
+                held := _a_claim_by(conn, "worker-told-to-stop", A_LEASE_ALREADY_OVER),
+                as_it_stands := _the_run_as_it_stands_since(conn, held, since)
+            ) \
+            .when(
+                lambda: runs.hand_back(conn, held)
+            ) \
+            .then(all_of(
+                _it_says_the_run_was_handed_back(expected=False),
+                _the_run_is_as_its_holder_left_it(conn, as_it_stands)
+            ))
+
+
+@pytest.mark.integration
+def test_a_run_counts_none_of_the_claims_that_handed_it_back_as_taken_back() -> None:
+    # Counted, two redeployments within one incident's walk would hand it to a
+    # person. The claim a killed worker held is counted still.
+    dont_care_alert = Alert(service="kuki-service", alert_name="HighErrorRate")
+
+    with connect_from_env() as conn:
+        Scenario() \
+            .given(
+                _an_enqueued_run_for(conn, dont_care_alert),
+                calling(lambda: _handed_back(conn, _a_claim_by(conn, "worker-told-to-stop",
+                                                               A_GENEROUS_LEASE))),
+                calling(lambda: _handed_back(conn, _a_claim_by(conn, "worker-that-came-after",
+                                                               A_GENEROUS_LEASE))),
+                calling(lambda: _a_claim_by(conn, "worker-that-was-killed-mid-walk",
+                                            A_LEASE_ALREADY_OVER))
+            ) \
+            .when(
+                lambda: runs.claim(conn, "worker-that-started-next", A_GENEROUS_LEASE)
+            ) \
+            .then(
+                _taken_back_before(times=1)
+            )
+
+
+@pytest.mark.integration
+def test_a_failure_kept_on_a_run_is_on_it_still_once_it_was_handed_back() -> None:
+    # Its worker was told to stop while putting back what the walk changed. Without
+    # the reason, the next claim would walk on from a change that is no longer there.
+    dont_care_alert = Alert(service="kuki-service", alert_name="HighErrorRate")
+    some_reason = "the walk ran out of tool calls"
+
+    with connect_from_env() as conn:
+        Scenario() \
+            .given(
+                held := _a_claimed_run_for(conn, dont_care_alert),
+                calling(lambda: runs.record_the_failure(conn, held, some_reason)),
+                calling(lambda: _handed_back(conn, held))
+            ) \
+            .when(
+                lambda: runs.claim(conn, "worker-that-started-next", A_GENEROUS_LEASE)
+            ) \
+            .then(
+                _the_run_holds(some_reason)
+            )
+
+
+@pytest.mark.integration
+def test_handing_back_a_run_leaves_committing_it_to_the_caller() -> None:
+    dont_care_alert = Alert(service="kuki-service", alert_name="HighErrorRate")
+
+    with connect_from_env() as conn:
+        Scenario() \
+            .given(
+                held := _a_claimed_run_for(conn, dont_care_alert),
+                calling(lambda: runs.hand_back(conn, held)),
+                calling(conn.rollback)
+            ) \
+            .when(
+                lambda: runs.get(conn, held.id)
+            ) \
+            .then(
+                _the_run_is_still_running()
+            )
+
+
+@pytest.mark.integration
 def test_an_incidents_run_in_a_state_only_a_newer_argus_knows_is_said_to_be_newer() -> None:
     some_alert = Alert(service="kuki-service", alert_name="HighErrorRate")
 
@@ -1166,6 +1338,28 @@ def _it_says_the_run_was_requeued(*, expected: bool) -> Assertion[Any]:
         return True
 
     return assertion
+
+
+def _it_says_the_run_was_handed_back(*, expected: bool) -> Assertion[Any]:
+    def assertion(handed_back: Any) -> bool:
+        if handed_back is not expected:
+            raise AssertionError(
+                f"Expected handing back the run to say it {"was" if expected else "was not"} "
+                f"handed back, and it said [{handed_back}]."
+            )
+
+        return True
+
+    return assertion
+
+
+def _the_run_as_it_stands_since(conn: psycopg.Connection, held: Run, since: str) -> Run:
+    """The run `held` claimed, as its row stands once `since` has happened to it."""
+    _and_since(conn, held, since)
+    run = runs.get(conn, held.id)
+    assert run is not None
+
+    return run
 
 
 def _taken_at_once(*, expected: bool) -> Assertion[Any]:
@@ -1408,6 +1602,21 @@ def _and_since(conn: psycopg.Connection, held: Run, since: str) -> None:
     elif since == "settled":
         runs.finish(conn, held)
         conn.commit()
+    elif since == "handed-back":
+        _handed_back(conn, held)
+    elif since == "requeued":
+        runs.try_again_later(conn, held, A_WAIT_ALREADY_OVER, though_withdrawn=False)
+        conn.commit()
+
+
+def _handed_back(conn: psycopg.Connection, held: Run) -> None:
+    """The run handed back by its claim and committed, as a worker told to stop
+    commits it."""
+    if not runs.hand_back(conn, held):
+        raise AssertionError(f"Expected the claim to hold its run still and hand it back, "
+                             f"and it had lost {held}.")
+
+    conn.commit()
 
 
 def _it_says_held(*, expected: bool) -> Assertion[Any]:

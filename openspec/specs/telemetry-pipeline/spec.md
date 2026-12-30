@@ -23,7 +23,7 @@ Every Argus process SHALL write its traces, metrics and logs to files under a co
 - **THEN** its run directory is named for the real time it started
 
 ### Requirement: A stopped process flushes what it holds
-A process SHALL flush its batched telemetry when it returns from `main` and when it receives a stop signal: SIGTERM, or CTRL_BREAK on Windows. After flushing on a signal, the process SHALL end as the signal's default would have ended it, and nothing else in the process SHALL observe that it was stopped.
+A process SHALL flush its batched telemetry when it returns from `main` and when it receives a stop signal: SIGTERM, or CTRL_BREAK on Windows. After flushing on a signal, the process SHALL end as the signal's default would have ended it. Only the worker SHALL act on the signal before that, to give its run back.
 
 #### Scenario: Stopped by its signal
 - **WHEN** a process that has ended a span is sent its stop signal

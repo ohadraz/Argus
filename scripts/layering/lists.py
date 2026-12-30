@@ -127,6 +127,9 @@ WAIT_FOR_NO_DATABASE: Mapping[str, str] = {
 HANDED_ON: Mapping[str, str] = {
     "background_loop.running.side_by_side.until_it_stops": "hands it to the thread that waits, "
                                                            "which raises it",
+    "background_loop.stopping.run_until_told_to_stop.until_it_ends":
+        "hands it to the thread that waits, which raises it unless the process was told to "
+        "stop first",
     "llm_anthropic.bounding.within_the_time.run": "hands it to the thread that waits, which "
                                                   "raises it"
 }

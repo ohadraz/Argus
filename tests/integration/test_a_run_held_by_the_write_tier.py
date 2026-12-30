@@ -4,27 +4,29 @@ The hold itself is pinned against a real row in the runs repository's suite,
 on a connection the suite opens as it believes the tier does. What only this
 file can say is that the tier does: that the holds `main` serves with keep the
 run from being taken back while a change is made, hold back nobody's account
-while they do, refuse a second change for the run once the tier's own wait for
-it is up, and let the run go once a held connection has sat idle past the
-tier's own bound.
+while they do, keep a worker told to stop from giving the run back, refuse a
+second change for the run once the tier's own wait for it is up, and let the run
+go once a held connection has sat idle past the tier's own bound.
 """
 
 from __future__ import annotations
 
 import threading
+from collections.abc import Callable
 from contextlib import ExitStack
 from datetime import timedelta
 from typing import Any, Final
 
 import psycopg
 import pytest
-from argus_testkit import Assertion, Kept, Scenario, all_of, calling
-from core import Fence, utc_now
+from argus_testkit import Assertion, Kept, Scenario, all_of, as_handed, calling
+from core import Fence, Holding, utc_now
 from core.models import Alert
 from incident_events import Actor, AgentInvoked
-from incident_record import ChangeInFlight
+from incident_record import ChangeInFlight, Run, ended_by_a_person_via
 from incident_record.repository import events, incidents, runs
-from postgres import DatabaseSettings, connect_from_env
+from orchestrator import RunSettings, Worker
+from postgres import DatabaseSettings, RunState, connect_from_env
 from write_mcp_server import HoldForAChange, holds_in_the_database
 
 # The first claim's lease is over before it begins, which is what lets the next
@@ -112,6 +114,40 @@ def test_a_run_the_tier_holds_for_a_change_is_not_taken_back_until_the_change_is
             )
 
 
+@pytest.mark.component
+def test_a_worker_told_to_stop_while_the_tier_makes_a_change_leaves_its_run_to_its_lease(
+) -> None:
+    # The tier finishes the change whatever becomes of the worker that asked for it.
+    # Given back, the run would be there for the next worker the moment the change was
+    # done, or the moment a tier stopped by the same redeployment let it go half made.
+    # So the worker ends at once and the run stays as it was, for its lease to cover.
+    with (
+        connect_from_env() as conn,
+        holds_in_the_database(DatabaseSettings()) as hold_for_a_change,
+        ExitStack() as the_change
+    ):
+        dont_care_incident_id = _a_run_waiting(conn)
+        as_it_was: Kept[Run | None] = Kept()
+
+        def walk_told_to_stop_during_its_change(incident_id: str) -> None:
+            run = runs.get_run_for_incident(conn, incident_id)
+            assert run is not None
+            the_change.enter_context(
+                hold_for_a_change(Fence(run_id=run.id, epoch=run.epoch))
+            )
+            as_it_was.take(run)
+            a_worker.stop()
+            as_it_was.take(runs.get(conn, run.id))
+            conn.rollback()
+
+        a_worker = _a_worker(walk=walk_told_to_stop_during_its_change)
+
+        Scenario() \
+            .given(dont_care_incident_id) \
+            .when(a_worker.take_a_run) \
+            .then(_the_run_was_left_as_it_was(as_it_was))
+
+
 @pytest.mark.integration
 def test_a_second_change_for_a_run_the_tier_holds_is_refused_once_the_tiers_wait_is_up(
 ) -> None:
@@ -173,6 +209,42 @@ def test_a_run_held_on_a_connection_gone_idle_past_the_tiers_bound_is_let_go() -
                 _the_second_hold_said_held(),
                 _letting_go_of_the_first_hold_fails(the_change)
             ))
+
+
+def _a_worker(walk: Callable[[str], None]) -> Worker:
+    """A worker as its process holds one, over this suite's database."""
+    return Worker(
+        connections=connect_from_env,
+        walk=walk,
+        unwind=lambda dont_care_incident_id: None,
+        ended_by_a_person=ended_by_a_person_via(connect_from_env),
+        holding=Holding(),
+        settings=as_handed(RunSettings)(run_lease_seconds=A_GENEROUS_LEASE.total_seconds())
+    )
+
+
+def _a_run_waiting(conn: psycopg.Connection) -> str:
+    """An incident with a run waiting to be walked, committed. Returns the incident's id."""
+    incident_id = incidents.create(conn, DONT_CARE_ALERT, at=utc_now())
+    runs.enqueue(conn, incident_id)
+    conn.commit()
+
+    return incident_id
+
+
+def _the_run_was_left_as_it_was(as_it_was: Kept[Run | None]) -> Assertion[Any]:
+    def assertion(_took_work: Any) -> bool:
+        before, after = as_it_was.taken
+
+        if after != before or after is None or after.state != RunState.RUNNING:
+            raise AssertionError(
+                f"Expected the run of a change being made left as it was, [{before}], once "
+                f"its worker was told to stop, got [{after}]."
+            )
+
+        return True
+
+    return assertion
 
 
 def _said_as_postgres_says_it(wait: timedelta) -> str:

@@ -45,7 +45,7 @@ _RUNS_A_CLAIM_CONSIDERS: Final = 16
 
 # Every column a `Run` is read from, in its order.
 _A_RUN: Final = ("id, incident_id, state, claimed_by, leased_until, epoch, failure_reason, "
-                 "created_at, retries, not_before")
+                 "created_at, retries, not_before, handed_back")
 
 # Whether `run` may be taken: waiting and due - or withdrawn, which waits for
 # nothing but its own put-back - or walked by somebody whose lease ran out.
@@ -273,6 +273,33 @@ def try_again_later(conn: psycopg.Connection,
         return cursor.fetchone() is not None
 
 
+def hand_back(conn: psycopg.Connection, held: Run) -> bool:
+    """Puts a run back in line to be taken at once, its worker having been told to
+    stop, and answers whether it did.
+
+    The next claim resumes it from its checkpoint, as one taken back. Not where
+    the claim no longer holds it, and not where the write tier is making a change
+    for it (`hold_for_a_change`): that is tried and never waited for, since a
+    change can take longer than a stopping process is given. The lease then covers
+    the run.
+
+    A reason kept on the run stays on it, so a walk that is over is not begun
+    again. Committing is the caller's.
+    """
+    with conn.cursor() as cursor:
+        cursor.execute(
+            "UPDATE incident_run SET state = %(queued)s, handed_back = handed_back + 1, "
+            "claimed_by = NULL, leased_until = NULL "
+            "WHERE id = %(run_id)s AND epoch = %(epoch)s AND state = %(running)s "
+            f"AND pg_try_advisory_xact_lock({_the_lock_on_the_change_to('%(run_id)s')}) "
+            "RETURNING id",
+            {"queued": RunState.QUEUED, "running": RunState.RUNNING,
+             "run_id": held.id, "epoch": held.epoch}
+        )
+
+        return cursor.fetchone() is not None
+
+
 def is_held(conn: psycopg.Connection, held: Fence) -> bool:
     """Whether the run is still at the claim `held` names, and still being
     walked.
@@ -301,15 +328,16 @@ def hold_for_a_change(conn: psycopg.Connection, held: Fence) -> Iterator[bool]:
     have the change made for a claim that no longer holds it. So a long change
     can outlast the lease: the run is still not taken back until it is done.
 
-    Kept by an advisory lock the session holds, which a claim skips, rather than
-    by a lock on the run's row. A row lock lives only inside a transaction, and
-    a transaction left open for the length of a restart holds back the event
-    log for every incident (`events.get_since` shows nothing newer than the
-    oldest transaction still running). An advisory lock is no transaction's, so
-    `conn` is meant to be one that commits each statement as it is said. The
-    walk's own fenced writes never meet it, and neither does a renewal or a
-    settling: a claim skipping the run is the whole of what keeps a second walk
-    off it.
+    Kept by an advisory lock the session holds, which a claim skips and a
+    hand-back gives way to, rather than by a lock on the run's row. A row lock
+    lives only inside a transaction, and a transaction left open for the length
+    of a restart holds back the event log for every incident (`events.get_since`
+    shows nothing newer than the oldest transaction still running). An advisory
+    lock is no transaction's, so `conn` is meant to be one that commits each
+    statement as it is said. The walk's own fenced writes never meet it, and
+    neither does a renewal or a settling. A claim skipping the run is what keeps
+    a second walk off it, and a hand-back giving way what keeps it from being put
+    in line in the middle of its change.
 
     Taken first, and in a statement of its own. A claim holds the lock for as
     long as it takes to commit, so a hold can find itself waiting on one - and a

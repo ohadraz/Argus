@@ -10,7 +10,7 @@ from pydantic import Field, model_validator
 
 # The longest Mitigation stands by with nothing measured: a change still
 # arriving, a read tier not answering. Named because two settings are stated in
-# terms of it - the wait itself, and the lease a stopped worker's run sits
+# terms of it - the wait itself, and the lease a dead worker's run sits
 # unwalked for (`orchestrator.worker.RunSettings`).
 VERIFICATION_TIMEOUT_SECONDS: Final = 180.0
 

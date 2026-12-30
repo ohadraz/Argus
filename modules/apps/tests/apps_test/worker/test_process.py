@@ -7,13 +7,20 @@ there; how often a pass is made is `background_loop`'s.
 
 from __future__ import annotations
 
-from collections.abc import Callable
-from dataclasses import replace
+import signal
+import subprocess
+import sys
+from collections.abc import Callable, Generator
+from contextlib import contextmanager
+from dataclasses import dataclass, replace
+from pathlib import Path
+from typing import Any, Final
 
 import pytest
 from apps.worker.assembling import Configuration, Vendors
 from apps.worker.process import fit_to_start_on, keep_taking_runs
 from argus_testkit import (
+    Assertion,
     Kept,
     Scenario,
     all_of,
@@ -25,10 +32,13 @@ from argus_testkit import (
     the_error_mentioned,
     these_were_collected,
 )
+from core import utc_now
+from core.models import Alert
 from core.stored import NewerShape
 from incident_memory import IncidentMemorySettings
+from incident_record.repository import incidents, runs
 from llm_anthropic import context_window_of
-from postgres import StoreError
+from postgres import RunState, StoreError, connect_from_env
 from revenue_source.stripe_settings import StripeSettings
 
 from apps_test.framework.assembling import a_configuration
@@ -42,6 +52,60 @@ from apps_test.framework.passes import (
 from apps_test.framework.repositories import SOME_OTHER_SERVICE, SOME_SERVICE, declaring
 
 ANOTHER_EMBEDDING_MODEL = "kuki/another-embedding-model"
+
+# What a child says once it is walking its incident.
+WALKING: Final = "walking"
+
+# How long, in seconds, a child is given to end once it is stopped: what a container and
+# the stack's own sessions give one before they kill it.
+AS_LONG_AS_A_STACK_WAITS: Final = 10
+
+# The child: the worker's process as its `main` runs it - telemetry, the pools and the
+# loop, each the real one - but for the walk, which waits for an answer that never comes.
+# Waited for as a tool server's answer is, from a thread of the client's own: on Windows
+# nothing but the answer ends that wait.
+_A_WORKER_WAITING_FOR_AN_ANSWER: Final = f"""
+import sys
+from concurrent.futures import Future
+from apps.worker.assembling import the_pools_for
+from apps.worker.process import take_runs_until_told_to_stop
+from core import Holding, TelemetrySettings
+from incident_record import ended_by_a_person_via
+from orchestrator import RunSettings, Worker
+from postgres import DatabaseSettings
+from telemetry import start_telemetry
+
+
+def walk(incident_id):
+    print("{WALKING}", flush=True)
+    Future().result()
+
+
+def unwind(incident_id):
+    raise AssertionError("nothing is put back for a run given back")
+
+
+holding = Holding()
+
+with (
+    start_telemetry(TelemetrySettings(
+        telemetry_directory=sys.argv[1],
+        otel_exporter_otlp_endpoint="",
+        otel_exporter_otlp_headers="",
+        log_level="INFO"
+    ), "argus-worker", also=()) as telemetry,
+    the_pools_for(DatabaseSettings(), holding, pause=1.0) as pools
+):
+    print(telemetry.run_directory, flush=True)
+    take_runs_until_told_to_stop(Worker(
+        connections=pools.record.connection,
+        walk=walk,
+        unwind=unwind,
+        ended_by_a_person=ended_by_a_person_via(pools.record.connection),
+        holding=holding,
+        settings=RunSettings()
+    ), pause=1.0)
+"""
 
 
 def _remembering(*, searching: bool) -> Configuration:
@@ -183,3 +247,113 @@ def test_the_worker_ends_of_a_database_that_keeps_refusing_it() -> None:
                                                   sleep=dont_care_sleep),
                          even=TheCaseIsOver)) \
         .then(an_error_was_raised(StoreError))
+
+
+@pytest.mark.component
+def test_the_worker_s_process_gives_its_run_back_when_it_is_stopped(
+    a_clean_database: None, tmp_path: Path
+) -> None:
+    # How every stack stops a process, met in the middle of a walk. Only a real process
+    # can show it: the signal is heard while the walk waits, the run is back in line for
+    # the next worker, and the process has still said it stopped by the time it is gone.
+    with _an_incident_walked_by_a_process_writing_under(tmp_path) as walked:
+        Scenario() \
+            .given(walked) \
+            .when(lambda: _stopped_by_its_signal(walked.process)) \
+            .then(all_of(
+                _its_run_waits_given_back_once(walked.incident_id),
+                _its_logs_say("run given back", walked.run_directory),
+                _its_logs_say("service stopped", walked.run_directory)
+            ))
+
+
+@dataclass(frozen=True)
+class _Walked:
+    """An incident, the child walking it, and the directory the child's telemetry goes to."""
+
+    incident_id: str
+    process: subprocess.Popen[str]
+    run_directory: Path
+
+
+@contextmanager
+def _an_incident_walked_by_a_process_writing_under(directory: Path) -> Generator[_Walked]:
+    """A new incident, its run taken by a child that is waiting for an answer by now. The
+    child is killed as the block ends, had it not ended."""
+    with connect_from_env() as conn:
+        incident_id = incidents.create(
+            conn, Alert(service="kuki-service", alert_name="HighErrorRate"), at=utc_now()
+        )
+        runs.enqueue(conn, incident_id)
+
+    process = subprocess.Popen(
+        [sys.executable, "-c", _A_WORKER_WAITING_FOR_AN_ANSWER, str(directory)],
+        stdout=subprocess.PIPE,
+        text=True,
+        creationflags=_a_group_of_its_own()
+    )
+
+    try:
+        assert process.stdout is not None
+        run_directory = Path(process.stdout.readline().strip())
+        said = process.stdout.readline().strip()
+
+        if said != WALKING:
+            raise AssertionError(
+                f"Expected the worker's process to be walking the incident, and it said [{said}]."
+            )
+
+        yield _Walked(incident_id, process, run_directory)
+    finally:
+        process.kill()
+        process.communicate()
+
+
+def _a_group_of_its_own() -> int:
+    """On Windows, what lets CTRL_BREAK reach the child and nothing else."""
+    if sys.platform == "win32":
+        return subprocess.CREATE_NEW_PROCESS_GROUP
+
+    return 0
+
+
+def _stopped_by_its_signal(process: subprocess.Popen[str]) -> None:
+    """Stopped the way a stack stops it, and waited out."""
+    if sys.platform == "win32":
+        process.send_signal(signal.CTRL_BREAK_EVENT)
+    else:
+        process.send_signal(signal.SIGTERM)
+
+    process.wait(timeout=AS_LONG_AS_A_STACK_WAITS)
+
+
+def _its_run_waits_given_back_once(incident_id: str) -> Assertion[Any]:
+    def assertion(_stopped: Any) -> bool:
+        with connect_from_env() as conn:
+            run = runs.get_run_for_incident(conn, incident_id)
+
+        found = None if run is None else (run.state, run.handed_back)
+
+        if found != (RunState.QUEUED, 1):
+            raise AssertionError(
+                f"Expected the run queued again, given back once, got (state, times) [{found}]."
+            )
+
+        return True
+
+    return assertion
+
+
+def _its_logs_say(message: str, run_directory: Path) -> Assertion[Any]:
+    def assertion(_stopped: Any) -> bool:
+        logged = (run_directory / "logs.jsonl").read_text(encoding="utf-8")
+
+        if f'"{message}"' not in logged:
+            raise AssertionError(
+                f"Expected the process's logs to say [{message}] once it was stopped, got "
+                f"[{logged}]."
+            )
+
+        return True
+
+    return assertion

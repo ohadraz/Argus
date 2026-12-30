@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
-import queue
 import threading
 from collections.abc import Callable
+from queue import SimpleQueue
 from typing import NoReturn
+
+from background_loop.listening import the_first_put_on
 
 
 def side_by_side(*running: Callable[[], NoReturn]) -> NoReturn:
@@ -17,8 +19,11 @@ def side_by_side(*running: Callable[[], NoReturn]) -> NoReturn:
     understands and no longer answers says nothing about the questions it
     leaves unanswered. The threads are daemons, so the ones still running do
     not hold the process up as it exits.
+
+    A signal sent to the process is answered meanwhile, where this is called on the
+    main thread, as a process's `main` calls it.
     """
-    stopped: queue.Queue[BaseException] = queue.Queue()
+    stopped: SimpleQueue[BaseException] = SimpleQueue()
 
     def until_it_stops(run: Callable[[], NoReturn]) -> None:
         try:
@@ -29,4 +34,4 @@ def side_by_side(*running: Callable[[], NoReturn]) -> NoReturn:
     for run in running:
         threading.Thread(target=until_it_stops, args=(run,), daemon=True).start()
 
-    raise stopped.get()
+    raise the_first_put_on(stopped)

@@ -10,9 +10,10 @@ and every log record written to the console as well.
 from telemetry.destinations import Destination, Signal, destinations_for
 from telemetry.levels import apply_levels
 from telemetry.records import ConsoleFormatter, Redacted, StampedFromBaggage
-from telemetry.wiring import Telemetry, start_telemetry, telemetry_for
+from telemetry.wiring import STOP_SIGNALS, Telemetry, start_telemetry, telemetry_for
 
 __all__ = [
+    "STOP_SIGNALS",
     "ConsoleFormatter",
     "Destination",
     "Redacted",

@@ -95,10 +95,22 @@ that incident rather than beginning it again. A worker still walking a run
 SHALL NOT have it taken from it.
 
 #### Scenario: A worker that died leaves a resumable run
-- **GIVEN** a run claimed by a worker that stopped mid-walk
+- **GIVEN** a run claimed by a worker that died mid-walk
 - **WHEN** a worker takes it up again
 - **THEN** the incident continues from the point its recorded state reached,
   rather than from the alert
+
+#### Scenario: A worker told to stop gives its run back
+- **GIVEN** a run being walked, and no change being made for it
+- **WHEN** its worker is told to stop
+- **THEN** another worker can claim it at once, and that stop does not count
+  towards handing the incident to a person
+
+#### Scenario: A worker told to stop while a change is being made
+- **GIVEN** a run being walked, and a change being made for it
+- **WHEN** its worker is told to stop
+- **THEN** no other worker claims the run until its lease has ended and the change
+  is done
 
 #### Scenario: A run in progress is not taken
 - **GIVEN** a run claimed by a worker that is still walking it

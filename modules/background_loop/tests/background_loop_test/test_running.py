@@ -22,6 +22,11 @@ from argus_testkit import (
 )
 from background_loop import side_by_side
 
+from background_loop_test.framework.signals import (
+    answered_as_it_is_heard,
+    it_is_answered_while_the_main_thread_waits,
+)
+
 # How long, in seconds, one loop waits for the other to have started, which it has
 # at once. Only there so that a loop never started fails its case, not the suite.
 LONG_ENOUGH_TO_START: Final = 5.0
@@ -67,6 +72,25 @@ def test_side_by_side_raises_what_the_first_to_stop_raised_and_no_other_holds_th
             an_error_was_raised(ConnectionError),
             these_were_collected(still_going_is_a_daemon, [True])
         ))
+
+
+@pytest.mark.unit
+def test_a_signal_is_answered_while_every_loop_goes_on() -> None:
+    # A process is stopped by its signal, and what it still has to say is written
+    # out in answer to it. Only the thread that waits for the loops answers one, so
+    # a wait nothing ends would leave the process deaf until it was killed.
+    answered_meanwhile = Kept[bool]()
+
+    with answered_as_it_is_heard() as answered:
+        def goes_on_until_it_was_answered() -> NoReturn:
+            answered_meanwhile.take(it_is_answered_while_the_main_thread_waits(answered))
+
+            raise _TheTestIsDone
+
+        Scenario() \
+            .given(answered) \
+            .when(attempting(lambda: side_by_side(goes_on_until_it_was_answered))) \
+            .then(these_were_collected(answered_meanwhile, [True]))
 
 
 class _TheTestIsDone(Exception):

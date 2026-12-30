@@ -695,7 +695,12 @@ CREATE TABLE IF NOT EXISTS incident_run (
     -- Whether the wait is kept though the incident is withdrawn. A withdrawal
     -- ends any other wait at once, so that what the walk changed is put back;
     -- true where the putting back is itself what has to wait.
-    waits_though_withdrawn BOOLEAN NOT NULL DEFAULT false
+    waits_though_withdrawn BOOLEAN NOT NULL DEFAULT false,
+    -- How many times a worker told to stop gave the run back. Kept apart from
+    -- `retries`, which is counted against the tries a run is given, and out of
+    -- the count of claims that ended with nothing settled: a redeployment is no
+    -- fault of the incident's.
+    handed_back INTEGER NOT NULL DEFAULT 0
 );
 
 -- What a worker asks for, every interval, forever: the runs it could take.

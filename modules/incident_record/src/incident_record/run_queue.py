@@ -58,6 +58,11 @@ class RunQueue(Protocol):
         `though_withdrawn`."""
         ...
 
+    def hand_back(self, held: Run, /) -> bool:
+        """Puts the run back in line, to be taken at once, where the claim still
+        holds it and no change is being made for it."""
+        ...
+
     def hold_for_a_change(self, held: Fence, /) -> AbstractContextManager[bool]:
         """Holds the run while a change is made for it, saying whether the claim
         still holds it."""
@@ -102,6 +107,9 @@ class _OnAConnection:
     def try_again_later(self, held: Run, wait: timedelta, /, *,
                         though_withdrawn: bool) -> bool:
         return runs.try_again_later(self._conn, held, wait, though_withdrawn=though_withdrawn)
+
+    def hand_back(self, held: Run, /) -> bool:
+        return runs.hand_back(self._conn, held)
 
     @contextmanager
     def hold_for_a_change(self, held: Fence, /) -> Iterator[bool]:

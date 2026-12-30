@@ -22,11 +22,14 @@ class Run(BaseModel):
     holder whose run was taken back holds an epoch the row no longer has.
 
     `failure_reason` is why its walk failed, kept before anything the walk
-    changed is put back: on a run still `running`, the walk is over and the
+    changed is put back: on a run not settled yet, the walk is over and the
     putting back is not known to be.
 
     `retries` is how many times the run was requeued to be tried again, and
     `not_before` when it may next be taken - see `RunQueue.try_again_later`.
+
+    `handed_back` is how many times a worker told to stop gave the run back - see
+    `RunQueue.hand_back`.
     """
 
     id: UuidStr
@@ -39,17 +42,19 @@ class Run(BaseModel):
     created_at: datetime
     retries: int
     not_before: datetime | None
+    handed_back: int
 
     @property
     def taken_back(self) -> int:
         """How many earlier claims of this run ended with nothing settled: the
-        worker stopped, or could not write how the run ended.
+        worker died, or could not write how the run ended.
 
         Worked out, since the row holds it already. Every claim moves `epoch` on,
-        this one included, and every one that asked for a later try moved
-        `retries` on as well. A settled run is never claimed again.
+        this one included, and every one that asked for a later try, or gave the
+        run back as its worker was told to stop, moved that count on as well. A
+        settled run is never claimed again.
         """
-        return self.epoch - 1 - self.retries
+        return self.epoch - 1 - self.retries - self.handed_back
 
 
 class ChangeInFlight(Exception):

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import logging
+import threading
 import time
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager, nullcontext
@@ -41,6 +42,7 @@ from mitigation_contract import (
 )
 from opentelemetry import baggage
 from orchestrator import worker
+from orchestrator.giving_back import Claims
 from postgres import (
     Connections,
     DatabaseSettings,
@@ -120,6 +122,11 @@ THE_MODEL_OUT_OF_REACH = ModelUnavailable("the model could not be reached for no
 # Why whether a person ended an incident cannot be read, for no reason that would
 # go away by itself.
 AN_UNREADABLE_ENDING = RuntimeError("no such ending")
+
+# How long, in seconds, a worker on a thread of its own is given to reach its walk, and
+# to end once let go. Only there so that one that does neither fails its case, not the
+# suite.
+LONG_ENOUGH_TO_END = 10.0
 
 # Why a walk failed, as an earlier claim kept it on the run.
 SOME_REASON = "LookupError: no such rule"
@@ -1570,6 +1577,119 @@ def test_a_run_requeued_twice_by_its_own_claims_is_walked(
 
 
 @pytest.mark.component
+def test_an_incident_whose_run_was_given_back_twice_is_walked(a_clean_database: None) -> None:
+    # Two redeployments within one incident's walk. Counted as two workers that died,
+    # they would hand it to a person with nothing wrong with its walk.
+    dont_care_worker = "a-worker"
+    walked: list[str] = []
+
+    with connect_from_env() as conn:
+        Scenario() \
+            .given(
+                incident_id := _a_queued_incident(conn),
+                calling(lambda: _given_back(conn, times=2))
+            ) \
+            .when(
+                lambda: worker.take_one_run(
+                    dont_care_worker,
+                    A_GENEROUS_LEASE,
+                    walk=walked.append,
+                    unwind=_an_unwind_that_must_not_be_called(),
+                    **_taken_with()
+                )
+            ) \
+            .then(all_of(
+                _the_incident_walked_was(walked, incident_id),
+                _the_run_is_done(conn, incident_id),
+                _the_account_never_said_it_was(conn, incident_id, IncidentStatus.ESCALATED)
+            ))
+
+
+@pytest.mark.component
+def test_a_run_given_back_with_a_failure_on_it_is_put_back_and_not_walked(
+    a_clean_database: None
+) -> None:
+    # Its worker was told to stop while putting back what the walk changed.
+    dont_care_worker = "a-worker"
+    unwound: list[str] = []
+
+    with connect_from_env() as conn:
+        Scenario() \
+            .given(
+                incident_id := _a_queued_incident(conn),
+                calling(lambda: _given_back(conn, times=1, holding=SOME_REASON))
+            ) \
+            .when(
+                lambda: worker.take_one_run(
+                    dont_care_worker,
+                    A_GENEROUS_LEASE,
+                    walk=_a_walk_that_must_not_be_called(),
+                    unwind=unwound.append,
+                    **_taken_with()
+                )
+            ) \
+            .then(all_of(
+                _the_incident_unwound_was(unwound, incident_id),
+                _the_run_failed_saying(conn, incident_id, SOME_REASON)
+            ))
+
+
+@pytest.mark.component
+def test_a_worker_told_to_stop_in_the_middle_of_a_walk_has_its_run_taken_at_once(
+    a_clean_database: None
+) -> None:
+    # Its walk is not stopped: it may be waiting for a model's answer. So it goes on
+    # while the next worker walks the same incident, and what it does once it has its
+    # answer is refused - here that it finished, which would settle the next one's run.
+    walked: list[str] = []
+    found: list[tuple[str | None, int]] = []
+
+    with connect_from_env() as conn, _a_worker_held_in_its_walk() as (stopping, its_end):
+        def walk_once_the_first_was_let_go(incident_id: str) -> None:
+            walked.append(incident_id)
+            its_end()
+            run = runs.get_run_for_incident(conn, incident_id)
+            assert run is not None
+            found.append((run.state, run.epoch))
+            conn.rollback()
+
+        Scenario() \
+            .given(
+                incident_id := _the_incident_of_the_only_run(conn),
+                calling(stopping.stop)
+            ) \
+            .when(
+                _a_worker(walk=walk_once_the_first_was_let_go).take_a_run
+            ) \
+            .then(all_of(
+                _the_worker_reports_it_took_work(),
+                _the_incident_walked_was(walked, incident_id),
+                _the_second_claim_was_walking_it_still(found),
+                _the_run_is_done(conn, incident_id)
+            ))
+
+
+@pytest.mark.component
+def test_a_worker_told_to_stop_takes_no_other_run(a_clean_database: None) -> None:
+    # A run it took after giving one back would wait for its lease with nobody
+    # walking it.
+    with connect_from_env() as conn:
+        Scenario() \
+            .given(
+                a_worker := _a_worker(walk=_a_walk_that_must_not_be_called()),
+                incident_id := _a_queued_incident(conn),
+                calling(a_worker.stop)
+            ) \
+            .when(
+                a_worker.take_a_run
+            ) \
+            .then(all_of(
+                _the_worker_reports_it_found_nothing(),
+                _the_run_waits_to_be_taken(conn, incident_id)
+            ))
+
+
+@pytest.mark.component
 def test_a_withdrawn_incident_whose_run_was_taken_back_twice_is_put_back_as_any_other(
     a_clean_database: None
 ) -> None:
@@ -3001,7 +3121,7 @@ def test_a_failure_whose_changes_are_left_after_three_claims_says_so_beside_its_
     # time is added: an earlier claim may have put some of them back.
     dont_care_worker = "a-worker"
     unwound: list[str] = []
-    left_this_time = (f"{SOME_REASON} - and this time nothing was put back: the worker stopped, "
+    left_this_time = (f"{SOME_REASON} - and this time nothing was put back: the worker died, "
                       f"or could not record how the run ended, 3 times")
 
     with connect_from_env() as conn:
@@ -3074,6 +3194,7 @@ class _TakenWith(TypedDict):
     connections: Connections
     holding: Holding
     trying_again: worker.TryingAgain
+    claims: Claims
 
 
 class _Instead(TypedDict, total=False):
@@ -3083,16 +3204,19 @@ class _Instead(TypedDict, total=False):
     connections: Connections
     holding: Holding
     trying_again: worker.TryingAgain
+    claims: Claims
 
 
 def _taken_with(**instead: Unpack[_Instead]) -> _TakenWith:
     """What a run is taken with, as a case about something else needs it: the
-    database this suite runs on, a holding nothing else reads, and the tries a
-    deployment gives by default. A case names what it takes a run with instead."""
+    database this suite runs on, a holding nothing else reads, the tries a
+    deployment gives by default, and claims nobody puts an end to. A case names what
+    it takes a run with instead."""
     built = _TakenWith(ended_by_a_person=ended_by_a_person_via(connect_from_env),
                        connections=connect_from_env,
                        holding=Holding(),
-                       trying_again=DONT_CARE_TRYING_AGAIN)
+                       trying_again=DONT_CARE_TRYING_AGAIN,
+                       claims=Claims())
     built.update(instead)
 
     return built
@@ -3588,7 +3712,7 @@ A_RUN_TAKEN_BACK = "earlier claims of this run ended with nothing settled"
 # Why an incident is not walked, once its run was taken back too often - and what
 # is added once nothing is put back for it either.
 NOT_WALKED_AGAIN = (
-    "TakenBackTooOften: the worker stopped, or could not record how the run ended, {times} "
+    "TakenBackTooOften: the worker died, or could not record how the run ended, {times} "
     "times, so the incident was not walked again"
 )
 NOTHING_PUT_BACK = f"{NOT_WALKED_AGAIN}, and this time nothing was put back"
@@ -3631,6 +3755,112 @@ def _requeued_by_its_own_claims(conn: psycopg.Connection, *, times: int) -> None
             )
 
         conn.commit()
+
+
+def _given_back(conn: psycopg.Connection, *, times: int, holding: str | None = None) -> None:
+    """The oldest run waiting claimed `times` times, each claim's worker having been
+    told to stop and given it back - `holding` why its walk failed, where given."""
+    for _ in range(times):
+        claimed = runs.claim(conn, "worker-told-to-stop", A_GENEROUS_LEASE)
+        assert claimed is not None
+
+        if holding is not None:
+            runs.record_the_failure(conn, claimed, holding)
+
+        if not runs.hand_back(conn, claimed):
+            raise AssertionError(
+                f"Expected the claim to hold its run still and give it back, and it had lost "
+                f"{claimed}."
+            )
+
+        conn.commit()
+
+
+def _a_worker(walk: Callable[[str], None]) -> worker.Worker:
+    """A worker as its process holds one, putting nothing back."""
+    return worker.Worker(
+        connections=connect_from_env,
+        walk=walk,
+        unwind=_an_unwind_that_must_not_be_called(),
+        ended_by_a_person=ended_by_a_person_via(connect_from_env),
+        holding=Holding(),
+        settings=DONT_CARE_RUN_SETTINGS
+    )
+
+
+@contextmanager
+def _a_worker_held_in_its_walk() -> Iterator[tuple[worker.Worker, Callable[[], None]]]:
+    """A worker walking a new incident on a thread of its own, its walk waiting for an
+    answer - and what lets it have that answer and waits until it has ended."""
+    walking = threading.Event()
+    answered = threading.Event()
+
+    def walk_until_answered(dont_care_incident_id: str) -> None:
+        walking.set()
+        answered.wait()
+
+    with connect_from_env() as conn:
+        _a_queued_incident(conn)
+
+    held = _a_worker(walk=walk_until_answered)
+    taking = threading.Thread(target=held.take_a_run, daemon=True)
+
+    def its_end() -> None:
+        answered.set()
+        taking.join(LONG_ENOUGH_TO_END)
+
+        if taking.is_alive():
+            raise AssertionError("Expected the worker told to stop to end once its walk had its "
+                                 "answer, and it was still going.")
+
+    taking.start()
+
+    if not walking.wait(LONG_ENOUGH_TO_END):
+        raise AssertionError("Expected the worker to be walking its incident, and it never was.")
+
+    try:
+        yield held, its_end
+    finally:
+        answered.set()
+        taking.join(LONG_ENOUGH_TO_END)
+
+
+def _the_incident_of_the_only_run(conn: psycopg.Connection) -> str:
+    """The incident whose run is the one there is."""
+    [run] = runs.get_unsettled_runs(conn)
+    conn.rollback()
+
+    return run.incident_id
+
+
+def _the_second_claim_was_walking_it_still(
+    found: list[tuple[str | None, int]]
+) -> Assertion[bool]:
+    def assertion(_took_work: object) -> bool:
+        if found != [(runs.RunState.RUNNING, 2)]:
+            raise AssertionError(
+                f"Expected the run still running under its second claim once the first "
+                f"worker's walk had ended, got (state, claim) {found}."
+            )
+
+        return True
+
+    return assertion
+
+
+def _the_run_waits_to_be_taken(conn: psycopg.Connection, incident_id: str) -> Assertion[bool]:
+    def assertion(_took_work: object) -> bool:
+        run = runs.get_run_for_incident(conn, incident_id)
+
+        if run is None or run.state != runs.RunState.QUEUED:
+            raise AssertionError(
+                f"Expected the run left for another worker to take, got "
+                f"[{None if run is None else run.state}]."
+            )
+
+        return True
+
+    return assertion
 
 
 def _a_flag_was_changed_for(incident_id: str) -> None:

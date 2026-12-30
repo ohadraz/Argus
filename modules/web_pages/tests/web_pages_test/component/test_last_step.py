@@ -1,6 +1,6 @@
 """What a page is given to say how long ago an incident's last step was.
 
-A stopped worker keeps its run for minutes, and an unreachable model is tried
+A dead worker keeps its run for minutes, and an unreachable model is tried
 again only after minutes more. All that while the incident stands as running,
 so both pages that call it that carry the moment to count from. Which moment it
 is belongs to the story, and `views/test_storytelling.py` holds it; the counting
