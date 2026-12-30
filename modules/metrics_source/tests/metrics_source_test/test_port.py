@@ -14,6 +14,7 @@ sample that is no number is read, are the wire suites'
 
 from __future__ import annotations
 
+import dataclasses
 import math
 from datetime import UTC, datetime, timedelta
 from typing import Protocol
@@ -55,6 +56,14 @@ A_QUERY_THE_SOURCE_CANNOT_READ = SeriesQuery("this is not a query (")
 SOME_LINE = RuleLine(at=0.05, fires_on_it=False)
 SOME_RULE_SERIES = RuleSeries(query=SOME_RULE_QUERY, worse_when="above", line=SOME_LINE)
 A_RULE_SERIES_NOT_HELD = RuleSeries(query=A_QUERY_THE_SOURCE_CANNOT_READ, worse_when="below")
+
+
+# The figures a minute cannot be made without, but the error rate, which a service that has
+# not failed yet has none of.
+FIGURES_A_SERVICE_HAS_HAD = [
+    "p50_ms", "p95_ms", "p99_ms", "request_volume", "memory_used_bytes",
+    "process_start_time_seconds"
+]
 
 
 def _a_minute(at: int) -> MetricBucket:
@@ -242,6 +251,62 @@ def test_a_window_with_no_whole_minute_in_it_is_empty(
 
 @pytest.mark.unit
 @EVERY_ADAPTER
+@pytest.mark.parametrize("figure", FIGURES_A_SERVICE_HAS_HAD)
+@pytest.mark.parametrize("minutes", [
+    pytest.param((MINUTES[0], MINUTES[2]), id="beside-others-in-the-window"),
+    pytest.param((MINUTES[3], MINUTES[4]), id="beside-others-in-the-day-it-ends")
+])
+def test_a_figure_that_was_never_there_beside_others_that_were_is_an_error_naming_it(
+    stand_up: _StandsUp, minutes: tuple[datetime, datetime], figure: str
+) -> None:
+    # Dropped in silence, every minute would say that nobody heard from a service that is up.
+    held = (0, 1, 2)
+    started_at, ended_at = minutes
+
+    Scenario() \
+        .given(source := stand_up(dataclasses.replace(
+            _a_source_holding(*held), lacking=tuple((MINUTES[at], figure) for at in held)
+        ))) \
+        .when(attempting(lambda: source(SOME_SERVICE, started_at, ended_at, rule_series=None))) \
+        .then(all_of(
+            an_error_was_raised(MetricsSourceUnavailable),
+            the_error_mentioned(figure)
+        ))
+
+
+@pytest.mark.unit
+@EVERY_ADAPTER
+def test_a_service_nothing_was_ever_heard_of_is_an_empty_window(stand_up: _StandsUp) -> None:
+    # The odd minutes have no CPU use either, so nothing says that a name is wrong: the
+    # service is down, or new.
+    held = (1, 3)
+
+    Scenario() \
+        .given(source := stand_up(dataclasses.replace(
+            _a_source_holding(*held),
+            lacking=tuple((MINUTES[at], figure)
+                          for at in held for figure in FIGURES_A_SERVICE_HAS_HAD)
+        ))) \
+        .when(lambda: source(SOME_SERVICE, MINUTES[0], MINUTES[3], rule_series=None)) \
+        .then(the_answer_was([]))
+
+
+@pytest.mark.unit
+@EVERY_ADAPTER
+@pytest.mark.parametrize("figure", FIGURES_A_SERVICE_HAS_HAD)
+def test_a_minute_lacking_a_figure_others_have_is_not_reported(stand_up: _StandsUp,
+                                                               figure: str) -> None:
+    # Reported as zero, it would be a minute the service served nothing in.
+    Scenario() \
+        .given(source := stand_up(dataclasses.replace(
+            _a_source_holding(0, 1, 2), lacking=((MINUTES[1], figure),)
+        ))) \
+        .when(lambda: source(SOME_SERVICE, MINUTES[0], MINUTES[2], rule_series=None)) \
+        .then(the_answer_was([_a_minute(0), _a_minute(2)]))
+
+
+@pytest.mark.unit
+@EVERY_ADAPTER
 def test_a_source_nothing_reaches_is_unavailable_rather_than_empty(stand_up: _StandsUp) -> None:
     Scenario() \
         .given(source := stand_up(_a_source_holding(0, 1), unreachable=True)) \
@@ -332,6 +397,10 @@ def test_a_query_the_source_cannot_read_measures_something_else_in_no_unit(
                      value=SOME_LINE.at, worse_when=SOME_RULE_SERIES.worse_when
                  )}),)),
                  id="in-memory-a-minute-carrying-a-rule-s-reading"),
+    pytest.param(_in_memory,
+                 MetricsState(SOME_SERVICE, minutes=(_a_minute(0),),
+                              lacking=((MINUTES[0], "cache_hit_ratio"),)),
+                 id="in-memory-a-figure-lacking-that-its-minute-may-be-without"),
     pytest.param(_prometheus,
                  MetricsState(SOME_SERVICE, minutes=(), series=(
                      HeldSeries(query=SeriesQuery(QUERIES["error_rate"]), readings=()),

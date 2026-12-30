@@ -183,6 +183,12 @@ class MetricBucket(BaseModel):
     rule_reading: RuleReading | None = None
 
 
+# The figures of a minute that every service has and perhaps nobody reports, so that an
+# absent one says nothing of the service. Said once beside the type: a source asks whether
+# such a figure was ever there and serves the minutes without it, and no other optional
+# figure is one, since a service may set no limit and keep no cache.
+MAY_GO_UNREPORTED: Final = frozenset({"cpu_used_cores"})
+
 # The name `MetricBucket.rule_reading` is keyed and reported by, for whoever has
 # to name the field rather than reach it: a source building a bucket from keys,
 # a reader choosing which columns to write. Said once beside the field, because

@@ -32,6 +32,11 @@ class MetricsState:
     order, each as a bucket with no rule's reading on it: which rule's series is
     read is the caller's to say. `series` is every series beyond those it can read.
 
+    `lacking` is each figure the source has no reading of on a minute it holds, by that
+    minute, for a figure `MetricBucket` cannot be made without: what the minute's bucket
+    says of it is what the service did, and nobody was told. Any other is lacking where
+    its bucket has `None`.
+
     What a query measures is not held. The source's language is read by its
     adapter alone, so nothing a suite could seed here is something both
     adapters can be asked; a consumer that needs a query read stands the
@@ -41,3 +46,4 @@ class MetricsState:
     service: str
     minutes: tuple[MetricBucket, ...]
     series: tuple[HeldSeries, ...] = ()
+    lacking: tuple[tuple[datetime, str], ...] = ()

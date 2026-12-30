@@ -10,9 +10,9 @@ the adapter takes it to is a contract question.
 
 How a held minute is said: for each of its fields, one sample stamped at the
 end of the minute it describes, its value as text - none for a field the
-minute does not have. A held series beyond those is said the same way, as one
-series. Asked between two moments, every sample stamped at or between them is
-answered, at a minute's step.
+minute does not have, or that the state says is lacking on it. A held series
+beyond those is said the same way, as one series. Asked between two moments,
+every sample stamped at or between them is answered, at a minute's step.
 
 Behaviours of Prometheus's the adapter only reads: a query it holds no series
 for is refused with a 400 and its error envelope, as a query Prometheus cannot
@@ -93,6 +93,7 @@ class PrometheusWorld:
                 (bucket.bucket_id, value)
                 for bucket in state.minutes
                 if (value := getattr(bucket, field)) is not None
+                and (bucket.bucket_id, field) not in state.lacking
             ]
             for query, field in _FIELDS.items()
         }

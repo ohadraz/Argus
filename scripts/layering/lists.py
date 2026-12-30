@@ -501,11 +501,10 @@ ARGUS_S_OWN_ON_THE_WIRE: dict[str, tuple[frozenset[str], str]] = {
         "server is asked by; Argo CD's wire says it only as its routes' `applications`"
     ),
     "metrics_source.prometheus_adapter": (
-        frozenset({"bucket_id", "cache_hit_ratio", "cpu_limit_cores", "cpu_used_cores",
-                   "error_rate", "memory_limit_bytes", "memory_used_bytes", "p50_ms", "p95_ms",
+        frozenset({"cache_hit_ratio", "cpu_limit_cores", "cpu_used_cores", "error_rate",
+                   "memory_limit_bytes", "memory_used_bytes", "p50_ms", "p95_ms",
                    "p99_ms", "process_start_time_seconds", "request_volume"}),
-        "the adapter keys its own tables by `MetricBucket`'s fields - each mapped to the "
-        "query that fills it, the whole numbers among them, the ones every bucket needs and "
-        "the latencies - and none of those keys is sent to Prometheus: the queries are"
+        "the adapter keys its table of queries by `MetricBucket`'s fields, each mapped to the "
+        "query that fills it, and none of those keys is sent to Prometheus: the queries are"
     )
 }

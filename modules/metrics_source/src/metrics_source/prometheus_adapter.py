@@ -30,8 +30,6 @@ from core import (
     without_a_password,
 )
 from evidence_contract import (
-    RULE_READING_FIELD,
-    Measure,
     MetricBucket,
     RuleReading,
     RuleSeries,
@@ -39,6 +37,13 @@ from evidence_contract import (
 )
 from http_applying import REQUEST_FAILED
 
+from metrics_source.figures import (
+    Missing,
+    NeverThere,
+    the_figures_never_there,
+    the_measure_of,
+    the_minutes_read,
+)
 from metrics_source.port import (
     MetricsSourceUnavailable,
     SeriesKind,
@@ -93,13 +98,6 @@ _A_MINUTE: Final = timedelta(minutes=1)
 # unnoticed, so that a service that is down, or whose metrics a deploy renamed, is
 # still told from one asked about by the wrong name.
 _A_DAY: Final = timedelta(days=1)
-
-# The bucket fields counted in whole numbers. Prometheus answers every value as
-# a float, so these are rounded on the way in.
-_WHOLE_NUMBERS: Final = frozenset({
-    "p50_ms", "p95_ms", "p99_ms", "request_volume",
-    "memory_used_bytes", "memory_limit_bytes"
-})
 
 # The variable a deployment declares its services in, named in a refusal because it
 # is what whoever reads one has to correct.
@@ -207,29 +205,9 @@ def _the_queries_for(service: str, settings: PrometheusSettings) -> _Queries:
 # `answered_without_failing` is asked only where one of them went unanswered.
 QUERIES: Final[Mapping[str, str]] = _the_queries_over("", DeclaredQueries()).by_field
 
-# The one figure every service has that another reports: the platform's exporter, as it
-# does the limits, and not the service. A platform that runs none leaves it out for good,
-# and nothing else a minute says of the service is worth less for that.
-_THE_PLATFORM_REPORTS: Final = "cpu_used_cores"
-
 # The limit that is reported as nought where none is set: cAdvisor says so of a container
 # with no limit on its memory. Kept, it is a limit of nothing, which every use is over.
 _NOUGHT_WHERE_NONE_IS_SET: Final = "memory_limit_bytes"
-
-# The fields a bucket cannot be without. Of the others, the two limits and the hit
-# ratio are absent from a service that sets no limit or keeps no cache, and the CPU in
-# use from one whose platform does not report it. Absent is what `None` says about each.
-_EVERY_BUCKET_NEEDS: Final = frozenset(QUERIES) - {
-    "memory_limit_bytes", "cpu_limit_cores", "cache_hit_ratio", _THE_PLATFORM_REPORTS
-}
-
-# The figures that were there at some time, whatever became of the service, where each
-# is asked for by the right name. The error rate is not one: a service that has never
-# failed has no series for it, so `_the_minutes_nothing_failed_in` asks after it beside
-# what did not fail. The CPU in use is one, though a bucket does without it: every
-# service uses some, so none in a whole day is worth saying, and any is a sign that the
-# service is heard from.
-_EVERY_SERVICE_HAS_HAD: Final = (_EVERY_BUCKET_NEEDS - {"error_rate"}) | {_THE_PLATFORM_REPORTS}
 
 
 def what_the_series_is(service: str,
@@ -247,24 +225,9 @@ def what_the_series_is(service: str,
 
     The unit is the name's, followed only through what keeps it
     (`prometheus_units`)."""
-    return SeriesKind(measures=_what_it_measures(query, _the_queries_for(service, settings)),
-                      unit=the_unit_its_name_carries(query))
+    figure = _the_field_read_by(query, _the_queries_for(service, settings))
 
-
-# The fields whose queries are a latency: how long requests took, at a quantile.
-_LATENCIES: Final = ("p50_ms", "p95_ms", "p99_ms")
-
-
-def _what_it_measures(query: str, queries: _Queries) -> Measure:
-    field = _the_field_read_by(query, queries)
-
-    if field == "error_rate":
-        return Measure.ERROR_RATE
-
-    if field in _LATENCIES:
-        return Measure.LATENCY
-
-    return Measure.OTHER
+    return SeriesKind(measures=the_measure_of(figure), unit=the_unit_its_name_carries(query))
 
 
 def _the_field_read_by(query: str, queries: _Queries) -> str | None:
@@ -387,21 +350,7 @@ def buckets_between(service: str,
         else {}
     )
 
-    return [
-        MetricBucket.model_validate(
-            {
-                "bucket_id": minute,
-                **_as_fields(readings[minute]),
-                RULE_READING_FIELD: rule_readings.get(minute)
-            }
-        )
-        for minute in sorted(readings)
-        # A minute missing a reading every bucket needs is not reported at all,
-        # rather than reported as zero: a bucket of zeros describes a service
-        # serving nothing, which is a different incident from one nobody heard
-        # about.
-        if readings[minute].keys() >= _EVERY_BUCKET_NEEDS
-    ]
+    return the_minutes_read(readings, rule_readings)
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -442,73 +391,55 @@ class _WindowRead:
 def _refuse_figures_that_never_were(read: _WindowRead,
                                     fields: Mapping[datetime, Mapping[str, float]],
                                     now: Now) -> None:
-    """Raises `MetricsSourceUnavailable` where a figure every service has had is in
-    none of the minutes read nor in the day the window ends, and another of them is - or,
-    where none is, where the day up to `now` has another and not it.
+    """Raises `MetricsSourceUnavailable`, naming the query of each, where figures every
+    service has had were never there beside others that were
+    (`figures.the_figures_never_there`). A service nobody heard from, and one whose use of
+    its CPU alone nobody reports, are each logged as a warning, for whoever set the names.
 
-    The CPU in use, missing alone, is logged as a warning and not raised: the minutes
-    are served without it, and either the platform reports none or it goes by another
-    name, which only whoever set the names can tell. Missing beside others, it is named
-    with them.
-
-    A figure is said to be named wrong only beside one that is named right. Where
-    neither day has any, nobody heard from the service, and that is logged as a warning
-    and not raised: it is down, or new, or its names are all wrong, and nothing
-    Prometheus answers tells these apart.
-
-    The window alone does not say which it is. An idle service answers its latency
-    with `NaN`, which is no reading; one that is down answers nothing; and one whose
-    metrics a deploy renamed has stopped answering under the old name. Each is asked
-    for by the right name, had its series that day, and is left for the window to say.
-
-    A day with none of them says nothing of their names: its samples aged out, or were
-    never taken. Today's are asked for then, in a range of their own, since one from
-    the window's end to now may hold more points than Prometheus answers with. A window that
-    ends in the present asks nothing more: its day is today. An incident whose figures
-    were all renamed since, read once its samples are gone, is therefore answered with
-    an empty window, and with no warning where today's names are the ones asked by.
-
-    Asked by the figure's own query, so that what is tried is what was read by. A
+    Asked by each figure's own query, so that what is tried is what was read by. A
     latency is therefore looked for at its quantile, which a histogram has none of.
     """
-    never_there = {
-        field: query
-        for field, query in read.queries.by_field.items()
-        if field in _EVERY_SERVICE_HAS_HAD
-        and not any(field in reading for reading in fields.values())
-        and not read.was_there(query, read.until)
+    by_field = read.queries.by_field
+    never_there = the_figures_never_there(
+        fields, lambda figure, until: read.was_there(by_field[figure], until),
+        until=read.until, today=_the_minute_of(now())
+    )
+    asked_by = {figure: query for figure, query in by_field.items()
+                if figure in never_there.figures}
+
+    match never_there.says:
+        case Missing.NOTHING:
+            return
+        case Missing.THE_SERVICE:
+            logger.warning(
+                "no metrics of the service, which is down, new or asked for by the wrong names",
+                extra={
+                    "service": read.service,
+                    "address": _the_address_said(read.settings),
+                    **_where_to_look(never_there)
+                }
+            )
+        case Missing.WHAT_NOBODY_REPORTS:
+            for query in asked_by.values():
+                logger.warning(
+                    "no CPU use of the service, which nothing reports, is asked for by the "
+                    "wrong name or is scraped too seldom for its query's range",
+                    extra={
+                        "service": read.service,
+                        "query": query,
+                        **_where_to_look(never_there)
+                    }
+                )
+        case Missing.A_FIGURE_OF_ITS_OWN:
+            raise _nothing_under(asked_by, read.service, *never_there.looked_in_the_days_to)
+
+
+def _where_to_look(never_there: NeverThere) -> dict[str, list[str]]:
+    """Where figures were looked for and where their names are set, for a log to say."""
+    return {
+        "looked_in_the_days_to": [to_iso(day_to) for day_to in never_there.looked_in_the_days_to],
+        "names_are_set_in": list(THE_NAMES_ARE_SET_IN)
     }
-    days_to = [read.until]
-    today = _the_minute_of(now())
-
-    if never_there.keys() == _EVERY_SERVICE_HAS_HAD and read.until < today:
-        days_to.append(today)
-        never_there = {field: query for field, query in never_there.items()
-                       if not read.was_there(query, today)}
-
-    if never_there.keys() == _EVERY_SERVICE_HAS_HAD:
-        logger.warning(
-            "no metrics of the service, which is down, new or asked for by the wrong names",
-            extra={
-                "service": read.service,
-                "address": _the_address_said(read.settings),
-                "looked_in_the_days_to": [to_iso(day_to) for day_to in days_to],
-                "names_are_set_in": list(THE_NAMES_ARE_SET_IN)
-            }
-        )
-    elif never_there.keys() == {_THE_PLATFORM_REPORTS}:
-        logger.warning(
-            "no CPU use of the service, which nothing reports, is asked for by the wrong "
-            "name or is scraped too seldom for its query's range",
-            extra={
-                "service": read.service,
-                "query": never_there[_THE_PLATFORM_REPORTS],
-                "looked_in_the_days_to": [to_iso(day_to) for day_to in days_to],
-                "names_are_set_in": list(THE_NAMES_ARE_SET_IN)
-            }
-        )
-    elif never_there:
-        raise _nothing_under(never_there, read.service, *days_to)
 
 
 def _the_address_said(settings: PrometheusSettings) -> str:
@@ -718,15 +649,3 @@ def _the_first_minute_in(moment: datetime) -> datetime:
     minute = _the_minute_of(moment)
 
     return minute if minute == moment else minute + _A_MINUTE
-
-
-def _as_fields(reading: Mapping[str, float]) -> dict[str, float | int]:
-    """One minute's readings, the whole-number fields rounded.
-
-    Rounded rather than truncated: `* 1000` on a float answers
-    119.99999999999999 for a latency measured as 120.
-    """
-    return {
-        field: round(value) if field in _WHOLE_NUMBERS else value
-        for field, value in reading.items()
-    }

@@ -53,6 +53,7 @@ from evidence_contract.logs_read import (
 )
 from evidence_contract.measure import Measure
 from evidence_contract.metrics import (
+    MAY_GO_UNREPORTED,
     RULE_READING_FIELD,
     MetricBucket,
     Quantile,
@@ -85,6 +86,7 @@ from evidence_contract.windows import (
 
 __all__ = [
     "HUNK_HEADER",
+    "MAY_GO_UNREPORTED",
     "PATCH_LINE_INDENT",
     "RULE_READING_FIELD",
     "WHAT_ENDS_A_FILE",

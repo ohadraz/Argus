@@ -23,6 +23,18 @@ reach anything above the adapter that implements it.
 - **WHEN** the source is asked for a window
 - **THEN** it raises `MetricsSourceUnavailable` rather than returning an empty list
 
+#### Scenario: A minute missing a figure a bucket requires is not reported
+- **GIVEN** a source with no reading at some minute of a figure a bucket requires
+- **WHEN** the source is asked for a window containing that minute
+- **THEN** no bucket is returned for that minute, rather than one reporting
+  zero
+
+#### Scenario: A figure that was never there beside others that were is an error
+- **GIVEN** a source that has some figures of a service and never had another
+  that every service has
+- **WHEN** the source is asked for a window
+- **THEN** it raises `MetricsSourceUnavailable` naming that figure
+
 ### Requirement: Prometheus is read through its range-query API
 The system SHALL provide a Prometheus adapter implementing `MetricsSource`
 that sends `GET {prometheus_base_url}/api/v1/query_range` with `query`,
@@ -49,13 +61,6 @@ Prometheus's own.
 - **WHEN** the adapter is asked for that window
 - **THEN** each minute becomes one `MetricBucket` whose fields carry the
   sample values of the matching queries
-
-#### Scenario: A minute missing a required series is not reported
-- **GIVEN** Prometheus answers with no sample at some minute for a series a
-  bucket requires
-- **WHEN** the adapter is asked for a window containing that minute
-- **THEN** no bucket is returned for that minute, rather than one reporting
-  zero
 
 #### Scenario: An optional series that is absent becomes None
 - **GIVEN** Prometheus answers an empty result for a series a bucket holds as
