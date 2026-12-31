@@ -914,6 +914,42 @@ def test_a_write_accepted_and_never_seen_in_effect_carries_what_puts_it_back() -
 
 
 @pytest.mark.integration
+@pytest.mark.parametrize("lost", [
+    pytest.param(_failing_with(httpx2.ConnectError(REFUSED)), id="no-answer"),
+    pytest.param(_answering_status(503), id="an-error-status"),
+    pytest.param(_answering_text("<html>login</html>"), id="not-json")
+])
+def test_a_look_at_the_evaluation_that_failed_is_followed_by_the_next(lost: _Answer) -> None:
+    # The provider took the write, and one lost answer says nothing of whether it is
+    # seen. Given up on there, a flag that is off is reported as one that may not be.
+    provider = _Provider() \
+        .answering(POST, _the_toggle_of(SOME_FLAG, enabled=False), _accepting()) \
+        .answering(GET, THE_EVALUATION, lost, _evaluating())
+
+    Scenario() \
+        .given(unleash := _unleash_over(provider)) \
+        .when(lambda: unleash.set(SOME_SERVICE, SOME_FLAG, enabled=False)) \
+        .then(lambda _: _evaluation_was_read(provider, times=2))
+
+
+@pytest.mark.integration
+def test_looks_at_the_evaluation_that_fail_one_after_another_are_logged_once(
+    caplog: pytest.LogCaptureFixture
+) -> None:
+    lost = _failing_with(httpx2.ConnectError(REFUSED))
+    provider = _Provider() \
+        .answering(POST, _the_toggle_of(SOME_FLAG, enabled=False), _accepting()) \
+        .answering(GET, THE_EVALUATION, lost, lost, lost, _evaluating())
+
+    Scenario() \
+        .given(unleash := _unleash_over(provider)) \
+        .when(lambda: unleash.set(SOME_SERVICE, SOME_FLAG, enabled=False)) \
+        .then(one_record_was_logged(caplog, "flag_provider.unleash", logging.WARNING,
+                                    "whether the flag is evaluating could not be read",
+                                    values={"flag": SOME_FLAG}))
+
+
+@pytest.mark.integration
 def test_a_write_accepted_and_then_unconfirmable_carries_what_puts_it_back() -> None:
     # The same change taken, and the evaluation read gone with it.
     provider = _Provider() \

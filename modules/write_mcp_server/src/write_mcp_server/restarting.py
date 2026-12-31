@@ -154,14 +154,24 @@ def _wait_until_a_new_process_serves(service: str,
     A service that reported no start time before the restart is one this cannot
     wait for - there is nothing to see a change against - so the first reading
     after the action is taken as the answer rather than compared to nothing.
+
+    A look nobody could answer costs that look alone. Where the last one failed, its
+    failure is what is raised: nobody can say then what is serving.
     """
+    unread: DeploymentPlatformError | None = None
+
     for look in range(1, _LOOKS + 1):
         try:
-            started_at = platform.newest_pod_started_at(service)
+            started_at, unread = platform.newest_pod_started_at(service), None
         except DeploymentPlatformError as error:
-            raise ServiceNotRestarted(with_what_it_left(
-                f"could not confirm [{service}] restarted: {error}", None
-            )) from error
+            # Costs its look and nothing more: the platform took the restart, and one
+            # lost answer says nothing of whether it landed. Said once however many looks
+            # in a row it costs.
+            if unread is None:
+                logger.warning("what is serving could not be read", exc_info=True,
+                               extra={"service": service})
+
+            started_at, unread = None, error
 
         if started_at is not None and started_at != was_started_at:
             return started_at
@@ -172,6 +182,11 @@ def _wait_until_a_new_process_serves(service: str,
         sleep(_SECONDS_BETWEEN_LOOKS)
 
     logger.warning("restart not confirmed in time", extra={"service": service})
+
+    if unread is not None:
+        raise ServiceNotRestarted(with_what_it_left(
+            f"could not confirm [{service}] restarted: {unread}", None
+        )) from unread
 
     raise ServiceNotRestarted(with_what_it_left(
         f"[{service}] was accepted for restart but is still served by the "

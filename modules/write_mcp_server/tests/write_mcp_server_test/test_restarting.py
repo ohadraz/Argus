@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import logging
 from datetime import timedelta
+from itertools import chain, repeat
 from typing import Any
 from unittest.mock import create_autospec
 
@@ -30,6 +31,7 @@ from argus_testkit import (
     dont_care_sleep,
     it_waited,
     one_record_was_logged,
+    the_error_mentioned,
 )
 from deployment_platform import (
     DeploymentPlatformRefused,
@@ -254,6 +256,54 @@ def test_a_service_that_cannot_be_read_after_the_action_is_not_reported_as_resta
         .given(platform) \
         .when(attempting(lambda: _restarting(platform))) \
         .then(an_error_was_raised(ServiceNotRestarted))
+
+
+@pytest.mark.unit
+def test_a_look_that_failed_after_the_action_is_followed_by_the_next() -> None:
+    # The platform took the restart, and one lost answer says nothing of whether it
+    # landed. Given up on there, a restart that worked is reported as one that did not.
+    platform = a_platform_whose_reading_fails_after_the_action(times=1)
+
+    Scenario() \
+        .given(platform) \
+        .when(lambda: _restarting(platform)) \
+        .then(all_of(
+            _the_service_was_looked_at(times=3, platform=platform),
+            _the_process_that_came_up_is(DONT_CARE_SERVICE, THE_PROCESS_THAT_CAME_UP)
+        ))
+
+
+@pytest.mark.unit
+def test_a_service_that_stopped_being_readable_is_said_as_one_nobody_could_confirm() -> None:
+    # Said as still served by the old process, it would claim a look nobody had.
+    some_service = "kuki-service"
+    platform = a_platform_whose_reading_fails_after_the_action()
+
+    Scenario() \
+        .given(platform) \
+        .when(attempting(lambda: restart_service(some_service, platform,
+                                                 sleep=dont_care_sleep))) \
+        .then(all_of(
+            an_error_was_raised(ServiceNotRestarted),
+            the_error_mentioned(f"could not confirm [{some_service}] restarted: "
+                                f"connection refused")
+        ))
+
+
+@pytest.mark.unit
+def test_looks_that_fail_one_after_another_are_logged_once(
+    caplog: pytest.LogCaptureFixture
+) -> None:
+    some_service = "kuki-service"
+    platform = a_platform_whose_reading_fails_after_the_action(times=3)
+
+    Scenario() \
+        .given(platform) \
+        .when(lambda: restart_service(some_service, platform, sleep=dont_care_sleep)) \
+        .then(one_record_was_logged(caplog, "write_mcp_server.restarting", logging.WARNING,
+                                    "what is serving could not be read",
+                                    values={"service": some_service},
+                                    failure=DeploymentPlatformUnavailable))
 
 
 @pytest.mark.unit
@@ -499,11 +549,16 @@ def a_platform_whose_process_never_changes(*, answering_in: timedelta = timedelt
     return platform
 
 
-def a_platform_whose_reading_fails_after_the_action() -> Any:
+def a_platform_whose_reading_fails_after_the_action(times: int | None = None) -> Any:
+    """A platform that takes the action and then fails `times` looks in a row - every one,
+    where nobody says how many - before the process that came up is read."""
+    lost = DeploymentPlatformUnavailable("connection refused")
     platform = a_platform()
-    platform.newest_pod_started_at.side_effect = [
-        THE_PROCESS_THAT_WAS_SERVING, DeploymentPlatformUnavailable("connection refused")
-    ]
+    platform.newest_pod_started_at.side_effect = chain(
+        [THE_PROCESS_THAT_WAS_SERVING],
+        repeat(lost) if times is None else repeat(lost, times),
+        [THE_PROCESS_THAT_CAME_UP]
+    )
 
     return platform
 

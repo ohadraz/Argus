@@ -133,7 +133,8 @@ REQUEST_TIMEOUT_SECONDS: Final = 10.0
 
 # How long to keep asking whether a change became visible. Propagation is
 # sub-second in practice; this is the bound on "it never did", not the expected
-# wait.
+# wait. With `REQUEST_TIMEOUT_SECONDS` spent on every look, it stays well inside the
+# time a change may take (`mitigation_contract.A_CHANGE_TAKES_AT_MOST`).
 _EVALUATION_ATTEMPTS: Final = 25
 _SECONDS_BETWEEN_ATTEMPTS: Final = 0.2
 
@@ -251,6 +252,10 @@ class UnleashSettings(AdapterSettings):
         left_out = services_left_out(services, [entry.service for entry in self.projects])
 
         return f"UNLEASH_PROJECTS declares no project for {left_out}" if left_out else None
+
+
+class _LookFailed(Exception):
+    """Whether a flag is evaluating could not be read, by one look."""
 
 
 class Unleash:
@@ -526,26 +531,37 @@ class Unleash:
         return f"could not read flag history at [{self._at}{EVENTS_PATH}]"
 
     def _wait_until_evaluating(self, flag: str, *, enabled: bool, undo: FlagUndo) -> None:
+        """Returns once `flag` evaluates as it was set, within `_EVALUATION_ATTEMPTS`
+        looks, or raises `FlagWriteFailed` carrying `undo`.
+
+        A look nobody could answer, or in a shape this cannot read, costs that look
+        alone: the provider took the write, and one lost answer says nothing of whether
+        it is seen. Where the last look was one, its failure is what is raised.
+        """
         unconfirmed = f"could not confirm flag [{flag}] is {flag_state_name(enabled=enabled)}"
+        unseen: _LookFailed | None = None
 
         for attempt in range(_EVALUATION_ATTEMPTS):
-            try:
-                answered = raise_for_status(self._frontend.get(EVALUATION_PATH))
-            except Exception as error:
-                raise FlagWriteFailed(f"{unconfirmed}: {_said_of(error)}",
-                                      left_behind=undo) from error
+            evaluating: bool | None = None
 
             try:
-                evaluating = flag in _the_enabled_in(answered.json())
-            except UNREADABLE as error:
-                raise FlagWriteFailed(_said_unreadable(unconfirmed, error),
-                                      left_behind=undo) from error
+                evaluating, unseen = self._is_evaluating(flag, unconfirmed), None
+            except _LookFailed as error:
+                # Once however many looks in a row it costs.
+                if unseen is None:
+                    logger.warning("whether the flag is evaluating could not be read",
+                                   exc_info=True, extra={"flag": flag})
+
+                unseen = error
 
             if evaluating == enabled:
                 return
 
             if attempt + 1 < _EVALUATION_ATTEMPTS:
                 self._sleep(_SECONDS_BETWEEN_ATTEMPTS)
+
+        if unseen is not None:
+            raise FlagWriteFailed(str(unseen), left_behind=undo) from unseen.__cause__
 
         logger.warning("flag accepted but not evaluating", extra={"flag": flag, "enabled": enabled})
 
@@ -554,6 +570,19 @@ class Unleash:
             f"{flag_state_name(enabled=not enabled)}",
             left_behind=undo
         )
+
+    def _is_evaluating(self, flag: str, unconfirmed: str) -> bool:
+        """Whether `flag` evaluates true now, or `_LookFailed`, said after
+        `unconfirmed`, where nobody can say."""
+        try:
+            answered = raise_for_status(self._frontend.get(EVALUATION_PATH))
+        except Exception as error:
+            raise _LookFailed(f"{unconfirmed}: {_said_of(error)}") from error
+
+        try:
+            return flag in _the_enabled_in(answered.json())
+        except UNREADABLE as error:
+            raise _LookFailed(_said_unreadable(unconfirmed, error)) from error
 
     def _feature_path(self, project: str, flag: str) -> str:
         return f"/api/admin/projects/{project}/features/{flag}"
