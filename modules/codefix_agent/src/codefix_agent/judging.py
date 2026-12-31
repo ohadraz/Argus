@@ -258,7 +258,8 @@ def claims_flagged_in_the_explanation(converse: Conversation,
     try:
         flagged = the_claims_flagged(converse, asked, within=within)
     except JudgeDidNotAnswer as failure:
-        logger.warning(DID_NOT_ANSWER, extra={"failure": str(failure)})
+        logger.log(logging.ERROR if failure.rejected else logging.WARNING, DID_NOT_ANSWER,
+                   extra={"failure": str(failure)})
         return None
 
     return [flag for flag in flagged if is_quoted_in(flag.quote, explanation)]

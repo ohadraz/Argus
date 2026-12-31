@@ -98,7 +98,15 @@ class JudgeDidNotAnswer(Exception):
     own catches: what was being judged is its writer's either way, and a
     caller that read the judge's failure as its own would let a judge nobody
     could reach cost its writer the answer.
+
+    `rejected` is whether the request itself was refused - by a key, a model or a
+    spending cap, say - which a person has to put right, and which its caller logs as
+    an error. Anything else may pass by itself.
     """
+
+    def __init__(self, said: str, *, rejected: bool = False) -> None:
+        super().__init__(said)
+        self.rejected = rejected
 
 
 def the_claims_flagged(converse: Conversation,
@@ -118,7 +126,9 @@ def the_claims_flagged(converse: Conversation,
     try:
         turn = converse(asked, [JUDGE_CLAIMS], within=within)
     except (ModelDidNotAnswer, ModelUnavailable, RequestRejected) as failure:
-        raise JudgeDidNotAnswer(str(failure)) from failure
+        raise JudgeDidNotAnswer(
+            str(failure), rejected=isinstance(failure, RequestRejected)
+        ) from failure
 
     call = the_call(turn, JUDGE_TOOL_NAME)
     if call is None:

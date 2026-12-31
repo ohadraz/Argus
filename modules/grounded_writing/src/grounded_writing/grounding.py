@@ -177,7 +177,8 @@ def flags_on(judge: LLMClient,
     try:
         flagged = the_claims_flagged(judge.converse, _asked(record, answer, scope))
     except JudgeDidNotAnswer as failure:
-        logger.warning(DID_NOT_ANSWER, extra={"failure": str(failure)})
+        logger.log(logging.ERROR if failure.rejected else logging.WARNING, DID_NOT_ANSWER,
+                   extra={"failure": str(failure)})
         return None
 
     return [kept for flag in flagged

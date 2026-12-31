@@ -258,6 +258,27 @@ def test_a_judge_that_cannot_be_had_did_not_answer(failure: Exception) -> None:
 
 
 @pytest.mark.unit
+@pytest.mark.parametrize(("failure", "rejected"), [
+    (RequestRejected(SOME_MESSAGE), True),
+    (ModelUnavailable(SOME_MESSAGE), False),
+    (ModelDidNotAnswer(SOME_MESSAGE), False)
+], ids=["rejected", "unavailable", "did-not-answer"])
+def test_a_judge_whose_request_was_rejected_is_told_from_one_that_only_did_not_answer(
+    failure: Exception, *, rejected: bool
+) -> None:
+    # A key, a model or a spending cap is a person's to put right, so its caller says it
+    # as an error. The rest may pass by itself.
+    Scenario() \
+        .given(
+            a_judge := _a_judge_failing_with(failure)
+        ) \
+        .when(
+            attempting(lambda: the_claims_flagged(a_judge, SOME_ASKED))
+        ) \
+        .then(_it_was_rejected(expected=rejected))
+
+
+@pytest.mark.unit
 @pytest.mark.parametrize("a_failure_other_than_silence", [OutOfTime(DONT_CARE_MESSAGE),
                                                           RuntimeError(DONT_CARE_MESSAGE),
                                                           SOME_VALIDATION_ERROR],
@@ -487,6 +508,19 @@ def _a_judge_answering(arguments: dict[str, Any] | None) -> Mock:
 
 def _a_judge_failing_with(failure: Exception) -> Mock:
     return cast(Mock, create_autospec(Conversation, instance=True, side_effect=[failure]))
+
+
+def _it_was_rejected(*, expected: bool) -> Assertion[Exception | None]:
+    def assertion(error: Exception | None) -> bool:
+        if not isinstance(error, JudgeDidNotAnswer) or error.rejected is not expected:
+            raise AssertionError(
+                f"Expected a judge that did not answer, its request rejected [{expected}], "
+                f"got [{error!r}], rejected [{getattr(error, 'rejected', None)}]."
+            )
+
+        return True
+
+    return assertion
 
 
 def _the_message_was(expected: str) -> Assertion[Exception | None]:

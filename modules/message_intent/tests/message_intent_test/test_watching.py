@@ -202,6 +202,29 @@ def test_a_failure_is_kept_counted_unless_the_models_and_to_be_tried_again_a_whi
 
 
 @pytest.mark.unit
+@pytest.mark.parametrize(("look", "failing"), EACH_LOOK)
+@pytest.mark.parametrize(("failure", "level"), [
+    (RequestRejected("401 invalid x-api-key"), logging.ERROR),
+    (ModelUnavailable("overloaded"), logging.WARNING)
+], ids=["rejected", "unavailable"])
+def test_a_request_the_model_s_vendor_rejected_is_an_error_and_an_unavailable_model_a_warning(
+        look: _Look, failing: str, failure: Exception, level: int,
+        caplog: pytest.LogCaptureFixture) -> None:
+    # A key, a model's name or a spending cap is a person's to put right, and until then
+    # no message is read. A model that is overloaded is tried again a while later.
+    written = _a_person_writing("some words")
+
+    def fails(_written: ThreadMessage) -> None:
+        raise failure
+
+    Scenario() \
+        .when(lambda: look(_found(written), _nothing_counted, fails, _kept_into([], FAILED_ONCE),
+                           _dont_care_give_up, now=_at_some_now)) \
+        .then(one_record_was_logged(caplog, "message_intent.watching", level, failing,
+                                    failure=type(failure)))
+
+
+@pytest.mark.unit
 @pytest.mark.parametrize(("look", "counted"), [
     pytest.param(watch_once, True, id="understanding"),
     pytest.param(answer_once, False, id="answering")

@@ -33,6 +33,7 @@ from agent_runtime import (
     FlaggedClaim,
     LLMClient,
     ModelUnavailable,
+    RequestRejected,
     ToolCall,
     Transcript,
     Turn,
@@ -458,6 +459,28 @@ def test_a_judge_that_cannot_be_had_is_no_answer_and_logs_what_failed(
             all_of(
                 _flagged(None),
                 one_record_was_logged(caplog, THE_JUDGE_S_LOGGER, logging.WARNING,
+                                      DID_NOT_ANSWER, values={"failure": SOME_MESSAGE})
+            )
+        )
+
+
+@pytest.mark.unit
+def test_a_judge_whose_request_was_rejected_is_logged_as_an_error(
+    caplog: pytest.LogCaptureFixture
+) -> None:
+    # A key, a model or a spending cap: until a person puts it right, everything written
+    # goes out unjudged.
+    Scenario() \
+        .given(
+            a_judge := _a_judge_failing_with(RequestRejected(SOME_MESSAGE))
+        ) \
+        .when(
+            lambda: _flags_from(a_judge)
+        ) \
+        .then(
+            all_of(
+                _flagged(None),
+                one_record_was_logged(caplog, THE_JUDGE_S_LOGGER, logging.ERROR,
                                       DID_NOT_ANSWER, values={"failure": SOME_MESSAGE})
             )
         )

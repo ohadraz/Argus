@@ -34,6 +34,7 @@ from agent_runtime import (
     ModelUnavailable,
     OutOfTime,
     Reasoning,
+    RequestRejected,
     ToolCall,
     Turn,
     fenced,
@@ -500,6 +501,31 @@ def test_a_judge_that_did_not_answer_is_no_answer_and_logs_what_failed(
             all_of(
                 the_answer_was(None),
                 one_record_was_logged(caplog, THE_JUDGE_S_LOGGER, logging.WARNING,
+                                      DID_NOT_ANSWER, values={"failure": SOME_MESSAGE})
+            )
+        )
+
+
+@pytest.mark.unit
+def test_a_judge_whose_request_was_rejected_is_logged_as_an_error(
+    caplog: pytest.LogCaptureFixture
+) -> None:
+    # A key, a model or a spending cap: until a person puts it right, every fix goes
+    # out unjudged.
+    Scenario() \
+        .given(
+            a_conversation := _a_conversation_failing_with(RequestRejected(SOME_MESSAGE))
+        ) \
+        .when(
+            lambda: claims_flagged_in_the_explanation(
+                a_conversation, DONT_CARE_EXPLANATION,
+                record=DONT_CARE_RECORD, within=DONT_CARE_TIME_LEFT
+            )
+        ) \
+        .then(
+            all_of(
+                the_answer_was(None),
+                one_record_was_logged(caplog, THE_JUDGE_S_LOGGER, logging.ERROR,
                                       DID_NOT_ANSWER, values={"failure": SOME_MESSAGE})
             )
         )

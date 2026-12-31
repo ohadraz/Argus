@@ -34,7 +34,7 @@ from datetime import datetime
 from functools import partial
 from typing import Final, Protocol
 
-from agent_runtime import LLMClient
+from agent_runtime import LLMClient, RequestRejected
 from conversation_contract import FailedSoFar, ThreadMessage
 from core import Now, utc_now
 from core.models import IncidentStatus, Reference
@@ -203,7 +203,10 @@ def _tried(owed: ThreadMessage,
         # Anything at all, deliberately: whatever failed, the message is tried
         # again later, or given up on, and never left to stop the reader. A
         # failure that keeps happening keeps being said.
-        logger.warning(failing, exc_info=True, extra=said)
+        # An error where the request was rejected: a key, a model or a spending cap is a
+        # person's to mend, and anything else may pass.
+        level = logging.ERROR if isinstance(failure, RequestRejected) else logging.WARNING
+        logger.log(level, failing, exc_info=True, extra=said)
 
         return _kept_failing(owed, keep_failure, give_up, now(), said,
                              counted=counts(failure), failed_at=failed_at)

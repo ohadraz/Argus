@@ -158,7 +158,9 @@ def waiting_for_people_via(connections: Connections,
         except StoreUnavailable:
             raise
         except Exception:
-            logger.exception("an offer's expiry could not be written, so the offer stands")
+            # A warning: the next wait tries it again.
+            logger.warning("an offer's expiry could not be written, so the offer stands",
+                           exc_info=True, extra={"chat_message": message.value})
 
     def status_of(incident_id: str) -> IncidentStatus:
         with connections() as work:

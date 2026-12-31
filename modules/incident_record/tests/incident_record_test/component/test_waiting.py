@@ -8,11 +8,19 @@ cases run on, moving only when the wait sleeps on it.
 
 from __future__ import annotations
 
+import logging
 from collections.abc import Callable
 from datetime import UTC, datetime
 
 import pytest
-from argus_testkit import Assertion, Scenario, all_of, an_error_was_raised, attempting
+from argus_testkit import (
+    Assertion,
+    Scenario,
+    all_of,
+    an_error_was_raised,
+    attempting,
+    one_record_was_logged,
+)
 from conversation_contract import Meaning
 from core import RunLost, utc_now
 from core.models import Alert, IncidentStatus, Reference
@@ -120,6 +128,26 @@ def test_an_expiry_whose_line_cannot_be_written_does_not_stand_either() -> None:
         .then(all_of(_the_record_keeps_the_offer(SOME_MESSAGE, expired=False),
                      _the_incident_tells_of_the_expiries(incident_id, []),
                      the_walk_is_told_to_ask_again(expected=True)))
+
+
+@pytest.mark.component
+def test_an_expiry_whose_line_cannot_be_written_is_a_warning_naming_the_message(
+    caplog: pytest.LogCaptureFixture
+) -> None:
+    # Nobody has anything to put right: the next wait tries it again.
+    a_clock = AClock(SOME_MOMENT + HOW_LONG_A_PERSON_IS_WAITED_FOR)
+    incident_id = _an_incident_with_an_offer_about(SOME_MESSAGE)
+
+    Scenario() \
+        .given(incident_id) \
+        .when(lambda: waiting_for_people_via(connect_from_env,
+                                             failing_on_its_connection,
+                                             now=a_clock.now,
+                                             sleep=a_clock.sleep)(incident_id)) \
+        .then(one_record_was_logged(caplog, "incident_record.waiting", logging.WARNING,
+                                    "an offer's expiry could not be written, so the offer stands",
+                                    values={"chat_message": SOME_MESSAGE.value},
+                                    failure=Exception))
 
 
 @pytest.mark.component
