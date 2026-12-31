@@ -39,6 +39,7 @@ from incident_events import (
     HypothesisFormed,
     IncidentEvent,
     LeadWeighed,
+    NobodyHasStarted,
     OfferExpired,
     OnsetDetected,
     PostmortemWritten,
@@ -95,6 +96,10 @@ def how_it_is_said(event: IncidentEvent) -> Register:
         case AlertAcknowledged():
             # The one line nobody can have chosen to follow yet, because it is
             # what there is to follow.
+            return Register.ANNOUNCED
+        case NobodyHasStarted():
+            # Whoever read that the alert was received has reason to think somebody is on
+            # it, and heard it in the channel: this takes that back, so it is said there.
             return Register.ANNOUNCED
         case StatusChanged():
             # Terminal rather than named: `fixing` reads like an ending and is

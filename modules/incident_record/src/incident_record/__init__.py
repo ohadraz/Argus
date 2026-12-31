@@ -130,6 +130,7 @@ from incident_record.run import ChangeInFlight, Run
 from incident_record.run_queue import RunQueue, run_queue_on
 from incident_record.snapshot import the_snapshot_of
 from incident_record.tracing import NO_TRACE_CONTEXT, inside_the_incidents_trace
+from incident_record.unstarted import tell_of_the_unstarted
 from incident_record.waiting import (
     WaitForPeople,
     accepts_what_was_asked,
@@ -201,6 +202,7 @@ __all__ = [
     "run_queue_on",
     "start_incident",
     "still_held_via",
+    "tell_of_the_unstarted",
     "the_current_step",
     "the_incident_of_thread",
     "the_snapshot_of",

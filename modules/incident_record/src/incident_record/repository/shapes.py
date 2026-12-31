@@ -148,10 +148,17 @@ def from_before_a_newer_deploy_refused(raw: Stored) -> Stored:
     return raw
 
 
+def of_no_said_urgency(raw: Stored) -> Stored:
+    """An alert stored before an alert said how soon it is walked. It stands as it was
+    written: an alert that says nothing of that is read as one whose sender said
+    nothing."""
+    return raw
+
+
 # Every kind above, the ones that have taken no step among them. A table's
 # writer and its readers take the shape from here alike.
 RECORD_SHAPES: Final = Shapes(upcasters={
-    ALERT: (),
+    ALERT: (of_no_said_urgency,),
     EVIDENCE: (),
     UNDO_DESCRIPTOR: (of_no_recorded_service, under_no_other_name),
     POSTMORTEM: (narrowed_to_nothing, with_no_record_unread, with_no_metrics_unread,
@@ -166,7 +173,7 @@ RECORD_SHAPES: Final = Shapes(upcasters={
 # beside the shape it was written down at. A case compares both with the models as they
 # are, so a kind that comes to hold something new cannot go out without its step.
 HELD_AT: Final[Mapping[str, tuple[int, str]]] = {
-    ALERT: (1, "416933662f94"),
+    ALERT: (2, "0690ba39edc6"),
     EVIDENCE: (1, "28e32a4597a3"),
     UNDO_DESCRIPTOR: (3, "a26e5837ebdc"),
     POSTMORTEM: (9, "fe6f9acbbfae"),

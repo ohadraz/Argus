@@ -91,6 +91,50 @@ def test_a_relay_refused_its_turn_says_only_what_the_other_left_once_it_is_done(
             ))
 
 
+@pytest.mark.component
+def test_the_log_is_told_of_the_unstarted_before_what_is_new_in_it_is_said(
+        a_clean_database: None) -> None:
+    # Told after, the line waits for the pass after this one.
+    happened = Kept[str]()
+
+    def said() -> bool:
+        happened.take("said")
+
+        return True
+
+    Scenario() \
+        .given(happened) \
+        .when(
+            lambda: the_relays_pass(connect_from_env, said,
+                                    tell_of_the_unstarted=lambda: happened.take("told"))
+        ) \
+        .then(all_of(
+            the_answer_was(expected=True),
+            these_were_collected(happened, ["told", "said"])
+        ))
+
+
+@pytest.mark.component
+def test_a_relay_refused_its_turn_tells_the_log_nothing(a_clean_database: None) -> None:
+    # Two that each found an incident untold would each tell of it.
+    told = Kept[str]()
+
+    def the_other_ones_pass() -> bool:
+        return the_relays_pass(connect_from_env, lambda: True,
+                               tell_of_the_unstarted=lambda: told.take("told"))
+
+    Scenario() \
+        .given(told) \
+        .when(
+            lambda: the_relays_pass(connect_from_env, the_other_ones_pass,
+                                    tell_of_the_unstarted=lambda: None)
+        ) \
+        .then(all_of(
+            the_answer_was(expected=False),
+            these_were_collected(told, [])
+        ))
+
+
 def _two_lines_of_an_incident(conn: psycopg.Connection) -> list[IncidentEvent]:
     """That an incident's alert was acknowledged and that it was escalated: two things a
     person is meant to hear, not published yet."""
@@ -128,7 +172,8 @@ def _a_relays_pass(posted: Kept[str],
                                                        channel=DONT_CARE_CHANNEL, chat=chat)
     )
 
-    return lambda: the_relays_pass(connect_from_env, relay.say_what_is_new)
+    return lambda: the_relays_pass(connect_from_env, relay.say_what_is_new,
+                                   tell_of_the_unstarted=lambda: None)
 
 
 def _a_chat_platform(posted: Kept[str], meanwhile: Callable[[], None]) -> Any:

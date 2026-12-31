@@ -55,6 +55,7 @@ from incident_events.lifecycle import (
     THE_CLAIM_WAS_NOT_IN_THE_WINDOW,
     AgentInvoked,
     AlertAcknowledged,
+    NobodyHasStarted,
     StatusChanged,
     StepRunAgain,
 )
@@ -131,6 +132,7 @@ __all__ = [
     "MessageUnderstood",
     "MetricsRetrieved",
     "MitigationResumed",
+    "NobodyHasStarted",
     "Narrator",
     "OfferExpired",
     "Offered",

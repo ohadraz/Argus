@@ -54,6 +54,7 @@ from incident_events import (
     MessageUnderstood,
     MetricsRetrieved,
     MitigationResumed,
+    NobodyHasStarted,
     OfferExpired,
     OnsetDetected,
     PersonWrote,
@@ -126,6 +127,18 @@ def test_what_argus_found_and_did_is_said_in_the_incident_s_own_conversation() -
         .when(lambda: [(event.kind, how_it_is_said(event))
                        for event in an_account_of_what_it_found_and_did]) \
         .then(_they_are_all(Register.FOLLOWED))
+
+
+@pytest.mark.unit
+def test_an_incident_nobody_has_started_on_is_announced() -> None:
+    # The channel read that the alert was received, and takes it that somebody is on it.
+    # Said in the thread, it is heard by whoever follows an incident nobody works on.
+    nobody_has_started = NobodyHasStarted(incident_id=AN_INCIDENT, since=DONT_CARE_WINDOW_START)
+
+    Scenario() \
+        .given(nobody_has_started) \
+        .when(lambda: how_it_is_said(nobody_has_started)) \
+        .then(_it_is_said(Register.ANNOUNCED))
 
 
 @pytest.mark.unit

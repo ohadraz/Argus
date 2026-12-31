@@ -7,9 +7,18 @@ from __future__ import annotations
 from typing import assert_never
 
 from conversation_contract import Report
+from core import to_iso
 from core.models import IncidentStatus
-from incident_events import Actor, AgentInvoked, AlertAcknowledged, StatusChanged, StepRunAgain
+from incident_events import (
+    Actor,
+    AgentInvoked,
+    AlertAcknowledged,
+    NobodyHasStarted,
+    StatusChanged,
+    StepRunAgain,
+)
 
+from narration.clock import a_moment
 from narration.lines import Said
 from narration.voices import ARGUS, CODEFIX, COMMUNICATOR, INVESTIGATOR, MITIGATION, POSTMORTEM
 
@@ -30,6 +39,7 @@ _ARGUS_UI = "the Argus UI"
 # This context's events, by which `narrating` hands one here.
 LifecycleEvent = (
     AlertAcknowledged
+    | NobodyHasStarted
     | AgentInvoked
     | StatusChanged
     | StepRunAgain
@@ -41,6 +51,8 @@ def said_of_lifecycle(event: LifecycleEvent) -> Said:
     match event:
         case AlertAcknowledged():
             return _said_of_alert_acknowledged(event)
+        case NobodyHasStarted():
+            return _said_of_nobody_has_started(event)
         case AgentInvoked():
             return _said_of_agent_invoked(event)
         case StatusChanged() if event.reported is not None:
@@ -58,6 +70,17 @@ def _said_of_alert_acknowledged(event: AlertAcknowledged) -> Said:
     text = f"Received {event.alert.alert_name} on {event.alert.service}"
 
     return Said(who=who, text=text)
+
+
+def _said_of_nobody_has_started(event: NobodyHasStarted) -> Said:
+    who = ARGUS
+    # Why it may be waiting is not said: from here a worker busy with another incident
+    # and one that is down look the same.
+    emphasis = "Nobody has started"
+    text = (f"{emphasis} on this incident yet - it has waited for a worker since "
+            f"{a_moment(to_iso(event.since))}")
+
+    return Said(who=who, text=text, emphasis=emphasis)
 
 
 def _said_of_agent_invoked(event: AgentInvoked) -> Said:

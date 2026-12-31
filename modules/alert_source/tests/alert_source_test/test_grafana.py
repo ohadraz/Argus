@@ -52,7 +52,7 @@ from argus_testkit import (
     the_logged_error_left_out,
 )
 from core import to_iso
-from core.models import ALERT_FIRING, NOTIFICATION_KEY, AlarmClaim, Alert, Reference
+from core.models import ALERT_FIRING, NOTIFICATION_KEY, AlarmClaim, Alert, Reference, Urgency
 
 from alert_source_test.framework.builders import FIRING, a_grafana_payload
 from alert_source_test.framework.grafana_world import (
@@ -332,6 +332,34 @@ def test_parse_grafana_alert_maps_labels_to_alert_fields() -> None:
             _it_read(
                 service=some_service, alert_name=some_alert_name, severity="critical"
             )
+        )
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(
+    ("severity", "urgency"),
+    [
+        pytest.param("critical", Urgency.FIRST, id="critical"),
+        pytest.param("Critical", Urgency.FIRST, id="in-another-case"),
+        pytest.param("warning", Urgency.LAST, id="warning"),
+        pytest.param("info", Urgency.LAST, id="info"),
+        pytest.param("sev-kuki", Urgency.UNSAID, id="a-word-of-somebody-s-own"),
+        pytest.param(None, Urgency.UNSAID, id="none-named")
+    ]
+)
+def test_how_soon_an_alert_is_walked_is_read_from_its_severity(severity: str | None,
+                                                               urgency: Urgency) -> None:
+    # A label is free text. A word nobody here knows is no reason to put an incident
+    # before one said to be critical, or behind one said to be a warning.
+    Scenario() \
+        .given(
+            payload := a_grafana_payload(severity=severity)
+        ) \
+        .when(
+            lambda: parse_grafana_alert(payload).urgency
+        ) \
+        .then(
+            the_answer_was(urgency)
         )
 
 

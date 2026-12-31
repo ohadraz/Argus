@@ -14,7 +14,7 @@ from typing import Any, Final
 from urllib.parse import urlsplit
 
 from core import UNREADABLE, AdapterSettings, Now, utc_now
-from core.models import ALERT_FIRING, NOTIFICATION_KEY, AlarmClaim, Alert, Reference
+from core.models import ALERT_FIRING, NOTIFICATION_KEY, AlarmClaim, Alert, Reference, Urgency
 from pydantic import ValidationError
 from signed_delivery import is_the_signature, the_header
 
@@ -65,6 +65,14 @@ RESOLVED: Final = "resolved"
 SERVICE_LABEL: Final = "service"
 ALERT_NAME_LABEL: Final = "alertname"
 SEVERITY_LABEL: Final = "severity"
+
+# The severities people write on a Grafana rule, by how soon an incident of one is
+# walked. A label is free text, so any other word is read as none.
+_HOW_URGENT: Final[Mapping[str, Urgency]] = {
+    "critical": Urgency.FIRST,
+    "warning": Urgency.LAST,
+    "info": Urgency.LAST
+}
 
 # The annotations an alert is read by.
 #
@@ -299,6 +307,10 @@ def _the_service_of(alert: dict[str, Any]) -> str | None:
     return service
 
 
+def _how_urgent(severity: str | None) -> Urgency:
+    return _HOW_URGENT.get((severity or "").strip().lower(), Urgency.UNSAID)
+
+
 def parse_grafana_alert(raw_payload: dict[str, Any]) -> Alert:
     """Deterministic parser for Grafana's unified-alerting webhook format -
     plain field mapping, no LLM call (spec §25 tracks generic, LLM-based
@@ -319,6 +331,7 @@ def parse_grafana_alert(raw_payload: dict[str, Any]) -> Alert:
         service=labels[SERVICE_LABEL],
         alert_name=labels[ALERT_NAME_LABEL],
         severity=labels.get(SEVERITY_LABEL),
+        urgency=_how_urgent(labels.get(SEVERITY_LABEL)),
         summary=annotations.get(SUMMARY_ANNOTATION),
         started_at=alert.get(STARTS_AT),
         # An annotation rather than a label, because Grafana's labels are the

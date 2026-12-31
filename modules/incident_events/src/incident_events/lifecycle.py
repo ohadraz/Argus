@@ -10,6 +10,7 @@ from __future__ import annotations
 from typing import ClassVar, Final, Literal
 
 from conversation_contract import Report
+from core import Moment
 from core.models import Alert, IncidentStatus
 
 from incident_events.actor import Actor
@@ -34,6 +35,21 @@ class AlertAcknowledged(Event):
     # What the alert said, which every rule-out is weighed against.
     MAY_RULE_OUT: ClassVar[bool] = True
     alert: Alert
+
+
+class NobodyHasStarted(Event):
+    """No worker has taken the incident up, a while after its alert was received.
+
+    Told once for an incident, and by a process other than the worker's: the worker
+    may be the one that is down. `since` is when the incident got in line.
+    """
+
+    # Its kind by name, for whoever asks the account whether it was told.
+    KIND: ClassVar[Literal["nobody-has-started"]] = "nobody-has-started"
+    kind: Literal["nobody-has-started"] = KIND
+    # That nothing has been looked at yet, which rules nothing out.
+    MAY_RULE_OUT: ClassVar[bool] = False
+    since: Moment
 
 
 class AgentInvoked(Event):

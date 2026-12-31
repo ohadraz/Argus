@@ -88,6 +88,32 @@ at once cannot walk the same incident twice.
 - **WHEN** both attempt to claim it
 - **THEN** exactly one of them walks it
 
+### Requirement: The most urgent incident waiting is walked first
+A worker SHALL claim the run of the most urgent incident that may be taken, and of two as urgent the one queued first. How urgent an incident is SHALL be read once, from the severity its alert arrived with, by the adapter of whatever sent it, and kept with the incident: critical first, a warning or less last, and an alert that names no severity, or a word the adapter does not know, between the two. The queue SHALL compare no sender's words.
+
+#### Scenario: A critical incident behind a warning
+- **GIVEN** a warning's incident queued first, and a critical one queued after it
+- **WHEN** a worker claims a run
+- **THEN** it is the critical incident's
+
+#### Scenario: Two as urgent
+- **GIVEN** two critical incidents
+- **WHEN** a worker claims a run
+- **THEN** it is the one queued first
+
+### Requirement: People are told that nobody has started on an incident
+Where no worker has taken an incident up within the configured time of its being queued, two minutes unless set, the system SHALL announce once, in the channel its alert was acknowledged in, that nobody has started on it and since when it has waited. A process other than the worker SHALL say it, and SHALL NOT say why the incident waits. Nothing SHALL be said of an incident a worker has taken up once, though it waits to be tried again, nor of one a person has ended.
+
+#### Scenario: No worker is up
+- **GIVEN** an incident acknowledged in the channel, and no worker running
+- **WHEN** two minutes have passed
+- **THEN** the channel is told once that nobody has started on it, and since when it has waited
+
+#### Scenario: A worker takes it up in time
+- **GIVEN** an incident a worker claims within the configured time
+- **WHEN** the relay looks
+- **THEN** nothing is said
+
 ### Requirement: A run abandoned mid-walk is resumed rather than restarted
 The system SHALL make an unfinished run reclaimable once the worker holding it
 is no longer alive, and SHALL resume it against the state already recorded for

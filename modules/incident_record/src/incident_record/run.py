@@ -57,6 +57,13 @@ class Run(BaseModel):
         return self.epoch - 1 - self.retries - self.handed_back
 
 
+class Waiting(BaseModel):
+    """An incident no worker has taken up, and since when it has been in line."""
+
+    incident_id: UuidStr
+    since: datetime
+
+
 class ChangeInFlight(Exception):
     """A run another change is already being made for, so this one is not.
 

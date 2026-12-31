@@ -21,10 +21,11 @@ from argus_testkit import (
     the_answer_was,
 )
 from core import Fence, RunLost, utc_now
-from core.models import Alert
+from core.models import Alert, IncidentStatus, Urgency
 from core.stored import NewerShape
+from incident_events import NobodyHasStarted
 from incident_record import ChangeInFlight, Run
-from incident_record.repository import incidents, runs
+from incident_record.repository import events, incidents, runs
 from postgres import connect_from_env, fence, translating
 
 from incident_record_test.framework import (
@@ -114,6 +115,106 @@ def test_a_queued_run_is_claimed_by_one_worker_and_not_by_a_second() -> None:
                 _exactly_one_worker_claimed_it(),
                 _the_claimed_run_is_for(incident_id)
             ))
+
+
+@pytest.mark.integration
+def test_a_critical_incident_behind_a_warning_is_claimed_first() -> None:
+    # A walk can take most of an hour, and one worker walks one incident at a time: in the
+    # order they arrived, an outage waits for the warning's fix.
+    a_warning = Alert(service="kuki-service", alert_name="DiskFilling", urgency=Urgency.LAST)
+    one_that_names_none = Alert(service="kuki-service", alert_name="SomethingIsOff")
+    a_critical_one = Alert(service="kuki-service", alert_name="HighErrorRate",
+                           urgency=Urgency.FIRST)
+    dont_care_worker = "some-worker"
+
+    with connect_from_env() as conn:
+        Scenario() \
+            .given(
+                the_warning := _an_incident_in_line_since(conn, a_warning, minutes_ago=3),
+                the_unsaid := _an_incident_in_line_since(conn, one_that_names_none,
+                                                         minutes_ago=2),
+                the_outage := _an_incident_in_line_since(conn, a_critical_one, minutes_ago=1)
+            ) \
+            .when(
+                lambda: [_the_incident_claimed(conn, dont_care_worker) for _ in range(3)]
+            ) \
+            .then(
+                the_answer_was([the_outage, the_unsaid, the_warning])
+            )
+
+
+@pytest.mark.integration
+def test_of_two_incidents_as_urgent_the_older_is_claimed_first() -> None:
+    dont_care_worker = "some-worker"
+    some_alert = Alert(service="kuki-service", alert_name="HighErrorRate",
+                       urgency=Urgency.FIRST)
+
+    with connect_from_env() as conn:
+        Scenario() \
+            .given(
+                the_newer := _an_incident_in_line_since(conn, some_alert, minutes_ago=1),
+                the_older := _an_incident_in_line_since(conn, some_alert, minutes_ago=2)
+            ) \
+            .when(
+                lambda: [_the_incident_claimed(conn, dont_care_worker) for _ in range(2)]
+            ) \
+            .then(
+                the_answer_was([the_older, the_newer])
+            )
+
+
+@pytest.mark.integration
+def test_an_incident_no_worker_has_taken_for_long_enough_is_found_waiting() -> None:
+    some_alert = Alert(service="kuki-service", alert_name="HighErrorRate")
+    long_enough = timedelta(minutes=2)
+
+    with connect_from_env() as conn:
+        Scenario() \
+            .given(
+                the_one_waiting := _an_incident_in_line_since(conn, some_alert, minutes_ago=3),
+                _an_incident_in_line_since(conn, some_alert, minutes_ago=1)
+            ) \
+            .when(
+                lambda: [each.incident_id for each in runs.nobody_has_started(
+                    conn, long_enough, and_nobody_was_told_by=NobodyHasStarted.KIND
+                )]
+            ) \
+            .then(
+                the_answer_was([the_one_waiting])
+            )
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize("since", ["taken", "requeued", "told", "ended"])
+def test_an_incident_is_not_found_waiting_where_it_was(since: str) -> None:
+    # Taken up once, it was started on, though it waits again. Ended by a person before
+    # anybody started, there is nothing to start. And it is told once.
+    some_alert = Alert(service="kuki-service", alert_name="HighErrorRate")
+
+    with connect_from_env() as conn:
+        incident_id = _an_incident_in_line_since(conn, some_alert, minutes_ago=3)
+        what_happened = {
+            "taken": lambda: runs.claim(conn, "some-worker", A_GENEROUS_LEASE),
+            "requeued": lambda: _taken_and_requeued(conn),
+            "told": lambda: events.record(
+                conn, NobodyHasStarted(incident_id=incident_id, since=utc_now())
+            ),
+            "ended": lambda: incidents.transition(conn, incident_id, IncidentStatus.WITHDRAWN,
+                                                  at=utc_now())
+        }
+
+        Scenario() \
+            .given(
+                calling(what_happened[since])
+            ) \
+            .when(
+                lambda: runs.nobody_has_started(
+                    conn, timedelta(minutes=2), and_nobody_was_told_by=NobodyHasStarted.KIND
+                )
+            ) \
+            .then(
+                the_answer_was([])
+            )
 
 
 @pytest.mark.integration
@@ -2093,6 +2194,35 @@ def _an_enqueued_run_for(conn: psycopg.Connection, alert: Alert) -> str:
     runs.enqueue(conn, incident_id)
 
     return incident_id
+
+
+def _an_incident_in_line_since(conn: psycopg.Connection,
+                               alert: Alert,
+                               *,
+                               minutes_ago: int) -> str:
+    """An incident queued that long ago by the database's clock, which stamps a run."""
+    incident_id = _an_enqueued_run_for(conn, alert)
+
+    with conn.cursor() as cursor:
+        cursor.execute("UPDATE incident_run SET created_at = now() - %s WHERE incident_id = %s",
+                       (timedelta(minutes=minutes_ago), incident_id))
+
+    conn.commit()
+
+    return incident_id
+
+
+def _the_incident_claimed(conn: psycopg.Connection, worker: str) -> str | None:
+    claimed = runs.claim(conn, worker, A_GENEROUS_LEASE)
+    conn.commit()
+
+    return claimed.incident_id if claimed is not None else None
+
+
+def _taken_and_requeued(conn: psycopg.Connection) -> None:
+    held = runs.claim(conn, "some-worker", A_GENEROUS_LEASE)
+    assert held is not None
+    runs.try_again_later(conn, held, A_WAIT_ALREADY_OVER, though_withdrawn=False)
 
 
 def _a_claimed_run_for(conn: psycopg.Connection, alert: Alert) -> Run:

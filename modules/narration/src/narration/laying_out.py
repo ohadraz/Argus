@@ -35,6 +35,7 @@ from incident_events import (
     MessageUnderstood,
     MetricsRetrieved,
     MitigationResumed,
+    NobodyHasStarted,
     OfferExpired,
     OnsetDetected,
     PersonWrote,
@@ -131,7 +132,8 @@ def _outside_the_walk(event: IncidentEvent) -> bool:
     the account.
 
     What a person wrote or reported, what the intent reader made of it, an offer
-    and its expiry, and the relay failing to post. A status move is outside
+    and its expiry, the relay failing to post, and the relay's word that nobody has
+    started. A status move is outside
     only when a person reported it; the walk's own moves are its steps. A lead
     weighed is not: it answers a person, at a step the walk takes either way.
 
@@ -143,7 +145,8 @@ def _outside_the_walk(event: IncidentEvent) -> bool:
         case StatusChanged():
             return event.reported is not None
         case (PersonWrote() | MessageUnderstood() | ResolutionOffered() | WithdrawalOffered()
-              | OfferExpired() | QuestionAnswered() | CommunicationFailed()):
+              | OfferExpired() | QuestionAnswered() | CommunicationFailed()
+              | NobodyHasStarted()):
             return True
         case (AlertAcknowledged() | AgentInvoked() | StepRunAgain()
               | RetrievalRequested() | MetricsRetrieved() | LogsRetrieved()

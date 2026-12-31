@@ -34,9 +34,9 @@ from psycopg.rows import class_row, dict_row
 
 from incident_record.repository.advisory_locks import AdvisoryLock
 from incident_record.repository.rows import the_row_returned
-from incident_record.run import ChangeInFlight, Run
+from incident_record.run import ChangeInFlight, Run, Waiting
 
-# How many of the oldest runs waiting to be taken a claim considers. More than
+# How many of the first runs in line a claim considers. More than
 # can be held for a change at once - one per worker - so runs held at the head
 # of the queue never keep a claim from the run behind them; few enough that the
 # locks a claim tries are counted in tens, whatever the table has grown to.
@@ -93,6 +93,10 @@ def claim(conn: psycopg.Connection,
           lease: timedelta) -> Run | None:
     """Takes one run to walk, or answers that there is nothing to take.
 
+    The most urgent incident's first, and of two as urgent the older run's: how urgent
+    is the alert's own word for it (`core.models.Urgency`). A steady stream of urgent
+    incidents keeps the rest waiting, which is what urgent means.
+
     A second worker is harmless rather than merely unlikely: a run another
     worker is claiming is passed over rather than queued behind, so two workers
     starting together take two different runs and never the same one twice. The
@@ -124,12 +128,12 @@ def claim(conn: psycopg.Connection,
     for `SKIP LOCKED`'s reason, and held only until this claim commits - a hold
     arriving meanwhile waits for it, and then reads the epoch it moved on.
 
-    Tried only of the oldest `_RUNS_A_CLAIM_CONSIDERS` runs that may be taken,
+    Tried only of the first `_RUNS_A_CLAIM_CONSIDERS` runs that may be taken,
     chosen first in a subquery the lock cannot reach into. Asked of the table
     itself, the lock is tried of every run that may be taken, so a claim holds
     one for every run in the backlog until it commits, from a lock table every
     other lock shares. So a claim tries as many as it reads before one is free -
-    oldest first, as the plan reads them, so usually the one it takes and any
+    first in line first, as the plan reads them, so usually the one it takes and any
     held ahead of it - and never more than it considers, each let go at its
     commit. A try that fails takes nothing; one it locked and then passed over -
     a row something else is writing, or a run no longer claimable when asked
@@ -143,17 +147,17 @@ def claim(conn: psycopg.Connection,
             "leased_until = now() + %(lease)s, epoch = epoch + 1 "
             "WHERE id = ("
             "    SELECT run.id FROM ("
-            "        SELECT run.id, run.created_at"
+            "        SELECT run.id, run.created_at, incident.urgency"
             "        FROM incident_run run JOIN incident ON incident.id = run.incident_id"
             f"       WHERE {_CLAIMABLE}"
-            "        ORDER BY run.created_at"
+            "        ORDER BY incident.urgency, run.created_at"
             "        LIMIT %(considered)s"
             "    ) considered"
             "    JOIN incident_run run ON run.id = considered.id"
             "    JOIN incident ON incident.id = run.incident_id"
             f"   WHERE pg_try_advisory_xact_lock({_the_lock_on_the_change_to('considered.id')})"
             f"     AND {_CLAIMABLE}"
-            "    ORDER BY considered.created_at"
+            "    ORDER BY considered.urgency, considered.created_at"
             "    LIMIT 1"
             "    FOR UPDATE OF run SKIP LOCKED"
             ") "
@@ -165,6 +169,34 @@ def claim(conn: psycopg.Connection,
         claimed = cursor.fetchone()
 
     return claimed
+
+
+def nobody_has_started(conn: psycopg.Connection,
+                       longer_than: timedelta,
+                       *,
+                       and_nobody_was_told_by: str) -> list[Waiting]:
+    """The incidents whose run has waited `longer_than` with no worker having ever taken
+    it, the longest first - leaving out each whose account holds an event of the kind
+    named, and each a person has ended meanwhile.
+
+    Measured on the database's clock, which is the one a run is stamped by.
+    """
+    with conn.cursor(row_factory=class_row(Waiting)) as cursor:
+        cursor.execute(
+            "SELECT run.incident_id::text AS incident_id, run.created_at AS since "
+            "FROM incident_run run JOIN incident ON incident.id = run.incident_id "
+            "WHERE run.state = %(queued)s AND run.epoch = 0 "
+            "  AND incident.status = %(acknowledged)s "
+            "  AND run.created_at < now() - %(longer_than)s "
+            "  AND NOT EXISTS (SELECT 1 FROM incident_event said "
+            "                  WHERE said.incident_id = run.incident_id "
+            "                    AND said.kind = %(told_by)s) "
+            "ORDER BY run.created_at",
+            {"queued": RunState.QUEUED, "acknowledged": IncidentStatus.ACKNOWLEDGED,
+             "longer_than": longer_than, "told_by": and_nobody_was_told_by}
+        )
+
+        return cursor.fetchall()
 
 
 def renew(conn: psycopg.Connection, held: Run, lease: timedelta) -> bool:

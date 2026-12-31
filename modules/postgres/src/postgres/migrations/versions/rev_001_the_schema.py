@@ -58,6 +58,10 @@ CREATE TABLE IF NOT EXISTS incident (
     -- shape changing would leave the statement matching nothing.
     alert_rule TEXT,
     alert_service TEXT NOT NULL,
+    -- How soon the incident is walked against the others waiting, the lowest
+    -- first, in a column of its own for the same reason: the queue orders by it.
+    -- Defaulted to what an alert that names no severity is (core.models.Urgency).
+    urgency SMALLINT NOT NULL DEFAULT 2,
     status TEXT NOT NULL,
     -- The newest shape a worker has walked the incident in: the one its
     -- release saves a walk's state in (the orchestrator's WALK_STATE_SHAPE).

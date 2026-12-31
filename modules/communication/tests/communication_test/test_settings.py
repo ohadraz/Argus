@@ -64,3 +64,26 @@ def test_the_shortest_relay_pause_is_kept() -> None:
         .then(
             the_answer_was(the_shortest_pause)
         )
+
+
+@pytest.mark.unit
+def test_a_relay_with_no_patience_for_a_worker_is_rejected() -> None:
+    # Every incident would be announced as one nobody has started on before a worker that
+    # is up had time to take it.
+    Scenario() \
+        .given(
+            no_patience := 0.0
+        ) \
+        .when(
+            attempting(
+                lambda: as_handed(RelaySettings)(
+                    relay_says_nobody_started_after_seconds=no_patience
+                )
+            )
+        ) \
+        .then(
+            all_of(
+                an_error_was_raised(ValidationError),
+                the_error_mentioned("relay_says_nobody_started_after_seconds")
+            )
+        )

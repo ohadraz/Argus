@@ -20,6 +20,7 @@ from incident_events.investigation import (
     RetrievalRequested,
     RolloutRead,
 )
+from incident_events.lifecycle import AlertAcknowledged
 from incident_events.mitigation import ActionRefused
 
 # What the read tier's own word about a read opened with, where it was stored among
@@ -134,6 +135,13 @@ def from_before_a_newer_deploy_refused(raw: Stored) -> Stored:
     return raw
 
 
+def of_no_said_urgency(raw: Stored) -> Stored:
+    """An alert's receipt stored before an alert said how soon it is walked. It stands as it was
+    written: an alert that says nothing of that is read as one whose sender said
+    nothing."""
+    return raw
+
+
 def with_every_figure_reported(raw: Stored) -> Stored:
     """A read of the metrics stored before a minute could lack its memory or its
     process's start. It stands as it was written: every minute of it has both."""
@@ -143,6 +151,7 @@ def with_every_figure_reported(raw: Stored) -> Stored:
 # By the event rather than by the name of its kind, so a step cannot be kept
 # under a name no event has.
 STEPS_TAKEN: Final[Mapping[type[Event], tuple[Upcaster, ...]]] = {
+    AlertAcknowledged: (of_no_said_urgency,),
     RetrievalRequested: (read_whole,),
     LogsRetrieved: (read_whole, with_its_lines_dated),
     MetricsRetrieved: (with_every_figure_reported,),
@@ -157,7 +166,7 @@ STEPS_TAKEN: Final[Mapping[type[Event], tuple[Upcaster, ...]]] = {
 # both with the events as they are, so one that comes to hold something new cannot go
 # out without its step.
 HELD_AT: Final[Mapping[str, tuple[int, str]]] = {
-    "alert-acknowledged": (1, "65a640272c58"),
+    "alert-acknowledged": (2, "cdd52011ab19"),
     "agent-invoked": (1, "7406616bc981"),
     "awaiting-recovery": (1, "301505eeff8d"),
     "recovery-checked": (1, "3d6e84de8477"),
@@ -194,6 +203,7 @@ HELD_AT: Final[Mapping[str, tuple[int, str]]] = {
     "candidates-reordered": (1, "5f2a1c7229a0"),
     "incident-remembered": (1, "9c8aea0586c9"),
     "remembering-failed": (1, "72df52b61758"),
+    "nobody-has-started": (1, "10a91579bb89"),
     "step-run-again": (1, "c2b75b86a5b3"),
     "communication-failed": (1, "b334a27c8ba1"),
     "person-wrote": (1, "4a0b9eabf3f5"),

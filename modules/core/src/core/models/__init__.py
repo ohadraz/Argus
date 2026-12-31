@@ -13,7 +13,7 @@ Argus says about an incident, said once, so that every module saying it is
 saying the same thing.
 """
 
-from core.models.alert import AlarmClaim, Alert
+from core.models.alert import AlarmClaim, Alert, Urgency
 from core.models.incident_status import IncidentStatus
 from core.models.lifespan import Lifespan
 from core.models.reference import (
@@ -50,6 +50,7 @@ __all__ = [
     "Lifespan",
     "RecordedReference",
     "Reference",
+    "Urgency",
     "a_chat_briefing",
     "a_chat_message",
     "a_chat_resolution_offer",

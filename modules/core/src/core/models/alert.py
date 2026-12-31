@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from datetime import datetime
-from enum import StrEnum
+from enum import IntEnum, StrEnum
 
 from pydantic import BaseModel, model_validator
 
@@ -30,6 +30,20 @@ class AlarmClaim(StrEnum):
     ITS_OWN_FINDING = "own-finding"
 
 
+class Urgency(IntEnum):
+    """How soon an incident is walked, against the others waiting: the lowest first.
+
+    A number, because an order is all it is read for. What a sender writes for it is
+    the sender's own word, which its adapter reads; past that nobody compares words.
+    """
+
+    FIRST = 1
+    # Where the sender named none, or a word its adapter does not know: neither ahead of
+    # one said to be critical nor behind one said to be a warning.
+    UNSAID = 2
+    LAST = 3
+
+
 class Alert(BaseModel):
     """Argus's own normalized alert shape (spec §7.9, §25).
 
@@ -41,6 +55,9 @@ class Alert(BaseModel):
     service: str
     alert_name: str
     severity: str | None = None
+    # The severity above as an order among the incidents waiting, read by the sender's
+    # adapter, which knows its words. The word stays beside it for whoever reads one.
+    urgency: Urgency = Urgency.UNSAID
     summary: str | None = None
     started_at: datetime | None = None
     # When the incident began, according to whatever raised the alert - and

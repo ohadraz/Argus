@@ -45,7 +45,13 @@ from incident_events.investigation import (
     RolloutRead,
     ServiceRegisterRead,
 )
-from incident_events.lifecycle import AgentInvoked, AlertAcknowledged, StatusChanged, StepRunAgain
+from incident_events.lifecycle import (
+    AgentInvoked,
+    AlertAcknowledged,
+    NobodyHasStarted,
+    StatusChanged,
+    StepRunAgain,
+)
 from incident_events.memory import (
     CandidatesReordered,
     IncidentRemembered,
@@ -113,6 +119,7 @@ type IncidentEvent = Annotated[
         | IncidentRemembered
         | RememberingFailed
         | StepRunAgain
+        | NobodyHasStarted
         | CommunicationFailed
         | PersonWrote
         | MessageUnderstood

@@ -31,7 +31,7 @@ from incident_events_test.framework.events import SOME_WINDOW_END, SOME_WINDOW_S
 THE_KINDS_THAT_RULE_NOTHING_OUT = frozenset({
     "metrics-retrieved", "logs-retrieved", "onset-detected", "anchored-on-the-alarm",
     "hypothesis-formed", "candidate-selected", "candidates-reordered", "retrieval-requested",
-    "step-run-again"
+    "step-run-again", "nobody-has-started"
 })
 
 

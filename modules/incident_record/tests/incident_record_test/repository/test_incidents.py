@@ -30,7 +30,7 @@ from core.stored import (
 from core.telemetry import ARGUS_INCIDENT_ID
 from incident_record import HistoryPage, Incident, IncidentStanding, Run
 from incident_record.repository import incidents, references, runs
-from incident_record.repository.shapes import ALERT, RECORD_SHAPES
+from incident_record.repository.shapes import ALERT, RECORD_SHAPES, of_no_said_urgency
 from postgres import connect_from_env
 
 from incident_record_test.framework import no_column_is_empty, written_and_rolled_back
@@ -1333,7 +1333,7 @@ def test_an_incident_written_in_an_older_shape_is_brought_up_before_it_is_read()
     # Read with the shapes of a release one step on: the row is at the shape
     # this release writes, which that release reads as one step behind.
     some_alert = Alert(service="kuki-service", alert_name="HighErrorRate")
-    one_step_on = Shapes(upcasters={ALERT: [_a_step_writing_the_summary]})
+    one_step_on = Shapes(upcasters={ALERT: [of_no_said_urgency, _a_step_writing_the_summary]})
 
     with connect_from_env() as conn:
         Scenario() \

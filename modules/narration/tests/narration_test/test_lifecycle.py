@@ -7,12 +7,14 @@ elsewhere, and are the subjects of `test_laying_out` and `test_ruling_out`.
 
 from __future__ import annotations
 
+from datetime import UTC, datetime
+
 import pytest
 from argus_testkit import Scenario, all_of
 from conversation_contract import Report, ReportChannel
 from core import new_id
 from core.models import IncidentStatus
-from incident_events import AlertAcknowledged, StatusChanged, StepRunAgain
+from incident_events import AlertAcknowledged, NobodyHasStarted, StatusChanged, StepRunAgain
 from narration.narrating import build_narration
 
 from narration_test.framework.assertions import (
@@ -177,4 +179,18 @@ def test_a_step_run_again_says_which_step_and_that_only_what_is_said_again_repla
             the_only_line_marks(the_step_in_words),
             the_only_line_says(that_it_was_interrupted, that_what_is_said_again_replaces),
             the_only_line_does_not_say(that_it_starts_over),
+            the_lines_are_credited_to([ARGUS])))
+
+
+@pytest.mark.unit
+def test_an_incident_nobody_has_started_on_is_said_with_how_long_it_has_waited() -> None:
+    the_moment_it_got_in_line = datetime(2026, 8, 30, 10, 14, tzinfo=UTC)
+    nobody_has_started = NobodyHasStarted(incident_id=new_id(), since=the_moment_it_got_in_line)
+
+    Scenario() \
+        .given(nobody_has_started) \
+        .when(lambda: build_narration([nobody_has_started])) \
+        .then(all_of(
+            the_only_line_marks("Nobody has started"),
+            the_only_line_says("waited for a worker since 10:14"),
             the_lines_are_credited_to([ARGUS])))

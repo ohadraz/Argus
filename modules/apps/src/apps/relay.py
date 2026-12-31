@@ -11,6 +11,7 @@ from __future__ import annotations
 import logging
 import time
 from collections.abc import Callable
+from datetime import timedelta
 from typing import Final, NoReturn
 
 from background_loop import pass_forever
@@ -27,7 +28,13 @@ from communication import (
     saying_record_over,
 )
 from core import Sleep, TelemetrySettings, the_clock
-from incident_record import CHAT_RELAY, events_since, place_for
+from incident_record import (
+    CHAT_RELAY,
+    events_into_connection,
+    events_since,
+    place_for,
+    tell_of_the_unstarted,
+)
 from narration import ArgusAddressSettings
 from postgres import (
     Alone,
@@ -74,7 +81,9 @@ def main() -> None:
     argus_at = ArgusAddressSettings().argus_base_url
     chat_settings = ChatSettings()
     posts = the_places_posted_to(chat_settings)
-    pause = RelaySettings().relay_poll_seconds
+    settings = RelaySettings()
+    pause = settings.relay_poll_seconds
+    patience = timedelta(seconds=settings.relay_says_nobody_started_after_seconds)
 
     with start_telemetry(TelemetrySettings(), _SERVICE,
                          also=to_the_trace_backend(TraceBackendSettings())):
@@ -108,18 +117,34 @@ def main() -> None:
                                                                      argus_at)
             )
 
-            keep_relaying(lambda: the_relays_pass(connections, relay.say_what_is_new),
-                          pause=pause)
+            keep_relaying(
+                lambda: the_relays_pass(
+                    connections, relay.say_what_is_new,
+                    tell_of_the_unstarted=lambda: tell_of_the_unstarted(
+                        connections, longer_than=patience, publisher_for=events_into_connection
+                    )
+                ),
+                pause=pause
+            )
 
 
-def the_relays_pass(connections: Connections, say_what_is_new: Callable[[], bool]) -> bool:
-    """One pass, `say_what_is_new`, made by one relay at a time, or none where another
-    relay is making its own. Says whether to look again at once.
+def the_relays_pass(connections: Connections,
+                    say_what_is_new: Callable[[], bool],
+                    *,
+                    tell_of_the_unstarted: Callable[[], None]) -> bool:
+    """One pass, made by one relay at a time, or none where another relay is making its
+    own: the log is told of each incident nobody has started on, and what is new in it is
+    said. Says whether to look again at once.
 
-    Two at once read the log from one place, and would post each line twice.
+    Two at once read the log from one place, and would tell and post each line twice.
     """
     with connections() as held, alone(held, Alone.RELAYING) as ours:
-        return ours and say_what_is_new()
+        if not ours:
+            return False
+
+        tell_of_the_unstarted()
+
+        return say_what_is_new()
 
 
 def keep_relaying(pass_once: Callable[[], bool],

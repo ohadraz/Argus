@@ -103,10 +103,10 @@ def create(conn: psycopg.Connection,
     with conn.cursor() as cursor:
         cursor.execute(
             "INSERT INTO incident (alert_payload, shape, alert_rule, alert_service, "
-            "                      status, trace_context, created_at) "
-            "VALUES (%s, %s, %s, %s, %s, %s, %s) RETURNING id",
+            "                      urgency, status, trace_context, created_at) "
+            "VALUES (%s, %s, %s, %s, %s, %s, %s, %s) RETURNING id",
             (Jsonb(alert.model_dump(mode="json")), RECORD_SHAPES.current(ALERT),
-             alert.rule, alert.service, IncidentStatus.ACKNOWLEDGED,
+             alert.rule, alert.service, alert.urgency, IncidentStatus.ACKNOWLEDGED,
              Jsonb(dict(trace_context)), at)
         )
         row = the_row_returned(cursor.fetchone())
