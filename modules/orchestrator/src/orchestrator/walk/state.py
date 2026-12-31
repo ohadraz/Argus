@@ -31,7 +31,7 @@ from investigation_contract import (
     Reading,
 )
 from mitigation import propose_action
-from mitigation_contract import Action, Attempt, Platform, Refusal
+from mitigation_contract import Action, Attempt, Circumstances, Platform, Refusal
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from orchestrator.walk.candidates import A_RECORD_NOBODY_READ, the_circumstances
@@ -530,6 +530,16 @@ def another_round_is_bought(state: IncidentState, max_rounds: int) -> bool:
     return history.rounds < max_rounds and len(history.attempts) > history.attempts_handed
 
 
+def the_circumstances_of(state: IncidentState) -> Circumstances:
+    """What every candidate of the latest round is answered from, as the state holds
+    it."""
+    return the_circumstances(
+        state.alert, state.evidence.flag_changes, state.evidence.deployments,
+        state.evidence.placement,
+        deployment_changes=state.history.deployment_changes, onset=state.history.onset
+    )
+
+
 def the_records_nobody_read(state: IncidentState) -> list[str]:
     """What nobody could read, each record once and in the candidates' order, where
     nothing was tried and every candidate that names a cause was refused for such a
@@ -549,11 +559,7 @@ def the_records_nobody_read(state: IncidentState) -> list[str]:
     if state.history.attempts:
         return []
 
-    circumstances = the_circumstances(
-        state.alert, state.evidence.flag_changes, state.evidence.deployments,
-        state.evidence.placement,
-        deployment_changes=state.history.deployment_changes, onset=state.history.onset
-    )
+    circumstances = the_circumstances_of(state)
     answers = [propose_action(candidate, circumstances)
                for candidate in state.cursor.candidates if candidate.is_actionable()]
     unread = [A_RECORD_NOBODY_READ[answer] for answer in answers

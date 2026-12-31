@@ -5,9 +5,8 @@ from __future__ import annotations
 from mitigation import propose_action
 from mitigation_contract import Refusal
 
-from orchestrator.walk.candidates import the_circumstances
 from orchestrator.walk.deltas import StateDelta
-from orchestrator.walk.state import IncidentState
+from orchestrator.walk.state import IncidentState, the_circumstances_of
 
 
 def mitigation_proposal_node(state: IncidentState) -> StateDelta:
@@ -34,12 +33,6 @@ def mitigation_proposal_node(state: IncidentState) -> StateDelta:
     """
     # Built the way the node that chose this candidate built them, so the two
     # cannot reason about different accounts of the same round.
-    circumstances = the_circumstances(
-        state.alert, state.evidence.flag_changes, state.evidence.deployments,
-        state.evidence.placement,
-        deployment_changes=state.history.deployment_changes, onset=state.history.onset
-    )
-
-    answered = propose_action(state.cursor.hypothesis, circumstances)
+    answered = propose_action(state.cursor.hypothesis, the_circumstances_of(state))
 
     return StateDelta(proposed_action=None if isinstance(answered, Refusal) else answered)

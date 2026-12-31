@@ -26,7 +26,6 @@ from mitigation_contract import (
 
 from orchestrator.walk.candidates import (
     THE_MODE_HAS_NO_MITIGATION,
-    the_circumstances,
     why_nothing_could_confirm,
 )
 from orchestrator.walk.deltas import Narration, StateDelta
@@ -36,7 +35,12 @@ from orchestrator.walk.routes import (
     MITIGATING_ROUTE,
     NEXT_CANDIDATE_ROUTE,
 )
-from orchestrator.walk.state import IncidentState, NoMitigationForTheMode, Recommended
+from orchestrator.walk.state import (
+    IncidentState,
+    NoMitigationForTheMode,
+    Recommended,
+    the_circumstances_of,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -118,6 +122,7 @@ def tier_gate_node(
     stopped.
     """
     proposed = state.action.proposed_action if state.action is not None else None
+    candidate = state.cursor.hypothesis
     refusal = _why_the_action_cannot_proceed(
         proposed,
         admit,
@@ -125,13 +130,10 @@ def tier_gate_node(
         state.evidence.dependencies,
         state.history.attempts,
         attempts_per_subject,
-        state.cursor.hypothesis,
-        # Built as the proposal node built them, so the gate says why nothing
-        # was proposed from the record the proposal was made against.
-        the_circumstances(state.alert, state.evidence.flag_changes, state.evidence.deployments,
-                          state.evidence.placement,
-                          deployment_changes=state.history.deployment_changes,
-                          onset=state.history.onset),
+        candidate,
+        # As the proposal node built them, so the gate says why nothing was
+        # proposed from the record the proposal was made against.
+        the_circumstances_of(state),
         # The two facts confirmability is read off. Dated by the alert rather
         # than measured from the service's own series, and what the metrics said of
         # the incident's minutes - both properties of the evidence, and neither a
@@ -145,8 +147,9 @@ def tier_gate_node(
 
     # Where nothing was proposed there is no action to name, and what the candidate
     # blames is what tells one such line from the next.
-    candidate = state.cursor.hypothesis
     blamed = candidate.subject if candidate is not None else None
+    candidate_id = candidate.id if candidate is not None else None
+    candidate_number = candidate.number if candidate is not None else None
 
     logger.info("action refused", extra={
         "refusal": refusal,
@@ -156,8 +159,8 @@ def tier_gate_node(
     })
 
     # The candidate's own row says it was never put to the question, and why.
-    if state.cursor.hypothesis is not None:
-        record_outcome(state.cursor.hypothesis.id,
+    if candidate is not None:
+        record_outcome(candidate.id,
                        tested=False,
                        result=why_it_was_refused(refusal))
 
@@ -165,12 +168,10 @@ def tier_gate_node(
     publish(
         ActionRefused(
             incident_id=state.incident_id,
-            hypothesis_id=(state.cursor.hypothesis.id if state.cursor.hypothesis is not None
-                           else None),
-            candidate_number=(state.cursor.hypothesis.number if state.cursor.hypothesis is not None
-                              else None),
+            hypothesis_id=candidate_id,
+            candidate_number=candidate_number,
             refusal=refusal,
-            dependency=(_the_entry_blamed(state.cursor.hypothesis, state.evidence.dependencies)
+            dependency=(_the_entry_blamed(candidate, state.evidence.dependencies)
                         if somebody_elses else None)
         ),
         publisher
@@ -192,12 +193,8 @@ def tier_gate_node(
         publish(
             ActionRecommended(
                 incident_id=state.incident_id,
-                hypothesis_id=(
-                    state.cursor.hypothesis.id if state.cursor.hypothesis is not None else None
-                ),
-                candidate_number=(
-                    state.cursor.hypothesis.number if state.cursor.hypothesis is not None else None
-                ),
+                hypothesis_id=candidate_id,
+                candidate_number=candidate_number,
                 action_type=recommended.action_type,
                 subject=the_identity_of(recommended).subject
             ),
@@ -213,11 +210,7 @@ def tier_gate_node(
                 # Whose fault it was, so Code-Fix is not asked to write a change
                 # around another company's outage: the refusal's line says whom
                 # to ask instead.
-                somebody_elses_fault_for=(
-                    state.cursor.hypothesis.id
-                    if somebody_elses and state.cursor.hypothesis is not None
-                    else None
-                )
+                somebody_elses_fault_for=candidate_id if somebody_elses else None
             ),
             narration=Narration(action="no mitigation taken")
         )

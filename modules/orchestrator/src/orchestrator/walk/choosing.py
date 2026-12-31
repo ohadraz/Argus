@@ -12,7 +12,6 @@ from mitigation_contract import Attempt, Platform, the_actions_through, the_iden
 from wording import said_as_a_list
 
 from orchestrator.walk.candidates import (
-    the_circumstances,
     the_next_worth_trying,
     what_each_would_do,
 )
@@ -26,6 +25,7 @@ from orchestrator.walk.routes import (
 from orchestrator.walk.state import (
     IncidentState,
     another_round_is_bought,
+    the_circumstances_of,
     the_records_nobody_read,
 )
 
@@ -72,11 +72,7 @@ def next_candidate_node(state: IncidentState,
     next_up = the_next_worth_trying(
         what_each_would_do(
             state.cursor.candidates,
-            the_circumstances(
-                state.alert, state.evidence.flag_changes, state.evidence.deployments,
-                state.evidence.placement,
-                deployment_changes=state.history.deployment_changes, onset=state.history.onset
-            ),
+            the_circumstances_of(state),
             dated_by_the_alert=state.alert.stated_onset is not None,
             minutes_since_the_onset=state.evidence.minutes_since_the_onset
         ),
