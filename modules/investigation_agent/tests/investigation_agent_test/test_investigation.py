@@ -16,7 +16,7 @@ from __future__ import annotations
 import logging
 from collections.abc import Callable, Collection, Mapping
 from datetime import UTC, datetime, timedelta
-from typing import Any
+from typing import Any, NoReturn
 from unittest.mock import Mock, call, create_autospec
 
 import pytest
@@ -106,6 +106,7 @@ from investigation_agent_test.framework.builders.budget import (
 from investigation_agent_test.framework.builders.configuration import (
     A_LOG_CEILING_IN_MINUTES,
     SOME_RECHECK_INTERVAL_IN_SECONDS,
+    SOME_RECHECK_MAX_WAIT_IN_SECONDS,
     some_investigation_settings,
 )
 from investigation_agent_test.framework.builders.incident import (
@@ -127,6 +128,7 @@ from investigation_agent_test.framework.builders.incident import (
 )
 from investigation_agent_test.framework.builders.investigation import (
     Investigation,
+    TimePassing,
     an_investigation,
     asked_with,
 )
@@ -227,6 +229,12 @@ SOME_CALM_SHARE = 0.9
 THE_ONSET_MARK = "started at the onset"
 # And of a pod placed at the alarm's minute, where nothing dated the incident.
 THE_ALARM_MARK = "started at the alarm"
+
+# A wait of a minute and a read every fifteen seconds of it: the first, and four more.
+THE_TRIES_IN_THE_LONGEST_WAIT = 5
+# For a case about what the model asks for once the loop's own read has failed: it is
+# not made again.
+NO_WAIT = 0.0
 
 # What an unreadable placement is announced as. Restated because it is what a
 # person reading the timeline sees where the placement would have been.
@@ -1031,7 +1039,7 @@ def test_a_read_of_the_metrics_nobody_answered_is_handed_on_as_no_window_at_all(
                 NOTHING_TRIED,
                 NOTHING_READ,
                 opened_already_elevated=False,
-                how_the_minute_is_known=HowTheMinuteIsKnown.NOTHING_DATES_IT,
+                how_the_minute_is_known=HowTheMinuteIsKnown.THE_METRICS_WENT_UNREAD,
                 rows_stop_at=None,
                 could_hide_an_incident=False,
                 placement=RecordedPlacement(onset=parse_iso(the_alarm_s_minute), pods=(),
@@ -1211,7 +1219,8 @@ def test_a_later_read_says_what_the_first_could_not(
         ) \
         .when(
             lambda: investigation.investigate(
-                alert=an_alert(stated_onset=A_STATED_ONSET_OF_AN_ABSENCE)
+                alert=an_alert(stated_onset=A_STATED_ONSET_OF_AN_ABSENCE),
+                settings=some_investigation_settings(recheck_max_wait_seconds=NO_WAIT)
             )
         ) \
         .then(
@@ -1234,6 +1243,7 @@ def test_an_investigation_stopped_after_a_later_read_says_what_that_read_said() 
         .when(
             lambda: investigation.investigate(
                 alert=an_alert(stated_onset=A_STATED_ONSET),
+                settings=some_investigation_settings(recheck_max_wait_seconds=NO_WAIT),
                 still_wanted=wanted_until_the_metrics_were_read
             )
         ) \
@@ -1285,7 +1295,8 @@ def test_changes_asked_for_once_the_readings_are_found_to_stop_reach_the_alert()
         ) \
         .when(
             lambda: investigation.investigate(
-                alert=an_alert(stated_onset=A_STATED_ONSET_OF_AN_ABSENCE)
+                alert=an_alert(stated_onset=A_STATED_ONSET_OF_AN_ABSENCE),
+                settings=some_investigation_settings(recheck_max_wait_seconds=NO_WAIT)
             )
         ) \
         .then(
@@ -1633,7 +1644,7 @@ def test_a_flat_window_that_never_reaches_the_alerts_minute_disproves_nothing() 
 
 @pytest.mark.unit
 def test_the_metrics_are_read_again_a_recheck_interval_apart() -> None:
-    waited: list[float] = []
+    time = TimePassing()
     investigation = an_investigation(a_model_that_says(a_turn_answering(an_explanation())))
 
     Scenario() \
@@ -1641,12 +1652,10 @@ def test_the_metrics_are_read_again_a_recheck_interval_apart() -> None:
             calling(investigation.metrics_showed(a_steady_window_that_stops_before_the_alert()))
         ) \
         .when(
-            lambda: investigation.investigate(
-                alert=an_alert(stated_onset=None), sleep=waited.append
-            )
+            lambda: investigation.investigate(alert=an_alert(stated_onset=None), time=time)
         ) \
         .then(
-            _waited(waited, [SOME_RECHECK_INTERVAL_IN_SECONDS] * 4)
+            _waited(time.waited, [SOME_RECHECK_INTERVAL_IN_SECONDS] * 4)
         )
 
 
@@ -3586,6 +3595,53 @@ def _the_metrics_were_read(reader: Mock, times: int) -> Assertion[Findings]:
     return assertion
 
 
+def _failing_after(reader: Mock, time: TimePassing, *, seconds: float) -> None:
+    """The metrics, every read of which hangs for `seconds` and then fails."""
+    def fails(**dont_care_asked: object) -> NoReturn:
+        time.passes(seconds)
+        raise ChannelFailed("timed out")
+
+    reader.side_effect = fails
+
+
+def _went_unanswered_because(published: list[IncidentEvent],
+                             expected: list[str]) -> Assertion[Findings]:
+    """Why each read said to have gone unanswered did, in order."""
+    def assertion(dont_care_findings: Findings) -> bool:
+        said = [event.because for event in published if isinstance(event, RetrievalUnanswered)]
+
+        if said != expected:
+            raise AssertionError(
+                f"Expected reads to go unanswered because {expected}, got {said}."
+            )
+
+        return True
+
+    return assertion
+
+
+def _was_warned(caplog: pytest.LogCaptureFixture,
+                message: str,
+                *,
+                failure: type[Exception],
+                times: int) -> Assertion[Findings]:
+    """How many warnings said `message`, each with a failure of the kind named."""
+    def assertion(dont_care_findings: Findings) -> bool:
+        warned = [record.exc_info[1] if record.exc_info else None for record in caplog.records
+                  if record.name == THE_INVESTIGATION and record.levelno == logging.WARNING
+                  and record.getMessage() == message]
+
+        if len(warned) != times or not all(isinstance(each, failure) for each in warned):
+            raise AssertionError(
+                f"Expected [{message}] warned {times} time(s), each with a "
+                f"[{failure.__name__}], got {warned}."
+            )
+
+        return True
+
+    return assertion
+
+
 def _waited(waited: list[float], expected: list[float]) -> Assertion[Findings]:
     """Every wait the loop took, in seconds, in order."""
     def assertion(dont_care_findings: Findings) -> bool:
@@ -4680,6 +4736,112 @@ def test_a_log_read_too_large_for_the_room_left_is_withheld_and_said_to_be() -> 
 
 
 @pytest.mark.unit
+def test_metrics_that_answer_after_a_read_that_failed_date_the_incident() -> None:
+    # A source that was down as the alarm went off is often up again a minute later.
+    # Asked once, the alarm's own minute stood as the beginning of the whole incident.
+    published: list[IncidentEvent] = []
+    time = TimePassing()
+    a_window = a_window_that_starts_calm()
+    investigation = an_investigation(a_model_that_says(a_turn_answering(an_explanation())))
+
+    Scenario() \
+        .given(
+            calling(investigation.metrics_showed_in_turn(ChannelFailed("timed out"), a_window))
+        ) \
+        .when(
+            lambda: investigation.investigate(publisher=published.append, time=time)
+        ) \
+        .then(all_of(
+            the_onset_published_was(published, the_onset_of(a_window)),
+            _the_reads_said_to_have_gone_unanswered(published),
+            _waited(time.waited, [SOME_RECHECK_INTERVAL_IN_SECONDS])
+        ))
+
+
+@pytest.mark.unit
+def test_metrics_never_answered_are_said_once_in_the_words_of_the_last_failure() -> None:
+    published: list[IncidentEvent] = []
+    every_failure = [ChannelFailed(f"failure {each}")
+                     for each in range(THE_TRIES_IN_THE_LONGEST_WAIT)]
+    investigation = an_investigation(a_model_that_says(a_turn_answering(an_explanation())))
+
+    Scenario() \
+        .given(
+            calling(investigation.metrics_showed_in_turn(*every_failure))
+        ) \
+        .when(
+            lambda: investigation.investigate(publisher=published.append)
+        ) \
+        .then(all_of(
+            _the_metrics_were_read(investigation.metrics_fetcher,
+                                   times=THE_TRIES_IN_THE_LONGEST_WAIT),
+            _went_unanswered_because(published, [str(every_failure[-1])])
+        ))
+
+
+@pytest.mark.unit
+def test_a_read_that_failed_and_a_window_that_stops_short_share_one_wait() -> None:
+    # Each is a reason to ask again. Given a wait each, a source that was down and is
+    # behind keeps the model waiting twice as long.
+    investigation = an_investigation(a_model_that_says(a_turn_answering(an_explanation())))
+    windows = [a_steady_window_that_stops_before_the_alert()] * THE_TRIES_IN_THE_LONGEST_WAIT
+
+    Scenario() \
+        .given(
+            calling(investigation.metrics_showed_in_turn(ChannelFailed("timed out"), *windows))
+        ) \
+        .when(
+            lambda: investigation.investigate(alert=an_alert(stated_onset=None))
+        ) \
+        .then(all_of(
+            _nothing_was_disproven(),
+            _the_metrics_were_read(investigation.metrics_fetcher,
+                                   times=THE_TRIES_IN_THE_LONGEST_WAIT)
+        ))
+
+
+@pytest.mark.unit
+def test_a_read_that_took_the_whole_wait_to_fail_is_not_asked_again() -> None:
+    # A source that hangs fails slowly. Counted by tries, the wait would be the time of
+    # all of them together, under a setting that says how long it is at most.
+    time = TimePassing()
+    investigation = an_investigation(a_model_that_says(a_turn_answering(an_explanation())))
+
+    Scenario() \
+        .given(
+            calling(lambda: _failing_after(investigation.metrics_fetcher, time,
+                                           seconds=SOME_RECHECK_MAX_WAIT_IN_SECONDS + 1))
+        ) \
+        .when(
+            lambda: investigation.investigate(time=time)
+        ) \
+        .then(all_of(
+            _the_metrics_were_read(investigation.metrics_fetcher, times=1),
+            _waited(time.waited, [])
+        ))
+
+
+@pytest.mark.unit
+def test_metrics_that_answer_with_no_minute_after_a_read_that_failed_have_answered() -> None:
+    # An empty window is an answer, after a failure as before one, and nothing is asked
+    # again for it.
+    published: list[IncidentEvent] = []
+    investigation = an_investigation(a_model_that_says(a_turn_answering(an_explanation())))
+
+    Scenario() \
+        .given(
+            calling(investigation.metrics_showed_in_turn(ChannelFailed("timed out"), NO_MINUTES))
+        ) \
+        .when(
+            lambda: investigation.investigate(publisher=published.append)
+        ) \
+        .then(all_of(
+            _the_metrics_were_read(investigation.metrics_fetcher, times=2),
+            _the_reads_said_to_have_gone_unanswered(published)
+        ))
+
+
+@pytest.mark.unit
 def test_metrics_that_could_not_be_read_are_said_and_investigated_from_the_alarms_minute(
 ) -> None:
     # The read that happens before the model is ever asked, and so the failure
@@ -4792,7 +4954,9 @@ def test_metrics_that_could_not_be_read_can_be_asked_for_again() -> None:
             )))
         ) \
         .when(
-            lambda: investigation.investigate()
+            lambda: investigation.investigate(
+                settings=some_investigation_settings(recheck_max_wait_seconds=NO_WAIT)
+            )
         ) \
         .then(
             _the_metrics_were_asked_for(investigation.metrics_fetcher, times=2)
@@ -5183,9 +5347,11 @@ THE_INVESTIGATION = "investigation_agent.investigation"
 
 
 @pytest.mark.unit
-def test_metrics_that_could_not_be_read_are_logged_as_a_warning(
+def test_each_read_of_the_metrics_that_failed_is_logged_as_a_warning(
     caplog: pytest.LogCaptureFixture
 ) -> None:
+    # The incident's account says it once. How often it was tried, and why each try
+    # failed, is an operator's to read.
     investigation = an_investigation(a_model_that_says(a_turn_answering(an_explanation())))
 
     Scenario() \
@@ -5198,8 +5364,8 @@ def test_metrics_that_could_not_be_read_are_logged_as_a_warning(
             lambda: investigation.investigate()
         ) \
         .then(
-            one_record_was_logged(caplog, THE_INVESTIGATION, logging.WARNING,
-                                  "metrics could not be read", failure=ChannelFailed)
+            _was_warned(caplog, "metrics could not be read", failure=ChannelFailed,
+                        times=THE_TRIES_IN_THE_LONGEST_WAIT)
         )
 
 

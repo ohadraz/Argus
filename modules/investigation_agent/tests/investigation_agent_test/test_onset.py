@@ -565,6 +565,131 @@ def test_a_departure_dates_the_incident_ahead_of_the_rules_line() -> None:
 
 
 @pytest.mark.unit
+@pytest.mark.parametrize("established_before", [
+    HowTheMinuteIsKnown.MEASURED, HowTheMinuteIsKnown.MEASURED_BY_THE_RULES_LINE,
+    HowTheMinuteIsKnown.STATED_BY_THE_ALERT, HowTheMinuteIsKnown.NOTHING_DATES_IT
+])
+def test_a_minute_an_earlier_round_established_stands_whatever_this_window_shows(
+    established_before: HowTheMinuteIsKnown
+) -> None:
+    # An incident has one beginning. Metrics that answered and dated nothing have said
+    # so, and what a later window holds is what Argus's own action left behind.
+    published: list[IncidentEvent] = []
+    established = EstablishedOnset(minute=the_minute(AN_ALERT_TIME),
+                                   how_known=established_before)
+
+    Scenario() \
+        .given(a_window := a_window_that_starts_calm()) \
+        .when(
+            lambda: the_onset_or_an_ending(
+                an_alert(), DONT_CARE_INCIDENT_ID, NO_EARLIER_CANDIDATES, a_window,
+                thresholds=some_thresholds(), established_onset=established,
+                narrator=Narrator(DONT_CARE_INCIDENT_ID, published.append)
+            )
+        ) \
+        .then(all_of(
+            _the_onset_established_is(established),
+            _nothing_was_published(published)
+        ))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("minutes_before_the_alarm", [2, 0],
+                         ids=["departs-before-the-alarm", "departs-in-the-alarms-minute"])
+def test_an_alarms_minute_standing_in_for_metrics_nobody_read_gives_way_to_one_measured(
+    minutes_before_the_alarm: int
+) -> None:
+    # No read of the metrics was answered in the round before, so the alarm's minute
+    # dates nothing: it is where that round had to look from.
+    published: list[IncidentEvent] = []
+    a_window = a_window_of(
+        [CALM_ERROR_RATE] * (MINUTES_BEFORE_THE_ALERT - minutes_before_the_alarm) + [0.09] * 3
+    )
+
+    Scenario() \
+        .given(
+            standing_in := EstablishedOnset(
+                minute=the_minute(AN_ALERT_TIME),
+                how_known=HowTheMinuteIsKnown.THE_METRICS_WENT_UNREAD)
+        ) \
+        .when(
+            lambda: the_onset_or_an_ending(
+                an_alert(), DONT_CARE_INCIDENT_ID, NO_EARLIER_CANDIDATES, a_window,
+                thresholds=some_thresholds(), established_onset=standing_in,
+                narrator=Narrator(DONT_CARE_INCIDENT_ID, published.append)
+            )
+        ) \
+        .then(all_of(
+            _the_onset_established_is(EstablishedOnset(
+                minute=parse_iso(the_onset_of(a_window)), how_known=HowTheMinuteIsKnown.MEASURED
+            )),
+            the_onset_published_was(published, the_onset_of(a_window))
+        ))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("a_window", [
+    pytest.param(a_window_of([CALM_ERROR_RATE] * (MINUTES_BEFORE_THE_ALERT + 3) + [0.09] * 6),
+                 id="departs-after-the-alarm"),
+    pytest.param(a_steady_window(), id="departs-nowhere"),
+    pytest.param([], id="no-minutes"),
+    pytest.param(None, id="unread-again")
+])
+def test_an_alarms_minute_standing_in_stands_where_nothing_departed_by_it(
+    a_window: list[MetricBucket] | None
+) -> None:
+    # Argus acts only after the alarm, so what departs after it can be what an action
+    # left behind, and is not when the incident began.
+    published: list[IncidentEvent] = []
+    standing_in = EstablishedOnset(minute=the_minute(AN_ALERT_TIME),
+                                   how_known=HowTheMinuteIsKnown.THE_METRICS_WENT_UNREAD)
+
+    Scenario() \
+        .given(standing_in) \
+        .when(
+            lambda: the_onset_or_an_ending(
+                an_alert(), DONT_CARE_INCIDENT_ID, NO_EARLIER_CANDIDATES, a_window,
+                thresholds=some_thresholds(), established_onset=standing_in,
+                narrator=Narrator(DONT_CARE_INCIDENT_ID, published.append)
+            )
+        ) \
+        .then(all_of(
+            _the_onset_established_is(standing_in),
+            _nothing_was_published(published)
+        ))
+
+
+@pytest.mark.unit
+def test_an_alarms_minute_says_whether_the_metrics_dated_nothing_or_went_unread() -> None:
+    # Only the second may give way in a later round, so the two are not one grade.
+    Scenario() \
+        .given(unread := None) \
+        .when(
+            lambda: the_onset_or_an_ending(
+                an_alert(), DONT_CARE_INCIDENT_ID, NO_EARLIER_CANDIDATES, unread,
+                thresholds=some_thresholds(), established_onset=None,
+                narrator=DONT_CARE_NARRATOR
+            )
+        ) \
+        .then(
+            _the_onset_established_is(EstablishedOnset(
+                minute=the_minute(AN_ALERT_TIME),
+                how_known=HowTheMinuteIsKnown.THE_METRICS_WENT_UNREAD
+            ))
+        )
+
+
+def _nothing_was_published(published: list[IncidentEvent]) -> Assertion[TheOnset | Findings]:
+    def assertion(dont_care_onset: TheOnset | Findings) -> bool:
+        if published:
+            raise AssertionError(f"Expected nothing to be published, got {published}.")
+
+        return True
+
+    return assertion
+
+
+@pytest.mark.unit
 @pytest.mark.parametrize(("the_minute", "how_known", "opens_inside_it"), [
     pytest.param(0, HowTheMinuteIsKnown.MEASURED_BY_THE_RULES_LINE, True,
                  id="past the line from its first minute"),

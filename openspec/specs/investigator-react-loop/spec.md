@@ -68,6 +68,30 @@ before the conversation where that read was answered, or by the model's own.
   configured wait runs out, or a read fails or comes back empty, before deciding
   whether the alarm was disproven
 
+#### Scenario: A read of the metrics that failed is asked again
+- **GIVEN** a metrics source that does not answer the first read
+- **WHEN** the Investigator investigates
+- **THEN** it reads the metrics again at the same interval and within the same wait,
+  which one that failed and one short of the alarm's minute share, and which ends by
+  the clock however long each read takes; an answer with no minutes in it is an answer
+
+#### Scenario: Metrics that never answer are said once
+- **GIVEN** a metrics source that answers no read before the configured wait runs out
+- **WHEN** the Investigator investigates
+- **THEN** the incident's account says once that the metrics went unanswered, in the
+  words of the last failure, and the investigation goes on from the minute it has
+
+#### Scenario: A later round dates an incident whose metrics had gone unread
+- **GIVEN** a round that worked from the alarm's own minute because no read of the
+  metrics was answered
+- **WHEN** a later round's read is answered, and shows a departure no later than that
+  minute
+- **THEN** the incident is dated from the departure, and the account says when it began;
+  a departure after the alarm's minute may be what Argus's own action left behind, and
+  does not date it
+- **AND** a minute the metrics measured, one the alert stated, and the alarm's own where
+  the metrics answered and dated nothing each stand for the whole incident
+
 #### Scenario: No anomalous bucket under a series alarm reports a disproof
 - **GIVEN** a metrics summary in which no bucket is anomalous, for an alert reporting a
   series condition and stating no onset

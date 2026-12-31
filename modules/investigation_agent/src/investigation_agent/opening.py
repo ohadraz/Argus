@@ -408,7 +408,7 @@ def _the_onset_paragraph(alert: Alert,
             f"at as what the service usually does."
         )
 
-    if how_the_minute_is_known is HowTheMinuteIsKnown.NOTHING_DATES_IT:
+    if how_the_minute_is_known.dates_nothing:
         return (
             f"Nothing dates this incident. No series departs from its baseline "
             f"anywhere in the window below, and whatever raised this did not say "
@@ -452,7 +452,8 @@ def _says_no_series_departs(how_the_minute_is_known: HowTheMinuteIsKnown,
         case HowTheMinuteIsKnown.STATED_BY_THE_ALERT:
             return rows_stop_at is None
         case (HowTheMinuteIsKnown.MEASURED_BY_THE_RULES_LINE
-              | HowTheMinuteIsKnown.NOTHING_DATES_IT):
+              | HowTheMinuteIsKnown.NOTHING_DATES_IT
+              | HowTheMinuteIsKnown.THE_METRICS_WENT_UNREAD):
             return True
 
 
@@ -547,7 +548,7 @@ def _what_the_rows_are(how_the_minute_is_known: HowTheMinuteIsKnown,
             "to ask for."
         )
 
-    if rows_stop_at is not None and how_the_minute_is_known is HowTheMinuteIsKnown.NOTHING_DATES_IT:
+    if rows_stop_at is not None and how_the_minute_is_known.dates_nothing:
         return (
             f"These are the minutes the metrics source had reported when it was "
             f"read, and none of them departs from its baseline. The minutes after "

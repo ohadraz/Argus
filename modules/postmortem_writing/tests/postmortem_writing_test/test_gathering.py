@@ -2036,6 +2036,29 @@ def test_an_investigation_anchored_twice_looked_from_the_first_minute() -> None:
 
 
 @pytest.mark.unit
+def test_an_investigation_anchored_and_then_dated_is_dated_by_its_onset() -> None:
+    # The first round could not read the metrics and looked from the alarm's minute. A
+    # later one read them, and the incident has a beginning.
+    some_anchor = "2026-09-02T12:04:00Z"
+    some_onset = "2026-09-02T12:00:00Z"
+
+    Scenario() \
+        .given(
+            an_incident := an_ended_incident(followed_by=[
+                AnchoredOnTheAlarm(incident_id=DONT_CARE_INCIDENT_ID, minute=some_anchor),
+                OnsetDetected(incident_id=DONT_CARE_INCIDENT_ID, onset=some_onset)
+            ])
+        ) \
+        .when(
+            lambda: gather_evidence(DONT_CARE_INCIDENT_ID, an_incident)
+        ) \
+        .then(all_of(
+            _carries_the_onset(parse_iso(some_onset)),
+            _carries_no_anchor()
+        ))
+
+
+@pytest.mark.unit
 def test_the_evidence_carries_the_minute_the_recovery_was_recorded_at() -> None:
     # The onset's counterpart, read off the account for the same reason. The
     # minute was measured on the window the verification wait was polling, where
@@ -4935,6 +4958,18 @@ def _carries_the_anchor(expected: datetime) -> Assertion[IncidentEvidence]:
         if evidence.anchored_at != expected:
             raise AssertionError(
                 f"Expected the minute the investigation looked from [{expected}], got "
+                f"[{evidence.anchored_at}].")
+
+        return True
+
+    return assertion
+
+
+def _carries_no_anchor() -> Assertion[IncidentEvidence]:
+    def assertion(evidence: IncidentEvidence) -> bool:
+        if evidence.anchored_at is not None:
+            raise AssertionError(
+                f"Expected no minute looked from where an onset was published, got "
                 f"[{evidence.anchored_at}].")
 
         return True

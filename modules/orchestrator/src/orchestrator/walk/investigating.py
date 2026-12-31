@@ -143,7 +143,7 @@ def investigator_node(
         still_wanted=partial(still_wanted, state.incident_id),
         leads=partial(leads_of, state.incident_id),
         # `None` on a first round, which measures one. On a later one, the minute
-        # the first established: the window this round reads is one Argus has
+        # established before it: the window this round reads is one Argus has
         # since acted on, and what departs there is what the action left behind.
         established_onset=state.history.onset,
         # What this round numbers its candidates on from, so each is said by
@@ -164,8 +164,9 @@ def investigator_node(
         # resembling a service that was well.
         return _the_alarm_was_disproven(state, findings.disproof, publisher)
 
-    # The first round's that had one stands: a later round reads a window Argus has acted on.
-    onset = state.history.onset or findings.onset
+    # Which one stands is the Investigator's to say: it was handed the one established, and
+    # hands back that one or the one that took its place.
+    onset = findings.onset or state.history.onset
     read = _what_the_round_reads(state, findings, onset, fetch_flag_changes,
                                  fetch_deployments, fetch_dependencies, publisher)
     recalled = _what_memory_holds(state, findings.candidates[0], recall_similar, publisher)

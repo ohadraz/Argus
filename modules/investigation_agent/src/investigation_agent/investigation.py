@@ -64,7 +64,7 @@ from conversation_contract import (
     labelled,
     not_yet_shown,
 )
-from core import Sleep, said_in_its_words, the_second, to_iso
+from core import Sleep, Stopwatch, said_in_its_words, the_second, to_iso
 from core.models import Alert
 from core.replay import Recorder
 from core.still_wanted import StillWanted
@@ -83,7 +83,6 @@ from investigation_contract import (
     Evidence,
     FailureMode,
     Findings,
-    HowTheMinuteIsKnown,
     Hypothesis,
     Reading,
     RetrievalChannel,
@@ -292,9 +291,9 @@ class Investigator:
     investigation, where the model is first asked anything, and never by one that
     ends before then: nothing is offered to a model that is never asked.
 
-    `sleep` is the wait between reads of the metrics while the minute the alert
-    fired in has not been reported yet - real time in production, nothing at all
-    in a test.
+    `sleep` is the wait between reads of the metrics while they do not answer, or
+    have not reported the minute the alert fired in, and `now` is what that wait is
+    held to its longest by - real time in production, nothing at all in a test.
 
     `open_with` writes the opening message, and is a seam for what the loop
     hands it rather than for what it writes: every value it is handed is one
@@ -320,6 +319,7 @@ class Investigator:
     reads: EvidenceReads
     fetch_placements: PlacementFetcher
     sleep: Sleep = time.sleep
+    now: Stopwatch = time.monotonic
     open_with: OpeningMessage = the_opening_message
     budget_for: Callable[[InvestigationSettings], Budget] = a_budget_for
     rejected: CountsRejections = count_rejections
@@ -391,7 +391,7 @@ class Investigator:
 
         metric_buckets = _the_metrics_read(
             alert, alert_time, self.reads.metrics, self.settings, self.thresholds,
-            established_onset, narrator, self.sleep
+            established_onset, narrator, self.sleep, self.now
         )
         minutes = metric_buckets or []
         the_onset = the_onset_or_an_ending(
@@ -415,7 +415,7 @@ class Investigator:
         # incident began.
         placement = _the_placement_recorded(
             alert.service, onset, self.fetch_placements, narrator,
-            against_the_alarm=how_the_minute_is_known is HowTheMinuteIsKnown.NOTHING_DATES_IT
+            against_the_alarm=how_the_minute_is_known.dates_nothing
         )
 
         # What the read said of the incident's own minutes, which an unanswered one
@@ -1458,43 +1458,69 @@ def _nothing_determined(alert: Alert,
     return undetermined
 
 
-def _read_until_the_alarms_minute(alert: Alert,
-                                  alert_time: datetime | None,
-                                  metric_buckets: list[MetricBucket],
-                                  fetch_metrics: MetricsFetcher,
-                                  settings: InvestigationSettings,
-                                  sleep: Sleep) -> list[MetricBucket]:
-    """The metrics, read again until they reach the minute the alarm fired in.
+def _read_until_they_can_be_judged(alert: Alert,
+                                   alert_time: datetime | None,
+                                   fetch_metrics: MetricsFetcher,
+                                   settings: InvestigationSettings,
+                                   thresholds: AnomalyThresholds,
+                                   established_onset: EstablishedOnset | None,
+                                   sleep: Sleep,
+                                   now: Stopwatch) -> list[MetricBucket]:
+    """The metrics, read again while a read of them fails, or answers with a flat
+    window short of the minute the alarm fired in.
 
-    Every `metrics_recheck_interval_seconds`, for at most
-    `metrics_recheck_max_wait_seconds`. Gives back the last window read, which
-    is still short of the minute where the wait ran out - and a read that fails,
-    or comes back empty, ends the wait with the window read before it, since a
-    window that says nothing is no nearer the minute than the one in hand.
+    A source that reports a minute only once it is over has nothing yet for that
+    minute, and it can hold the whole of what fired: only a window reaching it can
+    call the alarm false.
+
+    Every `metrics_recheck_interval_seconds`, and never later than
+    `metrics_recheck_max_wait_seconds` after the first read was sent. One wait for
+    both, by the clock and not by a number of tries, since a read that hangs takes far
+    longer to fail than the interval between two.
+
+    Gives back the last window read, which is still short of the minute where the
+    wait ran out. Once there is one, a read that fails or comes back empty ends the
+    wait with it: a window that says nothing is no nearer the minute than the one in
+    hand. Before there is one, an answer with no minutes in it is an answer, and ends
+    the asking after a read that failed as it does after none.
+
+    Raises the last failure, where no read was answered.
     """
-    rechecks = int(
-        settings.metrics_recheck_max_wait_seconds // settings.metrics_recheck_interval_seconds
-    )
+    first_asked = now()
+    in_hand: list[MetricBucket] | None = None
 
-    for _ in range(rechecks):
-        if where_the_rows_stop(metric_buckets, alert) is None:
-            break
+    def there_is_time_to_ask_again() -> bool:
+        asked_again_after = now() - first_asked + settings.metrics_recheck_interval_seconds
+
+        return asked_again_after <= settings.metrics_recheck_max_wait_seconds
+
+    while True:
+        try:
+            read = fetch_metrics(service=alert.service, alert_time=alert_time, rule=alert.rule)
+        except Exception:
+            logger.warning("metrics could not be read", exc_info=True)
+
+            if in_hand is not None:
+                return in_hand
+
+            if not there_is_time_to_ask_again():
+                raise
+        else:
+            if in_hand is None:
+                short_of_the_minute = a_flat_window_short_of_the_alarms_minute(
+                    alert, read, thresholds, established_onset
+                )
+            elif not read:
+                return in_hand
+            else:
+                short_of_the_minute = where_the_rows_stop(read, alert) is not None
+
+            if not short_of_the_minute or not there_is_time_to_ask_again():
+                return read
+
+            in_hand = read
 
         sleep(settings.metrics_recheck_interval_seconds)
-
-        try:
-            read_again = fetch_metrics(service=alert.service, alert_time=alert_time,
-                                       rule=alert.rule)
-        except Exception:
-            logger.warning("metrics could not be read again", exc_info=True)
-            break
-
-        if not read_again:
-            break
-
-        metric_buckets = read_again
-
-    return metric_buckets
 
 
 def _the_metrics_read(alert: Alert,
@@ -1504,10 +1530,11 @@ def _the_metrics_read(alert: Alert,
                       thresholds: AnomalyThresholds,
                       established_onset: EstablishedOnset | None,
                       narrator: Narrator,
-                      sleep: Sleep) -> list[MetricBucket] | None:
+                      sleep: Sleep,
+                      now: Stopwatch) -> list[MetricBucket] | None:
     """The service's metrics, read before the model is asked anything, or `None`
-    where the read went unanswered - said, as every read the investigation makes
-    is."""
+    where no read of them was answered - said once, after the last, as every read the
+    investigation makes is."""
     # Read by the loop rather than offered as the first tool call, so that the
     # onset is a measurement instead of a decision. Anchored on the alert
     # rather than bounded, which is what the event says: the span is the
@@ -1522,8 +1549,9 @@ def _the_metrics_read(alert: Alert,
     )
 
     try:
-        metric_buckets = fetch_metrics(service=alert.service, alert_time=alert_time,
-                                       rule=alert.rule)
+        metric_buckets = _read_until_they_can_be_judged(
+            alert, alert_time, fetch_metrics, settings, thresholds, established_onset, sleep, now
+        )
     except Exception as unanswered:
         # The one read no channel guard can absorb, because it happens before
         # there is a model to tell. It goes on the way a window with no minutes
@@ -1536,7 +1564,6 @@ def _the_metrics_read(alert: Alert,
         # Said first, though. Letting it out of here ended the walk with nothing
         # anywhere saying which read failed, and the incident's only account of
         # its own first act was the run's failure row.
-        logger.warning("metrics could not be read", exc_info=True)
         narrator.say(
             RetrievalUnanswered,
             incident_id=narrator.incident_id,
@@ -1545,17 +1572,6 @@ def _the_metrics_read(alert: Alert,
         )
 
         return None
-
-    if a_flat_window_short_of_the_alarms_minute(
-        alert, metric_buckets, thresholds, established_onset
-    ):
-        # A source that reports a minute only once it is over has nothing yet for
-        # the minute the alert fired in, and that minute can hold the whole of
-        # what fired. Read again until it is there, or until the wait allowed
-        # runs out: only a window reaching it can call the alarm false.
-        metric_buckets = _read_until_the_alarms_minute(
-            alert, alert_time, metric_buckets, fetch_metrics, settings, sleep
-        )
 
     narrator.say(
         MetricsRetrieved,

@@ -359,9 +359,13 @@ def _where_it_looked_from(account: list[IncidentEvent]) -> datetime | None:
     incident, as it published it - the first, for the reason the onset above
     is the first: a walk is anchored once.
 
-    `None` where an onset anchored it, or nothing did - an incident whose alert
-    never said when it fired, or one that never reached an investigation.
+    `None` where an onset anchored it - in a later round too, where the first could not
+    read the metrics - or nothing did: an incident whose alert never said when it fired,
+    or one that never reached an investigation.
     """
+    if _when_it_actually_began(account) is not None:
+        return None
+
     anchors = [event.minute
                for event in account
                if isinstance(event, AnchoredOnTheAlarm)]

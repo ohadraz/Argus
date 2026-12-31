@@ -22,7 +22,7 @@ from agent_runtime import (
     ToolDefinition,
     count_rejections,
 )
-from argus_testkit import dont_care_sleep, raising, returning
+from argus_testkit import raising, returning
 from conversation_contract import Leads
 from core import new_id
 from core.models import Alert
@@ -85,6 +85,26 @@ class _Instead(TypedDict, total=False):
     earlier_candidates: int
 
 
+class TimePassing:
+    """The time an investigation takes, that nobody waits for: a sleep is over as it
+    begins, and later by what was slept. `waited` is every sleep, in order."""
+
+    def __init__(self) -> None:
+        self.waited: list[float] = []
+        self._now = 0.0
+
+    def now(self) -> float:
+        return self._now
+
+    def sleep(self, seconds: float) -> None:
+        self.waited.append(seconds)
+        self.passes(seconds)
+
+    def passes(self, seconds: float) -> None:
+        """Something took `seconds`, as a read that hangs does."""
+        self._now += seconds
+
+
 class Investigation(NamedTuple):
     metrics_fetcher: Mock
     log_fetcher: Mock
@@ -105,7 +125,7 @@ class Investigation(NamedTuple):
                     settings: InvestigationSettings | None = None,
                     model: str = SOME_MODEL,
                     conversations: Conversations | None = None,
-                    sleep: Callable[[float], None] = dont_care_sleep,
+                    time: TimePassing | None = None,
                     open_with: OpeningMessage = the_opening_message,
                     rejected: CountsRejections = count_rejections,
                     **asked: Unpack[_Instead]) -> Findings:
@@ -117,7 +137,7 @@ class Investigation(NamedTuple):
             settings=settings,
             model=model,
             conversations=conversations,
-            sleep=sleep,
+            time=time,
             open_with=open_with,
             rejected=rejected
         ).investigate(alert or an_alert(), incident_id or new_id(), **asked_with(**asked))
@@ -128,7 +148,7 @@ class Investigation(NamedTuple):
                      settings: InvestigationSettings | None = None,
                      model: str = SOME_MODEL,
                      conversations: Conversations | None = None,
-                     sleep: Callable[[float], None] = dont_care_sleep,
+                     time: TimePassing | None = None,
                      open_with: OpeningMessage = the_opening_message,
                      budget_for: Callable[[InvestigationSettings], Budget] | None = None,
                      rejected: CountsRejections = count_rejections
@@ -146,12 +166,16 @@ class Investigation(NamedTuple):
         is opened with the real message; named, the test sees what the loop
         handed it.
 
+        `time` left out is one nobody looks at, which passes only as it is slept.
+
         `budget_for` left out hands every investigation this one's own budget;
         named, each is held to what it makes.
 
         `rejected` left out is the process's own count, which in a test nobody
         reads.
         """
+        time = time or TimePassing()
+
         return Investigator(
             settings=settings or some_investigation_settings(),
             windows=some_evidence_windows(),
@@ -170,7 +194,8 @@ class Investigation(NamedTuple):
                 rollout=self.rollout_fetcher
             ),
             fetch_placements=self.placement_fetcher,
-            sleep=sleep,
+            sleep=time.sleep,
+            now=time.now,
             open_with=open_with,
             budget_for=budget_for or (lambda dont_care_settings: self.budget),
             rejected=rejected

@@ -1068,6 +1068,40 @@ def test_a_platform_that_reported_no_pods_is_said_to_have_and_no_pod_is_describe
 
 
 @pytest.mark.unit
+@pytest.mark.parametrize("metrics", [
+    pytest.param(None, id="unread"), pytest.param([], id="no-minutes"),
+    pytest.param(a_steady_window(), id="flat")
+])
+def test_the_model_is_told_one_thing_of_a_minute_that_dates_nothing_whatever_became_of_the_read(
+    metrics: list[MetricBucket] | None
+) -> None:
+    # What the two tell apart is whether a later round may date the incident. What the
+    # model does with the minute is the same.
+    Scenario() \
+        .given(metrics) \
+        .when(
+            lambda: [the_opening_message(
+                an_alert(stated_onset=None), to_iso(the_minute(AN_ALERT_TIME)), metrics,
+                how_the_minute_is_known=how_known, **_told_with()
+            ) for how_known in (HowTheMinuteIsKnown.NOTHING_DATES_IT,
+                                HowTheMinuteIsKnown.THE_METRICS_WENT_UNREAD)]
+        ) \
+        .then(_the_two_messages_are_one())
+
+
+def _the_two_messages_are_one() -> Assertion[list[str]]:
+    def assertion(messages: list[str]) -> bool:
+        one, other = messages
+
+        if one != other:
+            raise AssertionError(f"Expected one message for both, got [{one}] and [{other}].")
+
+        return True
+
+    return assertion
+
+
+@pytest.mark.unit
 def test_the_model_is_shown_what_people_in_the_thread_told_it() -> None:
     # A person who knows something Argus does not says it in the incident's
     # thread, and the investigation is where it can change what is done. Each

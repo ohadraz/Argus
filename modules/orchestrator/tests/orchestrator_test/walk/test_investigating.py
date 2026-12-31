@@ -322,21 +322,24 @@ def test_both_histories_are_asked_from_the_minute_the_incident_is_dated_from(
 
 
 @pytest.mark.unit
-def test_a_later_round_asks_both_histories_from_the_first_round_s_onset(
+def test_a_later_round_asks_both_histories_from_the_onset_the_investigation_hands_back(
     investigate: MagicMock, fetch_flag_changes: MagicMock
 ) -> None:
-    # What departs in a later round's window is what Argus's own action left behind.
+    # The investigation is handed the first round's and says which one stands: a minute
+    # that only stood in for metrics nobody could read gives way to one it measured.
     the_first_round_s = datetime(2026, 9, 22, 14, 0, tzinfo=UTC)
     fetch_deployments = _a_platform_that_answers()
     an_incident = _an_investigating_incident().model_copy(update={"history": WhatWasLearnt(
-        onset=EstablishedOnset(minute=the_first_round_s, how_known=HowTheMinuteIsKnown.MEASURED)
+        onset=EstablishedOnset(minute=the_first_round_s,
+                               how_known=HowTheMinuteIsKnown.THE_METRICS_WENT_UNREAD)
     )})
+    the_one_that_stands = the_first_round_s - timedelta(minutes=20)
 
     Scenario() \
         .given(
             calling(lambda: _the_investigation_dated_the_incident(
                 investigate,
-                EstablishedOnset(minute=the_first_round_s + timedelta(minutes=20),
+                EstablishedOnset(minute=the_one_that_stands,
                                  how_known=HowTheMinuteIsKnown.MEASURED),
                 a_determined_hypothesis(an_incident.incident_id)
             ))
@@ -348,9 +351,9 @@ def test_a_later_round_asks_both_histories_from_the_first_round_s_onset(
         ) \
         .then(all_of(
             assert_that(fetch_flag_changes).was_called_with(service=SOME_SERVICE,
-                                                            onset=the_first_round_s),
+                                                            onset=the_one_that_stands),
             assert_that(fetch_deployments).was_called_with(service=SOME_SERVICE,
-                                                           onset=the_first_round_s)
+                                                           onset=the_one_that_stands)
         ))
 
 
@@ -867,15 +870,16 @@ def test_a_round_blames_no_deploy_made_after_the_onset_it_found(
 
 
 @pytest.mark.unit
-def test_a_later_round_keeps_the_onset_the_first_round_established(investigate: MagicMock) -> None:
-    # The walk's own hold on it, whatever an investigation hands back. The
-    # Investigator hands back the onset it was handed; one measured again, off a
-    # window Argus has since acted on, would be what followed the action, and
-    # everything dated from the onset would move with it.
-    the_first_rounds_onset = EstablishedOnset(minute=datetime(2026, 10, 13, 12, 16, tzinfo=UTC),
-                                              how_known=HowTheMinuteIsKnown.MEASURED)
-    a_later_onset = EstablishedOnset(minute=datetime(2026, 10, 13, 12, 41, tzinfo=UTC),
-                                     how_known=HowTheMinuteIsKnown.MEASURED)
+def test_a_later_round_keeps_the_onset_the_investigation_hands_back(investigate: MagicMock) -> None:
+    # Whether a later round may date the incident is the Investigator's to say: it is
+    # handed the onset established and hands back the one that stands. Held to the first
+    # round's here as well, a minute that only stood in for metrics nobody read would
+    # outlive the read that dates the incident.
+    the_first_rounds_onset = EstablishedOnset(
+        minute=datetime(2026, 10, 13, 12, 41, tzinfo=UTC),
+        how_known=HowTheMinuteIsKnown.THE_METRICS_WENT_UNREAD)
+    the_onset_measured = EstablishedOnset(minute=datetime(2026, 10, 13, 12, 16, tzinfo=UTC),
+                                          how_known=HowTheMinuteIsKnown.MEASURED)
     a_second_round = _an_investigating_incident().model_copy(
         update={"history": WhatWasLearnt(onset=the_first_rounds_onset)}
     )
@@ -883,14 +887,35 @@ def test_a_later_round_keeps_the_onset_the_first_round_established(investigate: 
     Scenario() \
         .given(
             calling(lambda: _the_investigation_dated_the_incident(
-                investigate, a_later_onset,
+                investigate, the_onset_measured,
                 a_determined_hypothesis(a_second_round.incident_id)))
         ) \
         .when(
             lambda: investigator_node(a_second_round, investigate=investigate, **_run_with())
         ) \
         .then(
-            the_result_at("onset", the_first_rounds_onset)
+            the_result_at("onset", the_onset_measured)
+        )
+
+
+@pytest.mark.unit
+def test_a_later_round_handed_no_onset_back_keeps_the_one_it_had(investigate: MagicMock) -> None:
+    some_onset = EstablishedOnset(minute=datetime(2026, 10, 13, 12, 16, tzinfo=UTC),
+                                  how_known=HowTheMinuteIsKnown.MEASURED)
+    a_second_round = _an_investigating_incident().model_copy(
+        update={"history": WhatWasLearnt(onset=some_onset)}
+    )
+
+    Scenario() \
+        .given(
+            calling(lambda: _the_investigation_returned(
+                investigate, a_determined_hypothesis(a_second_round.incident_id)))
+        ) \
+        .when(
+            lambda: investigator_node(a_second_round, investigate=investigate, **_run_with())
+        ) \
+        .then(
+            the_result_at("onset", some_onset)
         )
 
 

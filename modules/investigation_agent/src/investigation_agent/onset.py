@@ -1,12 +1,13 @@
 """The minute an investigation works from, or the investigation's ending
 where there is none.
 
-The onset an earlier round established, wherever a later round is handed one;
-otherwise measured from the metrics read before the model's first turn wherever
-they show a departure; stated by the alert where they show none; and the
-alarm's own minute where nothing dates the incident at all - an anchor, never
-an onset. Where the window disproves the alarm, or nothing gives a minute to
-look from, the judgement is the investigation's ending, returned as one.
+The onset an earlier round established, wherever a later round is handed one, but
+for a minute that only stood in for metrics nobody could read; otherwise measured
+from the metrics read before the model's first turn wherever they show a departure;
+stated by the alert where they show none; and the alarm's own minute where nothing
+dates the incident at all - an anchor, never an onset. Where the window disproves
+the alarm, or nothing gives a minute to look from, the judgement is the
+investigation's ending, returned as one.
 
 Apart from the loop because none of it is the model's: it is decided before the
 model is asked anything, and two runs of one incident have to decide it alike.
@@ -77,16 +78,15 @@ def the_onset_or_an_ending(alert: Alert,
     # the alert. Where both exist they should agree; where they do not, the one
     # that can be checked is the one to keep.
     #
-    # Neither, where an earlier round established one: this window is one Argus
-    # has since acted on, and the minute the incident began is not in question.
-    # Nothing below that asks whether there is an onset at all can fire then.
-    measured_onset = (
-        _the_onset_the_metrics_show(alert, minutes, thresholds)
-        if established_onset is None else None
-    )
+    # Neither, where an earlier round established one that stands: this window is
+    # one Argus has since acted on, and the minute the incident began is not in
+    # question. Nothing below that asks whether there is an onset at all can fire then.
+    measured_onset = _the_onset_this_round_measures(alert, minutes, thresholds,
+                                                    established_onset)
+    standing = established_onset if measured_onset is None else None
     stated_onset = _the_onset_the_alert_states(alert)
     onset = (
-        established_onset.minute if established_onset is not None
+        standing.minute if standing is not None
         else measured_onset.minute if measured_onset is not None
         else stated_onset
     )
@@ -145,9 +145,10 @@ def the_onset_or_an_ending(alert: Alert,
 
     # The minute and its grade as one value, so a later round is handed both and
     # never grades a minute it was given by a window it read itself.
-    established = established_onset or measured_onset or EstablishedOnset(
+    established = standing or measured_onset or EstablishedOnset(
         minute=onset,
         how_known=(HowTheMinuteIsKnown.STATED_BY_THE_ALERT if stated_onset is not None
+                   else HowTheMinuteIsKnown.THE_METRICS_WENT_UNREAD if metric_buckets is None
                    else HowTheMinuteIsKnown.NOTHING_DATES_IT)
     )
     how_the_minute_is_known = established.how_known
@@ -156,8 +157,8 @@ def the_onset_or_an_ending(alert: Alert,
     # by a round handed its onset, and an incident's record says once when it
     # began. The alarm's own minute is announced as what it is - where the
     # investigation looked from - and never as a start, which nothing dated.
-    if established_onset is None:
-        if how_the_minute_is_known is HowTheMinuteIsKnown.NOTHING_DATES_IT:
+    if standing is None:
+        if how_the_minute_is_known.dates_nothing:
             narrator.say(AnchoredOnTheAlarm, incident_id=narrator.incident_id,
                          minute=to_iso(onset))
         else:
@@ -276,6 +277,32 @@ def _the_minute_the_alarm_fired_in(alert: Alert) -> datetime | None:
     undated incident ends.
     """
     return the_minute(alert.started_at) if alert.started_at is not None else None
+
+
+def _the_onset_this_round_measures(alert: Alert,
+                                   metric_buckets: list[MetricBucket],
+                                   thresholds: AnomalyThresholds,
+                                   established_onset: EstablishedOnset | None
+                                   ) -> EstablishedOnset | None:
+    """The minute this round's window dates the incident from, or `None` where it
+    dates none, or an earlier round's stands.
+
+    One an earlier round established stands, unless it is the alarm's own minute in
+    place of metrics nobody could read. That one gives way to a measured minute no
+    later than it. Argus acts only after the alarm, so a departure by then is none that
+    an action left behind, and a later one may be.
+    """
+    if (established_onset is not None
+            and established_onset.how_known is not HowTheMinuteIsKnown.THE_METRICS_WENT_UNREAD):
+        return None
+
+    measured = _the_onset_the_metrics_show(alert, metric_buckets, thresholds)
+
+    if (measured is not None and established_onset is not None
+            and measured.minute > established_onset.minute):
+        return None
+
+    return measured
 
 
 def _the_onset_the_metrics_show(alert: Alert,
