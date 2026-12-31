@@ -324,17 +324,21 @@ def a_plan_for(action: Action) -> Planned[Any]:
                 service=action.service,
                 was_on=DeploymentRef(id="7", revision="b2"),
                 rolled_back_to=DeploymentRef(id="6", revision="a1"),
-                was_reconciling_itself=True)
+                was_reconciling_itself=True,
+                deployed_as=None)
         case ScaleOut():
             descriptor = ReplicaUndo(service=action.service, was_replicas=3,
-                                     replicas_asked_for=6, was_reconciling_itself=True)
+                                     replicas_asked_for=6, was_reconciling_itself=True,
+                                     deployed_as=None)
         case PinAutoscaler():
             descriptor = AutoscalerUndo(service=action.service, was_min_replicas=2,
-                                        min_replicas_asked_for=8, was_reconciling_itself=True)
+                                        min_replicas_asked_for=8, was_reconciling_itself=True,
+                                        deployed_as=None)
         case PinToAccelerator():
             descriptor = AcceleratorPinUndo(service=action.service,
                                             was_pinned_to=None, pinned_to=action.accelerator,
-                                            was_reconciling_itself=True)
+                                            was_reconciling_itself=True,
+                                            deployed_as=None)
         case _:
             raise AssertionError(f"Expected an action that plans, got [{action}].")
 

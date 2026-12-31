@@ -48,6 +48,7 @@ from argus_testkit import (
     the_same_error_reached_the_caller,
 )
 from core import RunLost
+from core.stored import NOT_RECORDED, NotRecorded
 from evidence_contract import PlatformSync, RolloutProgress
 from mitigation import UndoAttempt, Undone
 from mitigation.arriving import Arrival, an_action_in_force_at_once
@@ -1421,19 +1422,23 @@ def test_a_flag_and_no_other_kind_waits_as_long_as_the_deployment_says() -> None
 A_FLAG_PUT_BACK = FlagUndo(flag=SOME_FLAG, was_enabled=True)
 A_ROLLBACK_PUT_BACK = DeploymentRollbackUndo(
     service=SOME_OTHER_SERVICE, was_on=DeploymentRef(id="7", revision="b2"),
-    rolled_back_to=DeploymentRef(id="6", revision="a1"), was_reconciling_itself=True
+    rolled_back_to=DeploymentRef(id="6", revision="a1"), was_reconciling_itself=True,
+    deployed_as=None
 )
 A_SCALE_OUT_PUT_BACK = ReplicaUndo(
     service=SOME_OTHER_SERVICE, was_replicas=THE_COUNT_IT_WAS_RUNNING,
-    replicas_asked_for=2 * THE_COUNT_IT_WAS_RUNNING, was_reconciling_itself=True
+    replicas_asked_for=2 * THE_COUNT_IT_WAS_RUNNING, was_reconciling_itself=True,
+    deployed_as=None
 )
 AN_AUTOSCALER_PUT_BACK = AutoscalerUndo(
     service=SOME_OTHER_SERVICE, was_min_replicas=2, min_replicas_asked_for=8,
-    was_reconciling_itself=True
+    was_reconciling_itself=True,
+    deployed_as=None
 )
 A_CARD_LET_GO = AcceleratorPinUndo(
     service=SOME_OTHER_SERVICE, was_pinned_to=None, pinned_to="V100",
-    was_reconciling_itself=True
+    was_reconciling_itself=True,
+    deployed_as=None
 )
 # Before the last of the replicas a scale-out added has gone.
 ONE_TOO_MANY = THE_COUNT_IT_WAS_RUNNING + 1
@@ -1926,8 +1931,8 @@ def test_a_scale_out_recorded_without_its_count_arrives_by_what_is_asked_for_now
         ) \
         .when(
             lambda: ScaleOutKind().arrival(
-                ScaleOut(service=SOME_OTHER_SERVICE), _a_scale_out_left_behind(asked_for=None),
-                every_replica_is_there
+                ScaleOut(service=SOME_OTHER_SERVICE),
+                _a_scale_out_left_behind(asked_for=NOT_RECORDED), every_replica_is_there
             )()
         ) \
         .then(_the_arrival_is(Arrival.ARRIVED))
@@ -3132,7 +3137,8 @@ def a_rollback_descriptor_for(service: str,
         service=service,
         was_on=DeploymentRef(id="2", revision=THE_REVISION_IT_WAS_ON),
         rolled_back_to=DeploymentRef(id="1", revision=THE_REVISION_IT_ROLLED_BACK_TO),
-        was_reconciling_itself=was_reconciling_itself
+        was_reconciling_itself=was_reconciling_itself,
+        deployed_as=None
     )
 
 
@@ -3143,7 +3149,8 @@ def a_resize_descriptor_for(service: str,
         service=service,
         was_replicas=was_replicas,
         replicas_asked_for=was_replicas * 2,
-        was_reconciling_itself=was_reconciling_itself
+        was_reconciling_itself=was_reconciling_itself,
+        deployed_as=None
     )
 
 
@@ -3154,7 +3161,8 @@ def a_pin_descriptor_for(service: str,
         service=service,
         was_min_replicas=was_min_replicas,
         min_replicas_asked_for=THE_CEILING_IT_WAS_HELD_AT,
-        was_reconciling_itself=was_reconciling_itself
+        was_reconciling_itself=was_reconciling_itself,
+        deployed_as=None
     )
 
 
@@ -3165,7 +3173,8 @@ def a_card_pin_descriptor_for(service: str,
         service=service,
         was_pinned_to=was_pinned_to,
         pinned_to=THE_CARD_IT_WAS_HELD_TO,
-        was_reconciling_itself=was_reconciling_itself
+        was_reconciling_itself=was_reconciling_itself,
+        deployed_as=None
     )
 
 
@@ -3616,10 +3625,11 @@ def _an_accelerator_pin_restorer_that_puts_back(
     ))
 
 
-def _a_scale_out_left_behind(*, asked_for: int | None) -> ReplicaUndo:
+def _a_scale_out_left_behind(*, asked_for: int | NotRecorded) -> ReplicaUndo:
     """What a scale-out that asked for `asked_for` replicas left to put back."""
     return ReplicaUndo(service=SOME_OTHER_SERVICE, was_replicas=1, was_reconciling_itself=True,
-                       replicas_asked_for=asked_for)
+                       replicas_asked_for=asked_for,
+                       deployed_as=None)
 
 
 def _a_rollout_of(wanted: int,

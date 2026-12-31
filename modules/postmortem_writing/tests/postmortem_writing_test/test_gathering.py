@@ -162,7 +162,8 @@ A_ROLLBACK_THAT_SUSPENDED_SYNC = DeploymentRollbackUndo(
     service="io-shop",
     was_on=DeploymentRef(id="2", revision="7c3ca00c7528df68d533f6e87acd4f23a55ab342"),
     rolled_back_to=DeploymentRef(id="1", revision="544cef36a8eaf45c5b030c3d5c21473d8176cef3"),
-    was_reconciling_itself=True
+    was_reconciling_itself=True,
+    deployed_as=None
 )
 
 # The same rollback of an application whose sync somebody had already stopped.
@@ -3263,7 +3264,8 @@ def test_an_action_whose_answer_was_lost_after_a_suspension_says_both() -> None:
                                            was_on=DeploymentRef(id="41", revision="0f1e2d3"),
                                            rolled_back_to=DeploymentRef(id="40",
                                                                         revision="9e8d7c6"),
-                                           was_reconciling_itself=True),
+                                           was_reconciling_itself=True,
+                                           deployed_as=None),
                     performed=False, left_behind_known=False
                 )
             )
@@ -3335,7 +3337,8 @@ def test_an_action_never_performed_that_left_something_on_the_way_says_it_is_in_
                                            was_on=DeploymentRef(id="41", revision="0f1e2d3"),
                                            rolled_back_to=DeploymentRef(id="40",
                                                                         revision="9e8d7c6"),
-                                           was_reconciling_itself=True),
+                                           was_reconciling_itself=True,
+                                           deployed_as=None),
                     performed=False
                 )
             )
@@ -3397,7 +3400,8 @@ def test_an_action_standing_with_automatic_sync_stopped_says_whose(
                         rolled_back_to=DeploymentRef(
                             id="1", revision="544cef36a8eaf45c5b030c3d5c21473d8176cef3"
                         ),
-                        was_reconciling_itself=was_reconciling_itself),
+                        was_reconciling_itself=was_reconciling_itself,
+                        deployed_as=None),
                     undone=undone
                 )
             )
@@ -4433,15 +4437,18 @@ def test_a_change_nobody_can_account_for_may_have_left_the_sync_off_that_its_pla
 @pytest.mark.unit
 @pytest.mark.parametrize(("action_type", "planned"), [
     pytest.param(SCALE_OUT, ReplicaUndo(service="io-shop", was_replicas=3,
-                                        replicas_asked_for=6, was_reconciling_itself=True),
+                                        replicas_asked_for=6, was_reconciling_itself=True,
+                                        deployed_as=None),
                  id="scale-out"),
     pytest.param(PIN_AUTOSCALER, AutoscalerUndo(service="io-shop", was_min_replicas=2,
                                                 min_replicas_asked_for=9,
-                                                was_reconciling_itself=True),
+                                                was_reconciling_itself=True,
+                                                deployed_as=None),
                  id="autoscaler-pin"),
     pytest.param(PIN_TO_ACCELERATOR, AcceleratorPinUndo(service="io-shop",
                                                         was_pinned_to=None, pinned_to="h100",
-                                                        was_reconciling_itself=True),
+                                                        was_reconciling_itself=True,
+                                                        deployed_as=None),
                  id="accelerator-pin")
 ])
 def test_every_kind_that_stops_the_sync_may_have_left_it_off(
@@ -4766,7 +4773,8 @@ def _a_pin_taken(application: str, card: str, *, announced: bool) -> _Attempt:
                              AcceleratorPinUndo(service=application,
                                                 was_pinned_to=None,
                                                 pinned_to=card,
-                                                was_reconciling_itself=True))
+                                                was_reconciling_itself=True,
+                                                deployed_as=None))
     its_line = ActionTaken(incident_id=DONT_CARE_INCIDENT_ID,
                            hypothesis_id=candidate.id,
                            action_type=PIN_TO_ACCELERATOR,

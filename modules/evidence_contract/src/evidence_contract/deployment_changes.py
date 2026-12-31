@@ -203,8 +203,9 @@ class DeploymentChanges(BaseModel):
     to one of the changes read, where a revision was deployed more than once. `None`
     where no deployment has the revision, or the answer was given before it was said.
 
-    Every part defaulted, so a walk's checkpoint written before they were
-    carried revives as an answer naming no file, which credits no deploy.
+    Every part defaulted, because a walk's saved state holds one and no step brings a
+    saved state up: one written before they were carried revives as an answer naming no
+    file, which credits no deploy.
     """
 
     opening: list[str] = []

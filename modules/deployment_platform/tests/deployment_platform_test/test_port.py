@@ -36,6 +36,7 @@ from argus_testkit import (
     the_answer_was,
 )
 from core import parse_iso
+from core.stored import NotRecorded
 from deployment_platform import (
     Applied,
     ComparedRollout,
@@ -322,19 +323,23 @@ EVERY_CHANGE_OF_THAT_SERVICE = [
 # platform recorded its rollback as.
 A_SCALE_OUT_MADE = ReplicaUndo(service=SOME_SERVICE, was_replicas=THE_COUNT_RUNNING,
                                replicas_asked_for=2 * THE_COUNT_RUNNING,
-                               was_reconciling_itself=True)
+                               was_reconciling_itself=True,
+                               deployed_as=None)
 A_PIN_MADE = AutoscalerUndo(service=SOME_SERVICE,
                             was_min_replicas=BOUNDS_WITH_ROOM_UNDER_THE_CAP.floor,
                             min_replicas_asked_for=BOUNDS_WITH_ROOM_UNDER_THE_CAP.ceiling,
-                            was_reconciling_itself=True)
+                            was_reconciling_itself=True,
+                            deployed_as=None)
 A_PIN_TO_A_CARD_MADE = AcceleratorPinUndo(service=SOME_SERVICE, was_pinned_to=None,
-                                          pinned_to=SOME_CARD, was_reconciling_itself=True)
+                                          pinned_to=SOME_CARD, was_reconciling_itself=True,
+                                          deployed_as=None)
 A_ROLLBACK_MADE = DeploymentRollbackUndo(
     service=SOME_SERVICE,
     was_on=DeploymentRef(id=str(THE_ENTRY_RUNNING.history_id), revision=SOME_REVISION),
     rolled_back_to=DeploymentRef(id=str(THE_EARLIER_ENTRY.history_id),
                                  revision=SOME_EARLIER_REVISION),
-    was_reconciling_itself=True
+    was_reconciling_itself=True,
+    deployed_as=None
 )
 ARGUS_S_ROLLBACK = replace(THE_EARLIER_ENTRY, history_id=THE_ENTRY_RUNNING.history_id + 1,
                            initiated_by=THE_ACCOUNT_ARGUS_SIGNS_IN_AS)
@@ -347,7 +352,8 @@ EVERY_PLAN_THE_RULE_WOULD_NOT_GIVE = [
         lambda platform, since: platform.scale_outs.make(
             Planned(since=since, descriptor=ReplicaUndo(
                 service=SOME_SERVICE, was_replicas=THE_COUNT_RUNNING,
-                replicas_asked_for=2 * THE_COUNT_RUNNING + 1, was_reconciling_itself=True
+                replicas_asked_for=2 * THE_COUNT_RUNNING + 1, was_reconciling_itself=True,
+                deployed_as=None
             )), SOME_MARK
         ),
         id="scale-out"
@@ -358,7 +364,8 @@ EVERY_PLAN_THE_RULE_WOULD_NOT_GIVE = [
                 service=SOME_SERVICE,
                 was_min_replicas=BOUNDS_WITH_ROOM_UNDER_THE_CAP.floor,
                 min_replicas_asked_for=BOUNDS_WITH_ROOM_UNDER_THE_CAP.ceiling + 1,
-                was_reconciling_itself=True
+                was_reconciling_itself=True,
+                deployed_as=None
             )), SOME_MARK
         ),
         id="autoscaler-pin"
@@ -367,7 +374,8 @@ EVERY_PLAN_THE_RULE_WOULD_NOT_GIVE = [
         lambda platform, since: platform.accelerator_pins.make(
             Planned(since=since, descriptor=AcceleratorPinUndo(
                 service=SOME_SERVICE, was_pinned_to=SOME_CARD, pinned_to=SOME_CARD,
-                was_reconciling_itself=True
+                was_reconciling_itself=True,
+                deployed_as=None
             )), SOME_MARK
         ),
         id="accelerator-pin"
@@ -1060,9 +1068,9 @@ def test_each_service_is_scaled_out_as_far_as_it_is_declared_it_may_be() -> None
     a_small_service, a_large_service = "checkout", "catalogue"
     a_low_limit, a_high_limit = THE_COUNT_RUNNING + 1, THE_MOST * 2
 
-    def scaled_out() -> dict[str, int]:
+    def scaled_out() -> dict[str, int | NotRecorded]:
         return {service: a_standing.platform.scale_outs.plan(
-                    OnAService(service=service)).descriptor.replicas_asked_for or 0
+                    OnAService(service=service)).descriptor.replicas_asked_for
                 for service in (a_small_service, a_large_service)}
 
     Scenario() \

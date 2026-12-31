@@ -39,7 +39,8 @@ A_ROLLBACK_THAT_SUSPENDED_SYNC = DeploymentRollbackUndo(
     service="some-application",
     was_on=DeploymentRef(id="2", revision="some-revision"),
     rolled_back_to=DeploymentRef(id="1", revision="some-earlier-revision"),
-    was_reconciling_itself=True
+    was_reconciling_itself=True,
+    deployed_as=None
 )
 NEVER_ASKED_TO_PUT_ANYTHING_BACK = None
 NEVER_JUDGED = None

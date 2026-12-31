@@ -49,24 +49,28 @@ THE_ROLLBACK_PLANNED: Final = DeploymentRollbackUndo(
     service=SOME_SERVICE,
     was_on=DeploymentRef(id="2", revision="0d8e826225f0de73958a8a8dd3d867b2ae249e72"),
     rolled_back_to=DeploymentRef(id="1", revision="544cef36a8eaf45c5b030c3d5c21473d8176cef3"),
-    was_reconciling_itself=True
+    was_reconciling_itself=True,
+    deployed_as=None
 )
 THE_SCALE_OUT_PLANNED: Final = ReplicaUndo(
     service=SOME_SERVICE,
     was_replicas=THE_COUNT_RUNNING,
     replicas_asked_for=2 * THE_COUNT_RUNNING,
-    was_reconciling_itself=True
+    was_reconciling_itself=True,
+    deployed_as=None
 )
 THE_AUTOSCALER_PIN_PLANNED: Final = AutoscalerUndo(
     service=SOME_SERVICE,
     was_min_replicas=THE_AUTOSCALER_FLOOR,
     min_replicas_asked_for=THE_AUTOSCALER_CEILING,
-    was_reconciling_itself=True
+    was_reconciling_itself=True,
+    deployed_as=None
 )
 # From a Deployment held to no card, which crosses the wire as a null.
 THE_ACCELERATOR_PIN_PLANNED: Final = AcceleratorPinUndo(
     service=SOME_SERVICE,
     was_pinned_to=None,
     pinned_to=SOME_CARD,
-    was_reconciling_itself=True
+    was_reconciling_itself=True,
+    deployed_as=None
 )

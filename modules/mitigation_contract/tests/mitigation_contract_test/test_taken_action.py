@@ -121,13 +121,15 @@ def test_a_row_claimed_with_a_plan_reads_back_the_change_it_planned() -> None:
         was_on=DeploymentRef(id=SOME_DEPLOYMENT_IT_WAS_ON, revision=SOME_REVISION_IT_WAS_ON),
         rolled_back_to=DeploymentRef(id=SOME_DEPLOYMENT_IT_ROLLED_BACK_TO,
                                      revision=SOME_REVISION_IT_ROLLED_BACK_TO),
-        was_reconciling_itself=True
+        was_reconciling_itself=True,
+        deployed_as=None
     )
     a_row = {
         **_a_row_whose_outcome_is(None),
         "plan": {
             "kind": "deployment-revision",
             "application": some_plan.service,
+            "deployed_as": None,
             "was_on": {"id": some_plan.was_on.id, "revision": some_plan.was_on.revision},
             "rolled_back_to": {"id": some_plan.rolled_back_to.id,
                                "revision": some_plan.rolled_back_to.revision},

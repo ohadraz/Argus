@@ -35,7 +35,8 @@ SOME_SUSPENSION = DeploymentRollbackUndo(
     service="some-application",
     was_on=DeploymentRef(id="41", revision="0f1e2d3"),
     rolled_back_to=DeploymentRef(id="40", revision="9e8d7c6"),
-    was_reconciling_itself=True
+    was_reconciling_itself=True,
+    deployed_as=None
 )
 # Every kind but the one a platform is named on, the one a change is performed
 # on, and the two raised before anything was touched.
@@ -218,7 +219,8 @@ def test_a_descriptor_recording_that_there_was_nothing_before_survives_the_cross
         service="some-application",
         was_pinned_to=None,
         pinned_to="some-card",
-        was_reconciling_itself=True
+        was_reconciling_itself=True,
+        deployed_as=None
     ))
 
     Scenario() \

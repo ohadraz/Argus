@@ -355,7 +355,8 @@ class RevertFeatureFlag(ActionKind,
     action_type: Literal["revert-feature-flag"] = "revert-feature-flag"
     flag: str
     # Whose flag it is: the service whose history the change was found in. Absent
-    # from an action recorded before it was.
+    # from an action recorded before it was, and defaulted because a walk's saved
+    # state holds one and no step brings a saved state up.
     service: str | None = None
     enabled: bool
     undo_descriptor: FlagUndo

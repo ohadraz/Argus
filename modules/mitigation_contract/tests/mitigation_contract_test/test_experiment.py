@@ -195,7 +195,8 @@ def _a_rollback_s_record() -> DeploymentRollbackUndo:
                                   was_on=DeploymentRef(id="7", revision=SOME_REVISION),
                                   was_reconciling_itself=True,
                                   rolled_back_to=DeploymentRef(id="6",
-                                                               revision=AN_OLDER_REVISION))
+                                                               revision=AN_OLDER_REVISION),
+                                  deployed_as=None)
 
 
 def _a_row(action_type: ActionType,

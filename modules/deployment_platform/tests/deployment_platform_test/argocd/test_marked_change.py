@@ -68,7 +68,8 @@ MOVED_BY_SOMETHING_ELSE = Place(says_nothing=True)
 
 # From no card at all: a value that is really there, and really nothing.
 A_CHANGE_FROM_NOTHING = AcceleratorPinUndo(service=SOME_SERVICE, was_pinned_to=None,
-                                           pinned_to=SOME_CARD, was_reconciling_itself=True)
+                                           pinned_to=SOME_CARD, was_reconciling_itself=True,
+                                           deployed_as=None)
 A_PLAN_FROM_NOTHING = Planned(descriptor=A_CHANGE_FROM_NOTHING, since=DONT_CARE_SINCE)
 
 SOME_WORDS: Words[AcceleratorPinUndo, str | None] = Words(

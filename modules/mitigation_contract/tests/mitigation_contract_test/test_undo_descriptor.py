@@ -27,6 +27,7 @@ from typing import Any, Final
 import pytest
 from argus_testkit import Assertion, Scenario, all_of, an_error_was_raised, attempting
 from core import to_iso
+from core.stored import NOT_RECORDED, NotRecorded
 from mitigation_contract import (
     AcceleratorPinUndo,
     AutoscalerUndo,
@@ -66,6 +67,8 @@ THE_DEPLOYMENT_IT_WAS_ON = "2"
 THE_REVISION_IT_ROLLED_BACK_TO = "544cef36a8eaf45c5b030c3d5c21473d8176cef3"
 THE_DEPLOYMENT_IT_ROLLED_BACK_TO = "1"
 THE_COUNT_IT_ASKED_FOR = THE_COUNT_IT_WAS_RUNNING * 2
+# A field nobody recorded, as a row brought up to date holds it.
+SAID_NOT_RECORDED: Final = {"not_recorded": True}
 
 
 @pytest.mark.unit
@@ -447,11 +450,10 @@ def test_a_scale_out_descriptor_records_the_count_it_asked_for() -> None:
 
 
 @pytest.mark.unit
-def test_a_scale_out_recorded_before_it_said_what_it_asked_for_is_still_a_descriptor() -> None:
-    # A row written before the descriptor carried the count: absent, and read
-    # as absent.
-    from_before = _the_wire_shape_of_a_scale_out(was_reconciling_itself=True)
-    del from_before["replicas_asked_for"]
+def test_a_scale_out_whose_count_asked_for_nobody_recorded_is_still_a_descriptor() -> None:
+    # A row written before the descriptor carried the count, brought up to date: it says so.
+    from_before = {**_the_wire_shape_of_a_scale_out(was_reconciling_itself=True),
+                   "replicas_asked_for": SAID_NOT_RECORDED}
 
     Scenario() \
         .given(
@@ -461,8 +463,37 @@ def test_a_scale_out_recorded_before_it_said_what_it_asked_for_is_still_a_descri
             lambda: parse_undo_descriptor(from_before)
         ) \
         .then(
-            _it_asked_for_a_count_of(None)
+            _it_asked_for_a_count_of(NOT_RECORDED)
         )
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("a_change", "field"), [
+    pytest.param(lambda: _the_wire_shape_of_a_rollback(was_reconciling_itself=True),
+                 "deployed_as", id="rollback"),
+    pytest.param(lambda: _the_wire_shape_of_a_scale_out(was_reconciling_itself=True),
+                 "deployed_as", id="scale-out"),
+    pytest.param(lambda: _the_wire_shape_of_a_scale_out(was_reconciling_itself=True),
+                 "replicas_asked_for", id="scale-out-count"),
+    pytest.param(lambda: _the_wire_shape_of_an_accelerator_pin(was_pinned_to=None),
+                 "deployed_as", id="card-pin")
+])
+def test_a_change_that_leaves_out_what_an_older_one_lacks_is_rejected(
+    a_change: Callable[[], dict[str, Any]], field: str
+) -> None:
+    # No default: read as empty, it would say that there was none, of a record that says
+    # nothing of it. One from before the field is told so before it is read.
+    Scenario() \
+        .given(
+            incomplete := _without(field, a_change())
+        ) \
+        .when(
+            attempting(lambda: parse_undo_descriptor(incomplete))
+        ) \
+        .then(all_of(
+            an_error_was_raised(ValidationError),
+            _it_complains_about(field)
+        ))
 
 
 @pytest.mark.unit
@@ -595,19 +626,24 @@ EVERY_CHANGE_TO_THE_PLATFORM = [
         was_on=DeploymentRef(id=THE_DEPLOYMENT_IT_WAS_ON, revision=THE_REVISION_IT_WAS_ON),
         rolled_back_to=DeploymentRef(id=THE_DEPLOYMENT_IT_ROLLED_BACK_TO,
                                      revision=THE_REVISION_IT_ROLLED_BACK_TO),
-        was_reconciling_itself=syncing
+        was_reconciling_itself=syncing,
+        deployed_as=None
     ), id="rollback"),
     pytest.param(lambda syncing: ReplicaUndo(
         service=SOME_OTHER_SERVICE, was_replicas=THE_COUNT_IT_WAS_RUNNING,
-        was_reconciling_itself=syncing
+        was_reconciling_itself=syncing,
+        deployed_as=None,
+        replicas_asked_for=NOT_RECORDED
     ), id="scale-out"),
     pytest.param(lambda syncing: AutoscalerUndo(
         service=SOME_OTHER_SERVICE, was_min_replicas=THE_COUNT_IT_WAS_RUNNING,
-        min_replicas_asked_for=THE_COUNT_IT_WAS_RUNNING + 1, was_reconciling_itself=syncing
+        min_replicas_asked_for=THE_COUNT_IT_WAS_RUNNING + 1, was_reconciling_itself=syncing,
+        deployed_as=None
     ), id="autoscaler-pin"),
     pytest.param(lambda syncing: AcceleratorPinUndo(
         service=SOME_OTHER_SERVICE, was_pinned_to=None, pinned_to=SOME_CARD,
-        was_reconciling_itself=syncing
+        was_reconciling_itself=syncing,
+        deployed_as=None
     ), id="card-pin")
 ]
 
@@ -656,6 +692,23 @@ def test_the_sync_stopped_is_the_one_the_platform_has_under_another_name(
 
 
 @pytest.mark.unit
+@pytest.mark.parametrize("a_change", EVERY_CHANGE_TO_THE_PLATFORM)
+def test_the_sync_stopped_is_the_service_s_own_where_nobody_recorded_the_platform_s_name(
+    a_change: Callable[[bool], PlatformUndo]
+) -> None:
+    Scenario() \
+        .given(
+            the_change := a_change(SYNCING_ITSELF).model_copy(update={"deployed_as": NOT_RECORDED})
+        ) \
+        .when(
+            lambda: whose_sync_is_stopped_for(the_change)
+        ) \
+        .then(
+            _the_sync_stopped_is(SOME_OTHER_SERVICE)
+        )
+
+
+@pytest.mark.unit
 @pytest.mark.parametrize("no_deployment_changed", [
     pytest.param(FlagUndo(flag=SOME_FLAG, was_enabled=True), id="flag"),
     pytest.param(None, id="nothing-to-put-back")
@@ -675,19 +728,25 @@ def test_a_change_to_no_deployment_stops_no_sync(
 @pytest.mark.unit
 @pytest.mark.parametrize(("change", "of_its_sync"), [
     pytest.param(ReplicaUndo(service=SOME_OTHER_SERVICE, was_replicas=THE_COUNT_IT_WAS_RUNNING,
-                             was_reconciling_itself=True),
+                             was_reconciling_itself=True,
+                             deployed_as=None,
+                             replicas_asked_for=NOT_RECORDED),
                  ", and its automated sync may still be suspended", id="syncing-itself"),
     pytest.param(ReplicaUndo(service=SOME_OTHER_SERVICE, deployed_as=THE_PLATFORM_S_NAME_FOR_IT,
-                             was_replicas=THE_COUNT_IT_WAS_RUNNING, was_reconciling_itself=True),
+                             was_replicas=THE_COUNT_IT_WAS_RUNNING, was_reconciling_itself=True,
+                             replicas_asked_for=NOT_RECORDED),
                  f", and its automated sync (of [{THE_PLATFORM_S_NAME_FOR_IT}], as the platform "
                  f"calls it) may still be suspended", id="syncing-under-another-name"),
     # Declared under the service's own name: one name, and nothing to add.
     pytest.param(ReplicaUndo(service=SOME_OTHER_SERVICE, deployed_as=SOME_OTHER_SERVICE,
-                             was_replicas=THE_COUNT_IT_WAS_RUNNING, was_reconciling_itself=True),
+                             was_replicas=THE_COUNT_IT_WAS_RUNNING, was_reconciling_itself=True,
+                             replicas_asked_for=NOT_RECORDED),
                  ", and its automated sync may still be suspended", id="one-name-said-twice"),
     # Somebody else stopped it, before Argus came.
     pytest.param(ReplicaUndo(service=SOME_OTHER_SERVICE, was_replicas=THE_COUNT_IT_WAS_RUNNING,
-                             was_reconciling_itself=False), "", id="stopped-already"),
+                             was_reconciling_itself=False,
+                             deployed_as=None,
+                             replicas_asked_for=NOT_RECORDED), "", id="stopped-already"),
     pytest.param(FlagUndo(flag=SOME_FLAG, was_enabled=True), "", id="flag"),
     pytest.param(None, "", id="nothing-to-put-back")
 ])
@@ -967,7 +1026,7 @@ def _it_rolled_back_to(deployment: DeploymentRef) -> Assertion[UndoDescriptor]:
     return assertion
 
 
-def _it_asked_for_a_count_of(replicas: int | None) -> Assertion[UndoDescriptor]:
+def _it_asked_for_a_count_of(replicas: int | NotRecorded) -> Assertion[UndoDescriptor]:
     def assertion(descriptor: UndoDescriptor) -> bool:
         if not isinstance(descriptor, ReplicaUndo):
             raise AssertionError(

@@ -227,7 +227,8 @@ THE_SUSPENSION = DeploymentRollbackUndo(
     service=SOME_SERVICE,
     was_on=DeploymentRef(id=str(THE_ENTRY_RUNNING), revision=THE_REVISION_RUNNING),
     rolled_back_to=DeploymentRef(id=str(THE_ENTRY_BEFORE_IT), revision=THE_REVISION_BEFORE_IT),
-    was_reconciling_itself=True
+    was_reconciling_itself=True,
+    deployed_as=None
 )
 
 # How every service of these cases is deployed.
@@ -865,7 +866,8 @@ def test_a_plan_returns_to_the_entry_before_the_one_running() -> None:
             was_on=DeploymentRef(id=str(THE_ENTRY_RUNNING), revision=THE_REVISION_RUNNING),
             rolled_back_to=DeploymentRef(id=str(THE_ENTRY_BEFORE_IT),
                                          revision=THE_REVISION_BEFORE_IT),
-            was_reconciling_itself=True
+            was_reconciling_itself=True,
+            deployed_as=None
         )))
 
 
@@ -922,7 +924,8 @@ def test_a_plan_does_not_return_to_a_re_sync_of_the_revision_running() -> None:
             service=SOME_SERVICE,
             was_on=DeploymentRef(id=str(history[-1].id), revision=THE_REVISION_RUNNING),
             rolled_back_to=DeploymentRef(id=str(history[0].id), revision=THE_REVISION_BEFORE_IT),
-            was_reconciling_itself=True
+            was_reconciling_itself=True,
+            deployed_as=None
         )))
 
 
@@ -943,7 +946,8 @@ def test_a_plan_returns_to_the_last_entry_of_the_run_before_the_one_running() ->
             was_on=DeploymentRef(id=str(history[-1].id), revision=THE_REVISION_RUNNING),
             rolled_back_to=DeploymentRef(id=str(the_last_entry_of_the_run_before.id),
                                          revision=THE_REVISION_BEFORE_IT),
-            was_reconciling_itself=True
+            was_reconciling_itself=True,
+            deployed_as=None
         )))
 
 
@@ -966,7 +970,8 @@ def test_a_plan_rolls_back_a_source_edited_at_an_unchanged_revision(
             service=SOME_SERVICE,
             was_on=DeploymentRef(id=str(history[-1].id), revision=history[-1].revision),
             rolled_back_to=DeploymentRef(id=str(history[-2].id), revision=history[-2].revision),
-            was_reconciling_itself=True
+            was_reconciling_itself=True,
+            deployed_as=None
         )))
 
 
@@ -3209,7 +3214,8 @@ def _a_descriptor(*, was_reconciling_itself: bool) -> DeploymentRollbackUndo:
         service=SOME_SERVICE,
         was_on=DeploymentRef(id=str(THE_ENTRY_RUNNING), revision=THE_REVISION_RUNNING),
         rolled_back_to=DeploymentRef(id=str(THE_ENTRY_BEFORE_IT), revision=THE_REVISION_BEFORE_IT),
-        was_reconciling_itself=was_reconciling_itself
+        was_reconciling_itself=was_reconciling_itself,
+        deployed_as=None
     )
 
 

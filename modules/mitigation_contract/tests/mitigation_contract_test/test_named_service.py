@@ -51,14 +51,18 @@ DONT_CARE_MOMENT = datetime(2026, 9, 20, 12, 15, tzinfo=UTC)
 EVERY_RECORD: Final = [
     pytest.param(DeploymentRollbackUndo(service=SOME_SERVICE, was_on=SOME_DEPLOYMENT,
                                         rolled_back_to=SOME_OTHER_DEPLOYMENT,
-                                        was_reconciling_itself=True), id="rollback-undo"),
+                                        was_reconciling_itself=True,
+                                        deployed_as=None), id="rollback-undo"),
     pytest.param(ReplicaUndo(service=SOME_SERVICE, was_replicas=3, replicas_asked_for=6,
-                             was_reconciling_itself=True), id="replica-undo"),
+                             was_reconciling_itself=True,
+                             deployed_as=None), id="replica-undo"),
     pytest.param(AutoscalerUndo(service=SOME_SERVICE, was_min_replicas=1,
-                                min_replicas_asked_for=4, was_reconciling_itself=True),
+                                min_replicas_asked_for=4, was_reconciling_itself=True,
+                                deployed_as=None),
                  id="autoscaler-undo"),
     pytest.param(AcceleratorPinUndo(service=SOME_SERVICE, was_pinned_to=None,
-                                    pinned_to=SOME_CARD, was_reconciling_itself=True),
+                                    pinned_to=SOME_CARD, was_reconciling_itself=True,
+                                    deployed_as=None),
                  id="card-undo")
 ]
 EVERY_ACTION: Final = [

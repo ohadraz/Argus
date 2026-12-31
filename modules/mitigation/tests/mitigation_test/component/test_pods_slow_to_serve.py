@@ -125,7 +125,8 @@ class _ReplacingThePods(NamedTuple):
             PinToAccelerator(service=_SOME_SERVICE, accelerator=_SOME_CARD),
             plan=a_plan_of(AcceleratorPinUndo(
                 service=_SOME_SERVICE, was_pinned_to=None, pinned_to=_SOME_CARD,
-                was_reconciling_itself=True
+                was_reconciling_itself=True,
+                deployed_as=None
             ))
         )
     ],

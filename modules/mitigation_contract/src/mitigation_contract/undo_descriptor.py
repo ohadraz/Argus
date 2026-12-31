@@ -4,6 +4,7 @@ from collections.abc import Mapping
 from datetime import datetime
 from typing import Annotated, Any, Literal, assert_never
 
+from core.stored import NotRecorded, known
 from pydantic import BaseModel, Field, TypeAdapter
 
 from mitigation_contract.named_service import KEPT_UNDER_ITS_KEY, TheService
@@ -50,7 +51,8 @@ class FlagUndo(BaseModel):
     flag: str
     # Whose flag it is, by the name the service's alerts call it: with several
     # services, what the provider finds the flag by. Absent from a change recorded
-    # before it was, whose flag is where every flag was then.
+    # before it was, whose flag is where every flag was then. Defaulted, because a
+    # walk's saved state holds one and no step brings a saved state up.
     service: str | None = None
     was_enabled: bool
     # The provider environment the change was made in, as the provider's answer
@@ -108,15 +110,16 @@ class DeploymentRollbackUndo(BaseModel):
 
     `deployed_as` is what the platform calls the service, where that is not the
     service's own name: whoever is sent to the platform by hand has to be told the
-    name it knows. `None` says the two are the same, and of a change recorded before
-    this was kept, that nobody wrote down whether they are.
+    name it knows. `None` says the two are the same. Not recorded, of a change from
+    before this was kept: nobody wrote down whether they are, and it is spoken of by
+    the service's own name.
     """
 
     model_config = KEPT_UNDER_ITS_KEY
 
     kind: Literal["deployment-revision"] = "deployment-revision"
     service: TheService
-    deployed_as: str | None = None
+    deployed_as: str | None | NotRecorded
     was_on: DeploymentRef
     was_reconciling_itself: bool
     rolled_back_to: DeploymentRef
@@ -140,7 +143,7 @@ class ReplicaUndo(BaseModel):
     `replicas_asked_for` is the count this scale-out asked for, which a
     withdrawal compares with the live count to find out whether anybody has
     changed it since Argus wrote: still this, and the scale-out is still Argus's
-    to put back. `None` only on a row recorded before it was kept, which the
+    to put back. Not recorded only on a row from before it was kept, which the
     put-back answers as not established rather than guessing whose the count
     now is.
 
@@ -151,10 +154,10 @@ class ReplicaUndo(BaseModel):
 
     kind: Literal["replica-count"] = "replica-count"
     service: TheService
-    deployed_as: str | None = None
+    deployed_as: str | None | NotRecorded
     was_replicas: int
     was_reconciling_itself: bool
-    replicas_asked_for: int | None = None
+    replicas_asked_for: int | NotRecorded
     written_at: datetime | None = None
 
 
@@ -202,7 +205,7 @@ class AutoscalerUndo(BaseModel):
 
     kind: Literal["autoscaler-floor"] = "autoscaler-floor"
     service: TheService
-    deployed_as: str | None = None
+    deployed_as: str | None | NotRecorded
     was_min_replicas: int
     min_replicas_asked_for: int
     was_reconciling_itself: bool
@@ -232,7 +235,7 @@ class AcceleratorPinUndo(BaseModel):
 
     kind: Literal["accelerator-pin"] = "accelerator-pin"
     service: TheService
-    deployed_as: str | None = None
+    deployed_as: str | None | NotRecorded
     was_pinned_to: str | None
     pinned_to: str
     was_reconciling_itself: bool
@@ -266,8 +269,8 @@ def whose_sync_is_stopped_for(change: UndoDescriptor | None) -> str | None:
     match change:
         case (DeploymentRollbackUndo() | ReplicaUndo() | AutoscalerUndo()
               | AcceleratorPinUndo()):
-            return ((change.deployed_as or change.service) if change.was_reconciling_itself
-                    else None)
+            return ((known(change.deployed_as) or change.service)
+                    if change.was_reconciling_itself else None)
         case FlagUndo() | None:
             return None
         case _:

@@ -209,7 +209,8 @@ def test_a_rollback_is_filed_with_the_revision_it_took_away() -> None:
         service=some_service,
         was_on=DeploymentRef(id="7", revision=the_revision_it_found_running),
         was_reconciling_itself=True,
-        rolled_back_to=DeploymentRef(id="6", revision="b" * 40)
+        rolled_back_to=DeploymentRef(id="6", revision="b" * 40),
+        deployed_as=None
     )
 
     Scenario() \

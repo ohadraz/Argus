@@ -41,11 +41,36 @@ def of_no_recorded_service(raw: Stored) -> Stored:
 
 def under_no_other_name(raw: Stored) -> Stored:
     """A change stored before one said what the platform calls its service. It is passed on
-    as it stands: absent, the name is read as `None`, and the change is spoken of by the
-    service's own. The step is for the reader of the release before, which would pass over
-    the name in a newer one, and send whoever turns the sync back on to an application the
-    platform does not have."""
+    as it stands: that nobody recorded the name is a later step's to say
+    (`with_what_a_change_never_recorded`). The step is for the reader of the release
+    before, which would pass over the name in a newer one, and send whoever turns the sync
+    back on to an application the platform does not have."""
     return raw
+
+
+# The changes to the deployment platform, by the word each is stored under. A flag is not
+# one: the provider has no other name for its service.
+_A_SCALE_OUT: Final = "replica-count"
+_ON_THE_PLATFORM: Final = ("deployment-revision", _A_SCALE_OUT, "autoscaler-floor",
+                           "accelerator-pin")
+
+
+def with_what_a_change_never_recorded(raw: Stored) -> Stored:
+    """A change to the deployment platform stored before it said what the platform calls its
+    service, or a scale-out before it said the count it asked for. Neither can be worked
+    out, so each is said to be not recorded: a name of `None` says the two are one, which
+    nobody established. A scale-out whose count is `null` was one read back without it, and
+    is said so too. A flag's change has neither field, and is passed on as it stands."""
+    if not isinstance(raw, dict) or raw.get("kind") not in _ON_THE_PLATFORM:
+        return raw
+
+    if raw["kind"] != _A_SCALE_OUT:
+        return saying_it_lacks(raw, "deployed_as")
+
+    held = {field: value for field, value in raw.items()
+            if field != "replicas_asked_for" or value is not None}
+
+    return saying_it_lacks(held, "deployed_as", "replicas_asked_for")
 
 
 def narrowed_to_nothing(raw: Stored) -> Stored:
@@ -279,7 +304,8 @@ def of_no_said_urgency(raw: Stored) -> Stored:
 RECORD_SHAPES: Final = Shapes(upcasters={
     ALERT: (of_no_said_urgency,),
     EVIDENCE: (),
-    UNDO_DESCRIPTOR: (of_no_recorded_service, under_no_other_name),
+    UNDO_DESCRIPTOR: (of_no_recorded_service, under_no_other_name,
+                      with_what_a_change_never_recorded),
     POSTMORTEM: (narrowed_to_nothing, with_no_record_unread, with_no_metrics_unread,
                  with_its_facts_as_fields, with_the_memory_read,
                  with_no_flag_changed_only_since, with_no_service_back_first,
@@ -299,7 +325,7 @@ RECORD_SHAPES: Final = Shapes(upcasters={
 HELD_AT: Final[Mapping[str, tuple[int, str]]] = {
     ALERT: (2, "0690ba39edc6"),
     EVIDENCE: (1, "28e32a4597a3"),
-    UNDO_DESCRIPTOR: (3, "a26e5837ebdc"),
+    UNDO_DESCRIPTOR: (4, "52ee863f3bfe"),
     POSTMORTEM: (15, "64ec3368bb5e"),
     EXECUTIVE_SYNOPSIS: (1, "55d5a18a4419"),
     FIX_CLAIM: (1, "a63010f6f5a1"),

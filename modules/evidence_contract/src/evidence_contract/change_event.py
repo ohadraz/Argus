@@ -48,7 +48,8 @@ class RevisionPages(BaseModel):
     commit is on is the repository host's to say, and whoever reads the change
     afterwards - a page, a PDF - would otherwise have to know whose host it is.
     `files_address` is where a file at that commit opens with its path after it,
-    `None` on a change read before it was carried. `directory_address` is `None`
+    `None` on a change read before it was carried, and defaulted because a walk's saved
+    state holds one and no step brings a saved state up. `directory_address` is `None`
     where the deploy came from the root or from nowhere said.
     """
 

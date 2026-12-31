@@ -174,7 +174,8 @@ THE_SUSPENSION = AutoscalerUndo(
     service=SOME_SERVICE,
     was_min_replicas=THE_FLOOR,
     min_replicas_asked_for=THE_CEILING,
-    was_reconciling_itself=True
+    was_reconciling_itself=True,
+    deployed_as=None
 )
 
 # How every service of these cases is deployed.
@@ -1674,7 +1675,8 @@ def _a_descriptor(*, was_reconciling_itself: bool) -> AutoscalerUndo:
         service=SOME_SERVICE,
         was_min_replicas=THE_FLOOR,
         min_replicas_asked_for=THE_CEILING,
-        was_reconciling_itself=was_reconciling_itself
+        was_reconciling_itself=was_reconciling_itself,
+        deployed_as=None
     )
 
 

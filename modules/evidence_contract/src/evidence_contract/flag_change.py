@@ -41,8 +41,9 @@ class FlagChange(BaseModel):
     # Argus offering its own action as a candidate cause. `None` where nobody can
     # say: no name is configured, so Argus and its operators share a credential,
     # or the change was recorded before the adapter said so - and nothing is not
-    # a "no". A fact code acts on and never evidence, so `as_a_change` leaves it
-    # behind.
+    # a "no". Defaulted, because a walk's saved state holds one and no step brings
+    # a saved state up. A fact code acts on and never evidence, so `as_a_change`
+    # leaves it behind.
     made_by_argus: bool | None = None
 
 

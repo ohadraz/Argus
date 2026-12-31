@@ -45,6 +45,10 @@ SOME_ROW_THAT_IS_NO_MAPPING: Stored = ["said", "something"]
 
 # The shape a postmortem was written in before a field its row lacks was said to be one.
 BEFORE_WHAT_WAS_NOT_RECORDED = FIRST_SHAPE + 12
+# The shapes a change was written in before it said what the platform calls its service, and
+# before what it lacks was said to be so.
+BEFORE_A_CHANGE_SAID_ITS_OTHER_NAME = FIRST_SHAPE + 1
+BEFORE_A_CHANGE_SAID_WHAT_IT_LACKS = FIRST_SHAPE + 2
 # A field nobody recorded, as a row holds it.
 SAID_NOT_RECORDED: Stored = {"not_recorded": True}
 # The lists of evidence a postmortem keeps, each a column of its own.
@@ -337,21 +341,58 @@ def test_a_flag_s_change_from_before_it_said_whose_the_flag_is_is_passed_on_as_i
 
 
 @pytest.mark.unit
-def test_a_change_from_before_it_said_what_the_platform_calls_its_service_is_passed_on_as_it_stands(
+@pytest.mark.parametrize("shape", [FIRST_SHAPE, BEFORE_A_CHANGE_SAID_ITS_OTHER_NAME])
+@pytest.mark.parametrize("kind", ["deployment-revision", "replica-count", "autoscaler-floor",
+                                  "accelerator-pin"])
+def test_a_change_from_before_it_said_what_the_platform_calls_its_service_says_nobody_recorded_it(
+    kind: str, shape: int
 ) -> None:
-    # Nothing is made up for it: what the platform called the service is not known, and the
-    # change is spoken of by the service's own name. The step is there for the release
-    # before, which would send a person to turn on the sync of a name the platform has not.
-    before_the_step = FIRST_SHAPE + 1
-    from_before: Stored = {"kind": "replica-count", "application": "some-service",
-                           "was_replicas": 3, "replicas_asked_for": 6,
-                           "was_reconciling_itself": True}
+    # Not that the two names are one, which is what no name says: nobody established it.
+    from_before: dict[str, Stored] = {"kind": kind, "application": "some-service",
+                                      "replicas_asked_for": 6}
 
     Scenario() \
         .given(from_before) \
-        .when(lambda: (RECORD_SHAPES.current(UNDO_DESCRIPTOR) > before_the_step,
-                       up_to_date(UNDO_DESCRIPTOR, before_the_step, from_before, RECORD_SHAPES))) \
-        .then(the_answer_was((True, from_before)))
+        .when(lambda: up_to_date(UNDO_DESCRIPTOR, shape, from_before, RECORD_SHAPES)) \
+        .then(the_answer_was({**from_before, "deployed_as": SAID_NOT_RECORDED}))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("without_the_count", [
+    pytest.param({}, id="from-before-it-was-kept"),
+    # Read by a release that took it for none, and written again.
+    pytest.param({"replicas_asked_for": None}, id="written-again-without-it")
+])
+def test_a_scale_out_from_before_it_said_the_count_it_asked_for_says_nobody_recorded_it(
+    without_the_count: dict[str, Stored]
+) -> None:
+    from_before: dict[str, Stored] = {"kind": "replica-count", "application": "some-service",
+                                      "deployed_as": None, "was_replicas": 3}
+
+    Scenario() \
+        .given(a_scale_out := {**from_before, **without_the_count}) \
+        .when(lambda: up_to_date(UNDO_DESCRIPTOR, BEFORE_A_CHANGE_SAID_WHAT_IT_LACKS, a_scale_out,
+                                 RECORD_SHAPES)) \
+        .then(the_answer_was({**from_before, "replicas_asked_for": SAID_NOT_RECORDED}))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("as_it_stands", [
+    pytest.param({"kind": "replica-count", "application": "some-service", "deployed_as": None,
+                  "replicas_asked_for": 6}, id="one-name-for-both"),
+    pytest.param({"kind": "autoscaler-floor", "application": "some-service",
+                  "deployed_as": "prod-some-service"}, id="another-name"),
+    pytest.param({"kind": "feature-flag", "flag": "kuki-flag"}, id="a-flag-has-neither"),
+    pytest.param(SOME_ROW_THAT_IS_NO_MAPPING, id="no-mapping")
+])
+def test_a_change_that_lacks_nothing_it_could_have_said_is_passed_on_as_it_stands(
+    as_it_stands: Stored
+) -> None:
+    Scenario() \
+        .given(as_it_stands) \
+        .when(lambda: up_to_date(UNDO_DESCRIPTOR, BEFORE_A_CHANGE_SAID_WHAT_IT_LACKS, as_it_stands,
+                                 RECORD_SHAPES)) \
+        .then(the_answer_was(as_it_stands))
 
 
 @pytest.mark.unit

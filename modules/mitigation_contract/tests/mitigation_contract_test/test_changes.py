@@ -18,6 +18,7 @@ from typing import Any, Final, get_args
 
 import pytest
 from argus_testkit import Assertion, Scenario, all_of, an_error_was_raised, attempting
+from core.stored import NOT_RECORDED
 from mitigation_contract import (
     FLAG_CHANGES,
     PIN_AUTOSCALER,
@@ -102,7 +103,8 @@ WRITTEN_HERE: Final[Mapping[str, _Written]] = {
             service=SOME_OTHER_SERVICE,
             was_on=DeploymentRef(id="7", revision="kuki-revision"),
             was_reconciling_itself=True,
-            rolled_back_to=DeploymentRef(id="6", revision="buki-revision")
+            rolled_back_to=DeploymentRef(id="6", revision="buki-revision"),
+            deployed_as=None
         ),
         beside_the_plan={},
         answer=DeploymentRestored,
@@ -118,7 +120,9 @@ WRITTEN_HERE: Final[Mapping[str, _Written]] = {
         asked=OnAService(service=SOME_OTHER_SERVICE),
         asked_with={"application": SOME_OTHER_SERVICE},
         undo=ReplicaUndo(
-            service=SOME_OTHER_SERVICE, was_replicas=2, was_reconciling_itself=True
+            service=SOME_OTHER_SERVICE, was_replicas=2, was_reconciling_itself=True,
+            deployed_as=None,
+            replicas_asked_for=NOT_RECORDED
         ),
         beside_the_plan={},
         answer=CapacityRestored,
@@ -137,7 +141,8 @@ WRITTEN_HERE: Final[Mapping[str, _Written]] = {
             service=SOME_OTHER_SERVICE,
             was_min_replicas=1,
             min_replicas_asked_for=4,
-            was_reconciling_itself=True
+            was_reconciling_itself=True,
+            deployed_as=None
         ),
         beside_the_plan={},
         answer=AutoscalingRestored,
@@ -158,7 +163,8 @@ WRITTEN_HERE: Final[Mapping[str, _Written]] = {
             service=SOME_OTHER_SERVICE,
             was_pinned_to=None,
             pinned_to=SOME_ACCELERATOR,
-            was_reconciling_itself=True
+            was_reconciling_itself=True,
+            deployed_as=None
         ),
         beside_the_plan={},
         answer=AcceleratorPinRestored,

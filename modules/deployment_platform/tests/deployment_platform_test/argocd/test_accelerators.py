@@ -140,7 +140,8 @@ THE_SUSPENSION = AcceleratorPinUndo(
     service=SOME_SERVICE,
     was_pinned_to=None,
     pinned_to=THE_FLEETS_CARD,
-    was_reconciling_itself=True
+    was_reconciling_itself=True,
+    deployed_as=None
 )
 
 # How every service of these cases is deployed.
@@ -223,7 +224,8 @@ def test_a_plan_records_no_pin_where_there_was_none() -> None:
             service=SOME_SERVICE,
             was_pinned_to=None,
             pinned_to=THE_FLEETS_CARD,
-            was_reconciling_itself=True
+            was_reconciling_itself=True,
+            deployed_as=None
         )))
 
 
@@ -239,7 +241,8 @@ def test_a_plan_records_the_pin_it_replaces_and_sync_as_found_off() -> None:
             service=SOME_SERVICE,
             was_pinned_to=SOME_OTHER_CARD,
             pinned_to=THE_FLEETS_CARD,
-            was_reconciling_itself=False
+            was_reconciling_itself=False,
+            deployed_as=None
         )))
 
 
@@ -751,7 +754,8 @@ def test_a_plan_pinning_the_pods_where_it_found_them_is_refused_by_the_write(
     platform = a_platform(pinned_to=found_on)
     pinning_where_found = Planned[AcceleratorPinUndo](
         descriptor=AcceleratorPinUndo(service=SOME_SERVICE, was_pinned_to=found_on,
-                                      pinned_to=found_on, was_reconciling_itself=True),
+                                      pinned_to=found_on, was_reconciling_itself=True,
+                                      deployed_as=None),
         since=DONT_CARE_SINCE
     )
 
@@ -1379,7 +1383,8 @@ def _a_descriptor(was_pinned_to: str | None = None,
         service=SOME_SERVICE,
         was_pinned_to=was_pinned_to,
         pinned_to=THE_FLEETS_CARD,
-        was_reconciling_itself=was_reconciling_itself
+        was_reconciling_itself=was_reconciling_itself,
+        deployed_as=None
     )
 
 

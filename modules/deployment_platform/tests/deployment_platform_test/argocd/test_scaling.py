@@ -71,6 +71,7 @@ from argus_testkit import (
     one_record_was_logged,
     the_error_mentioned,
 )
+from core.stored import NOT_RECORDED
 from deployment_platform import (
     DeploymentPlatformRefused,
     DeploymentPlatformUnavailable,
@@ -185,7 +186,8 @@ THE_SUSPENSION = ReplicaUndo(
     service=SOME_SERVICE,
     was_replicas=THE_COUNT_RUNNING,
     replicas_asked_for=TWICE_THAT,
-    was_reconciling_itself=True
+    was_reconciling_itself=True,
+    deployed_as=None
 )
 
 # How every service of these cases is deployed.
@@ -1131,7 +1133,8 @@ def test_a_count_an_autoscaler_moved_since_the_plan_is_scaled_out_from_where_it_
                 service=SOME_SERVICE,
                 was_replicas=A_COUNT_THE_AUTOSCALER_SET,
                 replicas_asked_for=TWICE_THE_AUTOSCALER_S_COUNT,
-                was_reconciling_itself=True
+                was_reconciling_itself=True,
+                deployed_as=None
             ))
         ))
 
@@ -1152,7 +1155,8 @@ def test_a_count_an_autoscaler_moved_since_the_plan_is_scaled_out_to_its_ceiling
                 service=SOME_SERVICE,
                 was_replicas=A_COUNT_THE_AUTOSCALER_SET,
                 replicas_asked_for=the_ceiling,
-                was_reconciling_itself=True
+                was_reconciling_itself=True,
+                deployed_as=None
             ))
         ))
 
@@ -1607,7 +1611,7 @@ def test_a_scale_out_recorded_without_the_count_it_asked_for_is_not_written_over
     # answers as a read that never came back does: nothing written, neither
     # half back, nothing found.
     from_before = _a_descriptor(was_reconciling_itself=True).model_copy(
-        update={"replicas_asked_for": None}
+        update={"replicas_asked_for": NOT_RECORDED}
     )
     platform = a_platform_as_the_scale_out_left_it()
 
@@ -1778,6 +1782,27 @@ def test_a_scale_out_is_logged_under_both_names_where_the_platform_s_differs(
                                   values={"service": SOME_SERVICE,
                                           "application": SOME_NAME_OF_THE_PLATFORM_S})
         )
+
+
+@pytest.mark.unit
+def test_a_scale_out_nobody_recorded_the_platform_s_name_of_is_logged_under_the_service_s_alone(
+    caplog: pytest.LogCaptureFixture
+) -> None:
+    # Written before the name was kept: the line says whose it is by the name there is.
+    from_before = _a_descriptor(was_reconciling_itself=True).model_copy(
+        update={"deployed_as": NOT_RECORDED, "replicas_asked_for": NOT_RECORDED}
+    )
+
+    Scenario() \
+        .given(from_before) \
+        .when(lambda: _scale_outs(a_platform()).put_back(from_before, SOME_MARK)) \
+        .then(all_of(
+            one_record_was_logged(caplog, ITS_LOGGER, logging.ERROR,
+                                  "change not restored: whose it is cannot be told",
+                                  values={"service": SOME_SERVICE,
+                                          "missing": "replicas_asked_for"}),
+            _no_line_names_an_application(caplog)
+        ))
 
 
 @pytest.mark.unit
@@ -1952,8 +1977,22 @@ def _a_descriptor(*, was_reconciling_itself: bool) -> ReplicaUndo:
         service=SOME_SERVICE,
         was_replicas=THE_COUNT_RUNNING,
         replicas_asked_for=TWICE_THAT,
-        was_reconciling_itself=was_reconciling_itself
+        was_reconciling_itself=was_reconciling_itself,
+        deployed_as=None
     )
+
+
+def _no_line_names_an_application(caplog: pytest.LogCaptureFixture) -> Assertion[object]:
+    def assertion(_: object) -> bool:
+        named = [record.getMessage() for record in caplog.records
+                 if hasattr(record, "application")]
+
+        if named:
+            raise AssertionError(f"Expected no line to name an application, and [{named}] do.")
+
+        return True
+
+    return assertion
 
 
 def _a_plan(*, was_reconciling_itself: bool) -> Planned[ReplicaUndo]:
@@ -2274,7 +2313,7 @@ def test_a_scale_out_recorded_without_the_count_it_asked_for_is_nobody_s_to_say(
 
     Scenario() \
         .given(a_descriptor := _a_descriptor(was_reconciling_itself=True).model_copy(
-            update={"replicas_asked_for": None})) \
+            update={"replicas_asked_for": NOT_RECORDED})) \
         .when(lambda: _scale_outs(platform).still_argus_s(a_descriptor, THIS_CLAIM)) \
         .then(nobody_can_say("without the count it asked for"))
 

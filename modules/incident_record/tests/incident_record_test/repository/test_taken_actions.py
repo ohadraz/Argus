@@ -69,7 +69,8 @@ SOME_ROLLBACK_PLAN = DeploymentRollbackUndo(
                          revision="0d8e826225f0de73958a8a8dd3d867b2ae249e72"),
     rolled_back_to=DeploymentRef(id=str(SOME_ENTRY_IT_WAS_ON - 1),
                                  revision="544cef36a8eaf45c5b030c3d5c21473d8176cef3"),
-    was_reconciling_itself=True
+    was_reconciling_itself=True,
+    deployed_as=None
 )
 # The plan as the claim keeps it: the rollback, and when the platform said what
 # it was worked out from.

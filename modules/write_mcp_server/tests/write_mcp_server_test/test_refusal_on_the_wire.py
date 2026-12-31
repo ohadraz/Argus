@@ -33,7 +33,8 @@ SOME_SUSPENSION = DeploymentRollbackUndo(
     service="some-application",
     was_on=DeploymentRef(id="41", revision="0f1e2d3"),
     rolled_back_to=DeploymentRef(id="40", revision="9e8d7c6"),
-    was_reconciling_itself=True
+    was_reconciling_itself=True,
+    deployed_as=None
 )
 
 # One refusal of each kind, saying everything its kind can.

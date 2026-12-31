@@ -53,6 +53,7 @@ from argus_testkit import Assertion, Scenario, all_of, as_handed, attempting, th
 from cache_store import CacheStore
 from code_host import BranchNotWritten, CodeHostWrites, PullRequestNotOpened
 from core import Fence, to_iso
+from core.stored import NOT_RECORDED
 from deployment_platform import DeploymentPlatformWrites, ToldByItsMark, ToldByTheAccount
 from evidence_contract import FlagChange
 from fix_contract import OpenedPullRequest
@@ -429,6 +430,14 @@ def test_a_flag_plan_is_read_holding_no_run_dated_by_the_provider_and_changes_no
                      lambda: CapacityRestored(count_put_back=True,
                                               reconciliation_put_back=True),
                      CapacityRestored, id="restore_replica_count"),
+        # Stored before either was kept, and put back since: it crosses saying so.
+        pytest.param("restore_replica_count", "descriptor",
+                     lambda: _a_scale_out().model_copy(update={
+                         "deployed_as": NOT_RECORDED, "replicas_asked_for": NOT_RECORDED
+                     }),
+                     lambda: CapacityRestored(count_put_back=False,
+                                              reconciliation_put_back=False),
+                     CapacityRestored, id="restore_replica_count-recorded-without-it"),
         pytest.param("pin_autoscaler", "planned", lambda: _a_plan_of(_an_autoscaler_pin()),
                      lambda: _an_autoscaler_pin(), AutoscalerUndo, id="pin_autoscaler"),
         pytest.param("restore_autoscaler_floor", "descriptor", lambda: _an_autoscaler_pin(),
@@ -699,7 +708,8 @@ def _a_rollback() -> DeploymentRollbackUndo:
         was_on=DeploymentRef(id=str(THE_ENTRY_IT_WAS_ON), revision=THE_REVISION_IT_WAS_ON),
         rolled_back_to=DeploymentRef(id=str(THE_ENTRY_ROLLED_BACK_TO),
                                      revision=THE_REVISION_ROLLED_BACK_TO),
-        was_reconciling_itself=True
+        was_reconciling_itself=True,
+        deployed_as=None
     )
 
 
@@ -710,19 +720,22 @@ def _a_rollback_plan() -> Planned[DeploymentRollbackUndo]:
 def _a_scale_out() -> ReplicaUndo:
     """A scale-out of `SOME_COUNT` to one doubling of it, that suspended sync."""
     return ReplicaUndo(service=SOME_OTHER_SERVICE, was_replicas=SOME_COUNT,
-                       replicas_asked_for=2 * SOME_COUNT, was_reconciling_itself=True)
+                       replicas_asked_for=2 * SOME_COUNT, was_reconciling_itself=True,
+                       deployed_as=None)
 
 
 def _an_autoscaler_pin() -> AutoscalerUndo:
     """A pin of `SOME_FLOOR` to `SOME_CEILING`, that suspended sync."""
     return AutoscalerUndo(service=SOME_OTHER_SERVICE, was_min_replicas=SOME_FLOOR,
-                          min_replicas_asked_for=SOME_CEILING, was_reconciling_itself=True)
+                          min_replicas_asked_for=SOME_CEILING, was_reconciling_itself=True,
+                          deployed_as=None)
 
 
 def _an_accelerator_pin() -> AcceleratorPinUndo:
     """A pin to `SOME_CARD` of pods held to none, that suspended sync."""
     return AcceleratorPinUndo(service=SOME_OTHER_SERVICE, was_pinned_to=None,
-                              pinned_to=SOME_CARD, was_reconciling_itself=True)
+                              pinned_to=SOME_CARD, was_reconciling_itself=True,
+                              deployed_as=None)
 
 
 def _a_server(flags: Mock | None = None,
@@ -1687,7 +1700,7 @@ def _it_failed_in_its_words_alone(foreseen: type[Exception],
 # What the shapes of the contract's present number come to (`_the_shapes_of`). Pinned
 # beside it, so that a shape changed without the number is noticed here and not by a
 # worker of another release reading it wrong.
-THE_SHAPES_OF = {3: "21729dcefaa2ee7f"}
+THE_SHAPES_OF = {4: "b378e8e47035cfd2"}
 
 
 @pytest.mark.unit

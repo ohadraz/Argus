@@ -537,7 +537,8 @@ def a_rollback(*, written_at: datetime | None = None) -> DeploymentRollbackUndo:
         rolled_back_to=DeploymentRef(id="1",
                                      revision="544cef36a8eaf45c5b030c3d5c21473d8176cef3"),
         was_reconciling_itself=True,
-        written_at=written_at
+        written_at=written_at,
+        deployed_as=None
     )
 
 
@@ -545,13 +546,15 @@ def an_autoscaler_pin(*, written_at: datetime | None = None) -> AutoscalerUndo:
     return AutoscalerUndo(service=SOME_SERVICE,
                           was_min_replicas=THE_COUNT_IT_WAS_RUNNING,
                           min_replicas_asked_for=THE_COUNT_ARGUS_ASKED_FOR,
-                          was_reconciling_itself=True, written_at=written_at)
+                          was_reconciling_itself=True, written_at=written_at,
+                          deployed_as=None)
 
 
 def a_card_pin(*, written_at: datetime | None = None) -> AcceleratorPinUndo:
     return AcceleratorPinUndo(service=SOME_SERVICE, was_pinned_to=None,
                               pinned_to="Tesla-V100-SXM2-16GB", was_reconciling_itself=True,
-                              written_at=written_at)
+                              written_at=written_at,
+                              deployed_as=None)
 
 
 def a_flag_change(*, written_at: datetime | None = None) -> UndoDescriptor:

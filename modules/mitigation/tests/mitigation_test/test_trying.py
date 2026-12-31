@@ -222,7 +222,8 @@ WHAT_THE_ROLLBACK_LEFT = DeploymentRollbackUndo(
     service=SOME_SERVICE,
     was_on=DeploymentRef(id="41", revision="0f1e2d3"),
     rolled_back_to=DeploymentRef(id="40", revision="9e8d7c6"),
-    was_reconciling_itself=True
+    was_reconciling_itself=True,
+    deployed_as=None
 )
 
 # A count somebody set since the plan, in the words the write tier refuses it
@@ -2455,7 +2456,8 @@ def _a_rollback_descriptor_for(service: str,
         service=service,
         was_on=DeploymentRef(id="2", revision=THE_REVISION_IT_WAS_ON),
         rolled_back_to=DeploymentRef(id="1", revision=THE_REVISION_IT_ROLLED_BACK_TO),
-        was_reconciling_itself=was_reconciling_itself
+        was_reconciling_itself=was_reconciling_itself,
+        deployed_as=None
     )
 
 
@@ -2510,7 +2512,8 @@ def _a_resize_descriptor_for(service: str) -> ReplicaUndo:
         service=service,
         was_replicas=3,
         replicas_asked_for=6,
-        was_reconciling_itself=True
+        was_reconciling_itself=True,
+        deployed_as=None
     )
 
 

@@ -70,6 +70,7 @@ from datetime import datetime
 from typing import Final
 
 from core import said_in_its_words
+from core.stored import known
 from mitigation_contract import (
     CapacityRestored,
     ChangeFound,
@@ -164,7 +165,7 @@ class _WhatAScaleOutDecides:
 
     def asked_for(self, record: ReplicaUndo, /) -> int | None:
         """The count, or `None` for a scale-out recorded without it."""
-        return record.replicas_asked_for
+        return _asked_for(record)
 
     def found_at(self, record: ReplicaUndo, /) -> int:
         return record.was_replicas
@@ -178,7 +179,7 @@ class _WhatAScaleOutDecides:
         the ceiling as it reads now, which may have come down since the plan."""
         most = self._deployed_as(record.service).most_replicas
 
-        if may_ask_for_the_count(record.replicas_asked_for, found=record.was_replicas,
+        if may_ask_for_the_count(_asked_for(record), found=record.was_replicas,
                                  most=the_largest_count_within(reading.ceiling, most=most)):
             return None
 
@@ -186,7 +187,7 @@ class _WhatAScaleOutDecides:
                             else f" and the [{reading.ceiling}] its autoscaler may")
 
         return (f"{_named(record.service)} asks for "
-                f"[{record.replicas_asked_for}] replicas from [{record.was_replicas}], which is "
+                f"[{_asked_for(record)}] replicas from [{record.was_replicas}], which is "
                 f"not more than that and at most twice it, within the [{most}] Argus may ask "
                 f"for{its_autoscaler_s}")
 
@@ -204,8 +205,10 @@ class _WhatAScaleOutDecides:
         """
         running = record.was_replicas if reading.value is None else reading.value
 
-        if running == record.was_replicas and record.replicas_asked_for is not None:
-            return record, record.replicas_asked_for
+        as_planned = _asked_for(record)
+
+        if running == record.was_replicas and as_planned is not None:
+            return record, as_planned
 
         most = self._deployed_as(record.service).most_replicas
 
@@ -232,6 +235,11 @@ class _WhatAScaleOutDecides:
                                 count_left_to_its_autoscaler=left_to_what_moves_it)
 
 
+def _asked_for(record: ReplicaUndo) -> int | None:
+    """The count a scale-out asked for, or `None` where it was recorded without it."""
+    return known(record.replicas_asked_for)
+
+
 def _named(service: str) -> str:
     return f"the scale-out of [{service}]"
 
@@ -248,7 +256,7 @@ _WORDS: Final = Words[ReplicaUndo, int](
     to_field="to_replicas",
     record_field="replicas_asked_for",
     the_change=lambda record: (
-        f"the scale-out from [{record.was_replicas}] to [{record.replicas_asked_for}]"
+        f"the scale-out from [{record.was_replicas}] to [{_asked_for(record)}]"
     ),
     named=_named,
     as_it_reads=lambda service, reading: (
@@ -256,12 +264,12 @@ _WORDS: Final = Words[ReplicaUndo, int](
     ),
     neither=lambda record: (
         f"neither the [{record.was_replicas}] Argus found nor the "
-        f"[{record.replicas_asked_for}] it asked for"
+        f"[{_asked_for(record)}] it asked for"
     ),
     could_not_read=lambda service: f"could not read what [{service}] is now",
     could_not_write=lambda record: (
         f"[{record.service}] could not be scaled to "
-        f"[{record.replicas_asked_for}] replicas"
+        f"[{_asked_for(record)}] replicas"
     )
 )
 

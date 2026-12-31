@@ -29,6 +29,7 @@ from functools import partial
 from typing import Any, NamedTuple, Protocol, assert_never, override
 
 from core import Now, said_in_its_words, utc_now
+from core.stored import known
 from evidence_contract import PlatformSync, RolloutProgress, flag_state_name
 from mitigation_contract import (
     ACCELERATOR_PINS,
@@ -792,8 +793,8 @@ class ScaleOutKind(_PutBackByOneTool[ScaleOut, OnAService, ReplicaUndo, Capacity
         for have yet to be created, so one answer would be wrong for one of the two actions
         - see `RolloutProgress`.
         """
-        asked_for = (left_behind.replicas_asked_for if isinstance(left_behind, ReplicaUndo)
-                     else None)
+        asked_for = (known(left_behind.replicas_asked_for)
+                     if isinstance(left_behind, ReplicaUndo) else None)
 
         return partial(self._how_the_capacity_is_arriving, rollouts, action.service, asked_for)
 

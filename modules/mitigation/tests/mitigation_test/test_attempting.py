@@ -1935,7 +1935,8 @@ def _a_resume_nobody_checks() -> MagicMock:
 
 def _a_scale_out_of_three() -> ReplicaUndo:
     return ReplicaUndo(service=SOME_SERVICE, was_replicas=3, replicas_asked_for=6,
-                       was_reconciling_itself=True)
+                       was_reconciling_itself=True,
+                       deployed_as=None)
 
 
 def _a_rollback_action() -> RollBackDeployment:
