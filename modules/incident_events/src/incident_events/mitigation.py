@@ -305,9 +305,9 @@ class ActionRefused(Event):
     # incident's own included. Absent for every other refusal. The page links
     # it, which is where a reader sees when the subject frees.
     open_in: UuidStr | None = None
-    # The revision the candidate blames and the one that runs, where the refusal is that
-    # another was deployed since the incident began: whether to go back twice or forward
-    # is a person's to choose between the two. Absent for every other refusal.
+    # The revision the candidate blames and the one that runs, where the refusal is one of
+    # `NAMES_TWO_REVISIONS`: whether to go back past both or forward is a person's to
+    # choose between the two. Absent for every other refusal.
     deployed_again: DeployedAgain | None = None
 
 

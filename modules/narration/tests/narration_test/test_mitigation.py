@@ -637,14 +637,16 @@ def test_a_claim_refused_for_an_open_subject_says_whose_the_other_change_is(
                  " - [2222222] is blamed, and [3333333] is running", id="both-named"),
     pytest.param(None, "", id="neither-kept")
 ])
+@pytest.mark.parametrize("refusal", [Refusal.DEPLOYED_AGAIN_SINCE,
+                                     Refusal.NEWEST_DEPLOY_NOT_BLAMED])
 def test_a_rollback_refused_for_a_later_deploy_says_which_two_revisions(
-    deployed_again: DeployedAgain | None, appended: str
+    refusal: Refusal, deployed_again: DeployedAgain | None, appended: str
 ) -> None:
     some_refusal = ActionRefused(
         incident_id=THE_REFUSING_INCIDENT,
         hypothesis_id=new_id(),
         candidate_number=SOME_CANDIDATE_NUMBER,
-        refusal=Refusal.DEPLOYED_AGAIN_SINCE,
+        refusal=refusal,
         deployed_again=deployed_again
     )
 
@@ -653,7 +655,7 @@ def test_a_rollback_refused_for_a_later_deploy_says_which_two_revisions(
         .when(lambda: build_narration([some_refusal])) \
         .then(the_only_line_says(
             f"Refused to act on {SOME_CANDIDATE_SAID_AS} - "
-            f"{why_it_was_refused(Refusal.DEPLOYED_AGAIN_SINCE)}{appended}"
+            f"{why_it_was_refused(refusal)}{appended}"
         ))
 
 

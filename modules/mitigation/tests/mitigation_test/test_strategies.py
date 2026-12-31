@@ -34,7 +34,7 @@ from mitigation import (
     RestartServiceStrategy,
     ScaleOutStrategy,
     Strategies,
-    deployed_again_since,
+    deployed_after_the_blamed,
     propose_action,
     why_no_mitigation_answers,
 )
@@ -1922,7 +1922,7 @@ def test_nothing_is_rolled_back_where_another_revision_was_deployed_since_the_in
             )
         ) \
         .when(lambda: (propose_action(blaming_the_first, deployed_twice),
-                       deployed_again_since(blaming_the_first, deployed_twice))) \
+                       deployed_after_the_blamed(blaming_the_first, deployed_twice))) \
         .then(the_answer_was((
             Refusal.DEPLOYED_AGAIN_SINCE,
             DeployedAgain(began_with=THE_BLAMED, running=THE_ONE_RUNNING)
@@ -1960,6 +1960,194 @@ def test_a_rollback_stands_where_nothing_says_a_later_revision_runs(
             onset=onset, readings_stop_at_the_onset=readings_stop
         ))) \
         .then(_it_rolls_back(SOME_SERVICE_THE_ALERT_NAMES))
+
+
+# Four deployments in the order they were made, all by the end of the onset. The second
+# moved the port in the values file, and the two after it changed another file.
+THE_FIRST = "1b0c5d1e9a7f4c3b2d6e8f0a1c3b5d7e9f1a2b4c"
+THE_SECOND = SOME_REVISION
+THE_THIRD = ANOTHER_REVISION
+THE_NEWEST = "9e8d7c6b5a4f3e2d1c0b9a8f7e6d5c4b3a2f1e0d"
+A_DAY_BEFORE = "2026-08-19T11:03:00Z"
+
+_HOWEVER_THE_SECOND_IS_BLAMED = pytest.mark.parametrize(("subject", "from_state", "to_state"), [
+    (THE_SECOND, None, None),
+    (THE_SECOND[:7], None, None),
+    ("the build that went out", THE_FIRST, f"{THE_SECOND[:7]} (dont care)"),
+    ("cache.port", "6379", "6380"),
+    (SOME_VALUES_FILE, None, None)
+], ids=["whole", "by-a-short-sha", "in-the-state-it-moved-to", "by-the-setting-it-moved",
+        "by-the-file-it-changed"])
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("mode", [
+    FailureMode.BAD_DEPLOYMENT, FailureMode.CONFIG_INDUCED_FAILURE,
+    FailureMode.IN_FLIGHT_COMPATIBILITY_BREAK, FailureMode.OUTPUT_QUALITY_DEGRADATION,
+    FailureMode.MONITORING_BLIND_SPOT, FailureMode.SILENT_DATA_CORRUPTION
+])
+@pytest.mark.parametrize("onset", [THE_ONSET, None], ids=["dated", "nothing-dates-it"])
+@_HOWEVER_THE_SECOND_IS_BLAMED
+def test_nothing_is_rolled_back_where_the_deployment_blamed_is_not_the_newest(
+    subject: str, from_state: str | None, to_state: str | None, onset: datetime | None,
+    mode: FailureMode
+) -> None:
+    # The platform goes back from the newest: a harmless change would be taken away, and
+    # the fault left in the revision under it.
+    Scenario() \
+        .given(
+            blaming_the_second := a_hypothesis_blaming(mode, subject=subject,
+                                                       from_state=from_state, to_state=to_state),
+            four_deployed := replace(_a_round_the_second_of_four_broke(), onset=onset)
+        ) \
+        .when(lambda: (propose_action(blaming_the_second, four_deployed),
+                       deployed_after_the_blamed(blaming_the_second, four_deployed))) \
+        .then(the_answer_was((
+            Refusal.NEWEST_DEPLOY_NOT_BLAMED,
+            DeployedAgain(began_with=THE_SECOND, running=THE_NEWEST)
+        )))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("deployed", "refusal"), [
+    pytest.param([(THE_SECOND, BEFORE_THE_ONSET), (THE_THIRD, BEFORE_THE_ONSET),
+                  (THE_NEWEST, AFTER_THE_ONSET)],
+                 Refusal.NEWEST_DEPLOY_NOT_BLAMED, id="another between the two"),
+    pytest.param([(THE_SECOND, BEFORE_THE_ONSET), (THE_NEWEST, AFTER_THE_ONSET)],
+                 Refusal.DEPLOYED_AGAIN_SINCE, id="the next one after it"),
+    pytest.param([(THE_SECOND, BEFORE_THE_ONSET), (THE_NEWEST, AFTER_THE_ONSET),
+                  (THE_NEWEST, LATER_AFTER_THE_ONSET)],
+                 Refusal.DEPLOYED_AGAIN_SINCE, id="the next one after it, synced again"),
+    pytest.param([(THE_SECOND, BEFORE_THE_ONSET), (THE_NEWEST, BEFORE_THE_ONSET),
+                  (THE_NEWEST, AFTER_THE_ONSET)],
+                 Refusal.NEWEST_DEPLOY_NOT_BLAMED, id="only synced again since the onset")
+])
+def test_a_rollback_is_said_to_return_to_the_blamed_only_where_it_would(
+    deployed: list[tuple[str, str]], refusal: Refusal
+) -> None:
+    # The history keeps every sync, so the entry before the newest can be the newest again.
+    Scenario() \
+        .given(
+            blaming_the_second := a_hypothesis_blaming(FailureMode.BAD_DEPLOYMENT,
+                                                       subject=THE_SECOND)
+        ) \
+        .when(lambda: propose_action(blaming_the_second, _a_round_of({}, deployed))) \
+        .then(_the_refusal_is(refusal))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("onset", [THE_ONSET, None], ids=["dated", "nothing-dates-it"])
+def test_a_setting_several_carried_and_the_newest_did_not_is_said_to_be_several_s(
+    onset: datetime | None
+) -> None:
+    # Which of the two it is, nobody can tell, so neither is said to be blamed.
+    Scenario() \
+        .given(
+            blaming_the_port := a_hypothesis_blaming(FailureMode.CONFIG_INDUCED_FAILURE,
+                                                     subject="cache.port",
+                                                     from_state="6379", to_state="6380"),
+            two_moved_it := replace(
+                _a_round_of({THE_SECOND: THE_PORT_MOVED, THE_THIRD: THE_PORT_MOVED,
+                             THE_NEWEST: ANOTHER_SETTING_MOVED},
+                            [(THE_SECOND, BEFORE_THE_ONSET), (THE_THIRD, BEFORE_THE_ONSET),
+                             (THE_NEWEST, BEFORE_THE_ONSET)]),
+                onset=onset)
+        ) \
+        .when(lambda: (propose_action(blaming_the_port, two_moved_it),
+                       deployed_after_the_blamed(blaming_the_port, two_moved_it))) \
+        .then(the_answer_was((Refusal.CARRIED_BY_SEVERAL_DEPLOYS, None)))
+
+
+@pytest.mark.unit
+def test_what_took_the_metrics_away_is_rolled_back_though_an_older_deploy_changed_its_file(
+) -> None:
+    # The readings end before it was made, so its minute says nothing against it.
+    Scenario() \
+        .given(
+            blaming_the_file := a_hypothesis_blaming(FailureMode.MONITORING_BLIND_SPOT,
+                                                     subject=SOME_VALUES_FILE),
+            the_newest_changed_it_too := replace(
+                _a_round_whose_deploys_each_moved_the_port(
+                    [(THE_SECOND, A_DAY_BEFORE), (THE_NEWEST, LATER_AFTER_THE_ONSET)]),
+                readings_stop_at_the_onset=True)
+        ) \
+        .when(lambda: propose_action(blaming_the_file, the_newest_changed_it_too)) \
+        .then(_it_rolls_back(SOME_SERVICE_THE_ALERT_NAMES))
+
+
+@pytest.mark.unit
+def test_what_took_the_metrics_away_is_not_the_newest_where_only_an_older_deploy_carried_it(
+) -> None:
+    Scenario() \
+        .given(
+            blaming_the_port := a_hypothesis_blaming(FailureMode.MONITORING_BLIND_SPOT,
+                                                     subject="cache.port",
+                                                     from_state="6379", to_state="6380"),
+            the_newest_moved_another := replace(
+                _a_round_of({THE_SECOND: THE_PORT_MOVED, THE_NEWEST: ANOTHER_SETTING_MOVED},
+                            [(THE_SECOND, BEFORE_THE_ONSET), (THE_NEWEST, AFTER_THE_ONSET)]),
+                readings_stop_at_the_onset=True)
+        ) \
+        .when(lambda: propose_action(blaming_the_port, the_newest_moved_another)) \
+        .then(_the_refusal_is(Refusal.DEPLOYED_AGAIN_SINCE))
+
+
+@pytest.mark.unit
+def test_a_corruption_a_deploy_past_the_last_reading_carried_too_is_several_s() -> None:
+    # What ended the readings may have come after them, so the later one is not ruled out.
+    Scenario() \
+        .given(
+            blaming_the_file := a_hypothesis_blaming(FailureMode.SILENT_DATA_CORRUPTION,
+                                                     subject=SOME_VALUES_FILE),
+            both_changed_it := replace(
+                _a_round_whose_deploys_each_moved_the_port(
+                    [(THE_SECOND, BEFORE_THE_ONSET), (THE_NEWEST, AFTER_THE_ONSET)]),
+                readings_stop_at_the_onset=True)
+        ) \
+        .when(lambda: propose_action(blaming_the_file, both_changed_it)) \
+        .then(_the_refusal_is(Refusal.CARRIED_BY_SEVERAL_DEPLOYS))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("subject", "from_state", "to_state", "deployed"), [
+    pytest.param("cache.port", "6379", "6380", [THE_FIRST, THE_SECOND],
+                 id="the newest is one of those that carried it"),
+    pytest.param(THE_SECOND[:7], None, None, [THE_SECOND, f"{THE_SECOND[:7]}{THE_NEWEST[7:]}",
+                                              THE_NEWEST],
+                 id="a start that two share"),
+    pytest.param(THE_SECOND[:6], None, None, [THE_SECOND, THE_NEWEST],
+                 id="a start too short to be one"),
+    pytest.param("the build that went out", THE_FIRST, f"{THE_NEWEST}, over {THE_SECOND}",
+                 [THE_SECOND, THE_NEWEST], id="the newest is one of those it names"),
+    pytest.param(None, None, None, [THE_SECOND, THE_NEWEST], id="nothing blamed")
+])
+def test_the_newest_is_rolled_back_where_nothing_says_an_older_one_is_blamed(
+    subject: str | None, from_state: str | None, to_state: str | None, deployed: list[str]
+) -> None:
+    Scenario() \
+        .given(
+            a_candidate := a_hypothesis_blaming(FailureMode.BAD_DEPLOYMENT, subject=subject,
+                                                from_state=from_state, to_state=to_state)
+        ) \
+        .when(lambda: propose_action(a_candidate, _a_round_whose_deploys_each_moved_the_port(
+            [(revision, BEFORE_THE_ONSET) for revision in deployed]))) \
+        .then(_it_rolls_back(SOME_SERVICE_THE_ALERT_NAMES))
+
+
+def _a_round_the_second_of_four_broke() -> Circumstances:
+    """The alerting service's round, where the second of four deployments moved the port
+    and the two after it changed a file the candidate does not name."""
+    return replace(
+        _a_round_of({THE_SECOND: THE_PORT_MOVED},
+                    [(revision, BEFORE_THE_ONSET)
+                     for revision in (THE_FIRST, THE_SECOND, THE_THIRD, THE_NEWEST)]),
+        deployment_changes={
+            THE_SECOND: DeploymentChanges(sides=[Side(files=[
+                FileRead(path=SOME_VALUES_FILE, status=SOME_STATUS, patch=THE_PORT_MOVED)])]),
+            THE_THIRD: _a_diff_changing(SOME_FILE),
+            THE_NEWEST: _a_diff_changing(SOME_FILE)
+        }
+    )
 
 
 def _a_deploy_of(revision: str, at: str) -> ChangeEvent:

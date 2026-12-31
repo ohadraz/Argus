@@ -96,7 +96,14 @@ Where a confirmed candidate came to no change - none read to it or carrying it,
 and no transition recorded - Trigger SHALL say why no change was matched to it:
 from what was read or went unread, or from what it blames where that is the
 reason. Otherwise Trigger SHALL say no trigger was
-established.
+established. A revision synced again while it ran SHALL count once, and is dated by
+the deployment that put it out: the sync after it changed nothing.
+
+#### Scenario: The blamed revision was synced again before the onset
+- **GIVEN** a confirmed candidate blaming a revision, or a file its diff changed, and
+  that revision deployed by one person and synced again by another, both before the onset
+- **WHEN** the postmortem is written
+- **THEN** Trigger is dated by the first of the two, and names who made it
 
 #### Scenario: A confirmed flag change
 - **GIVEN** a confirmed candidate blaming a flag that went from off to on

@@ -81,21 +81,57 @@ would make the sentence a human reads about a rolled-back code deploy false.
 - **THEN** it is refused before anything is changed, and no mitigation is
   recorded as taken
 
-### Requirement: Nothing is rolled back where another revision was deployed since
-The platform returns to the deployment before the newest. Where the newest was deployed
-after the incident began and is not the revision the incident is put down to, a rollback
-would take away what may be somebody's repair and return the service to the one that is
-blamed. The system SHALL then propose no action, and SHALL record a refusal of its own
-naming both revisions, so that a person chooses between going back twice and going forward.
-The revision an incident is put down to SHALL be the newest recorded deployment the candidate
-names, and where it names none the newest made by the end of the onset. Where the deployments
-could not be read, nothing dates the incident, or nothing says which revision it is put down
-to, the rollback SHALL be proposed as it otherwise is.
+### Requirement: Nothing is rolled back where the newest deployment is not the one blamed
+The platform returns to the deployment before the newest. Where the newest is not the
+revision the incident is put down to, a rollback would take somebody's other change away,
+which may be the repair, and leave the blamed one in place. The system SHALL then propose
+no action, for any mode a rollback answers, and SHALL record why.
+
+The revision an incident is put down to SHALL be, in this order:
+- the newest recorded deployment the candidate names, whole or by the start of its commit
+  that no other deployed commit shares, whenever it was made;
+- where it names none, the deployments whose own diff carried the setting or the file it
+  blames: those made by the end of the onset, and every one where nothing dates the
+  incident or the readings stop at its onset;
+- where none did, and a revision was deployed after the onset, the newest that ran by the
+  end of it. Not where the readings stop there, since what ended them may have come after
+  that minute.
+
+A run of deployments of one revision SHALL count once, by its first.
+
+The refusal SHALL name both revisions, so that a person chooses between going back past
+both and going forward. It SHALL say that a rollback would return the service to the one
+blamed only where the newest was deployed after the onset and the revision before it is the
+one blamed, and otherwise that a rollback would take another change away and leave the
+blamed one in place. Where several deployments carried what is blamed and the newest is none
+of them, it SHALL say that several did, and name neither as the one blamed.
+
+Where the deployments could not be read, or nothing says which revision the incident is put
+down to, the rollback SHALL be proposed as it otherwise is.
 
 #### Scenario: Somebody deployed again in the middle of the incident
 - **GIVEN** a revision R2 deployed before the onset and blamed, and R3 deployed after it
 - **WHEN** a rollback would answer the candidate
 - **THEN** nothing is rolled back, and the refusal says that R2 is blamed and R3 is running
+
+#### Scenario: Two more were deployed before anybody noticed
+- **GIVEN** R1, R2, R3 and R4 deployed before the onset in that order, and a candidate that
+  names R2, or blames the setting that R2's diff alone moved
+- **WHEN** a rollback would answer the candidate
+- **THEN** nothing is rolled back, and the refusal says that the newest is not the one
+  blamed, that R2 is, and that R4 is running
+
+#### Scenario: Several carried it and the newest did not
+- **GIVEN** R2 and R3 each moving the setting blamed, and R4 deployed after them without it
+- **WHEN** a rollback would answer the candidate
+- **THEN** nothing is rolled back, and the refusal says that several deployments made the
+  change and nothing says which to undo
+
+#### Scenario: What took the metrics away came after the last reading
+- **GIVEN** a service whose readings stop at the onset, a candidate that blames a file, R2
+  that changed it a day before, and R3 that changed it after the last reading
+- **WHEN** a rollback answers the candidate
+- **THEN** it is proposed
 
 #### Scenario: The blamed revision was deployed again
 - **GIVEN** a revision deployed before the onset, and the same revision again after it
@@ -111,7 +147,7 @@ rollback SHALL be refused as having nothing earlier to return to, since the
 newest run is itself a return. The walk does carry the deploy history, as
 vendor-neutral change events, and both the rollback and the corruption strategy read
 it - but only to ask whether the candidate names a recorded deployment and whether
-another was deployed since, never which entry to return to (`corruption-mitigation-choice`). The platform's history entries, and
+the newest is the one blamed, never which entry to return to (`corruption-mitigation-choice`). The platform's history entries, and
 which of them precedes the running one, are read only in the tier, so an action
 naming a revision would be naming one nothing above the tier could resolve. A
 commit found in a diff is not necessarily a revision this application ever ran,

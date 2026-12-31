@@ -16,18 +16,22 @@ from typing import Final, Protocol
 from evidence_contract import (
     WHAT_ENDS_A_FILE,
     ChangeEvent,
+    ChangeKind,
     FileRead,
     the_changed_file_it_names,
 )
+from wording import A_REVISION, the_revision_named
 
 from change_attribution.diffs import it_carries
 
 __all__ = [
     "Blamed",
-    "names_the_change",
+    "the_change_it_is",
+    "the_changes_named",
     "the_deploys_that_carried",
     "the_diffs_that_carry",
-    "the_file_and_key"
+    "the_file_and_key",
+    "the_first_of_each_run"
 ]
 
 
@@ -49,12 +53,47 @@ class Blamed(Protocol):
     def to_state(self) -> str | None: ...
 
 
-def names_the_change(blamed: Blamed, reference: str) -> bool:
-    """Whether the candidate names the change `reference` is of: as its subject,
+def the_changes_named(blamed: Blamed, changes: Sequence[ChangeEvent]) -> list[ChangeEvent]:
+    """Those of `changes`, in their order, that the candidate names: as its subject,
     or as a whole word of the state it moved to - a deployment's subject can be
     the investigation's wording about it, and the revision is then the state.
-    Not the state it left, which names the revision before it."""
-    return blamed.subject == reference or _a_word_of(blamed.to_state, reference)
+    Not the state it left, which names the revision before it.
+
+    A deployed commit is named by its start as well (`the_change_it_is`).
+    """
+    said = [blamed.subject, *A_REVISION.findall(blamed.to_state or "")]
+    named = {the_change_it_is(each, changes) for each in said}
+
+    return [change for change in changes
+            if change.reference in named or _a_word_of(blamed.to_state, change.reference)]
+
+
+def the_change_it_is(said: str | None, changes: Sequence[ChangeEvent]) -> str | None:
+    """The reference among those of `changes` that `said` is, whole, or the one deployed
+    commit it is the start of (`the_revision_named`) - `None` where it is neither, or
+    starts several.
+
+    A start counts against a commit alone: a flag `new-checkout` is no short form of
+    `new-checkout-v2`, nor a version `release-1` of `release-10`.
+    """
+    if said is None or any(change.reference == said for change in changes):
+        return said
+
+    return the_revision_named(said, frozenset(
+        change.reference for change in changes
+        if change.kind is ChangeKind.DEPLOY and A_REVISION.fullmatch(change.reference)
+    ))
+
+
+def the_first_of_each_run(deploys: Sequence[ChangeEvent]) -> list[ChangeEvent]:
+    """The deploys of `deploys`, oldest first, that put a revision out where another ran:
+    of a revision's deployments standing together, the first.
+
+    The platform records every sync, so a revision synced again is there twice, and only
+    the first of the two changed what runs.
+    """
+    return [deploy for at, deploy in enumerate(deploys)
+            if at == 0 or deploys[at - 1].reference != deploy.reference]
 
 
 def the_deploys_that_carried(blamed: Blamed,
@@ -62,18 +101,25 @@ def the_deploys_that_carried(blamed: Blamed,
                              changed: Mapping[str, Sequence[FileRead]],
                              *,
                              by: datetime | None) -> list[ChangeEvent]:
-    """Those of `deploys`, in their order, made by `by`, whose own diff carries
+    """Those of `deploys`, oldest first, made by `by`, whose own diff carries
     what the candidate blamed (`the_diffs_that_carry`) - whenever they were made
     where `by` is `None`. `changed` is the files each deploy changed, by its
     revision; one that is not in it was not read, and carried nothing.
+
+    A revision counts once, by the first deploy of its latest run
+    (`the_first_of_each_run`): its diff is read against the revision that run replaced.
+    Which run that is, every deploy handed in says, those after `by` too.
 
     Several can carry one thing, and the diffs cannot then say which did it: what
     to make of that is the caller's.
     """
     carrying = the_diffs_that_carry(blamed, changed)
+    runs = the_first_of_each_run(deploys)
+    latest_run = {deploy.reference: deploy for deploy in runs}
 
-    return [deploy for deploy in deploys
-            if (by is None or deploy.occurred_at <= by) and deploy.reference in carrying]
+    return [deploy for deploy in runs
+            if deploy.reference in carrying and deploy is latest_run[deploy.reference]
+            and (by is None or deploy.occurred_at <= by)]
 
 
 def the_diffs_that_carry(blamed: Blamed, changed: Mapping[str, Sequence[FileRead]]) -> set[str]:

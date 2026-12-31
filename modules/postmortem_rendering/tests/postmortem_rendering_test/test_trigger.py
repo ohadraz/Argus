@@ -73,7 +73,10 @@ def test_a_deployment_is_the_service_deployed_from_one_revision_to_another() -> 
 
 
 @pytest.mark.unit
-def test_a_deployment_s_revision_read_is_named_as_its_row_names_it_and_opens_its_commit() -> None:
+@pytest.mark.parametrize("as_blamed", [SOME_DEPLOYED_REVISION, SOME_DEPLOYED_REVISION[:7]],
+                         ids=["whole", "short"])
+def test_a_deployment_s_revision_read_is_named_as_its_row_names_it_and_opens_its_commit(
+        as_blamed: str) -> None:
     # Short as the prose and the change's own row write it, and leading where
     # it opens. A revision no change read names has nowhere to lead, and is
     # cut as git cuts one.
@@ -82,7 +85,7 @@ def test_a_deployment_s_revision_read_is_named_as_its_row_names_it_and_opens_its
             some_postmortem := a_postmortem(
                 trigger=Trigger(subject="dont care",
                                 from_state="4c810f2aa1e9a6f3b7c9d0e1f2a3b4c5d6e7f809",
-                                to_state=SOME_DEPLOYED_REVISION,
+                                to_state=as_blamed,
                                 changed_at=None, kind=ChangeKind.DEPLOY),
                 changes_read=[a_deploy_read("P1")])
         ) \

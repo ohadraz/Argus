@@ -6,9 +6,10 @@ requires-python = ">=3.14"
 # Which recorded change did what a candidate blames. The Mitigator says which deploy
 # to return and the write-up which began the incident, and neither may know the
 # other - so the rule is a package of its own that knows only `evidence_contract`,
-# for the deploys and the diffs.
+# for the deploys and the diffs, and `wording`, for what a short sha is short for.
 dependencies = [
     "argus-evidence_contract",
+    "argus-wording",
 ]
 
 
@@ -24,6 +25,7 @@ dev = [
 [tool.uv.sources]
 argus-core = { workspace = true }
 argus-evidence_contract = { workspace = true }
+argus-wording = { workspace = true }
 argus-argus_testkit = { workspace = true }
 
 

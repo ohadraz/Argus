@@ -15,6 +15,7 @@ from evidence_contract import ChangeKind
 from investigation_contract import ChannelReading
 from postmortem_contract import CitedChange, NoTrigger, PostmortemDocument, Trigger, WhyNoTrigger
 from pydantic import BaseModel, ConfigDict
+from wording import A_REVISION, the_revision_named
 
 from postmortem_rendering.formatting import as_revision
 from postmortem_rendering.lines import Line, Role, Run
@@ -227,13 +228,19 @@ def _a_state_of(trigger: Trigger,
 
 
 def the_deploy_read_as(revision: str, postmortem: PostmortemDocument) -> CitedChange | None:
-    """The change read that deployed `revision`, whose row says it - `None`
-    where no change read did.
+    """The change read that deployed `revision`, given whole or by its start, whose
+    row says it - `None` where no change read did, or where several could be meant.
 
     Public because the title names the revision a deployment ran too, and as
     the row says it: one revision said two ways reads as two."""
+    whole = the_revision_named(revision, frozenset(
+        cited.change.reference for cited in postmortem.changes_read
+        if cited.change.kind is ChangeKind.DEPLOY
+        and A_REVISION.fullmatch(cited.change.reference)
+    ))
+
     return next((cited for cited in postmortem.changes_read
-                 if cited.change.reference == revision), None)
+                 if cited.change.reference in (revision, whole)), None)
 
 
 def _a_state(state: str | None, kind: ChangeKind | None) -> str:

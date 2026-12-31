@@ -16,7 +16,13 @@ from datetime import datetime, timedelta
 from typing import Final
 
 from anomaly import the_end_of_the_onset
-from change_attribution import names_the_change, the_deploys_that_carried, the_file_and_key
+from change_attribution import (
+    the_change_it_is,
+    the_changes_named,
+    the_deploys_that_carried,
+    the_file_and_key,
+    the_first_of_each_run,
+)
 from evidence_contract import ChangeEvent, ChangeKind, FileRead, ServiceDependency
 from fix_contract import OpenedPullRequest
 from investigation_contract import ChannelReading
@@ -289,7 +295,9 @@ def trigger_of(evidence: IncidentEvidence) -> Trigger | None:
     when it names the subject, or when it names a whole word of the state the
     candidate moved to: a deployment's subject is the investigation's wording
     about it, and the revision it blames is the state, not the subject - which
-    can name the revision moved *from* as well. `None` where no candidate
+    can name the revision moved *from* as well (`the_changes_named`). A revision synced
+    again while it ran changed nothing, and is dated by the deploy that put it
+    out (`the_first_of_each_run`). `None` where no candidate
     was confirmed, or the one confirmed named no subject: a refuted candidate
     is not a weaker trigger, and the document says none was established rather
     than offering the best of the rest. `None` too where the one confirmed
@@ -317,9 +325,12 @@ def trigger_of(evidence: IncidentEvidence) -> Trigger | None:
     if blamed is None or blamed.subject is None:
         return None
 
+    named = the_changes_named(blamed, evidence.changes)
+    put_out = the_first_of_each_run(_the_deploys_among(evidence.changes))
     to_the_subject = [(position, change)
                       for position, change in enumerate(evidence.changes, start=1)
-                      if names_the_change(blamed, change.reference)]
+                      if change in named
+                      and (change.kind is not ChangeKind.DEPLOY or change in put_out)]
     found = max(_by_the_onset(to_the_subject, evidence) or to_the_subject,
                 key=lambda each: each[1].occurred_at, default=None)
     latest = found[1] if found is not None else None
@@ -332,7 +343,7 @@ def trigger_of(evidence: IncidentEvidence) -> Trigger | None:
     dated = latest or (carrier[1] if carrier is not None else None)
     from_state, to_state = blamed.from_state, blamed.to_state
     if (not moved and latest is not None and latest.kind is ChangeKind.DEPLOY
-            and latest.reference == blamed.subject):
+            and latest.reference == the_change_it_is(blamed.subject, evidence.changes)):
         from_state, to_state = _the_revision_deployed_before(latest, evidence), latest.reference
 
     return Trigger(subject=blamed.subject,
@@ -484,13 +495,17 @@ def _the_deploys_that_carried(blamed: CandidateRecord,
     place among the changes read - whenever it was made."""
     carried = the_deploys_that_carried(
         blamed,
-        [change for change in evidence.changes if change.kind is ChangeKind.DEPLOY],
+        _the_deploys_among(evidence.changes),
         _the_files_each_changed(evidence),
         by=None
     )
 
     return [(position, change) for position, change in enumerate(evidence.changes, start=1)
             if change in carried]
+
+
+def _the_deploys_among(changes: Sequence[ChangeEvent]) -> list[ChangeEvent]:
+    return [change for change in changes if change.kind is ChangeKind.DEPLOY]
 
 
 def _the_files_each_changed(evidence: IncidentEvidence) -> Mapping[str, Sequence[FileRead]]:

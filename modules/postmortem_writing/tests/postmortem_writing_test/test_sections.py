@@ -520,6 +520,80 @@ def test_a_revision_blamed_by_name_moved_from_the_one_deployed_before_it() -> No
 
 
 @pytest.mark.unit
+def test_a_revision_blamed_by_a_short_sha_is_dated_and_said_whole() -> None:
+    the_deploy = "2026-10-15T19:41:00Z"
+
+    Scenario() \
+        .given(
+            evidence := an_evidence_bundle(
+                candidates=[a_candidate("dont care", subject=SOME_REVISION[:7])],
+                changes=[_a_deploy_of(SOME_EARLIER_REVISION, at="2026-10-15T15:41:00Z"),
+                         _a_deploy_of(SOME_REVISION, at=the_deploy)])
+        ) \
+        .when(
+            lambda: (_the_move(trigger_of(evidence)),
+                     getattr(trigger_of(evidence), "changed_at", None))
+        ) \
+        .then(
+            the_answer_was(((SOME_EARLIER_REVISION, SOME_REVISION), parse_iso(the_deploy)))
+        )
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("subject", [SOME_REVISION, SOME_FILE], ids=["the-revision", "its-file"])
+def test_a_revision_synced_again_before_the_onset_is_dated_by_its_first_deploy(
+        subject: str) -> None:
+    # The second sync changed nothing. Dated by it, the trigger named whoever pressed
+    # sync, and blamed by its file it was two deployments' and so nobody's.
+    the_deploy = to_iso(ONSET - timedelta(minutes=30))
+    whoever_deployed_it, whoever_synced_it = "dana", "lee"
+
+    Scenario() \
+        .given(
+            evidence := an_evidence_bundle(
+                onset_at=ONSET,
+                candidates=[a_candidate("dont care", subject=subject,
+                                        tested=True, result=Verdict.CONFIRMED)],
+                changes=[_a_deploy_of(SOME_EARLIER_REVISION,
+                                      at=to_iso(ONSET - timedelta(minutes=60))),
+                         _a_deploy_of(SOME_REVISION, at=the_deploy, actor=whoever_deployed_it),
+                         _a_deploy_of(SOME_REVISION, at=to_iso(ONSET - timedelta(minutes=5)),
+                                      actor=whoever_synced_it)],
+                deployment_changes=[_what_the_deploy_of(SOME_REVISION, _A_CHANGE)])
+        ) \
+        .when(
+            lambda: (getattr(trigger_of(evidence), "changed_at", None),
+                     getattr(trigger_of(evidence), "actor", None))
+        ) \
+        .then(
+            the_answer_was((parse_iso(the_deploy), whoever_deployed_it))
+        )
+
+
+@pytest.mark.unit
+def test_a_revision_deployed_again_over_another_is_dated_by_the_latest_time_by_the_onset() -> None:
+    the_return = to_iso(ONSET - timedelta(minutes=5))
+
+    Scenario() \
+        .given(
+            evidence := an_evidence_bundle(
+                onset_at=ONSET,
+                candidates=[a_candidate("dont care", subject=SOME_REVISION,
+                                        tested=True, result=Verdict.CONFIRMED)],
+                changes=[_a_deploy_of(SOME_REVISION, at=to_iso(ONSET - timedelta(minutes=60))),
+                         _a_deploy_of(SOME_EARLIER_REVISION,
+                                      at=to_iso(ONSET - timedelta(minutes=30))),
+                         _a_deploy_of(SOME_REVISION, at=the_return)])
+        ) \
+        .when(
+            lambda: getattr(trigger_of(evidence), "changed_at", None)
+        ) \
+        .then(
+            the_answer_was(parse_iso(the_return))
+        )
+
+
+@pytest.mark.unit
 def test_a_flag_switched_between_two_deploys_is_not_what_the_second_replaced() -> None:
     # The change just before a deploy need not be a deploy, and only a deploy puts out
     # a revision that another can replace.

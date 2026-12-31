@@ -83,6 +83,11 @@ class Refusal(StrEnum):
     # incident began: the platform goes back from the newest, so it would take that one
     # away, which may hold a repair, and return the service to the one that is blamed.
     DEPLOYED_AGAIN_SINCE = "deployed-again-since"
+    # A rollback answers the candidate, and the newest deployment is not the one it
+    # blames: what a rollback takes away is somebody's other change, and the blamed one
+    # still runs under whatever it returns to. Not the one above, whose sentence says when
+    # the newest came and where a rollback lands, and both can be false here.
+    NEWEST_DEPLOY_NOT_BLAMED = "newest-deploy-not-blamed"
     # The cause is known and the fault is in a service another company runs, which
     # nothing Argus may do reaches. Another silence that reaches the gate with
     # no action, and a different thing to say to whoever picks the incident up:
@@ -161,6 +166,13 @@ RECOMMENDED_RATHER_THAN_TAKEN: Final = frozenset({
     Refusal.THE_SERVICE_CAME_BACK
 })
 
+# The refusals that are about two revisions, the one blamed and the one that runs: the
+# event carries the pair, and narration says it after the sentence (`which_revisions`).
+NAMES_TWO_REVISIONS: Final = frozenset({
+    Refusal.DEPLOYED_AGAIN_SINCE,
+    Refusal.NEWEST_DEPLOY_NOT_BLAMED
+})
+
 # Why Argus refused, in the one sentence the timeline, a candidate's row and
 # the review all say it in - three spellings of one reason read as three
 # reasons. Each carries its own subject, so it reads after "Refused to act - ",
@@ -201,6 +213,11 @@ _WHY_IT_WAS_REFUSED = {
     Refusal.DEPLOYED_AGAIN_SINCE: "another revision was deployed after the incident began, so "
                                   "a rollback would return the service to the one the "
                                   "candidate blames",
+    # What a rollback would do, so nobody sent to finish the job by hand rolls back once
+    # and thinks it done.
+    Refusal.NEWEST_DEPLOY_NOT_BLAMED: "the newest deployment is not the one the candidate "
+                                      "blames, so a rollback would take another change away "
+                                      "and leave that one in place",
     # Said as what it is rather than as an absence. These two are Argus having
     # understood the incident and taking nothing for it - a reader who took
     # either for a thin investigation would go looking for evidence instead of
@@ -293,8 +310,8 @@ def whose_open_change(open_in: str | None, refused_in: str) -> str:
 
 
 def which_revisions(deployed: DeployedAgain | None) -> str:
-    """What is said after a `DEPLOYED_AGAIN_SINCE` refusal's sentence: the revision the
-    incident began with and the one that runs, or nothing where neither was kept."""
+    """What is said after the sentence of a refusal in `NAMES_TWO_REVISIONS`: the revision
+    the incident began with and the one that runs, or nothing where neither was kept."""
     return ("" if deployed is None else
             f" - [{deployed.began_with}] is blamed, and [{deployed.running}] is running")
 

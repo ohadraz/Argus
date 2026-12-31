@@ -696,6 +696,7 @@ version = "0.1.0"
 source = { editable = "modules/change_attribution" }
 dependencies = [
     { name = "argus-evidence-contract" },
+    { name = "argus-wording" },
 ]
 
 [package.dev-dependencies]
@@ -705,7 +706,10 @@ dev = [
 ]
 
 [package.metadata]
-requires-dist = [{ name = "argus-evidence-contract", editable = "modules/evidence_contract" }]
+requires-dist = [
+    { name = "argus-evidence-contract", editable = "modules/evidence_contract" },
+    { name = "argus-wording", editable = "modules/wording" },
+]
 
 [package.metadata.requires-dev]
 dev = [

@@ -690,19 +690,7 @@ def test_a_candidate_whose_change_may_have_been_made_is_not_one_nobody_tried(
 
 @pytest.mark.unit
 @pytest.mark.parametrize("refusal", [
-    Refusal.CARRIED_BY_SEVERAL_DEPLOYS,
-    Refusal.FLAG_HISTORY_NOT_READ,
-    Refusal.DEPLOY_HISTORY_NOT_READ,
-    Refusal.NEITHER_HISTORY_READ,
-    Refusal.PLACEMENT_NOT_READ,
-    Refusal.WOULD_UNDO_A_MEANT_CHANGE,
-    Refusal.NOT_A_GENERIC_MITIGATION,
-    Refusal.OUTSIDE_WHAT_ARGUS_MAY_TOUCH,
-    Refusal.SOMEBODY_ELSES_SERVICE,
-    Refusal.NOTHING_COULD_CONFIRM_IT,
-    Refusal.METRICS_NOT_READ,
-    Refusal.THE_SERVICE_CAME_BACK,
-    Refusal.SUBJECT_ALREADY_OPEN
+    refusal for refusal in Refusal if refusal is not Refusal.NO_MITIGATION_PROPOSED
 ], ids=lambda refusal: refusal.value)
 def test_an_analysis_whose_leader_was_not_argus_s_to_test_says_why_and_is_left_for_a_person(
         refusal: Refusal) -> None:

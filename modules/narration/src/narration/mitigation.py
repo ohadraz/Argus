@@ -25,6 +25,7 @@ from incident_events import (
     VerdictReached,
 )
 from mitigation_contract import (
+    NAMES_TWO_REVISIONS,
     ActionType,
     Refusal,
     Verdict,
@@ -238,7 +239,7 @@ def _said_of_action_refused(event: ActionRefused) -> Said:
     if event.refusal is Refusal.SUBJECT_ALREADY_OPEN:
         text += whose_open_change(event.open_in, event.incident_id)
 
-    if event.refusal is Refusal.DEPLOYED_AGAIN_SINCE:
+    if event.refusal in NAMES_TWO_REVISIONS:
         text += which_revisions(event.deployed_again)
 
     return Said(who=who, text=text, emphasis=emphasis)

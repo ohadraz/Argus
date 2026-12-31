@@ -151,6 +151,14 @@ def with_no_action_tried_too_often(raw: Stored) -> Stored:
     return raw
 
 
+def from_before_a_blamed_deploy_was_compared(raw: Stored) -> Stored:
+    """A refusal stored before a rollback could be refused because the newest deployment is
+    not the one blamed. It stands as it was written: every reason it could give is one
+    still. The step is for the reader of the release before, which cannot read the new
+    one."""
+    return raw
+
+
 def of_no_said_urgency(raw: Stored) -> Stored:
     """An alert's receipt stored before an alert said how soon it is walked. It stands as it was
     written: an alert that says nothing of that is read as one whose sender said
@@ -176,7 +184,8 @@ STEPS_TAKEN: Final[Mapping[type[Event], tuple[Upcaster, ...]]] = {
     ActionRefused: (with_no_record_unread, with_no_metrics_unread,
                     with_no_flag_changed_only_since, with_no_service_back_first,
                     from_before_a_newer_deploy_refused,
-                    with_no_action_tried_too_often)
+                    with_no_action_tried_too_often,
+                    from_before_a_blamed_deploy_was_compared)
 }
 
 # What each kind of event can hold, as one word that changes when that does
@@ -203,7 +212,7 @@ HELD_AT: Final[Mapping[str, tuple[int, str]]] = {
     "anchored-on-the-alarm": (1, "45ff7c27091a"),
     "hypothesis-formed": (1, "1e131eb28580"),
     "candidate-selected": (1, "92abd192bbba"),
-    "action-refused": (7, "3fce5ad1b6c5"),
+    "action-refused": (8, "77ca549ac5f1"),
     "action-recommended": (1, "18d0f2bb30b1"),
     "alarm-disproven": (1, "ed9955cd5eff"),
     "platform-unavailable": (1, "8973ea529199"),

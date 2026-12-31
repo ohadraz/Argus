@@ -119,6 +119,7 @@ from mitigation_contract.planned import (
     Planned,
 )
 from mitigation_contract.refusal import (
+    NAMES_TWO_REVISIONS,
     RECOMMENDED_RATHER_THAN_TAKEN,
     DeployedAgain,
     Refusal,
@@ -237,6 +238,7 @@ __all__ = [
     "HowItStands",
     "Leaves",
     "Made",
+    "NAMES_TWO_REVISIONS",
     "NotMade",
     "OnAFlag",
     "OnAService",

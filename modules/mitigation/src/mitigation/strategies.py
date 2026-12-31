@@ -31,9 +31,11 @@ from typing import Protocol
 
 from anomaly import the_end_of_the_onset
 from change_attribution import (
-    names_the_change,
+    the_change_it_is,
+    the_changes_named,
     the_deploys_that_carried,
     the_diffs_that_carry,
+    the_first_of_each_run,
 )
 from evidence_contract import ChangeEvent, FileRead, FlagChange, the_changed_file_it_names
 from investigation_contract import FailureMode, Hypothesis
@@ -68,7 +70,7 @@ __all__ = [
     "ScaleOutStrategy",
     "Strategies",
     "UndoTheRecordedChangeStrategy",
-    "deployed_again_since",
+    "deployed_after_the_blamed",
     "Reasons",
     "why_no_mitigation_answers"
 ]
@@ -229,9 +231,8 @@ class RollBackDeploymentStrategy:
     def propose(self,
                 hypothesis: Hypothesis,
                 circumstances: Circumstances) -> Action | Refusal:
-        """The deployment to roll back - the one the incident is about - or
-        `DEPLOYED_AGAIN_SINCE` where another was deployed since it began
-        (`deployed_again_since`).
+        """The deployment to roll back - the one the incident is about - or why not,
+        where the newest is not the one the candidate blames (`_why_the_newest_stays`).
 
         The recorded flag changes are not read. What was deployed is not something a
         flag did, and a flag that happened to move while the broken revision was
@@ -242,10 +243,10 @@ class RollBackDeploymentStrategy:
         and one whose deploys could not be read is still the newest as far as anybody
         knows.
         """
-        if deployed_again_since(hypothesis, circumstances) is not None:
-            return Refusal.DEPLOYED_AGAIN_SINCE
+        refusal = _why_the_newest_stays(hypothesis, circumstances)
 
-        return RollBackDeployment(service=circumstances.service)
+        return refusal if refusal is not None else RollBackDeployment(
+            service=circumstances.service)
 
 
 class RestartDependencyStrategy:
@@ -484,8 +485,8 @@ class UndoTheRecordedChangeStrategy:
         file one recorded revision carried, else why neither.
 
         More than one revision that carried it, and the diffs cannot say which to
-        undo: `CARRIED_BY_SEVERAL_DEPLOYS`. Only those made by the end of the onset
-        are counted, since a later one did not begin the incident and leaves nothing
+        undo: `CARRIED_BY_SEVERAL_DEPLOYS`. Only those that could have begun the incident
+        are counted (`_the_deploys_that_carried_it`), since any other leaves nothing
         to choose between. One the platform did not record is not the deploy a
         rollback of the service returns. Where no revision carried it, the reason is
         the flag revert's own, which looks in every record that was read, unless the
@@ -499,7 +500,7 @@ class UndoTheRecordedChangeStrategy:
                 or flag_revert is Refusal.FLAG_ALREADY_PUT_BACK):
             return flag_revert
 
-        carriers = _the_revisions_that_carried_it(hypothesis, circumstances)
+        carriers = _the_deploys_that_carried_it(hypothesis, circumstances)
 
         if _names_a_revision_to_roll_back(hypothesis, circumstances) or len(carriers) == 1:
             return RollBackDeploymentStrategy().propose(hypothesis, circumstances)
@@ -725,39 +726,84 @@ def _another_record_holds_it(hypothesis: Hypothesis,
     changed, or moving the setting it is. A diff counts whether or not the deploys were
     read, and a deploy whenever it was made, since the record holds one made too late
     to be to blame as well."""
-    return (any(names_the_change(hypothesis, deployment.reference)
-                for deployment in _the_deploys_read(circumstances))
+    return (bool(the_changes_named(hypothesis, _the_deploys_read(circumstances)))
             or _the_file_named(subject, circumstances) is not None
             or bool(the_diffs_that_carry(hypothesis, _the_files_changed(circumstances))))
 
 
-def deployed_again_since(hypothesis: Hypothesis,
-                         circumstances: Circumstances) -> DeployedAgain | None:
-    """The revision the incident is put down to and the one that runs, where they differ
-    and the one that runs was deployed once the incident had begun - or `None`.
+def deployed_after_the_blamed(hypothesis: Hypothesis,
+                              circumstances: Circumstances) -> DeployedAgain | None:
+    """The revision the candidate blames and the one that runs, where they differ - or
+    `None`, and `None` too where several carried what it blames, since nobody can tell
+    which of them it was."""
+    blamed = _the_blamed_that_a_rollback_would_leave(hypothesis, circumstances)
 
-    What it is put down to is the newest recorded deploy the candidate names, and
-    where it names none the newest made by the end of the onset. `None` where nothing
-    says which that is, nothing dates the incident, or its own is the one deployed since:
-    a deploy is dated as it lands, which can be after the first minute it broke. Where
-    the readings stop at the onset only a candidate's own word says it, since what ended
-    them may have come after that minute.
-    """
-    deploys = _the_deploys_read(circumstances)
+    if len(blamed) != 1:
+        return None
+
+    return DeployedAgain(began_with=blamed[0].reference,
+                         running=_the_deploys_read(circumstances)[-1].reference)
+
+
+def _why_the_newest_stays(hypothesis: Hypothesis, circumstances: Circumstances) -> Refusal | None:
+    """Why the newest deployment is not rolled back, or `None` where nothing says it is
+    not the one blamed.
+
+    That it was deployed since the incident began, and that a rollback returns to the one
+    blamed, is said only where both are true: a revision merely synced again since then
+    was running before, and one between the two is what a rollback would return to."""
+    blamed = _the_blamed_that_a_rollback_would_leave(hypothesis, circumstances)
+
+    if not blamed:
+        return None
+
+    if len(blamed) > 1:
+        return Refusal.CARRIED_BY_SEVERAL_DEPLOYS
+
+    *before, newest = the_first_of_each_run(_the_deploys_read(circumstances))
     end = _the_end_of_its_onset(circumstances)
 
-    if not deploys or end is None or deploys[-1].occurred_at <= end:
-        return None
+    return (Refusal.DEPLOYED_AGAIN_SINCE
+            if end is not None and newest.occurred_at > end
+            and before[-1].reference == blamed[0].reference
+            else Refusal.NEWEST_DEPLOY_NOT_BLAMED)
 
-    named = [deploy for deploy in deploys if names_the_change(hypothesis, deploy.reference)]
-    by_the_onset = ([] if circumstances.readings_stop_at_the_onset else
-                    [deploy for deploy in deploys if deploy.occurred_at <= end])
-    blamed = named or by_the_onset
 
-    if not blamed or blamed[-1].reference == deploys[-1].reference:
-        return None
+def _the_blamed_that_a_rollback_would_leave(hypothesis: Hypothesis,
+                                            circumstances: Circumstances) -> list[ChangeEvent]:
+    """The deployment the candidate blames, where the newest is another - none where it is
+    the newest, or nothing says which it is, and several where several carried it.
 
-    return DeployedAgain(began_with=blamed[-1].reference, running=deploys[-1].reference)
+    The newest of those it names. Where it names none, those that carried the setting or
+    the file it blames. Where none did, the newest that ran by the end of the onset, and
+    then only where one was deployed since: everything made by then could have begun the
+    incident, and the platform goes back from the newest of it. Not where the readings
+    stop at the onset, since what ended them may have come after that minute."""
+    deploys = the_first_of_each_run(_the_deploys_read(circumstances))
+
+    if not deploys:
+        return []
+
+    named = the_changes_named(hypothesis, deploys)
+    blamed = (named or _the_deploys_that_carried_it(hypothesis, circumstances)
+              or _the_newest_by_the_onset(deploys, circumstances))
+
+    if deploys[-1].reference in {deploy.reference for deploy in blamed}:
+        return []
+
+    return named[-1:] or blamed
+
+
+def _the_newest_by_the_onset(deploys: Sequence[ChangeEvent],
+                             circumstances: Circumstances) -> list[ChangeEvent]:
+    """The newest of `deploys` made by the end of the onset, none where nothing dates it
+    or the readings stop there."""
+    end = _the_end_of_its_onset(circumstances)
+
+    if end is None or circumstances.readings_stop_at_the_onset:
+        return []
+
+    return [deploy for deploy in deploys if deploy.occurred_at <= end][-1:]
 
 
 def _the_deploys_read(circumstances: Circumstances) -> Sequence[ChangeEvent]:
@@ -780,24 +826,24 @@ def _names_a_revision_to_roll_back(hypothesis: Hypothesis, circumstances: Circum
     its subject, or as the state it moved to where that was deployed by the end of
     the onset - one deployed since then did not begin the incident."""
     end = _the_end_of_its_onset(circumstances)
+    deploys = _the_deploys_read(circumstances)
+    its_subject = the_change_it_is(hypothesis.subject, deploys)
 
-    return any(deployment.reference == hypothesis.subject
-               or (names_the_change(hypothesis, deployment.reference)
-                   and (end is None or deployment.occurred_at <= end))
-               for deployment in _the_deploys_read(circumstances))
+    return any(deployment.reference == its_subject
+               or end is None or deployment.occurred_at <= end
+               for deployment in the_changes_named(hypothesis, deploys))
 
 
-def _the_revisions_that_carried_it(hypothesis: Hypothesis,
-                                   circumstances: Circumstances) -> set[str]:
-    """The revisions of the recorded deploys that carried what the candidate
-    blames, made by the end of the onset.
-
-    Revisions rather than deploys: a revision deployed twice is one change to
-    undo."""
-    return {deploy.reference for deploy in the_deploys_that_carried(
+def _the_deploys_that_carried_it(hypothesis: Hypothesis,
+                                 circumstances: Circumstances) -> list[ChangeEvent]:
+    """The recorded deploys that carried what the candidate blames and could have begun the
+    incident: those made by the end of its onset, and every one where nothing dates it or
+    the readings stop there, since what ended them may have come after that minute."""
+    return the_deploys_that_carried(
         hypothesis, _the_deploys_read(circumstances), _the_files_changed(circumstances),
-        by=_the_end_of_its_onset(circumstances)
-    )}
+        by=(None if circumstances.readings_stop_at_the_onset
+            else _the_end_of_its_onset(circumstances))
+    )
 
 
 def _the_files_changed(circumstances: Circumstances) -> dict[str, Sequence[FileRead]]:

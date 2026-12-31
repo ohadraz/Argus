@@ -137,41 +137,6 @@ def review_of(document: PostmortemDocument,
     ]
 
 
-# The refusals that hold the leading candidate's test back at a boundary of
-# Argus's, each said in its own sentence - the refusals send a reader to
-# different people, and one sentence for all of them misstates most. A change
-# the candidate named and the record does not hold is one: the analysis said
-# what to undo, and undoing it without the record is a person's. One that
-# several deploys carried is another, and choosing between them is a person's
-# too. So is one for a record nobody could read: the analysis named its cause,
-# and undoing it without the record is a person's as well. A flag somebody put
-# back first is one as well: Argus had nothing left to undo. So is a flag that
-# changed only since the incident began, whose earlier change is a person's to find. Not
-# `NO_MITIGATION_PROPOSED`, which is evidence missing - an analysis short of what
-# it needed. One the metrics could not be read for is one: the action
-# stands, and a person can take it. So is one the service came back before. The claim's
-# refusal is one too: another change of Argus's to the subject may still stand, and
-# Argus does not act beside it.
-_HELD_AT_A_BOUNDARY: Final = frozenset({
-    Refusal.NAMED_CHANGE_NOT_RECORDED,
-    Refusal.CARRIED_BY_SEVERAL_DEPLOYS,
-    Refusal.FLAG_HISTORY_NOT_READ,
-    Refusal.DEPLOY_HISTORY_NOT_READ,
-    Refusal.NEITHER_HISTORY_READ,
-    Refusal.PLACEMENT_NOT_READ,
-    Refusal.FLAG_ALREADY_PUT_BACK,
-    Refusal.FLAG_CHANGED_ONLY_SINCE,
-    Refusal.DEPLOYED_AGAIN_SINCE,
-    Refusal.WOULD_UNDO_A_MEANT_CHANGE,
-    Refusal.NOT_A_GENERIC_MITIGATION,
-    Refusal.OUTSIDE_WHAT_ARGUS_MAY_TOUCH,
-    Refusal.SOMEBODY_ELSES_SERVICE,
-    Refusal.NOTHING_COULD_CONFIRM_IT,
-    Refusal.METRICS_NOT_READ,
-    Refusal.THE_SERVICE_CAME_BACK,
-    Refusal.SUBJECT_ALREADY_OPEN
-})
-
 NONE_TRIED: Final = "no candidate was confirmed - none was tried"
 
 
@@ -186,7 +151,9 @@ def _the_leader_s_refusal(document: PostmortemDocument) -> Refusal | None:
     """
     refused = next((step.refused for step in document.resolution if step.refused), None)
 
-    return refused if refused in _HELD_AT_A_BOUNDARY else None
+    # Evidence missing is an analysis short of what it needed. Every other reason is a
+    # boundary of Argus's, whose next step is a person's.
+    return refused if refused is not Refusal.NO_MITIGATION_PROPOSED else None
 
 
 def _what_would_confirm_a_held_test(document: PostmortemDocument, held: Refusal) -> str:

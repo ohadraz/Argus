@@ -543,16 +543,18 @@ ignore_imports = [
 unmatched_ignore_imports_alerting = "warn"
 
 [[tool.importlinter.contracts]]
-name = "change_attribution says which deploy did it and knows only the evidence"
+name = "change_attribution says which deploy did it and knows only the evidence and wording"
 type = "forbidden"
 source_modules = ["change_attribution"]
 forbidden_modules = ["*"]
 # The Mitigator and the write-up both ask it, and neither may know the other, so
 # whatever it imports each of them installs. The evidence's contract, for the
-# deploys and the diffs it reads. Not `anomaly`: the end of the onset is handed
-# in, since when an incident began is that package's to say.
+# deploys and the diffs it reads, and `wording`, which depends on nothing, for what a
+# short sha is short for. Not `anomaly`: the end of the onset is handed in, since when
+# an incident began is that package's to say.
 ignore_imports = [
     "change_attribution.** -> evidence_contract",
+    "change_attribution.** -> wording",
 ]
 unmatched_ignore_imports_alerting = "warn"
 

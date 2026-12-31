@@ -110,7 +110,7 @@ from mitigation.strategies import (
     RestartServiceStrategy,
     ScaleOutStrategy,
     Strategies,
-    deployed_again_since,
+    deployed_after_the_blamed,
     why_no_mitigation_answers,
 )
 from mitigation.tier_ports import PerformingWrites, PuttingBack
@@ -168,7 +168,7 @@ __all__ = [
     "WatchWhatWasPerformed",
     "WhetherItWasMade",
     "arrival_of",
-    "deployed_again_since",
+    "deployed_after_the_blamed",
     "fetch_recent_deployments",
     "fetch_recent_flag_changes",
     "has_come_back",

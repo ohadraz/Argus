@@ -13,10 +13,11 @@ import pytest
 from argus_testkit import Assertion, Scenario
 from argus_testkit.assertions import the_answer_was
 from change_attribution import (
-    names_the_change,
+    the_changes_named,
     the_deploys_that_carried,
     the_diffs_that_carry,
     the_file_and_key,
+    the_first_of_each_run,
 )
 from core import parse_iso
 from evidence_contract import ChangeEvent, ChangeKind, FileRead
@@ -43,6 +44,16 @@ class _Candidate(NamedTuple):
 
 
 THE_SETTING_BLAMED = _Candidate(f"{SOME_FILE}:cache.port", "6379", "6380")
+
+
+def _a_deploy_of(revision: str, at: str = BEFORE_IT) -> ChangeEvent:
+    return ChangeEvent(kind=ChangeKind.DEPLOY, occurred_at=parse_iso(at), reference=revision,
+                       summary="dont-care-summary")
+
+
+def _a_switch_of(flag: str, at: str = BEFORE_IT) -> ChangeEvent:
+    return ChangeEvent(kind=ChangeKind.FLAG_TOGGLE, occurred_at=parse_iso(at), reference=flag,
+                       summary="dont-care-summary")
 
 
 @pytest.mark.unit
@@ -156,19 +167,92 @@ def test_a_candidate_that_says_too_little_blames_no_deploy(blamed: _Candidate) -
 @pytest.mark.unit
 @pytest.mark.parametrize(("blamed", "named"), [
     (_Candidate(SOME_REVISION), True),
+    (_Candidate(SOME_REVISION[:7]), True),
+    (_Candidate(SOME_REVISION[:6]), False),
     (_Candidate("the month total", "kept", f"dropped by {SOME_REVISION}."), True),
+    (_Candidate("the month total", "kept", f"dropped by {SOME_REVISION[:7]}."), True),
     (_Candidate("the month total", SOME_REVISION, ANOTHER_REVISION), False),
     (_Candidate("the month total", "kept", f"{SOME_REVISION}0"), False),
     (_Candidate(f"the deploy of {SOME_REVISION}"), False),
     (_Candidate(None), False)
-], ids=["as-its-subject", "in-the-state-it-moved-to", "in-the-state-it-left",
-        "inside-a-longer-name", "in-the-words-of-its-subject", "naming-nothing"])
+], ids=["as-its-subject", "by-a-short-sha", "by-a-start-too-short-to-be-one",
+        "in-the-state-it-moved-to", "by-a-short-sha-in-the-state-it-moved-to",
+        "in-the-state-it-left", "inside-a-longer-name", "in-the-words-of-its-subject",
+        "naming-nothing"])
 def test_a_change_is_named_by_the_subject_or_by_the_state_it_moved_to(
         blamed: _Candidate, *, named: bool) -> None:
     Scenario() \
         .given(blamed) \
-        .when(lambda: names_the_change(blamed, SOME_REVISION)) \
-        .then(the_answer_was(named))
+        .when(lambda: the_changes_named(blamed, [_a_deploy_of(SOME_REVISION)])) \
+        .then(_they_are_of(*([SOME_REVISION] if named else [])))
+
+
+@pytest.mark.unit
+def test_a_start_that_two_revisions_share_names_neither() -> None:
+    a_rival = f"{SOME_REVISION[:7]}{ANOTHER_REVISION[7:]}"
+
+    Scenario() \
+        .given(deploys := [_a_deploy_of(SOME_REVISION), _a_deploy_of(a_rival)]) \
+        .when(lambda: the_changes_named(_Candidate(SOME_REVISION[:7]), deploys)) \
+        .then(_they_are_of())
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("subject", "changes"), [
+    ("new-checkout", [_a_switch_of("new-checkout-v2")]),
+    ("release-1", [_a_deploy_of("release-10")])
+], ids=["a-flag", "a-deploy-of-no-commit"])
+def test_a_name_that_starts_another_s_is_no_short_form_of_it(
+        subject: str, changes: list[ChangeEvent]) -> None:
+    Scenario() \
+        .given(changes) \
+        .when(lambda: the_changes_named(_Candidate(subject), changes)) \
+        .then(_they_are_of())
+
+
+@pytest.mark.unit
+def test_every_change_of_what_is_named_is_named_in_their_order() -> None:
+    some_flag = "new-checkout"
+    changes = [_a_switch_of(some_flag, at=BEFORE_IT), _a_deploy_of(SOME_REVISION, at=AT_IT),
+               _a_switch_of(some_flag, at=AFTER_IT)]
+
+    Scenario() \
+        .given(changes) \
+        .when(lambda: the_changes_named(_Candidate(some_flag), changes)) \
+        .then(the_answer_was([changes[0], changes[2]]))
+
+
+@pytest.mark.unit
+def test_a_revision_standing_through_several_syncs_began_at_the_first_of_them() -> None:
+    deploys = [_a_deploy_of(SOME_REVISION, at=BEFORE_IT), _a_deploy_of(SOME_REVISION, at=AT_IT),
+               _a_deploy_of(ANOTHER_REVISION, at=AT_IT), _a_deploy_of(SOME_REVISION, at=AFTER_IT)]
+
+    Scenario() \
+        .given(deploys) \
+        .when(lambda: the_first_of_each_run(deploys)) \
+        .then(the_answer_was([deploys[0], deploys[2], deploys[3]]))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("deployed", "by", "credited"), [
+    ([(ANOTHER_REVISION, BEFORE_IT), (SOME_REVISION, BEFORE_IT), (SOME_REVISION, AT_IT)],
+     THE_MOMENT, 1),
+    ([(SOME_REVISION, BEFORE_IT), (SOME_REVISION, AFTER_IT)], THE_MOMENT, 0),
+    ([(SOME_REVISION, BEFORE_IT), (ANOTHER_REVISION, AT_IT), (SOME_REVISION, AFTER_IT)],
+     None, 2),
+    ([(SOME_REVISION, BEFORE_IT), (ANOTHER_REVISION, AT_IT), (SOME_REVISION, AFTER_IT)],
+     THE_MOMENT, None)
+], ids=["synced-again", "synced-again-after-the-moment", "deployed-again-over-another",
+        "deployed-again-over-another-after-the-moment"])
+def test_a_revision_carried_it_once_from_when_its_latest_run_began(
+        deployed: list[tuple[str, str]], by: datetime | None, credited: int | None) -> None:
+    # The diff read is of its latest run, against the revision that one replaced.
+    deploys = [_a_deploy_of(revision, at=at) for revision, at in deployed]
+
+    Scenario() \
+        .given(changed := {SOME_REVISION: [_a_file_with(THE_SETTING_MOVED)]}) \
+        .when(lambda: the_deploys_that_carried(THE_SETTING_BLAMED, deploys, changed, by=by)) \
+        .then(the_answer_was([] if credited is None else [deploys[credited]]))
 
 
 @pytest.mark.unit
@@ -189,11 +273,6 @@ def test_a_subject_is_read_as_the_file_it_names_and_the_key_in_it(
         .given(changed := {SOME_REVISION: [_a_file_with(THE_SETTING_MOVED)]}) \
         .when(lambda: the_file_and_key(subject, changed)) \
         .then(the_answer_was(file_and_key))
-
-
-def _a_deploy_of(revision: str, at: str = BEFORE_IT) -> ChangeEvent:
-    return ChangeEvent(kind=ChangeKind.DEPLOY, occurred_at=parse_iso(at), reference=revision,
-                       summary="dont-care-summary")
 
 
 def _a_file_with(moved: list[str]) -> FileRead:

@@ -23,10 +23,12 @@ The system SHALL choose the mitigation for silent data corruption from the chang
 the candidate names, as the record holds it: a recorded flag the candidate names
 is answered by putting the flag back, and a recorded revision it names, or a file
 or a setting in one that exactly one recorded revision changed - among those
-deployed by the end of the onset where there is one, and a revision deployed
-twice counting once - by returning the deployment. Where the candidate names no
-recorded change, the system SHALL propose nothing, even with a change in the
-record.
+deployed by the end of the onset where there is one and the readings do not stop at
+it, and a revision deployed twice counting once - by returning the deployment, where
+that deployment is the newest. Where it is not, returning the newest would leave it in
+place, and the system SHALL propose nothing and say so (`deployment-rollback-mitigation`).
+Where the candidate names no recorded change, the system SHALL propose nothing, even with
+a change in the record.
 
 Every other mode determines its action, because the mode is itself a statement
 about what kind of thing went wrong. This one does not: it says the data is
@@ -48,9 +50,15 @@ not have caused.
 
 #### Scenario: A recorded deployment the candidate names is answered by the rollback
 - **GIVEN** a candidate naming silent data corruption and a deployment's revision,
-  an empty flag history, and a deploy history holding that deployment
+  an empty flag history, and a deploy history whose newest is that deployment
 - **WHEN** Mitigation proposes an action
 - **THEN** it is the rollback of the alerting service's deployment
+
+#### Scenario: A deployment the candidate names under a newer one proposes nothing
+- **GIVEN** a candidate naming silent data corruption and a deployment's revision, and
+  a deploy history holding that deployment and a newer one of another revision
+- **WHEN** Mitigation proposes an action
+- **THEN** it proposes none, because the newest deployment is not the one blamed
 
 #### Scenario: A change the candidate does not name proposes nothing
 - **GIVEN** a candidate naming silent data corruption and no recorded change, and
@@ -81,7 +89,8 @@ candidate chosen and the action proposed must be reasoned from one account of
 what changed. A deploy history that could not be read SHALL be kept as unread in
 the walk's state and SHALL reach Mitigation as unread: a candidate naming no
 change that was read is then refused for the record nobody could read, and no
-strategy that ignores the history SHALL change its answer because of it.
+other mode SHALL be refused because of it: a rollback asks the history only whether
+the newest deployment is the one blamed, and unread it is as far as anybody knows.
 
 #### Scenario: Both callers see the same deployments
 - **GIVEN** a round whose deploy history holds a deployment
@@ -107,7 +116,8 @@ strategy that ignores the history SHALL change its answer because of it.
 - **THEN** it proposes none, because neither the history of the flags nor the
   history of the deploys could be read
 
-#### Scenario: Other modes are unaffected by the deploy history
-- **GIVEN** a candidate naming any mode other than silent data corruption
-- **WHEN** Mitigation proposes an action with and without a deployment recorded
-- **THEN** the two proposals are the same
+#### Scenario: Other modes are answered though the deploy history was not read
+- **GIVEN** a candidate naming any mode other than silent data corruption that a
+  mitigation answers
+- **WHEN** Mitigation proposes an action and the deploy history could not be read
+- **THEN** it proposes what it would with no deployment recorded

@@ -500,8 +500,12 @@ def test_a_candidate_naming_a_flag_somebody_has_put_back_is_said_to_be_that(
 
 
 @pytest.mark.unit
+@pytest.mark.parametrize(("ran_since", "refusal"), [
+    (timedelta(minutes=8), Refusal.DEPLOYED_AGAIN_SINCE),
+    (timedelta(0), Refusal.NEWEST_DEPLOY_NOT_BLAMED)
+], ids=["deployed-since-the-onset", "deployed-by-the-onset"])
 def test_a_rollback_refused_for_a_later_deploy_names_the_blamed_revision_and_the_running_one(
-    record_outcome: MagicMock
+    record_outcome: MagicMock, ran_since: timedelta, refusal: Refusal
 ) -> None:
     # A person chooses between going back twice and going forward, and cannot from a line
     # that says only that something else was deployed.
@@ -519,7 +523,7 @@ def test_a_rollback_refused_for_a_later_deploy_names_the_blamed_revision_and_the
                 whose_deploys_were=[
                     a_deployment().model_copy(update={"reference": revision, "occurred_at": at})
                     for revision, at in ((the_blamed, the_onset),
-                                         (the_running, the_onset + timedelta(minutes=8)))
+                                         (the_running, the_onset + ran_since))
                 ]
             )
         ) \
@@ -528,7 +532,7 @@ def test_a_rollback_refused_for_a_later_deploy_names_the_blamed_revision_and_the
                                      admit=_a_kind_argus_may_take(),
                                      **_gated_with(publisher=published.append))) \
         .then(all_of(
-            _the_refusal_was_published(Refusal.DEPLOYED_AGAIN_SINCE, published),
+            _the_refusal_was_published(refusal, published),
             _the_revisions_published_are(
                 DeployedAgain(began_with=the_blamed, running=the_running), published)
         ))
