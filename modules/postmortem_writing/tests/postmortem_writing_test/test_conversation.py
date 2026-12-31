@@ -3062,6 +3062,39 @@ def test_a_rule_out_resting_on_argus_s_read_arrives_said_by_the_record() -> None
 
 
 @pytest.mark.unit
+def test_a_figure_in_digits_in_a_rule_out_said_by_the_record_is_not_sent_back() -> None:
+    # Code says the rule-out from the read it cites, so the model's words in it
+    # reach no reader, and a rule they break is worth no second answer.
+    asks: Kept[Transcript] = Kept()
+    the_changes_read = a_timeline_entry(READ_NO_CHANGES, at=DONT_CARE_READ_AT,
+                                        who=INVESTIGATOR, kind=CHANGES_RETRIEVED,
+                                        rules_out=NO_CHANGE_OF_ANY_KIND)
+
+    Scenario() \
+        .given(
+            a_model := a_model_answering_in_turn(
+                an_answer(causal_chain=[
+                    {STEP_FIELD: DONT_CARE_STEP, CITES_FIELD: [THE_FIRST_ROW],
+                     RULED_OUT_FIELD: [{WHAT_FIELD: f"None of the {A_FIGURE_IN_DIGITS} changes.",
+                                        CITES_FIELD: [THE_FIRST_ROW]}]}]),
+                recording_into=asks)
+        ) \
+        .when(
+            lambda: answer_worth_writing(a_model,
+                                         an_evidence_bundle(timeline=[the_changes_read]),
+                                         a_measured_incident(),
+                                         **asked_as_usual())
+        ) \
+        .then(
+            all_of(
+                _was_asked(asks),
+                _found_no_fault(),
+                _its_rule_out_said_by_the_record()
+            )
+        )
+
+
+@pytest.mark.unit
 def test_a_figure_in_digits_in_an_item_said_as_its_row_is_not_sent_back() -> None:
     # Code says the item as its row, so the model's words in it reach no
     # reader: sent back for a pull request's number in digits there, a

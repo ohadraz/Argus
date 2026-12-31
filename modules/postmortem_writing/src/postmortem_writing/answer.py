@@ -114,6 +114,22 @@ THE_CAUSE_FIELDS: Final = frozenset({
 })
 
 
+def the_place_of(field: str, *within: str | int) -> str:
+    """Where a sentence of the answer stands: its field, then what finds it in
+    there - its position in a list, counted from 1, or the lead it answers, and
+    the part of that entry it is.
+
+    The one spelling: the checks, the judge's request and the review find a
+    sentence by it, so each has to say it alike. Read by the judge's model.
+    """
+    return " ".join(str(part) for part in (field, *within))
+
+
+def the_field_of(place: str) -> str:
+    """The field a place is in, as `the_place_of` spelled it."""
+    return place.split(" ")[0]
+
+
 class SubmittedRuledOut(BaseModel):
     """Something else the record ruled out, as the model wrote it, and the
     labels of what ruled it out - or, where it rests on Argus's own reads
@@ -277,27 +293,28 @@ class SubmittedPostmortem(BaseModel):
                                          (STOPS_THE_HARM_FIELD, self.stops_the_harm),
                                          (WHY_IT_DID_NOT_HELP_FIELD, self.why_it_did_not_help))
                     if prose is not None)
-        yield from ((f"{ASSUMPTIONS_FIELD} {position}", assumption)
+        yield from ((the_place_of(ASSUMPTIONS_FIELD, position), assumption)
                     for position, assumption in enumerate(self.assumptions, start=1))
-        yield from ((f"{LEAD_EFFECTS_FIELD} {lead}", effect)
+        yield from ((the_place_of(LEAD_EFFECTS_FIELD, lead), effect)
                     for lead, effect in self.lead_effects.items())
         for position, step in enumerate(self.causal_chain or [], start=1):
-            yield f"{CAUSAL_CHAIN_FIELD} {position}", step.step
-            yield from ((f"{CAUSAL_CHAIN_FIELD} {position} {RULED_OUT_FIELD} {ruled_at}",
+            yield the_place_of(CAUSAL_CHAIN_FIELD, position), step.step
+            yield from ((the_place_of(CAUSAL_CHAIN_FIELD, position, RULED_OUT_FIELD, ruled_at),
                          ruled.what)
                         for ruled_at, ruled in enumerate(step.ruled_out, start=1))
         for position, factor in enumerate(self.contributing_factors or [], start=1):
-            yield f"{CONTRIBUTING_FACTORS_FIELD} {position}", factor.factor
-            yield (f"{CONTRIBUTING_FACTORS_FIELD} {position} {HAD_IT_BEEN_OTHERWISE_FIELD}",
+            yield the_place_of(CONTRIBUTING_FACTORS_FIELD, position), factor.factor
+            yield (the_place_of(CONTRIBUTING_FACTORS_FIELD, position,
+                                HAD_IT_BEEN_OTHERWISE_FIELD),
                    factor.had_it_been_otherwise)
-        yield from ((f"{ACTION_ITEMS_FIELD} {position}", item.item)
+        yield from ((the_place_of(ACTION_ITEMS_FIELD, position), item.item)
                     for position, item in enumerate(self.action_items or [], start=1))
 
         if self.lessons is not None:
             for field, said in ((WENT_WELL_FIELD, self.lessons.went_well),
                                 (WENT_WRONG_FIELD, self.lessons.went_wrong),
                                 (GOT_LUCKY_FIELD, self.lessons.got_lucky)):
-                yield from ((f"{field} {position}", lesson)
+                yield from ((the_place_of(field, position), lesson)
                             for position, lesson in enumerate(said, start=1))
 
     def with_each_sentence(self, rewrite: Callable[[str], str]) -> SubmittedPostmortem:

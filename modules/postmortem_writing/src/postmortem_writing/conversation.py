@@ -12,7 +12,7 @@ measured it (`figures_written`).
 from __future__ import annotations
 
 import logging
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from datetime import date
 from enum import StrEnum
 from typing import Final, NamedTuple, assert_never
@@ -49,6 +49,8 @@ from postmortem_writing.answer import (
     WENT_WELL_FIELD,
     WENT_WRONG_FIELD,
     SubmittedPostmortem,
+    SubmittedRuledOut,
+    the_place_of,
 )
 from postmortem_writing.checking import (
     Given,
@@ -593,16 +595,12 @@ def _as_checked(answer: SubmittedPostmortem,
     back for a figure in digits that the document never printed. Each place
     decided on the answer as sent, where the checks count places."""
     named_outside = _named_outside(given.labels)
-    timed_by = answer.went_well_timed_by or []
 
-    return answer.model_copy(update={"said_by_code": frozenset({
-        *(f"{CAUSAL_CHAIN_FIELD} {position} {RULED_OUT_FIELD} {ruled_at}"
-          for position, step in enumerate(answer.causal_chain or [], start=1)
-          for ruled_at, entry in enumerate(step.ruled_out, start=1)
-          if is_said_by_code(entry, given.rows_as_shown, named_outside)),
-        *(f"{WENT_WELL_FIELD} {position}"
-          for position, row in enumerate(timed_by, start=1)
-          if is_said_as_its_row(row, figures, given.rows_as_shown))})})
+    return answer.model_copy(update={"said_by_code": _places_said_by_code(
+        answer,
+        ruled_out=lambda entry: is_said_by_code(entry, given.rows_as_shown, named_outside),
+        as_its_row=lambda row: is_said_as_its_row(row, figures, given.rows_as_shown)
+    )})
 
 
 def _as_the_judge_reads_it(ruled: SubmittedPostmortem,
@@ -621,26 +619,41 @@ def _as_the_judge_reads_it(ruled: SubmittedPostmortem,
     listed beneath (`headings`). Shown the model's words alone, the judge
     flagged as said flat a cause the page calls unverified, and a step the
     page shows as Code-Fix's reading - and shown bare labels, the step still."""
-    timed_by = ruled.went_well_timed_by or []
-    said_by_code = {
-        *(f"{CAUSAL_CHAIN_FIELD} {position} {RULED_OUT_FIELD} {ruled_at}"
-          for position, step in enumerate(ruled.causal_chain or [], start=1)
-          for ruled_at, entry in enumerate(step.ruled_out, start=1) if entry.by_the_record),
-        *(f"{WENT_WELL_FIELD} {position}"
-          for position, row in enumerate(timed_by, start=1)
-          if is_said_as_its_row(row, figures, rows))}
+    said_by_code = _places_said_by_code(
+        ruled,
+        ruled_out=lambda entry: entry.by_the_record,
+        as_its_row=lambda row: is_said_as_its_row(row, figures, rows)
+    )
     as_the_page_shows_it = {
         **({ROOT_CAUSE_FIELD: as_written}
            if (as_written := ruled.root_cause_as_written()) is not None else {}),
-        **{f"{CAUSAL_CHAIN_FIELD} {position}": _beside_its_cites(step.step, step.cites, headings)
+        **{the_place_of(CAUSAL_CHAIN_FIELD, position):
+           _beside_its_cites(step.step, step.cites, headings)
            for position, step in enumerate(ruled.causal_chain or [], start=1) if step.cites},
-        **{f"{CAUSAL_CHAIN_FIELD} {position} {RULED_OUT_FIELD} {ruled_at}":
+        **{the_place_of(CAUSAL_CHAIN_FIELD, position, RULED_OUT_FIELD, ruled_at):
            _beside_its_cites(entry.what, entry.cites, headings)
            for position, step in enumerate(ruled.causal_chain or [], start=1)
            for ruled_at, entry in enumerate(step.ruled_out, start=1) if entry.cites}}
 
     return {place: as_the_page_shows_it.get(place, prose)
             for place, prose in ruled.placed_sentences() if place not in said_by_code}
+
+
+def _places_said_by_code(answer: SubmittedPostmortem,
+                         *,
+                         ruled_out: Callable[[SubmittedRuledOut], bool],
+                         as_its_row: Callable[[str | None], bool]) -> frozenset[str]:
+    """The places in `answer` whose words are code's rather than the model's:
+    each rule-out `ruled_out` holds of, and each item of what went well whose
+    row `as_its_row` holds of."""
+    return frozenset({
+        *(the_place_of(CAUSAL_CHAIN_FIELD, position, RULED_OUT_FIELD, ruled_at)
+          for position, step in enumerate(answer.causal_chain or [], start=1)
+          for ruled_at, entry in enumerate(step.ruled_out, start=1) if ruled_out(entry)),
+        *(the_place_of(WENT_WELL_FIELD, position)
+          for position, row in enumerate(answer.went_well_timed_by or [], start=1)
+          if as_its_row(row))
+    })
 
 
 def _beside_its_cites(said: str, cites: list[str], headings: dict[str, str]) -> str:

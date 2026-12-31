@@ -90,6 +90,7 @@ from postmortem_writing.answer import (
     TIMED_BY_FIELD,
     WENT_WELL_FIELD,
     SubmittedPostmortem,
+    the_place_of,
 )
 from postmortem_writing.figures import (
     BETWEEN_THE_MINUTES_OF_A_SET,
@@ -342,12 +343,12 @@ type _Placed = list[tuple[str, str]]
 
 def _a_step_s_place(position: int) -> str:
     """Where a step of the chain is, for a fault found in it."""
-    return f"{CAUSAL_CHAIN_FIELD} {position}"
+    return the_place_of(CAUSAL_CHAIN_FIELD, position)
 
 
 def _a_factor_s_place(position: int) -> str:
     """Where a contributing factor is, for a fault found in it."""
-    return f"{CONTRIBUTING_FACTORS_FIELD} {position}"
+    return the_place_of(CONTRIBUTING_FACTORS_FIELD, position)
 
 
 def faults_in_the_turn(turn: Turn) -> list[str]:
@@ -552,7 +553,7 @@ def _one_role_said_of_lines_whose_rows_differ(answer: SubmittedPostmortem,
             (STILL_AT_RISK_FIELD, STILL_AT_RISK_FIELD, answer.still_at_risk),
             *((_a_step_s_place(position), CAUSAL_CHAIN_FIELD, step.step)
               for position, step in enumerate(answer.causal_chain or [], start=1)),
-            *((f"{_a_factor_s_place(position)} {field}", field, prose)
+            *((the_place_of(CONTRIBUTING_FACTORS_FIELD, position, field), field, prose)
               for position, factor in enumerate(answer.contributing_factors or [], start=1)
               for field, prose in ((CONTRIBUTING_FACTORS_FIELD, factor.factor),
                                    (HAD_IT_BEEN_OTHERWISE_FIELD,
@@ -816,7 +817,7 @@ def _factors_nothing_answers(answer: SubmittedPostmortem, given: Given) -> _Plac
                               f"answers, in its {ANSWERS_FIELD}")
                       for number in factor.addressed_by if number not in on_record)
 
-    faults.extend((f"{ACTION_ITEMS_FIELD} {position}",
+    faults.extend((the_place_of(ACTION_ITEMS_FIELD, position),
                    f"the action item [{item.item}] answers [{label}], which is not the label "
                    f"of one of your contributing factors")
                   for position, item in enumerate(proposals, start=1)
@@ -1084,7 +1085,7 @@ def _moments_timed_out_of_shape(answer: SubmittedPostmortem, given: Given) -> _P
     faults: _Placed = []
     for position, (item, row) in enumerate(zip(answer.lessons.went_well, answer.went_well_timed_by,
                                                strict=False), start=1):
-        place = f"{WENT_WELL_FIELD} {position}"
+        place = the_place_of(WENT_WELL_FIELD, position)
         if place in answer.said_by_code:
             continue
         if _A_WORKING.search(item):

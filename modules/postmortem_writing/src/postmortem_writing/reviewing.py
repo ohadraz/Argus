@@ -30,7 +30,7 @@ from postmortem_contract import (
     WhatBecame,
 )
 
-from postmortem_writing.answer import WENT_WRONG_FIELD
+from postmortem_writing.answer import WENT_WRONG_FIELD, the_field_of
 from postmortem_writing.conversation import AskingStopped
 from postmortem_writing.labels import is_a_code_reading
 
@@ -262,17 +262,17 @@ def _as_doubted(doubt: FlaggedClaim) -> str:
     facts, and the flag does not say which of the two it fails. Said as a claim
     the record may not hold, a true item that does not belong there sent its
     reader to check a fact the record holds."""
-    if any(_is_an_item_that_went_wrong(field) for field in doubt.fields):
+    if any(_is_an_item_that_went_wrong(place) for place in doubt.fields):
         return ("an item under What went wrong that the record may not hold, or that may "
                 f'not belong there: "{doubt.quote}"')
 
     return f'a claim the record may not hold: "{doubt.quote}"'
 
 
-def _is_an_item_that_went_wrong(field: str) -> bool:
-    """Whether `field` names one item of the list - the list's name, then the
-    item's position (`SubmittedPostmortem.placed_sentences`)."""
-    return field.split(" ")[0] == WENT_WRONG_FIELD
+def _is_an_item_that_went_wrong(place: str) -> bool:
+    """Whether `place` is one item of the list
+    (`SubmittedPostmortem.placed_sentences`)."""
+    return the_field_of(place) == WENT_WRONG_FIELD
 
 
 def _a_criterion(criterion: str, lacks: list[str]) -> ReviewCriterion:
