@@ -25,7 +25,7 @@ and production, which is why the action recorded here is worth reading from the
 incident rather than from the agent.
 
 **A verdict that needed two questions.** Memory falling says a heap got smaller;
-the process start time moving says a new process is serving. Only the two
+the process start time moving says the platform made a new one. Only the two
 together separate "the restart landed and helped" from "the traffic dropped" and
 from "nothing happened at all" - so the window is asserted to hold both the climb
 and the drop, and the process that served its first minute is asserted not to be

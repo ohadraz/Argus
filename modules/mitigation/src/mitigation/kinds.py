@@ -623,9 +623,12 @@ class RestartServiceKind:
         return f"restart [{action.service}]"
 
     def arrival(self, action: RestartService, rollouts: RolloutReader, /) -> HasArrived:
-        """Nothing to wait for: a restart is answered with the new process's start
-        time, so the tier that performed it has already waited."""
-        return an_action_in_force_at_once
+        """Whether every pod has been replaced and is available.
+
+        The tier that restarted it waited for the first new pod to be made: that says
+        the restart landed, and a pod just made serves nobody yet.
+        """
+        return partial(_how_the_pods_are_being_replaced, rollouts, action.service)
 
 
 class RollBackDeploymentKind(
@@ -675,9 +678,8 @@ class RollBackDeploymentKind(
         """Whether the revision a rollback returned to has reached every replica,
         and every one is available.
 
-        One of the two kinds that change a Deployment, and so one of the two with
-        a count to wait on - the revision reaching every replica, which is not the
-        count a scale-out waits on.
+        The revision reaching every replica, which is not the count a scale-out waits
+        on.
         """
         return partial(self._how_the_revision_is_arriving, rollouts, action.service)
 
@@ -1002,12 +1004,7 @@ class PinToAcceleratorKind(
         and where the change itself is watched for by the rule that paged, nothing
         watches its put-back.
         """
-        return partial(self._how_the_pods_are_being_replaced, rollouts, descriptor.service)
-
-    def _how_the_pods_are_being_replaced(self, rollouts: RolloutReader, service: str) -> Arrival:
-        """The pods' own counts, however the last sync stands: a card is written on the
-        Deployment, so somebody else's sync says nothing of it."""
-        return _how_the_pods_are_arriving(rollouts(service))
+        return partial(_how_the_pods_are_being_replaced, rollouts, descriptor.service)
 
     def put_back_as(self, descriptor: AcceleratorPinUndo, /) -> str:
         # Two endings, and a sentence saying "let go" for both would report
@@ -1199,9 +1196,10 @@ def arrival_of(action: Action,
     Most kinds have nothing to wait for, each for a reason of its own that comes to the
     same thing - every one of them says its reason on its `arrival` - unless the service
     holds its flags for a while, which `kinds` is told (`kind_of_where_a_flag_takes`).
-    Those that change a Deployment's size or revision wait on different counts - the
-    revision reaching every replica, and the replicas asked for existing - which is why
-    this dispatches rather than handing one check to every kind. A single check would
+    Those that replace a Deployment's pods or change its size wait on different counts -
+    every replica being a new one, for a rollback and a restart, and the replicas asked
+    for existing, for a scale-out - which is why this dispatches rather than handing one
+    check to every kind. A single check would
     either make the rest wait for a rollout nobody started, or let these be judged on
     minutes their change was not in force for.
 
@@ -1223,6 +1221,12 @@ def put_back_arrival_of(descriptor: UndoDescriptor,
     that holds its flags by `undoing_kinds` (`undoing_kind_where_a_flag_takes`).
     """
     return undoing_kinds(descriptor).put_back_arrival(descriptor, rollouts)
+
+
+def _how_the_pods_are_being_replaced(rollouts: RolloutReader, service: str) -> Arrival:
+    """The pods' own counts, however the last sync stands: a restart and a card are
+    written on the Deployment, so somebody else's sync says nothing of either."""
+    return _how_the_pods_are_arriving(rollouts(service))
 
 
 def _how_the_pods_are_arriving(progress: RolloutProgress) -> Arrival:

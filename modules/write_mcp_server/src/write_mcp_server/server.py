@@ -185,8 +185,8 @@ def build_server(endpoint: WriteMcpEndpoint,
 
     @mcp.change(marked=False)
     def restart_service(service: str) -> RestartedService:
-        """Restarts a service and returns the start time of the process now
-        serving it.
+        """Restarts a service and returns the start time of its newest process,
+        which need not be serving yet.
 
         A generic mitigation (§13): the industry's most common first response
         to a resource leak, taken unasked because it is in the declared set of
@@ -194,10 +194,10 @@ def build_server(endpoint: WriteMcpEndpoint,
         changes no persistent state, so it returns no undo descriptor and
         there is nothing for a withdrawal to put back.
 
-        Returns only once a new process is actually serving, and raises rather
+        Returns only once the platform has made a new pod, and raises rather
         than reporting an unrestarted service as restarted: a caller about to
-        judge whether the leak was reclaimed has to know the process it is
-        judging is a new one. The behavior lives in
+        judge whether the leak was reclaimed has to know the restart landed, and
+        waits for the rollout before it judges. The behavior lives in
         `restarting.restart_service`; this is registration only."""
         return restarting.restart_service(service, platform)
 

@@ -366,7 +366,8 @@ class WriteTier:
         )
 
     def restart_service(self, service: str) -> RestartedService:
-        """Restarts a service, returning the start time of the process now serving.
+        """Restarts a service, returning the start time of its newest process, which need
+        not be serving yet.
 
         A generic mitigation of spec §7.3: Mitigation's response to a resource
         leak. It is taken unasked because its kind is in the declared set (§13),

@@ -15,8 +15,8 @@ reconciliation Argus suspended still stands. A change left as it was found with
 Argus's suspension still in place is left standing, which a person has to decide
 about; one with nothing of Argus's still in place is left as found.
 
-Waiting differs by kind too. Two kinds change a Deployment and have a count to
-wait on, and the two counts are different; the rest are in force once they are
+Waiting differs by kind too. Three kinds have a count to wait on - every pod being a
+new one, or the replicas asked for being there - and the rest are in force once they are
 acknowledged, a flag for as long as its service holds none of what it reads. A
 put-back is waited for as well, by its own count, which is not always the change's.
 
@@ -504,10 +504,12 @@ EVERY_PUT_BACK_IN_WORDS = [
                  "had its pods let off", id="card-pin")
 ]
 
-# The two kinds with a count to wait on, each with the action that asks it.
+# The three kinds with a count to wait on, each with the action that asks it.
 EVERY_KIND_WITH_SOMETHING_TO_WAIT_FOR = [
     pytest.param(RollBackDeploymentKind(),
                  lambda: RollBackDeployment(service=SOME_OTHER_SERVICE), id="rollback"),
+    pytest.param(RestartServiceKind(), lambda: an_action_restarting(SOME_OTHER_SERVICE),
+                 id="restart"),
     pytest.param(ScaleOutKind(), lambda: ScaleOut(service=SOME_OTHER_SERVICE),
                  id="scale-out")
 ]
@@ -1260,24 +1262,22 @@ def test_a_pin_to_a_card_put_back_says_what_it_was_put_back_to(
 
 @pytest.mark.unit
 def test_each_kind_of_action_waits_for_what_it_actually_changes() -> None:
-    # Five of the seven actions have nothing to wait for: a flag is in force on
-    # the next request because the shop reads it fresh every time, a restart is
-    # answered with the new process's start time so the tier that performed it
-    # has already waited, an autoscaler's floor is a field on its own object
-    # rather than a state anything converges on, a discard is answered with how
-    # many entries went, and a pin to a card is in force once the platform holds
-    # the selector.
+    # Four of the seven actions have nothing to wait for: a flag is in force on
+    # the next request because the shop reads it fresh every time, an autoscaler's
+    # floor is a field on its own object rather than a state anything converges on,
+    # a discard is answered with how many entries went, and a pin to a card is in
+    # force once the platform holds the selector.
     #
-    # The two that do are the two that change a Deployment, and they wait on
-    # different counts - a rollback for the revision reaching every replica, a
-    # scale-out for the replicas it asked for existing. Asserted together because
-    # the claim is that they *differ*: one check for all seven would either make
-    # five actions wait for a rollout that is not happening, or let the two that
-    # matter be judged on minutes their change was not in.
+    # The three that do wait on different counts - a rollback and a restart for
+    # every replica to be a new one, a scale-out for the replicas it asked for
+    # existing. Asserted together because the claim is that they *differ*: one check
+    # for all seven would either make four actions wait for a rollout that is not
+    # happening, or let the three that matter be judged on minutes their change was
+    # not in.
     #
     # The platform here reports a split fleet at the size it was told to be, which
-    # is the one window that tells the two apart - the rollback is still arriving
-    # and the capacity is already there.
+    # is the one window that tells the counts apart - the rollback and the restart
+    # are still arriving and the capacity is already there.
     a_split_fleet_at_full_size = _a_rollout_reporting(
         wanted=SOME_FLEET_SIZE, serving=SOME_FLEET_SIZE, updated=HALF_THE_FLEET
     )
@@ -1303,7 +1303,7 @@ def test_each_kind_of_action_waits_for_what_it_actually_changes() -> None:
             "a rollback": Arrival.STILL_ARRIVING,
             "a scale-out": Arrival.ARRIVED,
             "a flag": Arrival.ARRIVED,
-            "a restart": Arrival.ARRIVED,
+            "a restart": Arrival.STILL_ARRIVING,
             "an autoscaler pin": Arrival.ARRIVED,
             # A selector on the pod template, in force once the platform accepts
             # it. The pods it moves are rescheduled by the platform afterwards,
@@ -1395,7 +1395,7 @@ def test_a_flag_its_service_holds_arrives_once_it_has_been_held_for_that_long() 
 @pytest.mark.unit
 def test_a_flag_and_no_other_kind_waits_as_long_as_the_deployment_says() -> None:
     # How long is said once, where the walk is put together, before it is known which
-    # action it will take. A restart taken by the same walk is in force at once.
+    # action it will take. A restart taken by the same walk waits for its pods alone.
     as_long_as_it_is_held = timedelta(minutes=2)
     each_action: dict[str, Action] = {
         "a flag": an_action_setting(SOME_FLAG, enabled=True),
@@ -1404,10 +1404,13 @@ def test_a_flag_and_no_other_kind_waits_as_long_as_the_deployment_says() -> None
 
     Scenario() \
         .given(
-            kinds := kind_of_where_a_flag_takes(as_long_as_it_is_held, now=lambda: ACTION_TIME)
+            kinds := kind_of_where_a_flag_takes(as_long_as_it_is_held, now=lambda: ACTION_TIME),
+            a_finished_fleet := _a_rollout_reporting(
+                wanted=SOME_FLEET_SIZE, serving=SOME_FLEET_SIZE, updated=SOME_FLEET_SIZE
+            )
         ) \
         .when(lambda: {
-            name: arrival_of(action, rollouts=_a_rollout_nobody_reads(), kinds=kinds)()
+            name: arrival_of(action, rollouts=a_finished_fleet, kinds=kinds)()
             for name, action in each_action.items()
         }) \
         .then(_each_kind_waits_for({
@@ -1554,7 +1557,7 @@ def test_a_rollout_is_read_afresh_on_every_look(
     # lasted - and the change would be judged as one that never arrived.
     # Short of the replicas asked for, and not all of those serving on the new
     # revision - so neither count is met, and the window is still arriving for
-    # a rollback and a scale-out alike.
+    # every one of these kinds.
     still_turning_over = _a_rollout_of(
         wanted=SOME_FLEET_SIZE, serving=HALF_THE_FLEET + 1, updated=HALF_THE_FLEET
     )

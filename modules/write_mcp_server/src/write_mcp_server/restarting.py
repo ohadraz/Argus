@@ -15,8 +15,9 @@ Restarting is deliberately not "ask and return". The action returns as soon as
 the platform has patched the template, which is before a single pod has rolled,
 so a caller that trusted it would re-query the metrics against the process that
 is still leaking, watch memory stay where it was, and refute a hypothesis that
-was right. Waiting for the start time to move is what makes "it landed" and "it
-did not help" two different answers.
+was right. Waiting for the start time to move is what says that the restart landed,
+and all that it says: a pod just made serves nobody yet, so whoever judges what the
+restart did waits for the rollout first.
 
 The start time is the platform's own answer to "did the restart land", read per
 service. One gauge at one address says what the alerting service is doing
@@ -45,11 +46,11 @@ from mitigation_contract import (
 
 logger = logging.getLogger(__name__)
 
-# How often to look whether the new process is up, and how long to wait between two
-# looks: the bound on "it never came back". What is looked at is when the newest pod
-# was made, which moves as soon as the platform makes one however slowly the service
-# then starts, so more looks would find nothing more. `A_CHANGE_TAKES_AT_MOST` ends
-# them sooner on a platform that is slow to answer.
+# How often to look whether the platform has made a new pod, and how long to wait
+# between two looks: the bound on "it never landed". What is looked at is when the
+# newest pod was made, which moves as soon as the platform makes one however slowly the
+# service then starts, so more looks would find nothing more. `A_CHANGE_TAKES_AT_MOST`
+# ends them sooner on a platform that is slow to answer.
 _LOOKS: Final = 60
 _SECONDS_BETWEEN_LOOKS: Final = 1.0
 
@@ -94,7 +95,8 @@ def restart_service(service: str,
                     *,
                     sleep: Sleep = time.sleep,
                     now: Stopwatch = time.monotonic) -> RestartedService:
-    """Restarts `service` and waits until a new process is serving it.
+    """Restarts `service` and waits until the platform has made it a new pod, which
+    need not be serving yet.
 
     Returns the new process start time, which is the only evidence that the
     restart landed: memory falling is ambiguous - the process restarted, or the
@@ -128,24 +130,25 @@ def restart_service(service: str,
         raise _not_restarted(f"could not restart [{service}]: {error}", error,
                              asked_to_change=True) from error
 
-    started_at = _wait_until_a_new_process_serves(service, was_started_at, platform,
-                                                  by=by, sleep=sleep, now=now)
+    started_at = _wait_until_a_new_pod_is_made(service, was_started_at, platform,
+                                               by=by, sleep=sleep, now=now)
 
     logger.info("service restarted", extra={"service": service})
 
     return RestartedService(service=service, process_start_time_seconds=started_at)
 
 
-def _wait_until_a_new_process_serves(service: str,
-                                     was_started_at: float | None,
-                                     platform: DeploymentPlatformWrites,
-                                     *,
-                                     by: float,
-                                     sleep: Sleep,
-                                     now: Stopwatch) -> float:
-    """The start time of the process now serving, once it differs from the one
-    that was serving before. No look is begun once `now` reads `by`, or after the
-    last of `_LOOKS`, and one begun before `by` is waited for.
+def _wait_until_a_new_pod_is_made(service: str,
+                                  was_started_at: float | None,
+                                  platform: DeploymentPlatformWrites,
+                                  *,
+                                  by: float,
+                                  sleep: Sleep,
+                                  now: Stopwatch) -> float:
+    """The start time of the newest pod, once it differs from that of the newest one
+    before the restart: the restart landed, whether or not the pod serves yet. No look
+    is begun once `now` reads `by`, or after the last of `_LOOKS`, and one begun before
+    `by` is waited for.
 
     A *change*, not a threshold: the start time is a gauge, and a restart is
     the moment it moves. Waiting for it to exceed some instant would need the

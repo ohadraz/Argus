@@ -1394,20 +1394,20 @@ def the_platform_was_asked_to_restart(
 def the_process_reported_is_the_one_now_serving(
     platform: HeldByArgoCd, service: str
 ) -> Assertion[RestartedService]:
-    """What came back is the process the platform is actually serving with.
+    """What came back is the newest process the platform has made.
 
     The whole reason the tool answers with a value: a start time carried all
     the way back through the MCP round trip, matching the one the platform now
     reports, is the only evidence a caller has that the restart happened.
     """
     def assertion(restarted: RestartedService) -> bool:
-        serving = max(pod.created_at.timestamp()
-                      for pod in platform.application(service).pods)
+        newest = max(pod.created_at.timestamp()
+                     for pod in platform.application(service).pods)
 
-        if restarted.process_start_time_seconds != serving:
+        if restarted.process_start_time_seconds != newest:
             raise AssertionError(
-                f"Expected the process now serving [{serving}] to be reported, "
-                f"and [{restarted.process_start_time_seconds}] was."
+                f"Expected the start time of the newest pod [{newest}] to be reported, "
+                f"got [{restarted.process_start_time_seconds}]."
             )
 
         return True

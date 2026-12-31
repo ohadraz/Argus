@@ -1,9 +1,9 @@
-"""Restarting a service through the platform, and confirming a new process serves.
+"""Restarting a service through the platform, and confirming a new pod was made.
 
 What is worth pinning is the confirmation. The platform accepts a restart before a
 single pod has rolled, so a restart is reported only once the start time of the
-process serving the service has moved - and read for the service restarted, never
-the one that was paged. Every way that confirmation can fail is a restart that did
+service's newest pod has moved - and read for the service restarted, never the one
+that was paged. Every way that confirmation can fail is a restart that did
 not happen, as far as anything downstream may assume.
 
 How Argo CD is asked - the action body, the tree, which pod is newest, the
