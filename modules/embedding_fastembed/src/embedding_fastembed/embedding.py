@@ -16,12 +16,14 @@ process that embeds, and handed on as the port.
 from __future__ import annotations
 
 from collections.abc import Callable
+from dataclasses import dataclass
 from typing import TYPE_CHECKING, Final
 
 from core.embedding import Embedder, Fits
 
 from embedding_fastembed.failures import ModelNotFetched
 from embedding_fastembed.loading import LoadedOnce
+from embedding_fastembed.marks import the_marks_of
 
 if TYPE_CHECKING:
     from fastembed import TextEmbedding
@@ -94,8 +96,17 @@ def an_embedder(model_name: str) -> Embedder:
     know which corpus is being embedded and each has a setting of its own. A
     root reads its own and passes it here.
     """
+    return _Embedding(model_name)
 
-    def embed(texts: list[str], /) -> list[list[float]]:
+
+@dataclass(frozen=True)
+class _Embedding:
+    """The port over the model named, each text handed to it with what the model has
+    before a text of its side (`the_marks_of`)."""
+
+    model_name: str
+
+    def passages(self, texts: list[str], /) -> list[list[float]]:
         """One vector per text, in the order they were given.
 
         The order is the contract. What comes back is paired with what went in
@@ -103,9 +114,18 @@ def an_embedder(model_name: str) -> Embedder:
         would hand every text its neighbour's meaning - which is why the pairing
         is zipped strictly where it happens.
         """
-        return [vector.tolist() for vector in _the_model(model_name).embed(texts)]
+        mark = the_marks_of(self.model_name).passage
+        marked = [f"{mark}{text}" for text in texts]
 
-    return embed
+        return [vector.tolist() for vector in _the_model(self.model_name).passage_embed(marked)]
+
+    def question(self, text: str, /) -> list[float]:
+        """The vector of one question."""
+        mark = the_marks_of(self.model_name).question
+        answered, = _the_model(self.model_name).query_embed([f"{mark}{text}"])
+        vector: list[float] = answered.tolist()
+
+        return vector
 
 
 def a_fit_check(model_name: str) -> Fits:
@@ -124,11 +144,12 @@ def a_fit_check(model_name: str) -> Fits:
         the one that truncates - so it never says more than the window; a
         text it counts at the window's full length may have been cut, and only
         one counted below it is known whole. The count includes the markers
-        the tokeniser adds around a text, as the embedding does, so the two
-        compare like for like.
+        the tokeniser adds around a text, as the embedding does, and whatever the
+        model has before a passage, so the two compare like for like.
         """
         model = _the_model(model_name)
-        counts = [model.token_count(text) for text in texts]
+        mark = the_marks_of(model_name).passage
+        counts = [model.token_count(f"{mark}{text}") for text in texts]
 
         if not counts:
             return []

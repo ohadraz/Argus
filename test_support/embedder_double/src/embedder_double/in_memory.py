@@ -1,14 +1,16 @@
 """The embedder's port, answered from memory.
 
 Built from an `EmbedderState`. Everything it says is what the port promises and
-the port's suite pins over both adapters: one vector per text, in the order
+the port's suite pins over both adapters: one vector per passage, in the order
 given, each the vector that text has alone; every vector one width and of some
 length; the same text the same vector, from any embedder built alike; an empty
 batch nothing; and a text of no characters, or of spaces alone, a vector like
-any other.
+any other. A question has the vector it would have as a passage, as with a model
+that tells the two apart by nothing.
 
-What it was asked is kept, one batch per call in the order they came, because
-the suites of the port's callers assert on what was embedded and how often.
+What it was asked is kept, one batch of passages per call and every question, in the
+order they came, because the suites of the port's callers assert on what was embedded,
+as what, and how often.
 """
 
 from __future__ import annotations
@@ -57,18 +59,30 @@ class InMemoryEmbedder:
         self._width = state.width
         self._held = {held.text: held.vector for held in state.held}
         self._asked: list[tuple[str, ...]] = []
+        self._questions: list[str] = []
 
-    def __call__(self, texts: list[str], /) -> list[list[float]]:
+    def passages(self, texts: list[str], /) -> list[list[float]]:
         """One vector per text, in the order they were given."""
         self._asked.append(tuple(texts))
 
         return [list(self._vector_of(text)) for text in texts]
 
+    def question(self, text: str, /) -> list[float]:
+        """The vector of one question."""
+        self._questions.append(text)
+
+        return list(self._vector_of(text))
+
     @property
     def asked(self) -> tuple[tuple[str, ...], ...]:
-        """Every batch it was asked to embed, in the order it was asked - an
-        empty one among them."""
+        """Every batch of passages it was asked to embed, in the order it was asked -
+        an empty one among them."""
         return tuple(self._asked)
+
+    @property
+    def questions(self) -> tuple[str, ...]:
+        """Every question it was asked to embed, in the order it was asked."""
+        return tuple(self._questions)
 
     def _vector_of(self, text: str) -> tuple[float, ...]:
         held = self._held.get(text)

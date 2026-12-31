@@ -320,8 +320,8 @@ def test_a_pass_that_failed_says_nothing_of_a_directory_that_holds_nothing(
     store: QdrantIndex, records: psycopg.Connection, caplog: pytest.LogCaptureFixture
 ) -> None:
     # It is made again every interval until it succeeds, and would say it each time.
-    an_embedder_that_fails = create_autospec(Embedder, instance=True,
-                                             side_effect=RuntimeError("out of memory"))
+    an_embedder_that_fails = create_autospec(Embedder, instance=True)
+    an_embedder_that_fails.passages.side_effect = RuntimeError("out of memory")
 
     Scenario() \
         .when(
@@ -473,14 +473,14 @@ def _a_code_host_whose_source_is(files: dict[str, str], *, unreadable: bool) -> 
 def _an_embedder() -> Any:
     """A model answering one vector per text, derived from the text itself."""
     embed = create_autospec(Embedder, instance=True)
-    embed.side_effect = lambda texts: [[float(len(text))] for text in texts]
+    embed.passages.side_effect = lambda texts: [[float(len(text))] for text in texts]
 
     return embed
 
 
 def _an_embedder_answering_once() -> Any:
     """A model that answers for one file, and is gone for the next."""
-    answered = _an_embedder().side_effect
+    answered = _an_embedder().passages.side_effect
     embed = create_autospec(Embedder, instance=True)
     still_there = [True]
 
@@ -493,7 +493,7 @@ def _an_embedder_answering_once() -> Any:
 
         return vectors
 
-    embed.side_effect = embedded
+    embed.passages.side_effect = embedded
 
     return embed
 
@@ -593,11 +593,11 @@ def _no_directory_was_said_to_hold_nothing(caplog: pytest.LogCaptureFixture
 
 def _the_embedder_was_never_called(embed: Any) -> Assertion[object]:
     def the_embedder_was_never_called(_: object) -> bool:
-        if embed.call_count:
+        if embed.passages.call_count:
             raise AssertionError(
                 f"Expected nothing to be embedded for source that had not "
                 f"changed, and the embedder was called "
-                f"[{embed.call_count}] times."
+                f"[{embed.passages.call_count}] times."
             )
 
         return True

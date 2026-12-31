@@ -17,6 +17,7 @@ store by.
 from __future__ import annotations
 
 from datetime import UTC, datetime
+from unittest.mock import Mock, create_autospec
 
 from core import new_id
 from core.embedding import Embedder
@@ -179,8 +180,8 @@ def an_embedder() -> Embedder:
     Every record here is described the same way, so the one text it is given
     is the one the search asks with.
     """
-    def embed(texts: list[str], /) -> list[list[float]]:
-        return [[1.0, 0.0, 0.0, 0.0] for _ in texts]
+    embed: Mock = create_autospec(Embedder, instance=True)
+    embed.passages.side_effect = lambda texts: [[1.0, 0.0, 0.0, 0.0] for _ in texts]
 
     return embed
 

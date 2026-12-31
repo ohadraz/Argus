@@ -136,7 +136,7 @@ def _embedded(candidates: list[Candidate], embed: Embedder) -> list[Point]:
     if not candidates:
         return []
 
-    vectors = embed([the_text_embedded(candidate.chunk) for candidate in candidates])
+    vectors = embed.passages([the_text_embedded(candidate.chunk) for candidate in candidates])
 
     return [
         Point(id=candidate.id, vector=vector, chunk=candidate.chunk)

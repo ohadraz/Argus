@@ -18,7 +18,7 @@ from __future__ import annotations
 
 import logging
 from typing import Any, Final
-from unittest.mock import create_autospec
+from unittest.mock import Mock, create_autospec
 
 import pytest
 from argus_testkit import (
@@ -33,6 +33,7 @@ from argus_testkit import (
     one_record_was_logged,
     the_answer_was,
 )
+from core.embedding import Embedder
 from core.stored import Shapes, Stored
 from core.vector_store import (
     Equals,
@@ -519,7 +520,7 @@ def test_a_walk_is_told_of_the_incidents_the_store_holds() -> None:
 
     Scenario() \
         .given(store := _a_store_answering(_the_hits(some_incident))) \
-        .when(lambda: recalling_what_it_can(DONT_CARE_SETTINGS, store, _dont_care_embedder)(
+        .when(lambda: recalling_what_it_can(DONT_CARE_SETTINGS, store, _dont_care_embedder())(
             DONT_CARE_DESCRIPTION, DONT_CARE_SERVICE)) \
         .then(the_answer_was([some_incident]))
 
@@ -529,7 +530,7 @@ def test_a_walk_whose_process_holds_no_store_is_told_of_no_incident() -> None:
     no_store = None
 
     Scenario() \
-        .when(lambda: recalling_what_it_can(DONT_CARE_SETTINGS, no_store, _dont_care_embedder)(
+        .when(lambda: recalling_what_it_can(DONT_CARE_SETTINGS, no_store, _dont_care_embedder())(
             DONT_CARE_DESCRIPTION, DONT_CARE_SERVICE)) \
         .then(the_answer_was([]))
 
@@ -545,7 +546,7 @@ def test_a_store_that_cannot_answer_stops_no_walk(
     # Every decision recall informs has an answer without it.
     Scenario() \
         .given(store := _a_store_answering_every_time(failure)) \
-        .when(lambda: recalling_what_it_can(DONT_CARE_SETTINGS, store, _dont_care_embedder)(
+        .when(lambda: recalling_what_it_can(DONT_CARE_SETTINGS, store, _dont_care_embedder())(
             DONT_CARE_DESCRIPTION, DONT_CARE_SERVICE)) \
         .then(all_of(
             the_answer_was([]),
@@ -554,8 +555,12 @@ def test_a_store_that_cannot_answer_stops_no_walk(
         ))
 
 
-def _dont_care_embedder(texts: list[str], /) -> list[list[float]]:
-    return [DONT_CARE_VECTOR for _ in texts]
+def _dont_care_embedder() -> Embedder:
+    """A model that puts every description in one place."""
+    embed: Mock = create_autospec(Embedder, instance=True)
+    embed.passages.side_effect = lambda texts: [[1.0] for _ in texts]
+
+    return embed
 
 
 def _what_was_tried(subject: str, verdict: Verdict) -> WhatWasTried:

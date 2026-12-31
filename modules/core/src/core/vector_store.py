@@ -85,7 +85,14 @@ type Condition = Equals | StartsWithAnyOf
 
 @dataclass(frozen=True)
 class Hit:
-    """A point a search offered, how near it was, and what it carried."""
+    """A point a search offered, how near it was, and what it carried.
+
+    `score` is the cosine of the angle between the two vectors: 1 for the same
+    direction, 0 for nothing in common, -1 for the opposite, whatever the length of
+    either. Said, because a caller's `floor` is a number on that scale, measured with
+    the model it embeds with - and a store that answers in distances, or from 0 to 1,
+    would find nothing by it, or everything.
+    """
 
     id: str
     score: float
@@ -161,7 +168,7 @@ class VectorSearch(Protocol):
                 where: Sequence[Condition],
                 floor: float | None) -> list[Hit]:
         """At most `limit` points meeting every one of `where` and scoring at
-        least `floor`, nearest first. An empty `where` is every point.
+        least `floor` (`Hit.score`), nearest first. An empty `where` is every point.
 
         A store that holds nothing yet finds nothing, which is an answer rather
         than a failure. `floor` of `None` admits everything the ranking reaches -

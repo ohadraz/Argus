@@ -16,6 +16,8 @@ corpus rather than like a bug.
 
 from __future__ import annotations
 
+from unittest.mock import Mock, create_autospec
+
 import pytest
 from argus_testkit import Assertion, Scenario, all_of, calling
 from core.embedding import Embedder
@@ -185,9 +187,12 @@ def _an_embedder() -> Embedder:
     Every text it is given is one of the three above, so what a description
     embeds to is decided by this test rather than by how a sentence happens to
     land - which is what makes "near" and "far" facts here rather than hopes.
+    Texts alone, and no question: a description kept and a description asked by are
+    compared as two of a kind, so a search that asked by one as a question fails.
     """
-    def embed(texts: list[str], /) -> list[list[float]]:
-        return [_VECTORS[text] for text in texts]
+    embed: Mock = create_autospec(Embedder, instance=True)
+    embed.passages.side_effect = lambda texts: [_VECTORS[text] for text in texts]
+    embed.question.side_effect = AssertionError("a description was asked by as a question")
 
     return embed
 

@@ -280,7 +280,7 @@ def _a_code_host(head: str = SOME_SHA,
 def _an_embedder() -> Any:
     """A model answering one vector per text, derived from the text itself."""
     embed = create_autospec(Embedder, instance=True)
-    embed.side_effect = lambda texts: [[float(len(text))] for text in texts]
+    embed.passages.side_effect = lambda texts: [[float(len(text))] for text in texts]
 
     return embed
 

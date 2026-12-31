@@ -138,7 +138,7 @@ def _scored(kind: str,
     for scenario, description in descriptions:
         # The embedder takes and returns a batch, as indexing wants it; one
         # description is a batch of one and its vector the only one back.
-        vector, = embed([description])
+        vector = embed.question(description)
         found = _unfloored(find, vector)
 
         if every_hit:
@@ -171,7 +171,7 @@ def _every_score(descriptions: tuple[tuple[str, str], ...],
     scores: list[float] = []
 
     for _, description in descriptions:
-        vector, = embed([description])
+        vector = embed.question(description)
         scores.extend(hit.score for hit in _unfloored(find, vector))
 
     return scores

@@ -989,7 +989,7 @@ def _failing(port: object, failure: Exception, at: str | None = None) -> Mock:
 def _an_embedder() -> Mock:
     """An embedder answering any one description with `DONT_CARE_VECTOR`."""
     embed: Mock = create_autospec(Embedder, instance=True)
-    embed.return_value = [DONT_CARE_VECTOR]
+    embed.question.return_value = DONT_CARE_VECTOR
 
     return embed
 

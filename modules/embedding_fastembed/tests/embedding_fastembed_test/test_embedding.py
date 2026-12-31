@@ -86,7 +86,7 @@ def test_code_is_nearer_a_description_of_what_it_does_than_unrelated_code() -> N
                 SOME_CODE_ABOUT_SOMETHING_ELSE
             ]
         ) \
-        .when(lambda: an_embedder(THE_DEFAULT_MODEL)(some_texts)) \
+        .when(lambda: an_embedder(THE_DEFAULT_MODEL).passages(some_texts)) \
         .then(_the_second_is_nearer_the_first_than_the_third_is())
 
 
@@ -99,7 +99,7 @@ def test_a_model_nobody_has_is_refused_rather_than_quietly_replaced() -> None:
     Scenario() \
         .given(a_model_nobody_has := "not-a-model/does-not-exist") \
         .when(
-            attempting(lambda: an_embedder(a_model_nobody_has)([SOME_TEXT]))
+            attempting(lambda: an_embedder(a_model_nobody_has).passages([SOME_TEXT]))
         ) \
         .then(an_error_was_raised(ValueError))
 
@@ -148,11 +148,11 @@ def test_a_model_loaded_ahead_is_the_one_a_text_is_then_embedded_with() -> None:
     def load_then_embed() -> list[list[float]]:
         load(THE_DEFAULT_MODEL)
 
-        return an_embedder(THE_DEFAULT_MODEL)([SOME_TEXT])
+        return an_embedder(THE_DEFAULT_MODEL).passages([SOME_TEXT])
 
     Scenario() \
         .when(load_then_embed) \
-        .then(the_answer_was(an_embedder(THE_DEFAULT_MODEL)([SOME_TEXT])))
+        .then(the_answer_was(an_embedder(THE_DEFAULT_MODEL).passages([SOME_TEXT])))
 
 
 @pytest.mark.integration

@@ -195,7 +195,7 @@ def _an_embedder(meanwhile: Callable[[], None]) -> Any:
         return [DONT_CARE_VECTOR for _ in texts]
 
     embed = create_autospec(Embedder, instance=True)
-    embed.side_effect = embedded
+    embed.passages.side_effect = embedded
 
     return embed
 

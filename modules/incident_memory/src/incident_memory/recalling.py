@@ -164,7 +164,8 @@ def recalling_from(store: VectorSearch,
     def recall(described_as: str, service: str) -> list[RememberedIncident]:
         return recalled(
             store,
-            embed([described_as])[0],
+            # As it was kept, and not as a question: one description is compared with others.
+            embed.passages([described_as])[0],
             service=service,
             limit=limit,
             floor=floor,

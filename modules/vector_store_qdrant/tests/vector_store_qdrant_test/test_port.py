@@ -30,6 +30,7 @@ from core.vector_store import (
     Condition,
     Equals,
     Held,
+    Hit,
     Payload,
     StartsWithAnyOf,
     StoredVector,
@@ -53,6 +54,11 @@ ALMOST_IT: Final = (0.9, 0.1, 0.0, 0.0)
 SOMEWHAT_LIKE_IT: Final = (0.6, 0.8, 0.0, 0.0)
 NOTHING_LIKE_IT: Final = (0.0, 0.0, 0.0, 1.0)
 OF_NO_LENGTH: Final = (0.0,) * SOME_WIDTH
+# Two of different lengths, whose cosine is known: the side beside the angle of a
+# triangle of sides three, four and five, over the longest.
+THREE_FOUR_FIVE: Final = (3.0, 4.0, 0.0, 0.0)
+TWICE_AS_LONG: Final = (2.0, 0.0, 0.0, 0.0)
+THREE_FIFTHS: Final = 0.6
 OF_ANOTHER_WIDTH: Final = (1.0,) + (0.0,) * (SOME_OTHER_WIDTH - 1)
 # Between how near `SOMEWHAT_LIKE_IT` and `NOTHING_LIKE_IT` score, with room on
 # either side for a store keeping its vectors in single precision.
@@ -310,6 +316,24 @@ def test_a_floor_leaves_out_what_scores_below_it(stand_up: _StandsUp, client: Qd
         .when(lambda: store.nearest(WHAT_IS_SEARCHED_FOR, limit=ENOUGH_ROOM, floor=floor,
                                     where=())) \
         .then(_found_in_order(*expected))
+
+
+@pytest.mark.integration
+@EVERY_ADAPTER
+@pytest.mark.parametrize(("kept", "score"), [
+    pytest.param(THREE_FOUR_FIVE, THREE_FIFTHS, id="between"),
+    pytest.param(tuple(-each for each in THREE_FOUR_FIVE), -THREE_FIFTHS, id="turned-away")
+])
+def test_a_score_is_the_cosine_whatever_the_length_of_either(
+    stand_up: _StandsUp, client: QdrantClient, kept: tuple[float, ...], score: float
+) -> None:
+    # A floor is a number on this scale. A store that answered a distance, or a cosine
+    # moved to run from 0 to 1, would keep every order there is and find by a floor
+    # nothing at all, or everything.
+    Scenario() \
+        .given(store := stand_up(_a_store(_a_point(SOME_POINT, kept)), client)) \
+        .when(lambda: store.nearest(TWICE_AS_LONG, limit=ENOUGH_ROOM, floor=None, where=())) \
+        .then(_the_one_found_scores(score))
 
 
 @pytest.mark.integration
@@ -636,6 +660,19 @@ def _both_carried(expected: Payload) -> Assertion[tuple[Payload, Payload]]:
                 f"Expected the point found and the point held to carry {expected}; they "
                 f"carried {carried[0]} and {carried[1]}."
             )
+
+        return True
+
+    return assertion
+
+
+def _the_one_found_scores(expected: float) -> Assertion[list[Hit]]:
+    def assertion(found: list[Hit]) -> bool:
+        scores = [hit.score for hit in found]
+
+        # Near enough for a store that keeps its vectors in single precision.
+        if scores != pytest.approx([expected], abs=1e-5):
+            raise AssertionError(f"Expected one point scoring [{expected}], got {scores}.")
 
         return True
 

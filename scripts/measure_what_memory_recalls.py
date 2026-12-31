@@ -165,7 +165,7 @@ def _scored(labelled: list[dict[str, Any]], embed: Any, *, prefixed: bool) -> li
 
     filed = [(seen, said) for seen, said in filed if said]
     vectors = dict(zip([said for _, said in asking + filed],
-                       embed([said for _, said in asking + filed]), strict=True))
+                       embed.passages([said for _, said in asking + filed]), strict=True))
 
     return [
         Pair(asking=asked, filed=held,

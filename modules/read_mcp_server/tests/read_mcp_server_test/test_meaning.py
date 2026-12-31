@@ -890,10 +890,11 @@ def _nothing_was_answered() -> Assertion[SourceSearched]:
 
 def _what_was_embedded_was(embed: Any, description: str) -> Assertion[Any]:
     def assertion(_: Any) -> bool:
-        embedded = embed.call_args.args[0]
+        asked = [each.args for each in embed.question.call_args_list]
 
-        if embedded != [description]:
-            raise AssertionError(f"Expected [{description}] embedded, got {embedded}.")
+        if asked != [(description,)]:
+            raise AssertionError(
+                f"Expected [{description}] embedded as the question, got {asked}.")
 
         return True
 
@@ -1002,4 +1003,7 @@ def a_branch_nobody_can_look_up() -> Any:
 
 def an_embedder_answering(vector: list[float]) -> Any:
     """A stand-in for the model. The real one loads 130MB to answer a sentence."""
-    return create_autospec(Embedder, instance=True, return_value=[vector])
+    embed = create_autospec(Embedder, instance=True)
+    embed.question.return_value = vector
+
+    return embed

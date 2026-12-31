@@ -3,8 +3,9 @@
 Here rather than in either module that uses one. The repository index embeds
 passages of source and long-term memory embeds descriptions of incidents; the
 two corpora have nothing to do with each other, and what they share is only this
-- something that takes a batch and answers in the same order. The embedding port
-is one of the few primitives every module that embeds needs, and so the kernel's.
+- something that turns what is kept, and what is asked, into vectors that compare.
+The embedding port is one of the few primitives every module that embeds needs, and
+so the kernel's.
 
 The port alone, and so it installs nothing. The model behind it is
 `embedding_fastembed`'s, and a process's root builds it and hands it on - and
@@ -44,14 +45,21 @@ class Embedder(Protocol):
     that reached the default would spend its first second in ONNX and its
     second one deciding what a vector of 384 floats ought to be.
 
-    Takes the whole batch. A single-text signature would make batching the
+    Two methods, because a text that is kept and a text that is asked are not alike to
+    every model: many were trained with a mark before one or before each, and compare
+    them badly without it. Which side a text is on is the caller's alone to know, and
+    what the model wants done about it the adapter's. A caller that compares like with
+    like - one description with another - embeds both as `passages`.
+
+    `passages` takes the whole batch. A single-text signature would make batching the
     caller's problem and, being the easier thing to write, would quietly become
     one call per text.
 
     What it promises, and the port's suite pins over every adapter:
-    - one vector per text, in the order given, each the vector that text has
+    - one vector per passage, in the order given, each the vector that text has
       alone - what comes back is paired with what went in by position;
-    - every vector one width, whatever the batch, and of some length - a text
+    - every vector one width, a question's and a passage's alike, whatever the
+      batch, and of some length - a text
       of no characters, or of blanks alone, included: a vector of no length is
       near nothing, so a blank passage would never be found and a blank
       question would find nothing, with no error either way;
@@ -61,7 +69,13 @@ class Embedder(Protocol):
     - an empty batch, no vectors.
     """
 
-    def __call__(self, texts: list[str], /) -> list[list[float]]: ...
+    def passages(self, texts: list[str], /) -> list[list[float]]:
+        """The vector of each text that is kept, to be found."""
+        ...
+
+    def question(self, text: str, /) -> list[float]:
+        """The vector of a text that passages are to be found by."""
+        ...
 
 
 class Fits(Protocol):
@@ -74,7 +88,8 @@ class Fits(Protocol):
     or characters: a root builds both from one model, and the window and the
     vectors cannot come from two.
 
-    One answer per text, in the order given, as the embedder answers.
+    One answer per text, in the order given, as the embedder answers `passages`: with
+    whatever the model has put before one counted too.
     """
 
     def __call__(self, texts: list[str], /) -> list[bool]: ...

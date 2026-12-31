@@ -39,6 +39,9 @@ process, and SHALL make no call to an external service to do so. The embedding
 call SHALL be an injected seam, so that the model can be substituted without
 changing how a repository becomes an index.
 
+A chunk SHALL be embedded as a passage and a query as a question, and where the
+model was made to be handed something before either, it SHALL be handed it.
+
 This is a decision about locality, cost and the absence of an external
 dependency, not about retrieval quality: a code-specialized hosted model would
 retrieve better, and the trade is made deliberately.
@@ -50,6 +53,12 @@ retrieve better, and the trade is made deliberately.
 #### Scenario: The model is substitutable
 - **WHEN** indexing is constructed with a different embedding function
 - **THEN** it embeds with that function, and nothing else about indexing changes
+
+#### Scenario: A model that tells a question from a passage by what comes before it
+- **GIVEN** a model whose card puts "query: " before a question and "passage: " before
+  a passage
+- **WHEN** the index is built and searched with it
+- **THEN** every chunk is embedded with the second before it, and the query with the first
 
 ### Requirement: The index is built before an incident, never during one
 The system SHALL build the index ahead of the services that read it, and SHALL

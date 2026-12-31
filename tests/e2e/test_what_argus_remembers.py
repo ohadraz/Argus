@@ -137,7 +137,7 @@ def _it_was_remembered_as_having_tried(
                                           settings.incident_memory_embedding_model)) as store:
             found = recalled(
                 store,
-                an_embedder(settings.incident_memory_embedding_model)(
+                an_embedder(settings.incident_memory_embedding_model).passages(
                     [AS_IT_WAS_DESCRIBED]
                 )[0],
                 service=THE_SERVICE_NAME,

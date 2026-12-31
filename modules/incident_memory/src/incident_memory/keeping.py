@@ -76,6 +76,6 @@ def kept_in(index: VectorIndex, embed: Embedder) -> Keeper:
     """
 
     def keep(record: RememberedIncident) -> None:
-        remember(index, record, embed([record.described_as])[0])
+        remember(index, record, embed.passages([record.described_as])[0])
 
     return keep

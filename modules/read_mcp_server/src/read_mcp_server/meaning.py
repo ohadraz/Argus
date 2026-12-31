@@ -282,7 +282,7 @@ def _the_nearest_to(description: str,
     fault, asking again is refused again, and it reaches the caller as
     itself.
     """
-    vector = embed([description])[0]
+    vector = embed.question(description)
 
     try:
         return find(vector, MOST_PASSAGES_WORTH_ANSWERING,

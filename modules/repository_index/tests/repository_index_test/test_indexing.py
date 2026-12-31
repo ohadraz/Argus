@@ -642,7 +642,7 @@ def _an_embedder() -> Any:
     with any pairing at all, including a wrong one.
     """
     embed = create_autospec(Embedder, instance=True)
-    embed.side_effect = lambda texts: [_the_vector_for(text) for text in texts]
+    embed.passages.side_effect = lambda texts: [_the_vector_for(text) for text in texts]
 
     return embed
 
@@ -771,10 +771,10 @@ def _every_id_is_distinct() -> Assertion[list[Candidate]]:
 
 def _the_embedder_was_called(embed: Any, times: int) -> Assertion[list[Point]]:
     def the_embedder_was_called(_: list[Point]) -> bool:
-        if embed.call_count != times:
+        if embed.passages.call_count != times:
             raise AssertionError(
                 f"Expected the embedder to be called [{times}] times, "
-                f"and it was called [{embed.call_count}]."
+                f"and it was called [{embed.passages.call_count}]."
             )
 
         return True
@@ -784,7 +784,7 @@ def _the_embedder_was_called(embed: Any, times: int) -> Assertion[list[Point]]:
 
 def _the_embedder_was_asked(embed: Any, texts: list[str]) -> Assertion[list[Point]]:
     def the_embedder_was_asked(_: list[Point]) -> bool:
-        asked = [call.args[0] for call in embed.call_args_list]
+        asked = [call.args[0] for call in embed.passages.call_args_list]
 
         if asked != [texts]:
             raise AssertionError(

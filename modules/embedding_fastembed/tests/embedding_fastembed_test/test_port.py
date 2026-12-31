@@ -28,6 +28,7 @@ from argus_testkit import (
     as_handed,
     attempting,
     calling,
+    the_answer_was,
 )
 from core.embedding import Embedder
 from embedder_double import EmbedderState, HeldVector, InMemoryEmbedder
@@ -98,8 +99,8 @@ def test_each_text_gets_the_vector_it_has_alone_in_the_order_given(
     Scenario() \
         .given(embed := stand_up(DONT_CARE_STATE)) \
         .given(some_texts := [SOME_LONG_TEXT, SOME_SHORT_TEXT, SOME_TEXT]) \
-        .given(each_alone := [embed([text])[0] for text in some_texts]) \
-        .when(lambda: embed(some_texts)) \
+        .given(each_alone := [embed.passages([text])[0] for text in some_texts]) \
+        .when(lambda: embed.passages(some_texts)) \
         .then(_each_the_vector_its_text_has_alone(each_alone))
 
 
@@ -110,8 +111,8 @@ def test_every_vector_is_one_width_whatever_the_batch(stand_up: _StandsUp) -> No
     # that moved between batches is a store refusing every file after the first.
     Scenario() \
         .given(embed := stand_up(DONT_CARE_STATE)) \
-        .given(some_first_batch := embed([SOME_TEXT, SOME_SHORT_TEXT])) \
-        .when(lambda: some_first_batch + embed([SOME_LONG_TEXT])) \
+        .given(some_first_batch := embed.passages([SOME_TEXT, SOME_SHORT_TEXT])) \
+        .when(lambda: some_first_batch + embed.passages([SOME_LONG_TEXT])) \
         .then(_every_vector_is_one_width_of_some_figures())
 
 
@@ -120,7 +121,7 @@ def test_every_vector_is_one_width_whatever_the_batch(stand_up: _StandsUp) -> No
 def test_the_same_text_twice_in_a_batch_is_the_same_vector(stand_up: _StandsUp) -> None:
     Scenario() \
         .given(embed := stand_up(DONT_CARE_STATE)) \
-        .when(lambda: embed([SOME_TEXT, SOME_TEXT])) \
+        .when(lambda: embed.passages([SOME_TEXT, SOME_TEXT])) \
         .then(_the_two_vectors_are_one())
 
 
@@ -135,8 +136,39 @@ def test_the_same_text_is_the_same_vector_from_any_embedder_built_alike(
     Scenario() \
         .given(embed := stand_up(DONT_CARE_STATE)) \
         .given(an_embedder_built_alike := stand_up(DONT_CARE_STATE)) \
-        .given(first := embed([SOME_TEXT])) \
-        .when(lambda: an_embedder_built_alike([SOME_TEXT])) \
+        .given(first := embed.passages([SOME_TEXT])) \
+        .when(lambda: an_embedder_built_alike.passages([SOME_TEXT])) \
+        .then(_the_vectors_the_first_embedder_gave(first))
+
+
+@pytest.mark.integration
+@EVERY_ADAPTER
+@pytest.mark.parametrize("a_question", [
+    pytest.param(SOME_TEXT, id="of-some-words"),
+    pytest.param(A_TEXT_OF_NO_CHARACTERS, id="of-no-characters")
+])
+def test_a_question_has_a_vector_as_wide_as_a_passage_and_of_some_length(
+    stand_up: _StandsUp, a_question: str
+) -> None:
+    # The two are compared with each other, and a store refuses a width that is not its
+    # collection's.
+    Scenario() \
+        .given(embed := stand_up(DONT_CARE_STATE)) \
+        .given(the_width := len(embed.passages([SOME_TEXT])[0])) \
+        .when(lambda: [embed.question(a_question)]) \
+        .then(_every_vector_is_this_wide_and_of_some_length(the_width))
+
+
+@pytest.mark.integration
+@EVERY_ADAPTER
+def test_the_same_question_is_the_same_vector_from_any_embedder_built_alike(
+    stand_up: _StandsUp
+) -> None:
+    Scenario() \
+        .given(embed := stand_up(DONT_CARE_STATE)) \
+        .given(an_embedder_built_alike := stand_up(DONT_CARE_STATE)) \
+        .given(first := [embed.question(SOME_TEXT)]) \
+        .when(lambda: [an_embedder_built_alike.question(SOME_TEXT)]) \
         .then(_the_vectors_the_first_embedder_gave(first))
 
 
@@ -146,7 +178,7 @@ def test_an_empty_batch_is_answered_with_no_vectors(stand_up: _StandsUp) -> None
     # A file cut into no passages asks for nothing, and is answered nothing.
     Scenario() \
         .given(embed := stand_up(DONT_CARE_STATE)) \
-        .when(lambda: embed([])) \
+        .when(lambda: embed.passages([])) \
         .then(_no_vectors())
 
 
@@ -168,8 +200,8 @@ def test_a_text_with_nothing_to_read_gets_a_vector_of_the_width_and_of_some_leng
     # a blank question would find nothing, with no error either way.
     Scenario() \
         .given(embed := stand_up(DONT_CARE_STATE)) \
-        .given(the_width := len(embed([SOME_TEXT])[0])) \
-        .when(lambda: embed([SOME_TEXT, a_text_with_nothing_to_read])) \
+        .given(the_width := len(embed.passages([SOME_TEXT])[0])) \
+        .when(lambda: embed.passages([SOME_TEXT, a_text_with_nothing_to_read])) \
         .then(_every_vector_is_this_wide_and_of_some_length(the_width))
 
 
@@ -182,7 +214,7 @@ def test_the_double_answers_a_text_it_holds_with_the_vector_held_for_it() -> Non
             width=SOME_WIDTH,
             held=(HeldVector(text=SOME_TEXT, vector=SOME_HELD_VECTOR),)
         ))) \
-        .when(lambda: embed([SOME_SHORT_TEXT, SOME_TEXT])[1]) \
+        .when(lambda: embed.passages([SOME_SHORT_TEXT, SOME_TEXT])[1]) \
         .then(_the_vector_held_was_answered(list(SOME_HELD_VECTOR)))
 
 
@@ -192,15 +224,26 @@ def test_the_double_keeps_every_batch_it_was_asked_in_order() -> None:
     # batch is a call like any other.
     Scenario() \
         .given(embed := InMemoryEmbedder(DONT_CARE_STATE)) \
-        .given(calling(lambda: embed([SOME_TEXT, SOME_SHORT_TEXT]))) \
-        .given(calling(lambda: embed([]))) \
-        .given(calling(lambda: embed([SOME_LONG_TEXT]))) \
+        .given(calling(lambda: embed.passages([SOME_TEXT, SOME_SHORT_TEXT]))) \
+        .given(calling(lambda: embed.passages([]))) \
+        .given(calling(lambda: embed.passages([SOME_LONG_TEXT]))) \
         .when(lambda: embed.asked) \
         .then(_the_batches_asked_were((
             (SOME_TEXT, SOME_SHORT_TEXT),
             (),
             (SOME_LONG_TEXT,)
         )))
+
+
+@pytest.mark.unit
+def test_the_double_keeps_every_question_apart_from_the_passages() -> None:
+    # Which side a text was embedded as is what a caller can get wrong.
+    Scenario() \
+        .given(embed := InMemoryEmbedder(DONT_CARE_STATE)) \
+        .given(calling(lambda: embed.passages([SOME_TEXT]))) \
+        .given(calling(lambda: embed.question(SOME_SHORT_TEXT))) \
+        .when(lambda: (embed.asked, embed.questions)) \
+        .then(the_answer_was((((SOME_TEXT,),), (SOME_SHORT_TEXT,))))
 
 
 @pytest.mark.unit
