@@ -29,7 +29,7 @@ import pytest
 from argus_testkit import Assertion, Scenario, all_of
 from core import parse_iso
 from core.models import Alert, IncidentStatus
-from evidence_contract import FlagChange
+from evidence_contract import FlagChange, RecordedFlagChange
 from investigation_contract import Evidence, FailureMode, Hypothesis
 from mitigation_contract import (
     DiscardCacheEntries,
@@ -97,7 +97,7 @@ def test_the_proposal_node_proposes_nothing_when_the_provider_could_not_be_read(
 @pytest.mark.unit
 @pytest.mark.parametrize("read_from_the_provider", [[], None], ids=["none-moved", "not-read"])
 def test_a_leak_is_answered_by_a_restart_whatever_the_provider_said(
-        read_from_the_provider: list[FlagChange] | None) -> None:
+        read_from_the_provider: list[RecordedFlagChange] | None) -> None:
     # A leak is not something a flag did, so neither a provider that answered "nothing
     # changed" nor one that could not answer has anything to say about the restart.
     Scenario() \
@@ -215,7 +215,7 @@ def _a_leak_nobody_has_words_for(incident_id: str) -> Hypothesis:
 
 
 def _a_mitigating_incident(
-    read_from_the_provider: list[FlagChange] | None,
+    read_from_the_provider: list[RecordedFlagChange] | None,
     about: Callable[[str], Hypothesis] = a_determined_hypothesis
 ) -> IncidentState:
     some_alert = Alert(service=SOME_SERVICE, alert_name="HighErrorRate")

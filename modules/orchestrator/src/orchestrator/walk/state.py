@@ -19,7 +19,7 @@ from core.stored import FIRST_SHAPE
 from evidence_contract import (
     ChangeEvent,
     DeploymentChanges,
-    FlagChange,
+    RecordedFlagChange,
     RecordedPlacement,
     ServiceDependency,
 )
@@ -57,14 +57,14 @@ from orchestrator.walk.candidates import A_RECORD_NOBODY_READ, the_circumstances
 # is meant to fail, a value is taken away only once no saved walk can hold it,
 # and a step is renamed or taken away only once no saved walk can be waiting at
 # it.
-WALK_STATE_SHAPE: Final = FIRST_SHAPE + 10
+WALK_STATE_SHAPE: Final = FIRST_SHAPE + 11
 
 # What a saved walk can hold, as one word that changes when that does
 # (`argus_testkit.digests`), beside the number it was written down at: the state's own
 # schema, the module and the name of each type it is saved under, and the walk's steps.
 # A case compares both with the walk as it is, so that the number above is not raised
 # from memory.
-HELD_AT: Final = (11, "1b40e84af0f6")
+HELD_AT: Final = (12, "b6155b4fb10b")
 
 # Every group and every ending is checked afresh each time the state is built,
 # as a field of the state always was. A group arrives as an instance a node's
@@ -114,7 +114,7 @@ class RoundEvidence(BaseModel):
     #
     # `None` is not an empty history. It is the provider having failed to
     # answer, and it stops only the actions worked out from it.
-    flag_changes: list[FlagChange] | None = None
+    flag_changes: list[RecordedFlagChange] | None = None
     # What the platform recorded as deployed to this service, read in the same
     # breath as the flag history and over the same window. Carried for the same
     # reason, and `None` for the same reason: one mode is answered by undoing

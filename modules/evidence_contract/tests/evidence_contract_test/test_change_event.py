@@ -28,10 +28,12 @@ from argus_testkit import (
     all_of,
     an_error_was_raised,
     attempting,
+    the_answer_was,
     the_error_mentioned,
 )
 from core import parse_iso, to_iso
 from evidence_contract import (
+    AudienceChange,
     ChangeEvent,
     ChangeIdentity,
     ChangeKind,
@@ -349,3 +351,23 @@ def _nothing_was_assumed_about(*fields: str) -> Assertion[ChangeEvent]:
         return True
 
     return assertion
+
+
+@pytest.mark.unit
+def test_a_change_of_who_gets_a_flag_is_said_with_who_did_and_who_does() -> None:
+    # Of a kind of its own: said as a toggle, it would be of a flag that was on
+    # before it and after.
+    some_flag, some_actor = "monthly-spend-feature", "dana"
+
+    Scenario() \
+        .given(changed := AudienceChange(flag=some_flag, before="5% of users", after="everybody",
+                                         occurred_at=SOME_MOMENT, actor=some_actor,
+                                         made_by_argus=False)) \
+        .when(lambda: as_a_change(changed)) \
+        .then(the_answer_was(ChangeEvent(
+            kind=ChangeKind.FLAG_AUDIENCE,
+            occurred_at=SOME_MOMENT,
+            reference=some_flag,
+            summary=f"who gets feature flag {some_flag} was changed from 5% of users to everybody",
+            actor=some_actor
+        )))

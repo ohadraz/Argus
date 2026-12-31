@@ -82,7 +82,8 @@ to the next candidate.
 
 Where a flag changed more than once, the change undone SHALL be the one the
 incident began with: the latest made by the end of the onset, and the latest of
-all where nothing dates the incident. Where the flag now stands the other way
+all where nothing dates the incident. That is the latest of either kind, a switch or a
+change to who gets the flag. Where the flag now stands the other way
 than that change left it, somebody has put it back, and the agent SHALL take no
 action: the gate SHALL refuse the candidate as naming a flag already put back,
 because undoing that would bring the fault back. Where every change of it the provider recorded came after the incident
@@ -94,6 +95,15 @@ service published none of the incident's minutes, the minute the incident is
 dated from is only the first that nothing was heard in, which a series read less
 often than every minute reaches before the change that ended it - so where none
 of the flag's changes came by then, the earliest since is the one undone.
+
+Argus switches a flag on or off and never changes who gets it. Where the change the incident
+began with is to who gets the flag, the agent SHALL undo the switch that turned the flag on
+before it, where the provider recorded one in the window: off is a state the service ran in.
+Where it recorded none, the agent SHALL take no action, and the gate SHALL refuse the
+candidate as naming a change to who gets the flag, saying who got it before and who gets it
+since, for a person to put back. Where the flag was switched off since, or is given again to
+those who got it before, it is a flag already put back.
+
 Current state alone SHALL NOT be used to identify the flag: a flag
 switched off into an incident is indistinguishable by evaluation from one that
 has been off all along. The flag name SHALL NOT come from Argus's own
@@ -125,6 +135,18 @@ configuration, which would hardcode one environment's answer into the agent.
 - **WHEN** mitigation runs
 - **THEN** no flag is changed, the gate refuses the candidate as having no
   mitigation proposed, and the walk moves on to the next candidate
+
+#### Scenario: A flag given to more users is left to a person
+- **GIVEN** a flag-toggle hypothesis naming a flag that was on throughout the window, and who
+  gets it changed at the onset
+- **WHEN** mitigation runs
+- **THEN** no flag is changed, the gate refuses the candidate naming who got the flag and who
+  gets it, and the walk moves on to the next candidate
+
+#### Scenario: A flag switched on and then given to more users is switched off
+- **GIVEN** a flag switched on in the window and given to more users by the end of the onset
+- **WHEN** mitigation runs
+- **THEN** the flag is switched off
 
 #### Scenario: A flag toggled more than once is put back to its state before the change it began with
 - **GIVEN** a flag was toggled twice by the end of the onset and a flag-toggle
@@ -181,6 +203,11 @@ was switched on SHALL be switched off, and a flag that was switched off SHALL be
 switched on. An incident caused by a flag being withdrawn is as real as one
 caused by a flag being introduced, and an agent that can only turn flags off
 cannot mitigate the first at all.
+
+The write SHALL be confirmed before it is reported as made. Where nobody is left out of the
+flag, by what the service would be told of it. Where the flag is given to some users alone,
+that answer depends on who is asking, so the write SHALL be confirmed by the state the
+provider holds.
 
 #### Scenario: A flag that was switched on is switched off
 - **GIVEN** the flag's latest recorded change enabled it

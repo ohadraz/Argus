@@ -32,7 +32,7 @@ from argus_testkit import (
     the_answer_was,
     the_error_mentioned,
 )
-from evidence_contract import FlagChange
+from evidence_contract import FlagChange, RecordedFlagChange, the_switches_among
 from flag_provider import (
     FlagProviderUnavailable,
     FlagProviderWrites,
@@ -294,7 +294,8 @@ def test_two_changes_at_one_moment_keep_the_order_they_were_recorded_in(
             _a_toggle(SOME_FLAG, enabled=False, at=INSIDE_THE_WINDOW)
         )))) \
         .when(lambda: [(change.flag, change.enabled)
-                       for change in provider.changes_since(SOME_SERVICE, SINCE)]) \
+                       for change in the_switches_among(
+                           provider.changes_since(SOME_SERVICE, SINCE))]) \
         .then(the_answer_was([(SOME_FLAG, True), (SOME_FLAG, False)]))
 
 
@@ -303,7 +304,7 @@ def test_two_changes_at_one_moment_keep_the_order_they_were_recorded_in(
 def test_argus_s_own_set_is_among_the_changes_after_it_as_argus_s(stand_up: _StandsUp) -> None:
     # Recorded under the name the provider knows Argus's credential by, spelled
     # as the provider spells it - which is still told as Argus's.
-    def set_then_read() -> list[FlagChange]:
+    def set_then_read() -> list[RecordedFlagChange]:
         provider.set(SOME_SERVICE, SOME_FLAG, enabled=False)
 
         return provider.changes_since(SOME_SERVICE, SINCE)
@@ -325,7 +326,7 @@ def test_argus_s_own_set_is_among_the_changes_after_it_as_argus_s(stand_up: _Sta
 @pytest.mark.integration
 @EVERY_ADAPTER
 def test_a_set_to_the_state_the_flag_holds_records_no_change(stand_up: _StandsUp) -> None:
-    def set_then_read() -> list[FlagChange]:
+    def set_then_read() -> list[RecordedFlagChange]:
         provider.set(SOME_SERVICE, SOME_FLAG, enabled=True)
 
         return provider.changes_since(SOME_SERVICE, SINCE)
@@ -524,7 +525,7 @@ def test_a_change_recorded_with_no_service_is_found_where_every_flag_was(
     its_change = _a_toggle(a_flag_of_no_service, enabled=True, at=INSIDE_THE_WINDOW,
                            actor=THE_NAME_ARGUS_WRITES_UNDER)
 
-    def put_back() -> tuple[bool, list[FlagChange], bool | None, FlagUndo]:
+    def put_back() -> tuple[bool, list[RecordedFlagChange], bool | None, FlagUndo]:
         return (provider.state_of(no_service_recorded, a_flag_of_no_service).enabled,
                 provider.changes_since(no_service_recorded, SINCE),
                 provider.others_changed_since(no_service_recorded, a_flag_of_no_service, SINCE),

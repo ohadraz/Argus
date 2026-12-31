@@ -1,5 +1,5 @@
 """A stand-in for the part of Unleash that Argus talks to: evaluation, the admin
-read of one flag, the admin toggle and the event log.
+read of one flag and of what uses a segment, the admin toggle and the event log.
 
 `HeldByUnleash` is what one server holds, and `serving` is the app that answers
 for it. A suite builds both, so two servers share nothing and nothing outlives

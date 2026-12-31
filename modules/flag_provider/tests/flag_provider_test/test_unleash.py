@@ -52,7 +52,13 @@ from argus_testkit import (
     the_logged_error_left_out,
 )
 from core import AUTHORIZATION_HEADER
-from evidence_contract import FlagChange, flag_state_name
+from evidence_contract import (
+    AudienceChange,
+    FlagChange,
+    RecordedFlagChange,
+    flag_state_name,
+    the_switches_among,
+)
 from flag_provider import FlagProviderUnavailable, FlagWriteFailed
 from flag_provider.unleash import ServiceProject, Unleash, UnleashSettings
 from mitigation_contract import FlagState, FlagUndo
@@ -88,17 +94,35 @@ SOME_OTHER_FLAG = "recommendations-v2"
 THE_EVALUATION = "/api/frontend"
 THE_EVENT_SEARCH = "/api/admin/search/events"
 
+# The same route asked for the segments changed: a question of its own, since a segment's
+# row names no flag, no project and no environment.
+THE_SEGMENT_SEARCH = f"{THE_EVENT_SEARCH}?type=IS:segment-updated"
+
 # The largest page the event search serves, as it is asked for. Asked for a
 # larger one, it serves 50 and says nothing of it.
 THE_LARGEST_PAGE = "1000"
 
-# The provider's own names for the two events that change what a service
-# evaluates, spelled out rather than imported: this file is what pins them.
+# The provider's own names for the events that change what a service evaluates, spelled
+# out rather than imported: this file is what pins them.
 ENABLED_EVENT = "feature-environment-enabled"
 DISABLED_EVENT = "feature-environment-disabled"
+STRATEGY_ADDED = "feature-strategy-add"
+STRATEGY_UPDATED = "feature-strategy-update"
+STRATEGY_REMOVED = "feature-strategy-remove"
+SEGMENT_UPDATED = "segment-updated"
+WHAT_CHANGES_A_FLAG = (
+    f"IS_ANY_OF:{ENABLED_EVENT},{DISABLED_EVENT},{STRATEGY_ADDED},{STRATEGY_UPDATED},"
+    f"{STRATEGY_REMOVED}"
+)
 
 GET = "GET"
 POST = "POST"
+
+# The share a strategy that leaves nobody out gives a flag to.
+EVERYBODY_S_SHARE = "100"
+SOME_STRATEGY = "some-strategy-id"
+ANOTHER_STRATEGY = "another-strategy-id"
+SOME_SEGMENT = 3
 
 SINCE = datetime(2026, 8, 20, 11, 0, tzinfo=UTC)
 BEFORE_THE_WINDOW = SINCE - timedelta(minutes=28, seconds=52.119)
@@ -149,7 +173,8 @@ class _Provider:
     A route given several answers gives them in turn and then repeats the last,
     which is how a provider that catches up after some reads is staged. A route
     nobody set answers 404, so a request sent somewhere it should not go fails
-    the case rather than being quietly answered.
+    the case rather than being quietly answered. The search for the segments changed is
+    the exception: every read of a history makes it, so it finds none until a case says.
     """
 
     answers: dict[tuple[str, str], list[_Answer]] = field(default_factory=dict)
@@ -161,10 +186,11 @@ class _Provider:
 
     def __call__(self, request: httpx2.Request) -> httpx2.Response:
         self.asked.append(request)
-        queued = self.answers.get((request.method, request.url.path))
+        route = _the_route_of(request)
+        queued = self.answers.get((request.method, route))
 
         if not queued:
-            return httpx2.Response(404)
+            return _recording()() if route == THE_SEGMENT_SEARCH else httpx2.Response(404)
 
         answer = queued.pop(0) if len(queued) > 1 else queued[0]
 
@@ -173,8 +199,15 @@ class _Provider:
     def requests_to(self, method: str, path: str) -> list[httpx2.Request]:
         return [
             request for request in self.asked
-            if (request.method, request.url.path) == (method, path)
+            if (request.method, _the_route_of(request)) == (method, path)
         ]
+
+
+def _the_route_of(request: httpx2.Request) -> str:
+    """The path a request asks, told apart where one path answers two questions."""
+    asks_for_segments = request.url.params.get("type") == f"IS:{SEGMENT_UPDATED}"
+
+    return THE_SEGMENT_SEARCH if asks_for_segments else request.url.path
 
 
 def _evaluating(*flags: str) -> _Answer:
@@ -203,10 +236,11 @@ def _a_page(*events: dict[str, Any], total: int) -> _Answer:
 
 def _holding(flag: str,
              environments: dict[str, bool],
-             dated: str | None = format_datetime(SOME_READ_AT, usegmt=True)) -> _Answer:
+             dated: str | None = format_datetime(SOME_READ_AT, usegmt=True),
+             strategies: tuple[dict[str, Any], ...] = ()) -> _Answer:
     """One feature as the admin API answers for it - its `featureSchema`, with
-    each environment the flag can be used in and whether it is on there - and the
-    `Date` header the answer was sent with, or none."""
+    each environment the flag can be used in, whether it is on there and the `strategies`
+    it has there - and the `Date` header the answer was sent with, or none."""
     headers = {} if dated is None else {"Date": dated}
 
     return lambda: httpx2.Response(200, json={
@@ -216,10 +250,15 @@ def _holding(flag: str,
         "stale": False,
         "environments": [
             {"name": environment, "enabled": enabled, "type": "production",
-             "sortOrder": 1, "strategies": []}
+             "sortOrder": 1, "strategies": list(strategies)}
             for environment, enabled in environments.items()
         ]
     }, headers=headers)
+
+
+def _on_with(*strategies: dict[str, Any]) -> _Answer:
+    """A flag that is on in the configured environment, with these strategies there."""
+    return _holding("dont-care-name", {SOME_ENVIRONMENT: True}, strategies=strategies)
 
 
 def _accepting(dated: str | None = None) -> _Answer:
@@ -298,6 +337,94 @@ def _an_enabling_of(flag: str,
                     environment: str = SOME_ENVIRONMENT,
                     event_id: int = 11) -> dict[str, Any]:
     return _an_event(ENABLED_EVENT, flag, at, created_by, environment, event_id)
+
+
+def _a_strategy(strategy_id: str,
+                *,
+                share: str = EVERYBODY_S_SHARE,
+                segments: tuple[int, ...] = (),
+                disabled: bool = False,
+                title: str = "dont-care-title",
+                **of: Any) -> dict[str, Any]:
+    """One strategy, in the shape a flag's read and the log's rows both write it."""
+    return {
+        "id": strategy_id,
+        "name": "flexibleRollout",
+        "title": title,
+        "parameters": {"rollout": share, "stickiness": "default", "groupId": "dont-care-group"},
+        "constraints": [],
+        "segments": list(segments),
+        "disabled": disabled,
+        **of
+    }
+
+
+# A condition with no operator, which says nothing of whom it lets through.
+A_RULE_NOBODY_CAN_READ = _a_strategy("dont-care-strategy",
+                                     constraints=[{"contextName": "country"}])
+
+
+def _a_strategy_changed(flag: str,
+                        *,
+                        before: dict[str, Any] | None = None,
+                        after: dict[str, Any] | None = None,
+                        at: datetime | None = None,
+                        event_id: int = 11,
+                        created_by: str | None = "dont-care-actor",
+                        environment: str = SOME_ENVIRONMENT,
+                        group: str | None = None) -> dict[str, Any]:
+    """A strategy of `flag`'s added, updated or removed, by which of the two there is, in an
+    act of its own unless a `group` is said."""
+    kind = (STRATEGY_ADDED if before is None
+            else STRATEGY_REMOVED if after is None else STRATEGY_UPDATED)
+
+    return {
+        **_an_event(kind, flag, at or INSIDE_THE_WINDOW, created_by, environment, event_id),
+        "preData": before,
+        "data": after,
+        "groupId": group or f"an-act-of-its-own-{event_id}"
+    }
+
+
+def _in_one_act_with(group: str, row: dict[str, Any]) -> dict[str, Any]:
+    return {**row, "groupId": group}
+
+
+def _a_segment_changed(segment: int,
+                       *,
+                       before: tuple[str, ...],
+                       after: tuple[str, ...],
+                       at: datetime | None = None,
+                       event_id: int = 11,
+                       created_by: str = "dont-care-actor") -> dict[str, Any]:
+    """A segment's users changed, as the log records it: naming no flag, no project and no
+    environment."""
+    def holding(users: tuple[str, ...]) -> dict[str, Any]:
+        return {"id": segment, "name": "dont-care-name", "constraints": [
+            {"contextName": "userId", "operator": "IN", "values": list(users)}
+        ]}
+
+    return {
+        **_an_event(SEGMENT_UPDATED, None, at or INSIDE_THE_WINDOW, created_by,
+                    event_id=event_id),
+        "project": None,
+        "environment": None,
+        "preData": holding(before),
+        "data": holding(after)
+    }
+
+
+def _used_by(*strategies: tuple[str, str, str]) -> _Answer:
+    """Which strategies use a segment now, each by its flag, project and environment."""
+    return _answering_json({"strategies": [
+        {"id": "dont-care-id", "featureName": flag, "projectId": project,
+         "environment": environment}
+        for flag, project, environment in strategies
+    ]})
+
+
+def _the_users_of_segment(segment: int) -> str:
+    return f"/api/admin/segments/{segment}/strategies"
 
 
 def _without(row: dict[str, Any], missing: str) -> dict[str, Any]:
@@ -1134,13 +1261,13 @@ def test_changes_in_another_environment_are_not_reported() -> None:
 
 
 @pytest.mark.integration
-def test_events_that_are_not_flag_toggles_are_not_reported() -> None:
-    # The log records everything the provider does to itself - features
-    # created, strategies added, tokens issued. None of them changed what the
-    # service evaluates, so none of them is a change to undo.
+def test_events_that_change_nothing_a_service_evaluates_are_not_reported() -> None:
+    # The log records everything the provider does to itself - features created, a
+    # flag described anew, tokens issued. None of them changed what the service
+    # evaluates.
     provider = _Provider().answering(GET, THE_EVENT_SEARCH, _recording(
         _an_event("feature-created", SOME_FLAG, at=INSIDE_THE_WINDOW, event_id=13),
-        _an_event("feature-strategy-add", SOME_FLAG, at=INSIDE_THE_WINDOW, event_id=12),
+        _an_event("feature-metadata-updated", SOME_FLAG, at=INSIDE_THE_WINDOW, event_id=12),
         _an_event("api-token-created", None, at=INSIDE_THE_WINDOW, event_id=11)
     ))
 
@@ -1184,7 +1311,7 @@ def test_two_changes_within_the_same_second_keep_the_order_they_happened_in() ->
 
 
 @pytest.mark.integration
-def test_the_history_is_searched_for_the_toggles_of_the_configured_environment_from_the_newest(
+def test_the_history_is_searched_for_the_configured_environment_s_changes_from_the_newest(
 ) -> None:
     # Filters that can only narrow the answer to what the adapter keeps, which
     # it still checks itself. No `from`: the provider cuts one at a day in its
@@ -1196,7 +1323,7 @@ def test_the_history_is_searched_for_the_toggles_of_the_configured_environment_f
         .given(unleash := _unleash_over(provider, environment=SOME_ENVIRONMENT)) \
         .when(lambda: unleash.changes_since(SOME_SERVICE, SINCE)) \
         .then(lambda _: _the_history_was_asked(provider, [{
-            "type": f"IS_ANY_OF:{ENABLED_EVENT},{DISABLED_EVENT}",
+            "type": WHAT_CHANGES_A_FLAG,
             "environment": f"IS:{SOME_ENVIRONMENT}",
             "offset": "0",
             "limit": THE_LARGEST_PAGE
@@ -1211,7 +1338,7 @@ def test_where_projects_are_declared_the_history_is_searched_for_the_service_s_a
         .given(unleash := _unleash_with_a_project_each(provider)) \
         .when(lambda: unleash.changes_since(SOME_SERVICE, SINCE)) \
         .then(lambda _: _the_history_was_asked(provider, [{
-            "type": f"IS_ANY_OF:{ENABLED_EVENT},{DISABLED_EVENT}",
+            "type": WHAT_CHANGES_A_FLAG,
             "environment": f"IS:{SOME_ENVIRONMENT}",
             "project": f"IS:{SOME_SERVICE_S_PROJECT}",
             "offset": "0",
@@ -1797,8 +1924,577 @@ def test_a_provider_said_only_how_to_reach_has_the_rest_as_the_demo_seeds_it() -
 
 
 # ---------------------------------------------------------------------------
-# Helpers
+# Who gets a flag that is on
 # ---------------------------------------------------------------------------
+
+
+@pytest.mark.integration
+def test_a_share_changed_on_a_flag_that_is_on_is_read_with_who_got_it_and_who_does() -> None:
+    before = _a_strategy(SOME_STRATEGY, share="5")
+    after = _a_strategy(SOME_STRATEGY)
+    provider = _Provider() \
+        .answering(GET, THE_EVENT_SEARCH, _recording(_a_strategy_changed(
+            SOME_FLAG, before=before, after=after, at=INSIDE_THE_WINDOW, created_by=SOME_HUMAN
+        ))) \
+        .answering(GET, _the_feature(SOME_FLAG), _on_with(after))
+
+    Scenario() \
+        .given(unleash := _unleash_over(provider)) \
+        .when(lambda: unleash.changes_since(SOME_SERVICE, SINCE)) \
+        .then(the_answer_was([AudienceChange(
+            flag=SOME_FLAG, before="5% of users", after="everybody",
+            occurred_at=INSIDE_THE_WINDOW, actor=SOME_HUMAN, made_by_argus=False
+        )]))
+
+
+# Whether the flag was on is what the next switch moved it from, else what the one before
+# moved it to, and the provider is asked only where the window holds neither.
+@pytest.mark.integration
+@pytest.mark.parametrize(("switched", "on_now", "told"), [
+    pytest.param([], True, True, id="on-now"),
+    pytest.param([], False, False, id="off-now"),
+    pytest.param([(ENABLED_EVENT, 10)], True, True, id="on-since-before-it"),
+    pytest.param([(DISABLED_EVENT, 10)], False, False, id="off-since-before-it"),
+    pytest.param([(DISABLED_EVENT, 12)], False, True, id="switched-off-after-it"),
+    pytest.param([(ENABLED_EVENT, 12)], True, False, id="switched-on-after-it")
+])
+def test_who_gets_a_flag_changes_only_while_it_is_on(
+    switched: list[tuple[str, int]], *, on_now: bool, told: bool
+) -> None:
+    before, after = _a_strategy(SOME_STRATEGY, share="5"), _a_strategy(SOME_STRATEGY, share="60")
+    rows = [_an_event(kind, SOME_FLAG, at=INSIDE_THE_WINDOW, event_id=event_id)
+            for kind, event_id in switched]
+    rows.append(_a_strategy_changed(SOME_FLAG, before=before, after=after, event_id=11))
+    provider = _Provider() \
+        .answering(GET, THE_EVENT_SEARCH,
+                   _recording(*sorted(rows, key=lambda row: int(row["id"]), reverse=True))) \
+        .answering(GET, _the_feature(SOME_FLAG),
+                   _holding(SOME_FLAG, {SOME_ENVIRONMENT: on_now}, strategies=(after,)))
+
+    Scenario() \
+        .given(unleash := _unleash_over(provider)) \
+        .when(lambda: _who_got_what(unleash.changes_since(SOME_SERVICE, SINCE))) \
+        .then(the_answer_was([(SOME_FLAG, "5% of users", "60% of users")] if told else []))
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize(("changed", "now", "told"), [
+    pytest.param({"after": _a_strategy(ANOTHER_STRATEGY, share="50")},
+                 (_a_strategy(SOME_STRATEGY, share="5"), _a_strategy(ANOTHER_STRATEGY, share="50")),
+                 ("no such rule", "50% of users"), id="added-beside-another"),
+    pytest.param({"before": _a_strategy(ANOTHER_STRATEGY, share="50")},
+                 (_a_strategy(SOME_STRATEGY, share="5"),),
+                 ("50% of users", "no such rule"), id="one-of-two-removed"),
+    # A flag that is on with no strategy is given to everybody.
+    pytest.param({"after": _a_strategy(SOME_STRATEGY, share="5")},
+                 (_a_strategy(SOME_STRATEGY, share="5"),),
+                 ("everybody", "5% of users"), id="the-first-of-a-flag-that-is-on")
+])
+def test_a_strategy_added_or_removed_is_read_as_who_it_let_through(
+    changed: dict[str, Any], now: tuple[dict[str, Any], ...], told: tuple[str, str]
+) -> None:
+    provider = _Provider() \
+        .answering(GET, THE_EVENT_SEARCH, _recording(_a_strategy_changed(SOME_FLAG, **changed))) \
+        .answering(GET, _the_feature(SOME_FLAG), _on_with(*now))
+
+    Scenario() \
+        .given(unleash := _unleash_over(provider)) \
+        .when(lambda: _who_got_what(unleash.changes_since(SOME_SERVICE, SINCE))) \
+        .then(the_answer_was([(SOME_FLAG, *told)]))
+
+
+# A flag is given to whoever any of its strategies lets through, so what one of them lets
+# through is nothing to anybody beside one that lets everybody through.
+@pytest.mark.integration
+@pytest.mark.parametrize(("changed", "now"), [
+    # What the shop does to its flag that is seeded on, each time it starts.
+    pytest.param({"after": _a_strategy(SOME_STRATEGY)}, (_a_strategy(SOME_STRATEGY),),
+                 id="the-first-serves-everybody-still"),
+    pytest.param({"before": _a_strategy(SOME_STRATEGY, share="5"),
+                  "after": _a_strategy(SOME_STRATEGY, share="60")},
+                 (_a_strategy(SOME_STRATEGY, share="60"), _a_strategy(ANOTHER_STRATEGY)),
+                 id="updated-beside-one-to-everybody"),
+    pytest.param({"after": _a_strategy(SOME_STRATEGY, share="5")},
+                 (_a_strategy(SOME_STRATEGY, share="5"), _a_strategy(ANOTHER_STRATEGY)),
+                 id="added-beside-one-to-everybody"),
+    pytest.param({"before": _a_strategy(SOME_STRATEGY, share="5")},
+                 (_a_strategy(ANOTHER_STRATEGY),), id="removed-beside-one-to-everybody"),
+    pytest.param({"after": _a_strategy(SOME_STRATEGY, disabled=True)},
+                 (_a_strategy(SOME_STRATEGY, disabled=True),
+                  _a_strategy(ANOTHER_STRATEGY, share="5")), id="added-disabled"),
+    pytest.param({"before": _a_strategy(SOME_STRATEGY, share="5", title="some title"),
+                  "after": _a_strategy(SOME_STRATEGY, share="5", title="another title")},
+                 (_a_strategy(SOME_STRATEGY, share="5"),), id="a-title-alone")
+])
+def test_a_change_that_moves_nobody_is_not_reported(
+    changed: dict[str, Any], now: tuple[dict[str, Any], ...]
+) -> None:
+    provider = _Provider() \
+        .answering(GET, THE_EVENT_SEARCH, _recording(_a_strategy_changed(SOME_FLAG, **changed))) \
+        .answering(GET, _the_feature(SOME_FLAG), _on_with(*now))
+
+    Scenario() \
+        .given(unleash := _unleash_over(provider)) \
+        .when(lambda: unleash.changes_since(SOME_SERVICE, SINCE)) \
+        .then(the_answer_was([]))
+
+
+@pytest.mark.integration
+def test_what_a_flag_had_beside_a_strategy_is_what_it_had_then_and_not_what_it_has() -> None:
+    # The one to everybody was there at the first change, and gone by the second.
+    everybody_s = _a_strategy(ANOTHER_STRATEGY)
+    shares = [_a_strategy(SOME_STRATEGY, share=share) for share in ("5", "20", "60")]
+    provider = _Provider() \
+        .answering(GET, THE_EVENT_SEARCH, _recording(
+            _a_strategy_changed(SOME_FLAG, before=shares[1], after=shares[2], event_id=13),
+            _a_strategy_changed(SOME_FLAG, before=everybody_s, event_id=12),
+            _a_strategy_changed(SOME_FLAG, before=shares[0], after=shares[1], event_id=11)
+        )) \
+        .answering(GET, _the_feature(SOME_FLAG), _on_with(shares[2]))
+
+    Scenario() \
+        .given(unleash := _unleash_over(provider)) \
+        .when(lambda: _who_got_what(unleash.changes_since(SOME_SERVICE, SINCE))) \
+        .then(all_of(
+            the_answer_was([(SOME_FLAG, "everybody", "no such rule"),
+                            (SOME_FLAG, "20% of users", "60% of users")]),
+            lambda _: _it_was_asked_once(provider, GET, _the_feature(SOME_FLAG))
+        ))
+
+
+# Unleash gives a flag a strategy as it is switched on, and switches one off with its last:
+# one act, and one change.
+@pytest.mark.integration
+@pytest.mark.parametrize(("rows", "switched"), [
+    pytest.param([_a_disabling_of(SOME_FLAG, at=INSIDE_THE_WINDOW, event_id=11),
+                  _a_strategy_changed(SOME_FLAG, before=_a_strategy(SOME_STRATEGY), event_id=12)],
+                 False, id="the-last-one-removed"),
+    pytest.param([_a_strategy_changed(SOME_FLAG, before=_a_strategy(SOME_STRATEGY),
+                                      after=_a_strategy(SOME_STRATEGY, disabled=True),
+                                      event_id=11),
+                  _a_disabling_of(SOME_FLAG, at=INSIDE_THE_WINDOW, event_id=12)],
+                 False, id="the-only-one-disabled"),
+    pytest.param([_a_strategy_changed(SOME_FLAG, after=_a_strategy(SOME_STRATEGY), event_id=11),
+                  _an_enabling_of(SOME_FLAG, at=INSIDE_THE_WINDOW, event_id=12)],
+                 True, id="switched-on-for-the-first-time")
+])
+def test_a_strategy_changed_by_a_switch_is_the_switch_alone(rows: list[dict[str, Any]], *,
+                                                            switched: bool) -> None:
+    one_act = [_in_one_act_with("some-act", row) for row in rows]
+    provider = _Provider().answering(GET, THE_EVENT_SEARCH, _recording(*reversed(one_act)))
+
+    Scenario() \
+        .given(unleash := _unleash_over(provider)) \
+        .when(lambda: unleash.changes_since(SOME_SERVICE, SINCE)) \
+        .then(all_of(
+            _there_was_one_change(),
+            lambda changes: the_answer_was([(SOME_FLAG, switched)])(_what_changed(changes))
+        ))
+
+
+@pytest.mark.integration
+def test_a_strategy_changed_on_its_own_beside_a_switch_is_reported_after_it() -> None:
+    given, widened = _a_strategy(SOME_STRATEGY, share="5"), _a_strategy(SOME_STRATEGY)
+    provider = _Provider() \
+        .answering(GET, THE_EVENT_SEARCH, _recording(
+            _a_strategy_changed(SOME_FLAG, before=given, after=widened, event_id=12),
+            _in_one_act_with("the-switch", _an_enabling_of(SOME_FLAG, at=INSIDE_THE_WINDOW))
+        )) \
+        .answering(GET, _the_feature(SOME_FLAG), _on_with(widened))
+
+    Scenario() \
+        .given(unleash := _unleash_over(provider)) \
+        .when(lambda: [type(change) for change in unleash.changes_since(SOME_SERVICE, SINCE)]) \
+        .then(the_answer_was([FlagChange, AudienceChange]))
+
+
+@pytest.mark.integration
+def test_a_strategy_the_provider_kept_no_record_of_is_said_not_recorded() -> None:
+    after = _a_strategy(SOME_STRATEGY, share="60")
+    provider = _Provider() \
+        .answering(GET, THE_EVENT_SEARCH, _recording(
+            {**_a_strategy_changed(SOME_FLAG, before=after, after=after), "preData": None}
+        )) \
+        .answering(GET, _the_feature(SOME_FLAG), _on_with(after))
+
+    Scenario() \
+        .given(unleash := _unleash_over(provider)) \
+        .when(lambda: _who_got_what(unleash.changes_since(SOME_SERVICE, SINCE))) \
+        .then(the_answer_was([(SOME_FLAG, "not recorded", "60% of users")]))
+
+
+@pytest.mark.integration
+def test_a_flag_that_is_gone_is_left_out_and_said_and_takes_no_other_with_it(
+    caplog: pytest.LogCaptureFixture
+) -> None:
+    # Nobody gets it, and there is nothing to put back.
+    before, after = _a_strategy(SOME_STRATEGY, share="5"), _a_strategy(SOME_STRATEGY)
+    provider = _Provider() \
+        .answering(GET, THE_EVENT_SEARCH, _recording(
+            _a_strategy_changed(SOME_FLAG, before=before, after=after, event_id=12),
+            _a_strategy_changed(SOME_OTHER_FLAG, before=before, after=after, event_id=11)
+        )) \
+        .answering(GET, _the_feature(SOME_FLAG), _answering_status(404)) \
+        .answering(GET, _the_feature(SOME_OTHER_FLAG), _on_with(after))
+    caplog.set_level(logging.INFO)
+
+    Scenario() \
+        .given(unleash := _unleash_over(provider)) \
+        .when(lambda: _who_got_what(unleash.changes_since(SOME_SERVICE, SINCE))) \
+        .then(all_of(
+            the_answer_was([(SOME_OTHER_FLAG, "5% of users", "everybody")]),
+            one_record_was_logged(caplog, "flag_provider.unleash", logging.INFO,
+                                  "flag is gone, so who it was given to is left out",
+                                  values={"flag": SOME_FLAG})
+        ))
+
+
+@pytest.mark.integration
+def test_a_flag_nobody_could_read_leaves_the_history_unread_rather_than_short() -> None:
+    provider = _Provider() \
+        .answering(GET, THE_EVENT_SEARCH, _recording(_a_strategy_changed(
+            SOME_FLAG, before=_a_strategy(SOME_STRATEGY, share="5"),
+            after=_a_strategy(SOME_STRATEGY)
+        ))) \
+        .answering(GET, _the_feature(SOME_FLAG), _answering_status(503))
+
+    Scenario() \
+        .given(unleash := _unleash_over(provider)) \
+        .when(attempting(lambda: unleash.changes_since(SOME_SERVICE, SINCE))) \
+        .then(all_of(
+            an_error_was_raised(FlagProviderUnavailable),
+            the_error_mentioned(f"could not read flag [{SOME_FLAG}]")
+        ))
+
+
+@pytest.mark.integration
+def test_a_rule_that_says_no_share_leaves_the_switch_beside_it_read() -> None:
+    # The provider keeps such a rule, and one on any flag of the service would otherwise
+    # hide the switch the incident began with.
+    says_no_share = _a_strategy(ANOTHER_STRATEGY, name="gradualRolloutUserId", parameters={})
+    provider = _Provider() \
+        .answering(GET, THE_EVENT_SEARCH, _recording(
+            _an_enabling_of(SOME_OTHER_FLAG, LATER_IN_THE_WINDOW, event_id=12),
+            _a_strategy_changed(SOME_FLAG, after=says_no_share, event_id=11)
+        )) \
+        .answering(GET, _the_feature(SOME_FLAG),
+                   _on_with(_a_strategy(SOME_STRATEGY, share="5"), says_no_share))
+
+    Scenario() \
+        .given(unleash := _unleash_over(provider)) \
+        .when(lambda: [change.flag for change in unleash.changes_since(SOME_SERVICE, SINCE)]) \
+        .then(the_answer_was([SOME_OTHER_FLAG]))
+
+
+@pytest.mark.integration
+def test_who_gets_a_flag_changed_in_another_environment_is_not_reported() -> None:
+    provider = _Provider().answering(GET, THE_EVENT_SEARCH, _recording(_a_strategy_changed(
+        SOME_FLAG, before=_a_strategy(SOME_STRATEGY, share="5"), after=_a_strategy(SOME_STRATEGY),
+        environment=SOME_OTHER_ENVIRONMENT
+    )))
+
+    Scenario() \
+        .given(unleash := _unleash_over(provider)) \
+        .when(lambda: unleash.changes_since(SOME_SERVICE, SINCE)) \
+        .then(the_answer_was([]))
+
+
+@pytest.mark.integration
+def test_somebody_changing_who_gets_a_flag_is_somebody_else_changing_it() -> None:
+    before, after = _a_strategy(SOME_STRATEGY, share="5"), _a_strategy(SOME_STRATEGY)
+    provider = _Provider() \
+        .answering(GET, THE_EVENT_SEARCH, _recording(_a_strategy_changed(
+            SOME_FLAG, before=before, after=after, created_by=SOME_HUMAN
+        ))) \
+        .answering(GET, _the_feature(SOME_FLAG), _on_with(after))
+
+    Scenario() \
+        .given(unleash := _unleash_over(provider)) \
+        .when(lambda: unleash.others_changed_since(SOME_SERVICE, SOME_FLAG, SINCE)) \
+        .then(_it_answered(expected=True))
+
+
+# ---------------------------------------------------------------------------
+# Who is in a segment a flag is held to
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.integration
+def test_the_segments_changed_are_searched_for_by_nothing_but_that_they_changed() -> None:
+    # A segment's row names no flag, no project and no environment, so a search under
+    # any of them never finds it.
+    provider = _Provider().answering(GET, THE_EVENT_SEARCH, _recording())
+
+    Scenario() \
+        .given(unleash := _unleash_with_a_project_each(provider)) \
+        .when(lambda: unleash.changes_since(SOME_SERVICE, SINCE)) \
+        .then(lambda _: the_answer_was([{
+            "type": f"IS:{SEGMENT_UPDATED}", "offset": "0", "limit": THE_LARGEST_PAGE
+        }])([dict(request.url.params)
+             for request in provider.requests_to(GET, THE_SEGMENT_SEARCH)]))
+
+
+@pytest.mark.integration
+def test_a_segment_changed_is_a_change_of_each_flag_that_is_on_and_held_to_it() -> None:
+    held_to_it = _a_strategy(SOME_STRATEGY, share="5", segments=(SOME_SEGMENT,))
+    an_off_flag = "a-flag-that-is-off"
+    provider = _Provider() \
+        .answering(GET, THE_EVENT_SEARCH, _recording()) \
+        .answering(GET, THE_SEGMENT_SEARCH, _recording(_a_segment_changed(
+            SOME_SEGMENT, before=("some-user",), after=("some-user", "another-user"),
+            created_by=SOME_HUMAN
+        ))) \
+        .answering(GET, _the_users_of_segment(SOME_SEGMENT), _used_by(
+            (SOME_FLAG, SOME_PROJECT, SOME_ENVIRONMENT),
+            (SOME_OTHER_FLAG, SOME_PROJECT, SOME_ENVIRONMENT),
+            (an_off_flag, SOME_PROJECT, SOME_ENVIRONMENT),
+            ("a-flag-elsewhere", SOME_PROJECT, SOME_OTHER_ENVIRONMENT)
+        )) \
+        .answering(GET, _the_feature(SOME_FLAG), _on_with(held_to_it)) \
+        .answering(GET, _the_feature(SOME_OTHER_FLAG), _on_with(held_to_it)) \
+        .answering(GET, _the_feature(an_off_flag),
+                   _holding(an_off_flag, {SOME_ENVIRONMENT: False}, strategies=(held_to_it,)))
+    said = {"before": "5% of users in segment 3 (1 value)",
+            "after": "5% of users in segment 3 (2 values)",
+            "occurred_at": INSIDE_THE_WINDOW, "actor": SOME_HUMAN, "made_by_argus": False}
+
+    Scenario() \
+        .given(unleash := _unleash_over(provider)) \
+        .when(lambda: unleash.changes_since(SOME_SERVICE, SINCE)) \
+        .then(the_answer_was([AudienceChange.model_validate({"flag": flag, **said})
+                              for flag in sorted((SOME_FLAG, SOME_OTHER_FLAG))]))
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize(("before", "after", "told"), [
+    pytest.param(("some-user",), ("another-user",),
+                 [(SOME_FLAG, "everybody in segment 3 (1 value)",
+                   "everybody in segment 3 (1 value) with other values")], id="other-users"),
+    pytest.param(("some-user",), ("some-user",), [], id="its-name-alone")
+])
+def test_a_segment_holding_as_many_is_a_change_where_they_are_others(
+    before: tuple[str, ...], after: tuple[str, ...], told: list[tuple[str, str, str]]
+) -> None:
+    provider = _Provider() \
+        .answering(GET, THE_EVENT_SEARCH, _recording()) \
+        .answering(GET, THE_SEGMENT_SEARCH,
+                   _recording(_a_segment_changed(SOME_SEGMENT, before=before, after=after))) \
+        .answering(GET, _the_users_of_segment(SOME_SEGMENT),
+                   _used_by((SOME_FLAG, SOME_PROJECT, SOME_ENVIRONMENT))) \
+        .answering(GET, _the_feature(SOME_FLAG),
+                   _on_with(_a_strategy(SOME_STRATEGY, segments=(SOME_SEGMENT,))))
+
+    Scenario() \
+        .given(unleash := _unleash_over(provider)) \
+        .when(lambda: _who_got_what(unleash.changes_since(SOME_SERVICE, SINCE))) \
+        .then(the_answer_was(told))
+
+
+# Who uses a segment is asked as it stands, and a strategy may have let it go since or taken
+# it up since. A segment that is gone is used by nobody now, however that is answered.
+@pytest.mark.integration
+@pytest.mark.parametrize("used_now", [
+    pytest.param(_used_by(), id="nobody"),
+    pytest.param(_answering_status(404), id="gone")
+])
+@pytest.mark.parametrize(("changed_since", "told"), [
+    pytest.param({"before": _a_strategy(SOME_STRATEGY, segments=(SOME_SEGMENT,)),
+                  "after": _a_strategy(SOME_STRATEGY)},
+                 [(SOME_FLAG, "everybody in segment 3 (1 value)",
+                   "everybody in segment 3 (2 values)"),
+                  (SOME_FLAG, "everybody in segment 3", "everybody")], id="let-go-since"),
+    pytest.param({"before": _a_strategy(SOME_STRATEGY, share="5"),
+                  "after": _a_strategy(SOME_STRATEGY, segments=(SOME_SEGMENT,))},
+                 [(SOME_FLAG, "5% of users", "everybody in segment 3")], id="taken-up-since")
+])
+def test_a_flag_was_held_to_a_segment_by_what_it_was_then(
+    used_now: _Answer, changed_since: dict[str, Any], told: list[tuple[str, str, str]]
+) -> None:
+    provider = _Provider() \
+        .answering(GET, THE_EVENT_SEARCH,
+                   _recording(_a_strategy_changed(SOME_FLAG, event_id=12, **changed_since))) \
+        .answering(GET, THE_SEGMENT_SEARCH, _recording(_a_segment_changed(
+            SOME_SEGMENT, before=("some-user",), after=("some-user", "another-user"), event_id=11
+        ))) \
+        .answering(GET, _the_users_of_segment(SOME_SEGMENT), used_now) \
+        .answering(GET, _the_feature(SOME_FLAG), _on_with(changed_since["after"]))
+
+    Scenario() \
+        .given(unleash := _unleash_over(provider)) \
+        .when(lambda: _who_got_what(unleash.changes_since(SOME_SERVICE, SINCE))) \
+        .then(the_answer_was(told))
+
+
+@pytest.mark.integration
+def test_a_segment_is_nothing_to_a_flag_everybody_gets_by_another_strategy() -> None:
+    provider = _Provider() \
+        .answering(GET, THE_EVENT_SEARCH, _recording()) \
+        .answering(GET, THE_SEGMENT_SEARCH, _recording(_a_segment_changed(
+            SOME_SEGMENT, before=("some-user",), after=("another-user",)
+        ))) \
+        .answering(GET, _the_users_of_segment(SOME_SEGMENT),
+                   _used_by((SOME_FLAG, SOME_PROJECT, SOME_ENVIRONMENT))) \
+        .answering(GET, _the_feature(SOME_FLAG),
+                   _on_with(_a_strategy(SOME_STRATEGY, segments=(SOME_SEGMENT,)),
+                            _a_strategy(ANOTHER_STRATEGY)))
+
+    Scenario() \
+        .given(unleash := _unleash_over(provider)) \
+        .when(lambda: unleash.changes_since(SOME_SERVICE, SINCE)) \
+        .then(the_answer_was([]))
+
+
+@pytest.mark.integration
+def test_a_flag_of_another_service_held_to_a_segment_is_not_reported() -> None:
+    provider = _Provider() \
+        .answering(GET, THE_EVENT_SEARCH, _recording()) \
+        .answering(GET, THE_SEGMENT_SEARCH, _recording(_a_segment_changed(
+            SOME_SEGMENT, before=("some-user",), after=("another-user",)
+        ))) \
+        .answering(GET, _the_users_of_segment(SOME_SEGMENT),
+                   _used_by((SOME_OTHER_FLAG, SOME_OTHER_SERVICE_S_PROJECT, SOME_ENVIRONMENT)))
+
+    Scenario() \
+        .given(unleash := _unleash_with_a_project_each(provider)) \
+        .when(lambda: unleash.changes_since(SOME_SERVICE, SINCE)) \
+        .then(the_answer_was([]))
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize("answer", [
+    pytest.param(_answering_status(403), id="refused"),
+    pytest.param(_failing_with(httpx2.ConnectError(REFUSED)), id="unreachable"),
+    pytest.param(_answering_json({"kuki": []}), id="in-another-shape")
+])
+def test_a_segment_whose_users_nobody_could_read_leaves_the_history_unread(
+    answer: _Answer
+) -> None:
+    provider = _Provider() \
+        .answering(GET, THE_EVENT_SEARCH, _recording()) \
+        .answering(GET, THE_SEGMENT_SEARCH, _recording(_a_segment_changed(
+            SOME_SEGMENT, before=("some-user",), after=("another-user",)
+        ))) \
+        .answering(GET, _the_users_of_segment(SOME_SEGMENT), answer)
+
+    Scenario() \
+        .given(unleash := _unleash_over(provider)) \
+        .when(attempting(lambda: unleash.changes_since(SOME_SERVICE, SINCE))) \
+        .then(all_of(
+            an_error_was_raised(FlagProviderUnavailable),
+            the_error_mentioned(f"could not read what uses segment [{SOME_SEGMENT}]")
+        ))
+
+
+# ---------------------------------------------------------------------------
+# A switch of a flag only some users get
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize("held_to", [
+    pytest.param(_a_strategy(SOME_STRATEGY, share="5"), id="a-share"),
+    pytest.param(_a_strategy(SOME_STRATEGY, segments=(SOME_SEGMENT,)), id="a-segment"),
+    pytest.param(_a_strategy(SOME_STRATEGY, name="userWithId",
+                             parameters={"userIds": "some-user"}), id="named-users")
+])
+def test_a_flag_only_some_users_get_is_confirmed_by_what_the_provider_holds(
+    held_to: dict[str, Any]
+) -> None:
+    # Evaluation is asked with no user, and says such a flag is off whether it is or not.
+    provider = _Provider() \
+        .answering(POST, _the_toggle_of(SOME_FLAG, enabled=True), _accepting()) \
+        .answering(GET, _the_feature(SOME_FLAG), _on_with(held_to)) \
+        .answering(GET, THE_EVALUATION, _evaluating())
+
+    Scenario() \
+        .given(unleash := _unleash_over(provider)) \
+        .when(lambda: unleash.set(SOME_SERVICE, SOME_FLAG, enabled=True).flag) \
+        .then(all_of(
+            the_answer_was(SOME_FLAG),
+            lambda _: _evaluation_was_read(provider, times=0)
+        ))
+
+
+@pytest.mark.integration
+def test_a_flag_only_some_users_get_is_waited_for_until_the_provider_holds_it_so() -> None:
+    held_to = _a_strategy(SOME_STRATEGY, share="5")
+    provider = _Provider() \
+        .answering(POST, _the_toggle_of(SOME_FLAG, enabled=False), _accepting()) \
+        .answering(GET, _the_feature(SOME_FLAG),
+                   _on_with(held_to), _on_with(held_to),
+                   _holding(SOME_FLAG, {SOME_ENVIRONMENT: False}, strategies=(held_to,)))
+    waits: list[float] = []
+
+    Scenario() \
+        .given(unleash := _unleash_over(provider, sleep=waits.append)) \
+        .when(lambda: unleash.set(SOME_SERVICE, SOME_FLAG, enabled=False).flag) \
+        .then(all_of(
+            the_answer_was(SOME_FLAG),
+            lambda _: the_answer_was(3)(len(provider.requests_to(GET, _the_feature(SOME_FLAG))))
+        ))
+
+
+@pytest.mark.integration
+def test_a_flag_only_some_users_get_that_never_changes_carries_what_puts_it_back() -> None:
+    provider = _Provider() \
+        .answering(POST, _the_toggle_of(SOME_FLAG, enabled=False), _accepting()) \
+        .answering(GET, _the_feature(SOME_FLAG), _on_with(_a_strategy(SOME_STRATEGY, share="5")))
+
+    Scenario() \
+        .given(unleash := _unleash_over(provider)) \
+        .when(attempting(lambda: unleash.set(SOME_SERVICE, SOME_FLAG, enabled=False))) \
+        .then(all_of(
+            _it_said(f"flag [{SOME_FLAG}] was accepted as OFF but the provider still holds it ON"),
+            _it_failed_the_write(known_not_applied=False, left_behind=FlagUndo(
+                flag=SOME_FLAG, service=SOME_SERVICE, was_enabled=True,
+                environment=SOME_ENVIRONMENT, written_at=None
+            ))
+        ))
+
+
+@pytest.mark.integration
+def test_a_flag_whose_rule_cannot_be_read_and_never_changes_carries_what_puts_it_back() -> None:
+    # The provider took the write. Whom the flag is given to is one question about it, and
+    # a rule in a shape nobody expected does not make what was done unknown.
+    provider = _Provider() \
+        .answering(POST, _the_toggle_of(SOME_FLAG, enabled=True), _accepting()) \
+        .answering(GET, _the_feature(SOME_FLAG), _on_with(A_RULE_NOBODY_CAN_READ)) \
+        .answering(GET, THE_EVALUATION, _evaluating())
+
+    Scenario() \
+        .given(unleash := _unleash_over(provider)) \
+        .when(attempting(lambda: unleash.set(SOME_SERVICE, SOME_FLAG, enabled=True))) \
+        .then(all_of(
+            _it_said(f"flag [{SOME_FLAG}] was accepted as ON but still evaluates OFF"),
+            _it_failed_the_write(known_not_applied=False, left_behind=FlagUndo(
+                flag=SOME_FLAG, service=SOME_SERVICE, was_enabled=False,
+                environment=SOME_ENVIRONMENT, written_at=None
+            ))
+        ))
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize("held", [
+    pytest.param(_on_with(), id="no-strategy"),
+    pytest.param(_on_with(_a_strategy(SOME_STRATEGY, share="5"), _a_strategy(ANOTHER_STRATEGY)),
+                 id="everybody-by-one-of-two"),
+    # What the flag is held to is then not known, and evaluation is asked as ever.
+    pytest.param(_answering_status(503), id="nobody-could-say"),
+    pytest.param(_on_with(A_RULE_NOBODY_CAN_READ), id="a-rule-nobody-can-read")
+])
+def test_any_other_flag_is_confirmed_by_evaluation(held: _Answer) -> None:
+    provider = _Provider() \
+        .answering(POST, _the_toggle_of(SOME_FLAG, enabled=True), _accepting()) \
+        .answering(GET, _the_feature(SOME_FLAG), held) \
+        .answering(GET, THE_EVALUATION, _evaluating(), _evaluating(SOME_FLAG))
+
+    Scenario() \
+        .given(unleash := _unleash_over(provider)) \
+        .when(lambda: unleash.set(SOME_SERVICE, SOME_FLAG, enabled=True).flag) \
+        .then(all_of(
+            the_answer_was(SOME_FLAG),
+            lambda _: _evaluation_was_read(provider, times=2)
+        ))
 
 
 # ---------------------------------------------------------------------------
@@ -1935,6 +2631,16 @@ def test_a_change_holding_something_that_is_not_text_is_said_by_the_providers_fi
         ))
 
 
+def _there_was_one_change() -> Assertion[list[RecordedFlagChange]]:
+    def assertion(changes: list[RecordedFlagChange]) -> bool:
+        if len(changes) != 1:
+            raise AssertionError(f"Expected one change, got {changes}.")
+
+        return True
+
+    return assertion
+
+
 def _its_logged_chain_left_out(held: str) -> Assertion[Exception | None]:
     def assertion(error: Exception | None) -> bool:
         logged = "".join(traceback.format_exception(error)) if error is not None else ""
@@ -1947,14 +2653,20 @@ def _its_logged_chain_left_out(held: str) -> Assertion[Exception | None]:
     return assertion
 
 
-def _what_changed(changes: list[FlagChange]) -> list[tuple[str, bool]]:
-    """Which flags changed, and which way each went - the pair rather than
+def _what_changed(changes: list[RecordedFlagChange]) -> list[tuple[str, bool]]:
+    """Which flags were switched, and which way each went - the pair rather than
     either half, since the right flag read backwards is the failure that
     matters."""
-    return [(change.flag, change.enabled) for change in changes]
+    return [(change.flag, change.enabled) for change in the_switches_among(changes)]
 
 
-def _whether_argus_made_each(changes: list[FlagChange]) -> list[bool | None]:
+def _who_got_what(changes: list[RecordedFlagChange]) -> list[tuple[str, str, str]]:
+    """Each change of who gets a flag: the flag, who did and who does."""
+    return [(change.flag, change.before, change.after) for change in changes
+            if isinstance(change, AudienceChange)]
+
+
+def _whether_argus_made_each(changes: list[RecordedFlagChange]) -> list[bool | None]:
     return [change.made_by_argus for change in changes]
 
 

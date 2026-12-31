@@ -63,11 +63,13 @@ def test_each_kind_with_no_row_is_said_apart() -> None:
 
 
 @pytest.mark.unit
-def test_nothing_is_said_where_both_kinds_have_rows() -> None:
+@pytest.mark.parametrize("of_a_flag", [ChangeKind.FLAG_TOGGLE, ChangeKind.FLAG_AUDIENCE])
+def test_nothing_is_said_where_both_kinds_have_rows(of_a_flag: ChangeKind) -> None:
+    # Who gets a flag is a change of the flags as much as a switch is.
     Scenario() \
         .when(
             lambda: changes_not_listed(DONT_CARE_READING, DONT_CARE_READING,
-                                       {ChangeKind.DEPLOY, ChangeKind.FLAG_TOGGLE})
+                                       {ChangeKind.DEPLOY, of_a_flag})
         ) \
         .then(
             the_answer_was(None)

@@ -14,4 +14,4 @@ from typing import Final
 # Raised by any change to what it is asked for and what it answers: a
 # tool, an argument, a field, and what one of them means. The write tier's own suite pins
 # the shapes beside it, so a changed shape is noticed there; a changed meaning is not.
-WRITE_TIER_CONTRACT: Final = 2
+WRITE_TIER_CONTRACT: Final = 3

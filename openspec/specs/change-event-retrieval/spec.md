@@ -90,8 +90,15 @@ sparse, so a wide window is affordable where the same width in logs is not.
 The system SHALL offer the Investigator one change history per window, assembled from
 every system that records a change to what the service does - a deploy history and the
 flag provider's audit log. Each change SHALL carry the kind of change it was, so that a
-deploy and a flag toggle remain distinguishable to the model weighing one against the
-other.
+deploy, a flag toggle and a change to who gets a flag remain distinguishable to the model
+weighing one against another.
+
+A flag that is on is given to whoever its rules let through, so a rule changed changes what
+the service does though nothing was switched. The system SHALL offer such a change as one of
+its own kind, and SHALL leave out one that moved nobody: of a flag that was off, of a rule
+beside another that serves everybody, or the rule a switch itself added or took away. Where
+the provider cannot be asked what a change needs to be judged by, the system SHALL report the
+history as unread rather than offer it short.
 
 Where a provider serves its history only to a credential that can also write, the system
 SHALL read that history through the write tier rather than granting the read tier such a
@@ -101,6 +108,16 @@ credential. The read process SHALL hold no credential that can change state.
 - **GIVEN** a flag the provider recorded as switched inside the window
 - **WHEN** the change channel is read
 - **THEN** a change of kind flag-toggle is offered, naming the flag verbatim
+
+#### Scenario: A flag given to more users is offered as a change
+- **GIVEN** a flag that was on for a share of users and, inside the window, was given to all
+- **WHEN** the change channel is read
+- **THEN** a change of kind flag-audience is offered, naming the flag verbatim
+
+#### Scenario: A change to a flag that is off is not offered
+- **GIVEN** a flag that was off when who gets it was changed
+- **WHEN** the change channel is read
+- **THEN** no change is offered for it
 
 #### Scenario: A deploy is still offered when nothing was toggled
 - **GIVEN** a deploy inside the window and no recorded flag change
@@ -117,12 +134,18 @@ credential. The read process SHALL hold no credential that can change state.
 A flag toggle SHALL state which flag changed and in which direction it moved, and SHALL
 carry the actor the provider attributed it to when the provider names one. The direction
 SHALL be stated in words rather than left implicit, since a flag is put back by moving it
-the other way and the two directions are both ordinary.
+the other way and the two directions are both ordinary. A change to who gets a flag SHALL
+state who got it before the change and who gets it since, and SHALL NOT state a direction.
 
 #### Scenario: The direction is stated
 - **GIVEN** a flag the provider recorded as switched off
 - **WHEN** the change is offered
 - **THEN** its summary says the flag was switched off
+
+#### Scenario: Who got the flag and who gets it are stated
+- **GIVEN** a flag given to 5% of users and then to everybody
+- **WHEN** the change is offered
+- **THEN** its summary says that who gets the flag was changed from 5% of users to everybody
 
 #### Scenario: The actor survives
 - **GIVEN** a flag change the provider attributes to a named actor

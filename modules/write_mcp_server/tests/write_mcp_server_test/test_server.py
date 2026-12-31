@@ -1687,7 +1687,7 @@ def _it_failed_in_its_words_alone(foreseen: type[Exception],
 # What the shapes of the contract's present number come to (`_the_shapes_of`). Pinned
 # beside it, so that a shape changed without the number is noticed here and not by a
 # worker of another release reading it wrong.
-THE_SHAPES_OF = {2: "7d4ff0c01b2c1229"}
+THE_SHAPES_OF = {3: "21729dcefaa2ee7f"}
 
 
 @pytest.mark.unit

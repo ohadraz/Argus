@@ -3,8 +3,9 @@
 How its answers are shaped, where Unleash's source says so, read at 8.1.0, the
 version the Target Service runs:
 - A flag the server does not hold is refused, read or toggled, with a 404; so is
-  a project or an environment the flag is not in. A toggle that is taken is
-  answered 200 with no body (`toggleFeatureEnvironmentOn`,
+  a project or an environment the flag is not in, and what uses a segment there is
+  not. A toggle that is taken is answered 200 with no body
+  (`toggleFeatureEnvironmentOn`,
   src/lib/features/feature-toggle/feature-toggle-controller.ts).
 - An event search's filter is an operator and its values, `IS:<value>` or
   `IS_ANY_OF:<value>,<value>`. One written any other way is a 400, from the
@@ -54,6 +55,7 @@ _EVENT_LOG: Final = "/api/admin/events"
 _EVENT_SEARCH: Final = "/api/admin/search/events"
 _FEATURE: Final = "/api/admin/projects/{project}/features/{flag}"
 _TOGGLE: Final = _FEATURE + "/environments/{environment}/{state}"
+_USED_BY: Final = "/api/admin/segments/{segment}/strategies"
 
 # The states a toggle's path ends in, and what each sets.
 _STATES: Final = {"on": True, "off": False}
@@ -159,10 +161,25 @@ def serving(held: HeldByUnleash) -> FastAPI:
             "environments": [
                 # Listed first, so a caller taking the first one reads the wrong one.
                 {"name": ANOTHER_ENVIRONMENT,
-                 "enabled": held.state_of(flag, environment=ANOTHER_ENVIRONMENT)},
-                {"name": held.environment, "enabled": enabled}
+                 "enabled": held.state_of(flag, environment=ANOTHER_ENVIRONMENT),
+                 "strategies": held.strategies_of(flag, environment=ANOTHER_ENVIRONMENT)},
+                {"name": held.environment, "enabled": enabled,
+                 "strategies": held.strategies_of(flag, environment=held.environment)}
             ]
         })
+
+    @app.get(_USED_BY)
+    async def what_uses_a_segment(segment: int) -> JSONResponse:
+        used_by = held.used_by(segment)
+
+        if used_by is None:
+            return answer({}, _NOT_FOUND)
+
+        return answer({"strategies": [
+            {"id": using.strategy["id"], "featureName": using.flag, "projectId": using.project,
+             "environment": using.environment, "strategyName": using.strategy["name"]}
+            for using in used_by
+        ]})
 
     @app.post(_TOGGLE)
     async def toggle_a_flag(project: str,
@@ -204,7 +221,10 @@ def _as_a_row(event: RecordedEvent) -> dict[str, Any]:
         "createdBy": event.created_by,
         "featureName": event.flag,
         "project": event.project,
-        "environment": event.environment
+        "environment": event.environment,
+        "groupId": event.group,
+        "preData": event.before,
+        "data": event.after
     }
 
 

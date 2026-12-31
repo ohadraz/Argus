@@ -10,7 +10,12 @@ from __future__ import annotations
 from typing import Final, Literal
 
 from core import UuidStr
-from evidence_contract import FlagChange, RecordedPlacement, ServiceDependency
+from evidence_contract import (
+    AudienceChange,
+    RecordedFlagChange,
+    RecordedPlacement,
+    ServiceDependency,
+)
 from mitigation_contract import (
     ActionType,
     DeployedAgain,
@@ -29,8 +34,8 @@ class FlagChangesRetrieved(Event):
 
     Its own event rather than a `ChangesRetrieved` with a different kind: this
     is read to *act* on, not to reason with. It carries which flag moved and
-    which way, which is what an action is chosen from, where a change event
-    carries prose for a model.
+    which way, or who got it and who does, which is what an action is chosen from,
+    where a change event carries prose for a model.
 
     Published only where a history was actually read. A provider that could not
     be reached reports nothing, and nothing is not an empty history - "nobody
@@ -42,7 +47,7 @@ class FlagChangesRetrieved(Event):
     """
 
     kind: Literal["flag-changes-retrieved"] = "flag-changes-retrieved"
-    changes: list[FlagChange]
+    changes: list[RecordedFlagChange]
     window_start: str | None = None
     window_end: str | None = None
 
@@ -293,6 +298,10 @@ class ActionRefused(Event):
     # runs that many already (`AT_ITS_AUTOSCALER_S_CEILING`). Absent for every other
     # refusal.
     autoscaler_ceiling: int | None = None
+    # The change to who gets the flag, where the refusal is that it is one
+    # (`FLAG_AUDIENCE_CHANGED`): a person putting it back starts from what it was. Absent
+    # for every other refusal.
+    audience: AudienceChange | None = None
 
 
 class ActionRecommended(Event):

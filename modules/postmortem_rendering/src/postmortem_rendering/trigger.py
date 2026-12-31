@@ -3,7 +3,8 @@ the state it went to, when and by whom.
 
 A flag's states are words and said in capitals; a deployment's are revisions,
 said as written and cut as git cuts one, since a revision is an identifier and
-not a word; and a change of no known kind says its states as they were written.
+not a word; and who gets a flag, like a change of no known kind, is said as it was
+written.
 """
 
 from __future__ import annotations
@@ -11,7 +12,7 @@ from __future__ import annotations
 from typing import Final, assert_never
 
 from core.models import Alert
-from evidence_contract import ChangeKind
+from evidence_contract import FLAG_KINDS, ChangeKind
 from investigation_contract import ChannelReading
 from postmortem_contract import CitedChange, NoTrigger, PostmortemDocument, Trigger, WhyNoTrigger
 from pydantic import BaseModel, ConfigDict
@@ -65,7 +66,7 @@ def the_trigger(postmortem: PostmortemDocument, alert: Alert) -> TriggerSection:
         runs += [Run(text="Suspected, not confirmed:", role=Role.STRONG), Run(text=" ")]
 
     subject = alert.service if deployed else trigger.subject
-    noun = " flag" if trigger.kind is ChangeKind.FLAG_TOGGLE else ""
+    noun = " flag" if trigger.kind in FLAG_KINDS else ""
     runs.append(Run(text=subject, role=Role.CODE))
 
     carrier = next((cited for cited in postmortem.changes_read

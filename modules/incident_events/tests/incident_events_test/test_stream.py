@@ -25,12 +25,14 @@ from core import new_id, parse_iso
 from core.models import IncidentStatus, Reference
 from core.stored import FIRST_SHAPE, NewerShape, Shapes, Stored, Upcaster
 from evidence_contract import (
+    AudienceChange,
     ChangeEvent,
     ChangeKind,
     DatedEntry,
     DeploymentChanges,
     FileRead,
     FileStatus,
+    FlagChange,
     PodPlacement,
     RecordedPlacement,
     RevisionPages,
@@ -48,6 +50,7 @@ from incident_events import (
     ChangeUndone,
     DeploymentChangesRead,
     FixAttempted,
+    FlagChangesRetrieved,
     IncidentEvent,
     LeadWeighed,
     LogsRetrieved,
@@ -133,6 +136,10 @@ SOME_DEPLOY = ChangeEvent(
                                    pages=SOME_PAGES))
 # A text a log read may be narrowed to: only the lines containing it.
 SOME_TEXT_TO_NARROW_TO = "ZeroDivisionError"
+# A change to who gets a flag, for the events that carry one.
+SOME_WIDENING = AudienceChange(flag="some-flag", before="5% of users", after="everybody",
+                               occurred_at=parse_iso("2026-09-22T09:15:00Z"),
+                               made_by_argus=False)
 # A request for the logs and the read that answered it, each asking for every
 # line - and each narrowed to the lines containing `SOME_TEXT_TO_NARROW_TO`.
 # Built as the module loads, since the cases below are parametrized by them.
@@ -359,12 +366,13 @@ def test_a_log_read_stored_in_a_shape_after_the_one_this_release_writes_is_newer
 @pytest.mark.unit
 def test_a_rollout_read_is_written_a_shape_on_for_each_thing_it_came_to_say() -> None:
     # That the platform has yet to look at the change, then how many replicas are
-    # not available, then how many are replaced by ones alike, and then that a deploy
-    # may be from a repository with no pages. A release that does not know one would
-    # say what is not so - every replica on the new revision, or a restart as two
-    # revisions serving: it waits for the release that does.
+    # not available, then how many are replaced by ones alike, then that a deploy may be
+    # from a repository with no pages, and then that a change can be to who gets a flag, a
+    # kind either of its two deploys could be. A release that does not know one would say
+    # what is not so - every replica on the new revision, or a restart as two revisions
+    # serving: it waits for the release that does.
     what_it_came_to_say = ("is_awaiting_the_platform", "replicas_unavailable",
-                           "replicas_replaced_alike", "pages")
+                           "replicas_replaced_alike", "pages", "flag-audience")
 
     Scenario() \
         .given(kind := RolloutRead.model_fields["kind"].default) \
@@ -374,9 +382,9 @@ def test_a_rollout_read_is_written_a_shape_on_for_each_thing_it_came_to_say() ->
 
 @pytest.mark.unit
 @pytest.mark.parametrize("shape", [FIRST_SHAPE, FIRST_SHAPE + 1, FIRST_SHAPE + 2,
-                                   FIRST_SHAPE + 3],
+                                   FIRST_SHAPE + 3, FIRST_SHAPE + 4],
                          ids=["before-any", "before-the-unavailable", "before-the-replaced-alike",
-                              "before-the-pages-were-apart"])
+                              "before-the-pages-were-apart", "before-who-gets-a-flag"])
 def test_a_rollout_stored_in_an_earlier_shape_is_read_as_an_ordinary_one(shape: int) -> None:
     # The row as the first shape had it, which is how an ordinary one is still
     # written: nothing in it says the platform had yet to look, that a replica was
@@ -403,23 +411,21 @@ def test_a_rollout_stored_in_an_earlier_shape_is_read_as_an_ordinary_one(shape: 
 
 
 @pytest.mark.unit
-@pytest.mark.parametrize("published", [
-    ChangesRetrieved(incident_id=new_id(), window_start=SOME_WINDOW_START,
-                     window_end=SOME_WINDOW_END, changes=[SOME_DEPLOY]),
-    RolloutRead(incident_id=new_id(), account=RolloutAccount(
+@pytest.mark.parametrize(("published", "its_shape_then"), [
+    (ChangesRetrieved(incident_id=new_id(), window_start=SOME_WINDOW_START,
+                      window_end=SOME_WINDOW_END, changes=[SOME_DEPLOY]), FIRST_SHAPE),
+    (RolloutRead(incident_id=new_id(), account=RolloutAccount(
         progress=RolloutProgress(replicas_wanted=SOME_FLEET_SIZE,
                                  replicas_serving=SOME_FLEET_SIZE,
                                  replicas_updated=SOME_FLEET_SIZE),
-        going_out=SOME_DEPLOY, before_it=SOME_DEPLOY))
+        going_out=SOME_DEPLOY, before_it=SOME_DEPLOY)), FIRST_SHAPE + 3)
 ], ids=["the-changes", "the-rollout"])
 def test_a_deploy_stored_with_its_pages_beside_its_repository_is_read_with_them_apart(
-        published: ChangesRetrieved | RolloutRead) -> None:
-    # The shape before this one, in which a deploy with no pages had no repository.
-    the_shape_before = EVENT_SHAPES.current(published.kind) - 1
-
+        published: ChangesRetrieved | RolloutRead, its_shape_then: int) -> None:
+    # The last shape in which a deploy with no pages had no repository.
     Scenario() \
         .given(as_stored := _with_its_pages_beside_it(published.model_dump(mode="json"))) \
-        .when(lambda: parse_stored_event(published.kind, the_shape_before, as_stored)) \
+        .when(lambda: parse_stored_event(published.kind, its_shape_then, as_stored)) \
         .then(_it_is(published))
 
 
@@ -638,6 +644,25 @@ def test_a_refusal_read_back_names_the_candidate_it_refused() -> None:
             )
         ) \
         .when(lambda: parse_event(published.model_dump(mode="json"))) \
+        .then(_it_is(published))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("published", [
+    FlagChangesRetrieved(incident_id=new_id(),
+                         changes=[FlagChange(flag="some-flag", enabled=True,
+                                             occurred_at=SOME_WIDENING.occurred_at),
+                                  SOME_WIDENING]),
+    ActionRefused(incident_id=new_id(), hypothesis_id=None,
+                  refusal=Refusal.FLAG_AUDIENCE_CHANGED, audience=SOME_WIDENING)
+], ids=["read", "refused"])
+def test_a_change_of_who_gets_a_flag_reads_back_as_one(published: IncidentEvent) -> None:
+    # Beside a switch, and never as one: which way the flag went is what an action is
+    # worked out from, and this went neither way.
+    Scenario() \
+        .given(published) \
+        .when(lambda: parse_stored_event(published.kind, EVENT_SHAPES.current(published.kind),
+                                         published.model_dump(mode="json"))) \
         .then(_it_is(published))
 
 

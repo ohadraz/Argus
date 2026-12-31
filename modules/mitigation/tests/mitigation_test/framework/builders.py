@@ -8,7 +8,7 @@ from unittest.mock import MagicMock, create_autospec
 
 import pytest
 from core import parse_iso
-from evidence_contract import ChangeEvent, ChangeKind, FlagChange, MetricBucket
+from evidence_contract import AudienceChange, ChangeEvent, ChangeKind, FlagChange, MetricBucket
 from investigation_contract import FailureMode, Hypothesis
 from mitigation import Action, RevertFeatureFlag, StillWanted, UndoAttempt
 from mitigation.arriving import Arrival, HasArrived
@@ -124,6 +124,13 @@ def an_enabling_of(flag: str, at: str = LATER_IN_THE_WINDOW) -> FlagChange:
 
 def a_disabling_of(flag: str, at: str = LATER_IN_THE_WINDOW) -> FlagChange:
     return FlagChange(flag=flag, enabled=False, occurred_at=parse_iso(at), actor=DONT_CARE_ACTOR)
+
+
+def a_change_of_who_gets(flag: str, at: str = LATER_IN_THE_WINDOW,
+                         *, before: str = "5% of users",
+                         after: str = "everybody") -> AudienceChange:
+    return AudienceChange(flag=flag, before=before, after=after, occurred_at=parse_iso(at),
+                          actor=DONT_CARE_ACTOR)
 
 
 def a_deployment() -> ChangeEvent:

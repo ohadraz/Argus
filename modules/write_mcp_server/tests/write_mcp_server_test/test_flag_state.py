@@ -41,6 +41,7 @@ withdrawal would ever touch.
 from __future__ import annotations
 
 import logging
+from collections.abc import Sequence
 from datetime import UTC, datetime, timedelta
 from unittest.mock import Mock, create_autospec
 
@@ -55,7 +56,7 @@ from argus_testkit import (
     the_answer_was,
     the_error_mentioned,
 )
-from evidence_contract import FlagChange, flag_state_name
+from evidence_contract import AudienceChange, FlagChange, RecordedFlagChange, flag_state_name
 from flag_provider import FlagProviderUnavailable, FlagProviderWrites, FlagWriteFailed
 from mitigation_contract import ChangeRefusalKind, ChangeRefused, FlagState, FlagUndo, Planned
 from write_mcp_server.flag_state import (
@@ -124,7 +125,7 @@ SOME_LATER_ARGUS_CHANGE_AT = SOME_ARGUS_CHANGE_AT + timedelta(minutes=1)
 SOME_OTHER_CHANGE_AT = SOME_LATER_ARGUS_CHANGE_AT + timedelta(minutes=1)
 SOME_LAST_ARGUS_CHANGE_AT = SOME_OTHER_CHANGE_AT + timedelta(minutes=1)
 
-NOTHING_CHANGED: list[FlagChange] = []
+NOTHING_CHANGED: list[RecordedFlagChange] = []
 
 
 def _a_change(flag: str, *, by: bool | None, at: datetime,
@@ -136,6 +137,12 @@ def _a_change(flag: str, *, by: bool | None, at: datetime,
     Up here rather than among the helpers below, because a parametrized case
     builds its history when the module is read."""
     return FlagChange(flag=flag, enabled=to, occurred_at=at, made_by_argus=by)
+
+
+def _a_change_of_who_gets(flag: str, *, by: bool | None, at: datetime) -> AudienceChange:
+    """One change to who gets the flag, which moved it to neither state."""
+    return AudienceChange(flag=flag, before="5% of users", after="everybody", occurred_at=at,
+                          made_by_argus=by)
 
 
 @pytest.mark.unit
@@ -350,6 +357,19 @@ def test_argus_s_change_to_the_state_the_plan_found_before_its_flip_dates_the_fl
 
 
 @pytest.mark.unit
+def test_who_gets_another_flag_changed_since_the_plan_does_not_hold_the_write_back() -> None:
+    Scenario() \
+        .given(flags := _a_provider_whose_history_since_the_plan_is([
+            _a_change_of_who_gets(SOME_OTHER_FLAG, by=BY_SOMEBODY_ELSE, at=SOME_OTHER_CHANGE_AT)
+        ])) \
+        .when(lambda: set_flag(
+            _a_plan(SOME_FLAG, was_enabled=SOME_STATE_FOUND), enabled=THE_STATE_ASKED_FOR,
+            flags=flags
+        )) \
+        .then(the_answer_was(SOME_UNDO))
+
+
+@pytest.mark.unit
 def test_a_flip_argus_s_own_change_put_back_is_written_again() -> None:
     # Argus's flip, then Argus's own change back to where the plan found the
     # flag: the flip no longer stands, so it is not answered as made - the flag
@@ -411,12 +431,22 @@ def test_a_flip_argus_made_again_after_its_own_put_back_is_answered_as_made_date
         ([_a_change(SOME_FLAG, by=BY_SOMEBODY_ELSE, at=SOME_EARLIER_OTHER_CHANGE_AT),
           _a_change(SOME_FLAG, by=BY_SOMEBODY_ELSE, at=SOME_OTHER_CHANGE_AT,
                     to=SOME_STATE_FOUND)],
-         None, False)
+         None, False),
+        # Who gets the flag moved it nowhere, and is as much somebody's decision about it -
+        # before any move away from where the plan found it, too.
+        ([_a_change_of_who_gets(SOME_FLAG, by=BY_SOMEBODY_ELSE, at=SOME_OTHER_CHANGE_AT)],
+         None, False),
+        ([_a_change_of_who_gets(SOME_FLAG, by=BY_SOMEBODY_ELSE, at=SOME_EARLIER_OTHER_CHANGE_AT),
+          _a_change(SOME_FLAG, by=BY_ARGUS, at=SOME_ARGUS_CHANGE_AT)],
+         FlagUndo(flag=SOME_FLAG, service=SOME_SERVICE, was_enabled=SOME_STATE_FOUND,
+                  written_at=SOME_READ_AT), True)
     ],
-    ids=["alone", "after-argus", "before-argus", "put-back-after-argus", "away-and-back"]
+    ids=["alone", "after-argus", "before-argus", "put-back-after-argus", "away-and-back",
+         "who-gets-it", "who-gets-it-before-argus"]
 )
 def test_a_flag_somebody_else_changed_since_the_plan_is_refused_as_changed_since(
-        history: list[FlagChange], left_behind: FlagUndo | None, *, performed: bool) -> None:
+        history: Sequence[RecordedFlagChange], left_behind: FlagUndo | None, *,
+        performed: bool) -> None:
     # Somebody's decision, made after Argus read the flag - whichever side of
     # Argus's own change it landed. Writing over it would overwrite them. Where
     # Argus's own flip landed too, that change is what the refusal leaves
@@ -607,7 +637,7 @@ def _a_provider_whose_read_fails(failure: FlagProviderUnavailable) -> Mock:
     return flags
 
 
-def _a_provider_whose_history_since_the_plan_is(changes: list[FlagChange],
+def _a_provider_whose_history_since_the_plan_is(changes: Sequence[RecordedFlagChange],
                                                 answering: FlagUndo = SOME_UNDO) -> Mock:
     flags: Mock = create_autospec(FlagProviderWrites, instance=True)
     flags.changes_since.return_value = changes
@@ -877,12 +907,14 @@ def test_a_flag_with_no_change_since_the_plan_contradicts_the_row_and_is_nobody_
         # something, though their change is to where the plan found it.
         [_a_change(SOME_FLAG, by=BY_ARGUS, at=SOME_ARGUS_CHANGE_AT),
          _a_change(SOME_FLAG, by=BY_SOMEBODY_ELSE, at=SOME_OTHER_CHANGE_AT,
-                   to=SOME_STATE_FOUND)]
+                   to=SOME_STATE_FOUND)],
+        [_a_change(SOME_FLAG, by=BY_ARGUS, at=SOME_ARGUS_CHANGE_AT),
+         _a_change_of_who_gets(SOME_FLAG, by=BY_SOMEBODY_ELSE, at=SOME_OTHER_CHANGE_AT)]
     ],
-    ids=["alone", "after-argus", "put-back-after-argus"]
+    ids=["alone", "after-argus", "put-back-after-argus", "who-gets-it-after-argus"]
 )
 def test_a_flag_somebody_else_changed_since_the_plan_is_a_change_since(
-        history: list[FlagChange]) -> None:
+        history: Sequence[RecordedFlagChange]) -> None:
     # Somebody's decision, made since the plan: what the service does now is no
     # longer Argus's change to answer for. What was found names the flag.
     Scenario() \

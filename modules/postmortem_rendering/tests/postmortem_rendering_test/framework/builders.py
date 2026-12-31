@@ -145,11 +145,12 @@ def a_marker(marker: TimelineMarker, at: datetime) -> TimelineEntry:
     return TimelineEntry(at=at, who=None, text="dont care", marker=marker)
 
 
-def a_change_read(label: str = "P1", summary: str = "dont care") -> CitedChange:
-    """A flag toggled, read under `label` and saying `summary`, with nowhere it
-    can be opened and nobody named for it."""
+def a_change_read(label: str = "P1", summary: str = "dont care",
+                  kind: ChangeKind = ChangeKind.FLAG_TOGGLE) -> CitedChange:
+    """A flag toggled, unless of another `kind`, read under `label` and saying `summary`,
+    with nowhere it can be opened and nobody named for it."""
     return CitedChange(label=label,
-                       change=ChangeEvent(kind=ChangeKind.FLAG_TOGGLE,
+                       change=ChangeEvent(kind=kind,
                                           occurred_at=parse_iso("2026-10-11T14:00:00Z"),
                                           reference="dont-care",
                                           summary=summary),

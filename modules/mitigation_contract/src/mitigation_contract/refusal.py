@@ -28,6 +28,7 @@ from __future__ import annotations
 from enum import StrEnum
 from typing import Final
 
+from evidence_contract import AudienceChange
 from pydantic import BaseModel, ConfigDict
 
 
@@ -79,6 +80,11 @@ class Refusal(StrEnum):
     # `NAMED_CHANGE_NOT_RECORDED`: the record holds the flag, and a reader sent to look
     # for a missing change would find one.
     FLAG_CHANGED_ONLY_SINCE = "flag-changed-only-since"
+    # The candidate named a flag the record does hold, and what changed of it was who gets
+    # it, with no switch before it to undo. Not `NAMED_CHANGE_NOT_RECORDED`: the record
+    # holds the change and what it was before, and only the hand that puts it back is
+    # missing, since Argus switches a flag on or off and nothing else.
+    FLAG_AUDIENCE_CHANGED = "flag-audience-changed"
     # A rollback answers the candidate, and what runs is a revision deployed since the
     # incident began: the platform goes back from the newest, so it would take that one
     # away, which may hold a repair, and return the service to the one that is blamed.
@@ -215,6 +221,12 @@ _WHY_IT_WAS_REFUSED = {
     Refusal.FLAG_CHANGED_ONLY_SINCE: "the flag the candidate names was read as changing only "
                                      "after the incident began, so undoing it is left to a "
                                      "person",
+    # What Argus can do to a flag, so the person knows the change is theirs to put back.
+    # Who got it and who gets it differs per event, and narration says it after this
+    # (`which_audience`).
+    Refusal.FLAG_AUDIENCE_CHANGED: "the change the candidate names is to who gets the flag, "
+                                   "and Argus only switches a flag on or off, so putting it "
+                                   "back is left to a person",
     # Which two revisions differs per event, and narration says it after this
     # (`which_revisions`): a person chooses between going back twice and going forward.
     Refusal.DEPLOYED_AGAIN_SINCE: "another revision was deployed after the incident began, so "
@@ -334,6 +346,17 @@ def which_ceiling(ceiling: int | None) -> str:
     """What is said after an `AT_ITS_AUTOSCALER_S_CEILING` refusal's sentence: the most
     replicas the autoscaler may ask for, or nothing where it was not kept."""
     return "" if ceiling is None else f" - its ceiling is [{ceiling}]"
+
+
+def which_audience(changed: AudienceChange | None) -> str:
+    """What is said after a `FLAG_AUDIENCE_CHANGED` refusal's sentence: the flag, who got it
+    before the change and who gets it since, and by whom where that is known - or nothing
+    where the change was not kept."""
+    if changed is None:
+        return ""
+
+    return (f" - [{changed.flag}] went from {changed.before} to {changed.after}"
+            + (f", by {changed.actor}" if changed.actor else ""))
 
 
 def an_incident_said_short(incident_id: str) -> str:

@@ -11,8 +11,8 @@ from datetime import timedelta
 
 import pytest
 from argus_testkit import Assertion, Scenario, all_of
-from core import new_id
-from evidence_contract import Ownership, RecordedPlacement, ServiceDependency
+from core import new_id, parse_iso
+from evidence_contract import AudienceChange, Ownership, RecordedPlacement, ServiceDependency
 from incident_events import (
     ActionRecommended,
     ActionRefused,
@@ -42,6 +42,7 @@ from mitigation_contract import (
     Undone,
     Verdict,
     the_actions_through,
+    which_audience,
     which_ceiling,
     why_it_was_refused,
 )
@@ -689,6 +690,28 @@ def test_a_refusal_of_somebody_elses_service_says_whom_to_ask_and_that_no_fix_is
                                 f"{some_owner} to restore {SOME_DEPENDENCY}, and no code fix "
                                 f"is looked for")
         )
+
+
+@pytest.mark.unit
+def test_a_change_of_who_gets_a_flag_left_to_a_person_says_who_did_and_who_does() -> None:
+    some_widening = AudienceChange(flag=SOME_FLAG, before="5% of users", after="everybody",
+                                   occurred_at=parse_iso(SOME_MINUTE), actor="dana")
+    some_refusal = ActionRefused(
+        incident_id=THE_REFUSING_INCIDENT,
+        hypothesis_id=new_id(),
+        candidate_number=SOME_CANDIDATE_NUMBER,
+        refusal=Refusal.FLAG_AUDIENCE_CHANGED,
+        audience=some_widening
+    )
+
+    Scenario() \
+        .given(some_refusal) \
+        .when(lambda: build_narration([some_refusal])) \
+        .then(the_only_line_says(
+            f"Refused to act on {SOME_CANDIDATE_SAID_AS} - "
+            f"{why_it_was_refused(Refusal.FLAG_AUDIENCE_CHANGED)}"
+            f"{which_audience(some_widening)}"
+        ))
 
 
 @pytest.mark.unit

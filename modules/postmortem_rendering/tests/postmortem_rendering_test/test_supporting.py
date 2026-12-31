@@ -11,7 +11,7 @@ from datetime import UTC, datetime
 
 import pytest
 from argus_testkit import Assertion, Scenario, the_answer_was
-from evidence_contract import RevisionPages, RevisionSource
+from evidence_contract import ChangeKind, RevisionPages, RevisionSource
 from fix_contract import OpenedPullRequest
 from investigation_contract import ChannelReading
 from postmortem_contract import CitedChange, CitedEvidence
@@ -212,6 +212,24 @@ def test_the_prose_names_the_proposed_fix_as_a_link_to_it_beside_each_revision()
         .then(
             the_answer_was({SOME_DEPLOYED_REVISION[:7]: commit, SOME_DEPLOYED_REVISION: commit,
                             "PR #7": some_fix.url}))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("kind", "said"), [
+    (ChangeKind.FLAG_TOGGLE, " flag toggle "),
+    (ChangeKind.FLAG_AUDIENCE, " change to who gets a flag ")
+])
+def test_a_change_of_a_flag_is_said_by_what_was_changed(kind: ChangeKind, said: str) -> None:
+    Scenario() \
+        .given(
+            some_postmortem := a_postmortem(changes_read=[a_change_read(kind=kind)])
+        ) \
+        .when(
+            lambda: _the_list_of(EvidenceKind.CHANGES, the_supporting_information(
+                some_postmortem, SOME_INCIDENT_ADDRESS)).rows[0].said.runs[1]
+        ) \
+        .then(
+            the_answer_was(Run(text=said)))
 
 
 @pytest.mark.unit

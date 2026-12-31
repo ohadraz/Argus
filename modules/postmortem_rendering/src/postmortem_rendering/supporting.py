@@ -46,7 +46,8 @@ _NOBODY_NAMED: Final = "someone unnamed"
 # Each kind of change as a reader says it, rather than as its value is spelled.
 _A_KIND_IN_WORDS: Final[dict[ChangeKind, str]] = {
     ChangeKind.DEPLOY: "deploy",
-    ChangeKind.FLAG_TOGGLE: "flag toggle"
+    ChangeKind.FLAG_TOGGLE: "flag toggle",
+    ChangeKind.FLAG_AUDIENCE: "change to who gets a flag"
 }
 
 

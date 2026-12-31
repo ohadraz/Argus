@@ -324,6 +324,61 @@ def test_the_trigger_is_the_change_the_confirmed_candidate_blamed() -> None:
 
 
 @pytest.mark.unit
+@pytest.mark.parametrize(("moved", "kind", "dated_by"), [
+    pytest.param(("off", "on"), ChangeKind.FLAG_TOGGLE, "P1", id="a-switch"),
+    pytest.param(("5% of users", "everybody"), ChangeKind.FLAG_AUDIENCE, "P2", id="who-gets-it"),
+    pytest.param((None, None), ChangeKind.FLAG_AUDIENCE, "P2", id="nothing-said")
+])
+def test_a_flag_switched_on_and_widened_was_triggered_by_the_one_the_cause_names(
+    moved: tuple[str | None, str | None], kind: ChangeKind, dated_by: str
+) -> None:
+    # Dated by the widening, a flag that went from off to on would have gone so at a minute
+    # it was on already.
+    from_state, to_state = moved
+
+    Scenario() \
+        .given(
+            evidence := an_evidence_bundle(
+                onset_at=ONSET,
+                candidates=[a_candidate("dont care", subject=SOME_FLAG,
+                                        from_state=from_state, to_state=to_state,
+                                        tested=True, result=Verdict.CONFIRMED)],
+                changes=[a_change(SOME_FLAG, occurred_at=to_iso(ONSET - timedelta(minutes=9))),
+                         a_change(SOME_FLAG).model_copy(
+                             update={"kind": ChangeKind.FLAG_AUDIENCE})])
+        ) \
+        .when(
+            lambda: [(trigger.kind, trigger.dated_by) for trigger in [trigger_of(evidence)]
+                     if trigger is not None]
+        ) \
+        .then(
+            the_answer_was([(kind, dated_by)])
+        )
+
+
+@pytest.mark.unit
+def test_a_widening_the_cause_names_is_not_dated_by_a_later_switch() -> None:
+    Scenario() \
+        .given(
+            evidence := an_evidence_bundle(
+                onset_at=ONSET,
+                candidates=[a_candidate("dont care", subject=SOME_FLAG,
+                                        from_state="5% of users", to_state="everybody",
+                                        tested=True, result=Verdict.CONFIRMED)],
+                changes=[a_change(SOME_FLAG, occurred_at=to_iso(ONSET - timedelta(minutes=9)))
+                         .model_copy(update={"kind": ChangeKind.FLAG_AUDIENCE}),
+                         a_change(SOME_FLAG)])
+        ) \
+        .when(
+            lambda: [(trigger.kind, trigger.dated_by) for trigger in [trigger_of(evidence)]
+                     if trigger is not None]
+        ) \
+        .then(
+            the_answer_was([(ChangeKind.FLAG_AUDIENCE, "P1")])
+        )
+
+
+@pytest.mark.unit
 def test_a_flag_somebody_put_back_after_the_onset_was_triggered_by_whoever_switched_it() -> None:
     # Whoever switched the flag off ended the incident. Taken as the latest
     # change to the flag, the page would name them, and that minute, as what

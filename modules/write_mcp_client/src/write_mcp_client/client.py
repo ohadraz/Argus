@@ -8,7 +8,7 @@ from typing import Any, Final, Self, cast
 
 from core import Holding, to_iso
 from core.replay import Receipts
-from evidence_contract import FlagChange
+from evidence_contract import RecordedFlagChange
 from fix_contract import OpenedPullRequest
 from mcp_transport import (
     Asking,
@@ -50,7 +50,7 @@ from pydantic import BaseModel, TypeAdapter, ValidationError
 logger = logging.getLogger(__name__)
 
 # The provider's history, answered as a list this module has to build.
-_FLAG_HISTORY: Final = TypeAdapter(list[FlagChange])
+_FLAG_HISTORY: Final = TypeAdapter(list[RecordedFlagChange])
 
 # Whether anybody else changed a flag, answered as a yes, a no, or
 # nobody-can-say - validated rather than cast, so `None` crosses as itself and
@@ -442,9 +442,11 @@ class WriteTier:
             service=service
         )
 
-    def get_recent_flag_changes(self, service: str, since: datetime) -> list[FlagChange]:
-        """Reads the toggles of `service`'s flags the provider recorded since `since`,
-        oldest first.
+    def get_recent_flag_changes(self,
+                                service: str,
+                                since: datetime) -> list[RecordedFlagChange]:
+        """Reads the changes of `service`'s flags the provider recorded since `since` -
+        each a switch or a change to who gets the flag - oldest first.
 
         How Mitigation learns which flag an incident is about, and in which
         direction it moved - neither of which current flag state can answer, since

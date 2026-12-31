@@ -10,7 +10,14 @@ from __future__ import annotations
 
 import pytest
 from argus_testkit import Assertion, Scenario, the_answer_was
-from mitigation_contract import Refusal, which_ceiling, why_it_was_refused
+from core import parse_iso
+from evidence_contract import AudienceChange
+from mitigation_contract import (
+    Refusal,
+    which_audience,
+    which_ceiling,
+    why_it_was_refused,
+)
 
 
 @pytest.mark.unit
@@ -28,6 +35,9 @@ from mitigation_contract import Refusal, which_ceiling, why_it_was_refused
     (Refusal.FLAG_CHANGED_ONLY_SINCE,
      "the flag the candidate names was read as changing only after the incident began, "
      "so undoing it is left to a person"),
+    (Refusal.FLAG_AUDIENCE_CHANGED,
+     "the change the candidate names is to who gets the flag, and Argus only switches a "
+     "flag on or off, so putting it back is left to a person"),
     (Refusal.DEPLOYED_AGAIN_SINCE,
      "another revision was deployed after the incident began, so a rollback would return "
      "the service to the one the candidate blames"),
@@ -75,7 +85,8 @@ from mitigation_contract import Refusal, which_ceiling, why_it_was_refused
      "place, so it was left alone")
 ], ids=["no-mitigation-proposed", "named-change-not-recorded",
         "carried-by-several-deploys", "flag-already-put-back",
-        "flag-changed-only-since", "deployed-again-since", "newest-deploy-not-blamed",
+        "flag-changed-only-since", "flag-audience-changed", "deployed-again-since",
+        "newest-deploy-not-blamed",
         "flag-history-not-read", "deploy-history-not-read", "neither-history-read",
         "placement-not-read",
         "somebody-elses-service", "would-undo-a-meant-change", "not-a-generic-mitigation",
@@ -110,6 +121,30 @@ def test_the_ceiling_a_scale_out_was_refused_at_is_said_after_the_sentence(
         .given(ceiling) \
         .when(lambda: which_ceiling(ceiling)) \
         .then(the_answer_was(said))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("actor", "said"), [
+    ("dana", " - [new-checkout] went from 5% of users to everybody, by dana"),
+    (None, " - [new-checkout] went from 5% of users to everybody")
+], ids=["by-somebody", "by-nobody-named"])
+def test_who_got_the_flag_and_who_does_is_said_after_the_sentence(actor: str | None,
+                                                                  said: str) -> None:
+    # The person putting it back starts from what it was.
+    Scenario() \
+        .given(changed := AudienceChange(flag="new-checkout", before="5% of users",
+                                         after="everybody",
+                                         occurred_at=parse_iso("2026-09-22T09:15:00Z"),
+                                         actor=actor)) \
+        .when(lambda: which_audience(changed)) \
+        .then(the_answer_was(said))
+
+
+@pytest.mark.unit
+def test_nothing_is_said_after_the_sentence_where_who_got_it_was_not_kept() -> None:
+    Scenario() \
+        .when(lambda: which_audience(None)) \
+        .then(the_answer_was(""))
 
 
 @pytest.mark.unit

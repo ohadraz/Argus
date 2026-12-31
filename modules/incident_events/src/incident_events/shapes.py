@@ -24,7 +24,7 @@ from incident_events.investigation import (
 )
 from incident_events.lifecycle import AlertAcknowledged
 from incident_events.memory import SimilarIncidentsRecalled
-from incident_events.mitigation import ActionRecommended, ActionRefused
+from incident_events.mitigation import ActionRecommended, ActionRefused, FlagChangesRetrieved
 
 # What the read tier's own word about a read opened with, where it was stored among
 # the lines the service logged.
@@ -202,6 +202,20 @@ def from_before_a_ceiling_refused(raw: Stored) -> Stored:
     return raw
 
 
+def from_before_a_change_of_who_gets_a_flag_refused(raw: Stored) -> Stored:
+    """A refusal stored before an action could be refused because what changed was who gets
+    the flag. It stands as it was written: every reason it could give is one still. The
+    step is for the reader of the release before, which cannot read the new one."""
+    return raw
+
+
+def from_before_who_gets_a_flag_was_read(raw: Stored) -> Stored:
+    """A read of what changed stored before a change to who gets a flag was one. It stands
+    as it was written: every change it holds is a switch or a deploy. The step is for the
+    reader of the release before, which cannot read the new kind."""
+    return raw
+
+
 def from_before_a_ceiling_was_recommended_raised(raw: Stored) -> Stored:
     """A recommendation stored before one could be to raise an autoscaler's ceiling. It
     stands as it was written: with no ceiling, what it recommends is its action. The step
@@ -277,18 +291,20 @@ STEPS_TAKEN: Final[Mapping[type[Event], tuple[Upcaster, ...]]] = {
     RetrievalRequested: (read_whole,),
     LogsRetrieved: (read_whole, with_its_lines_dated),
     MetricsRetrieved: (with_every_figure_reported,),
-    ChangesRetrieved: (with_each_deploy_s_pages_apart,),
+    ChangesRetrieved: (with_each_deploy_s_pages_apart, from_before_who_gets_a_flag_was_read),
     DeploymentChangesRead: (with_nothing_deployed_from_no_commit, with_no_moment_it_landed_at,
                             with_what_became_of_each_file_as_the_host_said_it,
                             with_no_file_said_to_be_moved),
     RolloutRead: (looked_at, with_none_unavailable, with_none_replaced_alike,
-                  with_both_deploys_pages_apart),
+                  with_both_deploys_pages_apart, from_before_who_gets_a_flag_was_read),
+    FlagChangesRetrieved: (from_before_who_gets_a_flag_was_read,),
     ActionRefused: (with_no_record_unread, with_no_metrics_unread,
                     with_no_flag_changed_only_since, with_no_service_back_first,
                     from_before_a_newer_deploy_refused,
                     with_no_action_tried_too_often,
                     from_before_a_blamed_deploy_was_compared,
-                    from_before_a_ceiling_refused),
+                    from_before_a_ceiling_refused,
+                    from_before_a_change_of_who_gets_a_flag_refused),
     ActionRecommended: (from_before_a_ceiling_was_recommended_raised,),
     SimilarIncidentsRecalled: (from_before_a_recalled_rollback_said_its_revision,)
 }
@@ -306,18 +322,18 @@ HELD_AT: Final[Mapping[str, tuple[int, str]]] = {
     "retrieval-requested": (2, "96fe716b993b"),
     "metrics-retrieved": (2, "69c4f392b80a"),
     "logs-retrieved": (3, "66a09ec2d455"),
-    "changes-retrieved": (2, "5cce97c8fb5a"),
+    "changes-retrieved": (3, "b419de9529e7"),
     "deployment-changes-read": (5, "4f975484735d"),
-    "rollout-read": (5, "82a05772b803"),
+    "rollout-read": (6, "ad4b58401764"),
     "service-register-read": (1, "40a178ded5ec"),
     "channels-unread": (1, "35ede8a66c10"),
-    "flag-changes-retrieved": (1, "a6b800117ca5"),
+    "flag-changes-retrieved": (2, "fe5ba30dfdce"),
     "placement-recorded": (1, "a3f737680739"),
     "onset-detected": (1, "455f3f83e755"),
     "anchored-on-the-alarm": (1, "45ff7c27091a"),
     "hypothesis-formed": (1, "1e131eb28580"),
     "candidate-selected": (1, "92abd192bbba"),
-    "action-refused": (9, "8937e1883cd7"),
+    "action-refused": (10, "0c33079682d8"),
     "action-recommended": (2, "6350ca9047dd"),
     "alarm-disproven": (1, "ed9955cd5eff"),
     "platform-unavailable": (1, "8973ea529199"),

@@ -4,7 +4,12 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import datetime
 
-from evidence_contract import ChangeEvent, DeploymentChanges, FlagChange, RecordedPlacement
+from evidence_contract import (
+    ChangeEvent,
+    DeploymentChanges,
+    RecordedFlagChange,
+    RecordedPlacement,
+)
 
 
 @dataclass(frozen=True)
@@ -42,7 +47,7 @@ class Circumstances:
     """
 
     service: str
-    flag_changes: Sequence[FlagChange] | None
+    flag_changes: Sequence[RecordedFlagChange] | None
     # Empty by default, because every mode but one is answered without them -
     # and an alert that mentions no cache says nothing about entries, rather
     # than claiming none is stale.

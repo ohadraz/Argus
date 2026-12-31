@@ -6,7 +6,7 @@ from __future__ import annotations
 from collections.abc import Collection
 from typing import Final
 
-from evidence_contract import ChangeKind
+from evidence_contract import FLAG_KINDS, ChangeKind
 from investigation_contract import ChannelReading
 from wording import as_a_sentence_opens
 
@@ -19,6 +19,9 @@ _NO_LOG_MESSAGES: Final[dict[ChannelReading, str]] = {
     ChannelReading.NOT_ASKED: "Not read.",
     ChannelReading.UNANSWERED: "Asked for; no answer came back."
 }
+
+# The deploys' one kind, as the flags have theirs (`FLAG_KINDS`).
+_THE_DEPLOYS: Final = frozenset({ChangeKind.DEPLOY})
 
 # What came of reading one kind of change, as a clause after its name.
 _HOW_A_KIND_WAS_READ: Final[dict[ChannelReading, str]] = {
@@ -39,16 +42,16 @@ def changes_not_listed(deploys: ChannelReading,
     Each kind said apart, because the walk reads the flags every time and the
     deploys only when the investigation asks, so one word for both would say
     the deploys were read whenever the flags were. And said whatever the other
-    kind holds, because a list of flag toggles says nothing of the deploys, and
+    kind holds, because a list of flag changes says nothing of the deploys, and
     its reader takes them as read and ruled out when nobody asked for them.
 
     Here rather than with whoever shows it: the page and the brief the model writes from
     both say it (`wording`).
     """
     unlisted = [f"{name} {_HOW_A_KIND_WAS_READ[reading]}"
-                for kind, name, reading in ((ChangeKind.DEPLOY, "deploys", deploys),
-                                            (ChangeKind.FLAG_TOGGLE, "flags", flags))
-                if kind not in listed]
+                for kinds, name, reading in ((_THE_DEPLOYS, "deploys", deploys),
+                                             (FLAG_KINDS, "flags", flags))
+                if kinds.isdisjoint(listed)]
     if not unlisted:
         return None
 

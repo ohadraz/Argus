@@ -18,7 +18,7 @@ from functools import partial
 
 from core import to_iso
 from core.models import IncidentStatus
-from evidence_contract import ChangeEvent, FlagChange, ServiceDependency
+from evidence_contract import ChangeEvent, RecordedFlagChange, ServiceDependency
 from incident_events import (
     ASKING_THE_FLAG_PROVIDER,
     THE_CLAIM_WAS_NOT_IN_THE_WINDOW,
@@ -263,7 +263,7 @@ def _what_the_provider_recorded(state: IncidentState,
                                 *,
                                 onset: datetime | None,
                                 fetch_flag_changes: FetchFlagChanges,
-                                publisher: Publisher) -> list[FlagChange] | None:
+                                publisher: Publisher) -> list[RecordedFlagChange] | None:
     """What the flag provider says changed, or `None` where it would not say.
 
     A provider that cannot be read answers nothing rather than raising, since

@@ -19,6 +19,7 @@ from argus_testkit import Assertion, Scenario, all_of, the_answer_was
 from core import parse_iso
 from core.models import AlarmClaim, Alert, IncidentStatus, Reference
 from evidence_contract import (
+    AudienceChange,
     ChangeEvent,
     ChangeKind,
     DeploymentChanges,
@@ -80,6 +81,7 @@ SOME_INCIDENT_ID = "some-incident"
 SOME_SERVICE = "some-service"
 SOME_OTHER_SERVICE = "some-application"
 SOME_FLAG = "some-flag"
+SOME_OTHER_FLAG = "some-other-flag"
 SOME_PATH = "src/some_module.py"
 SOME_MOMENT = datetime(2026, 12, 23, 9, 30, tzinfo=UTC)
 SOME_MINUTE = SOME_MOMENT.isoformat()
@@ -422,7 +424,11 @@ def _a_hypothesis(mode: FailureMode) -> Hypothesis:
 def _evidence_of_everything() -> RoundEvidence:
     return RoundEvidence(
         flag_changes=[FlagChange(flag=SOME_FLAG, enabled=True, occurred_at=parse_iso(SOME_MINUTE),
-                                 actor="some-person", made_by_argus=False)],
+                                 actor="some-person", made_by_argus=False),
+                      AudienceChange(flag=SOME_OTHER_FLAG, before="some audience",
+                                     after="another audience",
+                                     occurred_at=parse_iso(SOME_MINUTE),
+                                     actor="some-person", made_by_argus=False)],
         deployments=[
             ChangeEvent(
                 kind=kind,

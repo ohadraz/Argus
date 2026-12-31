@@ -28,7 +28,7 @@ from cache_store import CacheStore
 from code_host import BranchNotWritten, CodeHostWrites, PullRequestNotOpened
 from core import Moment
 from deployment_platform import DeploymentPlatformWrites
-from evidence_contract import FlagChange
+from evidence_contract import RecordedFlagChange
 from fix_contract import OpenedPullRequest
 from flag_provider import FlagProviderUnavailable, FlagProviderWrites
 from mcp_transport import WriteMcpEndpoint
@@ -245,10 +245,10 @@ def build_server(endpoint: WriteMcpEndpoint,
         return discarding.discard_cache_entries(service, keys, store)
 
     @mcp.tool()
-    def get_recent_flag_changes(service: str, since: Moment) -> list[FlagChange]:
-        """Returns the toggles of `service`'s flags the provider recorded since `since`,
-        oldest first - for each, the flag, the state it was changed to, when, and who
-        by.
+    def get_recent_flag_changes(service: str, since: Moment) -> list[RecordedFlagChange]:
+        """Returns the changes of `service`'s flags the provider recorded since `since`,
+        oldest first - for each, the flag, the state it was switched to or who got it
+        before the change and who gets it since, when, and who by.
 
         A read on the write server, which is where the credential to make it
         lives: the provider serves its history to admin tokens only, and an

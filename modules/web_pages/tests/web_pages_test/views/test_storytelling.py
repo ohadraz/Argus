@@ -21,19 +21,22 @@ or updates constantly.
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from datetime import UTC, datetime, timedelta
 
 import pytest
-from argus_testkit import Assertion, Scenario, all_of
+from argus_testkit import Assertion, Scenario, all_of, the_answer_was
 from conversation_contract import Meaning
 from core import new_id, parse_iso, to_iso
 from core.models import Alert, IncidentStatus, Reference
 from evidence_contract import (
+    AudienceChange,
     ChangeEvent,
     ChangeKind,
     DatedEntry,
     FlagChange,
     MetricBucket,
+    RecordedFlagChange,
     RevisionPages,
     RevisionSource,
     as_a_change,
@@ -416,6 +419,40 @@ def test_the_onset_leads_to_its_minute_where_the_metrics_table_holds_it() -> Non
         ) \
         .when(lambda: build_story(an_onset_inside_the_metrics)) \
         .then(_a_line_shown_points_at(f"#minute-{SOME_MINUTE}"))
+
+
+@pytest.mark.unit
+def test_who_gets_a_flag_is_shown_beside_its_switches_in_the_order_they_were_made() -> None:
+    Scenario() \
+        .given(
+            a_flag_switched_on_and_widened := [_a_flag_history([
+                AudienceChange(flag=SOME_FLAG, before="5% of users", after="everybody",
+                               occurred_at=parse_iso(SOME_MINUTE)),
+                FlagChange(flag=SOME_FLAG, enabled=True, occurred_at=parse_iso(AN_EARLIER_MINUTE))
+            ])]
+        ) \
+        .when(lambda: build_story(a_flag_switched_on_and_widened)) \
+        .then(_the_flag_moves_shown_are([("OFF", "ON"), ("5% of users", "everybody")]))
+
+
+@pytest.mark.unit
+def test_an_action_leads_to_no_row_where_the_history_holds_no_switch_of_its_flag() -> None:
+    # The row an action leads to is of the switch it undid.
+    Scenario() \
+        .given(
+            an_action_on_a_flag_only_widened := list[IncidentEvent]([
+                _a_flag_history([
+                    AudienceChange(flag=SOME_FLAG, before="5% of users", after="everybody",
+                                   occurred_at=parse_iso(AN_EARLIER_MINUTE))
+                ]),
+                ActionTaken(incident_id=new_id(), hypothesis_id=new_id(),
+                            action_type=REVERT_FEATURE_FLAG, subject=SOME_FLAG,
+                            enabled=False)])
+        ) \
+        .when(lambda: [line.link_target
+                       for line in build_story(an_action_on_a_flag_only_widened).narration
+                       if line.link_target.startswith("#flag-")]) \
+        .then(the_answer_was([]))
 
 
 @pytest.mark.unit
@@ -862,8 +899,8 @@ def _a_changes_read_showing_nothing() -> ChangesRetrieved:
     )
 
 
-def _a_flag_history(changes: list[FlagChange]) -> FlagChangesRetrieved:
-    return FlagChangesRetrieved(incident_id=new_id(), changes=changes)
+def _a_flag_history(changes: Sequence[RecordedFlagChange]) -> FlagChangesRetrieved:
+    return FlagChangesRetrieved(incident_id=new_id(), changes=list(changes))
 
 
 def _a_changes_read_showing_a_deploy_of(revision: str,

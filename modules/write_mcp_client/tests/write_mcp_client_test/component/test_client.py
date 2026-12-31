@@ -20,7 +20,7 @@ from argus_testkit.assertions import Assertion, all_of, an_error_was_raised, the
 from argus_testkit.doubles import returning
 from argus_testkit.scenario import Scenario, attempting, calling
 from core import RunLost
-from evidence_contract import FlagChange
+from evidence_contract import AudienceChange, FlagChange, RecordedFlagChange
 from mitigation_contract import (
     ACCELERATOR_PINS,
     AUTOSCALER_PINS,
@@ -455,7 +455,11 @@ def test_whose_a_flag_s_change_is_now_is_asked_with_its_plan_beside_the_record(
 
 @pytest.mark.component
 def test_a_flag_s_changes_are_the_provider_s_from_the_moment_asked(the_tier: AServedTier) -> None:
-    changes = [_the_flag_switched_off(by_argus=False)]
+    changes: list[RecordedFlagChange] = [
+        _the_flag_switched_off(by_argus=False),
+        AudienceChange(flag=SOME_FLAG, before="5% of users", after="everybody",
+                       occurred_at=THE_PROVIDER_S_TIME, actor="dana", made_by_argus=False)
+    ]
 
     Scenario() \
         .given(calling(returning(the_tier.flags.changes_since, changes))) \

@@ -130,10 +130,10 @@
     </thead>
     <tbody>
     {# What the action was chosen from, and the one step of the walk an
-       audience most wants to check: which flag moved, which way, and who moved
-       it. `actor` is what tells Argus's own revert from a human's change.
+       audience most wants to check: which flag moved, which way or for whom, and
+       who moved it. `actor` is what tells Argus's own revert from a human's change.
 
-       Each flag's newest row carries the flag's own anchor, because that is
+       Each flag's newest switch carries the flag's own anchor, because that is
        the change an action undid - and the row an action's link means. #}
     {% for toggle in story.flag_changes %}
       <tr {% if toggle.latest_for_flag %}id="flag-{{ toggle.flag }}"{% endif %}

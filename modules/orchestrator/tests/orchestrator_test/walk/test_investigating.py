@@ -50,6 +50,7 @@ from evidence_contract import (
     FlagChange,
     FlagHistory,
     Ownership,
+    RecordedFlagChange,
     RecordedPlacement,
     ServiceDependency,
     ServiceScaling,
@@ -129,7 +130,7 @@ SOME_CEILING = 5
 # varied per case: a candidate blaming a flag the provider never recorded is
 # answered by no action at all, and a case about the order of two candidates
 # would quietly become a case about neither of them being answerable.
-WHAT_THE_PROVIDER_RECORDED = [
+WHAT_THE_PROVIDER_RECORDED: list[RecordedFlagChange] = [
     FlagChange(flag=SOME_FLAG, enabled=True, occurred_at=parse_iso(DONT_CARE_MOMENT)),
     FlagChange(flag=ANOTHER_FLAG, enabled=True, occurred_at=parse_iso(DONT_CARE_MOMENT))
 ]
@@ -2371,7 +2372,7 @@ def _no_recall_was_said(published: Kept[IncidentEvent]) -> Assertion[StateDelta]
     return assertion
 
 
-def _the_history_published_is(expected: list[FlagChange],
+def _the_history_published_is(expected: list[RecordedFlagChange],
                               published: Kept[IncidentEvent]
                               ) -> Assertion[StateDelta]:
     def assertion(dont_care_delta: StateDelta) -> bool:

@@ -9,7 +9,15 @@ from unittest.mock import MagicMock, create_autospec
 
 import pytest
 from argus_testkit import Assertion, Scenario, all_of, the_answer_was
-from evidence_contract import ChangeEvent, ChangeKind, FlagChange, Window, as_a_change
+from evidence_contract import (
+    AudienceChange,
+    ChangeEvent,
+    ChangeKind,
+    FlagChange,
+    RecordedFlagChange,
+    Window,
+    as_a_change,
+)
 from mitigation.actions import Action
 from mitigation.changed_beside import (
     ReadWhatElseChanged,
@@ -81,6 +89,26 @@ def test_a_toggle_nobody_can_say_of_is_kept() -> None:
 
 
 @pytest.mark.unit
+def test_a_change_of_who_gets_a_flag_is_among_what_else_changed() -> None:
+    somebody_s = AudienceChange(flag=SOME_FLAG, before="everybody", after="5% of users",
+                                occurred_at=THE_WAIT_BEGAN, made_by_argus=False)
+
+    Scenario() \
+        .given(
+            flag_changes := _toggles_reported(somebody_s)
+        ) \
+        .when(
+            lambda: what_else_changed(SOME_SERVICE, since=THE_WAIT_BEGAN,
+                                      flag_changes=flag_changes,
+                                      deployments=_deployments_reported(),
+                                      now=lambda: THE_WAIT_ENDED)
+        ) \
+        .then(
+            the_answer_was(WhatElseChanged(changes=[as_a_change(somebody_s)], unread=[]))
+        )
+
+
+@pytest.mark.unit
 def test_a_history_that_did_not_answer_takes_nothing_from_the_other() -> None:
     a_person_s_rollback = _a_deployment(at=THE_WAIT_BEGAN)
 
@@ -139,6 +167,15 @@ def test_a_deploy_history_that_did_not_answer_is_said() -> None:
             ChangeEvent(kind=ChangeKind.FLAG_TOGGLE, occurred_at=THE_WAIT_BEGAN,
                         reference="some-other-flag", summary="dont-care-summary"),
             id="flag"
+        ),
+        # Argus switches a flag and never changes who gets it, so that is somebody's.
+        pytest.param(
+            an_action_setting(SOME_FLAG, enabled=False),
+            ChangeEvent(kind=ChangeKind.FLAG_TOGGLE, occurred_at=THE_WAIT_BEGAN,
+                        reference=SOME_FLAG, summary="dont-care-summary"),
+            ChangeEvent(kind=ChangeKind.FLAG_AUDIENCE, occurred_at=THE_WAIT_BEGAN,
+                        reference=SOME_FLAG, summary="dont-care-summary"),
+            id="who-gets-its-flag"
         ),
         pytest.param(
             RollBackDeployment(service=SOME_SERVICE),
@@ -237,7 +274,7 @@ def _a_deployment(*, at: datetime) -> ChangeEvent:
                        summary="dont-care-summary")
 
 
-def _toggles_reported(*changes: FlagChange) -> MagicMock:
+def _toggles_reported(*changes: RecordedFlagChange) -> MagicMock:
     fetch: MagicMock = create_autospec(FlagChangesSince, return_value=list(changes))
 
     return fetch

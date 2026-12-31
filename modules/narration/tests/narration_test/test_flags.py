@@ -19,7 +19,7 @@ from __future__ import annotations
 import pytest
 from argus_testkit import Assertion, Scenario, all_of, the_answer_was
 from core import parse_iso
-from evidence_contract import FlagChange, flag_state_name
+from evidence_contract import AudienceChange, FlagChange, RecordedFlagChange, flag_state_name
 from narration.flags import FlagToggleRow, a_flag_history, said_as_a_state
 
 SOME_MOMENT = "2026-08-30T10:05:00Z"
@@ -95,6 +95,29 @@ def test_the_newest_change_to_a_flag_is_the_one_marked_as_its_latest() -> None:
 
 
 @pytest.mark.unit
+def test_a_change_of_who_gets_a_flag_is_shown_as_who_did_and_who_does() -> None:
+    Scenario() \
+        .given(some_widening := _a_change_of_who_gets("some-ramped-flag", before="5% of users",
+                                                      after="everybody")) \
+        .when(lambda: a_flag_history([some_widening])) \
+        .then(_the_only_row_moved(was="5% of users", now="everybody"))
+
+
+@pytest.mark.unit
+def test_the_latest_of_a_flag_is_its_newest_switch_whoever_got_it_since() -> None:
+    # An action undid a switch. Landing on who got the flag afterwards, its link would
+    # show that as the reason for what Argus did.
+    some_flag = "some-ramped-flag"
+    the_newest_switch = _a_change(enabled=True, flag=some_flag, occurred_at=SOME_MOMENT)
+    a_widening_since = _a_change_of_who_gets(some_flag, occurred_at=A_LATER_MOMENT)
+
+    Scenario() \
+        .given(a_flag_switched_on_and_widened := [the_newest_switch, a_widening_since]) \
+        .when(lambda: a_flag_history(a_flag_switched_on_and_widened)) \
+        .then(_the_rows_marked_latest_are([True, False]))
+
+
+@pytest.mark.unit
 def test_every_flag_has_a_latest_of_its_own() -> None:
     # Marked per flag rather than per history: an action on one flag points at
     # that flag's newest change, and a single mark across the whole table would
@@ -119,7 +142,7 @@ def test_a_history_nobody_recorded_anything_in_is_empty() -> None:
     # The flag provider answering with nothing is a finding of its own - it is
     # what rules a toggle out - and it arrives here as an empty history rather
     # than as an absence.
-    nothing_was_recorded: list[tuple[FlagChange, str]] = []
+    nothing_was_recorded: list[tuple[RecordedFlagChange, str]] = []
 
     Scenario() \
         .given(nothing_was_recorded) \
@@ -181,7 +204,7 @@ def _a_change(*, enabled: bool,
               flag: str = "some-ramped-flag",
               occurred_at: str = SOME_MOMENT,
               actor: str | None = "a-human",
-              read_at: str = SOME_MOMENT) -> tuple[FlagChange, str]:
+              read_at: str = SOME_MOMENT) -> tuple[RecordedFlagChange, str]:
     """One recorded move of one flag, with the moment of the line that read it.
 
     `enabled` has no default because it is the only field most of these turn
@@ -190,6 +213,16 @@ def _a_change(*, enabled: bool,
     """
     return (FlagChange(flag=flag, enabled=enabled, occurred_at=parse_iso(occurred_at), actor=actor),
             read_at)
+
+
+def _a_change_of_who_gets(flag: str,
+                          *,
+                          before: str = "dont-care-audience",
+                          after: str = "another-audience",
+                          occurred_at: str = SOME_MOMENT) -> tuple[RecordedFlagChange, str]:
+    """One change of who gets a flag, with the moment of the line that read it."""
+    return (AudienceChange(flag=flag, before=before, after=after,
+                           occurred_at=parse_iso(occurred_at)), SOME_MOMENT)
 
 
 def _the_only_row_was_made(expected: str) -> Assertion[list[FlagToggleRow]]:

@@ -24,8 +24,8 @@ route to make. It answers for one written to its database as for its own, so
 that is where the row is put.
 
 Left out, because the double leaves them out: which token may ask what, a token
-of a list of projects, an error's body, the strategy Unleash adds to a flag
-switched on with none, and how long evaluation takes to follow a write. Where a
+of a list of projects, an error's body, who a strategy lets through, and how long
+evaluation takes to follow a write. Where a
 case needs evaluation to have followed, it waits for the real one as Argus's
 adapter does - a few looks, a fifth of a second apart - and that wait is
 Unleash's own clock, which no test can inject.
@@ -47,40 +47,52 @@ import pytest
 from argus_testkit import Assertion, Scenario, all_of, calling
 from fastapi.testclient import TestClient
 from unleash_double import HeldByUnleash, serving
-from unleash_double.provider import ANOTHER_ENVIRONMENT, DISABLED_EVENT, ENABLED_EVENT
+from unleash_double.provider import (
+    ANOTHER_ENVIRONMENT,
+    DISABLED_EVENT,
+    ENABLED_EVENT,
+    SEGMENT_UPDATED_EVENT,
+    STRATEGY_ADDED_EVENT,
+    STRATEGY_REMOVED_EVENT,
+    STRATEGY_UPDATED_EVENT,
+)
 
-# The Target Service's provider, as the shop's compose file publishes it, and
-# the two tokens that file has it create on its first start
-# (`INIT_ADMIN_API_TOKENS`, `INIT_FRONTEND_API_TOKENS`). The frontend token is
-# bound to `production`, so that is the environment every case switches in.
-THE_REAL_ONE: Final = "http://localhost:4242"
-THE_ADMIN_TOKEN: Final = "*:*.argus-demo-admin-token"
-THE_FRONTEND_TOKEN: Final = "default:production.argus-demo-frontend-token"
-THE_PROJECT: Final = "default"
-THE_ENVIRONMENT: Final = "production"
+from tests.contract.unleash.the_shops_unleash import (
+    EVALUATION,
+    EVALUATION_LOOKS,
+    EVENT_SEARCH,
+    FEATURES,
+    REQUEST_TIMEOUT_SECONDS,
+    SECONDS_BETWEEN_LOOKS,
+    THE_ADMIN_TOKEN,
+    THE_ENVIRONMENT,
+    THE_FRONTEND_TOKEN,
+    THE_PROJECT,
+    THE_REAL_ONE,
+    THE_REAL_ONE_S_DATABASE,
+)
 
-# That provider's own database, as the same file publishes it, and the project
-# written there for the cases about more than one.
-THE_REAL_ONE_S_DATABASE: Final = "postgresql://unleash:unleash@localhost:5433/unleash"
+# The project written to the real one's database for the cases about more than one.
 ANOTHER_PROJECT: Final = "contract-another-project"
 EVERY_PROJECT: Final = "*"
 
 # Where the double is asked. Nothing listens there: the transport answers.
 THE_DOUBLE_S_ADDRESS: Final = "http://unleash.invalid"
 
-# Unleash's routes, as Argus's adapter asks them.
-EVALUATION: Final = "/api/frontend"
-EVENT_SEARCH: Final = "/api/admin/search/events"
+# The routes these cases alone ask.
 EVENT_LOG: Final = "/api/admin/events"
-FEATURES: Final = f"/api/admin/projects/{THE_PROJECT}/features"
 API_TOKENS: Final = "/api/admin/api-tokens"
 PROJECT_ENVIRONMENTS: Final = f"/api/admin/projects/{THE_PROJECT}/environments"
 
-# The search the adapter makes for the history of this environment's switches.
+# The searches the adapter makes: for what this environment's flags recorded, and for the
+# segments, whose rows name no environment.
 THE_ADAPTER_S_SEARCH: Final = {
-    "type": f"IS_ANY_OF:{ENABLED_EVENT},{DISABLED_EVENT}",
+    "type": (f"IS_ANY_OF:{ENABLED_EVENT},{DISABLED_EVENT},{STRATEGY_ADDED_EVENT},"
+             f"{STRATEGY_UPDATED_EVENT},{STRATEGY_REMOVED_EVENT}"),
     "environment": f"IS:{THE_ENVIRONMENT}"
 }
+THE_ADAPTER_S_SEARCH_OF_SEGMENTS: Final = {"type": f"IS:{SEGMENT_UPDATED_EVENT}"}
+SEGMENTS: Final = "/api/admin/segments"
 # Both kinds of switch, in any environment.
 EVERY_SWITCH: Final = {"type": f"IS_ANY_OF:{ENABLED_EVENT},{DISABLED_EVENT}"}
 
@@ -91,16 +103,11 @@ AN_EVENT_S_MOMENT: Final = re.compile(r"^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$
 # 100 for the log - so a page cut at either shows.
 MORE_THAN_EVERY_PAGE: Final = 101
 
-# The adapter's own bound on waiting for evaluation to follow a write.
-EVALUATION_LOOKS: Final = 25
-SECONDS_BETWEEN_LOOKS: Final = 0.2
-
-REQUEST_TIMEOUT_SECONDS: Final = 10.0
-
 NO_SUCH_FLAG: Final = "no-such-flag"
 NO_SUCH_PROJECT: Final = "no-such-project"
 NO_SUCH_ENVIRONMENT: Final = "no-such-environment"
 NO_SUCH_STATE: Final = "sideways"
+NO_SUCH_SEGMENT: Final = 999999
 
 
 @dataclass(frozen=True)
@@ -158,18 +165,37 @@ class _Both:
     double: _Party
     held: HeldByUnleash
     flag: str
+    # The name the admin token's writes are recorded under, at both.
+    signed_in_as: str
 
     def staged(self, *, enabled: bool) -> None:
         """The flag in `enabled` in this environment and the other state in the
         other, at both: as the double holds every flag it is staged with. At the
         real one by switching it, which the double is not told of - so those
-        rows are older than anything a case writes."""
-        self.held.hold(self.flag, enabled=enabled)
+        rows are older than anything a case writes. The double is handed the strategies
+        the switches gave it."""
         self.unleash.switch(self.flag, enabled=not enabled,
                             environment=ANOTHER_ENVIRONMENT).raise_for_status()
 
         if enabled:
             self.unleash.switch(self.flag, enabled=True).raise_for_status()
+
+        self.held.hold(self.flag, enabled=enabled,
+                       strategies=self.strategies_here(),
+                       strategies_elsewhere=self._strategies_in(ANOTHER_ENVIRONMENT))
+
+    def strategies_here(self) -> list[dict[str, Any]]:
+        """The strategies the real one says the flag has in this environment."""
+        return self._strategies_in(THE_ENVIRONMENT)
+
+    def _strategies_in(self, name: str) -> list[dict[str, Any]]:
+        environments = self.unleash.read(self.flag).raise_for_status().json()["environments"]
+        found: list[dict[str, Any]] = next(
+            environment["strategies"] for environment in environments
+            if environment["name"] == name
+        )
+
+        return found
 
     def each(self, ask: Callable[[_Party], Any]) -> tuple[Any, Any]:
         """What each answers `ask` with: Unleash's first."""
@@ -211,8 +237,9 @@ def both(as_unleash_ships: None) -> Iterator[_Both]:
                        headers={"Authorization": THE_ADMIN_TOKEN}) as admin, \
             httpx2.Client(base_url=THE_REAL_ONE, timeout=REQUEST_TIMEOUT_SECONDS) as frontend:
         admin.post(FEATURES, json={"name": flag}).raise_for_status()
+        signed_in_as = _the_name_of(admin, THE_ADMIN_TOKEN)
         held = HeldByUnleash(environment=THE_ENVIRONMENT, project=THE_PROJECT,
-                             signed_in_as=_the_name_of(admin, THE_ADMIN_TOKEN),
+                             signed_in_as=signed_in_as,
                              now=datetime.now(UTC), evaluation_lags=False)
         transport = _answered_by(held)
 
@@ -225,7 +252,8 @@ def both(as_unleash_ships: None) -> Iterator[_Both]:
                     httpx2.Client(base_url=THE_DOUBLE_S_ADDRESS, transport=transport)
                 ),
                 held=held,
-                flag=flag
+                flag=flag,
+                signed_in_as=signed_in_as
             )
         finally:
             # Archived and left there. Deleted straight after, Unleash 8.1.0
@@ -288,8 +316,14 @@ def test_a_switch_is_answered_by_the_double_as_by_unleash(both: _Both) -> None:
 def test_a_switch_leaves_the_other_environment_as_it_was_at_both(both: _Both) -> None:
     def switched_and_read(party: _Party) -> Any:
         party.switch(both.flag, enabled=True).raise_for_status()
+        read = party.read(both.flag).raise_for_status().json()
 
-        return party.read(both.flag).raise_for_status().json()
+        # The strategy it was given with the switch has an id only its own party can say.
+        for environment in read["environments"]:
+            for strategy in environment["strategies"]:
+                strategy["id"] = type(strategy["id"]).__name__
+
+        return read
 
     Scenario() \
         .given(calling(lambda: both.staged(enabled=False))) \
@@ -303,13 +337,106 @@ def test_a_switch_is_recorded_at_the_double_as_at_unleash(both: _Both, *, enable
     def switched_and_searched(party: _Party) -> Any:
         party.switch(both.flag, enabled=enabled).raise_for_status()
 
+        # A flag switched on for the first time is given a strategy, by a row of its own.
+        rows = "2" if enabled else "1"
+
         return [_with_what_is_its_own_as_a_shape(row)
-                for row in party.search(**THE_ADAPTER_S_SEARCH, limit="1")["events"]]
+                for row in party.search(**THE_ADAPTER_S_SEARCH, limit=rows)["events"]]
 
     Scenario() \
         .given(calling(lambda: both.staged(enabled=not enabled))) \
         .when(lambda: both.each(switched_and_searched)) \
         .then(_it_says_everything_the_double_does())
+
+
+@pytest.mark.contract
+def test_a_strategy_changed_is_recorded_and_read_at_the_double_as_at_unleash(
+    both: _Both
+) -> None:
+    # Added, updated and removed: the double staged with each strategy as the real one's own
+    # read of the flag has it, so what a row says is held to what the read says. The moment
+    # a case dates the double's by is after the ones before it, as Unleash's clock is.
+    def changed_at_both() -> None:
+        [first] = both.strategies_here()
+        here = f"{FEATURES}/{both.flag}/environments/{THE_ENVIRONMENT}/strategies"
+        admin = both.unleash.admin
+        narrowed = {**first, "parameters": {**first["parameters"], "rollout": "5"}}
+
+        admin.post(here, json={"name": first["name"], "parameters": narrowed["parameters"]}
+                   ).raise_for_status()
+        [another] = [each for each in both.strategies_here() if each["id"] != first["id"]]
+        both.held.somebody_changed_a_strategy(both.flag, was=None, now=another,
+                                              at=datetime.now(UTC), by=both.signed_in_as)
+
+        admin.put(f"{here}/{first['id']}", json=narrowed).raise_for_status()
+        [updated] = [each for each in both.strategies_here() if each["id"] == first["id"]]
+        both.held.somebody_changed_a_strategy(both.flag, was=first, now=updated,
+                                              at=datetime.now(UTC), by=both.signed_in_as)
+
+        admin.delete(f"{here}/{another['id']}").raise_for_status()
+        both.held.somebody_changed_a_strategy(both.flag, was=another, now=None,
+                                              at=datetime.now(UTC), by=both.signed_in_as)
+
+    Scenario() \
+        .given(calling(lambda: both.staged(enabled=True)),
+               calling(changed_at_both)) \
+        .when(lambda: both.each(lambda party: {
+            "rows": [_with_what_is_its_own_as_a_shape(row)
+                     for row in party.search(**THE_ADAPTER_S_SEARCH, limit="3")["events"]],
+            "read": party.read(both.flag).raise_for_status().json()
+        })) \
+        .then(all_of(
+            _it_says_everything_the_double_does(),
+            _each_said(lambda answer: [row["type"] for row in answer["rows"]],
+                       [STRATEGY_REMOVED_EVENT, STRATEGY_UPDATED_EVENT, STRATEGY_ADDED_EVENT],
+                       "the changes recorded, newest first")
+        ))
+
+
+@pytest.mark.contract
+def test_a_segment_changed_is_recorded_and_its_flags_named_at_the_double_as_at_unleash(
+    both: _Both
+) -> None:
+    admin = both.unleash.admin
+    some_segment = {"name": f"contract-{uuid4().hex[:12]}",
+                    "constraints": [{"contextName": "userId", "operator": "IN",
+                                     "values": ["some-user"]}]}
+    widened = {**some_segment, "constraints": [{"contextName": "userId", "operator": "IN",
+                                                "values": ["some-user", "another-user"]}]}
+    segment: int = admin.post(SEGMENTS, json=some_segment).raise_for_status().json()["id"]
+
+    def changed_at_both() -> None:
+        [first] = both.strategies_here()
+        admin.put(f"{FEATURES}/{both.flag}/environments/{THE_ENVIRONMENT}/strategies/{first['id']}",
+                  json={**first, "segments": [segment]}).raise_for_status()
+        was = admin.get(f"{SEGMENTS}/{segment}").raise_for_status().json()
+        admin.put(f"{SEGMENTS}/{segment}", json=widened).raise_for_status()
+        now = admin.get(f"{SEGMENTS}/{segment}").raise_for_status().json()
+        both.held.hold(both.flag, enabled=True, strategies=both.strategies_here())
+        both.held.somebody_changed_a_segment(
+            was={name: was[name] for name in ("id", "name", "constraints")},
+            now={name: now[name] for name in ("id", "name", "constraints")},
+            at=datetime.now(UTC), by=both.signed_in_as
+        )
+
+    try:
+        Scenario() \
+            .given(calling(lambda: both.staged(enabled=True)),
+                   calling(changed_at_both)) \
+            .when(lambda: both.each(lambda party: {
+                "rows": [_with_what_is_its_own_as_a_shape(row) for row in
+                         party.search(**THE_ADAPTER_S_SEARCH_OF_SEGMENTS, limit="1")["events"]],
+                "used by": party.admin.get(
+                    f"{SEGMENTS}/{segment}/strategies"
+                ).raise_for_status().json()["strategies"]
+            })) \
+            .then(_it_says_everything_the_double_does())
+    finally:
+        # Deleted only where nothing uses it, which the flag does until it is archived.
+        [held_to_it] = both.strategies_here()
+        admin.put(f"{FEATURES}/{both.flag}/environments/{THE_ENVIRONMENT}/strategies/"
+                  f"{held_to_it['id']}", json={**held_to_it, "segments": []}).raise_for_status()
+        admin.delete(f"{SEGMENTS}/{segment}").raise_for_status()
 
 
 @pytest.mark.contract
@@ -332,7 +459,8 @@ def test_switches_are_answered_newest_first_by_the_double_as_by_unleash(both: _B
                 (False, ANOTHER_ENVIRONMENT), (True, THE_ENVIRONMENT))
     # The adapter's search asked for as many as were made in its environment:
     # the real one holds older rows there, so one more would reach past them.
-    in_this_environment = sum(environment == THE_ENVIRONMENT for _, environment in switches)
+    # And one for the strategy the first of them gave the flag.
+    in_this_environment = 1 + sum(environment == THE_ENVIRONMENT for _, environment in switches)
 
     def switched_and_searched(party: _Party) -> Any:
         for enabled, environment in switches:
@@ -462,9 +590,7 @@ def test_the_history_of_one_project_is_searched_for_at_the_double_as_at_unleash(
 def test_a_page_of_events_is_cut_by_the_double_as_by_unleash(both: _Both) -> None:
     # Each answer as the count of its rows and the newest of them: how far a
     # page reaches, and where it starts. And how many switches were recorded,
-    # so a page cut short is not a log that recorded fewer. Switches, not every
-    # event: the first switch on has Unleash add a strategy and record that too,
-    # which the double leaves out on purpose.
+    # so a page cut short is not a log that recorded fewer.
     def switched_and_paged(party: _Party) -> Any:
         before = int(party.search(**EVERY_SWITCH, limit="1")["total"])
 
@@ -527,6 +653,8 @@ def test_a_filter_naming_no_value_filters_nothing_at_either(both: _Both) -> None
                  id="a switch in no environment"),
     pytest.param("POST", f"{FEATURES}/{{flag}}/environments/{THE_ENVIRONMENT}/{NO_SUCH_STATE}", {},
                  id="a switch to no state"),
+    pytest.param("GET", f"{SEGMENTS}/{NO_SUCH_SEGMENT}/strategies", {},
+                 id="what uses no segment"),
     pytest.param("GET", EVENT_SEARCH, {"type": ENABLED_EVENT}, id="a filter with no operator")
 ])
 def test_what_cannot_be_answered_is_refused_by_the_double_as_by_unleash(
@@ -640,13 +768,18 @@ def _its_reach(answer: dict[str, Any]) -> dict[str, Any]:
 
 
 def _with_what_is_its_own_as_a_shape(row: dict[str, Any]) -> dict[str, Any]:
-    """An event with what only the party that recorded it can say - its id and
-    its moment - as the shape each has."""
+    """An event with what only the party that recorded it can say - its id, its
+    moment, the group of its act, and the id of a strategy it gave the flag itself - as the
+    shape each has."""
     moment = row.get("createdAt")
+    given_with_a_switch = row.get("type") == STRATEGY_ADDED_EVENT and row.get("data")
 
     return {
         **row,
+        **({"data": {**row["data"], "id": type(row["data"].get("id")).__name__}}
+           if given_with_a_switch else {}),
         "id": type(row.get("id")).__name__,
+        "groupId": type(row.get("groupId")).__name__,
         "createdAt": "a moment to the millisecond" if isinstance(moment, str)
         and AN_EVENT_S_MOMENT.match(moment) else moment
     }

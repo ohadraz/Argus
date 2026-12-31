@@ -111,6 +111,7 @@ from mitigation.strategies import (
     ScaleOutStrategy,
     Strategies,
     deployed_after_the_blamed,
+    the_audience_change_it_began_with,
     why_no_mitigation_answers,
 )
 from mitigation.tier_ports import PerformingWrites, PuttingBack
@@ -169,6 +170,7 @@ __all__ = [
     "WhetherItWasMade",
     "arrival_of",
     "deployed_after_the_blamed",
+    "the_audience_change_it_began_with",
     "fetch_recent_deployments",
     "fetch_recent_flag_changes",
     "has_come_back",

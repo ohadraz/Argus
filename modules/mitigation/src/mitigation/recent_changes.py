@@ -8,14 +8,20 @@ from datetime import datetime, timedelta
 from typing import NamedTuple, Protocol
 
 from core import Now, utc_now
-from evidence_contract import ChangeEvent, EvidenceWindows, FlagChange, FlagHistory, Window
+from evidence_contract import (
+    ChangeEvent,
+    EvidenceWindows,
+    FlagHistory,
+    RecordedFlagChange,
+    Window,
+)
 
 
 # A service's flag history asked from a moment the caller says, rather than one
 # configuration says: `fetch_recent_flag_changes` works the start out from the
 # lookback and the onset.
 class FlagChangesSince(Protocol):
-    def __call__(self, *, service: str, since: datetime) -> list[FlagChange]: ...
+    def __call__(self, *, service: str, since: datetime) -> list[RecordedFlagChange]: ...
 
 
 class DeploymentsBetween(Protocol):
@@ -74,7 +80,7 @@ def fetch_recent_flag_changes(
     *,
     onset: datetime | None
 ) -> FlagHistory:
-    """The toggles of `service`'s flags recorded from the change lookback before
+    """The changes of `service`'s flags recorded from the change lookback before
     `onset` up to now, oldest first - excluding the ones Argus itself made - and the
     window they were read over. `onset` is `None` where nothing dates the incident,
     and the lookback then ends now.

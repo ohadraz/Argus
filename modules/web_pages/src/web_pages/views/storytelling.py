@@ -27,7 +27,7 @@ from core.models import Alert, IncidentStatus
 from evidence_contract import (
     ChangeEvent,
     ChangeIdentity,
-    FlagChange,
+    RecordedFlagChange,
     as_a_change,
     the_identity_of_change,
 )
@@ -166,7 +166,7 @@ def build_story(events: Sequence[IncidentEvent]) -> Story:
     lines: dict[str, list[LogLine]] = {}
     # Each change with the moment of the line that read it.
     changed: dict[ChangeIdentity, tuple[ChangeEvent, datetime]] = {}
-    toggled: dict[ChangeIdentity, tuple[FlagChange, datetime]] = {}
+    toggled: dict[ChangeIdentity, tuple[RecordedFlagChange, datetime]] = {}
 
     for line in narration:
         minutes.update({bucket.bucket_id: bucket for bucket in line.buckets})
@@ -294,12 +294,12 @@ def the_rows_held(metrics: Iterable[BucketRow],
 
     Answered once, for the timeline and the walk's candidates alike: two
     answers to it are links that can come to land on different rows. A flag is
-    held where its history has a row for it - the table's anchor is on the
-    flag's latest move, and every flag in the history has one.
+    held where its history has a switch of it, since the table's anchor is on the
+    newest: one that only changed in who gets it has a row and no anchor.
     """
     return RowsHeld(minutes=[bucket.bucket_id for bucket in metrics],
                     logged=the_minutes_logged(logs),
-                    flags=list(dict.fromkeys(row.flag for row in flags)))
+                    flags=[row.flag for row in flags if row.latest_for_flag])
 
 
 def _pointed_at(line: NarrationLine, held: RowsHeld) -> NarrationLine:

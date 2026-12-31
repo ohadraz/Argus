@@ -38,11 +38,14 @@ from change_attribution import (
     the_first_of_each_run,
 )
 from evidence_contract import (
+    AudienceChange,
     ChangeEvent,
     DeploymentComparison,
     FileRead,
     FlagChange,
+    RecordedFlagChange,
     the_changed_file_it_names,
+    the_switches_among,
 )
 from investigation_contract import FailureMode, Hypothesis
 from mitigation_contract import (
@@ -78,6 +81,7 @@ __all__ = [
     "UndoTheRecordedChangeStrategy",
     "deployed_after_the_blamed",
     "Reasons",
+    "the_audience_change_it_began_with",
     "why_no_mitigation_answers"
 ]
 
@@ -117,9 +121,10 @@ class RevertFeatureFlagStrategy:
     def propose(self,
                 hypothesis: Hypothesis,
                 circumstances: Circumstances) -> Action | Refusal:
-        """The flag change to reverse, or why there is none: the flag changed only
-        since the incident began, it was put back since then, or the flags' history
-        holds no change of what the candidate named (`_why_no_flag_is_reverted`).
+        """The switch to reverse, or why there is none: the flag changed only since the
+        incident began, it was put back since then, the change was to who gets it, or
+        the flags' history holds no change of what the candidate named
+        (`_why_no_flag_is_reverted`).
 
         Reading the Investigator's conclusion is not a second investigation.
         This stays a pure function of the hypothesis and the changes handed to
@@ -128,12 +133,15 @@ class RevertFeatureFlagStrategy:
         record, never from the hypothesis, so prose that described the toggle
         backwards cannot turn a flag the wrong way.
 
-        A flag toggled more than once counts once, and what is undone is the change
-        the incident began with (`_what_it_began_with`). Where the flag now stands the
-        other way than that change left it, somebody has put it back: undoing that
-        would bring the fault back, as rolling back from a return would
-        (`deployment_platform.policy`). The changes arrive oldest first, so the last
-        says how it stands.
+        A flag changed more than once counts once, and what is undone is the change
+        the incident began with (`_what_it_began_with`). Where somebody has put it back
+        since (`_was_put_back`), undoing that would bring the fault back, as rolling
+        back from a return would (`deployment_platform.policy`).
+
+        Where that change was to who gets the flag, the switch before it is undone, if the
+        history holds it: the flag was on as its audience changed, so off is a state the
+        service ran in. With no such switch it is a person's to put back, since Argus
+        switches a flag and nothing else.
 
         Only a flag the hypothesis named. A window holding one change is not a
         candidate blaming it: the walk reads the history over a window of its own,
@@ -153,17 +161,22 @@ class RevertFeatureFlagStrategy:
         if change is None:
             return Refusal.FLAG_CHANGED_ONLY_SINCE
 
-        if changes[-1].enabled is not change.enabled:
+        if _was_put_back(change, changes):
             return Refusal.FLAG_ALREADY_PUT_BACK
 
+        switch = _the_switch_to_undo(change, changes)
+
+        if switch is None:
+            return Refusal.FLAG_AUDIENCE_CHANGED
+
         return RevertFeatureFlag(
-            flag=change.flag,
+            flag=switch.flag,
             service=circumstances.service,
-            enabled=not change.enabled,
+            enabled=not switch.enabled,
             undo_descriptor=FlagUndo(
-                flag=change.flag,
+                flag=switch.flag,
                 service=circumstances.service,
-                was_enabled=change.enabled
+                was_enabled=switch.enabled
             )
         )
 
@@ -498,12 +511,13 @@ class UndoTheRecordedChangeStrategy:
         the flag revert's own, which looks in every record that was read, unless the
         deploys were not (`_why_no_change_is_undone`).
 
-        A flag somebody has put back is answered so, whatever the deploys did: it is
-        what the candidate named, and it is undone."""
+        A flag somebody has put back, and one whose audience was changed, is answered so,
+        whatever the deploys did: it is what the candidate named."""
         flag_revert = RevertFeatureFlagStrategy().propose(hypothesis, circumstances)
 
         if (not isinstance(flag_revert, Refusal)
-                or flag_revert is Refusal.FLAG_ALREADY_PUT_BACK):
+                or flag_revert in (Refusal.FLAG_ALREADY_PUT_BACK,
+                                   Refusal.FLAG_AUDIENCE_CHANGED)):
             return flag_revert
 
         carriers = _the_deploys_that_carried_it(hypothesis, circumstances)
@@ -751,6 +765,17 @@ def deployed_after_the_blamed(hypothesis: Hypothesis,
                          running=_the_deploys_read(circumstances)[-1].reference)
 
 
+def the_audience_change_it_began_with(hypothesis: Hypothesis,
+                                      circumstances: Circumstances) -> AudienceChange | None:
+    """The change to who gets the flag the candidate names, where that is what the
+    incident began with - `None` where it began with a switch, or no change of the flag
+    that was read began it."""
+    changes = _the_changes_of(hypothesis.subject, circumstances)
+    change = _what_it_began_with(changes, circumstances) if changes else None
+
+    return change if isinstance(change, AudienceChange) else None
+
+
 def _why_the_newest_stays(hypothesis: Hypothesis, circumstances: Circumstances) -> Refusal | None:
     """Why the newest deployment is not rolled back, or `None` where nothing says it is
     not the one blamed.
@@ -910,17 +935,51 @@ def _the_end_of_its_onset(circumstances: Circumstances) -> datetime | None:
             if circumstances.onset is not None else None)
 
 
-def _the_changes_of(flag: str | None, circumstances: Circumstances) -> list[FlagChange]:
+def _the_changes_of(flag: str | None, circumstances: Circumstances) -> list[RecordedFlagChange]:
     """The recorded changes of the flag so named, oldest first, and none where the
     flags' history could not be read."""
     return [change for change in circumstances.flag_changes or () if change.flag == flag]
 
 
-def _what_it_began_with(changes: Sequence[FlagChange],
-                        circumstances: Circumstances) -> FlagChange | None:
+def _was_put_back(change: RecordedFlagChange, changes: Sequence[RecordedFlagChange]) -> bool:
+    """Whether a flag's `changes`, oldest first, undid `change`, one of them.
+
+    A switch is undone where the flag now stands the other way. A change to who gets the
+    flag is undone where the flag was switched off since and stands so, or where its own rule
+    was changed back since: a flag is given by several rules and a change names none, so
+    each such change is of the same rule where it starts from what the last left there."""
+    if isinstance(change, FlagChange):
+        return the_switches_among(changes)[-1].enabled is not change.enabled
+
+    since = changes[changes.index(change) + 1:]
+    switched = the_switches_among(since)
+    left_at = change.after
+
+    for each in since:
+        if isinstance(each, AudienceChange) and each.before == left_at:
+            left_at = each.after
+
+    return (bool(switched) and not switched[-1].enabled) or left_at == change.before
+
+
+def _the_switch_to_undo(change: RecordedFlagChange,
+                        changes: Sequence[RecordedFlagChange]) -> FlagChange | None:
+    """The switch whose undoing takes `change`, one of a flag's `changes`, away: itself, or
+    for a change to who gets the flag, the switch-on before it - `None` where the history
+    holds none."""
+    if isinstance(change, FlagChange):
+        return change
+
+    before = the_switches_among(changes[:changes.index(change)])
+
+    return before[-1] if before and before[-1].enabled else None
+
+
+def _what_it_began_with(changes: Sequence[RecordedFlagChange],
+                        circumstances: Circumstances) -> RecordedFlagChange | None:
     """The one of a flag's `changes`, oldest first and at least one, that the incident
-    began with: the newest made by the end of its onset, and the newest of all where no
-    minute dates it.
+    began with, whichever kind it is: the newest made by the end of its onset, and the
+    newest of all where no minute dates it.
 
     `None` where every one of them came since, so that none of them began it and the
     newest may be somebody's repair. Where the readings stop at the onset it is then the

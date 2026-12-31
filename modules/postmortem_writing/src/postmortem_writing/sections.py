@@ -24,11 +24,13 @@ from change_attribution import (
     the_first_of_each_run,
 )
 from evidence_contract import (
+    FLAG_KINDS,
     ChangeEvent,
     ChangeKind,
     DeploymentComparison,
     FileRead,
     ServiceDependency,
+    flag_state_name,
 )
 from fix_contract import OpenedPullRequest
 from investigation_contract import ChannelReading
@@ -90,6 +92,10 @@ TAKEN_BY = "Argus"
 # What a refusal to act came to, in the resolution's outcome column - and an
 # action a person's ending stopped before it was done.
 NOT_TAKEN = "not taken"
+
+# What a switch moves a flag between, as a candidate's state is compared with them.
+_A_FLAG_S_POSITIONS: Final = frozenset({flag_state_name(enabled=True),
+                                        flag_state_name(enabled=False)})
 
 REVIEW_THE_FIX = "Review and merge the proposed fix"
 # The item an incident whose fault is in another company's service is left
@@ -297,7 +303,9 @@ def trigger_of(evidence: IncidentEvidence) -> Trigger | None:
     The latest change to that subject by the end of the onset, because a flag
     toggled last week and again this morning was triggered this morning, and one
     somebody switched back since was not triggered by that. The latest of all
-    where none came by then, or no onset was measured. A change is to the subject
+    where none came by then, or no onset was measured. Of a flag both switched and
+    given to others, the latest of the kind the candidate says
+    (`_of_the_kind_it_says`). A change is to the subject
     when it names the subject, or when it names a whole word of the state the
     candidate moved to: a deployment's subject is the investigation's wording
     about it, and the revision it blames is the state, not the subject - which
@@ -340,7 +348,8 @@ def trigger_of(evidence: IncidentEvidence) -> Trigger | None:
                       if change in named
                       and (change.kind is not ChangeKind.DEPLOY or change in put_out
                            or _changed_the_settings_alone(change, evidence))]
-    found = max(_by_the_onset(to_the_subject, evidence) or to_the_subject,
+    found = max(_of_the_kind_it_says(_by_the_onset(to_the_subject, evidence) or to_the_subject,
+                                     blamed.from_state, blamed.to_state),
                 key=lambda each: each[1].occurred_at, default=None)
     latest = found[1] if found is not None else None
 
@@ -544,6 +553,24 @@ def _by_the_onset(changes: list[tuple[int, ChangeEvent]],
     return [(position, change) for position, change in changes
             if evidence.onset_at is None
             or change.occurred_at <= the_end_of_the_onset(evidence.onset_at)]
+
+
+def _of_the_kind_it_says(changes: list[tuple[int, ChangeEvent]],
+                         *states: str | None) -> list[tuple[int, ChangeEvent]]:
+    """`changes` without the flag changes of the kind `states` do not say, where that
+    leaves any: ON and OFF are what a switch moves between, and anything else is who gets
+    the flag. Every one of them where no state is said. Dated by the other kind, a flag
+    that went from off to on would have gone so at a minute it was on already."""
+    said = [state for state in states if state]
+    if not said:
+        return changes
+
+    spoken_of = (ChangeKind.FLAG_TOGGLE
+                 if all(state.upper() in _A_FLAG_S_POSITIONS for state in said)
+                 else ChangeKind.FLAG_AUDIENCE)
+
+    return [(position, change) for position, change in changes
+            if change.kind not in FLAG_KINDS or change.kind is spoken_of] or changes
 
 
 def what_it_came_to(verdict: str | None, progress: ActionProgress) -> str:

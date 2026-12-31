@@ -1086,7 +1086,7 @@ def _the_tools_exclude(unwanted: str) -> Assertion[list[str]]:
 # What the shapes of the contract's present number come to (`_the_shapes_of`). Pinned
 # beside it, so that a shape changed without the number is noticed here and not by a
 # worker of another release reading it wrong.
-THE_SHAPES_OF = {7: "c76ddcd77e1eaf1c"}
+THE_SHAPES_OF = {8: "909445d24def8d16"}
 
 
 @pytest.mark.unit

@@ -22,16 +22,19 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Protocol
 
-from evidence_contract import FlagChange
+from evidence_contract import RecordedFlagChange
 from mitigation_contract import FlagState, FlagUndo
 
 
 class FlagAudit(Protocol):
     """What the provider recorded as having changed, and whose change it was."""
 
-    def changes_since(self, service: str | None, since: datetime, /) -> list[FlagChange]:
-        """The toggles of `service`'s flags recorded at or after `since`, oldest
-        first.
+    def changes_since(self,
+                      service: str | None,
+                      since: datetime, /) -> list[RecordedFlagChange]:
+        """The changes of `service`'s flags recorded at or after `since`, oldest
+        first: each switch, on or off, and each change of who gets a flag that
+        was on. One that moved nobody is none.
 
         A history that cannot be read raises `FlagProviderUnavailable`: "nothing
         changed" is a conclusion Mitigation escalates on.
@@ -69,7 +72,9 @@ class FlagProviderWrites(FlagAudit, Protocol):
         ...
 
     def set(self, service: str | None, flag: str, /, *, enabled: bool) -> FlagUndo:
-        """Sets `service`'s `flag` on or off, returning only once evaluation agrees.
+        """Sets `service`'s `flag` on or off, returning only once that is in force:
+        once evaluation agrees, or, for a flag only some users get, once the
+        provider holds it so.
 
         Answers with what restores the state it replaced, whose flag it is among
         it: that is all a put-back has to find the flag by. A failure raises

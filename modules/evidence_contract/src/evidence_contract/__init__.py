@@ -26,6 +26,7 @@ from evidence_contract.alert_rule import (
 )
 from evidence_contract.change_event import (
     A_WHOLE_COMMIT,
+    FLAG_KINDS,
     ChangeEvent,
     ChangeIdentity,
     ChangeKind,
@@ -48,9 +49,12 @@ from evidence_contract.deployment_changes import (
     the_changed_file_it_names,
 )
 from evidence_contract.flag_change import (
+    AudienceChange,
     FlagChange,
     FlagHistory,
+    RecordedFlagChange,
     flag_state_name,
+    the_switches_among,
 )
 from evidence_contract.log_entry import (
     LogEntry,
@@ -104,6 +108,7 @@ from evidence_contract.windows import (
 
 __all__ = [
     "A_WHOLE_COMMIT",
+    "FLAG_KINDS",
     "HUNK_HEADER",
     "LATENCIES",
     "MAY_GO_UNREPORTED",
@@ -115,6 +120,7 @@ __all__ = [
     "THE_MEMORY_WENT_UNREAD",
     "WHAT_ENDS_A_FILE",
     "AlertRuleStanding",
+    "AudienceChange",
     "ChangeEvent",
     "ChangeIdentity",
     "ChangeKind",
@@ -136,6 +142,7 @@ __all__ = [
     "PlatformSync",
     "PodPlacement",
     "Quantile",
+    "RecordedFlagChange",
     "RecordedPlacement",
     "RevisionPages",
     "RevisionSource",
@@ -157,5 +164,6 @@ __all__ = [
     "flag_state_name",
     "memory_was_read_throughout",
     "the_changed_file_it_names",
-    "the_identity_of_change"
+    "the_identity_of_change",
+    "the_switches_among"
 ]

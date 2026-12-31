@@ -26,7 +26,12 @@ import logging
 from collections.abc import Iterable
 from datetime import datetime
 
-from evidence_contract import FlagChange, flag_state_name
+from evidence_contract import (
+    FlagChange,
+    RecordedFlagChange,
+    flag_state_name,
+    the_switches_among,
+)
 from flag_provider import FlagProviderUnavailable, FlagProviderWrites, FlagWriteFailed
 from mitigation_contract import (
     ChangeFound,
@@ -117,7 +122,8 @@ def set_flag(planned: Planned[FlagUndo], *, enabled: bool, flags: FlagProviderWr
       the flag there - the first after Argus's own last put-back, and what an
       undo later asks the history from.
     - anybody else's: a decision made since the plan, refused as changed since
-      and not written over. Where Argus's own flip landed among them, the
+      and not written over - to who gets the flag as much as to whether it is on.
+      Where Argus's own flip landed among them, the
       refusal leaves the plan's undo behind, dated by the plan's read rather
       than by Argus's change: a put-back asks the history from that date, and
       must see a person's change made before Argus's to leave the flag as found.
@@ -239,14 +245,16 @@ def still_argus_s(planned: Planned[FlagUndo],
                   f"by whom"
         )
 
-    if not changes:
+    switches = the_switches_among(changes)
+
+    if not switches:
         return ChangeFound(
             still_argus_s=None,
             found=f"the provider records no change to flag [{flag}] since it was planned, "
                   f"which contradicts the record that Argus's was made"
         )
 
-    if changes[-1].enabled == planned.descriptor.was_enabled:
+    if switches[-1].enabled == planned.descriptor.was_enabled:
         return ChangeFound(
             still_argus_s=False,
             found=f"flag [{flag}] is back where Argus found it, put back by Argus itself"
@@ -283,8 +291,9 @@ def _made_since_the_plan(planned: Planned[FlagUndo],
         )) from failure
 
     changes = _after_the_read(history, planned.descriptor)
+    switches = the_switches_among(changes)
     argus_s_flip = any(change.made_by_argus is True and change.enabled != found
-                       for change in changes)
+                       for change in switches)
 
     if any(change.made_by_argus is False for change in changes):
         raise FlagNotSet(a_change_made_since(
@@ -299,20 +308,22 @@ def _made_since_the_plan(planned: Planned[FlagUndo],
             left_behind=None
         ))
 
-    if not changes or changes[-1].enabled == found:
+    if not switches or switches[-1].enabled == found:
         return None
 
     # The change that moved the flag where it stands: the first after the last
     # time Argus's own changes put it back where the plan found it.
-    put_back = [index for index, change in enumerate(changes) if change.enabled == found]
-    standing = changes[put_back[-1] + 1 if put_back else 0]
+    put_back = [index for index, change in enumerate(switches) if change.enabled == found]
+    standing = switches[put_back[-1] + 1 if put_back else 0]
 
     return _dated(planned, standing.occurred_at)
 
 
-def _after_the_read(history: Iterable[FlagChange], plan: FlagUndo) -> list[FlagChange]:
+def _after_the_read(history: Iterable[RecordedFlagChange],
+                    plan: FlagUndo) -> list[RecordedFlagChange]:
     """The plan's flag's changes in `history` from the first that moved it off
-    the state the plan found - the ones that came after the plan's read.
+    the state the plan found - the ones that came after the plan's read - and every
+    change to who gets it.
 
     The provider dates its read to the whole second, and its history is asked
     from that second, so a change made a moment before the read sits in the
@@ -323,15 +334,19 @@ def _after_the_read(history: Iterable[FlagChange], plan: FlagUndo) -> list[FlagC
     in the second Argus's change landed took that change for the put-back
     already made, and wrote nothing.
 
-    Only that leading run. From the first move away on, every change counts,
-    whoever made it: a person who puts back a flag Argus moved has decided
-    something, and dropped, it would be written over.
+    Only that leading run, and only its switches. From the first move away on, every
+    change counts, whoever made it: a person who puts back a flag Argus moved has decided
+    something, and dropped, it would be written over. A change to who gets the flag counts
+    wherever it stands: the plan read no audience, so nothing says it was seen, and one
+    made a moment before the read refuses a write that asking again allows.
     """
     changes = [change for change in history if change.flag == plan.flag]
     first_away = next((index for index, change in enumerate(changes)
-                       if change.enabled != plan.was_enabled), len(changes))
+                       if isinstance(change, FlagChange) and change.enabled != plan.was_enabled),
+                      len(changes))
 
-    return changes[first_away:]
+    return [change for index, change in enumerate(changes)
+            if index >= first_away or not isinstance(change, FlagChange)]
 
 
 def _dated(planned: Planned[FlagUndo], written_at: datetime) -> FlagUndo:

@@ -8,7 +8,7 @@ from typing import Final
 from core import Moment
 from pydantic import BaseModel
 
-from evidence_contract.flag_change import FlagChange
+from evidence_contract.flag_change import FlagChange, RecordedFlagChange
 
 # A whole commit as git names one: forty hex digits, lower case. What a deploy went to, or a
 # ref asked about, may be a branch or a tag instead.
@@ -22,15 +22,22 @@ class ChangeKind(StrEnum):
     deploy against a flag flip needs them to be distinct values it can reason
     about, not free text that happens to differ.
 
-    Two members, from the two systems that record a change to what a service
-    does. They stay separate rather than collapsing into "something changed"
-    because what follows differs: a toggle is answered by setting the flag back
-    and a deploy by rolling back, and the model is asked to weigh one against the
-    other.
+    From the two systems that record a change to what a service does. They stay
+    separate rather than collapsing into "something changed" because what
+    follows differs: a toggle is answered by setting the flag back, a deploy by
+    rolling back, and a change to who gets a flag that is on by a person - and
+    the model is asked to weigh one against the other.
     """
 
     DEPLOY = "deploy"
     FLAG_TOGGLE = "flag-toggle"
+    # Who gets a flag that is on was changed, and no switch moved.
+    FLAG_AUDIENCE = "flag-audience"
+
+
+# The two a flag provider records: a history of the flags holds both, and is empty where
+# there is neither.
+FLAG_KINDS: Final = frozenset({ChangeKind.FLAG_TOGGLE, ChangeKind.FLAG_AUDIENCE})
 
 
 class RevisionPages(BaseModel):
@@ -94,7 +101,7 @@ class ChangeEvent(BaseModel):
     # named for is still a real change; dropping it for want of a name would
     # lose the evidence.
     actor: str | None = None
-    # What a deploy's revision is a revision of. `None` for a flag toggle, and for a
+    # What a deploy's revision is a revision of. `None` for a flag's change, and for a
     # deploy from a repository the code host Argus asks does not serve.
     revision_source: RevisionSource | None = None
 
@@ -131,13 +138,14 @@ def the_identity_of_change(change: ChangeEvent) -> ChangeIdentity:
                           summary=change.summary, made_at=change.occurred_at)
 
 
-def as_a_change(toggle: FlagChange) -> ChangeEvent:
-    """One flag toggle, as the change channel's own shape.
+def as_a_change(changed: RecordedFlagChange) -> ChangeEvent:
+    """One recorded change of a flag, as the change channel's own shape.
 
-    The direction is spelled out rather than left to the reader of a boolean:
-    both are real - a feature is reverted by switching it off, a withdrawn
-    fallback by switching it on - and "the flag changed" leaves the model
-    unable to say which state is now in effect.
+    The direction of a switch is spelled out rather than left to the reader of a
+    boolean: both are real - a feature is reverted by switching it off, a
+    withdrawn fallback by switching it on - and "the flag changed" leaves the
+    model unable to say which state is now in effect. A change of who gets the
+    flag says who did and who does, for the same reason.
 
     The flag's own name becomes the `reference`, verbatim. It is what
     identifies the change to everything downstream, and something acts on that
@@ -148,14 +156,19 @@ def as_a_change(toggle: FlagChange) -> ChangeEvent:
     not carried - it is a fact code acts on, and a model told it would weigh
     Argus's own revert as a cause, or rule one out on Argus's say-so.
 
-    Here rather than with either reader, because two read a toggle as a change:
+    Here rather than with either reader, because two read a flag's change as one:
     the Investigator's change channel, and the postmortem's list of what changed.
     """
-    return ChangeEvent(
-        kind=ChangeKind.FLAG_TOGGLE,
-        occurred_at=toggle.occurred_at,
-        reference=toggle.flag,
-        summary=f"feature flag {toggle.flag} was switched "
-                f"{'on' if toggle.enabled else 'off'}",
-        actor=toggle.actor
-    )
+    if isinstance(changed, FlagChange):
+        kind = ChangeKind.FLAG_TOGGLE
+        summary = f"feature flag {changed.flag} was switched {'on' if changed.enabled else 'off'}"
+    else:
+        kind = ChangeKind.FLAG_AUDIENCE
+        summary = (f"who gets feature flag {changed.flag} was changed from {changed.before} "
+                   f"to {changed.after}")
+
+    return ChangeEvent(kind=kind,
+                       occurred_at=changed.occurred_at,
+                       reference=changed.flag,
+                       summary=summary,
+                       actor=changed.actor)

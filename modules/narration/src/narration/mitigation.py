@@ -34,6 +34,7 @@ from mitigation_contract import (
     to_the_card,
     what_is_recommended_doing,
     what_the_action_does,
+    which_audience,
     which_ceiling,
     which_revisions,
     whose_open_change,
@@ -246,6 +247,9 @@ def _said_of_action_refused(event: ActionRefused) -> Said:
 
     if event.refusal is Refusal.AT_ITS_AUTOSCALER_S_CEILING:
         text += which_ceiling(event.autoscaler_ceiling)
+
+    if event.refusal is Refusal.FLAG_AUDIENCE_CHANGED:
+        text += which_audience(event.audience)
 
     return Said(who=who, text=text, emphasis=emphasis)
 

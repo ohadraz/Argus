@@ -54,6 +54,28 @@ def test_a_flag_change_is_the_flag_going_from_one_state_to_the_other_when_and_by
 
 
 @pytest.mark.unit
+def test_a_change_of_who_gets_a_flag_says_who_did_and_who_does_as_they_are_written() -> None:
+    # Capitals are for a flag's two positions, and these are neither.
+    Scenario() \
+        .given(
+            some_postmortem := a_postmortem(trigger=Trigger(
+                subject="new-checkout", from_state="5% of users", to_state="everybody",
+                changed_at=None, kind=ChangeKind.FLAG_AUDIENCE, actor="dana"))
+        ) \
+        .when(
+            lambda: the_trigger(some_postmortem, an_alert()).line
+        ) \
+        .then(
+            the_answer_was(Line(runs=(Run(text="new-checkout", role=Role.CODE),
+                                      Run(text=" flag went from "),
+                                      Run(text="5% of users", role=Role.FROM_STATE),
+                                      Run(text=" to "),
+                                      Run(text="everybody", role=Role.TO_STATE),
+                                      Run(text=", by dana"),
+                                      Run(text=".")))))
+
+
+@pytest.mark.unit
 def test_a_deployment_is_the_service_deployed_from_one_revision_to_another() -> None:
     # A revision is an identifier, not a word: shown as written and cut as git
     # cuts one, never in capitals.

@@ -8,10 +8,10 @@ from typing import Protocol
 from evidence_contract import (
     ChangeEvent,
     DeploymentChanges,
-    FlagChange,
     LogsRead,
     MetricBucket,
     PodPlacement,
+    RecordedFlagChange,
     RolloutAccount,
     ServiceDependency,
     Window,
@@ -156,7 +156,7 @@ class DeployHistory(Protocol):
 
 
 class FlagHistory(Protocol):
-    def __call__(self, service: str, since: datetime, /) -> list[FlagChange]: ...
+    def __call__(self, service: str, since: datetime, /) -> list[RecordedFlagChange]: ...
 
 
 def changes_from(deploys: DeployHistory, flags: FlagHistory) -> ChangeFetcher:

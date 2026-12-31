@@ -68,8 +68,12 @@ SOME_TIME_AFTER_THE_ONSET = SOME_ONSET + timedelta(minutes=3)
     ((), NO_CHANGE_OF_ANY_KIND),
     ((ChangeKind.FLAG_TOGGLE,), NO_DEPLOY),
     ((ChangeKind.DEPLOY,), NO_FLAG_CHANGE),
-    ((ChangeKind.DEPLOY, ChangeKind.FLAG_TOGGLE), RULES_OUT_NOTHING)
-], ids=["none", "only-a-flag", "only-a-deploy", "both"])
+    ((ChangeKind.DEPLOY, ChangeKind.FLAG_TOGGLE), RULES_OUT_NOTHING),
+    ((ChangeKind.FLAG_AUDIENCE,), NO_DEPLOY),
+    ((ChangeKind.DEPLOY, ChangeKind.FLAG_AUDIENCE), RULES_OUT_NOTHING),
+    ((ChangeKind.FLAG_TOGGLE, ChangeKind.FLAG_AUDIENCE), NO_DEPLOY)
+], ids=["none", "only-a-flag", "only-a-deploy", "both", "only-who-gets-a-flag",
+        "a-deploy-and-who-gets-a-flag", "both-kinds-of-a-flag"])
 def test_a_changes_read_rules_out_the_kinds_of_change_it_found_none_of(
         kinds_read_back: tuple[ChangeKind, ...], ruled_out: str) -> None:
     # A read that found the flag that caused the incident rules out a deploy,

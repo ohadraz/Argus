@@ -6,7 +6,7 @@ from datetime import datetime
 from typing import NamedTuple
 
 from core import UuidStr
-from evidence_contract import ChangeEvent, FlagChange
+from evidence_contract import ChangeEvent, RecordedFlagChange
 from investigation_contract import RetrievalChannel
 from pydantic import BaseModel, Field
 
@@ -145,7 +145,7 @@ class NarrationLine(BaseModel):
     buckets: list[BucketRow] = []
     log_lines: list[LogLine] = []
     changes: list[ChangeEvent] = []
-    flag_changes: list[FlagChange] = []
+    flag_changes: list[RecordedFlagChange] = []
     # The explanations formed in one breath. A list rather than a line each,
     # because an investigation arrives at its candidates together and ranks
     # them against one another - split apart they read as three separate

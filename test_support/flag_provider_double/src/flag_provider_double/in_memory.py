@@ -23,7 +23,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from datetime import UTC, datetime
 
-from evidence_contract import FlagChange
+from evidence_contract import FlagChange, RecordedFlagChange
 from flag_provider import FlagProviderUnavailable, FlagWriteFailed
 from mitigation_contract import FlagState, FlagUndo
 
@@ -110,7 +110,9 @@ class InMemoryFlagProvider:
 
         return undo
 
-    def changes_since(self, service: str | None, since: datetime, /) -> list[FlagChange]:
+    def changes_since(self,
+                      service: str | None,
+                      since: datetime, /) -> list[RecordedFlagChange]:
         self._reached()
         self._known(service)
 

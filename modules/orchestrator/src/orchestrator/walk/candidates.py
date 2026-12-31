@@ -21,7 +21,12 @@ from collections.abc import Mapping, Sequence
 from typing import Final
 
 from core.models import Alert
-from evidence_contract import ChangeEvent, DeploymentChanges, FlagChange, RecordedPlacement
+from evidence_contract import (
+    ChangeEvent,
+    DeploymentChanges,
+    RecordedFlagChange,
+    RecordedPlacement,
+)
 from investigation_contract import EstablishedOnset, Hypothesis, MinutesSinceTheOnset
 from mitigation import propose_action
 from mitigation_contract import (
@@ -60,7 +65,7 @@ A_RECORD_NOBODY_READ: Final[Mapping[Refusal, tuple[str, ...]]] = {
 
 
 def the_circumstances(alert: Alert,
-                      flag_changes: Sequence[FlagChange] | None,
+                      flag_changes: Sequence[RecordedFlagChange] | None,
                       deployments: Sequence[ChangeEvent] | None,
                       placement: RecordedPlacement | None,
                       deployment_changes: Mapping[str, DeploymentChanges],

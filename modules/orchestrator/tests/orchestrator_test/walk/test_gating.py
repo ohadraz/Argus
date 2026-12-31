@@ -23,6 +23,7 @@ follows is decided one node further on, in one place.
 from __future__ import annotations
 
 import logging
+from collections.abc import Sequence
 from datetime import UTC, datetime, timedelta
 from typing import TypedDict, Unpack
 from unittest.mock import MagicMock, create_autospec
@@ -32,12 +33,14 @@ from argus_testkit import Assertion, Scenario, all_of, calling, one_record_was_l
 from core import parse_iso
 from core.models import Alert, IncidentStatus
 from evidence_contract import (
+    AudienceChange,
     ChangeEvent,
     DeploymentChanges,
     FileRead,
     FileStatus,
     FlagChange,
     Ownership,
+    RecordedFlagChange,
     ServiceDependency,
     ServiceScaling,
     Side,
@@ -549,6 +552,74 @@ def test_a_rollback_refused_for_a_later_deploy_names_the_blamed_revision_and_the
             _the_revisions_published_are(
                 DeployedAgain(began_with=the_blamed, running=the_running), published)
         ))
+
+
+@pytest.mark.unit
+def test_a_change_of_who_gets_a_flag_is_refused_naming_who_did_and_who_does(
+    record_outcome: MagicMock
+) -> None:
+    published: list[IncidentEvent] = []
+    some_flag = "new-checkout"
+    the_widening = AudienceChange(flag=some_flag, before="5% of users", after="everybody",
+                                  occurred_at=parse_iso("2026-09-22T09:15:00Z"), actor="dana")
+
+    Scenario() \
+        .given(
+            a_gated_incident := _a_mitigating_incident(
+                about=a_candidate_blaming(a_new_id(), some_flag),
+                whose_onset_was=datetime(2026, 9, 22, 9, 15, tzinfo=UTC),
+                whose_flag_record_reads=[the_widening]
+            )
+        ) \
+        .when(lambda: tier_gate_node(a_gated_incident,
+                                     record_outcome=record_outcome,
+                                     admit=_a_kind_argus_may_take(),
+                                     **_gated_with(publisher=published.append))) \
+        .then(all_of(
+            _the_refusal_was_published(Refusal.FLAG_AUDIENCE_CHANGED, published),
+            _the_audiences_published_are([the_widening], published)
+        ))
+
+
+@pytest.mark.unit
+def test_a_flag_put_back_is_refused_naming_nobody_who_gets_it(record_outcome: MagicMock) -> None:
+    published: list[IncidentEvent] = []
+    some_flag = "new-checkout"
+
+    Scenario() \
+        .given(
+            a_gated_incident := _a_mitigating_incident(
+                about=a_candidate_blaming(a_new_id(), some_flag),
+                whose_onset_was=datetime(2026, 9, 22, 9, 15, tzinfo=UTC),
+                whose_flag_record_reads=[
+                    AudienceChange(flag=some_flag, before="5% of users", after="everybody",
+                                   occurred_at=parse_iso("2026-09-22T09:15:00Z")),
+                    FlagChange(flag=some_flag, enabled=False,
+                               occurred_at=parse_iso("2026-09-22T09:20:00Z"))
+                ]
+            )
+        ) \
+        .when(lambda: tier_gate_node(a_gated_incident,
+                                     record_outcome=record_outcome,
+                                     admit=_a_kind_argus_may_take(),
+                                     **_gated_with(publisher=published.append))) \
+        .then(all_of(
+            _the_refusal_was_published(Refusal.FLAG_ALREADY_PUT_BACK, published),
+            _the_audiences_published_are([None], published)
+        ))
+
+
+def _the_audiences_published_are(expected: list[AudienceChange | None],
+                                 published: list[IncidentEvent]) -> Assertion[StateDelta]:
+    def assertion(dont_care_updates: StateDelta) -> bool:
+        told = [event.audience for event in published if isinstance(event, ActionRefused)]
+
+        if told != expected:
+            raise AssertionError(f"Expected the refusal to name {expected}, got {told}.")
+
+        return True
+
+    return assertion
 
 
 def _the_revisions_published_are(expected: DeployedAgain,
@@ -1411,7 +1482,7 @@ def _a_mitigating_incident(proposing: Action | None = None,
                            dated_by_the_alert: datetime | None = None,
                            *, minutes: MinutesSinceTheOnset = MinutesSinceTheOnset.READ,
                            whose_mode_has_no_mitigation: bool = False,
-                           whose_flag_record_reads: list[FlagChange] | None = None,
+                           whose_flag_record_reads: Sequence[RecordedFlagChange] | None = None,
                            whose_deploys_were: list[ChangeEvent] | None = None,
                            whose_onset_was: datetime | None = None
                            ) -> IncidentState:
@@ -1429,7 +1500,8 @@ def _a_mitigating_incident(proposing: Action | None = None,
         cursor=CandidateCursor(hypothesis=about or a_determined_hypothesis(some_incident_id)),
         evidence=RoundEvidence(dependencies=listing or [],
                                minutes_since_the_onset=minutes,
-                               flag_changes=whose_flag_record_reads,
+                               flag_changes=(list(whose_flag_record_reads)
+                                             if whose_flag_record_reads is not None else None),
                                deployments=whose_deploys_were),
         history=WhatWasLearnt(
             attempts=already_tried or [],

@@ -30,7 +30,7 @@ from typing import Any, Final
 from evidence_contract import (
     ChangeEvent,
     DeploymentChanges,
-    FlagChange,
+    RecordedFlagChange,
     RecordedPlacement,
     ServiceDependency,
 )
@@ -134,7 +134,7 @@ class StateDelta(BaseModel):
     # that "nobody could say" reaches the rest of the round as itself.
     # `model_fields_set` is what makes that possible: a `None` a node chose is
     # sent on, where a `None` it never mentioned is not.
-    flag_changes: list[FlagChange] | None = None
+    flag_changes: list[RecordedFlagChange] | None = None
     # The platform's deploy history, set beside the flag history and `None` in
     # the same circumstance, for the same reason.
     deployments: list[ChangeEvent] | None = None

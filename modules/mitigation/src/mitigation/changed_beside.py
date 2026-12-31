@@ -48,8 +48,8 @@ def what_else_changed(service: str,
                       flag_changes: FlagChangesSince,
                       deployments: DeploymentsBetween,
                       now: Now = utc_now) -> WhatElseChanged:
-    """The toggles of `service`'s flags and its deployments from `since` to now, with
-    what the provider and the platform say Argus made left out.
+    """The changes of `service`'s flags, to who gets one among them, and its deployments
+    from `since` to now, with what the provider and the platform say Argus made left out.
 
     A change nobody can say of is kept, for `fetch_recent_flag_changes`' reason: what
     is lost by leaving a person's change out is worse than what is lost by keeping one
@@ -82,7 +82,8 @@ def what_else_changed_beside(action: Action,
     service back beside `action`: on that service, and on the one the action was taken
     on where that is another.
 
-    A change to the action's own subject is left out. Whether the subject still stands
+    A change to the action's own subject is left out, and a change to who gets its flag is
+    not: Argus never makes one. Whether the subject still stands
     as Argus left it was asked by then, and a provider that cannot say whose a change
     is reports Argus's own here.
     """

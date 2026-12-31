@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from collections.abc import Iterable
 from datetime import datetime
 
 from core import Moment
@@ -7,7 +8,7 @@ from pydantic import BaseModel
 
 
 class FlagChange(BaseModel):
-    """One recorded change to a feature flag's state (spec §7.3).
+    """One recorded change to a feature flag's state (spec §7.3): a switch, on or off.
 
     What the flag provider says happened, mapped off its own wire shape - the
     same vendor-neutrality `ChangeEvent` has, for the same reason: Unleash,
@@ -45,6 +46,36 @@ class FlagChange(BaseModel):
     made_by_argus: bool | None = None
 
 
+class AudienceChange(BaseModel):
+    """One recorded change to who gets a feature flag that was on, no switch having moved.
+
+    Beside `FlagChange` and not one of it, because it moved the flag neither way: it has no
+    `enabled`, so nothing can ask which way it went, or work out what undoing it would be.
+
+    `before` and `after` are whom the flag's changed rule let through, in the words the
+    provider's adapter has for it - "5% of users", "everybody" - since how a provider
+    says who gets a flag is its own. The other fields are as `FlagChange`'s are.
+    """
+
+    flag: str
+    before: str
+    after: str
+    occurred_at: Moment
+    actor: str | None = None
+    made_by_argus: bool | None = None
+
+
+# Either, as a flag's history holds them. What each says tells them apart: a switch has a
+# state, and a change of who gets the flag has two audiences.
+type RecordedFlagChange = FlagChange | AudienceChange
+
+
+def the_switches_among(changes: Iterable[RecordedFlagChange]) -> list[FlagChange]:
+    """Those of `changes` that switched a flag, in the order they came: what is asked by
+    whoever has to know which way a flag went."""
+    return [change for change in changes if isinstance(change, FlagChange)]
+
+
 def flag_state_name(*, enabled: bool) -> str:
     """A flag's state, as Argus spells it wherever it names one.
 
@@ -72,6 +103,6 @@ class FlagHistory(BaseModel):
     module's value, because Mitigation reads it and the walk publishes it.
     """
 
-    changes: list[FlagChange]
+    changes: list[RecordedFlagChange]
     since: datetime
     until: datetime

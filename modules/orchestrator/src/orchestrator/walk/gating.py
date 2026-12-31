@@ -14,7 +14,11 @@ from incident_events import (
     publish,
 )
 from investigation_contract import Hypothesis, MinutesSinceTheOnset
-from mitigation import deployed_after_the_blamed, propose_action
+from mitigation import (
+    deployed_after_the_blamed,
+    propose_action,
+    the_audience_change_it_began_with,
+)
 from mitigation_contract import (
     NAMES_TWO_REVISIONS,
     RECOMMENDED_RATHER_THAN_TAKEN,
@@ -176,6 +180,9 @@ def tier_gate_node(
     deployed_again = (deployed_after_the_blamed(candidate, the_circumstances_of(state))
                       if candidate is not None and refusal in NAMES_TWO_REVISIONS
                       else None)
+    audience = (the_audience_change_it_began_with(candidate, the_circumstances_of(state))
+                if candidate is not None and refusal is Refusal.FLAG_AUDIENCE_CHANGED
+                else None)
     publish(
         ActionRefused(
             incident_id=state.incident_id,
@@ -185,7 +192,8 @@ def tier_gate_node(
             dependency=(_the_entry_blamed(candidate, state.evidence.dependencies)
                         if somebody_elses else None),
             deployed_again=deployed_again,
-            autoscaler_ceiling=ceiling
+            autoscaler_ceiling=ceiling,
+            audience=audience
         ),
         publisher
     )

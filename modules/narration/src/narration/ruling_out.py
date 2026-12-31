@@ -2,9 +2,10 @@
 
 from __future__ import annotations
 
+from collections.abc import Collection
 from typing import Final
 
-from evidence_contract import ChangeKind
+from evidence_contract import FLAG_KINDS, ChangeKind
 from incident_events import (
     ChangesRetrieved,
     FlagChangesRetrieved,
@@ -20,11 +21,6 @@ from incident_events import (
 NO_CHANGE_OF_ANY_KIND: Final = "A deploy, release or flag change on the service"
 NO_DEPLOY: Final = "A deploy or release on the service"
 NO_FLAG_CHANGE: Final = "A flag change on the service"
-_NONE_OF: Final = {
-    frozenset(ChangeKind): NO_CHANGE_OF_ANY_KIND,
-    frozenset({ChangeKind.DEPLOY}): NO_DEPLOY,
-    frozenset({ChangeKind.FLAG_TOGGLE}): NO_FLAG_CHANGE
-}
 # The flag provider's read counts every change but Argus's own, so that is the
 # class it rules out - and only over a window it says.
 NO_FLAG_CHANGE_BY_ANYONE_ELSE: Final = "A flag change by anyone but Argus"
@@ -49,7 +45,7 @@ def what_it_rules_out(event: IncidentEvent) -> str:
     match event:
         case ChangesRetrieved():
             found = {change.kind for change in event.changes}
-            return _NONE_OF.get(frozenset(ChangeKind) - found, "")
+            return _no_change_among(found)
         case FlagChangesRetrieved() if (not event.changes and event.window_start is not None
                                         and event.window_end is not None):
             return NO_FLAG_CHANGE_BY_ANYONE_ELSE
@@ -62,3 +58,16 @@ def what_it_rules_out(event: IncidentEvent) -> str:
             return NO_RESTART
         case _:
             return ""
+
+
+def _no_change_among(found: Collection[ChangeKind]) -> str:
+    """The class of change that `found`, the kinds a changes read came back with, holds
+    none of - a flag's switch and a change to who gets it being one class - or nothing
+    where it holds of both."""
+    if not found:
+        return NO_CHANGE_OF_ANY_KIND
+
+    if ChangeKind.DEPLOY not in found:
+        return NO_DEPLOY
+
+    return NO_FLAG_CHANGE if FLAG_KINDS.isdisjoint(found) else ""

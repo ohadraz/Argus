@@ -16,6 +16,7 @@ import pytest
 from argus_testkit import Assertion, Scenario, the_answer_was
 from core import parse_iso
 from evidence_contract import (
+    AudienceChange,
     ChangeEvent,
     ChangeKind,
     DeploymentChanges,
@@ -24,6 +25,7 @@ from evidence_contract import (
     FileStatus,
     FlagChange,
     PodPlacement,
+    RecordedFlagChange,
     RecordedPlacement,
     Side,
 )
@@ -38,6 +40,7 @@ from mitigation import (
     Strategies,
     deployed_after_the_blamed,
     propose_action,
+    the_audience_change_it_began_with,
     why_no_mitigation_answers,
 )
 from mitigation.strategies import DEFAULT_STRATEGIES, NO_MITIGATION_BECAUSE
@@ -58,6 +61,7 @@ from mitigation_contract import (
 from mitigation_test.framework.assertions import nothing_was_proposed
 from mitigation_test.framework.builders import (
     DONT_CARE_FLAG,
+    a_change_of_who_gets,
     a_deployment,
     a_disabling_of,
     a_hypothesis_blaming,
@@ -1101,6 +1105,195 @@ def test_a_flag_switched_on_as_the_readings_stopped_is_switched_off() -> None:
                           onset=THE_ONSET, readings_stop_at_the_onset=True)
         )) \
         .then(_it_switches_off(DONT_CARE_FLAG, of=some_alerting_service))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("mode", [FailureMode.FEATURE_FLAG_TOGGLE,
+                                  FailureMode.SILENT_DATA_CORRUPTION],
+                         ids=["a-flag-toggle", "damage-a-change-left"])
+@pytest.mark.parametrize("deploys", [None, []], ids=["deploys-unread", "no-deploys"])
+def test_a_change_of_who_gets_a_flag_is_left_to_a_person(
+        mode: FailureMode, deploys: list[ChangeEvent] | None) -> None:
+    # Argus switches a flag and nothing else. It is told so whether or not the deploys were
+    # read: the change is the one the candidate names.
+    Scenario() \
+        .given(
+            naming_the_flag := a_hypothesis_blaming(mode, subject=DONT_CARE_FLAG)
+        ) \
+        .when(lambda: propose_action(
+            naming_the_flag,
+            Circumstances(service=DONT_CARE_SERVICE,
+                          flag_changes=[a_change_of_who_gets(DONT_CARE_FLAG,
+                                                             at=IN_THE_ONSET_S_MINUTE)],
+                          deployments=deploys, onset=THE_ONSET)
+        )) \
+        .then(_the_refusal_is(Refusal.FLAG_AUDIENCE_CHANGED))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("since", [
+    [a_disabling_of(DONT_CARE_FLAG, at=AFTER_THE_ONSET)],
+    [a_change_of_who_gets(DONT_CARE_FLAG, before="everybody", after="5% of users",
+                          at=AFTER_THE_ONSET)],
+    [a_change_of_who_gets(DONT_CARE_FLAG, before="everybody", after="50% of users",
+                          at=AFTER_THE_ONSET),
+     a_change_of_who_gets(DONT_CARE_FLAG, before="50% of users", after="5% of users",
+                          at=LATER_AFTER_THE_ONSET)],
+    [a_change_of_who_gets(DONT_CARE_FLAG, before="everybody", after="5% of users",
+                          at=AFTER_THE_ONSET),
+     a_change_of_who_gets(DONT_CARE_FLAG, before="20% of users", after="30% of users",
+                          at=LATER_AFTER_THE_ONSET)]
+], ids=["switched-off", "put-back", "put-back-in-two-steps",
+        "put-back-and-another-rule-changed-since"])
+@pytest.mark.parametrize("before_it", [[], [an_enabling_of(DONT_CARE_FLAG, at=BEFORE_THE_ONSET)]],
+                         ids=["alone", "after-a-switch-on"])
+def test_a_change_of_who_gets_a_flag_that_was_put_back_leaves_nothing_to_undo(
+        before_it: list[RecordedFlagChange], since: list[RecordedFlagChange]) -> None:
+    # Told to put it back, a person would go to do what somebody has done.
+    the_widening = a_change_of_who_gets(DONT_CARE_FLAG, before="5% of users", after="everybody",
+                                        at=IN_THE_ONSET_S_MINUTE)
+
+    Scenario() \
+        .given(
+            naming_the_flag := a_hypothesis_blaming(FailureMode.FEATURE_FLAG_TOGGLE,
+                                                    subject=DONT_CARE_FLAG)
+        ) \
+        .when(lambda: propose_action(
+            naming_the_flag,
+            Circumstances(service=DONT_CARE_SERVICE,
+                          flag_changes=[*before_it, the_widening, *since], onset=THE_ONSET)
+        )) \
+        .then(_the_refusal_is(Refusal.FLAG_ALREADY_PUT_BACK))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("blamed", "since"), [
+    pytest.param(("5% of users", "50% of users"), ("20% of users", "5% of users"),
+                 id="narrowed-to-the-share-it-had"),
+    pytest.param(("no such rule", "50% of users"), ("20% of users", "no such rule"),
+                 id="taken-away-as-it-was-added")
+])
+def test_another_rule_that_ends_where_the_blamed_one_began_puts_nothing_back(
+        blamed: tuple[str, str], since: tuple[str, str]) -> None:
+    # A flag is given by several rules, and each is followed by what it was changed from.
+    # Taken for a repair, what widened the flag would be left as it is and nobody told.
+    some_before, some_after = blamed
+    another_before, another_after = since
+
+    Scenario() \
+        .given(
+            naming_the_flag := a_hypothesis_blaming(FailureMode.FEATURE_FLAG_TOGGLE,
+                                                    subject=DONT_CARE_FLAG)
+        ) \
+        .when(lambda: propose_action(
+            naming_the_flag,
+            Circumstances(service=DONT_CARE_SERVICE,
+                          flag_changes=[
+                              a_change_of_who_gets(DONT_CARE_FLAG, before=some_before,
+                                                   after=some_after, at=IN_THE_ONSET_S_MINUTE),
+                              a_change_of_who_gets(DONT_CARE_FLAG, before=another_before,
+                                                   after=another_after, at=AFTER_THE_ONSET)
+                          ],
+                          onset=THE_ONSET)
+        )) \
+        .then(_the_refusal_is(Refusal.FLAG_AUDIENCE_CHANGED))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("since", [
+    [],
+    [a_change_of_who_gets(DONT_CARE_FLAG, before="everybody", after="50% of users",
+                          at=AFTER_THE_ONSET)],
+    [a_disabling_of(DONT_CARE_FLAG, at=AFTER_THE_ONSET),
+     an_enabling_of(DONT_CARE_FLAG, at=LATER_AFTER_THE_ONSET)]
+], ids=["nothing-since", "narrowed-and-not-put-back", "switched-off-and-on-again"])
+def test_a_flag_switched_on_and_then_widened_is_switched_off(
+        since: list[RecordedFlagChange]) -> None:
+    # The change is not Argus's to put back, and the switch before it is: the flag was on
+    # as who gets it changed, and off is a state the service ran in.
+    some_alerting_service = "kukibuki-service"
+
+    Scenario() \
+        .given(
+            naming_the_flag := a_hypothesis_blaming(FailureMode.FEATURE_FLAG_TOGGLE,
+                                                    subject=DONT_CARE_FLAG)
+        ) \
+        .when(lambda: propose_action(
+            naming_the_flag,
+            Circumstances(service=some_alerting_service,
+                          flag_changes=[an_enabling_of(DONT_CARE_FLAG, at=BEFORE_THE_ONSET),
+                                        a_change_of_who_gets(DONT_CARE_FLAG,
+                                                             at=IN_THE_ONSET_S_MINUTE),
+                                        *since],
+                          onset=THE_ONSET)
+        )) \
+        .then(_it_switches_off(DONT_CARE_FLAG, of=some_alerting_service))
+
+
+@pytest.mark.unit
+def test_a_switch_the_incident_began_with_is_undone_whoever_got_the_flag_since() -> None:
+    some_alerting_service = "kukibuki-service"
+
+    Scenario() \
+        .given(
+            naming_the_flag := a_hypothesis_blaming(FailureMode.FEATURE_FLAG_TOGGLE,
+                                                    subject=DONT_CARE_FLAG)
+        ) \
+        .when(lambda: propose_action(
+            naming_the_flag,
+            Circumstances(service=some_alerting_service,
+                          flag_changes=[a_change_of_who_gets(DONT_CARE_FLAG,
+                                                             at=BEFORE_THE_ONSET),
+                                        an_enabling_of(DONT_CARE_FLAG, at=IN_THE_ONSET_S_MINUTE),
+                                        a_change_of_who_gets(DONT_CARE_FLAG, at=AFTER_THE_ONSET)],
+                          onset=THE_ONSET)
+        )) \
+        .then(_it_switches_off(DONT_CARE_FLAG, of=some_alerting_service))
+
+
+@pytest.mark.unit
+def test_who_gets_a_flag_changed_only_since_the_incident_began_is_left_as_it_is() -> None:
+    Scenario() \
+        .given(
+            naming_the_flag := a_hypothesis_blaming(FailureMode.FEATURE_FLAG_TOGGLE,
+                                                    subject=DONT_CARE_FLAG)
+        ) \
+        .when(lambda: propose_action(
+            naming_the_flag,
+            Circumstances(service=DONT_CARE_SERVICE,
+                          flag_changes=[a_change_of_who_gets(DONT_CARE_FLAG,
+                                                             at=AFTER_THE_ONSET)],
+                          onset=THE_ONSET)
+        )) \
+        .then(_the_refusal_is(Refusal.FLAG_CHANGED_ONLY_SINCE))
+
+
+THE_WIDENING = a_change_of_who_gets(DONT_CARE_FLAG, at=IN_THE_ONSET_S_MINUTE)
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("changes", "expected"), [
+    ([a_change_of_who_gets(DONT_CARE_FLAG, at=BEFORE_THE_ONSET), THE_WIDENING,
+      a_change_of_who_gets("another-flag", at=IN_THE_ONSET_S_MINUTE),
+      a_disabling_of(DONT_CARE_FLAG, at=AFTER_THE_ONSET)], THE_WIDENING),
+    ([a_change_of_who_gets(DONT_CARE_FLAG, at=BEFORE_THE_ONSET),
+      an_enabling_of(DONT_CARE_FLAG, at=IN_THE_ONSET_S_MINUTE)], None),
+    ([a_change_of_who_gets(DONT_CARE_FLAG, at=AFTER_THE_ONSET)], None),
+    ([], None),
+    (None, None)
+], ids=["the-newest-by-the-onset", "a-switch", "only-since", "none", "unread"])
+def test_who_got_the_flag_an_incident_began_with_is_the_change_it_blames(
+        changes: list[RecordedFlagChange] | None, expected: AudienceChange | None) -> None:
+    Scenario() \
+        .given(
+            naming_the_flag := a_hypothesis_blaming(FailureMode.FEATURE_FLAG_TOGGLE,
+                                                    subject=DONT_CARE_FLAG)
+        ) \
+        .when(lambda: the_audience_change_it_began_with(
+            naming_the_flag,
+            Circumstances(service=DONT_CARE_SERVICE, flag_changes=changes, onset=THE_ONSET)
+        )) \
+        .then(the_answer_was(expected))
 
 
 @pytest.mark.unit
