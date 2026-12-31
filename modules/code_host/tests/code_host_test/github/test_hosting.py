@@ -32,7 +32,12 @@ from code_host import (
 from code_host.github import GitHub, GitHubReads
 from code_host.github.branching import REF_FIELD, SHA_FIELD, TREE_FIELD
 from code_host.github.comparing import AHEAD, BETWEEN, FILES_FIELD, RELATION_FIELD
-from code_host.github.listing import BASE64_ENCODING, CONTENT_FIELD, ENCODING_FIELD
+from code_host.github.listing import (
+    BASE64_ENCODING,
+    CONTENT_FIELD,
+    ENCODING_FIELD,
+    TRUNCATED_FIELD,
+)
 from code_host.github.listing import REF_FIELD as THE_REF_PARAMETER
 from code_host.github.pull_requests import (
     BASE_FIELD,
@@ -497,12 +502,16 @@ def a_github_opening_a_pull_request() -> Mock:
 
 def a_github_holding(base_commit: str) -> tuple[Mock, Mock]:
     """GitHub as the Git Data API answers a fix cut from `base_commit`: its
-    tree read, no branch of the fix's name yet, and each object written."""
+    tree read, its files listed, no branch of the fix's name yet, and each object
+    written."""
     def reading(request: httpx2.Request) -> httpx2.Response:
-        url = str(request.url)
+        path = request.url.path
 
-        if url.endswith(f"/git/commits/{base_commit}"):
+        if path.endswith(f"/git/commits/{base_commit}"):
             return _answered(200, {TREE_FIELD: {SHA_FIELD: THE_BASE_TREE}})
+
+        if path.endswith(f"/git/trees/{base_commit}"):
+            return _answered(200, {TREE_FIELD: [], TRUNCATED_FIELD: False})
 
         return _answered(404, {})
 

@@ -78,6 +78,16 @@ SOME_WRITTEN_COMMIT = "3f1d8c6e9f4c1e7b2a3d5c8e1f0b6a4d2c9e7b5a"
 # fix, since a commit is dated as it is written - and a tree that is not the fix.
 SOME_EARLIER_COMMIT = "5a3f1d8c6e9f4c1e7b2a3d5c8e1f0b6a4d2c9e7b"
 SOME_OTHER_TREE = "0a1b2c3d4e5f60718293a4b5c6d7e8f9a0b1c2d3"
+# A directory of the base, and one inside it, by the ids they are opened by.
+SOME_DIRECTORY = "2c3d4e5f60718293a4b5c6d7e8f9a0b1c2d3e4f5"
+SOME_DIRECTORY_IN_IT = "3d4e5f60718293a4b5c6d7e8f9a0b1c2d3e4f5a6"
+DONT_CARE_SHA = "4e5f60718293a4b5c6d7e8f9a0b1c2d3e4f5a6b7"
+
+# What a tree says each thing in it is, as git writes it.
+ORDINARY_MODE = "100644"
+EXECUTABLE_MODE = "100755"
+LINK_MODE = "120000"
+DIRECTORY_MODE = "040000"
 
 # What a branch holding somebody else's work is refused with, in the tier's words.
 OTHER_WORK_UNDER_THE_NAME = (
@@ -90,6 +100,8 @@ THE_RETRIES_LOGGER = "code_host.github.retries"
 TREES = "/git/trees"
 COMMITS = "/git/commits"
 REFS = "/git/refs"
+# Every file of the base, asked for in one listing.
+THE_WHOLE_BASE = f"{SOME_BASE_COMMIT}?recursive=1"
 # Where the base's commit is read, for the tree it points at.
 COMMITS_READ = f"{COMMITS}/{SOME_BASE_COMMIT}"
 
@@ -104,6 +116,7 @@ NOTHING_THERE_SAID = "Not Found"
 NOTHING_THERE_SAID_WHY = "No commit found for SHA"
 SOME_TREE_REFUSAL = "tree entry is not valid"
 SOME_COMMIT_REFUSAL = "parents are not valid"
+SOME_LISTING_REFUSAL = "Resource not accessible by personal access token"
 # What GitHub's servers answer when one of them cannot reach another.
 A_GATEWAY_FAULT_STATUS = 502
 
@@ -278,13 +291,281 @@ def test_every_file_in_the_fix_is_in_the_tree_the_commit_points_at() -> None:
                 _a_file_was_written(
                     repository,
                     "src/io_shop/spend_summary.py",
-                    content="the patched module"
+                    content="the patched module",
+                    mode=ORDINARY_MODE
                 ),
                 _a_file_was_written(
                     repository,
                     "tests/io_shop/test_regression.py",
-                    content="the regression test it brings"
+                    content="the regression test it brings",
+                    mode=ORDINARY_MODE
                 )
+            )
+        )
+
+
+@pytest.mark.unit
+def test_a_file_that_could_be_run_still_can_be_once_it_is_fixed() -> None:
+    # Written as an ordinary file, a script an image starts with no longer starts
+    # it, once a person merges the fix.
+    some_script = "deploy/entrypoint.sh"
+    repository = a_repository_holding(SOME_BASE_COMMIT)
+    repository.get.side_effect = _reading_and_listing({
+        THE_WHOLE_BASE: _a_listing(_an_entry(some_script, EXECUTABLE_MODE))
+    })
+
+    Scenario() \
+        .when(lambda: commit_to_new_branch(
+            branch=DONT_CARE_BRANCH,
+            base_commit=SOME_BASE_COMMIT,
+            files={some_script: "the patched script"},
+            message=DONT_CARE_MESSAGE,
+            settings=some_repository_settings(),
+            github=an_api_over(repository),
+            sleep=repository.sleep,
+            repository=DONT_CARE_REPOSITORY
+        )) \
+        .then(
+            _a_file_was_written(repository, some_script,
+                                content="the patched script", mode=EXECUTABLE_MODE)
+        )
+
+
+@pytest.mark.unit
+def test_a_file_the_fix_adds_cannot_be_run() -> None:
+    some_new_file = "deploy/migrate.sh"
+    repository = a_repository_holding(SOME_BASE_COMMIT)
+    repository.get.side_effect = _reading_and_listing({
+        THE_WHOLE_BASE: _a_listing(_an_entry("deploy/entrypoint.sh", EXECUTABLE_MODE))
+    })
+
+    Scenario() \
+        .when(lambda: commit_to_new_branch(
+            branch=DONT_CARE_BRANCH,
+            base_commit=SOME_BASE_COMMIT,
+            files={some_new_file: "the script it adds"},
+            message=DONT_CARE_MESSAGE,
+            settings=some_repository_settings(),
+            github=an_api_over(repository),
+            sleep=repository.sleep,
+            repository=DONT_CARE_REPOSITORY
+        )) \
+        .then(
+            _a_file_was_written(repository, some_new_file,
+                                content="the script it adds", mode=ORDINARY_MODE)
+        )
+
+
+@pytest.mark.unit
+def test_a_link_the_fix_writes_becomes_a_file() -> None:
+    # What a link holds is the address it points at. Kept as one, the whole
+    # content of the file would be read as an address.
+    some_link = "src/io_shop/settings.py"
+    repository = a_repository_holding(SOME_BASE_COMMIT)
+    repository.get.side_effect = _reading_and_listing({
+        THE_WHOLE_BASE: _a_listing(_an_entry(some_link, LINK_MODE))
+    })
+
+    Scenario() \
+        .when(lambda: commit_to_new_branch(
+            branch=DONT_CARE_BRANCH,
+            base_commit=SOME_BASE_COMMIT,
+            files={some_link: "the patched module"},
+            message=DONT_CARE_MESSAGE,
+            settings=some_repository_settings(),
+            github=an_api_over(repository),
+            sleep=repository.sleep,
+            repository=DONT_CARE_REPOSITORY
+        )) \
+        .then(
+            _a_file_was_written(repository, some_link,
+                                content="the patched module", mode=ORDINARY_MODE)
+        )
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("answer", "status_code", "said"), [
+    pytest.param({"message": SOME_LISTING_REFUSAL}, 403, SOME_LISTING_REFUSAL, id="refused"),
+    pytest.param({"tree": []}, 200, "not in the shape it documents at truncated",
+                 id="not-saying-whether-it-is-whole"),
+    pytest.param({"tree": [{"path": "deploy/entrypoint.sh", "mode": None}], "truncated": False},
+                 200, "not in the shape it documents at tree.0.mode", id="a-file-with-no-mode")
+])
+def test_a_base_whose_files_cannot_be_listed_has_nothing_written_over_it(
+        answer: dict[str, Any], status_code: int, said: str) -> None:
+    # Whether a file can be run is then not known, and a fix is not written on a
+    # guess of it.
+    repository = a_repository_holding(SOME_BASE_COMMIT)
+    repository.get.side_effect = _reading_and_listing({THE_WHOLE_BASE: answer},
+                                                      status_code=status_code)
+
+    Scenario() \
+        .when(attempting(lambda: commit_to_new_branch(
+            branch=DONT_CARE_BRANCH,
+            base_commit=SOME_BASE_COMMIT,
+            files=DONT_CARE_FILES,
+            message=DONT_CARE_MESSAGE,
+            settings=some_repository_settings(),
+            github=an_api_over(repository),
+            sleep=repository.sleep,
+            repository=DONT_CARE_REPOSITORY
+        ))) \
+        .then(
+            all_of(
+                an_error_was_raised(BranchNotWritten),
+                the_error_mentioned(said),
+                _nothing_was_written(repository)
+            )
+        )
+
+
+@pytest.mark.unit
+def test_a_file_a_listing_cut_short_leaves_out_is_looked_for_directory_by_directory() -> None:
+    # GitHub cuts the listing of a very large repository short and says so. Read as
+    # whole, a script it left out is a file the fix adds.
+    some_script = "services/shop/entrypoint.sh"
+    repository = a_repository_holding(SOME_BASE_COMMIT)
+    repository.get.side_effect = _reading_and_listing({
+        THE_WHOLE_BASE: _a_listing(_an_entry("services", DIRECTORY_MODE, SOME_DIRECTORY),
+                                   cut_short=True),
+        SOME_BASE_COMMIT: _a_listing(_an_entry("services", DIRECTORY_MODE, SOME_DIRECTORY)),
+        SOME_DIRECTORY: _a_listing(_an_entry("shop", DIRECTORY_MODE, SOME_DIRECTORY_IN_IT)),
+        SOME_DIRECTORY_IN_IT: _a_listing(_an_entry("entrypoint.sh", EXECUTABLE_MODE))
+    })
+
+    Scenario() \
+        .when(lambda: commit_to_new_branch(
+            branch=DONT_CARE_BRANCH,
+            base_commit=SOME_BASE_COMMIT,
+            files={some_script: "the patched script"},
+            message=DONT_CARE_MESSAGE,
+            settings=some_repository_settings(),
+            github=an_api_over(repository),
+            sleep=repository.sleep,
+            repository=DONT_CARE_REPOSITORY
+        )) \
+        .then(
+            _a_file_was_written(repository, some_script,
+                                content="the patched script", mode=EXECUTABLE_MODE)
+        )
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("some_new_file", ["jobs/nightly/clean.sh", "services/clean.sh"],
+                         ids=["in-a-directory-that-is-not-there", "in-one-that-is"])
+def test_a_file_in_no_directory_of_a_listing_cut_short_is_one_the_fix_adds(
+        some_new_file: str) -> None:
+    repository = a_repository_holding(SOME_BASE_COMMIT)
+    repository.get.side_effect = _reading_and_listing({
+        THE_WHOLE_BASE: _a_listing(cut_short=True),
+        SOME_BASE_COMMIT: _a_listing(_an_entry("services", DIRECTORY_MODE, SOME_DIRECTORY)),
+        SOME_DIRECTORY: _a_listing(_an_entry("entrypoint.sh", EXECUTABLE_MODE))
+    })
+
+    Scenario() \
+        .when(lambda: commit_to_new_branch(
+            branch=DONT_CARE_BRANCH,
+            base_commit=SOME_BASE_COMMIT,
+            files={some_new_file: "the script it adds"},
+            message=DONT_CARE_MESSAGE,
+            settings=some_repository_settings(),
+            github=an_api_over(repository),
+            sleep=repository.sleep,
+            repository=DONT_CARE_REPOSITORY
+        )) \
+        .then(
+            _a_file_was_written(repository, some_new_file,
+                                content="the script it adds", mode=ORDINARY_MODE)
+        )
+
+
+@pytest.mark.unit
+def test_a_file_a_listing_cut_short_does_name_is_not_looked_for_again() -> None:
+    some_script = "deploy/entrypoint.sh"
+    repository = a_repository_holding(SOME_BASE_COMMIT)
+    repository.get.side_effect = _reading_and_listing({
+        THE_WHOLE_BASE: _a_listing(_an_entry(some_script, EXECUTABLE_MODE), cut_short=True)
+    })
+
+    Scenario() \
+        .when(lambda: commit_to_new_branch(
+            branch=DONT_CARE_BRANCH,
+            base_commit=SOME_BASE_COMMIT,
+            files={some_script: "the patched script"},
+            message=DONT_CARE_MESSAGE,
+            settings=some_repository_settings(),
+            github=an_api_over(repository),
+            sleep=repository.sleep,
+            repository=DONT_CARE_REPOSITORY
+        )) \
+        .then(
+            all_of(
+                _a_file_was_written(repository, some_script,
+                                    content="the patched script", mode=EXECUTABLE_MODE),
+                _the_listings_asked_for_were(repository, [THE_WHOLE_BASE])
+            )
+        )
+
+
+@pytest.mark.unit
+def test_a_directory_opened_for_one_file_is_not_opened_again_for_the_next() -> None:
+    repository = a_repository_holding(SOME_BASE_COMMIT)
+    repository.get.side_effect = _reading_and_listing({
+        THE_WHOLE_BASE: _a_listing(cut_short=True),
+        SOME_BASE_COMMIT: _a_listing(_an_entry("deploy", DIRECTORY_MODE, SOME_DIRECTORY)),
+        SOME_DIRECTORY: _a_listing(_an_entry("entrypoint.sh", EXECUTABLE_MODE),
+                                   _an_entry("migrate.sh", EXECUTABLE_MODE))
+    })
+
+    Scenario() \
+        .when(lambda: commit_to_new_branch(
+            branch=DONT_CARE_BRANCH,
+            base_commit=SOME_BASE_COMMIT,
+            files={"deploy/entrypoint.sh": "dont care",
+                   "deploy/migrate.sh": "dont care"},
+            message=DONT_CARE_MESSAGE,
+            settings=some_repository_settings(),
+            github=an_api_over(repository),
+            sleep=repository.sleep,
+            repository=DONT_CARE_REPOSITORY
+        )) \
+        .then(
+            _the_listings_asked_for_were(repository,
+                                         [THE_WHOLE_BASE, SOME_BASE_COMMIT, SOME_DIRECTORY])
+        )
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("directory", "said"), [
+    pytest.param({"tree": [], "truncated": True}, "came back cut short", id="cut-short"),
+    pytest.param({"message": SOME_LISTING_REFUSAL}, "not in the shape it documents",
+                 id="out-of-shape")
+])
+def test_a_directory_that_cannot_be_listed_whole_leaves_nothing_written(
+        directory: dict[str, Any], said: str) -> None:
+    repository = a_repository_holding(SOME_BASE_COMMIT)
+    repository.get.side_effect = _reading_and_listing({
+        THE_WHOLE_BASE: _a_listing(cut_short=True),
+        SOME_BASE_COMMIT: _a_listing(_an_entry("deploy", DIRECTORY_MODE, SOME_DIRECTORY)),
+        SOME_DIRECTORY: directory
+    })
+
+    Scenario() \
+        .when(attempting(lambda: commit_to_new_branch(
+            branch=DONT_CARE_BRANCH,
+            base_commit=SOME_BASE_COMMIT,
+            files={"deploy/entrypoint.sh": "dont care"},
+            message=DONT_CARE_MESSAGE,
+            settings=some_repository_settings(),
+            github=an_api_over(repository),
+            sleep=repository.sleep,
+            repository=DONT_CARE_REPOSITORY
+        ))) \
+        .then(
+            all_of(
+                an_error_was_raised(BranchNotWritten),
+                the_error_mentioned(said),
+                _nothing_was_written(repository)
             )
         )
 
@@ -526,6 +807,9 @@ def test_a_write_github_failed_for_a_moment_is_made_on_the_next_try() -> None:
 @pytest.mark.parametrize(("failing", "asked_for"), [
     pytest.param(COMMITS_READ, f"the tree of [{SOME_BASE_COMMIT}] in [{DONT_CARE_REPOSITORY}]",
                  id="the-base-tree"),
+    pytest.param(f"{TREES}/{THE_WHOLE_BASE}",
+                 f"the files of [{SOME_BASE_COMMIT}] in [{DONT_CARE_REPOSITORY}]",
+                 id="the-listing"),
     pytest.param(TREES, f"a new tree in [{DONT_CARE_REPOSITORY}]", id="a-tree"),
     pytest.param(COMMITS, f"a new commit in [{DONT_CARE_REPOSITORY}]", id="a-commit"),
     pytest.param(REFS, f"the branch [{DONT_CARE_BRANCH}] in [{DONT_CARE_REPOSITORY}]",
@@ -968,7 +1252,8 @@ def _the_commit_points_at_the_tree(repository: _Repository, tree: str) -> Assert
 def _a_file_was_written(repository: _Repository,
                         path: str,
                         *,
-                        content: str) -> Assertion[Any]:
+                        content: str,
+                        mode: str) -> Assertion[Any]:
     def assertion(_: Any) -> bool:
         body = _the_one(_posted(repository, TREES), "tree")
         entries = body.get("tree", [])
@@ -983,10 +1268,10 @@ def _a_file_was_written(repository: _Repository,
                     f"got [{entry.get('content')!r}]."
                 )
 
-            if entry.get("mode") != "100644":
+            if entry.get("mode") != mode:
                 raise AssertionError(
-                    f"Expected [{path}] written as an ordinary file [100644], "
-                    f"got mode [{entry.get('mode')}]."
+                    f"Expected [{path}] written with mode [{mode}], "
+                    f"got [{entry.get('mode')}]."
                 )
 
             return True
@@ -1186,9 +1471,60 @@ def _reading(commit: str, base_moved_to: str | None = None) -> Answers:
         if base_moved_to is not None and f"/git/commits/{base_moved_to}" in url:
             return _an_answer({"sha": base_moved_to, "tree": {"sha": SOME_MOVED_TREE}})
 
+        if url.endswith(f"{TREES}/{THE_WHOLE_BASE}"):
+            return _an_answer(_a_listing())
+
         raise AssertionError(f"Nothing here reads [{url}].")
 
     return answer
+
+
+def _an_entry(path: str, mode: str, sha: str = DONT_CARE_SHA) -> dict[str, Any]:
+    """One entry of a listing, as GitHub names a file or a directory in one."""
+    return {
+        "path": path,
+        "mode": mode,
+        "type": "tree" if mode == DIRECTORY_MODE else "blob",
+        "sha": sha
+    }
+
+
+def _a_listing(*entries: dict[str, Any], cut_short: bool = False) -> dict[str, Any]:
+    return {"sha": DONT_CARE_SHA, "tree": list(entries), "truncated": cut_short}
+
+
+def _reading_and_listing(listings: dict[str, dict[str, Any]], *, status_code: int = 200) -> Answers:
+    """The reads, and each listing named answered with what is held under its
+    address: `THE_WHOLE_BASE`, or a tree's own id where it is asked for one
+    directory deep. One that is not named is not there."""
+    answering = _reading(SOME_BASE_COMMIT)
+
+    def answer(request: httpx2.Request) -> httpx2.Response:
+        _, listed, asked_for = str(request.url).partition(f"{TREES}/")
+
+        if not listed:
+            return answering(request)
+
+        if asked_for not in listings:
+            return _an_answer({"message": NOTHING_THERE_SAID}, status_code=NOTHING_THERE_STATUS)
+
+        return _an_answer(listings[asked_for], status_code=status_code)
+
+    return answer
+
+
+def _the_listings_asked_for_were(repository: _Repository, expected: list[str]) -> Assertion[Any]:
+    def assertion(_: Any) -> bool:
+        asked_for = [address.split(f"{TREES}/")[1]
+                     for address in the_addresses_asked_of(repository.get)
+                     if f"{TREES}/" in address]
+
+        if asked_for != expected:
+            raise AssertionError(f"Expected the listings {expected} asked for, got {asked_for}.")
+
+        return True
+
+    return assertion
 
 
 def _reading_but_refusing_the_commit(commit: str) -> Answers:

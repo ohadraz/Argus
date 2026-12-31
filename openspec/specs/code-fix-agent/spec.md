@@ -40,6 +40,27 @@ was not warranted.
 - **THEN** the incident records that the fix could not be proposed, which is
   distinct from no fix being found, and the walk continues to the postmortem
 
+### Requirement: A fix does not change whether a file can be run
+A file the fix changes SHALL keep whether it could be run at the commit the fix is
+written on. A file the fix adds SHALL be an ordinary one, and so SHALL a symbolic
+link the fix writes, whose content would otherwise be read as an address. Where the
+files of that commit cannot be listed, no branch SHALL be written: whether a file can
+be run is then not known, and is not guessed.
+
+#### Scenario: A script that starts an image is fixed
+- **GIVEN** a fix that changes a file that can be run
+- **WHEN** the fix is written to its branch
+- **THEN** the file can still be run
+
+#### Scenario: A fix brings a file of its own
+- **WHEN** a fix adds a file
+- **THEN** the file cannot be run, whatever its name says
+
+#### Scenario: The files cannot be listed
+- **WHEN** the repository does not answer what its files are
+- **THEN** no branch is written, and the incident records that the fix could not be
+  proposed
+
 ### Requirement: A patch is whole files
 The system SHALL submit each changed or added file in full rather than as a
 diff, and SHALL bring a regression test with the fix where one can be written.

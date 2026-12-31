@@ -248,6 +248,9 @@ class CodeHostWrites(Protocol):
         writes one tree: asked again after the base moved on, it finds its own
         branch rather than refusing it as somebody else's work.
 
+        A file that could be run at `base_commit` still can be. No other can, a
+        new one included.
+
         Raises `BranchNotWritten`; a failure leaves no branch behind.
         """
         ...

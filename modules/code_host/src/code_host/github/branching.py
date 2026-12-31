@@ -42,18 +42,20 @@ from __future__ import annotations
 
 import logging
 import time
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Collection, Mapping
+from functools import cache
 from typing import Any, Final
 
 import httpx2
 from core import Sleep
 from http_applying import raise_for_status
-from pydantic import Field
+from pydantic import Field, StrictBool
 
 from code_host.failures import BranchNotWritten
 from code_host.github.answers import GitHubsShape
 from code_host.github.api import GitHubApi
 from code_host.github.headers import write_headers_for
+from code_host.github.listing import RECURSIVE_PARAMETER, RECURSIVELY, TRUNCATED_FIELD
 from code_host.github.retries import (
     TakenByOtherWork,
     said_of,
@@ -81,10 +83,13 @@ MODE_FIELD: Final = "mode"
 TYPE_FIELD: Final = "type"
 
 # A tree entry says what kind of thing it is and what permissions it carries.
-# Everything a fix writes is an ordinary, non-executable file: `100755` would
-# hand a patch the ability to mark a file runnable, and `blob` is what
-# distinguishes a file from a subdirectory or a submodule.
+# Everything a fix writes is a file, which `blob` tells from a subdirectory or a
+# submodule. It is an ordinary one, unless the base holds that path as one that
+# can be run: a patch cannot make a file runnable, and does not make one stop
+# being so.
 FILE_MODE: Final = "100644"
+EXECUTABLE_MODE: Final = "100755"
+DIRECTORY_MODE: Final = "040000"
 FILE_TYPE: Final = "blob"
 
 
@@ -104,6 +109,22 @@ class _Ref(GitHubsShape):
     """A ref, for the commit it points at."""
 
     points_at: _GitObject = Field(alias=OBJECT_FIELD)
+
+
+class _TreeEntry(GitHubsShape):
+    """One thing a tree holds, for what it is. Its id is what a directory is
+    opened by, and is asked of nothing else."""
+
+    path: str = Field(alias=PATH_FIELD)
+    mode: str = Field(alias=MODE_FIELD)
+    sha: str | None = Field(default=None, alias=SHA_FIELD)
+
+
+class _Tree(GitHubsShape):
+    """A tree, for what it holds and whether that is all of it."""
+
+    entries: tuple[_TreeEntry, ...] = Field(alias=TREE_FIELD)
+    cut_short: StrictBool = Field(alias=TRUNCATED_FIELD)
 
 
 def commit_to_new_branch(branch: str,
@@ -128,7 +149,8 @@ def commit_to_new_branch(branch: str,
 
     Every path the fix names is written, tests included: a patch that brings the
     test exposing the bug is the one worth reading, and refusing it a path would
-    refuse exactly that.
+    refuse exactly that. A file that could be run at `base_commit` still can be,
+    and every other one, a new one too, is ordinary.
 
     Raises `BranchNotWritten` if the repository refuses any step. The branch is
     the last thing written, so a failure means there is no branch rather than a
@@ -141,7 +163,7 @@ def commit_to_new_branch(branch: str,
     writes the same tree.
 
     Each step is asked again where GitHub failed it for a moment, as
-    configured. The read and the two objects are asked again as they are - an
+    configured. The reads and the two objects are asked again as they are - an
     object written twice is one more nothing points at - and the branch is
     looked for before each try of it, the first included: a 500 can come back
     for one GitHub created, and this call can be the second asking of one
@@ -160,8 +182,12 @@ def commit_to_new_branch(branch: str,
 
     base_tree = again(lambda: _tree_of(base_commit, settings, github, repository=repository),
                       asked_for=f"the tree of [{base_commit}]", landed=None)
+    executable = again(lambda: _the_executable_among(files.keys(), base_commit, settings, github,
+                                                     repository=repository),
+                       asked_for=f"the files of [{base_commit}]", landed=None)
 
-    tree = again(lambda: _write_tree(files, base_tree, settings, github, repository=repository),
+    tree = again(lambda: _write_tree(files, executable, base_tree, settings, github,
+                                     repository=repository),
                  asked_for="a new tree", landed=None)
     commit = again(lambda: _write_commit(tree, base_commit, message, settings, github,
                                          repository=repository),
@@ -210,7 +236,110 @@ def _tree_of(commit: str,
         ) from error
 
 
+def _the_executable_among(paths: Collection[str],
+                          base_commit: str,
+                          settings: GitHubSettings,
+                          github: GitHubApi,
+                          *,
+                          repository: str) -> frozenset[str]:
+    """Those of `paths` that can be run at `base_commit`. One that is not there
+    is not among them, and neither is a symbolic link: what a link holds is the
+    address it points at, so a file's whole content is written as a file.
+
+    GitHub cuts the listing of a very large repository short, and says so. A path
+    such a listing names is known, and one it does not name is looked for from the
+    root down, a directory at a time.
+
+    Raises `BranchNotWritten` where the files cannot be listed: that says nothing
+    of whether a file can be run, and a fix is not written on a guess.
+    """
+    listed = _listed(base_commit, settings, github, repository=repository, recursively=True)
+    modes: dict[str, str | None] = {entry.path: entry.mode for entry in listed.entries}
+
+    if listed.cut_short:
+        unnamed = [path for path in paths if path not in modes]
+        modes |= _the_modes_looked_up(unnamed, base_commit, settings, github,
+                                      repository=repository)
+
+    return frozenset(path for path in paths if modes.get(path) == EXECUTABLE_MODE)
+
+
+def _the_modes_looked_up(paths: Collection[str],
+                         base_commit: str,
+                         settings: GitHubSettings,
+                         github: GitHubApi,
+                         *,
+                         repository: str) -> dict[str, str | None]:
+    """The mode of each path at `base_commit`, or `None` for one that is not there,
+    each found by opening the directories down to it. A directory is opened once,
+    however many of the paths are under it.
+
+    Raises `BranchNotWritten` for a directory that cannot be listed whole.
+    """
+    @cache
+    def held_in(directory: str) -> dict[str, _TreeEntry]:
+        listed = _listed(directory, settings, github, repository=repository, recursively=False)
+
+        if listed.cut_short:
+            raise BranchNotWritten(
+                f"could not list the files of [{directory}]: the listing of one directory "
+                f"came back cut short"
+            )
+
+        return {entry.path: entry for entry in listed.entries}
+
+    def mode_of(path: str) -> str | None:
+        *directories, name = path.split("/")
+        within = base_commit
+
+        for directory in directories:
+            entry = held_in(within).get(directory)
+
+            if entry is None or entry.mode != DIRECTORY_MODE:
+                return None
+
+            if entry.sha is None:
+                raise BranchNotWritten(
+                    f"could not list the files of [{directory}]: GitHub's answer gives it "
+                    f"no [{SHA_FIELD}]"
+                )
+
+            within = entry.sha
+
+        found = held_in(within).get(name)
+
+        return found.mode if found else None
+
+    return {path: mode_of(path) for path in paths}
+
+
+def _listed(tree: str,
+            settings: GitHubSettings,
+            github: GitHubApi,
+            *,
+            repository: str,
+            recursively: bool) -> _Tree:
+    """What `tree`, a commit's or a directory's, holds: everything below it, or
+    only what is directly in it. Raises `BranchNotWritten` where it cannot be read."""
+    url = f"{the_address_of(repository, settings)}/git/trees/{tree}"
+
+    try:
+        # Left out rather than sent as a no: GitHub reads any value of it as a yes.
+        response = github.get(url, headers=write_headers_for(settings),
+                              params={RECURSIVE_PARAMETER: RECURSIVELY} if recursively else {})
+        raise_for_status(response)
+
+        return _Tree.model_validate(response.json())
+    except Exception as error:
+        raise BranchNotWritten(
+            f"could not list the files of [{tree}] at [{as_a_failure_says_it(url)}]: "
+            f"{said_of(error)}"
+            f"{what_the_repository_said(error)}"
+        ) from error
+
+
 def _write_tree(files: Mapping[str, str],
+                executable: frozenset[str],
                 base_tree: str,
                 settings: GitHubSettings,
                 github: GitHubApi,
@@ -221,7 +350,8 @@ def _write_tree(files: Mapping[str, str],
     Each entry carries its content directly rather than a blob written in a call
     of its own: the API writes the blob and uses its sha, which makes the number
     of requests a property of the fix being one change rather than of how many
-    files it happens to touch.
+    files it happens to touch. Those of `executable` are written as files that can
+    be run.
 
     Over the base tree, so that everything the fix did not name stays where it
     was - this describes a repository, not a patch, and a tree written from
@@ -231,7 +361,7 @@ def _write_tree(files: Mapping[str, str],
     entries = [
         {
             PATH_FIELD: path,
-            MODE_FIELD: FILE_MODE,
+            MODE_FIELD: EXECUTABLE_MODE if path in executable else FILE_MODE,
             TYPE_FIELD: FILE_TYPE,
             CONTENT_FIELD: content
         }
