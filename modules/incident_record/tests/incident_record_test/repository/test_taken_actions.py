@@ -50,6 +50,10 @@ from psycopg import sql
 
 from incident_record_test.framework import no_column_is_empty, written_and_rolled_back
 from incident_record_test.framework.builders import an_incident_created_for
+from incident_record_test.framework.finished_actions import (
+    a_claim_on_record,
+    a_finished_action_on_record,
+)
 
 SOME_INSTANT = datetime(2026, 10, 26, 18, 4, 49, 35000, tzinfo=UTC)
 DONT_CARE_INSTANT = datetime(2026, 10, 11, 23, 38, tzinfo=UTC)
@@ -484,7 +488,7 @@ def test_a_completed_action_leaves_the_plan_its_claim_kept() -> None:
 
 
 @pytest.mark.integration
-def test_record_writes_the_action_with_its_outcome_and_undo_descriptor() -> None:
+def test_a_completed_action_is_kept_with_its_outcome_and_undo_descriptor() -> None:
     # The record of an incident has to say what was changed and what would put
     # it back. An outcome alone leaves a human reading the row afterwards
     # knowing a flag was touched and not which state it had been in.
@@ -508,17 +512,22 @@ def test_record_writes_the_action_with_its_outcome_and_undo_descriptor() -> None
             .given(
                 dont_care_hypothesis_id := a_hypothesis_recorded_for(incident_id)
             ) \
+            .given(
+                calling(lambda: a_claim_on_record(conn, incident_id, dont_care_hypothesis_id,
+                                                  action_type="revert-feature-flag",
+                                                  subject=some_undo_descriptor.flag))
+            ) \
             .when(
-                lambda: taken_actions.record(
+                lambda: taken_actions.complete(
                     conn,
                     incident_id,
                     hypothesis_id=dont_care_hypothesis_id,
-                    action_type="revert-feature-flag",
-                    subject="monthly-spend-feature",
                     outcome=Verdict.CONFIRMED,
                     undo_descriptor=some_undo_descriptor,
-                    at=DONT_CARE_INSTANT,
-                    left_behind_known=True
+                    performed=True,
+                    left_behind_known=True,
+                    undone=None,
+                    reconciliation_put_back=None
                 )
             ) \
             .then(all_of(
@@ -548,17 +557,20 @@ def test_an_action_with_nothing_to_undo_is_recorded_without_a_descriptor() -> No
             .given(
                 dont_care_hypothesis_id := a_hypothesis_recorded_for(incident_id)
             ) \
+            .given(
+                calling(lambda: a_claim_on_record(conn, incident_id, dont_care_hypothesis_id))
+            ) \
             .when(
-                lambda: taken_actions.record(
+                lambda: taken_actions.complete(
                     conn,
                     incident_id,
                     hypothesis_id=dont_care_hypothesis_id,
-                    action_type="revert-feature-flag",
-                    subject="dont-care-flag",
                     outcome=Verdict.ESCALATED,
                     undo_descriptor=None,
-                    at=DONT_CARE_INSTANT,
-                    left_behind_known=True
+                    performed=True,
+                    left_behind_known=True,
+                    undone=None,
+                    reconciliation_put_back=None
                 )
             ) \
             .then(
@@ -588,18 +600,20 @@ def test_a_completed_action_says_whether_it_was_performed(*, performed: bool,
             .given(
                 dont_care_hypothesis_id := a_hypothesis_recorded_for(incident_id)
             ) \
+            .given(
+                calling(lambda: a_claim_on_record(conn, incident_id, dont_care_hypothesis_id))
+            ) \
             .when(
-                lambda: taken_actions.record(
+                lambda: taken_actions.complete(
                     conn,
                     incident_id,
                     hypothesis_id=dont_care_hypothesis_id,
-                    action_type="revert-feature-flag",
-                    subject="dont-care-flag",
                     outcome=Verdict.STOPPED,
                     undo_descriptor=None,
-                    at=DONT_CARE_INSTANT,
                     performed=performed,
-                    left_behind_known=True
+                    left_behind_known=True,
+                    undone=None,
+                    reconciliation_put_back=None
                 )
             ) \
             .then(
@@ -626,18 +640,22 @@ def test_a_completed_action_says_whether_what_it_left_is_known(
             .given(
                 dont_care_hypothesis_id := a_hypothesis_recorded_for(incident_id)
             ) \
+            .given(
+                calling(lambda: a_claim_on_record(conn, incident_id, dont_care_hypothesis_id,
+                                                  action_type=ROLL_BACK_DEPLOYMENT,
+                                                  subject="io-shop"))
+            ) \
             .when(
-                lambda: taken_actions.record(
+                lambda: taken_actions.complete(
                     conn,
                     incident_id,
                     hypothesis_id=dont_care_hypothesis_id,
-                    action_type="roll-back-deployment",
-                    subject="io-shop",
                     outcome=Verdict.ESCALATED,
                     undo_descriptor=None,
-                    at=DONT_CARE_INSTANT,
                     performed=False,
-                    left_behind_known=left_behind_known
+                    left_behind_known=left_behind_known,
+                    undone=None,
+                    reconciliation_put_back=None
                 )
             ) \
             .then(
@@ -666,18 +684,21 @@ def test_a_completed_action_says_what_its_own_putting_back_did(
             .given(
                 dont_care_hypothesis_id := a_hypothesis_recorded_for(incident_id)
             ) \
+            .given(
+                calling(lambda: a_claim_on_record(conn, incident_id, dont_care_hypothesis_id,
+                                                  subject=some_flag))
+            ) \
             .when(
-                lambda: taken_actions.record(
+                lambda: taken_actions.complete(
                     conn,
                     incident_id,
                     hypothesis_id=dont_care_hypothesis_id,
-                    action_type="revert-feature-flag",
-                    subject=some_flag,
                     outcome=Verdict.REFUTED,
                     undo_descriptor=FlagUndo(flag=some_flag, was_enabled=True),
-                    at=DONT_CARE_INSTANT,
+                    performed=True,
                     left_behind_known=True,
-                    undone=undone
+                    undone=undone,
+                    reconciliation_put_back=None
                 )
             ) \
             .then(
@@ -735,16 +756,19 @@ def test_a_completed_action_keeps_whether_its_own_putting_back_restored_its_reco
             .given(
                 dont_care_hypothesis_id := a_hypothesis_recorded_for(incident_id)
             ) \
+            .given(
+                calling(lambda: a_claim_on_record(conn, incident_id, dont_care_hypothesis_id,
+                                                  action_type=ROLL_BACK_DEPLOYMENT,
+                                                  subject=THE_ROLLBACK_AS_MADE.service))
+            ) \
             .when(
-                lambda: taken_actions.record(
+                lambda: taken_actions.complete(
                     conn,
                     incident_id,
                     hypothesis_id=dont_care_hypothesis_id,
-                    action_type=ROLL_BACK_DEPLOYMENT,
-                    subject=THE_ROLLBACK_AS_MADE.service,
                     outcome=Verdict.ESCALATED,
                     undo_descriptor=THE_ROLLBACK_AS_MADE,
-                    at=DONT_CARE_INSTANT,
+                    performed=True,
                     left_behind_known=True,
                     undone=Undone.NOT_ESTABLISHED,
                     reconciliation_put_back=reconciliation_put_back
@@ -772,17 +796,22 @@ def test_an_action_nothing_put_back_says_nothing_of_whether_its_reconciliation_c
             .given(
                 dont_care_hypothesis_id := a_hypothesis_recorded_for(incident_id)
             ) \
+            .given(
+                calling(lambda: a_claim_on_record(conn, incident_id, dont_care_hypothesis_id,
+                                                  action_type=ROLL_BACK_DEPLOYMENT,
+                                                  subject=THE_ROLLBACK_AS_MADE.service))
+            ) \
             .when(
-                lambda: taken_actions.record(
+                lambda: taken_actions.complete(
                     conn,
                     incident_id,
                     hypothesis_id=dont_care_hypothesis_id,
-                    action_type=ROLL_BACK_DEPLOYMENT,
-                    subject=THE_ROLLBACK_AS_MADE.service,
                     outcome=Verdict.STOPPED,
                     undo_descriptor=THE_ROLLBACK_AS_MADE,
-                    at=DONT_CARE_INSTANT,
-                    left_behind_known=True
+                    performed=True,
+                    left_behind_known=True,
+                    undone=None,
+                    reconciliation_put_back=None
                 )
             ) \
             .then(
@@ -926,17 +955,13 @@ def test_the_action_claimed_for_a_candidate_says_how_far_it_got(
                 some_hypothesis_id := a_hypothesis_recorded_for(incident_id)
             ) \
             .given(
-                calling(lambda: taken_actions.record(
+                calling(lambda: a_finished_action_on_record(
                     conn,
                     incident_id,
-                    hypothesis_id=some_hypothesis_id,
-                    action_type="revert-feature-flag",
-                    subject="dont-care-flag",
+                    some_hypothesis_id,
                     outcome=Verdict.STOPPED,
                     undo_descriptor=None,
-                    at=DONT_CARE_INSTANT,
-                    performed=performed,
-                    left_behind_known=True
+                    performed=performed
                 ))
             ) \
             .when(
@@ -1048,17 +1073,13 @@ def test_an_action_already_completed_is_not_moved_back(*, performed: bool,
 
         Scenario() \
             .given(
-                calling(lambda: taken_actions.record(
+                calling(lambda: a_finished_action_on_record(
                     conn,
                     incident_id,
-                    hypothesis_id=hypothesis_id,
-                    action_type="revert-feature-flag",
-                    subject="dont-care-flag",
+                    hypothesis_id,
                     outcome=Verdict.STOPPED,
                     undo_descriptor=None,
-                    at=DONT_CARE_INSTANT,
-                    performed=performed,
-                    left_behind_known=True
+                    performed=performed
                 ))
             ) \
             .when(
@@ -1152,12 +1173,11 @@ def test_settling_an_incidents_claims_leaves_every_row_that_moved_on_alone() -> 
             taken_actions.advance(conn, incident_id, hypothesis_id=performed,
                                   to=ActionProgress.PERFORMED, undo_descriptor=None,
                                   performed_at=None)
-            taken_actions.record(conn, incident_id, hypothesis_id=never_performed,
-                                 action_type="revert-feature-flag",
-                                 subject=A_FLAG_NEVER_SWITCHED,
-                                 outcome=Verdict.PLATFORM_UNREACHABLE, undo_descriptor=None,
-                                 at=SOME_INSTANT + timedelta(minutes=2), performed=False,
-                                 left_behind_known=True)
+            a_finished_action_on_record(conn, incident_id, never_performed,
+                                        subject=A_FLAG_NEVER_SWITCHED,
+                                        outcome=Verdict.PLATFORM_UNREACHABLE,
+                                        undo_descriptor=None,
+                                        at=SOME_INSTANT + timedelta(minutes=2), performed=False)
             taken_actions.claim(conn, another_incident_id, hypothesis_id=anothers,
                                 action_type="revert-feature-flag",
                                 subject=ANOTHER_INCIDENT_S_FLAG, at=DONT_CARE_INSTANT,
@@ -1208,19 +1228,23 @@ def test_an_action_names_the_subject_it_changed() -> None:
             .given(
                 dont_care_hypothesis_id := a_hypothesis_recorded_for(incident_id)
             ) \
+            .given(
+                calling(lambda: a_claim_on_record(conn, incident_id, dont_care_hypothesis_id,
+                                                  subject=the_flag_that_was_changed))
+            ) \
             .when(
-                lambda: taken_actions.record(
+                lambda: taken_actions.complete(
                     conn,
                     incident_id,
                     hypothesis_id=dont_care_hypothesis_id,
-                    action_type="revert-feature-flag",
-                    subject=the_flag_that_was_changed,
                     outcome=Verdict.CONFIRMED,
                     undo_descriptor=FlagUndo(
                         flag=the_flag_that_was_changed, was_enabled=True
                     ),
-                    at=DONT_CARE_INSTANT,
-                    left_behind_known=True
+                    performed=True,
+                    left_behind_known=True,
+                    undone=None,
+                    reconciliation_put_back=None
                 )
             ) \
             .then(all_of(
@@ -1289,17 +1313,21 @@ def test_an_action_names_the_candidate_it_was_taken_for() -> None:
             .given(
                 hypothesis_id := a_hypothesis_recorded_for(incident_id)
             ) \
+            .given(
+                calling(lambda: a_claim_on_record(conn, incident_id, hypothesis_id,
+                                                  subject="monthly-spend-feature"))
+            ) \
             .when(
-                lambda: taken_actions.record(
+                lambda: taken_actions.complete(
                     conn,
                     incident_id,
                     hypothesis_id=hypothesis_id,
-                    action_type="revert-feature-flag",
-                    subject="monthly-spend-feature",
                     outcome=Verdict.REFUTED,
                     undo_descriptor=FlagUndo(flag="monthly-spend-feature", was_enabled=False),
-                    at=DONT_CARE_INSTANT,
-                    left_behind_known=True
+                    performed=True,
+                    left_behind_known=True,
+                    undone=None,
+                    reconciliation_put_back=None
                 )
             ) \
             .then(
@@ -1328,25 +1356,22 @@ def test_two_candidates_naming_one_subject_keep_their_own_actions() -> None:
         first = a_hypothesis_recorded_for(incident_id, subject=the_contested_flag, rank=1)
         second = a_hypothesis_recorded_for(incident_id, subject=the_contested_flag, rank=2)
 
-        def an_action_is_taken_for_each() -> None:
-            for candidate, outcome, undone in ((first, Verdict.REFUTED, Undone.RESTORED),
-                                               (second, Verdict.CONFIRMED, None)):
-                taken_actions.record(
+        Scenario() \
+            .given(
+                calling(lambda: a_finished_action_on_record(
                     conn,
                     incident_id,
-                    hypothesis_id=candidate,
-                    action_type="revert-feature-flag",
+                    first,
                     subject=the_contested_flag,
-                    outcome=outcome,
+                    outcome=Verdict.REFUTED,
                     undo_descriptor=FlagUndo(flag=the_contested_flag, was_enabled=True),
-                    at=DONT_CARE_INSTANT,
-                    left_behind_known=True,
-                    undone=undone
-                )
-
-        Scenario() \
+                    undone=Undone.RESTORED
+                ))
+            ) \
             .when(
-                an_action_is_taken_for_each
+                lambda: taken_actions.claim(conn, incident_id, second, REVERT_FEATURE_FLAG,
+                                            the_contested_flag, DONT_CARE_INSTANT,
+                                            subject_of=None, planned=None)
             ) \
             .then(
                 each_action_names_its_own_candidate(incident_id, {first, second})
@@ -1361,7 +1386,6 @@ def test_the_actions_of_an_incident_come_back_in_the_order_they_were_taken() -> 
 
     with connect_from_env() as conn:
         a_hypothesis_recorded_for = partial(_a_hypothesis_recorded_for, conn)
-        the_actions_read_back_are = partial(_the_actions_read_back_are, conn)
 
         incident_id = an_incident_created_for(conn, some_alert)
         first = a_hypothesis_recorded_for(incident_id, subject="first", rank=1)
@@ -1373,25 +1397,26 @@ def test_the_actions_of_an_incident_come_back_in_the_order_they_were_taken() -> 
             for candidate, outcome, undone, at in (
                     (first, Verdict.REFUTED, Undone.RESTORED, SOME_INSTANT),
                     (second, Verdict.CONFIRMED, None, SOME_INSTANT + timedelta(minutes=4))):
-                taken_actions.record(
+                a_finished_action_on_record(
                     conn,
                     incident_id,
-                    hypothesis_id=candidate,
-                    action_type="revert-feature-flag",
+                    candidate,
                     subject="dont-care",
                     outcome=outcome,
                     undo_descriptor=FlagUndo(flag="dont-care", was_enabled=True),
                     at=at,
-                    left_behind_known=True,
                     undone=undone
                 )
 
         Scenario() \
+            .given(
+                calling(two_actions_are_taken)
+            ) \
             .when(
-                two_actions_are_taken
+                lambda: taken_actions.get_by_incident(conn, incident_id)
             ) \
             .then(
-                the_actions_read_back_are(incident_id, ["refuted", "confirmed"])
+                _the_actions_read_back_are(["refuted", "confirmed"])
             )
 
 
@@ -1408,7 +1433,6 @@ def test_actions_come_back_in_the_order_they_were_taken_whatever_order_they_were
 
     with connect_from_env() as conn:
         a_hypothesis_recorded_for = partial(_a_hypothesis_recorded_for, conn)
-        the_actions_read_back_are = partial(_the_actions_read_back_are, conn)
 
         incident_id = an_incident_created_for(conn, some_alert)
         tried_first = a_hypothesis_recorded_for(incident_id, subject=some_flag, rank=1)
@@ -1421,25 +1445,26 @@ def test_actions_come_back_in_the_order_they_were_taken_whatever_order_they_were
                     (tried_second, some_other_flag, Verdict.CONFIRMED, None, the_later_moment),
                     (tried_first, some_flag, Verdict.REFUTED, Undone.RESTORED,
                      the_earlier_moment)):
-                taken_actions.record(
+                a_finished_action_on_record(
                     conn,
                     incident_id,
-                    hypothesis_id=candidate,
-                    action_type=REVERT_FEATURE_FLAG,
+                    candidate,
                     subject=flag,
                     outcome=outcome,
                     undo_descriptor=FlagUndo(flag=flag, was_enabled=True),
                     at=at,
-                    left_behind_known=True,
                     undone=undone
                 )
 
         Scenario() \
+            .given(
+                calling(the_later_action_is_written_first)
+            ) \
             .when(
-                the_later_action_is_written_first
+                lambda: taken_actions.get_by_incident(conn, incident_id)
             ) \
             .then(
-                the_actions_read_back_are(incident_id, [Verdict.REFUTED, Verdict.CONFIRMED])
+                _the_actions_read_back_are([Verdict.REFUTED, Verdict.CONFIRMED])
             )
 
 
@@ -2029,16 +2054,13 @@ def _a_change_recorded(conn: psycopg.Connection,
     """A flag change a withdrawn walk made and stopped before judging, and the
     id of its row - which is how the cleanup holds it."""
     some_flag = "kuki-flag"
-    taken_actions.record(
+    a_finished_action_on_record(
         conn,
         incident_id,
-        hypothesis_id=hypothesis_id,
-        action_type="revert-feature-flag",
+        hypothesis_id,
         subject=some_flag,
         outcome=Verdict.STOPPED,
-        undo_descriptor=FlagUndo(flag=some_flag, was_enabled=True),
-        at=DONT_CARE_INSTANT,
-        left_behind_known=True
+        undo_descriptor=FlagUndo(flag=some_flag, was_enabled=True)
     )
 
     return taken_actions.get_by_incident(conn, incident_id)[0].id
@@ -2271,17 +2293,15 @@ def _the_only_action_row(conn: psycopg.Connection,
     return rows[0]
 
 
-def _the_actions_read_back_are(conn: psycopg.Connection,
-                               incident_id: str,
-                               outcomes: list[str]) -> Assertion[Any]:
-    """The outcomes of an incident's actions, in the order they come back.
+def _the_actions_read_back_are(outcomes: list[str]) -> Assertion[list[TakenAction]]:
+    """The outcomes of an incident's actions, in the order they came back.
 
     Order is the claim: a walk's actions are a sequence - tried, undone, tried
     again - and read back in any other order they describe a different
     incident.
     """
-    def assertion(_result: Any) -> bool:
-        found = [taken.outcome for taken in taken_actions.get_by_incident(conn, incident_id)]
+    def assertion(read_back: list[TakenAction]) -> bool:
+        found = [taken.outcome for taken in read_back]
 
         if found != outcomes:
             raise AssertionError(f"Expected outcomes {outcomes}, got {found}")
@@ -3243,62 +3263,6 @@ def test_a_restart_holds_nothing_open_once_it_has_an_outcome() -> None:
             ) \
             .then(
                 _the_id_of_the_row_claimed_for(conn, the_second, the_second_s_candidate)
-            )
-
-
-@pytest.mark.integration
-def test_recording_a_change_its_subject_refuses_raises() -> None:
-    # A caller writing a finished action whole means it to be there: a claim
-    # refused would build a row that isn't, and the caller would never know.
-    dont_care_alert = Alert(service="io-shop", alert_name="HighErrorRate")
-
-    with connect_from_env() as conn:
-        a_hypothesis_recorded_for = partial(_a_hypothesis_recorded_for, conn)
-        the_first = an_incident_created_for(conn, dont_care_alert)
-        the_second = an_incident_created_for(conn, dont_care_alert)
-        the_second_s_candidate = a_hypothesis_recorded_for(the_second)
-
-        Scenario() \
-            .given(
-                calling(lambda: _performed(conn, the_first, a_hypothesis_recorded_for(the_first)))
-            ) \
-            .when(attempting(
-                lambda: taken_actions.record(conn, the_second,
-                                             hypothesis_id=the_second_s_candidate,
-                                             action_type=REVERT_FEATURE_FLAG,
-                                             subject=THE_CONTESTED_FLAG,
-                                             outcome=Verdict.CONFIRMED,
-                                             undo_descriptor=THE_WAY_BACK, at=A_LATER_INSTANT,
-                                             left_behind_known=True)
-            )) \
-            .then(
-                an_error_was_raised(ValueError)
-            )
-
-
-@pytest.mark.integration
-def test_recording_a_candidate_already_claimed_raises() -> None:
-    dont_care_alert = Alert(service="io-shop", alert_name="HighErrorRate")
-
-    with connect_from_env() as conn:
-        a_hypothesis_recorded_for = partial(_a_hypothesis_recorded_for, conn)
-        incident_id = an_incident_created_for(conn, dont_care_alert)
-        hypothesis_id = a_hypothesis_recorded_for(incident_id)
-
-        Scenario() \
-            .given(
-                calling(lambda: _claimed(conn, incident_id, hypothesis_id))
-            ) \
-            .when(attempting(
-                lambda: taken_actions.record(conn, incident_id, hypothesis_id=hypothesis_id,
-                                             action_type=REVERT_FEATURE_FLAG,
-                                             subject=THE_CONTESTED_FLAG,
-                                             outcome=Verdict.CONFIRMED,
-                                             undo_descriptor=THE_WAY_BACK, at=A_LATER_INSTANT,
-                                             left_behind_known=True)
-            )) \
-            .then(
-                an_error_was_raised(ValueError)
             )
 
 

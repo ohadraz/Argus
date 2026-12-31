@@ -52,7 +52,15 @@ from incident_record.repository import (
     taken_actions,
 )
 from investigation_contract import ChannelReading, Evidence, FailureMode, Hypothesis
-from mitigation_contract import REVERT_FEATURE_FLAG, ActionType, FlagUndo, Refusal, Undone, Verdict
+from mitigation_contract import (
+    REVERT_FEATURE_FLAG,
+    ActionType,
+    Claimed,
+    FlagUndo,
+    Refusal,
+    Undone,
+    Verdict,
+)
 from narration import NOT_READ_YET
 from postgres import connect_from_env
 from postmortem_contract import (
@@ -4130,19 +4138,28 @@ def _an_attempt_taken_for(conn: psycopg.Connection,
                           *,
                           performed: bool = True,
                           at: datetime | None = None) -> None:
-    taken_actions.record(
+    claimed = taken_actions.claim(
         conn,
         incident_id,
         hypothesis_id=hypothesis_id,
         action_type=DONT_CARE_ACTION,
         subject=DONT_CARE_SUBJECT,
+        at=at or utc_now(),
+        subject_of=None,
+        planned=None
+    )
+    assert isinstance(claimed, Claimed), f"Expected the action claimed, got {claimed!r}."
+    taken_actions.complete(
+        conn,
+        incident_id,
+        hypothesis_id=hypothesis_id,
         outcome=outcome,
         undo_descriptor=(FlagUndo(flag=DONT_CARE_SUBJECT, was_enabled=True) if performed
                          else None),
-        at=at or utc_now(),
         performed=performed,
         left_behind_known=True,
-        undone=undone
+        undone=undone,
+        reconciliation_put_back=None
     )
 
 

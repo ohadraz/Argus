@@ -169,16 +169,26 @@ def _a_change_a_withdrawn_walk_left() -> tuple[str, str]:
         incident_id = incidents.create(conn, some_alert, at=utc_now())
         candidate = a_determined_hypothesis(incident_id)
         hypotheses.record(conn, candidate)
-        taken_actions.record(
+        taken_actions.claim(
             conn,
             incident_id,
             hypothesis_id=candidate.id,
             action_type=REVERT_FEATURE_FLAG,
             subject=SOME_FLAG,
+            at=utc_now(),
+            subject_of=None,
+            planned=None
+        )
+        taken_actions.complete(
+            conn,
+            incident_id,
+            hypothesis_id=candidate.id,
             outcome=Verdict.STOPPED,
             undo_descriptor=FlagUndo(flag=SOME_FLAG, was_enabled=True),
-            at=utc_now(),
-            left_behind_known=True
+            performed=True,
+            left_behind_known=True,
+            undone=None,
+            reconciliation_put_back=None
         )
 
         return incident_id, taken_actions.get_by_incident(conn, incident_id)[0].id

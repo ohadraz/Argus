@@ -461,52 +461,6 @@ def settle_claims(conn: psycopg.Connection, incident_id: str) -> None:
         )
 
 
-def record(
-    conn: psycopg.Connection,
-    incident_id: str,
-    hypothesis_id: str,
-    action_type: ActionType,
-    subject: str | None,
-    outcome: Verdict,
-    undo_descriptor: UndoDescriptor | None,
-    at: datetime,
-    *,
-    performed: bool = True,
-    left_behind_known: bool,
-    undone: Undone | None = None,
-    reconciliation_put_back: bool | None = None,
-    planned: Planned[Any] | None = None
-) -> None:
-    """One action, claimed and completed in a single step.
-
-    Called by the suites alone, which put a finished action on record to read it
-    back. The walk does not hold the whole story at once: it claims before
-    acting precisely so that a crash in between is visible. Kept because
-    expressing a finished action as the two halves at every call site would
-    spread the ordering rule across everything that writes one - and it keeps
-    defaults where `claim` and `complete` have none because no shipped code
-    calls it: a suite says what its case is about, and the ordinary action
-    stands for the rest.
-
-    Raises `ValueError` where the claim writes nothing - the candidate already
-    claimed, or another change open on the subject: a caller writing a
-    finished action whole means it to be there, and completing a row that was
-    never written would build one that isn't.
-    """
-    answered = claim(conn, incident_id, hypothesis_id, action_type, subject, at,
-                     subject_of=None, planned=planned)
-
-    if not isinstance(answered, Claimed):
-        raise ValueError(
-            f"the action on [{subject}] for candidate [{hypothesis_id}] was not "
-            f"claimed: {answered!r}"
-        )
-
-    complete(conn, incident_id, hypothesis_id, outcome, undo_descriptor, performed=performed,
-             left_behind_known=left_behind_known, undone=undone,
-             reconciliation_put_back=reconciliation_put_back)
-
-
 def get_action_for_hypothesis(conn: psycopg.Connection,
                               incident_id: str,
                               hypothesis_id: str,
