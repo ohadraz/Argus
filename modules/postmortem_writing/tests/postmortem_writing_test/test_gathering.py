@@ -32,6 +32,8 @@ from core.models import (
     a_chat_thread,
 )
 from evidence_contract import (
+    LATENCIES,
+    THE_MEMORY,
     ChangeEvent,
     ChangeKind,
     DatedEntry,
@@ -52,6 +54,7 @@ from incident_events import (
     ActionTaken,
     Actor,
     AgentInvoked,
+    AlarmDisproven,
     AlertAcknowledged,
     AnchoredOnTheAlarm,
     ChangesRetrieved,
@@ -2248,6 +2251,34 @@ def test_an_incident_argus_closed_as_disproven_is_said_to_have_been(
 
 
 @pytest.mark.unit
+@pytest.mark.parametrize(("ending", "judged_in_turn", "lacked"), [
+    pytest.param(IncidentStatus.DISPROVEN, [LATENCIES], True, id="lacked"),
+    pytest.param(IncidentStatus.DISPROVEN, [(*LATENCIES, THE_MEMORY)], False, id="read"),
+    pytest.param(IncidentStatus.DISPROVEN, [(*LATENCIES, THE_MEMORY), LATENCIES], True,
+                 id="the-last-of-two"),
+    pytest.param(IncidentStatus.DISPROVEN, [], None, id="no-disproof-recorded"),
+    pytest.param(IncidentStatus.ESCALATED, [LATENCIES], None, id="any-other-ending")
+])
+def test_whether_a_disproof_lacked_the_memory_is_read_off_the_signals_it_judged(
+        ending: IncidentStatus,
+        judged_in_turn: list[tuple[str, ...]],
+        *, lacked: bool | None) -> None:
+    Scenario() \
+        .given(
+            an_incident := an_ended_incident(
+                status=ending,
+                followed_by=[_a_disproof_on(judged) for judged in judged_in_turn])
+        ) \
+        .when(
+            lambda: gather_evidence(DONT_CARE_INCIDENT_ID, an_incident)
+                .disproof_lacked_the_memory
+        ) \
+        .then(
+            the_answer_was(lacked)
+        )
+
+
+@pytest.mark.unit
 def test_an_incident_argus_never_escalated_is_not_said_to_have_been_handed_over() -> None:
     Scenario() \
         .given(
@@ -4383,6 +4414,18 @@ def _an_incident_that_attempted(*attempts: _Attempt,
         candidates=[attempt.candidate for attempt in attempts],
         actions=[attempt.action for attempt in attempts],
         followed_by=[*(line for attempt in attempts for line in attempt.said), *followed_by]
+    )
+
+
+def _a_disproof_on(signals_judged: tuple[str, ...]) -> AlarmDisproven:
+    """The alarm found false on these signals."""
+    return AlarmDisproven(
+        incident_id=DONT_CARE_INCIDENT_ID,
+        condition="dont care",
+        signals_judged=signals_judged,
+        earliest_minute=to_iso(STARTED_AT),
+        latest_minute=to_iso(STARTED_AT),
+        minutes_judged=1
     )
 
 

@@ -270,6 +270,11 @@ class IncidentEvidence(BaseModel):
     # service broken for seconds and never back. The close is the disproof's
     # moment, since the ending is terminal.
     disproven: bool = False
+    # Whether the minutes the alarm was disproven on lacked the memory in use, as the
+    # disproof recorded it. Another window than the one `measure` reads, so either can
+    # lack it alone. `None` where the incident did not end disproven, or its account
+    # holds no disproof.
+    disproof_lacked_the_memory: bool | None = None
     # The alert rule that paged, as the alert addressed it. `measure` reads the
     # metrics again over the whole incident, and read for this rule they carry its
     # own series - the one a fault in what the service answers departs in alone.

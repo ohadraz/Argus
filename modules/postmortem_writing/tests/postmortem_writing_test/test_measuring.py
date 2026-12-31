@@ -341,6 +341,29 @@ def test_a_memory_missing_from_a_minute_read_is_measured_as_unread(*, unread: bo
 
 
 @pytest.mark.unit
+@pytest.mark.parametrize("lacked", [True, False])
+def test_the_memory_of_a_disproven_alarm_is_unread_where_its_disproof_lacked_it(
+        *, lacked: bool) -> None:
+    # The disproof was made on another window than the one read here, which says the
+    # opposite both ways round.
+    a_window = [a_bucket(at=ONSET, error_rate=0.0).model_copy(
+        update={} if lacked else {"memory_used_bytes": None})]
+
+    Scenario() \
+        .given(
+            evidence := an_evidence_bundle(onset_at=None, disproven=True).model_copy(
+                update={"disproof_lacked_the_memory": lacked}),
+            sources := some_sources(metrics=create_autospec(Metrics, return_value=a_window))
+        ) \
+        .when(
+            lambda: measure(evidence, sources).memory_unread
+        ) \
+        .then(
+            the_answer_was(lacked)
+        )
+
+
+@pytest.mark.unit
 def test_metrics_that_cannot_be_read_say_why_the_rise_is_unknown() -> None:
     # An unknown rise alone leaves the reader to guess: an empty read and a read
     # that held no calm minute are different gaps, and only one is an outage.

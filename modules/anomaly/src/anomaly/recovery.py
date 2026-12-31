@@ -14,12 +14,11 @@ from statistics import median
 from typing import Final, NamedTuple
 
 from core import the_minute
-from evidence_contract import LATENCIES, MetricBucket
+from evidence_contract import LATENCIES, THE_MEMORY, MetricBucket
 
 from anomaly.chance import A_ROUNDING, chance_of_at_most
 from anomaly.departing import (
     FEWEST_CALM_MINUTES,
-    THE_MEMORY,
     THE_QUIETEST_MINUTES,
     WHAT_MOST_RULES_PAGE_ON,
     AnomalyThresholds,

@@ -10,6 +10,7 @@ from typing import Final, assert_never
 from core import to_iso
 from evidence_contract import (
     RULE_READING_FIELD,
+    THE_MEMORY,
     THE_MEMORY_WENT_UNREAD,
     DeploymentComparison,
     RolloutAccount,
@@ -44,13 +45,12 @@ from narration.voices import ARGUS, INVESTIGATOR
 # Each signal a window is judged on, by the heading of its column in the walk
 # page's metrics table (`web_pages`'s `evidence.html`). The rule's series as a
 # noun a sentence can end on, where the column heading drops the article.
-_THE_MEMORY: Final = "memory_used_bytes"
 _A_SIGNAL_AS_THE_TABLE_HEADS_IT: Final[dict[str, str]] = {
     "error_rate": "errors",
     "p50_ms": "p50",
     "p95_ms": "p95",
     "p99_ms": "p99",
-    _THE_MEMORY: "memory",
+    THE_MEMORY: "memory",
     RULE_READING_FIELD: "the alert rule's series"
 }
 
@@ -287,7 +287,7 @@ def _said_of_alarm_disproven(event: AlarmDisproven) -> Said:
 
     # A disproof that does not name the memory was made over minutes that lack it, and
     # a list one signal shorter is nothing a reader would miss it from.
-    if _THE_MEMORY not in event.signals_judged:
+    if THE_MEMORY not in event.signals_judged:
         text = f"{text}. {as_a_sentence_opens(THE_MEMORY_WENT_UNREAD)}"
 
     return Said(who=who, text=text, emphasis=emphasis)

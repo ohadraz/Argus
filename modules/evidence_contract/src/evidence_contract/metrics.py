@@ -194,12 +194,16 @@ class MetricBucket(BaseModel):
 # the service answers, read at three places.
 LATENCIES: Final = ("p50_ms", "p95_ms", "p99_ms")
 
+# The figure that is the memory in use: the one signal a window is judged on that can
+# go unreported.
+THE_MEMORY: Final = "memory_used_bytes"
+
 # The figures of a minute that every service has and perhaps nobody reports, so that an
 # absent one says nothing of the service. Said once beside the type: a source asks whether
 # such a figure was ever there and serves the minutes without it, and no other optional
 # figure is one, since a service may set no limit and keep no cache.
 MAY_GO_UNREPORTED: Final = frozenset({
-    "memory_used_bytes", "process_start_time_seconds", "cpu_used_cores"
+    THE_MEMORY, "process_start_time_seconds", "cpu_used_cores"
 })
 
 # What is said beside a conclusion that nothing moved, where the memory was not read in

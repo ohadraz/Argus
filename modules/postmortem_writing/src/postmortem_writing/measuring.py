@@ -229,7 +229,8 @@ class Measurements(BaseModel):
     # carried the series.
     rule_series_before_the_alert: RuleSeriesSpan | None = None
     # Whether a minute that was read lacked the memory in use: where no minute departed,
-    # that is said of the rest alone.
+    # that is said of the rest alone. Of a disproven alarm, a minute it was disproven on
+    # rather than one of this window's.
     memory_unread: bool = False
 
     @property
@@ -342,7 +343,9 @@ def measure(evidence: IncidentEvidence, sources: Sources) -> Measurements:
                                timedelta(seconds=alert_rule.pending_seconds
                                          + alert_rule.range_seconds))
             if evidence.disproven and alert_rule is not None else None),
-        memory_unread=not memory_was_read_throughout(metrics)
+        memory_unread=(evidence.disproof_lacked_the_memory
+                       if evidence.disproof_lacked_the_memory is not None
+                       else not memory_was_read_throughout(metrics))
     )
 
 

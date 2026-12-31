@@ -14,6 +14,7 @@ from typing import Final, NamedTuple
 
 from evidence_contract import (
     RULE_READING_FIELD,
+    THE_MEMORY,
     MetricBucket,
     RuleLine,
     RuleReading,
@@ -76,9 +77,6 @@ _THE_LOWEST_LEFT_OUT: Final = 0.1
 # and 1.5% and nothing between, so a single step apart is what two identical
 # minutes look like when one of them caught one more failure.
 _WITHIN_THE_NOISE_OF_ITS_OWN_STEPS = 2.0
-
-# The one of the five that can go unreported (`MAY_GO_UNREPORTED`).
-THE_MEMORY: Final = "memory_used_bytes"
 
 # How often chance has to reach a count of failures for it to be noise.
 _RARER_THAN_NOISE: Final = 1 / 1000

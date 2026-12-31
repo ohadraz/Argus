@@ -24,6 +24,7 @@ from conversation_contract import Meaning
 from core import parse_iso
 from core.models import Alert, IncidentStatus, RecordedReference, Reference
 from evidence_contract import (
+    THE_MEMORY,
     ChangeEvent,
     ChangeIdentity,
     DatedEntry,
@@ -38,6 +39,7 @@ from incident_events import (
     ActionRefused,
     ActionTaken,
     AgentInvoked,
+    AlarmDisproven,
     AnchoredOnTheAlarm,
     ChangesRetrieved,
     DeploymentChangesRead,
@@ -151,6 +153,9 @@ def gather_evidence(incident_id: str,
     where = _where_each_event_is_told(told)
     reading = _the_reading_that_stands(account)
     changed = _what_changed(account)
+    # Off the row rather than the account: the status is how the incident
+    # ended, and disproven is an ending nothing moves an incident on from.
+    disproven = snapshot.status is IncidentStatus.DISPROVEN
 
     return IncidentEvidence(
         incident_id=incident_id,
@@ -169,9 +174,9 @@ def gather_evidence(incident_id: str,
         first_told=_when_people_were_first_told(snapshot.chat_thread),
         watched_and_never_recovered=_it_was_watched_and_never_came_back(account),
         escalated=_it_was_handed_to_a_person(account),
-        # Off the row rather than the account: the status is how the incident
-        # ended, and disproven is an ending nothing moves an incident on from.
-        disproven=snapshot.status is IncidentStatus.DISPROVEN,
+        disproven=disproven,
+        disproof_lacked_the_memory=(
+            _the_disproof_lacked_the_memory(account) if disproven else None),
         rule=snapshot.alert.rule,
         alert_title=_what_was_alerted(snapshot.alert),
         alert_finding=snapshot.alert.summary,
@@ -427,6 +432,17 @@ def _it_was_handed_to_a_person(account: list[IncidentEvent]) -> bool:
     move to escalated, off the account like every other ending here. A
     person's report never escalates; it withdraws or resolves."""
     return bool(the_escalations(account))
+
+
+def _the_disproof_lacked_the_memory(account: list[IncidentEvent]) -> bool | None:
+    """Whether the signals the alarm was disproven on leave out the memory in use, or
+    `None` where the account holds no disproof.
+
+    The last one, where a resumed investigation recorded it twice: the incident ended
+    on it."""
+    judged_on = [event.signals_judged for event in account if isinstance(event, AlarmDisproven)]
+
+    return THE_MEMORY not in judged_on[-1] if judged_on else None
 
 
 def _it_was_watched_and_never_came_back(account: list[IncidentEvent]) -> bool:
