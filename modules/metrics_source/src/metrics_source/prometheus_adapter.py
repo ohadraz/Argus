@@ -617,7 +617,7 @@ def _asked(client: httpx2.Client, url: str, params: Mapping[str, str]) -> Any:
             f"Prometheus could not be reached: {said_in_its_words(error)}"
         ) from error
 
-    if response.is_error:
+    if not response.is_success:
         raise MetricsSourceUnavailable(
             f"Prometheus refused the query with {response.status_code}: "
             f"{_the_reason_in(response)}"
@@ -646,13 +646,13 @@ def _in_a_shape_this_reads() -> Iterator[None]:
 
 def _the_reason_in(response: httpx2.Response) -> str:
     """Prometheus's own account of a refusal - its `errorType` and `error` - or
-    the body as it came, where the body is not its envelope."""
+    the body's beginning, where the body is not its envelope."""
     try:
         envelope = response.json()
 
         return f"{envelope[ERROR_TYPE]}: {envelope[ERROR]}"
     except UNREADABLE:
-        return response.text
+        return response.text[:200]
 
 
 def _the_minute_of(moment: datetime) -> datetime:

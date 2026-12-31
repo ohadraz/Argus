@@ -2862,6 +2862,24 @@ def test_a_rollback_refused_while_another_operation_is_in_progress_may_yet_land(
 
 
 @pytest.mark.integration
+def test_a_refusal_is_said_with_no_more_than_the_beginning_of_its_body() -> None:
+    # What a proxy in front of Argo CD answers with is a page. Whole, it goes into the
+    # incident's record, the log and what the model reads.
+    the_beginning = "k" * 200
+    a_page = the_beginning + "u" * 5_800
+    platform = _Platform().answering(GET, THE_APPLICATION, httpx2.Response(502, text=a_page))
+
+    Scenario() \
+        .given(argo_cd := _argo_cd_over(platform)) \
+        .when(attempting(lambda: argo_cd.sync_operations_of(SOME_APPLICATION))) \
+        .then(all_of(
+            an_error_was_raised(DeploymentPlatformUnavailable),
+            the_error_mentioned(f"[502]: {the_beginning}"),
+            the_logged_error_left_out(f"{the_beginning}u")
+        ))
+
+
+@pytest.mark.integration
 def test_a_mark_on_the_pod_template_is_not_the_deployments() -> None:
     # Argus marks the Deployment's own metadata and never its pod template's,
     # which would roll every pod. A mark found in the template is not one Argus

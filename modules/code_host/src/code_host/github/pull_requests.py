@@ -189,7 +189,7 @@ def _as_an_opened_pull_request(response: httpx2.Response,
     if not isinstance(number, int) or not isinstance(readable_at, str):
         raise PullRequestNotOpened(
             f"[{as_a_failure_says_it(url)}] answered {response.status_code} without a pull "
-            f"request to read back: got [{answered}]"
+            f"request to read back: got [{str(answered):.200}]"
         )
 
     return OpenedPullRequest(

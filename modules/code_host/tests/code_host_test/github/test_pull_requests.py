@@ -404,6 +404,32 @@ def test_no_failure_says_the_password_in_github_s_address(
 
 
 @pytest.mark.unit
+def test_an_answer_with_no_pull_request_is_said_with_no_more_than_its_beginning() -> None:
+    # Whole, it goes into the incident's record and the log.
+    an_answer = {"message": "k" * 6_000}
+    repository = a_repository_that_opens_pull_requests()
+    repository.post.side_effect = [httpx2.Response(200, json=an_answer)]
+
+    Scenario() \
+        .when(attempting(lambda: open_pull_request(
+            head_branch=DONT_CARE_BRANCH,
+            base_branch=DONT_CARE_BASE,
+            title=DONT_CARE_TITLE,
+            body=DONT_CARE_BODY,
+            settings=some_repository_settings(),
+            github=an_api_over(repository),
+            sleep=repository.sleep,
+            repository=DONT_CARE_REPOSITORY
+        ))) \
+        .then(
+            all_of(
+                an_error_was_raised(PullRequestNotOpened),
+                the_error_mentioned(f"got [{str(an_answer)[:200]}]")
+            )
+        )
+
+
+@pytest.mark.unit
 def test_a_pull_request_github_failed_to_open_for_a_moment_is_opened_on_the_next_try() -> None:
     # GitHub answered 500 to one pull request in a live run, during an incident
     # of its own, and the fix Code-Fix had written was reported as one that

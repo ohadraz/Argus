@@ -669,7 +669,7 @@ class _OneServer[S: ArgoCdServerSettings]:
             already_running = ANOTHER_OPERATION_IN_PROGRESS in error.response.text
             raise failure(
                 f"{method} [{path}] was answered "
-                f"[{error.response.status_code}]: {error.response.text}",
+                f"[{error.response.status_code}]: {error.response.text:.200}",
                 known_not_applied=known_not_applied(method, error) and not already_running
             ) from error
 

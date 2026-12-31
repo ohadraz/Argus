@@ -1687,6 +1687,37 @@ def test_an_error_prometheus_reports_is_unavailability() -> None:
 
 
 @pytest.mark.unit
+@pytest.mark.parametrize("status", [302, 502])
+def test_an_answer_that_is_not_prometheus_s_is_said_by_its_status_and_its_beginning(
+    status: int
+) -> None:
+    # What a proxy in front of Prometheus answers with: its own page, or the way to where
+    # a person signs in. Read as Prometheus's answer, a redirect is one in a shape nobody
+    # can read; quoted whole, the page goes into the incident's record and the log.
+    dont_care_minute = datetime(2026, 10, 4, 12, 0, tzinfo=UTC)
+    the_beginning = "k" * 200
+    a_page = the_beginning + "u" * 5_800
+
+    Scenario() \
+        .when(
+            attempting(lambda: Prometheus(
+                WATCHING_ONE_SERVICE,
+                transport=httpx2.MockTransport(
+                    lambda dont_care_request: httpx2.Response(status, text=a_page)
+                ),
+                reported_by=SOME_SERVICE
+            )(SOME_SERVICE, dont_care_minute, dont_care_minute, rule_series=None))
+        ) \
+        .then(
+            all_of(
+                an_error_was_raised(MetricsSourceUnavailable),
+                the_error_mentioned(f"with {status}: {the_beginning}"),
+                the_logged_error_left_out(f"{the_beginning}u")
+            )
+        )
+
+
+@pytest.mark.unit
 def test_a_prometheus_nobody_can_reach_is_unavailability() -> None:
     # The transport's own error stops here: nothing above the adapter knows
     # what library asked.
