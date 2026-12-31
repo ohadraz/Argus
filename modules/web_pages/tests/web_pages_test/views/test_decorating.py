@@ -20,6 +20,7 @@ import web_pages
 from argus_testkit import Assertion, Scenario, all_of
 from core import new_id
 from core.models import IncidentStatus
+from core.stored import NOT_RECORDED
 from fix_contract import FixOutcome, OpenedPullRequest
 from incident_events import (
     ActionTaken,
@@ -49,7 +50,8 @@ def test_a_status_line_wears_the_badge_the_header_wears() -> None:
     Scenario() \
         .given(
             the_incident_resolving := a_narration_line(
-                StatusChanged(incident_id=new_id(), to_status=IncidentStatus.RESOLVED)
+                StatusChanged(incident_id=new_id(), to_status=IncidentStatus.RESOLVED,
+                              reported=None)
             )
         ) \
         .when(lambda: decorated(the_incident_resolving, held=DONT_CARE_ROWS)) \
@@ -81,7 +83,11 @@ def test_a_verdict_line_is_dressed_as_the_verdict_it_reached() -> None:
     Scenario() \
         .given(
             the_verdict := a_narration_line(
-                VerdictReached(incident_id=new_id(), hypothesis_id=None, outcome=some_verdict)
+                VerdictReached(incident_id=new_id(), hypothesis_id=None, outcome=some_verdict,
+                               candidate_number=None,
+                               action_type=NOT_RECORDED,
+                               subject=NOT_RECORDED,
+                               performed=True)
             )
         ) \
         .when(lambda: decorated(the_verdict, held=DONT_CARE_ROWS)) \
@@ -158,7 +164,8 @@ def test_an_action_line_points_at_the_change_it_reverted() -> None:
                     hypothesis_id=new_id(),
                     action_type="revert-feature-flag",
                     subject=SOME_FLAG,
-                    enabled=False
+                    enabled=False,
+                    candidate_number=None
                 )
             )
         ) \
@@ -179,7 +186,8 @@ def test_an_action_on_a_flag_the_page_holds_no_row_for_points_at_nothing() -> No
                     hypothesis_id=new_id(),
                     action_type="revert-feature-flag",
                     subject=SOME_FLAG,
-                    enabled=False
+                    enabled=False,
+                    candidate_number=None
                 )
             )
         ) \
@@ -195,7 +203,11 @@ def test_a_line_that_read_a_channel_points_at_nothing() -> None:
     Scenario() \
         .given(
             the_verdict := a_narration_line(
-                VerdictReached(incident_id=new_id(), hypothesis_id=None, outcome=Verdict.CONFIRMED)
+                VerdictReached(incident_id=new_id(), hypothesis_id=None, outcome=Verdict.CONFIRMED,
+                               candidate_number=None,
+                               action_type=NOT_RECORDED,
+                               subject=NOT_RECORDED,
+                               performed=True)
             )
         ) \
         .when(lambda: decorated(the_verdict, held=DONT_CARE_ROWS)) \
@@ -304,7 +316,8 @@ def test_a_line_naming_no_earlier_incident_gains_no_link() -> None:
                     hypothesis_id=new_id(),
                     action_type="revert-feature-flag",
                     subject=SOME_FLAG,
-                    enabled=False
+                    enabled=False,
+                    candidate_number=None
                 )
             )
         ) \
@@ -324,7 +337,8 @@ def test_everything_the_line_already_said_is_still_said() -> None:
                     hypothesis_id=new_id(),
                     action_type="revert-feature-flag",
                     subject=SOME_FLAG,
-                    enabled=False
+                    enabled=False,
+                    candidate_number=None
                 )
             )
         ) \

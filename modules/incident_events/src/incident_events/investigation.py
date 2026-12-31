@@ -7,11 +7,12 @@ package names.
 
 from __future__ import annotations
 
-from typing import Any, Final, Literal
+from typing import Final, Literal
 
 from conversation_contract import Standing
 from core import Moment, UuidStr
 from core.models import Reference
+from core.stored import NotRecorded, known
 from evidence_contract import (
     ChangeEvent,
     DatedEntry,
@@ -122,59 +123,44 @@ class DeploymentChangesRead(Event):
 
     `lists_every_file` is whether the lines name every file the deployed
     revision differs in from the one compared against - where they do, a file
-    they leave out is as it was there. `False`, claiming nothing, on an event
-    written before it was carried.
+    they leave out is as it was there. `False`, claiming nothing, where nobody
+    recorded the `sides`: a file named in the lines alone would read as one no
+    deploy changed.
 
     `comparison` is whether the lines are a diff at all: an answer that no
     deployment has the revision, or that none came before it, is a fact about
     the history, which every reader but the model says in its own words - of
-    `service`, the one whose history was read. Compared, and of no service
-    named, on an event written before they were carried, as every one of
-    those claimed to be a diff.
+    `service`, the one whose history was read.
 
     `deployed_at` is when the deployment it is about landed, which says which of
     the changes read it is where a revision was deployed more than once. `None`
-    where no deployment has the revision, and on an event written before it was
-    carried.
+    where no deployment has the revision.
     """
 
     kind: Literal["deployment-changes-read"] = "deployment-changes-read"
     revision: str
     said: list[str]
-    lists_every_file: bool = False
-    comparison: DeploymentComparison = DeploymentComparison.COMPARED
-    service: str | None = None
+    lists_every_file: bool
+    comparison: DeploymentComparison
+    service: str | NotRecorded
     # The comparison as the value the lines were rendered from: what a reader
-    # asks which files a deploy changed and what changed inside them. `None` on
-    # an event written before it was carried, which names no file to a reader
-    # and so claims to list none (`_claims_no_file_without_its_sides`). The lines
+    # asks which files a deploy changed and what changed inside them. The lines
     # stay stored beside it: they are what the model read.
-    sides: list[Side] | None = None
-    deployed_at: Moment | None = None
-
-    @model_validator(mode="before")
-    @classmethod
-    def _claims_no_file_without_its_sides(cls, data: Any) -> Any:
-        """An event stored before its sides were carried says every file is
-        named only where a reader can find the files: with no sides, a file it
-        names in its lines would read as one no deploy changed."""
-        if isinstance(data, dict) and data.get("sides") is None:
-            return {**data, "lists_every_file": False}
-
-        return data
+    sides: list[Side] | NotRecorded
+    deployed_at: Moment | None | NotRecorded
 
     @property
     def files(self) -> list[FileRead]:
         """Every file the comparison named, both sides, in order - none where
-        the event carries no sides."""
-        return [read for side in self.sides or [] for read in side.files]
+        nobody recorded the sides."""
+        return [read for side in known(self.sides) or [] for read in side.files]
 
     @model_validator(mode="after")
     def _names_its_service_where_nothing_was_compared(self) -> DeploymentChangesRead:
         """In the type rather than in the one caller that publishes it, as
         `SimilarIncidentsRecalled` holds its incidents: a row is read back by every
         reader that says it, and one with no service would say it of nothing."""
-        if self.comparison is not DeploymentComparison.COMPARED and self.service is None:
+        if self.comparison is not DeploymentComparison.COMPARED and known(self.service) is None:
             raise ValueError(f"An answer that is {self.comparison.value}, not a diff, "
                              f"names the service whose history was read.")
 

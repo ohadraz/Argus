@@ -8,6 +8,7 @@ from typing import Final
 import psycopg
 from core import to_iso, utc_now
 from core.models import Alert
+from core.stored import NOT_RECORDED
 from evidence_contract import ChangeEvent, ChangeKind, DatedEntry, FlagChange, MetricBucket
 from incident_events import (
     ChangesRetrieved,
@@ -102,7 +103,9 @@ def an_incident_with_every_table(*,
                              changes=[]),
             FlagChangesRetrieved(incident_id=incident_id,
                                  changes=[FlagChange(flag="dont-care-flag", enabled=True,
-                                                     occurred_at=SOME_MINUTE)])
+                                                     occurred_at=SOME_MINUTE)],
+                                 window_start=NOT_RECORDED,
+                                 window_end=NOT_RECORDED)
         ):
             events.record(conn, read)
         postmortems.record(conn, incident_id,

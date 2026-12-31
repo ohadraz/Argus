@@ -35,6 +35,7 @@ from core.stored import (
     Stored,
     Unreadable,
     known,
+    saying_it_lacks,
     the_word,
     up_to_date,
     written_now,
@@ -166,6 +167,18 @@ def test_a_row_that_could_not_be_brought_up_is_unreadable_and_not_newer() -> Non
     Scenario() \
         .when(lambda: Unreadable.of(some_failure)) \
         .then(the_answer_was(Unreadable(why=f"ValueError: {some_failure}", newer=False)))
+
+
+@pytest.mark.unit
+def test_a_row_is_said_to_lack_what_it_has_no_key_for_and_keeps_every_answer_it_has() -> None:
+    # A dump writes every field it has, so an empty one was said to be so.
+    some_row: dict[str, Stored] = {"kept": "kuki", "none_of_it": None}
+
+    Scenario() \
+        .given(some_row) \
+        .when(lambda: saying_it_lacks(some_row, "kept", "none_of_it", "never_carried")) \
+        .then(the_answer_was({"kept": "kuki", "none_of_it": None,
+                              "never_carried": {"not_recorded": True}}))
 
 
 class _SomeWords(StrEnum):

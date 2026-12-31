@@ -22,6 +22,7 @@ from argus_testkit import (
     one_record_was_logged,
 )
 from core import RunLost, new_id, utc_now
+from core.stored import NOT_RECORDED
 from core.telemetry import ARGUS_INCIDENT_ID
 from evidence_contract import DeploymentComparison
 from incident_events import (
@@ -245,8 +246,9 @@ def _say_what_its_own_rule_refuses(narrator: Narrator) -> None:
     """An answer that is no comparison and names no service: every field is of
     its own type, so the event's rule is what refuses it, and not mypy."""
     narrator.say(DeploymentChangesRead, incident_id=narrator.incident_id,
-                 revision="dont-care-revision", said=[],
-                 comparison=DeploymentComparison.NOT_DEPLOYED)
+                 revision="dont-care-revision", said=[], lists_every_file=False,
+                 comparison=DeploymentComparison.NOT_DEPLOYED, service=NOT_RECORDED,
+                 sides=[], deployed_at=None)
 
 
 def _a_publisher_told_the_run_was_lost() -> Publisher:

@@ -8,6 +8,7 @@ from collections.abc import Sequence
 from typing import assert_never
 
 from core import to_iso
+from core.stored import known
 from evidence_contract import PodPlacement, RecordedPlacement, flag_state_name
 from incident_events import (
     ActionRecommended,
@@ -101,15 +102,16 @@ def _said_of_flag_changes_retrieved(event: FlagChangesRetrieved) -> Said:
     # in to act on it.
     # Over the window it was read, and by whom: "none changed lately"
     # has no span, and the read leaves Argus's own toggles out. An
-    # event written before the window was carried says "recent", as it
-    # always did, rather than a span made up for it.
+    # event whose window nobody recorded says "recent" rather than a span
+    # made up for it.
     who = ARGUS
     read = len(event.changes)
     changes = f"flag change{'s' if read != 1 else ''}"
+    opened, closed = known(event.window_start), known(event.window_end)
     text = (
         f"Read the flag provider's history - {read} {changes} by anyone but Argus, "
-        f"{a_window(event.window_start, event.window_end, beside=to_iso(event.at))}"
-        if event.window_start is not None and event.window_end is not None
+        f"{a_window(opened, closed, beside=to_iso(event.at))}"
+        if opened is not None and closed is not None
         else f"Read the flag provider's history - {read} recent {changes}"
     )
 
@@ -189,7 +191,7 @@ def _said_of_verdict_reached(event: VerdictReached) -> Said:
         why = (f": {event.not_performed_because}"
                if event.not_performed_because else "")
         text = (f"{_what_was_reached_for_and_not_done(event)}"
-                f"{for_its_candidate(event.candidate_number)} - {emphasis}{why}")
+                f"{for_its_candidate(known(event.candidate_number))} - {emphasis}{why}")
     # Done, and never read: every look at the service went unanswered,
     # or somebody overtook the change before it was watched.
     elif not event.judged:
@@ -212,8 +214,9 @@ def _said_of_candidate_selected(event: CandidateSelected) -> Said:
     # the candidate's row, which the number leads to. The number is the
     # candidate's from when it was formed, so a list added to since
     # does not move it.
-    text = (f"{MOVING_ON_TO}{a_candidate_cause(event.candidate_number)}"
-            if event.candidate_number is not None else
+    number = known(event.candidate_number)
+    text = (f"{MOVING_ON_TO}{a_candidate_cause(number)}"
+            if number is not None else
             f"{MOVING_ON_TO}the next candidate cause")
 
     return Said(who=who, text=text)
@@ -225,8 +228,9 @@ def _said_of_action_refused(event: ActionRefused) -> Said:
     # refusal: the two are different findings, and which of them
     # happened is the only part a person can act on.
     emphasis = why_it_was_refused(event.refusal)
-    text = (f"Refused to act on {a_candidate_cause(event.candidate_number)} - {emphasis}"
-            if event.candidate_number is not None else
+    number = known(event.candidate_number)
+    text = (f"Refused to act on {a_candidate_cause(number)} - {emphasis}"
+            if number is not None else
             f"Refused to act - {emphasis}")
     # Where the failure is another company's, the one line that says
     # it is theirs says why no change to this code follows - and whom
@@ -268,7 +272,7 @@ def _said_of_action_recommended(event: ActionRecommended) -> Said:
     text = (
         f"Left for a person to do - "
         f"{what_is_recommended_doing(event.action_type, emphasis, event.autoscaler_ceiling)}"
-        f"{for_its_candidate(event.candidate_number)}"
+        f"{for_its_candidate(known(event.candidate_number))}"
     )
 
     return Said(who=who, text=text, emphasis=emphasis)
@@ -328,8 +332,9 @@ def what_its_undo_did(event: IncidentEvent) -> str:
     """What the undo of an action judged refuted did, as the verdict's line says
     it after the verdict - or nothing, where the line says no such undo."""
     if (isinstance(event, VerdictReached) and event.outcome is Verdict.REFUTED
-            and event.performed and event.judged and event.undone_detail and event.subject):
-        return f"{event.subject} {event.undone_detail}"
+            and event.performed and event.judged and event.undone_detail
+            and (subject := known(event.subject))):
+        return f"{subject} {event.undone_detail}"
 
     return ""
 
@@ -399,13 +404,13 @@ def _and_then_some(action_types: Sequence[ActionType]) -> str:
 
 def _what_was_reached_for_and_not_done(event: VerdictReached) -> str:
     """The action an attempt that ended before its write was for, said as not
-    done - or that an action was not taken, where an older event named none."""
-    if event.action_type is None:
+    done - or that an action was not taken, where nobody recorded which."""
+    action_type: ActionType | None = known(event.action_type)
+    subject = known(event.subject)
+    if action_type is None:
         return "Did not take the action"
 
-    subject = f" {event.subject}" if event.subject else ""
-
-    return f"{an_action_not_said(event.action_type)}{subject}"
+    return f"{an_action_not_said(action_type)}{f' {subject}' if subject else ''}"
 
 
 def _an_action_taken(event: ActionTaken) -> str:
@@ -432,7 +437,7 @@ def _an_action_taken(event: ActionTaken) -> str:
     # placement line above.
     card = to_the_card(event.accelerator)
 
-    return f"{said}{subject}{card}{whose}{for_its_candidate(event.candidate_number)}" \
+    return f"{said}{subject}{card}{whose}{for_its_candidate(known(event.candidate_number))}" \
            f"{', moved ' if event.enabled is not None else ''}"
 
 

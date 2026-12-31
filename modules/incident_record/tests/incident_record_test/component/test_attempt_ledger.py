@@ -31,6 +31,7 @@ from argus_testkit import (
     the_answer_was,
 )
 from core import utc_now
+from core.stored import NOT_RECORDED
 from incident_events import (
     ActionRefused,
     ActionTaken,
@@ -127,7 +128,11 @@ def test_a_verdict_is_not_durable_before_the_line_that_narrates_it() -> None:
                 narrating=VerdictReached(
                     incident_id=incident_id,
                     hypothesis_id=a_candidate.id,
-                    outcome=some_outcome
+                    outcome=some_outcome,
+                    candidate_number=None,
+                    action_type=NOT_RECORDED,
+                    subject=NOT_RECORDED,
+                    performed=True
                 )
             )
         ) \
@@ -177,7 +182,11 @@ def test_what_a_candidate_learnt_is_written_in_the_commit_that_settles_its_actio
                 narrating=VerdictReached(
                     incident_id=incident_id,
                     hypothesis_id=a_candidate.id,
-                    outcome=some_outcome
+                    outcome=some_outcome,
+                    candidate_number=None,
+                    action_type=NOT_RECORDED,
+                    subject=NOT_RECORDED,
+                    performed=True
                 )
             )
         ) \
@@ -219,7 +228,11 @@ def test_a_settlement_that_judged_nothing_leaves_its_candidate_as_it_was() -> No
                 narrating=VerdictReached(
                     incident_id=incident_id,
                     hypothesis_id=a_candidate.id,
-                    outcome=some_outcome
+                    outcome=some_outcome,
+                    candidate_number=None,
+                    action_type=NOT_RECORDED,
+                    subject=NOT_RECORDED,
+                    performed=True
                 )
             )
         ) \
@@ -320,7 +333,11 @@ def test_a_verdict_survives_a_narration_that_could_not_be_written() -> None:
                 narrating=VerdictReached(
                     incident_id=incident_id,
                     hypothesis_id=a_candidate.id,
-                    outcome=some_outcome
+                    outcome=some_outcome,
+                    candidate_number=None,
+                    action_type=NOT_RECORDED,
+                    subject=NOT_RECORDED,
+                    performed=True
                 )
             )
         ) \
@@ -363,7 +380,11 @@ def test_a_verdict_keeps_whether_its_put_back_restored_the_reconciliation() -> N
                 narrating=VerdictReached(
                     incident_id=incident_id,
                     hypothesis_id=a_candidate.id,
-                    outcome=some_outcome
+                    outcome=some_outcome,
+                    candidate_number=None,
+                    action_type=NOT_RECORDED,
+                    subject=NOT_RECORDED,
+                    performed=True
                 )
             )
         ) \
@@ -936,7 +957,11 @@ def _the_line_for_a_change_made_for(candidate: Hypothesis) -> ActionTaken:
 
 def _the_line_for_a_verdict_on(candidate: Hypothesis) -> VerdictReached:
     return VerdictReached(incident_id=candidate.incident_id, hypothesis_id=candidate.id,
-                          outcome=Verdict.CONFIRMED)
+                          outcome=Verdict.CONFIRMED,
+                          candidate_number=None,
+                          action_type=NOT_RECORDED,
+                          subject=NOT_RECORDED,
+                          performed=True)
 
 
 def _claimed_with_no_plan(conn: psycopg.Connection,
@@ -953,7 +978,8 @@ def _claimed_with_no_plan(conn: psycopg.Connection,
 
 def _a_refusal_of(candidate: Hypothesis) -> ActionRefused:
     return ActionRefused(incident_id=candidate.incident_id, hypothesis_id=candidate.id,
-                         refusal=DONT_CARE_REFUSAL)
+                         refusal=DONT_CARE_REFUSAL,
+                         candidate_number=None)
 
 
 @dataclass

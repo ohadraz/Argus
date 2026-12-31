@@ -42,9 +42,10 @@ def three_steps_of(incident_id: str) -> list[IncidentEvent]:
             hypothesis_id=None,
             action_type="revert-feature-flag",
             subject="monthly-spend-feature",
-            enabled=False
+            enabled=False,
+            candidate_number=None
         ),
-        StatusChanged(incident_id=incident_id, to_status=IncidentStatus.RESOLVED)
+        StatusChanged(incident_id=incident_id, to_status=IncidentStatus.RESOLVED, reported=None)
     ]
 
 

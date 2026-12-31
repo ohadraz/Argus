@@ -119,6 +119,16 @@ class NotRecorded(BaseModel):
 NOT_RECORDED: Final = NotRecorded(not_recorded=True)
 
 
+def saying_it_lacks(row: dict[str, Stored], *fields: str) -> dict[str, Stored]:
+    """`row`, with each of `fields` that it lacks said to be not recorded.
+
+    A dump writes every field it has, so an absent key is a field that the release which
+    wrote the row did not carry, and one that holds `null` is an answer, left as it is.
+    """
+    return {**row, **{field: NOT_RECORDED.model_dump() for field in fields
+                      if field not in row}}
+
+
 def known[Value](value: Value | NotRecorded) -> Value | None:
     """The value, or `None` where it was not recorded: for a reader that says the same
     of a field nobody recorded as of one that holds nothing."""

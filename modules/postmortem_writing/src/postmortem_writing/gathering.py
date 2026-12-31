@@ -23,6 +23,7 @@ from typing import Final, NamedTuple, assert_never, get_args
 from conversation_contract import Meaning
 from core import parse_iso
 from core.models import Alert, IncidentStatus, RecordedReference, Reference
+from core.stored import known
 from evidence_contract import (
     THE_MEMORY,
     ChangeEvent,
@@ -421,10 +422,10 @@ def _the_resolution(account: list[IncidentEvent],
     The last, though an incident is resolved at most once: the row refuses a
     second, so there is one to find or none.
     """
-    reports = [(event, event.reported) for event in account
+    reports = [(event, reported) for event in account
                if isinstance(event, StatusChanged)
                and event.to_status is IncidentStatus.RESOLVED
-               and event.reported is not None]
+               and (reported := known(event.reported)) is not None]
     if not reports:
         return None
 
@@ -616,7 +617,7 @@ def _without_a_move_nothing_came_of(told: list[NarrationLine],
     """`told`, which is `kept` told, less a move of the walk's to act after
     which the walk did nothing."""
     moves_to_act = {event.id for event in kept
-                    if isinstance(event, StatusChanged) and event.reported is None
+                    if isinstance(event, StatusChanged) and known(event.reported) is None
                     and event.to_status is IncidentStatus.MITIGATING}
 
     return [line for position, line in enumerate(told)
@@ -1085,9 +1086,9 @@ def _what_each_deployment_changed(account: list[IncidentEvent]
                 said=event.said,
                 lists_every_file=event.lists_every_file,
                 comparison=event.comparison,
-                service=event.service,
+                service=known(event.service),
                 files=event.files,
-                deployed_at=event.deployed_at
+                deployed_at=known(event.deployed_at)
             )
 
     return list(read.values())

@@ -863,7 +863,8 @@ def _the_incident_needs_a_person(work: UnitOfWork,
         with atomic(work):
             narrating = StatusChanged(incident_id=incident_id,
                                       to_status=IncidentStatus.ESCALATED,
-                                      detail=f"the walk stopped without finishing: {reason}")
+                                      detail=f"the walk stopped without finishing: {reason}",
+                                      reported=None)
             escalated = run_queue_on(work).escalate_unless_ended(incident_id, at=narrating.at)
 
             if escalated:

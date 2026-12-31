@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections.abc import Collection
 from typing import Final
 
+from core.stored import known
 from evidence_contract import FLAG_KINDS, ChangeKind
 from incident_events import (
     ChangesRetrieved,
@@ -46,8 +47,9 @@ def what_it_rules_out(event: IncidentEvent) -> str:
         case ChangesRetrieved():
             found = {change.kind for change in event.changes}
             return _no_change_among(found)
-        case FlagChangesRetrieved() if (not event.changes and event.window_start is not None
-                                        and event.window_end is not None):
+        case FlagChangesRetrieved() if (not event.changes
+                                        and known(event.window_start) is not None
+                                        and known(event.window_end) is not None):
             return NO_FLAG_CHANGE_BY_ANYONE_ELSE
         case RolloutRead() if event.account.progress.has_converged:
             return NO_ROLLOUT_UNDER_WAY

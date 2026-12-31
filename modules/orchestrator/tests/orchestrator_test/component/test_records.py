@@ -733,7 +733,8 @@ def _a_status_change_for(incident_id: str,
     return StatusChanged(
         incident_id=incident_id,
         to_status=status,
-        detail=dont_care_detail
+        detail=dont_care_detail,
+        reported=None
     )
 
 
@@ -986,7 +987,8 @@ def test_a_step_run_again_that_takes_nothing_back_says_so_where_it_had_spoken(
     with connect_from_env() as conn:
         incident_id = incidents.create(conn, DONT_CARE_ALERT, at=utc_now())
         the_action = ActionTaken(incident_id=incident_id, hypothesis_id=None,
-                                 action_type=REVERT_FEATURE_FLAG, subject=DONT_CARE_FLAG)
+                                 action_type=REVERT_FEATURE_FLAG, subject=DONT_CARE_FLAG,
+                                 candidate_number=None)
         _inside_step(SOME_STEP, lambda: events.record(conn, the_action))
 
     records = Records(connect_from_env, publisher_for=events_into_connection)

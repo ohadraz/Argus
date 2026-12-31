@@ -139,7 +139,8 @@ def test_an_incident_whose_alert_cannot_be_read_is_still_told_and_so_is_the_next
         unreadable_id = incidents.create(conn, some_alert, at=utc_now())
         next_id = incidents.create(conn, another_alert, at=utc_now())
         opened = AlertAcknowledged(incident_id=unreadable_id, alert=some_alert, at=utc_now())
-        escalated = StatusChanged(incident_id=unreadable_id, to_status=IncidentStatus.ESCALATED)
+        escalated = StatusChanged(incident_id=unreadable_id, to_status=IncidentStatus.ESCALATED,
+                                  reported=None)
         the_next_opened = AlertAcknowledged(incident_id=next_id, alert=another_alert,
                                             at=utc_now())
 
@@ -169,7 +170,8 @@ def test_a_line_before_one_a_newer_release_wrote_is_said_and_the_relay_waits_aft
     with connect_from_env() as conn:
         incident_id = incidents.create(conn, some_alert, at=utc_now())
         opened = AlertAcknowledged(incident_id=incident_id, alert=some_alert, at=utc_now())
-        escalated = StatusChanged(incident_id=incident_id, to_status=IncidentStatus.ESCALATED)
+        escalated = StatusChanged(incident_id=incident_id, to_status=IncidentStatus.ESCALATED,
+                                  reported=None)
 
         Scenario() \
             .given(
@@ -327,7 +329,8 @@ def test_a_button_told_to_wait_goes_on_a_later_look_and_one_refused_is_written_d
 
     with connect_from_env() as conn:
         incident_id = incidents.create(conn, DONT_CARE_ALERT, at=utc_now())
-        resolved = StatusChanged(incident_id=incident_id, to_status=IncidentStatus.RESOLVED)
+        resolved = StatusChanged(incident_id=incident_id, to_status=IncidentStatus.RESOLVED,
+                                 reported=None)
 
         Scenario() \
             .given(

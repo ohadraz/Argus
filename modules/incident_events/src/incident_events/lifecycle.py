@@ -14,6 +14,7 @@ from typing import ClassVar, Final, Literal
 from conversation_contract import Report
 from core import Moment, SaidOutside
 from core.models import Alert, IncidentStatus
+from core.stored import NotRecorded
 
 from incident_events.actor import Actor
 from incident_events.event import Event
@@ -110,15 +111,14 @@ class StatusChanged(Event):
     a withdrawal or a resolution - and is `None` for every move the walk made
     itself. On the change rather than in a table beside it, because the account
     is where a reader looks, and a second record of who ended the incident is a
-    second one that can disagree with the first. A row written before anybody
-    could be named reads back with `None`, which is what it was: Argus's own
-    move, or one nobody recorded a name for.
+    second one that can disagree with the first. Where nobody recorded whether a
+    person moved it, every reader takes the move for Argus's own.
     """
 
     kind: Literal["status-changed"] = "status-changed"
     to_status: IncidentStatus
     detail: str | None = None
-    reported: Report | None = None
+    reported: Report | None | NotRecorded
 
 
 class StepRunAgain(Event):

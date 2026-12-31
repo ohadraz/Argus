@@ -11,7 +11,8 @@ from collections.abc import Iterable, Mapping
 from typing import Final
 
 from core import parse_iso, to_iso
-from core.stored import Stored, Upcaster
+from core.stored import Stored, Upcaster, saying_it_lacks
+from evidence_contract import DeploymentComparison
 
 from incident_events.event import Event
 from incident_events.investigation import (
@@ -22,9 +23,16 @@ from incident_events.investigation import (
     RetrievalRequested,
     RolloutRead,
 )
-from incident_events.lifecycle import AlertAcknowledged
+from incident_events.lifecycle import AlertAcknowledged, StatusChanged
 from incident_events.memory import SimilarIncidentsRecalled
-from incident_events.mitigation import ActionRecommended, ActionRefused, FlagChangesRetrieved
+from incident_events.mitigation import (
+    ActionRecommended,
+    ActionRefused,
+    ActionTaken,
+    CandidateSelected,
+    FlagChangesRetrieved,
+    VerdictReached,
+)
 
 # What the read tier's own word about a read opened with, where it was stored among
 # the lines the service logged.
@@ -136,9 +144,9 @@ def with_nothing_deployed_from_no_commit(raw: Stored) -> Stored:
 def with_no_moment_it_landed_at(raw: Stored) -> Stored:
     """What a deployment changed, stored before the answer said when that deployment
     landed, or could be that it changed the settings alone. It stands as it was written:
-    nothing it holds says which of the revision's deployments it is of, and saying
-    nothing of that is how it is read. The step is for the reader of the release before,
-    which cannot read the new answer."""
+    nothing it holds says which of the revision's deployments it is of, which a later step
+    says of it. The step is for the reader of the release before, which cannot read the
+    new answer."""
     return raw
 
 
@@ -284,28 +292,102 @@ def with_both_deploys_pages_apart(raw: Stored) -> Stored:
     return {**raw, "account": {**account, **between}}
 
 
+def with_what_a_deployment_read_never_recorded(raw: Stored) -> Stored:
+    """What a deployment changed, stored where a field it did not carry was read as empty.
+
+    Every answer was a diff before one could be anything else, so that it was compared is a
+    fact. Whose history it was, which files changed and when it landed are said to be not
+    recorded - and one with no files to give a reader claims to list none, since a file its
+    lines name would read as one no deploy changed."""
+    if not isinstance(raw, dict):
+        return raw
+
+    held = saying_it_lacks(_without_the_empty(raw, "service", "sides"),
+                           "service", "sides", "deployed_at")
+    no_files = raw.get("sides") is None
+
+    return {**held, "comparison": raw.get("comparison", DeploymentComparison.COMPARED.value),
+            "lists_every_file": False if no_files else raw.get("lists_every_file", False)}
+
+
+def with_the_window_it_never_recorded(raw: Stored) -> Stored:
+    """A read of the flags stored before it said the window it was read over."""
+    if not isinstance(raw, dict):
+        return raw
+
+    return saying_it_lacks(_without_the_empty(raw, "window_start", "window_end"),
+                           "window_start", "window_end")
+
+
+def with_the_candidate_it_never_numbered(raw: Stored) -> Stored:
+    """An action taken, refused or recommended, stored before a line said the number of the
+    candidate it was for. One that says there was none keeps its answer."""
+    return saying_it_lacks(raw, "candidate_number") if isinstance(raw, dict) else raw
+
+
+def with_the_candidate_it_moved_on_to(raw: Stored) -> Stored:
+    """A move to the next candidate, stored before it said that candidate's number. There
+    always was one, so an empty number is one nobody recorded."""
+    if not isinstance(raw, dict):
+        return raw
+
+    return saying_it_lacks(_without_the_empty(raw, "candidate_number"), "candidate_number")
+
+
+def with_the_action_it_never_named(raw: Stored) -> Stored:
+    """A verdict stored before it said which action it was about, for which candidate and
+    whether it was performed. Only a performed action's was announced then, so that it was
+    performed is a fact; the rest is said to be not recorded."""
+    if not isinstance(raw, dict):
+        return raw
+
+    return saying_it_lacks({"performed": True, **_without_the_empty(raw, "action_type")},
+                           "candidate_number", "action_type", "subject")
+
+
+def with_nobody_said_to_have_moved_it(raw: Stored) -> Stored:
+    """A move of the incident stored before one could name the person who reported it. One
+    that says no person did keeps its answer."""
+    return saying_it_lacks(raw, "reported") if isinstance(raw, dict) else raw
+
+
+def _without_the_empty(row: dict[str, Stored], *fields: str) -> dict[str, Stored]:
+    """`row` less each of `fields` it holds nothing in: for a field that every release that
+    carried it had a value for, whose `null` is no answer."""
+    return {name: value for name, value in row.items()
+            if not (name in fields and value is None)}
+
+
 # By the event rather than by the name of its kind, so a step cannot be kept
 # under a name no event has.
 STEPS_TAKEN: Final[Mapping[type[Event], tuple[Upcaster, ...]]] = {
     AlertAcknowledged: (of_no_said_urgency,),
+    StatusChanged: (with_nobody_said_to_have_moved_it,),
     RetrievalRequested: (read_whole,),
     LogsRetrieved: (read_whole, with_its_lines_dated),
     MetricsRetrieved: (with_every_figure_reported,),
     ChangesRetrieved: (with_each_deploy_s_pages_apart, from_before_who_gets_a_flag_was_read),
     DeploymentChangesRead: (with_nothing_deployed_from_no_commit, with_no_moment_it_landed_at,
                             with_what_became_of_each_file_as_the_host_said_it,
-                            with_no_file_said_to_be_moved),
+                            with_no_file_said_to_be_moved,
+                            with_what_a_deployment_read_never_recorded),
     RolloutRead: (looked_at, with_none_unavailable, with_none_replaced_alike,
                   with_both_deploys_pages_apart, from_before_who_gets_a_flag_was_read),
-    FlagChangesRetrieved: (from_before_who_gets_a_flag_was_read,),
+    FlagChangesRetrieved: (from_before_who_gets_a_flag_was_read,
+                           with_the_window_it_never_recorded),
+    CandidateSelected: (with_the_candidate_it_moved_on_to,),
+    ActionTaken: (with_the_candidate_it_never_numbered,),
+    VerdictReached: (with_the_action_it_never_named,),
     ActionRefused: (with_no_record_unread, with_no_metrics_unread,
                     with_no_flag_changed_only_since, with_no_service_back_first,
                     from_before_a_newer_deploy_refused,
                     with_no_action_tried_too_often,
                     from_before_a_blamed_deploy_was_compared,
                     from_before_a_ceiling_refused,
-                    from_before_a_change_of_who_gets_a_flag_refused),
-    ActionRecommended: (from_before_a_ceiling_was_recommended_raised,),
+                    from_before_a_change_of_who_gets_a_flag_refused,
+                    with_the_candidate_it_never_numbered),
+    ActionRecommended: (from_before_a_ceiling_was_recommended_raised,
+                        with_the_candidate_it_never_numbered),
     SimilarIncidentsRecalled: (from_before_a_recalled_rollback_said_its_revision,)
 }
 
@@ -318,29 +400,29 @@ HELD_AT: Final[Mapping[str, tuple[int, str]]] = {
     "agent-invoked": (1, "7406616bc981"),
     "awaiting-recovery": (1, "301505eeff8d"),
     "recovery-checked": (1, "3d6e84de8477"),
-    "status-changed": (1, "1435a6bbcfd9"),
+    "status-changed": (2, "9fc67d51c91a"),
     "retrieval-requested": (2, "96fe716b993b"),
     "metrics-retrieved": (2, "69c4f392b80a"),
     "logs-retrieved": (3, "66a09ec2d455"),
     "changes-retrieved": (3, "b419de9529e7"),
-    "deployment-changes-read": (5, "4f975484735d"),
+    "deployment-changes-read": (6, "f1d298214ee4"),
     "rollout-read": (6, "ad4b58401764"),
     "service-register-read": (1, "40a178ded5ec"),
     "channels-unread": (1, "35ede8a66c10"),
-    "flag-changes-retrieved": (2, "fe5ba30dfdce"),
+    "flag-changes-retrieved": (3, "bb87ecbe00ac"),
     "placement-recorded": (1, "a3f737680739"),
     "onset-detected": (1, "455f3f83e755"),
     "anchored-on-the-alarm": (1, "45ff7c27091a"),
     "hypothesis-formed": (1, "1e131eb28580"),
-    "candidate-selected": (1, "92abd192bbba"),
-    "action-refused": (10, "0c33079682d8"),
-    "action-recommended": (2, "6350ca9047dd"),
+    "candidate-selected": (2, "14a6805e906c"),
+    "action-refused": (11, "a9901e71402f"),
+    "action-recommended": (3, "17917860e9e3"),
     "alarm-disproven": (1, "ed9955cd5eff"),
     "platform-unavailable": (1, "8973ea529199"),
     "retrieval-unanswered": (1, "4de2959fad69"),
     "result-withheld": (1, "cf3cd5d54ca8"),
-    "action-taken": (1, "8e8a18efea5f"),
-    "verdict-reached": (1, "58178be466e6"),
+    "action-taken": (2, "aca2306be6eb"),
+    "verdict-reached": (2, "495f3522df62"),
     "mitigation-resumed": (1, "9416906d272c"),
     "change-undone": (1, "174e4bffe81d"),
     "fix-attempted": (1, "ba92c325dba9"),

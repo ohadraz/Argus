@@ -29,6 +29,7 @@ from argus_testkit import Assertion, Scenario, all_of, the_answer_was
 from conversation_contract import Meaning
 from core import new_id, parse_iso, to_iso
 from core.models import Alert, IncidentStatus, Reference
+from core.stored import NOT_RECORDED
 from evidence_contract import (
     AudienceChange,
     ChangeEvent,
@@ -447,7 +448,7 @@ def test_an_action_leads_to_no_row_where_the_history_holds_no_switch_of_its_flag
                 ]),
                 ActionTaken(incident_id=new_id(), hypothesis_id=new_id(),
                             action_type=REVERT_FEATURE_FLAG, subject=SOME_FLAG,
-                            enabled=False)])
+                            enabled=False, candidate_number=None)])
         ) \
         .when(lambda: [line.link_target
                        for line in build_story(an_action_on_a_flag_only_widened).narration
@@ -467,7 +468,8 @@ def test_an_action_leads_to_its_flag_where_the_flag_history_holds_it() -> None:
                 ]),
                 ActionTaken(incident_id=new_id(), hypothesis_id=new_id(),
                             action_type=REVERT_FEATURE_FLAG, subject=SOME_FLAG,
-                            enabled=False)])
+                            enabled=False,
+                            candidate_number=None)])
         ) \
         .when(lambda: build_story(an_action_on_a_flag_in_the_history)) \
         .then(_a_line_shown_points_at(f"#flag-{SOME_FLAG}"))
@@ -900,7 +902,9 @@ def _a_changes_read_showing_nothing() -> ChangesRetrieved:
 
 
 def _a_flag_history(changes: Sequence[RecordedFlagChange]) -> FlagChangesRetrieved:
-    return FlagChangesRetrieved(incident_id=new_id(), changes=list(changes))
+    return FlagChangesRetrieved(incident_id=new_id(), changes=list(changes),
+                                window_start=NOT_RECORDED,
+                                window_end=NOT_RECORDED)
 
 
 def _a_changes_read_showing_a_deploy_of(revision: str,
@@ -1044,7 +1048,8 @@ def _a_fix_proposed_as(pull_request: OpenedPullRequest) -> IncidentEvent:
 
 
 def _an_escalation_with(detail: str) -> IncidentEvent:
-    return StatusChanged(incident_id=new_id(), to_status=IncidentStatus.ESCALATED, detail=detail)
+    return StatusChanged(incident_id=new_id(), to_status=IncidentStatus.ESCALATED, detail=detail,
+                         reported=None)
 
 
 def _a_postmortem_written(cause: str) -> PostmortemWritten:

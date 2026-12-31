@@ -30,7 +30,7 @@ from argus_testkit import (
 )
 from core import Fence, new_id, utc_now
 from core.models import Alert
-from core.stored import NewerShape, RowUnreadable, Shapes, Stored
+from core.stored import NOT_RECORDED, NewerShape, RowUnreadable, Shapes, Stored
 from evidence_contract import DatedEntry
 from incident_events import (
     EVENT_SHAPES,
@@ -593,7 +593,8 @@ def _called_in(incident_id: str) -> IncidentEvent:
 
 def _an_action(incident_id: str) -> IncidentEvent:
     return ActionTaken(incident_id=incident_id, hypothesis_id=DONT_CARE_CANDIDATE,
-                       action_type=REVERT_FEATURE_FLAG, subject="kuki-flag")
+                       action_type=REVERT_FEATURE_FLAG, subject="kuki-flag",
+                       candidate_number=None)
 
 
 def _waiting(incident_id: str) -> IncidentEvent:
@@ -618,7 +619,11 @@ def _a_read_unanswered(incident_id: str) -> IncidentEvent:
 
 def _a_verdict(incident_id: str) -> IncidentEvent:
     return VerdictReached(incident_id=incident_id, hypothesis_id=DONT_CARE_CANDIDATE,
-                          outcome=Verdict.PLATFORM_UNREACHABLE)
+                          outcome=Verdict.PLATFORM_UNREACHABLE,
+                          candidate_number=None,
+                          action_type=NOT_RECORDED,
+                          subject=NOT_RECORDED,
+                          performed=True)
 
 
 def _a_platform_gone(incident_id: str) -> IncidentEvent:
@@ -628,7 +633,8 @@ def _a_platform_gone(incident_id: str) -> IncidentEvent:
 
 def _a_refusal(incident_id: str) -> IncidentEvent:
     return ActionRefused(incident_id=incident_id, hypothesis_id=DONT_CARE_CANDIDATE,
-                         refusal=Refusal.SUBJECT_ALREADY_OPEN)
+                         refusal=Refusal.SUBJECT_ALREADY_OPEN,
+                         candidate_number=None)
 
 
 @pytest.mark.integration

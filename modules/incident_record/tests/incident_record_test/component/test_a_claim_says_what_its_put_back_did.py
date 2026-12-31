@@ -6,6 +6,7 @@ from __future__ import annotations
 import pytest
 from argus_testkit import Scenario, the_answer_was
 from core import utc_now
+from core.stored import NOT_RECORDED
 from incident_events import VerdictReached
 from incident_record import AttemptsOnRecord, events_into_connection
 from incident_record.repository import hypotheses, taken_actions
@@ -42,7 +43,11 @@ def test_a_settled_claim_says_what_its_put_back_did(undone: Undone | None) -> No
             left_behind_known=True, undone=undone, reconciliation_put_back=None, learnt=None,
             untold=None,
             narrating=VerdictReached(incident_id=incident_id, hypothesis_id=a_candidate.id,
-                                     outcome=Verdict.REFUTED)
+                                     outcome=Verdict.REFUTED,
+                                     candidate_number=None,
+                                     action_type=NOT_RECORDED,
+                                     subject=NOT_RECORDED,
+                                     performed=True)
         )
 
         return _the_claim_on(ledger, a_candidate).undone

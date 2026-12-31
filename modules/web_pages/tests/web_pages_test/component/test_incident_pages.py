@@ -2913,7 +2913,8 @@ def test_a_claim_refused_for_another_incident_s_open_subject_leads_to_that_incid
         incident_id = incidents.create(conn, DONT_CARE_ALERT, at=utc_now())
         events.record(conn, ActionRefused(incident_id=incident_id, hypothesis_id=None,
                                           refusal=Refusal.SUBJECT_ALREADY_OPEN,
-                                          open_in=another_incident))
+                                          open_in=another_incident,
+                                          candidate_number=None))
 
     Scenario() \
         .given(

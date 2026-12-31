@@ -307,7 +307,8 @@ def _taken_up(incident_id: str, connections: Connections) -> None:
     the move."""
     taking_up = StatusChanged(incident_id=incident_id,
                               to_status=IncidentStatus.INVESTIGATING,
-                              detail="a worker took the incident up")
+                              detail="a worker took the incident up",
+                              reported=None)
 
     with connections() as work:
         taken_up = the_walks_writes_on(work).transition(

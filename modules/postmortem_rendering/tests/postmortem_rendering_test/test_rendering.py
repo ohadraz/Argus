@@ -255,7 +255,8 @@ def test_argus_s_escalation_on_the_record_reaches_the_head() -> None:
     Scenario() \
         .given(
             some_events := [StatusChanged(incident_id=new_id(), at=DONT_CARE_MOMENT,
-                                          to_status=IncidentStatus.ESCALATED, detail=None)]
+                                          to_status=IncidentStatus.ESCALATED, detail=None,
+                                          reported=None)]
         ) \
         .when(
             lambda: render(a_postmortem(resolution=[]), an_alert(), some_events,

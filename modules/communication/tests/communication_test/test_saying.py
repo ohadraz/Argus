@@ -310,7 +310,8 @@ def test_the_escalation_a_proposed_fix_left_says_it_by_its_name_too() -> None:
         .when(lambda: _said_to(
             a_destination,
             StatusChanged(incident_id=SOME_INCIDENT, to_status=IncidentStatus.ESCALATED,
-                          detail=f"a draft pull request is open at {A_PULL_REQUEST.url}"),
+                          detail=f"a draft pull request is open at {A_PULL_REQUEST.url}",
+                          reported=None),
             Register.ANNOUNCED)) \
         .then(all_of(
             _the_line_says(chat, f"open at {its_name}"),
@@ -433,7 +434,8 @@ def test_a_move_that_still_takes_a_resolution_leaves_its_offer_and_takes_a_withd
         .given(a_destination := _the_war_room(chat, _a_record(WITH_AN_OFFER_OF_EACH_KIND))) \
         .when(lambda: _said_to(
             a_destination,
-            StatusChanged(incident_id=SOME_INCIDENT, to_status=IncidentStatus.MITIGATED),
+            StatusChanged(incident_id=SOME_INCIDENT, to_status=IncidentStatus.MITIGATED,
+                          reported=None),
             Register.ANNOUNCED)) \
         .then(_these_were_rewritten_to_say(chat, "MITIGATED", [AN_OFFER_TO_WITHDRAW]))
 
@@ -447,7 +449,8 @@ def test_a_move_that_still_takes_a_resolution_leaves_the_offer_standing() -> Non
         .given(a_destination := _the_war_room(chat, _a_record(WITH_AN_OFFER_TO_RESOLVE))) \
         .when(lambda: _said_to(
             a_destination,
-            StatusChanged(incident_id=SOME_INCIDENT, to_status=IncidentStatus.MITIGATED),
+            StatusChanged(incident_id=SOME_INCIDENT, to_status=IncidentStatus.MITIGATED,
+                          reported=None),
             Register.ANNOUNCED)) \
         .then(_nothing_was_rewritten(chat))
 
@@ -821,11 +824,13 @@ def _the_onset() -> IncidentEvent:
 
 def _the_action() -> IncidentEvent:
     return ActionTaken(incident_id=SOME_INCIDENT, hypothesis_id=None,
-                       action_type=REVERT_FEATURE_FLAG, subject=SOME_FLAG, enabled=False)
+                       action_type=REVERT_FEATURE_FLAG, subject=SOME_FLAG, enabled=False,
+                       candidate_number=None)
 
 
 def _the_incident_ending() -> IncidentEvent:
-    return StatusChanged(incident_id=SOME_INCIDENT, to_status=IncidentStatus.RESOLVED)
+    return StatusChanged(incident_id=SOME_INCIDENT, to_status=IncidentStatus.RESOLVED,
+                         reported=None)
 
 
 def _the_write_up() -> IncidentEvent:

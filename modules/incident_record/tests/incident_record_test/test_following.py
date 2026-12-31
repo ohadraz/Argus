@@ -55,7 +55,8 @@ def test_the_log_hands_back_what_was_published_after_a_place(
                     conn,
                     AgentInvoked(incident_id=incident_id, agent=Actor.INVESTIGATOR),
                     OnsetDetected(incident_id=incident_id, onset="2026-08-30T10:03:00Z"),
-                    StatusChanged(incident_id=incident_id, to_status=IncidentStatus.RESOLVED)
+                    StatusChanged(incident_id=incident_id, to_status=IncidentStatus.RESOLVED,
+                                  reported=None)
                 ))
             ) \
             .when(lambda: the_log(THE_BEGINNING, A_GENEROUS_BATCH)) \

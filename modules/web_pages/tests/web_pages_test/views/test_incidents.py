@@ -97,7 +97,8 @@ def test_an_attempt_is_dated_by_its_announcement_as_the_postmortem_dates_it() ->
                                              hypothesis_id=some_candidate.id,
                                              action_type="revert-feature-flag",
                                              subject="dont-care",
-                                             at=announced_at)]
+                                             at=announced_at,
+                                             candidate_number=None)]
         ) \
         .when(lambda: build_incident_detail(
             an_incident,

@@ -25,6 +25,7 @@ from communication.policy import Register, how_it_is_said
 from conversation_contract import Meaning, Standing
 from core import new_id, to_iso
 from core.models import Alert, IncidentStatus, a_chat_message
+from core.stored import NOT_RECORDED
 from fix_contract import FixOutcome, OpenedPullRequest
 from incident_events import (
     ActionRecommended,
@@ -168,7 +169,8 @@ def test_a_claim_refused_for_a_subject_already_open_is_said_in_the_incident_s_co
         incident_id=AN_INCIDENT,
         hypothesis_id=new_id(),
         refusal=Refusal.SUBJECT_ALREADY_OPEN,
-        open_in=ANOTHER_INCIDENT
+        open_in=ANOTHER_INCIDENT,
+        candidate_number=None
     )
 
     Scenario() \
@@ -189,7 +191,8 @@ def test_an_incident_ending_is_announced(ending: IncidentStatus) -> None:
     Scenario() \
         .given(
             an_incident_ending := StatusChanged(incident_id=AN_INCIDENT,
-                                                to_status=ending)
+                                                to_status=ending,
+                                                reported=None)
         ) \
         .when(lambda: how_it_is_said(an_incident_ending)) \
         .then(_it_is_said(Register.ANNOUNCED))
@@ -393,7 +396,8 @@ def test_a_move_that_is_not_an_ending_stays_in_the_conversation(
     Scenario() \
         .given(
             an_incident_moving := StatusChanged(incident_id=AN_INCIDENT,
-                                                to_status=move)
+                                                to_status=move,
+                                                reported=None)
         ) \
         .when(lambda: how_it_is_said(an_incident_moving)) \
         .then(_it_is_said(Register.FOLLOWED))
@@ -604,7 +608,9 @@ def _everything_argus_read() -> list[IncidentEvent]:
             window_end=to_iso(DONT_CARE_WINDOW_END),
             changes=[]
         ),
-        FlagChangesRetrieved(incident_id=AN_INCIDENT, changes=[]),
+        FlagChangesRetrieved(incident_id=AN_INCIDENT, changes=[],
+                             window_start=NOT_RECORDED,
+                             window_end=NOT_RECORDED),
         ChannelsUnread(incident_id=AN_INCIDENT, channels=[]),
         RecoveryChecked(incident_id=AN_INCIDENT,
                         minute=DONT_CARE_MINUTE,
@@ -653,20 +659,23 @@ def _what_argus_found_and_did() -> list[IncidentEvent]:
         ActionRefused(
             incident_id=AN_INCIDENT,
             hypothesis_id=new_id(),
-            refusal=Refusal.NOT_A_GENERIC_MITIGATION
+            refusal=Refusal.NOT_A_GENERIC_MITIGATION,
+            candidate_number=None
         ),
         ActionRecommended(
             incident_id=AN_INCIDENT,
             hypothesis_id=new_id(),
             action_type=REVERT_FEATURE_FLAG,
-            subject=DONT_CARE_FLAG
+            subject=DONT_CARE_FLAG,
+            candidate_number=None
         ),
         ActionTaken(
             incident_id=AN_INCIDENT,
             hypothesis_id=None,
             action_type=REVERT_FEATURE_FLAG,
             subject=DONT_CARE_FLAG,
-            enabled=False
+            enabled=False,
+            candidate_number=None
         ),
         AwaitingRecovery(
             incident_id=AN_INCIDENT,
@@ -675,7 +684,11 @@ def _what_argus_found_and_did() -> list[IncidentEvent]:
         ),
         VerdictReached(incident_id=AN_INCIDENT,
                        hypothesis_id=None,
-                       outcome=Verdict.CONFIRMED),
+                       outcome=Verdict.CONFIRMED,
+                       candidate_number=None,
+                       action_type=NOT_RECORDED,
+                       subject=NOT_RECORDED,
+                       performed=True),
         ChangeUndone(
             incident_id=AN_INCIDENT,
             subject=DONT_CARE_FLAG,

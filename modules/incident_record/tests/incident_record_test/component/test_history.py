@@ -99,7 +99,8 @@ def test_a_written_up_incident_holds_its_alert_its_stored_postmortem_and_its_acc
         incident_id = an_incident_created_for(conn, some_alert)
         said_first = AlertAcknowledged(incident_id=incident_id, alert=some_alert)
         said_last = StatusChanged(incident_id=incident_id, to_status=IncidentStatus.RESOLVED,
-                                  at=said_first.at - timedelta(minutes=1))
+                                  at=said_first.at - timedelta(minutes=1),
+                                  reported=None)
         events.record(conn, said_first)
         events.record(conn, said_last)
         postmortems.record(conn, incident_id, a_document, at=utc_now())

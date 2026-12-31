@@ -14,7 +14,7 @@ from dataclasses import dataclass
 from typing import Annotated, Final, get_args
 
 from core.models import IncidentStatus
-from core.stored import NewerShape, Shapes, Stored, Unreadable, up_to_date
+from core.stored import NewerShape, Shapes, Stored, Unreadable, known, up_to_date
 from pydantic import BaseModel, Field, TypeAdapter
 
 from incident_events.conversation import (
@@ -189,7 +189,7 @@ def the_escalations(recorded: Sequence[IncidentEvent]) -> list[StatusChanged]:
     return [event for event in recorded
             if isinstance(event, StatusChanged)
             and event.to_status is IncidentStatus.ESCALATED
-            and event.reported is None]
+            and known(event.reported) is None]
 
 
 class RecordedEvent(BaseModel):

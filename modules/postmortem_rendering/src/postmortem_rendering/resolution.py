@@ -13,6 +13,7 @@ from collections.abc import Sequence
 from datetime import datetime
 
 from core.models import IncidentStatus
+from core.stored import known
 from incident_events import IncidentEvent, StatusChanged, the_escalations
 from narration import where_a_report_came_from
 from pydantic import BaseModel, ConfigDict
@@ -57,10 +58,10 @@ def the_reported_resolution(recorded: Sequence[IncidentEvent]) -> ReportedResolu
     The last, though an incident is resolved at most once: the row refuses a
     second, so there is one to find or none.
     """
-    resolutions = [(event.at, event.reported) for event in recorded
+    resolutions = [(event.at, reported) for event in recorded
                    if isinstance(event, StatusChanged)
                    and event.to_status is IncidentStatus.RESOLVED
-                   and event.reported is not None]
+                   and (reported := known(event.reported)) is not None]
 
     if not resolutions:
         return None

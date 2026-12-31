@@ -14,6 +14,7 @@ import pytest
 from argus_testkit import Scenario, the_answer_was
 from core import new_id
 from core.models import IncidentStatus
+from core.stored import NOT_RECORDED, NotRecorded
 from incident_events import IncidentEvent, StatusChanged
 from postmortem_rendering.resolution import (
     Escalation,
@@ -46,12 +47,16 @@ def test_a_person_s_resolution_says_who_from_where_when_and_what_they_wrote() ->
 
 
 @pytest.mark.unit
-def test_an_incident_argus_ended_itself_has_no_reported_resolution() -> None:
+@pytest.mark.parametrize("nobody", [None, NOT_RECORDED], ids=["nobody", "not-recorded"])
+def test_an_incident_argus_ended_itself_has_no_reported_resolution(
+        nobody: NotRecorded | None) -> None:
     # Argus's own move to resolved names nobody, and a page saying "resolved
-    # by" with no name would read as one lost.
+    # by" with no name would read as one lost. One nobody recorded a name for is
+    # taken for Argus's own.
     Scenario() \
         .given(
-            some_events := [StatusChanged(incident_id=new_id(), to_status=IncidentStatus.RESOLVED)]
+            some_events := [StatusChanged(incident_id=new_id(), to_status=IncidentStatus.RESOLVED,
+                                          reported=nobody)]
         ) \
         .when(
             lambda: the_reported_resolution(some_events)
@@ -102,7 +107,8 @@ def test_argus_s_escalation_says_when_and_why() -> None:
         .given(
             some_events := [StatusChanged(incident_id=new_id(), at=some_moment,
                                           to_status=IncidentStatus.ESCALATED,
-                                          detail="a draft pull request is open")]
+                                          detail="a draft pull request is open",
+                                          reported=None)]
         ) \
         .when(
             lambda: the_escalation(some_events)
@@ -116,7 +122,8 @@ def test_argus_s_escalation_says_when_and_why() -> None:
 def test_an_incident_never_escalated_has_no_escalation() -> None:
     Scenario() \
         .given(
-            some_events := [StatusChanged(incident_id=new_id(), to_status=IncidentStatus.MITIGATED)]
+            some_events := [StatusChanged(incident_id=new_id(), to_status=IncidentStatus.MITIGATED,
+                                          reported=None)]
         ) \
         .when(
             lambda: the_escalation(some_events)

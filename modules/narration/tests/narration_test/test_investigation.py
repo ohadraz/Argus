@@ -14,6 +14,7 @@ from anomaly import THE_JUDGED_SIGNALS
 from argus_testkit import Scenario, all_of
 from conversation_contract import Standing
 from core import new_id, to_iso
+from core.stored import NOT_RECORDED
 from evidence_contract import (
     RULE_READING_FIELD,
     DatedEntry,
@@ -312,7 +313,12 @@ def test_a_read_of_what_a_deployment_changed_names_the_deployment() -> None:
     # reader of the page is given of it is which deployment was looked into.
     dont_care_what_the_diff_said = ["some line of the diff"]
     some_read = DeploymentChangesRead(incident_id=new_id(), revision=SOME_REVISION,
-                                      said=dont_care_what_the_diff_said)
+                                      said=dont_care_what_the_diff_said,
+                                      lists_every_file=False,
+                                      comparison=DeploymentComparison.COMPARED,
+                                      service=NOT_RECORDED,
+                                      sides=NOT_RECORDED,
+                                      deployed_at=None)
 
     Scenario() \
         .given(some_read) \
@@ -342,7 +348,10 @@ def test_a_read_that_is_no_diff_of_that_deployment_says_why_and_claims_no_diff_r
     dont_care_what_the_diff_said = ["dont care"]
     some_read = DeploymentChangesRead(incident_id=new_id(), revision=SOME_REVISION,
                                       said=dont_care_what_the_diff_said, comparison=comparison,
-                                      service=SOME_SERVICE)
+                                      service=SOME_SERVICE,
+                                      lists_every_file=False,
+                                      sides=NOT_RECORDED,
+                                      deployed_at=None)
 
     Scenario() \
         .given(some_read) \

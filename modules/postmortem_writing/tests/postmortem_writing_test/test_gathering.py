@@ -31,6 +31,7 @@ from core.models import (
     a_chat_message,
     a_chat_thread,
 )
+from core.stored import NOT_RECORDED
 from evidence_contract import (
     LATENCIES,
     THE_MEMORY,
@@ -380,7 +381,8 @@ def test_a_line_that_formed_candidates_names_them_among_the_evidence_s_own() -> 
                     _said_formed(the_first),
                     _said_formed(the_second),
                     StatusChanged(incident_id=DONT_CARE_INCIDENT_ID,
-                                  to_status=IncidentStatus.INVESTIGATING),
+                                  to_status=IncidentStatus.INVESTIGATING,
+                                  reported=None),
                     _said_formed(the_second_rounds)
                 ]
             )
@@ -958,7 +960,9 @@ def test_a_flag_change_only_the_walk_read_is_carried_once_in_its_place_in_time()
                 ),
                 FlagChangesRetrieved(
                     incident_id=DONT_CARE_INCIDENT_ID,
-                    changes=[the_flip_only_the_walk_read, the_flip]
+                    changes=[the_flip_only_the_walk_read, the_flip],
+                    window_start=NOT_RECORDED,
+                    window_end=NOT_RECORDED
                 )
             ])
         ) \
@@ -993,7 +997,9 @@ def test_a_flag_change_only_the_walk_read_is_carried_as_the_walk_s_alone() -> No
                 ),
                 FlagChangesRetrieved(
                     incident_id=DONT_CARE_INCIDENT_ID,
-                    changes=[the_flip_only_the_walk_read, the_flip]
+                    changes=[the_flip_only_the_walk_read, the_flip],
+                    window_start=NOT_RECORDED,
+                    window_end=NOT_RECORDED
                 )
             ])
         ) \
@@ -1015,8 +1021,12 @@ def test_a_flag_change_two_of_the_walk_s_reads_held_is_carried_once() -> None:
     Scenario() \
         .given(
             an_incident := an_ended_incident(followed_by=[
-                FlagChangesRetrieved(incident_id=DONT_CARE_INCIDENT_ID, changes=[the_flip]),
-                FlagChangesRetrieved(incident_id=DONT_CARE_INCIDENT_ID, changes=[the_flip])
+                FlagChangesRetrieved(incident_id=DONT_CARE_INCIDENT_ID, changes=[the_flip],
+                                     window_start=NOT_RECORDED,
+                                     window_end=NOT_RECORDED),
+                FlagChangesRetrieved(incident_id=DONT_CARE_INCIDENT_ID, changes=[the_flip],
+                                     window_start=NOT_RECORDED,
+                                     window_end=NOT_RECORDED)
             ])
         ) \
         .when(
@@ -1041,7 +1051,9 @@ def test_the_changes_only_the_walk_read_are_carried_in_time_order() -> None:
         .given(
             an_incident := an_ended_incident(followed_by=[
                 FlagChangesRetrieved(incident_id=DONT_CARE_INCIDENT_ID,
-                                     changes=[the_later_flip, the_earlier_flip])
+                                     changes=[the_later_flip, the_earlier_flip],
+                                     window_start=NOT_RECORDED,
+                                     window_end=NOT_RECORDED)
             ])
         ) \
         .when(
@@ -1113,7 +1125,9 @@ def test_a_flag_change_from_once_the_walk_had_acted_is_not_carried() -> None:
                 followed_by=[
                     FlagChangesRetrieved(
                         incident_id=DONT_CARE_INCIDENT_ID,
-                        changes=[the_flip, the_walks_own_revert]
+                        changes=[the_flip, the_walks_own_revert],
+                        window_start=NOT_RECORDED,
+                        window_end=NOT_RECORDED
                     )
                 ]
             )
@@ -1237,7 +1251,9 @@ def test_a_flag_history_read_says_whether_anything_but_the_walks_own_came_back(
                     FlagChangesRetrieved(
                         incident_id=DONT_CARE_INCIDENT_ID,
                         changes=[FlagChange(flag=SOME_FLAG, enabled=True, occurred_at=parse_iso(at))
-                                 for at in toggled_at])
+                                 for at in toggled_at],
+                        window_start=NOT_RECORDED,
+                        window_end=NOT_RECORDED)
                 ]
             )
         ) \
@@ -1357,9 +1373,17 @@ def test_the_evidence_carries_whether_each_deployment_read_was_compared() -> Non
             an_incident := an_ended_incident(followed_by=[
                 DeploymentChangesRead(
                     incident_id=DONT_CARE_INCIDENT_ID, revision="7c3ca00", said=["dont care"],
-                    comparison=DeploymentComparison.NOTHING_BEFORE_IT, service="io-shop"),
+                    comparison=DeploymentComparison.NOTHING_BEFORE_IT, service="io-shop",
+                    lists_every_file=False,
+                    sides=NOT_RECORDED,
+                    deployed_at=None),
                 DeploymentChangesRead(
-                    incident_id=DONT_CARE_INCIDENT_ID, revision="1a2b3c4", said=["dont care"])
+                    incident_id=DONT_CARE_INCIDENT_ID, revision="1a2b3c4", said=["dont care"],
+                    lists_every_file=False,
+                    comparison=DeploymentComparison.COMPARED,
+                    service=NOT_RECORDED,
+                    sides=NOT_RECORDED,
+                    deployed_at=None)
             ])
         ) \
         .when(
@@ -1384,7 +1408,11 @@ def test_the_evidence_carries_when_each_deployment_read_landed() -> None:
             an_incident := an_ended_incident(followed_by=[
                 DeploymentChangesRead(
                     incident_id=DONT_CARE_INCIDENT_ID, revision="dont-care", said=["dont care"],
-                    deployed_at=some_moment)
+                    deployed_at=some_moment,
+                    lists_every_file=False,
+                    comparison=DeploymentComparison.COMPARED,
+                    service=NOT_RECORDED,
+                    sides=NOT_RECORDED)
             ])
         ) \
         .when(
@@ -1393,6 +1421,32 @@ def test_the_evidence_carries_when_each_deployment_read_landed() -> None:
         ) \
         .then(
             the_answer_was([some_moment])
+        )
+
+
+@pytest.mark.unit
+def test_what_a_deployment_read_never_recorded_is_carried_as_nothing_said() -> None:
+    # An investigation read by an earlier release and written up by this one.
+    some_revision = "1a2b3c4"
+    some_lines = ["modified deploy/values.yaml"]
+
+    Scenario() \
+        .given(
+            an_incident := an_ended_incident(followed_by=[
+                DeploymentChangesRead(
+                    incident_id=DONT_CARE_INCIDENT_ID, revision=some_revision, said=some_lines,
+                    lists_every_file=False, comparison=DeploymentComparison.COMPARED,
+                    service=NOT_RECORDED, sides=NOT_RECORDED, deployed_at=NOT_RECORDED)
+            ])
+        ) \
+        .when(
+            lambda: gather_evidence(DONT_CARE_INCIDENT_ID, an_incident).deployment_changes
+        ) \
+        .then(
+            the_answer_was([DeploymentChangesRecord(
+                revision=some_revision, said=some_lines, lists_every_file=False,
+                comparison=DeploymentComparison.COMPARED, service=None, deployed_at=None,
+                files=[])])
         )
 
 
@@ -1838,7 +1892,12 @@ def test_a_read_of_what_a_deployment_changed_is_a_line_of_the_timeline() -> None
         .given(
             some_read := DeploymentChangesRead(incident_id=DONT_CARE_INCIDENT_ID,
                                                revision="some-revision",
-                                               said=["some line of the diff"]),
+                                               said=["some line of the diff"],
+                                               lists_every_file=False,
+                                               comparison=DeploymentComparison.COMPARED,
+                                               service=NOT_RECORDED,
+                                               sides=NOT_RECORDED,
+                                               deployed_at=None),
             an_incident := an_ended_incident(followed_by=[some_read])
         ) \
         .when(
@@ -2179,6 +2238,22 @@ def test_a_recovery_argus_confirmed_and_a_later_resolution_are_both_carried() ->
 
 
 @pytest.mark.unit
+def test_a_resolution_nobody_recorded_a_reporter_of_is_no_person_s_report() -> None:
+    Scenario() \
+        .given(
+            an_incident := an_ended_incident(followed_by=[
+                StatusChanged(incident_id=DONT_CARE_INCIDENT_ID,
+                              to_status=IncidentStatus.RESOLVED, reported=NOT_RECORDED)])
+        ) \
+        .when(
+            lambda: gather_evidence(DONT_CARE_INCIDENT_ID, an_incident)
+        ) \
+        .then(
+            _carries_no_report()
+        )
+
+
+@pytest.mark.unit
 def test_an_ending_argus_reached_itself_dates_no_recovery() -> None:
     # Only a person's report stands in for a measurement. Argus's own move to an
     # ending is not a claim that the service came back, and the document
@@ -2266,7 +2341,8 @@ def test_an_incident_argus_escalated_is_said_to_have_been_handed_to_a_person() -
     Scenario() \
         .given(
             the_escalation := StatusChanged(incident_id=DONT_CARE_INCIDENT_ID,
-                                            to_status=IncidentStatus.ESCALATED),
+                                            to_status=IncidentStatus.ESCALATED,
+                                            reported=None),
             an_incident := an_ended_incident(followed_by=[the_escalation])
         ) \
         .when(
@@ -2351,7 +2427,8 @@ def test_an_action_left_for_a_person_is_said_as_an_instruction() -> None:
             the_recommendation := ActionRecommended(incident_id=DONT_CARE_INCIDENT_ID,
                                                     hypothesis_id=None,
                                                     action_type=ROLL_BACK_DEPLOYMENT,
-                                                    subject=some_service),
+                                                    subject=some_service,
+                                                    candidate_number=None),
             an_incident := an_ended_incident(followed_by=[the_recommendation])
         ) \
         .when(
@@ -2373,7 +2450,8 @@ def test_a_scale_out_a_ceiling_held_back_leaves_the_ceiling_to_be_raised() -> No
                                                     hypothesis_id=None,
                                                     action_type=SCALE_OUT,
                                                     subject=some_service,
-                                                    autoscaler_ceiling=some_ceiling),
+                                                    autoscaler_ceiling=some_ceiling,
+                                                    candidate_number=None),
             an_incident := an_ended_incident(followed_by=[the_recommendation])
         ) \
         .when(
@@ -2397,11 +2475,13 @@ def test_of_two_actions_left_for_a_person_the_last_is_still_owed() -> None:
                 ActionRecommended(incident_id=DONT_CARE_INCIDENT_ID,
                                   hypothesis_id=None,
                                   action_type=ROLL_BACK_DEPLOYMENT,
-                                  subject=an_earlier_subject),
+                                  subject=an_earlier_subject,
+                                  candidate_number=None),
                 ActionRecommended(incident_id=DONT_CARE_INCIDENT_ID,
                                   hypothesis_id=None,
                                   action_type=ROLL_BACK_DEPLOYMENT,
-                                  subject=the_subject_still_owed)
+                                  subject=the_subject_still_owed,
+                                  candidate_number=None)
             ])
         ) \
         .when(
@@ -2441,7 +2521,8 @@ def test_a_refusal_naming_the_service_that_failed_names_it_to_the_document() -> 
             the_refusal := ActionRefused(incident_id=DONT_CARE_INCIDENT_ID,
                                          hypothesis_id=None,
                                          refusal=Refusal.SOMEBODY_ELSES_SERVICE,
-                                         dependency=some_provider),
+                                         dependency=some_provider,
+                                         candidate_number=None),
             an_incident := an_ended_incident(followed_by=[the_refusal])
         ) \
         .when(
@@ -2472,11 +2553,13 @@ def test_of_two_refusals_naming_a_service_that_failed_the_last_is_whose_it_was()
                 ActionRefused(incident_id=DONT_CARE_INCIDENT_ID,
                               hypothesis_id=None,
                               refusal=Refusal.SOMEBODY_ELSES_SERVICE,
-                              dependency=a_provider_blamed_first),
+                              dependency=a_provider_blamed_first,
+                              candidate_number=None),
                 ActionRefused(incident_id=DONT_CARE_INCIDENT_ID,
                               hypothesis_id=None,
                               refusal=Refusal.SOMEBODY_ELSES_SERVICE,
-                              dependency=the_provider_that_failed)
+                              dependency=the_provider_that_failed,
+                              candidate_number=None)
             ])
         ) \
         .when(
@@ -3674,7 +3757,8 @@ def test_the_evidence_points_at_each_line_saying_the_gate_refused_to_act() -> No
             an_incident := an_ended_incident(followed_by=[
                 ActionRefused(incident_id=DONT_CARE_INCIDENT_ID, hypothesis_id=None,
                               refusal=Refusal.WOULD_UNDO_A_MEANT_CHANGE,
-                              at=parse_iso(the_refusal))
+                              at=parse_iso(the_refusal),
+                              candidate_number=None)
             ])
         ) \
         .when(
@@ -3703,7 +3787,8 @@ def test_a_claim_refused_for_an_open_subject_is_a_declined_step_said_in_its_own_
                 ActionRefused(incident_id=DONT_CARE_INCIDENT_ID, hypothesis_id=None,
                               refusal=Refusal.SUBJECT_ALREADY_OPEN,
                               open_in=another_incident,
-                              at=parse_iso(the_refusal))
+                              at=parse_iso(the_refusal),
+                              candidate_number=None)
             ])
         ) \
         .when(
@@ -4197,7 +4282,9 @@ def test_what_a_refuted_action_s_undo_did_reaches_the_timeline() -> None:
                                            outcome=Verdict.REFUTED,
                                            action_type=REVERT_FEATURE_FLAG,
                                            subject=some_flag, undone=Undone.RESTORED,
-                                           undone_detail=some_put_back),
+                                           undone_detail=some_put_back,
+                                           candidate_number=None,
+                                           performed=True),
             an_incident := an_ended_incident(followed_by=[some_verdict])
         ) \
         .when(
@@ -4685,7 +4772,8 @@ def _a_pin_taken(application: str, card: str, *, announced: bool) -> _Attempt:
                            action_type=PIN_TO_ACCELERATOR,
                            subject=application,
                            accelerator=card,
-                           at=DONT_CARE_TAKEN_AT)
+                           at=DONT_CARE_TAKEN_AT,
+                           candidate_number=None)
 
     return _Attempt(candidate, the_pin, said=(its_line,) if announced else ())
 
@@ -4719,7 +4807,8 @@ def _an_action_claimed_then_taken(taken_at: datetime,
                     hypothesis_id=candidate.id,
                     action_type=REVERT_FEATURE_FLAG,
                     subject=SOME_FLAG,
-                    at=taken_at),))
+                    at=taken_at,
+                    candidate_number=None),))
 
 
 def _an_action_claimed_then_not_performed(verdict_at: datetime) -> _Attempt:
@@ -4740,7 +4829,8 @@ def _an_action_claimed_then_not_performed(verdict_at: datetime) -> _Attempt:
                        subject="dont-care",
                        performed=False,
                        judged=False,
-                       at=verdict_at),))
+                       at=verdict_at,
+                       candidate_number=None),))
 
 
 def _a_candidate_acted_on(subject: str, outcome: Verdict, taken_at: str) -> _Attempt:
@@ -4760,7 +4850,8 @@ def _announced(attempt: _Attempt, at: str) -> ActionTaken:
                        hypothesis_id=attempt.candidate.id,
                        action_type=REVERT_FEATURE_FLAG,
                        subject=attempt.action.subject,
-                       at=parse_iso(at))
+                       at=parse_iso(at),
+                       candidate_number=None)
 
 
 def _each_action_is_said_by_the_line_it_points_at() -> Assertion[IncidentEvidence]:
@@ -5400,7 +5491,10 @@ def _a_read_of(revision: str, changes: DeploymentChanges) -> DeploymentChangesRe
     lines the model read, and the sides they were said from."""
     return DeploymentChangesRead(incident_id=DONT_CARE_INCIDENT_ID, revision=revision,
                                  said=changes.said, sides=changes.sides,
-                                 lists_every_file=changes.lists_every_file)
+                                 lists_every_file=changes.lists_every_file,
+                                 comparison=DeploymentComparison.COMPARED,
+                                 service=NOT_RECORDED,
+                                 deployed_at=None)
 
 
 def _an_incident_a_person_ended(after: list[IncidentStatus]) -> IncidentSnapshot:
@@ -5408,7 +5502,8 @@ def _an_incident_a_person_ended(after: list[IncidentStatus]) -> IncidentSnapshot
     reported resolved - with no move of the walk's own after their report."""
     the_walks_moves = [
         StatusChanged(incident_id=DONT_CARE_INCIDENT_ID, to_status=status,
-                      at=STARTED_AT + timedelta(minutes=minutes))
+                      at=STARTED_AT + timedelta(minutes=minutes),
+                      reported=None)
         for minutes, status in enumerate(after, start=1)
     ]
 

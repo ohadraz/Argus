@@ -10,6 +10,7 @@ from __future__ import annotations
 from typing import Final, Literal
 
 from core import UuidStr
+from core.stored import NotRecorded
 from evidence_contract import (
     AudienceChange,
     RecordedFlagChange,
@@ -42,14 +43,13 @@ class FlagChangesRetrieved(Event):
     could say what changed" and "nothing changed" are not the same fact.
 
     The window it was read over rides with it, in wire format as a retrieval's
-    does: "none changed" is only true of those minutes. Absent only on an event
-    written before it was carried.
+    does: "none changed" is only true of those minutes.
     """
 
     kind: Literal["flag-changes-retrieved"] = "flag-changes-retrieved"
     changes: list[RecordedFlagChange]
-    window_start: str | None = None
-    window_end: str | None = None
+    window_start: str | NotRecorded
+    window_end: str | NotRecorded
 
 
 class PlacementRecorded(Event):
@@ -80,8 +80,8 @@ class ActionTaken(Event):
     # The number of the candidate it was for (`Hypothesis.number`), so the line
     # says which: the move to mitigating cannot, and an action read against
     # the wrong candidate is a verdict credited to the wrong cause. `None`
-    # where it was for none, and on an event written before it was carried.
-    candidate_number: int | None = None
+    # where it was for none.
+    candidate_number: int | None | NotRecorded
     # The tag, not a free string: every renderer of this event matches on it
     # exhaustively, so a second kind of action is a type error where the words
     # for it are written rather than a row that renders as its own identifier.
@@ -205,19 +205,18 @@ class VerdictReached(Event):
     Which action it was, and whether it was performed at all. An attempt that
     ended before its write is announced by nothing else - the announcement is
     made only once a change is - so this is the one line that says what was
-    reached for and not done. Defaulted for an event written before they were
-    carried: what it named then was a performed action's verdict.
+    reached for and not done.
     """
 
     kind: Literal["verdict-reached"] = "verdict-reached"
     hypothesis_id: UuidStr | None
     # The number of the candidate the action was for, as `ActionTaken` carries
     # it: an attempt that ended before its write is said by this line alone.
-    candidate_number: int | None = None
+    candidate_number: int | None | NotRecorded
     outcome: Verdict
-    action_type: ActionType | None = None
-    subject: str | None = None
-    performed: bool = True
+    action_type: ActionType | NotRecorded
+    subject: str | None | NotRecorded
+    performed: bool
     # Why it was not performed, in the tier's own words, where it was not and a
     # tier said: the one reason a reader of this line has for an explanation
     # passed over untested. `None` for a performed action and a person's stop.
@@ -250,9 +249,8 @@ class CandidateSelected(Event):
     kind: Literal["candidate-selected"] = "candidate-selected"
     hypothesis_id: UuidStr
     # The number of the candidate (`Hypothesis.number`), so the line names it as
-    # every line acting for it does. `None` on an event written before it was
-    # carried.
-    candidate_number: int | None = None
+    # every line acting for it does.
+    candidate_number: int | NotRecorded
 
 
 class ActionRefused(Event):
@@ -277,7 +275,7 @@ class ActionRefused(Event):
     # The number of the candidate the refused action was for, as `ActionTaken`
     # carries it: a chat with no candidate panel cannot tell a later round's
     # refusal from the first's otherwise, nor two refused for one reason apart.
-    candidate_number: int | None = None
+    candidate_number: int | None | NotRecorded
     refusal: Refusal
     # The register's entry for the service whose fault it is, where the refusal
     # is that the failure is another company's and the register lists the
@@ -328,7 +326,7 @@ class ActionRecommended(Event):
     hypothesis_id: UuidStr | None
     # The number of the candidate the recommendation answers, for the reason
     # the refusal beside it carries one.
-    candidate_number: int | None = None
+    candidate_number: int | None | NotRecorded
     action_type: ActionType
     subject: str | None
     # The ceiling to raise, where the action is a scale-out that the autoscaler would take

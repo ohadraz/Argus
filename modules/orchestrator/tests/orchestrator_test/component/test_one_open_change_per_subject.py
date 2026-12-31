@@ -169,7 +169,8 @@ def _a_change_made_to_the_flag_in(incident_id: str, ledger: AttemptsOnRecord) ->
                           narrating=ActionTaken(
                               incident_id=incident_id, hypothesis_id=candidate.id,
                               action_type=_the_revert().action_type,
-                              subject=THE_CONTESTED_FLAG))
+                              subject=THE_CONTESTED_FLAG,
+                              candidate_number=None))
 
     return answer.action_id
 

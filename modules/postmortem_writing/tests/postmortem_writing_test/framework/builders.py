@@ -262,7 +262,8 @@ def an_ended_incident(alert: Alert | None = None,
                           at=created_at + UNTIL_ITS_LINE_IS_SAID),
         StatusChanged(incident_id=DONT_CARE_INCIDENT_ID,
                       to_status=status,
-                      at=ended_at + UNTIL_ITS_LINE_IS_SAID)
+                      at=ended_at + UNTIL_ITS_LINE_IS_SAID,
+                      reported=None)
     ]
 
     return an_incident_snapshot(alert=opened_on,

@@ -10,6 +10,7 @@ from typing import assert_never
 from conversation_contract import Report
 from core import to_iso
 from core.models import IncidentStatus
+from core.stored import known
 from incident_events import (
     Actor,
     AgentInvoked,
@@ -66,8 +67,8 @@ def said_of_lifecycle(event: LifecycleEvent) -> Said:
             return _said_of_joined_alert_settled(event)
         case AgentInvoked():
             return _said_of_agent_invoked(event)
-        case StatusChanged() if event.reported is not None:
-            return _said_of_status_changed_on_a_report(event, event.reported)
+        case StatusChanged() if (reported := known(event.reported)) is not None:
+            return _said_of_status_changed_on_a_report(event, reported)
         case StatusChanged():
             return _said_of_status_changed(event)
         case StepRunAgain():

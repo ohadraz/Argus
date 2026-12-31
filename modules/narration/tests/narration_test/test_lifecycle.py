@@ -15,6 +15,7 @@ from argus_testkit import Scenario, all_of
 from conversation_contract import Report, ReportChannel
 from core import new_id
 from core.models import IncidentStatus
+from core.stored import NOT_RECORDED, NotRecorded
 from incident_events import (
     AlertAcknowledged,
     AlertJoined,
@@ -122,12 +123,15 @@ def test_a_joined_alert_nobody_could_read_is_said_by_its_rule_and_not_to_be_foll
 
 
 @pytest.mark.unit
-def test_the_move_to_mitigating_names_no_candidate() -> None:
+@pytest.mark.parametrize("nobody", [None, NOT_RECORDED], ids=["nobody", "not-recorded"])
+def test_the_move_to_mitigating_names_no_candidate(nobody: NotRecorded | None) -> None:
     # Made once a round, as the walk first reaches for a candidate, and not
     # again as it passes over one it has no action for - so the leading
-    # candidate it used to name was, as often as not, one nobody acted on.
+    # candidate it used to name was, as often as not, one nobody acted on. A move
+    # nobody recorded a reporter of is told as Argus's own.
     a_move_to_mitigating = StatusChanged(incident_id=new_id(),
-                                         to_status=IncidentStatus.MITIGATING)
+                                         to_status=IncidentStatus.MITIGATING,
+                                         reported=nobody)
 
     Scenario() \
         .given(a_move_to_mitigating) \
@@ -142,7 +146,8 @@ def test_a_status_change_marks_the_status_it_moved_to() -> None:
     # The word a reader scanning from across a room finds first. Split into
     # three plain strings rather than marked up here: a view that returned HTML
     # would be a view that could inject it.
-    some_move = StatusChanged(incident_id=new_id(), to_status=IncidentStatus.MITIGATING)
+    some_move = StatusChanged(incident_id=new_id(), to_status=IncidentStatus.MITIGATING,
+                              reported=None)
 
     Scenario() \
         .given(some_move) \

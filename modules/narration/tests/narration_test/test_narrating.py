@@ -23,6 +23,7 @@ import pytest
 from argus_testkit import Assertion, Scenario, all_of, the_answer_was
 from core import new_id
 from core.models import IncidentStatus
+from core.stored import NOT_RECORDED
 from fix_contract import FixOutcome
 from incident_events import (
     ActionTaken,
@@ -70,7 +71,7 @@ def test_the_narration_keeps_the_order_the_events_were_published_in() -> None:
         AlertAcknowledged(incident_id=some_incident, alert=an_alert()),
         OnsetDetected(incident_id=some_incident, onset=SOME_MINUTE),
         StatusChanged(
-            incident_id=some_incident, to_status=IncidentStatus.MITIGATING
+            incident_id=some_incident, to_status=IncidentStatus.MITIGATING, reported=None
         )
     ]
 
@@ -133,7 +134,11 @@ def test_candidates_formed_in_two_rounds_are_two_lines() -> None:
     a_candidate_a_refutation_and_another: list[IncidentEvent] = [
         a_hypothesis(incident_id=some_incident),
         VerdictReached(
-            incident_id=some_incident, hypothesis_id=new_id(), outcome=Verdict.REFUTED
+            incident_id=some_incident, hypothesis_id=new_id(), outcome=Verdict.REFUTED,
+            candidate_number=None,
+            action_type=NOT_RECORDED,
+            subject=NOT_RECORDED,
+            performed=True
         ),
         a_hypothesis(incident_id=some_incident)
     ]
@@ -249,7 +254,8 @@ def test_an_action_said_in_full_says_which_way_the_flag_moved() -> None:
         hypothesis_id=new_id(),
         action_type=REVERT_FEATURE_FLAG,
         subject=SOME_FLAG,
-        enabled=False
+        enabled=False,
+        candidate_number=None
     )
 
     Scenario() \

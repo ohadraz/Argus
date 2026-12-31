@@ -135,7 +135,8 @@ def _announced(hypothesis_id: str, at: datetime) -> ActionTaken:
                        hypothesis_id=hypothesis_id,
                        action_type="revert-feature-flag",
                        subject="dont-care",
-                       at=at)
+                       at=at,
+                       candidate_number=None)
 
 
 def _not_performed(hypothesis_id: str, at: datetime) -> VerdictReached:
@@ -146,7 +147,8 @@ def _not_performed(hypothesis_id: str, at: datetime) -> VerdictReached:
                           subject="dont-care",
                           performed=False,
                           judged=False,
-                          at=at)
+                          at=at,
+                          candidate_number=None)
 
 
 def _performed(hypothesis_id: str, at: datetime) -> VerdictReached:
@@ -155,4 +157,6 @@ def _performed(hypothesis_id: str, at: datetime) -> VerdictReached:
                           outcome=Verdict.CONFIRMED,
                           action_type="revert-feature-flag",
                           subject="dont-care",
-                          at=at)
+                          at=at,
+                          candidate_number=None,
+                          performed=True)

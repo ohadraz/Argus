@@ -69,9 +69,11 @@ def test_taking_back_a_step_answers_what_it_had_written_and_not_only_what_went()
         incident_id = an_incident_created_for(conn, DONT_CARE_ALERT)
         writes = the_walks_writes_on(conn)
         an_action = ActionTaken(incident_id=incident_id, hypothesis_id=None,
-                                action_type=REVERT_FEATURE_FLAG, subject="kuki-flag")
+                                action_type=REVERT_FEATURE_FLAG, subject="kuki-flag",
+                                candidate_number=None)
         said_after_it = StatusChanged(incident_id=incident_id,
-                                      to_status=IncidentStatus.ESCALATED)
+                                      to_status=IncidentStatus.ESCALATED,
+                                      reported=None)
         what_the_step_said: list[IncidentEvent] = [an_action, said_after_it]
 
         Scenario() \

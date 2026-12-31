@@ -87,7 +87,7 @@ def test_a_move_past_any_resolution_takes_the_offer_to_resolve_away(
         ending: IncidentStatus) -> None:
     # Resolved, withdrawn, or found to be no incident: whatever was still
     # asking whether it is resolved has its answer.
-    an_incident_ending = StatusChanged(incident_id=new_id(), to_status=ending)
+    an_incident_ending = StatusChanged(incident_id=new_id(), to_status=ending, reported=None)
 
     Scenario() \
         .given(an_incident_ending) \
@@ -107,7 +107,7 @@ def test_a_move_that_still_takes_a_resolution_leaves_the_offer_to_resolve(
     # still owed, and a person who goes on to finish the job resolves it from
     # here. An offer taken away by one of them is a button taken from the
     # person it was for while it could still do what it says.
-    an_incident_moving = StatusChanged(incident_id=new_id(), to_status=move)
+    an_incident_moving = StatusChanged(incident_id=new_id(), to_status=move, reported=None)
 
     Scenario() \
         .given(an_incident_moving) \
@@ -127,7 +127,7 @@ def test_a_move_to_any_ending_takes_the_offer_to_withdraw_away(
     # Mitigated among them, where a resolution is still taken: there is no work
     # left to take over once Argus has stopped, and a withdrawal's unwind would
     # put back the change holding the service up.
-    an_incident_ending = StatusChanged(incident_id=new_id(), to_status=ending)
+    an_incident_ending = StatusChanged(incident_id=new_id(), to_status=ending, reported=None)
 
     Scenario() \
         .given(an_incident_ending) \
@@ -142,7 +142,7 @@ def test_a_move_to_any_ending_takes_the_offer_to_withdraw_away(
                                   IncidentStatus.FIXING])
 def test_a_move_argus_is_still_working_through_leaves_the_offer_to_withdraw(
         move: IncidentStatus) -> None:
-    an_incident_moving = StatusChanged(incident_id=new_id(), to_status=move)
+    an_incident_moving = StatusChanged(incident_id=new_id(), to_status=move, reported=None)
 
     Scenario() \
         .given(an_incident_moving) \

@@ -143,7 +143,7 @@ def _two_lines_of_an_incident(conn: psycopg.Connection) -> list[IncidentEvent]:
 
     return [
         AlertAcknowledged(incident_id=incident_id, alert=SOME_ALERT, at=utc_now()),
-        StatusChanged(incident_id=incident_id, to_status=IncidentStatus.ESCALATED)
+        StatusChanged(incident_id=incident_id, to_status=IncidentStatus.ESCALATED, reported=None)
     ]
 
 

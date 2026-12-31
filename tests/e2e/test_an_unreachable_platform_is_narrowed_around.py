@@ -55,12 +55,14 @@ import httpx2
 import pytest
 from argus_testkit import Assertion, Scenario, all_of, calling, eventually
 from core.models import IncidentStatus
+from core.stored import known
 from incident_events import ActionTaken, PlatformUnavailable, VerdictReached
 from investigation_contract import FailureMode
 from mitigation_contract import (
     DEPLOYMENT_PLATFORM,
     REVERT_FEATURE_FLAG,
     ROLL_BACK_DEPLOYMENT,
+    ActionType,
     Verdict,
     the_actions_through,
     the_kind,
@@ -301,8 +303,7 @@ def _only_the_one_action_was_ever_attempted_through_it() -> Assertion[httpx2.Res
         through_it = [
             event for event in recorded
             if isinstance(event, VerdictReached)
-            and event.action_type is not None
-            and the_kind(event.action_type).platform == DEPLOYMENT_PLATFORM
+            and _went_through_the_platform(event)
         ]
 
         if len(through_it) != 1:
@@ -374,6 +375,12 @@ def _the_action_that_ended_it_was_a_revert_of(flag: str) -> Assertion[httpx2.Res
     return assertion
 
 
+def _went_through_the_platform(verdict: VerdictReached) -> bool:
+    action_type: ActionType | None = known(verdict.action_type)
+
+    return action_type is not None and the_kind(action_type).platform == DEPLOYMENT_PLATFORM
+
+
 def _what_was_taken(recorded: list[object]) -> list[tuple[str, str | None]]:
     """Every action an incident took, as a failure message can print it."""
     return [
@@ -386,6 +393,6 @@ def _what_was_reached_for(recorded: list[object]) -> list[tuple[str | None, str 
     """Every action an incident reached a verdict on, done or not, as a failure
     message can print it."""
     return [
-        (event.action_type, event.subject)
+        (known(event.action_type), known(event.subject))
         for event in recorded if isinstance(event, VerdictReached)
     ]

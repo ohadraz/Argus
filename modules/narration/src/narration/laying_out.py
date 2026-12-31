@@ -6,6 +6,7 @@ from __future__ import annotations
 
 from typing import assert_never
 
+from core.stored import known
 from fix_contract import FixOutcome
 from incident_events import (
     ActionRecommended,
@@ -122,10 +123,9 @@ def the_line(event: IncidentEvent, said: Said) -> NarrationLine:
 def _the_note_it_ends_in(event: IncidentEvent) -> str:
     """What the person who reported the incident over added to it, or nothing
     where they added nothing or no person did."""
-    if not isinstance(event, StatusChanged) or event.reported is None:
-        return ""
+    reported = known(event.reported) if isinstance(event, StatusChanged) else None
 
-    return event.reported.note or ""
+    return (reported.note or "") if reported is not None else ""
 
 
 def _outside_the_walk(event: IncidentEvent) -> bool:
@@ -144,7 +144,7 @@ def _outside_the_walk(event: IncidentEvent) -> bool:
     """
     match event:
         case StatusChanged():
-            return event.reported is not None
+            return known(event.reported) is not None
         case (PersonWrote() | MessageUnderstood() | ResolutionOffered() | WithdrawalOffered()
               | OfferExpired() | QuestionAnswered() | CommunicationFailed()
               | NobodyHasStarted() | AlertJoined() | JoinedAlertSettled()):
@@ -252,9 +252,10 @@ def _the_candidate_it_names(event: IncidentEvent, text: str) -> CandidateNamed |
     match event:
         case (CandidateSelected() | ActionTaken() | VerdictReached() | ActionRefused()
               | ActionRecommended()):
-            if event.hypothesis_id is None or event.candidate_number is None:
+            number = known(event.candidate_number)
+            if event.hypothesis_id is None or number is None:
                 return None
-            said_as = a_candidate_cause(event.candidate_number)
+            said_as = a_candidate_cause(number)
             return (CandidateNamed(hypothesis_id=event.hypothesis_id, said_as=said_as)
                     if said_as in text else None)
         case _:

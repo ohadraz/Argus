@@ -23,13 +23,23 @@ from argus_testkit import (
 from conversation_contract import Meaning, Report, ReportChannel, Standing
 from core import new_id, parse_iso
 from core.models import IncidentStatus, Reference
-from core.stored import FIRST_SHAPE, NewerShape, Shapes, Stored, Upcaster
+from core.stored import (
+    FIRST_SHAPE,
+    NOT_RECORDED,
+    NewerShape,
+    NotRecorded,
+    Shapes,
+    Stored,
+    Upcaster,
+    known,
+)
 from evidence_contract import (
     AudienceChange,
     ChangeEvent,
     ChangeKind,
     DatedEntry,
     DeploymentChanges,
+    DeploymentComparison,
     FileRead,
     FileStatus,
     FlagChange,
@@ -221,7 +231,8 @@ def test_a_refusal_stored_before_a_reason_could_be_something_unread_is_read_as_i
     # Every reason it could give is one still. That there is a step at all is for the
     # reader of the release before, which cannot read the new ones.
     a_refusal = ActionRefused(incident_id=new_id(), hypothesis_id=None,
-                              refusal=Refusal.NO_MITIGATION_PROPOSED)
+                              refusal=Refusal.NO_MITIGATION_PROPOSED,
+                              candidate_number=None)
 
     Scenario() \
         .given(stored := a_refusal.model_dump(mode="json")) \
@@ -490,7 +501,12 @@ def test_what_a_deployment_changed_reads_back_as_it_was_read() -> None:
                       "1a2b3c4 - the revision deployed before it.",
                       "modified deploy/values-production.yaml",
                       "  -  model: v1",
-                      "  +  model: v2"]
+                      "  +  model: v2"],
+                lists_every_file=False,
+                comparison=DeploymentComparison.COMPARED,
+                service=NOT_RECORDED,
+                sides=NOT_RECORDED,
+                deployed_at=None
             )
         ) \
         .when(lambda: parse_event(published.model_dump(mode="json"))) \
@@ -520,7 +536,9 @@ def test_an_event_stored_before_its_sides_were_carried_claims_to_list_no_file() 
         .given(
             stored := _a_read_of(SOME_DIFF).model_dump(mode="json", exclude={"sides"})
         ) \
-        .when(lambda: parse_event(stored)) \
+        .when(lambda: parse_stored_event(
+            "deployment-changes-read",
+            EVENT_SHAPES.current("deployment-changes-read") - 1, stored)) \
         .then(all_of(_it_lists_every_file(claimed=False), _it_names_the_files([])))
 
 
@@ -585,7 +603,11 @@ def test_a_verdict_read_back_is_the_answer_it_was_published_as() -> None:
         .given(
             published := VerdictReached(incident_id=new_id(),
                                         hypothesis_id=None,
-                                        outcome=Verdict.CONFIRMED)
+                                        outcome=Verdict.CONFIRMED,
+                                        candidate_number=None,
+                                        action_type=NOT_RECORDED,
+                                        subject=NOT_RECORDED,
+                                        performed=True)
         ) \
         .when(lambda: parse_event(published.model_dump(mode="json"))) \
         .then(all_of(_it_is(published), _its_verdict_is(Verdict.CONFIRMED)))
@@ -640,7 +662,8 @@ def test_a_refusal_read_back_names_the_candidate_it_refused() -> None:
             published := ActionRefused(
                 incident_id=new_id(),
                 hypothesis_id=some_candidate,
-                refusal=Refusal.NOT_A_GENERIC_MITIGATION
+                refusal=Refusal.NOT_A_GENERIC_MITIGATION,
+                candidate_number=None
             )
         ) \
         .when(lambda: parse_event(published.model_dump(mode="json"))) \
@@ -649,12 +672,14 @@ def test_a_refusal_read_back_names_the_candidate_it_refused() -> None:
 
 @pytest.mark.unit
 @pytest.mark.parametrize("published", [
-    FlagChangesRetrieved(incident_id=new_id(),
+    FlagChangesRetrieved(incident_id=new_id(), window_start=SOME_WINDOW_START,
+                         window_end=SOME_WINDOW_END,
                          changes=[FlagChange(flag="some-flag", enabled=True,
                                              occurred_at=SOME_WIDENING.occurred_at),
                                   SOME_WIDENING]),
     ActionRefused(incident_id=new_id(), hypothesis_id=None,
-                  refusal=Refusal.FLAG_AUDIENCE_CHANGED, audience=SOME_WIDENING)
+                  refusal=Refusal.FLAG_AUDIENCE_CHANGED, audience=SOME_WIDENING,
+                  candidate_number=None)
 ], ids=["read", "refused"])
 def test_a_change_of_who_gets_a_flag_reads_back_as_one(published: IncidentEvent) -> None:
     # Beside a switch, and never as one: which way the flag went is what an action is
@@ -723,7 +748,8 @@ def test_a_candidate_selected_stored_with_its_words_still_reads_back() -> None:
     # An event written when the move carried the candidate's summary and
     # confidence: the account it belongs to is read whole, so one line that
     # failed to parse would take the incident's page and write-up with it.
-    some_move = CandidateSelected(incident_id=new_id(), hypothesis_id=new_id())
+    some_move = CandidateSelected(incident_id=new_id(), hypothesis_id=new_id(),
+                                  candidate_number=NOT_RECORDED)
 
     Scenario() \
         .given(
@@ -864,17 +890,21 @@ def test_a_status_change_stored_before_anybody_reported_one_reads_back_naming_no
     # from somebody whose name was lost.
     stored_without_a_reporter = StatusChanged(
         incident_id=new_id(),
-        to_status=IncidentStatus.ESCALATED
+        to_status=IncidentStatus.ESCALATED,
+        reported=None
     ).model_dump(mode="json", exclude={"reported"})
 
     Scenario() \
         .given(stored_without_a_reporter) \
-        .when(lambda: parse_event(stored_without_a_reporter)) \
+        .when(lambda: parse_stored_event("status-changed", FIRST_SHAPE,
+                                         stored_without_a_reporter)) \
         .then(_nobody_reported_it())
 
 
 @pytest.mark.unit
-def test_the_escalations_are_argus_s_own_moves_to_escalated_and_nothing_else() -> None:
+@pytest.mark.parametrize("nobody", [None, NOT_RECORDED], ids=["nobody", "not-recorded"])
+def test_the_escalations_are_argus_s_own_moves_to_escalated_and_nothing_else(
+        nobody: NotRecorded | None) -> None:
     # How an incident Argus could not end was handed over: its own move, said
     # once here for the page's head and the postmortem alike - two copies of the
     # rule are two answers to whether it escalated. A person's report never
@@ -884,10 +914,12 @@ def test_the_escalations_are_argus_s_own_moves_to_escalated_and_nothing_else() -
     Scenario() \
         .given(
             argus_s_move := StatusChanged(incident_id=some_incident,
-                                          to_status=IncidentStatus.ESCALATED),
+                                          to_status=IncidentStatus.ESCALATED,
+                                          reported=nobody),
             recorded := [
                 StatusChanged(incident_id=some_incident,
-                              to_status=IncidentStatus.INVESTIGATING),
+                              to_status=IncidentStatus.INVESTIGATING,
+                              reported=None),
                 argus_s_move,
                 StatusChanged(incident_id=some_incident,
                               to_status=IncidentStatus.ESCALATED,
@@ -1066,7 +1098,10 @@ def _a_read_of(changes: DeploymentChanges) -> DeploymentChangesRead:
     the lines the model read, the sides they were said from, and the claim."""
     return DeploymentChangesRead(incident_id=new_id(), revision=SOME_REVISION,
                                  said=changes.said, sides=changes.sides,
-                                 lists_every_file=changes.lists_every_file)
+                                 lists_every_file=changes.lists_every_file,
+                                 comparison=DeploymentComparison.COMPARED,
+                                 service=NOT_RECORDED,
+                                 deployed_at=None)
 
 
 def _it_names_the_files(paths: list[str]) -> Assertion[object]:
@@ -1114,7 +1149,7 @@ def _it_was_reported_as(expected: Report) -> Assertion[object]:
 
 def _nobody_reported_it() -> Assertion[object]:
     def assertion(read_back: object) -> bool:
-        if not isinstance(read_back, StatusChanged) or read_back.reported is not None:
+        if not isinstance(read_back, StatusChanged) or known(read_back.reported) is not None:
             raise AssertionError(
                 f"Expected a status change naming nobody as having reported it, "
                 f"got [{read_back}]."

@@ -11,7 +11,7 @@ import re
 from collections.abc import Mapping
 from typing import Final
 
-from core.stored import NOT_RECORDED, Shapes, Stored, Upcaster
+from core.stored import Shapes, Stored, Upcaster, saying_it_lacks
 from incident_events import with_its_pages_apart
 
 # The alert an incident was opened for.
@@ -201,8 +201,6 @@ def with_what_was_not_recorded(raw: Stored) -> Stored:
     """A postmortem in which a field that one of its sections came to carry was read as
     empty where its row lacked it. Each such field is said to be not recorded.
 
-    A dump writes every field it has, so an absent key is a field that the release which
-    wrote the row did not carry, and one that holds `null` is an answer, left as it is.
     What is not the section expected is passed on as it stands, for the model it is read
     as to refuse."""
     if not isinstance(raw, dict):
@@ -234,8 +232,7 @@ def _saying_it_lacks(*fields: str, within: Mapping[str, Upcaster] | None = None)
         for field, step in (within or {}).items():
             section = _with(section, field, step)
 
-        return {**section, **{field: NOT_RECORDED.model_dump() for field in fields
-                              if field not in section}}
+        return saying_it_lacks(section, *fields)
 
     return brought_up
 

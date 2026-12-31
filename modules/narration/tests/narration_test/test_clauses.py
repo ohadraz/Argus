@@ -6,6 +6,7 @@ import pytest
 from anomaly import THE_JUDGED_SIGNALS
 from argus_testkit import Scenario, the_answer_was
 from core import new_id, to_iso
+from core.stored import NOT_RECORDED
 from incident_events import AlarmDisproven, AwaitingRecovery, CandidateSelected
 from narration.clauses import as_a_clause
 from narration.narrating import build_narration
@@ -141,7 +142,8 @@ def test_a_line_of_a_kind_said_otherwise_worded_as_none_of_them_goes_on_lowered(
     Scenario() \
         .given(
             a_move := build_narration([CandidateSelected(incident_id=new_id(),
-                                                         hypothesis_id=new_id())])[0]
+                                                         hypothesis_id=new_id(),
+                                                         candidate_number=NOT_RECORDED)])[0]
         ) \
         .when(
             lambda: as_a_clause(a_move.kind, some_line)

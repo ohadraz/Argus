@@ -12,6 +12,7 @@ from datetime import UTC, datetime
 import pytest
 from argus_testkit import Assertion, Scenario, all_of, attempting
 from core import new_id
+from core.stored import NOT_RECORDED
 from evidence_contract import DatedEntry, DeploymentComparison
 from incident_events import DeploymentChangesRead, LogsRetrieved, RetrievalRequested
 from investigation_contract import RetrievalChannel
@@ -65,15 +66,19 @@ def test_an_answer_with_no_comparison_behind_it_that_names_no_service_is_refused
         comparison: DeploymentComparison) -> None:
     # Every reader but the model says such an answer in its own words, of the
     # service whose history was read - and one naming none would say it of
-    # nothing. Only a comparison may name none, as every event written before
-    # the service was carried does.
+    # nothing. Only a comparison may not say whose it was, as every event written
+    # before the service was carried does.
     Scenario() \
         .given(comparison) \
         .when(attempting(lambda: DeploymentChangesRead.model_validate({
             "incident_id": new_id(),
             "revision": "7c3ca00",
             "said": ["dont care"],
-            "comparison": comparison
+            "lists_every_file": False,
+            "comparison": comparison,
+            "service": NOT_RECORDED,
+            "sides": [],
+            "deployed_at": None
         }))) \
         .then(it_was_refused())
 

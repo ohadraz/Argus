@@ -16,6 +16,7 @@ from argus_testkit import Assertion, Scenario, the_answer_was
 from conversation_contract import Meaning, Report, ReportChannel, Standing
 from core import new_id, parse_iso
 from core.models import IncidentStatus
+from core.stored import NOT_RECORDED
 from evidence_contract import ChangeEvent, FlagChange
 from fix_contract import FixOutcome
 from incident_events import (
@@ -125,7 +126,9 @@ def test_a_flag_history_is_carried_as_the_changes_it_reported() -> None:
         flag=SOME_FLAG, enabled=True, occurred_at=parse_iso(SOME_MINUTE),
         actor=dont_care_who_moved_it
     )
-    some_read = FlagChangesRetrieved(incident_id=new_id(), changes=[some_toggle])
+    some_read = FlagChangesRetrieved(incident_id=new_id(), changes=[some_toggle],
+                                     window_start=NOT_RECORDED,
+                                     window_end=NOT_RECORDED)
 
     Scenario() \
         .given(some_read) \
@@ -166,7 +169,9 @@ def test_a_refuted_change_gives_what_putting_it_back_did_apart_from_the_verdict(
     a_refutation_put_back = VerdictReached(
         incident_id=new_id(), hypothesis_id=new_id(), outcome=Verdict.REFUTED,
         action_type=REVERT_FEATURE_FLAG, subject=SOME_FLAG,
-        undone=Undone.RESTORED, undone_detail=some_put_back
+        undone=Undone.RESTORED, undone_detail=some_put_back,
+        candidate_number=None,
+        performed=True
     )
 
     Scenario() \
@@ -221,7 +226,10 @@ def test_a_verdict_on_an_action_performed_names_no_candidate() -> None:
     # not there.
     some_verdict = VerdictReached(incident_id=new_id(), hypothesis_id=new_id(),
                                   candidate_number=SOME_CANDIDATE_NUMBER,
-                                  outcome=Verdict.REFUTED)
+                                  outcome=Verdict.REFUTED,
+                                  action_type=NOT_RECORDED,
+                                  subject=NOT_RECORDED,
+                                  performed=True)
 
     Scenario() \
         .given(some_verdict) \
@@ -322,7 +330,7 @@ def test_the_line_of_an_ending_a_person_reported_carries_the_note_it_ends_in() -
 @pytest.mark.parametrize("event", [
     StatusChanged(incident_id=new_id(), to_status=IncidentStatus.RESOLVED,
                   reported=Report(by=SOME_PERSON, channel=ReportChannel.ARGUS_UI, note=None)),
-    StatusChanged(incident_id=new_id(), to_status=IncidentStatus.MITIGATED),
+    StatusChanged(incident_id=new_id(), to_status=IncidentStatus.MITIGATED, reported=None),
     OnsetDetected(incident_id=new_id(), onset=SOME_MINUTE)
 ], ids=["reported-with-no-note", "argus-s-own-move", "another-kind"])
 def test_a_line_nobody_added_a_note_to_carries_none(event: IncidentEvent) -> None:
@@ -334,7 +342,7 @@ def test_a_line_nobody_added_a_note_to_carries_none(event: IncidentEvent) -> Non
 
 @pytest.mark.unit
 @pytest.mark.parametrize("event", [
-    StatusChanged(incident_id=new_id(), to_status=IncidentStatus.MITIGATED),
+    StatusChanged(incident_id=new_id(), to_status=IncidentStatus.MITIGATED, reported=None),
     OnsetDetected(incident_id=new_id(), onset=SOME_MINUTE),
     a_weighing(Standing.SUPPORTED)
 ], ids=["status-changed", "onset-detected", "lead-weighed"])

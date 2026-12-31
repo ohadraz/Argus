@@ -10,6 +10,7 @@ from datetime import datetime, timedelta
 import pytest
 from argus_testkit import Assertion, Scenario
 from core import new_id, parse_iso
+from core.stored import NOT_RECORDED
 from evidence_contract import (
     ChangeEvent,
     ChangeKind,
@@ -116,7 +117,9 @@ def test_a_flag_history_read_that_found_a_change_rules_nothing_out() -> None:
 @pytest.mark.unit
 def test_a_flag_history_read_with_no_window_rules_nothing_out() -> None:
     # "Recent" has no span, and none over no span rules out no stretch of time.
-    some_read = FlagChangesRetrieved(incident_id=new_id(), changes=[])
+    some_read = FlagChangesRetrieved(incident_id=new_id(), changes=[],
+                                     window_start=NOT_RECORDED,
+                                     window_end=NOT_RECORDED)
 
     Scenario() \
         .given(some_read) \
@@ -221,7 +224,10 @@ def test_a_verdict_rules_nothing_out_even_refuted() -> None:
     # A revert judged refuted that never reached the service left its flag the
     # cause: a refutation is a finding about the attempt, not about the cause.
     some_verdict = VerdictReached(incident_id=new_id(), hypothesis_id=new_id(),
-                                  outcome=Verdict.REFUTED, subject=SOME_FLAG)
+                                  outcome=Verdict.REFUTED, subject=SOME_FLAG,
+                                  candidate_number=None,
+                                  action_type=NOT_RECORDED,
+                                  performed=True)
 
     Scenario() \
         .given(some_verdict) \

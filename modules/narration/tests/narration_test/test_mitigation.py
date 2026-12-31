@@ -12,6 +12,7 @@ from datetime import timedelta
 import pytest
 from argus_testkit import Assertion, Scenario, all_of
 from core import new_id, parse_iso
+from core.stored import NOT_RECORDED
 from evidence_contract import AudienceChange, Ownership, RecordedPlacement, ServiceDependency
 from incident_events import (
     ActionRecommended,
@@ -21,6 +22,7 @@ from incident_events import (
     CandidateSelected,
     ChangeUndone,
     FlagChangesRetrieved,
+    IncidentEvent,
     MitigationResumed,
     PlacementRecorded,
     PlatformUnavailable,
@@ -113,7 +115,9 @@ def test_a_flag_history_read_is_credited_to_argus() -> None:
     # called in to act on it. Credited to the Mitigator, the line put a
     # read by an agent ahead of the line calling that agent in - and on an
     # incident that never called it in at all.
-    some_read = FlagChangesRetrieved(incident_id=new_id(), changes=[])
+    some_read = FlagChangesRetrieved(incident_id=new_id(), changes=[],
+                                     window_start=NOT_RECORDED,
+                                     window_end=NOT_RECORDED)
 
     Scenario() \
         .given(some_read) \
@@ -143,7 +147,9 @@ def test_a_flag_history_read_says_the_window_it_covered_and_whose_changes_it_cou
 def test_a_flag_history_read_recorded_with_no_window_is_said_as_recent() -> None:
     # Recorded before the window was carried: said as it always was, rather
     # than with a span made up for it.
-    some_read = FlagChangesRetrieved(incident_id=new_id(), changes=[])
+    some_read = FlagChangesRetrieved(incident_id=new_id(), changes=[],
+                                     window_start=NOT_RECORDED,
+                                     window_end=NOT_RECORDED)
 
     Scenario() \
         .given(some_read) \
@@ -157,7 +163,11 @@ def test_an_action_a_person_s_ending_stopped_is_said_as_never_judged() -> None:
     # so nothing was judged. "Judged the action WITHDRAWN" read as a verdict
     # reached, and as a withdrawal of an incident a person had resolved.
     a_stopped_judgement = VerdictReached(
-        incident_id=new_id(), hypothesis_id=new_id(), outcome=Verdict.STOPPED
+        incident_id=new_id(), hypothesis_id=new_id(), outcome=Verdict.STOPPED,
+        candidate_number=None,
+        action_type=NOT_RECORDED,
+        subject=NOT_RECORDED,
+        performed=True
     )
     the_stop = "Stopped before judging the action"
 
@@ -298,7 +308,8 @@ def test_an_action_line_marks_the_flag_and_shows_the_move() -> None:
         hypothesis_id=new_id(),
         action_type=REVERT_FEATURE_FLAG,
         subject=SOME_FLAG,
-        enabled=False
+        enabled=False,
+        candidate_number=None
     )
 
     Scenario() \
@@ -317,7 +328,8 @@ def test_a_verdict_on_an_action_never_performed_says_what_was_not_done() -> None
     some_application = SOME_SERVICE
     a_verdict_on_nothing_done = VerdictReached(
         incident_id=new_id(), hypothesis_id=new_id(), outcome=Verdict.PLATFORM_UNREACHABLE,
-        action_type=ROLL_BACK_DEPLOYMENT, subject=some_application, performed=False
+        action_type=ROLL_BACK_DEPLOYMENT, subject=some_application, performed=False,
+        candidate_number=None
     )
     the_outcome_said = "PLATFORM-UNREACHABLE"
 
@@ -387,7 +399,9 @@ def test_a_refuted_change_says_what_putting_it_back_did(undone: Undone, said: st
     a_refutation_put_back = VerdictReached(
         incident_id=new_id(), hypothesis_id=new_id(), outcome=Verdict.REFUTED,
         action_type=REVERT_FEATURE_FLAG, subject=SOME_FLAG,
-        undone=undone, undone_detail=said
+        undone=undone, undone_detail=said,
+        candidate_number=None,
+        performed=True
     )
     the_outcome_said = "REFUTED"
 
@@ -410,7 +424,9 @@ def test_an_escalated_undo_is_not_said_again_on_the_verdict_s_line() -> None:
         incident_id=new_id(), hypothesis_id=new_id(), outcome=Verdict.ESCALATED,
         action_type=REVERT_FEATURE_FLAG, subject=SOME_FLAG,
         undone=Undone.NOT_ESTABLISHED,
-        undone_detail=some_detail
+        undone_detail=some_detail,
+        candidate_number=None,
+        performed=True
     )
 
     Scenario() \
@@ -451,7 +467,8 @@ def test_an_action_a_person_s_ending_stopped_before_it_was_done_is_said_as_never
     # taking it. Nothing was judged, and nothing was done either.
     a_stop_before_the_write = VerdictReached(
         incident_id=new_id(), hypothesis_id=new_id(), outcome=Verdict.STOPPED,
-        action_type=REVERT_FEATURE_FLAG, subject=SOME_FLAG, performed=False
+        action_type=REVERT_FEATURE_FLAG, subject=SOME_FLAG, performed=False,
+        candidate_number=None
     )
     the_stop = "Stopped before taking the action"
 
@@ -471,7 +488,9 @@ def test_a_verdict_on_a_change_nothing_could_read_says_it_could_not_be_judged() 
     # word stands for a refutation whose undo failed - which was judged.
     a_verdict_on_an_unread_wait = VerdictReached(
         incident_id=new_id(), hypothesis_id=new_id(), outcome=Verdict.ESCALATED,
-        action_type=REVERT_FEATURE_FLAG, subject=SOME_FLAG, judged=False
+        action_type=REVERT_FEATURE_FLAG, subject=SOME_FLAG, judged=False,
+        candidate_number=None,
+        performed=True
     )
     the_outcome_said = "ESCALATED"
 
@@ -489,7 +508,9 @@ def test_a_verdict_on_a_change_that_was_read_says_it_was_judged() -> None:
     # A refutation whose undo failed escalates too, and it was judged.
     a_judged_escalation = VerdictReached(
         incident_id=new_id(), hypothesis_id=new_id(), outcome=Verdict.ESCALATED,
-        action_type=REVERT_FEATURE_FLAG, subject=SOME_FLAG
+        action_type=REVERT_FEATURE_FLAG, subject=SOME_FLAG,
+        candidate_number=None,
+        performed=True
     )
 
     Scenario() \
@@ -506,7 +527,10 @@ def test_a_verdict_an_older_version_wrote_on_an_action_never_performed_names_no_
     # action to name, and the line still says nothing was done.
     an_older_verdict = VerdictReached(
         incident_id=new_id(), hypothesis_id=new_id(), outcome=Verdict.NOT_ATTEMPTED,
-        performed=False
+        performed=False,
+        candidate_number=None,
+        action_type=NOT_RECORDED,
+        subject=NOT_RECORDED
     )
 
     Scenario() \
@@ -536,7 +560,8 @@ def test_a_refusal_marks_why_the_action_was_not_taken_in_the_sentence_every_read
     some_refusal = ActionRefused(
         incident_id=new_id(),
         hypothesis_id=new_id(),
-        refusal=refusal
+        refusal=refusal,
+        candidate_number=None
     )
 
     Scenario() \
@@ -563,7 +588,8 @@ def test_a_recommendation_names_the_action_somebody_should_take() -> None:
         incident_id=new_id(),
         hypothesis_id=new_id(),
         action_type=REVERT_FEATURE_FLAG,
-        subject=some_flag
+        subject=some_flag,
+        candidate_number=None
     )
 
     Scenario() \
@@ -879,7 +905,8 @@ def test_moving_to_a_candidate_whose_number_was_never_carried_names_none() -> No
     # and no candidate it cannot name is claimed for it.
     some_move = CandidateSelected(
         incident_id=new_id(),
-        hypothesis_id=new_id()
+        hypothesis_id=new_id(),
+        candidate_number=NOT_RECORDED
     )
 
     Scenario() \
@@ -888,6 +915,46 @@ def test_moving_to_a_candidate_whose_number_was_never_carried_names_none() -> No
         .then(all_of(
             the_only_line_reads("Moving on to the next candidate cause"),
             _the_only_line_names_the_candidate(None)))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("event", "said"), [
+    (ActionTaken(incident_id=new_id(), hypothesis_id=new_id(), candidate_number=NOT_RECORDED,
+                 action_type=ROLL_BACK_DEPLOYMENT, subject=SOME_SERVICE),
+     f"Rolled back the deployment of {SOME_SERVICE}"),
+    (VerdictReached(incident_id=new_id(), hypothesis_id=new_id(), candidate_number=NOT_RECORDED,
+                    outcome=Verdict.NOT_ATTEMPTED, action_type=NOT_RECORDED,
+                    subject=NOT_RECORDED, performed=False),
+     "Did not take the action - NOT-ATTEMPTED"),
+    (ActionRefused(incident_id=new_id(), hypothesis_id=new_id(), candidate_number=NOT_RECORDED,
+                   refusal=Refusal.NO_MITIGATION_PROPOSED),
+     f"Refused to act - {why_it_was_refused(Refusal.NO_MITIGATION_PROPOSED)}"),
+    (ActionRecommended(incident_id=new_id(), hypothesis_id=new_id(),
+                       candidate_number=NOT_RECORDED, action_type=ROLL_BACK_DEPLOYMENT,
+                       subject=SOME_SERVICE),
+     f"Left for a person to do - rolling {SOME_SERVICE} back")
+], ids=["taken", "judged", "refused", "recommended"])
+def test_a_line_that_never_recorded_its_candidate_names_none(event: IncidentEvent,
+                                                             said: str) -> None:
+    Scenario() \
+        .given(event) \
+        .when(lambda: build_narration([event])) \
+        .then(all_of(the_only_line_reads(said), _the_only_line_names_the_candidate(None)))
+
+
+@pytest.mark.unit
+def test_a_refutation_that_never_recorded_what_it_was_of_says_the_verdict_alone() -> None:
+    # What the undo did is said of a subject, and there is none to say it of.
+    a_refutation = VerdictReached(
+        incident_id=new_id(), hypothesis_id=new_id(), candidate_number=NOT_RECORDED,
+        outcome=Verdict.REFUTED, action_type=NOT_RECORDED, subject=NOT_RECORDED,
+        performed=True, undone=Undone.RESTORED, undone_detail="was put back"
+    )
+
+    Scenario() \
+        .given(a_refutation) \
+        .when(lambda: build_narration([a_refutation])) \
+        .then(the_only_line_reads("Judged the action REFUTED"))
 
 
 @pytest.mark.unit
@@ -992,7 +1059,8 @@ def test_a_rollback_is_said_as_a_rollback_when_it_is_taken() -> None:
         hypothesis_id=new_id(),
         action_type=ROLL_BACK_DEPLOYMENT,
         subject=an_application_rolled_back,
-        enabled=None
+        enabled=None,
+        candidate_number=None
     )
 
     Scenario() \
@@ -1017,7 +1085,8 @@ def test_a_restart_of_a_dependency_says_whose_dependency_it_is() -> None:
         action_type=RESTART_SERVICE,
         subject=the_dependency_restarted,
         enabled=None,
-        a_dependency_of=the_service_that_alerted
+        a_dependency_of=the_service_that_alerted,
+        candidate_number=None
     )
 
     Scenario() \
@@ -1041,7 +1110,8 @@ def test_a_restart_of_the_service_that_alerted_says_nothing_about_dependencies()
         hypothesis_id=new_id(),
         action_type=RESTART_SERVICE,
         subject=the_service_that_alerted,
-        enabled=None
+        enabled=None,
+        candidate_number=None
     )
 
     Scenario() \
@@ -1066,7 +1136,8 @@ def test_a_scale_out_is_said_as_a_scale_out_when_it_is_taken() -> None:
         hypothesis_id=new_id(),
         action_type=SCALE_OUT,
         subject=an_application_scaled_out,
-        enabled=None
+        enabled=None,
+        candidate_number=None
     )
 
     Scenario() \
@@ -1092,7 +1163,8 @@ def test_a_pin_is_said_as_a_floor_raised_and_never_as_a_count_set() -> None:
         hypothesis_id=new_id(),
         action_type=PIN_AUTOSCALER,
         subject=an_application_held_still,
-        enabled=None
+        enabled=None,
+        candidate_number=None
     )
 
     Scenario() \
@@ -1119,7 +1191,8 @@ def test_a_discard_is_said_as_copies_thrown_away_and_never_as_data_lost() -> Non
         hypothesis_id=new_id(),
         action_type=DISCARD_CACHE_ENTRIES,
         subject=a_service_whose_copies_went,
-        enabled=None
+        enabled=None,
+        candidate_number=None
     )
 
     Scenario() \
@@ -1439,7 +1512,8 @@ def test_a_pin_to_an_accelerator_names_the_card_it_held_the_pods_to() -> None:
         hypothesis_id=new_id(),
         action_type=PIN_TO_ACCELERATOR,
         subject=an_application_held_to_a_card,
-        accelerator=the_card_it_was_held_to
+        accelerator=the_card_it_was_held_to,
+        candidate_number=None
     )
 
     Scenario() \

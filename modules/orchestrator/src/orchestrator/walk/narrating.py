@@ -229,7 +229,8 @@ def with_status(
             narrating=StatusChanged(
                 incident_id=state.incident_id,
                 to_status=next_status,
-                detail=narration.said()
+                detail=narration.said(),
+                reported=None
             )
         )
 
