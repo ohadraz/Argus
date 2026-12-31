@@ -38,6 +38,7 @@ from evidence_contract import (
     ChangeEvent,
     DeploymentChanges,
     FileRead,
+    FileStatus,
     FlagChange,
     RecordedPlacement,
     Side,
@@ -751,7 +752,7 @@ def test_a_change_several_deploys_carried_does_not_end_the_trying() -> None:
                 service=SOME_SERVICE, flag_changes=[], deployments=two_deploys_of_one_file,
                 deployment_changes={
                     deploy.reference: DeploymentChanges(
-                        sides=[Side(files=[FileRead(path=some_path, status="modified")])],
+                        sides=[Side(files=[FileRead(path=some_path, status=FileStatus.MODIFIED)])],
                         lists_every_file=True)
                     for deploy in two_deploys_of_one_file
                 },
@@ -866,7 +867,7 @@ def test_the_circumstances_carry_the_diffs_read_and_when_the_incident_began() ->
     # investigation read, and the minute a change has to come by to have begun
     # the incident.
     some_path = "src/io_shop/purchase_ledger.py"
-    some_status = "modified"
+    some_status = FileStatus.MODIFIED
     what_was_read = {SOME_REVISION: DeploymentChanges(
         sides=[Side(files=[FileRead(path=some_path, status=some_status)])],
         lists_every_file=True)}

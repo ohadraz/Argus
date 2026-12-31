@@ -32,7 +32,7 @@ from dataclasses import dataclass
 from enum import StrEnum
 from typing import Protocol
 
-from evidence_contract import RevisionPages
+from evidence_contract import FileStatus, RevisionPages
 from fix_contract import OpenedPullRequest
 
 
@@ -65,13 +65,14 @@ class ChangedFile:
     indistinguishable from one that appeared - and the two say different things
     about what a deployment did.
 
-    `status` is carried as the host spelled it, and turned round only where the
-    file is read in the other direction (`taken_away`). A vocabulary of this
-    port's own would be a second spelling for a reader to learn for no gain.
+    `status` is one of Argus's own words for what became of the file, whichever host
+    was asked, and is turned round where the file is read in the other direction
+    (`taken_away`). A host's word for something else is a comparison that could not be
+    read: a model reads the word, and nobody knows what it would say.
     """
 
     path: str
-    status: str
+    status: FileStatus
     patch: str | None = None
     previous_path: str | None = None
     # Where a copy the other side made was copied from, on the file the deploy

@@ -38,6 +38,7 @@ from argus_testkit.scenario import Scenario, attempting
 from code_host import ChangedFile, Relation, RepositoryUnreadable, SourceDifference
 from code_host.github.comparing import MOST_FILES_A_COMPARISON_LISTS
 from code_host.github.differences import COMPARISON_TIMEOUT_SECONDS, the_difference_between
+from evidence_contract import FileStatus
 
 from code_host_test.framework.refusals import a_refusal_of
 from code_host_test.framework.requests import an_api_over, the_addresses_asked_of
@@ -135,7 +136,65 @@ def test_a_changed_file_comes_back_with_its_path_and_what_changed_in_it() -> Non
         .then(all_of(
             _the_files_that_changed_are([THE_CONFIGURATION_FILE]),
             _the_change_to(THE_CONFIGURATION_FILE, was=THE_PORT_THAT_MOVED),
-            _the_status_of(THE_CONFIGURATION_FILE, was="modified")
+            _the_status_of(THE_CONFIGURATION_FILE, was=FileStatus.MODIFIED)
+        ))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("as_github_says_it", "status"), [
+    ("added", FileStatus.ADDED),
+    ("removed", FileStatus.REMOVED),
+    ("modified", FileStatus.MODIFIED),
+    ("renamed", FileStatus.RENAMED),
+    ("copied", FileStatus.COPIED),
+    ("changed", FileStatus.CHANGED),
+    ("unchanged", FileStatus.UNCHANGED)
+])
+def test_each_word_github_has_for_what_became_of_a_file_is_argus_s_own(
+        as_github_says_it: str, status: FileStatus) -> None:
+    # GitHub's list, whole: a word left out is a comparison refused that could have
+    # been read.
+    compared = a_comparison_of({"filename": THE_SOURCE_FILE, "status": as_github_says_it})
+
+    Scenario() \
+        .when(
+            lambda: the_difference_between(
+                DONT_CARE_BASE,
+                DONT_CARE_HEAD,
+                some_settings(),
+                github=an_api_over(compared),
+                repository=DONT_CARE_REPOSITORY
+            )
+        ) \
+        .then(_the_status_of(THE_SOURCE_FILE, was=status))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("went_back", [False, True], ids=["brought", "taken-away"])
+def test_a_word_github_does_not_document_is_a_comparison_that_could_not_be_read(
+        *, went_back: bool) -> None:
+    # The word is what a model would read of that file. Passed on, it says something
+    # nobody knows the meaning of, and left out, a file that changed is not named.
+    a_file = {"filename": THE_SOURCE_FILE, "status": "dont-care-word"}
+    compared = (two_comparisons({"status": "behind", "files": []},
+                                {"status": "ahead", "files": [a_file]})
+                if went_back else a_comparison_of(a_file))
+
+    Scenario() \
+        .when(
+            attempting(
+                lambda: the_difference_between(
+                    DONT_CARE_BASE,
+                    DONT_CARE_HEAD,
+                    some_settings(),
+                    github=an_api_over(compared),
+                    repository=DONT_CARE_REPOSITORY
+                )
+            )
+        ) \
+        .then(all_of(
+            an_error_was_raised(RepositoryUnreadable),
+            the_error_mentioned("a status GitHub does not document")
         ))
 
 
@@ -437,7 +496,7 @@ def test_a_deploy_back_to_an_earlier_revision_says_what_it_took_away() -> None:
             _the_files_that_changed_are([]),
             _the_relation_was(Relation.BEHIND),
             _what_was_taken_away_is([ChangedFile(path=THE_SCRAPE_CONFIGURATION,
-                                                 status="removed",
+                                                 status=FileStatus.REMOVED,
                                                  patch=THE_SCRAPE_REMOVED)]),
             _the_request_ended_with(
                 compared,
@@ -473,7 +532,7 @@ def test_a_deploy_from_another_line_says_what_it_brought_and_what_it_took_away()
             _the_relation_was(Relation.DIVERGED),
             _the_merge_base_was(THE_MERGE_BASE),
             _what_was_taken_away_is([ChangedFile(path=THE_CONFIGURATION_FILE,
-                                                 status="modified",
+                                                 status=FileStatus.MODIFIED,
                                                  patch=THE_PORT_MOVED_BACK)])
         ))
 
@@ -501,7 +560,7 @@ def test_a_no_newline_note_on_the_side_taken_away_stays_under_its_own_line() -> 
         ) \
         .then(
             _what_was_taken_away_is([ChangedFile(path=THE_CONFIGURATION_FILE,
-                                                 status="modified",
+                                                 status=FileStatus.MODIFIED,
                                                  patch=THE_PORT_MOVED_BACK_AT_THE_FILE_S_END)])
         )
 
@@ -527,7 +586,7 @@ def test_a_file_renamed_on_the_side_taken_away_is_renamed_back() -> None:
         ) \
         .then(
             _what_was_taken_away_is([ChangedFile(path=SOME_FILE_RENAMED_FROM,
-                                                 status="renamed",
+                                                 status=FileStatus.RENAMED,
                                                  previous_path=SOME_FILE_RENAMED_TO)])
         )
 
@@ -557,7 +616,7 @@ def test_a_file_copied_on_the_side_taken_away_is_removed_with_where_it_was_copie
         ) \
         .then(
             _what_was_taken_away_is([ChangedFile(path=SOME_FILE_RENAMED_TO,
-                                                 status="removed",
+                                                 status=FileStatus.REMOVED,
                                                  copied_from=SOME_FILE_RENAMED_FROM)])
         )
 
@@ -763,7 +822,9 @@ def test_a_deploy_that_went_back_brought_nothing_with_no_list_to_say_so() -> Non
         ) \
         .then(all_of(
             _the_files_that_changed_are([]),
-            _what_was_taken_away_is([ChangedFile(path=THE_SOURCE_FILE, status="modified")]),
+            _what_was_taken_away_is([
+                ChangedFile(path=THE_SOURCE_FILE, status=FileStatus.MODIFIED)
+            ]),
             _every_file_was_listed()
         ))
 
@@ -850,12 +911,12 @@ def _the_change_to(path: str, was: str | None) -> Assertion[SourceDifference]:
     return assertion
 
 
-def _the_status_of(path: str, was: str) -> Assertion[SourceDifference]:
+def _the_status_of(path: str, was: FileStatus) -> Assertion[SourceDifference]:
     """Whether the file was added, changed, removed or moved."""
     def assertion(difference: SourceDifference) -> bool:
         reported = _the_entry_for(path, difference).status
 
-        if reported != was:
+        if reported is not was:
             raise AssertionError(
                 f"Expected [{path}] to be reported as [{was}], and it is "
                 f"reported as [{reported}]."

@@ -59,11 +59,6 @@ MOST_FILES_NAMED: Final = 300
 # changed, which is the whole of the distinction this channel exists for.
 MOST_PATCH_LINES_ALL_TOLD: Final = 200
 
-# The channel that answers about a change this one cannot. A feature flag has no
-# revision and no repository behind it, so a flag's name arriving here is a caller
-# having read one channel's answer into the other's argument.
-THE_CHANNEL_THAT_REPORTS_FLAG_CHANGES: Final = "get_change_events"
-
 
 def what_a_deployment_changed(service: str,
                               revision: str,
@@ -99,15 +94,16 @@ def what_a_deployment_changed(service: str,
     """
     deployed = the_revisions_deployed(service, platform=platform, code=code)
 
+    # A feature flag has no revision and no repository behind it, so a flag's name
+    # arriving here is a caller having read one channel's answer into the other's
+    # argument. Not told which channel to ask: whoever offers a model its tools names them.
     if revision not in {deploy.reference for deploy in deployed}:
         return DeploymentChanges(opening=[
             f"No deployment of {service} has revision [{revision}]. The "
             f"deployment history holds "
             f"{[deploy.reference for deploy in deployed] or 'no deployment at all'}"
             f". If [{revision}] names a feature flag rather than a deployment, "
-            f"what changed about it is reported by "
-            f"{THE_CHANNEL_THAT_REPORTS_FLAG_CHANGES} - a flag has no revision "
-            f"and no diff to read."
+            f"it has no revision and no diff to read."
         ], lists_every_file=False, comparison=DeploymentComparison.NOT_DEPLOYED)
 
     latest = _the_latest_of(revision, deployed)

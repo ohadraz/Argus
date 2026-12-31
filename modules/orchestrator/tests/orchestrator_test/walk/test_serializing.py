@@ -24,6 +24,7 @@ from evidence_contract import (
     DeploymentChanges,
     DeploymentComparison,
     FileRead,
+    FileStatus,
     FlagChange,
     NoDiff,
     PodPlacement,
@@ -468,10 +469,10 @@ def _everything_learnt() -> WhatWasLearnt:
             comparison.value: DeploymentChanges(
                 opening=["some opening line"],
                 sides=[Side(sentence="some sentence", files=[
-                    FileRead(path=SOME_PATH, status="modified", patch=["+some line"]),
-                    FileRead(path=SOME_PATH, status="copied", no_diff=NoDiff.COPY,
+                    FileRead(path=SOME_PATH, status=FileStatus.MODIFIED, patch=["+some line"]),
+                    FileRead(path=SOME_PATH, status=FileStatus.COPIED, no_diff=NoDiff.COPY,
                              copied_from="src/another_module.py"),
-                    FileRead(path=SOME_PATH, status="added", no_diff=NoDiff.NONE_CARRIED)
+                    FileRead(path=SOME_PATH, status=FileStatus.ADDED, no_diff=NoDiff.NONE_CARRIED)
                 ])],
                 notices=["some notice"],
                 lists_every_file=False,

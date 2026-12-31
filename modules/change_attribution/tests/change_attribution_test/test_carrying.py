@@ -20,7 +20,7 @@ from change_attribution import (
     the_first_of_each_run,
 )
 from core import parse_iso
-from evidence_contract import ChangeEvent, ChangeKind, FileRead
+from evidence_contract import ChangeEvent, ChangeKind, FileRead, FileStatus
 
 SOME_FILE = "deploy/values-production.yaml"
 ANOTHER_FILE = "deploy/values-staging.yaml"
@@ -276,7 +276,7 @@ def test_a_subject_is_read_as_the_file_it_names_and_the_key_in_it(
 
 
 def _a_file_with(moved: list[str]) -> FileRead:
-    return FileRead(path=SOME_FILE, status="modified", patch=["@@ -1,3 +1,3 @@", *moved])
+    return FileRead(path=SOME_FILE, status=FileStatus.MODIFIED, patch=["@@ -1,3 +1,3 @@", *moved])
 
 
 def _they_are_of(*revisions: str) -> Assertion[list[ChangeEvent]]:

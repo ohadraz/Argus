@@ -54,6 +54,7 @@ from evidence_contract import (
     DatedEntry,
     DeploymentChanges,
     FileRead,
+    FileStatus,
     MetricBucket,
     RecordedPlacement,
     RuleReading,
@@ -1913,7 +1914,7 @@ def test_what_each_deployment_changed_is_handed_back_with_the_findings() -> None
     # Carried out as the placement is, rather than read again from the account.
     some_revision = "26f1d7e2c82ce2abff8f9b6424dc226f4f37fed2"
     some_path = "src/io_shop/purchase_ledger.py"
-    some_status = "modified"
+    some_status = FileStatus.MODIFIED
     some_changes = DeploymentChanges(
         sides=[Side(files=[FileRead(path=some_path, status=some_status)])],
         lists_every_file=True)
@@ -1994,7 +1995,7 @@ def test_an_investigation_that_named_no_cause_still_hands_back_what_each_deploym
     # be the findings saying less than the account does.
     some_revision = "26f1d7e2c82ce2abff8f9b6424dc226f4f37fed2"
     some_path = "src/io_shop/purchase_ledger.py"
-    some_status = "modified"
+    some_status = FileStatus.MODIFIED
     some_changes = DeploymentChanges(
         sides=[Side(files=[FileRead(path=some_path, status=some_status)])],
         lists_every_file=True)

@@ -40,6 +40,7 @@ from evidence_contract import (
     DeploymentChanges,
     DeploymentComparison,
     FileRead,
+    FileStatus,
     FlagChange,
     Ownership,
     ServiceDependency,
@@ -1288,7 +1289,7 @@ def test_the_evidence_carries_what_each_deployment_read_changed() -> None:
     the_revision_before_that = "9f8e7d6"
     some_path = "deploy/values-production.yaml"
     another_path = "src/target_app/app.py"
-    some_status = "modified"
+    some_status = FileStatus.MODIFIED
     some_patch = ["-  model: v1", "+  model: v2"]
     the_diff = _a_diff_of(some_revision, against=the_revision_before_it,
                           changed=FileRead(path=some_path, status=some_status, patch=some_patch),
@@ -1324,11 +1325,11 @@ def test_a_deployment_read_twice_is_carried_as_its_first_read_found_it() -> None
     dont_care_revision_before_it = "1a2b3c4"
     the_first_read = _a_diff_of(some_revision, against=dont_care_revision_before_it,
                                 changed=FileRead(path="deploy/values-production.yaml",
-                                                 status="modified"),
+                                                 status=FileStatus.MODIFIED),
                                 lists_every_file=True)
     a_later_read = _a_diff_of(some_revision, against=dont_care_revision_before_it,
                               changed=FileRead(path="src/target_app/app.py",
-                                               status="modified"),
+                                               status=FileStatus.MODIFIED),
                               lists_every_file=False)
 
     Scenario() \

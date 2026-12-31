@@ -30,6 +30,7 @@ from evidence_contract import (
     DatedEntry,
     DeploymentChanges,
     FileRead,
+    FileStatus,
     PodPlacement,
     RecordedPlacement,
     RevisionPages,
@@ -102,7 +103,7 @@ SOME_REVISION = "7c3ca00"
 SOME_FLEET_SIZE = 3
 # What one deploy changed, claiming to list every file: one file, its patch.
 SOME_DIFF = DeploymentChanges(
-    sides=[Side(files=[FileRead(path="deploy/values-production.yaml", status="modified",
+    sides=[Side(files=[FileRead(path="deploy/values-production.yaml", status=FileStatus.MODIFIED,
                                 patch=["+  model: v2"])])],
     lists_every_file=True
 )

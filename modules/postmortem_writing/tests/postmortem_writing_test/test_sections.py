@@ -20,6 +20,7 @@ from evidence_contract import (
     DeploymentChanges,
     DeploymentComparison,
     FileRead,
+    FileStatus,
     Ownership,
     ServiceDependency,
     Side,
@@ -126,7 +127,7 @@ A_METHOD_CHANGED = ["@@ -40,3 +40,2 @@ class Prices:", "         item.check()",
 SOME_DEPENDENCY = "io-pricing"
 SOME_SERVICE = "io-shop"
 # The one word the comparison gives a file it changed.
-SOME_STATUS = "modified"
+SOME_STATUS = FileStatus.MODIFIED
 # The kind of line a move to another candidate is, as the events name it.
 CANDIDATE_SELECTED: str = CandidateSelected.model_fields["kind"].default
 

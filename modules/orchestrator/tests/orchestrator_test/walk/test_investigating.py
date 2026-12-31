@@ -46,6 +46,7 @@ from core.models import Alert, IncidentStatus
 from evidence_contract import (
     DeploymentChanges,
     FileRead,
+    FileStatus,
     FlagChange,
     FlagHistory,
     Ownership,
@@ -838,7 +839,7 @@ def test_a_round_blames_no_deploy_made_after_the_onset_it_found(
     the_deploy = a_deployment()
     some_changed_file = "src/io_shop/purchase_ledger.py"
     what_the_deploy_changed = DeploymentChanges(
-        sides=[Side(files=[FileRead(path=some_changed_file, status="modified")])],
+        sides=[Side(files=[FileRead(path=some_changed_file, status=FileStatus.MODIFIED)])],
         lists_every_file=True)
     an_onset_before_the_deploy = EstablishedOnset(
         minute=the_deploy.occurred_at - timedelta(minutes=10),
@@ -1696,7 +1697,7 @@ def test_the_round_keeps_what_each_deployment_changed_beside_what_earlier_rounds
     another_revision = "4c810f22894e612ced87f5ee3f3062dfeb785050"
     some_path = "deploy/values-production.yaml"
     another_path = "src/io_shop/purchase_ledger.py"
-    some_status = "modified"
+    some_status = FileStatus.MODIFIED
     earlier = DeploymentChanges(
         sides=[Side(files=[FileRead(path=some_path, status=some_status)])],
         lists_every_file=True)

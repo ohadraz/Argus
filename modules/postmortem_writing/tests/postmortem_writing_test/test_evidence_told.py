@@ -12,7 +12,7 @@ from datetime import timedelta
 import pytest
 from argus_testkit import Assertion, Scenario, all_of
 from core import parse_iso, to_iso
-from evidence_contract import DeploymentComparison, FileRead
+from evidence_contract import DeploymentComparison, FileRead, FileStatus
 from fix_contract import CodeUse, FileAsItRan, OpenedPullRequest
 from investigation_contract import ChannelReading
 from mitigation_contract import ActionProgress, Verdict
@@ -470,7 +470,7 @@ def test_a_revision_deployed_again_with_other_settings_has_a_diff_to_point_at() 
                 deployment_changes=[DeploymentChangesRecord(
                     revision=some_revision, said=["dont care"],
                     comparison=DeploymentComparison.SAME_REVISION, service="io-shop",
-                    files=[FileRead(path="dont-care", status="modified")])])
+                    files=[FileRead(path="dont-care", status=FileStatus.MODIFIED)])])
         ) \
         .when(
             lambda: the_evidence_told(evidence, a_measured_incident())

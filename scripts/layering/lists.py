@@ -425,6 +425,14 @@ SHAPED_LIKE_ITS_VENDOR: dict[str, dict[str, tuple[frozenset[str], str]]] = {
                       "model's effort; its lowest three are the plain words the vendor's "
                       "effort uses too")
     },
+    "evidence_contract.deployment_changes": {
+        "FileStatus": (frozenset({"ADDED", "REMOVED", "MODIFIED", "RENAMED", "COPIED",
+                                  "CHANGED", "UNCHANGED"}),
+                       "what can become of a file between two revisions: git's own five kinds "
+                       "of change, and CHANGED and UNCHANGED, which only GitHub says and "
+                       "another host's adapter never answers; each adapter's own table turns "
+                       "its host's words into these")
+    },
     "evidence_contract.placement": {
         "PodPlacement": (frozenset({"pod", "node", "started_at"}),
                          "Kubernetes's nouns for where a workload runs - the pod, its node "

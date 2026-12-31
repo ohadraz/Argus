@@ -12,7 +12,14 @@ from typing import Final
 
 import pytest
 from argus_testkit import Scenario, an_error_was_raised, attempting, the_answer_was
-from evidence_contract import DeploymentChanges, FileRead, NoDiff, Side, the_changed_file_it_names
+from evidence_contract import (
+    DeploymentChanges,
+    FileRead,
+    FileStatus,
+    NoDiff,
+    Side,
+    the_changed_file_it_names,
+)
 from pydantic import ValidationError
 
 SOME_PATH: Final = "deploy/values-production.yaml"
@@ -21,7 +28,7 @@ SOME_OTHER_PATH: Final = "src/io_shop/purchase_ledger.py"
 # A setting named with the file it lives in, as a candidate blames one.
 SOME_KEY: Final = "cache.port"
 SOME_FLAG: Final = "monthly-spend-feature"
-SOME_STATUS: Final = "modified"
+SOME_STATUS: Final = FileStatus.MODIFIED
 SOME_SOURCE: Final = "deploy/values-staging.yaml"
 SOME_HEADER: Final = "@@ -1,2 +1,2 @@ cache:"
 SOME_LATER_HEADER: Final = "@@ -9 +9 @@"
@@ -113,6 +120,25 @@ def test_each_shape_of_file_is_said_as_the_model_has_always_read_it(
         .given(a_file) \
         .when(lambda: a_file.said) \
         .then(the_answer_was(said))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("status", "said"), [
+    (FileStatus.ADDED, "added"),
+    (FileStatus.REMOVED, "removed"),
+    (FileStatus.MODIFIED, "modified"),
+    (FileStatus.RENAMED, "renamed"),
+    (FileStatus.COPIED, "copied"),
+    (FileStatus.CHANGED, "changed"),
+    (FileStatus.UNCHANGED, "unchanged")
+])
+def test_what_became_of_a_file_is_said_as_the_plain_word(status: FileStatus,
+                                                         said: str) -> None:
+    # The word the model has always read before a path, and never the name of a type.
+    Scenario() \
+        .given(a_file := FileRead(path=SOME_PATH, status=status)) \
+        .when(lambda: a_file.said) \
+        .then(the_answer_was([f"{said} {SOME_PATH}"]))
 
 
 @pytest.mark.unit

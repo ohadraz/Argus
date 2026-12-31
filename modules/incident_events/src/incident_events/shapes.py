@@ -141,6 +141,13 @@ def with_no_moment_it_landed_at(raw: Stored) -> Stored:
     return raw
 
 
+def with_what_became_of_each_file_as_the_host_said_it(raw: Stored) -> Stored:
+    """What a deployment changed, stored while what became of a file was whatever word the
+    code host had for it. It stands as it was written: the one host there was has the
+    seven words a file's status is one of."""
+    return raw
+
+
 def with_no_flag_changed_only_since(raw: Stored) -> Stored:
     """A refusal stored before a step could be refused because a flag had changed only
     since the incident began. It stands as it was written: every reason it could give
@@ -254,7 +261,8 @@ STEPS_TAKEN: Final[Mapping[type[Event], tuple[Upcaster, ...]]] = {
     LogsRetrieved: (read_whole, with_its_lines_dated),
     MetricsRetrieved: (with_every_figure_reported,),
     ChangesRetrieved: (with_each_deploy_s_pages_apart,),
-    DeploymentChangesRead: (with_nothing_deployed_from_no_commit, with_no_moment_it_landed_at),
+    DeploymentChangesRead: (with_nothing_deployed_from_no_commit, with_no_moment_it_landed_at,
+                            with_what_became_of_each_file_as_the_host_said_it),
     RolloutRead: (looked_at, with_none_unavailable, with_none_replaced_alike,
                   with_both_deploys_pages_apart),
     ActionRefused: (with_no_record_unread, with_no_metrics_unread,
@@ -280,7 +288,7 @@ HELD_AT: Final[Mapping[str, tuple[int, str]]] = {
     "metrics-retrieved": (2, "69c4f392b80a"),
     "logs-retrieved": (3, "66a09ec2d455"),
     "changes-retrieved": (2, "5cce97c8fb5a"),
-    "deployment-changes-read": (3, "949d844e6976"),
+    "deployment-changes-read": (4, "efab2436d2d9"),
     "rollout-read": (5, "82a05772b803"),
     "service-register-read": (1, "40a178ded5ec"),
     "channels-unread": (1, "35ede8a66c10"),

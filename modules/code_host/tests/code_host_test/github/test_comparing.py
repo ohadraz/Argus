@@ -26,6 +26,7 @@ from argus_testkit.assertions import (
     Assertion,
     all_of,
     an_error_was_raised,
+    the_answer_was,
     the_error_mentioned,
 )
 from argus_testkit.scenario import Scenario, attempting
@@ -552,6 +553,24 @@ def _the_request_ended_with(compared: Mock, path: str) -> Assertion[Any]:
         return True
 
     return assertion
+
+
+@pytest.mark.unit
+def test_the_paths_changed_are_answered_whatever_became_of_the_file() -> None:
+    # The index reads no status, so a word GitHub has newly come to use may not stop it.
+    compared = a_comparison_of({"filename": SOME_FILE_EDITED, "status": "dont-care-word"})
+
+    Scenario() \
+        .when(
+            lambda: paths_changed_between(
+                DONT_CARE_BASE,
+                DONT_CARE_HEAD,
+                some_settings(),
+                github=an_api_over(compared),
+                repository=DONT_CARE_REPOSITORY
+            )
+        ) \
+        .then(the_answer_was([SOME_FILE_EDITED]))
 
 
 def a_comparison_of(*files: dict[str, str]) -> Mock:

@@ -35,16 +35,10 @@ from code_host import (
     RepositoryUnreadable,
     SourceDifference,
 )
-from evidence_contract import RevisionPages
+from evidence_contract import FileStatus, RevisionPages
 from fix_contract import OpenedPullRequest
 
 from code_host_double.state import RepositoryState
-
-# A host's words for a file's change in a comparison - the three of its seven a
-# content comparison can tell apart.
-_ADDED: Final = "added"
-_REMOVED: Final = "removed"
-_MODIFIED: Final = "modified"
 
 # Three lines of context around each change, as a host's patch has, and the
 # two header lines a unified diff starts with, which a host's patch does not.
@@ -306,12 +300,13 @@ class InMemoryCodeHost:
                  now: Mapping[str, str],
                  *,
                  among: list[str]) -> tuple[ChangedFile, ...]:
-        """Each of these paths as read from `was` to `now`."""
+        """Each of these paths as read from `was` to `now`: with the three of the seven
+        statuses a comparison of contents can tell apart."""
         return tuple(
             ChangedFile(
                 path=path,
-                status=(_ADDED if path not in was else
-                        _REMOVED if path not in now else _MODIFIED),
+                status=(FileStatus.ADDED if path not in was else
+                        FileStatus.REMOVED if path not in now else FileStatus.MODIFIED),
                 patch=_patch_between(was.get(path, ""), now.get(path, ""))
             )
             for path in among

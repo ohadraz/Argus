@@ -64,6 +64,7 @@ from evidence_contract import (
     ChangeKind,
     DeploymentChanges,
     FileRead,
+    FileStatus,
     RevisionPages,
     RevisionSource,
     Side,
@@ -1145,7 +1146,7 @@ def test_a_root_cause_naming_the_deploy_that_carried_it_is_asked_for_again() -> 
     # set it off. Its revision in the root cause is the trigger said again.
     the_trigger = "53f02e9a1b2c3d4e5f60718293a4b5c6d7e8f901"
     the_file_blamed = "deploy/values-production.yaml"
-    some_status = "modified"
+    some_status = FileStatus.MODIFIED
     its_diff = DeploymentChanges(sides=[Side(files=[FileRead(
         path=the_file_blamed, status=some_status,
         patch=["-  portName: metrics", "+  portName: http-metrics"])])])

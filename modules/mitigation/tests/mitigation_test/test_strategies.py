@@ -21,6 +21,7 @@ from evidence_contract import (
     DeploymentChanges,
     DeploymentComparison,
     FileRead,
+    FileStatus,
     FlagChange,
     PodPlacement,
     RecordedPlacement,
@@ -98,7 +99,7 @@ THE_FLEETS_CARD = "Tesla-V100-SXM2-16GB"
 # inside that minute, which counts as before it, and one after it.
 SOME_FILE = "src/io_shop/purchase_ledger.py"
 # The one word the comparison gives a file it changed.
-SOME_STATUS = "modified"
+SOME_STATUS = FileStatus.MODIFIED
 SOME_REVISION = "26f1d7e2c82ce2abff8f9b6424dc226f4f37fed2"
 ANOTHER_REVISION = "4c810f22894e612ced87f5ee3f3062dfeb785050"
 THE_ONSET = datetime(2026, 8, 20, 11, 5, tzinfo=UTC)

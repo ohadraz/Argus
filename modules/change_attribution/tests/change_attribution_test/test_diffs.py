@@ -8,7 +8,7 @@ from __future__ import annotations
 import pytest
 from argus_testkit import Assertion, Scenario
 from change_attribution.diffs import it_carries
-from evidence_contract import FileRead
+from evidence_contract import FileRead, FileStatus
 
 SOME_FILE = "deploy/values-production.yaml"
 ANOTHER_FILE = "deploy/values-staging.yaml"
@@ -167,7 +167,7 @@ def test_a_setting_named_with_its_file_is_looked_for_in_that_file_alone(
 
     Scenario() \
         .given(files := [_a_file_with([A_HEADER, " cache:", *THE_PORT_MOVED]),
-                         FileRead(path=ANOTHER_FILE, status="modified",
+                         FileRead(path=ANOTHER_FILE, status=FileStatus.MODIFIED,
                                   patch=[A_HEADER, " cache:", "-  ttl: 60", "+  ttl: 90"])]) \
         .when(lambda: it_carries(files, path, "cache.port", from_state, to_state)) \
         .then(_it_was_carried(expected=carried))
@@ -195,7 +195,7 @@ def test_a_file_named_alone_is_carried_by_the_diff_that_names_it(
         path: str, *, carried: bool) -> None:
     # Its patch not shown: the name alone says that the deploy touched it.
     Scenario() \
-        .given(files := [FileRead(path=SOME_FILE, status="modified")]) \
+        .given(files := [FileRead(path=SOME_FILE, status=FileStatus.MODIFIED)]) \
         .when(lambda: it_carries(files, path, NO_KEY_NAMED, None, None)) \
         .then(_it_was_carried(expected=carried))
 
@@ -258,7 +258,7 @@ def test_a_function_is_looked_for_in_the_file_named_with_it_alone(
         path: str | None, *, carried: bool) -> None:
     Scenario() \
         .given(files := [_a_source_file_with([A_HEADER, ITS_DEFINITION, A_LINE_CHANGED]),
-                         FileRead(path="src/io_shop/another.py", status="modified",
+                         FileRead(path="src/io_shop/another.py", status=FileStatus.MODIFIED,
                                   patch=[A_HEADER, ANOTHER_DEFINITION, A_LINE_CHANGED])]) \
         .when(lambda: it_carries(files, path, SOME_FUNCTION, None, None)) \
         .then(_it_was_carried(expected=carried))
@@ -446,11 +446,11 @@ def test_a_section_of_a_values_file_is_no_definition() -> None:
 
 
 def _a_file_with(patch: list[str]) -> FileRead:
-    return FileRead(path=SOME_FILE, status="modified", patch=patch)
+    return FileRead(path=SOME_FILE, status=FileStatus.MODIFIED, patch=patch)
 
 
 def _a_source_file_with(patch: list[str]) -> FileRead:
-    return FileRead(path=SOME_SOURCE_FILE, status="modified", patch=patch)
+    return FileRead(path=SOME_SOURCE_FILE, status=FileStatus.MODIFIED, patch=patch)
 
 
 def _it_was_carried(*, expected: bool) -> Assertion[bool]:

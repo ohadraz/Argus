@@ -45,7 +45,7 @@ from code_host import (
 )
 from core import parse_iso
 from deployment_platform import Applied, DeploymentPlatformReads, DeploymentRecord
-from evidence_contract import DeploymentChanges, DeploymentComparison
+from evidence_contract import DeploymentChanges, DeploymentComparison, FileStatus
 from read_mcp_server.deployments import (
     MOST_FILES_NAMED,
     MOST_PATCH_LINES_ALL_TOLD,
@@ -108,8 +108,6 @@ THE_SETTINGS_ALONE = (
 # What a feature flag's change is identified by. Not a revision, and no
 # deployment has it - which is how the confusion arrives here.
 A_FLAG_NAME = "monthly-spend-feature"
-
-THE_CHANNEL_THAT_REPORTS_FLAG_CHANGES = "get_change_events"
 
 # A template rather than a path: the tests that use it want many distinct files
 # and care about nothing else about them.
@@ -627,10 +625,12 @@ def test_a_deployment_with_nothing_before_it_says_there_is_nothing_to_compare()\
 
 
 @pytest.mark.unit
-def test_a_revision_no_deployment_has_says_so_and_names_the_flag_channel() -> None:
+def test_a_revision_no_deployment_has_says_so_and_that_a_flag_has_no_diff() -> None:
     # How a flag's name arrives here: it is the `reference` of a change event,
     # exactly as a revision is, and a caller that read one channel's answer into
-    # the other's argument has made a cheap mistake - cheap only if it is told.
+    # the other's argument has made a cheap mistake - cheap only if it is told. By what
+    # name it can ask after the flag is not this server's to say: a model's tools are
+    # named by whoever offers them.
     code = a_code_host_finding()
 
     Scenario() \
@@ -645,7 +645,11 @@ def test_a_revision_no_deployment_has_says_so_and_names_the_flag_channel() -> No
         ) \
         .then(all_of(
             _the_answer_mentions(A_FLAG_NAME),
-            _the_answer_mentions(THE_CHANNEL_THAT_REPORTS_FLAG_CHANGES),
+            _the_answer_mentions(
+                f"If [{A_FLAG_NAME}] names a feature flag rather than a deployment, it has "
+                f"no revision and no diff to read."
+            ),
+            _the_answer_does_not_mention("get_change_events"),
             _no_comparison_was_made(code)
         ))
 
@@ -849,7 +853,7 @@ def test_a_comparison_that_came_with_no_list_of_files_rules_nothing_out() -> Non
 def test_a_side_with_no_list_of_files_is_said_beside_the_side_that_has_one() -> None:
     # What is listed is one side of two. Said alone, it reads as all of it.
     code = a_code_host_finding(
-        ChangedFile(path=THE_SOURCE_FILE, status="modified"),
+        ChangedFile(path=THE_SOURCE_FILE, status=FileStatus.MODIFIED),
         relation=Relation.DIVERGED,
         has_an_unlisted_side=True
     )
@@ -909,7 +913,7 @@ def test_a_deploy_back_to_an_earlier_revision_says_it_went_back_and_what_it_took
     code = a_code_host_finding(
         relation=Relation.BEHIND,
         taken_away=(a_changed_file(THE_SCRAPE_CONFIGURATION, patch=THE_SCRAPE_REMOVED,
-                                   status="removed"),)
+                                   status=FileStatus.REMOVED),)
     )
 
     Scenario() \
@@ -1025,7 +1029,7 @@ def test_a_copy_taken_away_says_why_it_has_no_diff() -> None:
     # out. A wrong reason handed to a model is worse than none.
     code = a_code_host_finding(
         relation=Relation.BEHIND,
-        taken_away=(ChangedFile(path=SOME_IMAGE, status="removed",
+        taken_away=(ChangedFile(path=SOME_IMAGE, status=FileStatus.REMOVED,
                                 copied_from=THE_SOURCE_FILE),)
     )
 
@@ -1228,7 +1232,7 @@ def test_the_answer_says_which_two_revisions_it_is_about() -> None:
 
 def a_changed_file(path: str,
                    patch: str | None,
-                   status: str = "modified") -> ChangedFile:
+                   status: FileStatus = FileStatus.MODIFIED) -> ChangedFile:
     """One entry of a comparison, where only the path and the diff matter."""
     return ChangedFile(path=path, status=status, patch=patch)
 

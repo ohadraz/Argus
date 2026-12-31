@@ -19,7 +19,15 @@ from argus_testkit import (
 )
 from core import new_id, parse_iso
 from core.stored import FIRST_SHAPE, Shapes, Stored, up_to_date
-from evidence_contract import ChangeEvent, ChangeKind, RevisionPages, RevisionSource
+from evidence_contract import (
+    ChangeEvent,
+    ChangeKind,
+    FileRead,
+    FileStatus,
+    RevisionPages,
+    RevisionSource,
+    Side,
+)
 from incident_events import DeploymentChangesRead
 from incident_events.event import Event
 from incident_events.shapes import HELD_AT, STEPS_TAKEN, with_its_pages_apart
@@ -130,6 +138,23 @@ def test_what_a_deployment_changed_stored_before_it_said_when_it_landed_says_so_
         .given(as_stored) \
         .when(lambda: DeploymentChangesRead.model_validate(
             up_to_date(kind, before_it_was_said, as_stored, EVENT_SHAPES))) \
+        .then(the_answer_was(a_read))
+
+
+@pytest.mark.unit
+def test_what_became_of_a_file_stored_as_the_host_s_word_comes_back_as_argus_s_own() -> None:
+    # The seven words are the ones the host sent, so every row says one of them.
+    kind = "deployment-changes-read"
+    before_it_was_a_type = FIRST_SHAPE + 2
+    a_read = DeploymentChangesRead(
+        incident_id=new_id(), revision="7c3ca00", said=["some line"],
+        sides=[Side(files=[FileRead(path="src/some.py", status=FileStatus.RENAMED)])])
+    as_stored = a_read.model_dump(mode="json")
+
+    Scenario() \
+        .given(as_stored) \
+        .when(lambda: DeploymentChangesRead.model_validate(
+            up_to_date(kind, before_it_was_a_type, as_stored, EVENT_SHAPES))) \
         .then(the_answer_was(a_read))
 
 

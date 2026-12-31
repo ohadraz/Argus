@@ -39,10 +39,22 @@ ONE_REVISION_TWICE: Final = (
 )
 
 
-def a_changed_file_line(status: str, path: str) -> str:
+class FileStatus(StrEnum):
+    """What became of a file between the two revisions a comparison is of. A code
+    host's adapter turns its host's word into one of these, and a model reads it."""
+
+    ADDED = "added"
+    REMOVED = "removed"
+    MODIFIED = "modified"
+    RENAMED = "renamed"
+    COPIED = "copied"
+    CHANGED = "changed"
+    UNCHANGED = "unchanged"
+
+
+def a_changed_file_line(status: FileStatus, path: str) -> str:
     """The line of `DeploymentChanges.said` naming one file the diff changed:
-    the status the comparison gave it - one word, as `modified` - and then its
-    path."""
+    what became of it - one word, as `modified` - and then its path."""
     return f"{status} {path}"
 
 
@@ -82,7 +94,7 @@ class FileRead(BaseModel):
     model_config = ConfigDict(frozen=True)
 
     path: str
-    status: str
+    status: FileStatus
     patch: list[str] | None = None
     no_diff: NoDiff | None = None
     copied_from: str | None = None

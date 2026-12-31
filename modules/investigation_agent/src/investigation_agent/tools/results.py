@@ -104,7 +104,8 @@ def served(call: ToolCall,
 def answered(call: ToolCall,
              read: str | None,
              *,
-             said_first: Sequence[str] = ()) -> Served:
+             said_first: Sequence[str] = (),
+             said_last: Sequence[str] = ()) -> Served:
     """What the call asked for, where what it asked for has no window.
 
     Beside `served` rather than folded into it with an optional reading, because
@@ -117,9 +118,13 @@ def answered(call: ToolCall,
     windowed one somebody forgot to fill in, and a channel that genuinely forgot
     would then be indistinguishable from this.
 
-    Told as `served` tells it: Argus's lines first, what was returned fenced.
+    Told as `served` tells it: Argus's lines first, what was returned fenced - and last,
+    outside the fence as well, what Argus has to say of what was returned.
     """
-    return Served(ToolResult(call_id=call.id, content=_told(read, said_first)), reading=None)
+    return Served(
+        ToolResult(call_id=call.id, content="\n".join([_told(read, said_first), *said_last])),
+        reading=None
+    )
 
 
 def _told(read: str | None, said_first: Sequence[str]) -> str:

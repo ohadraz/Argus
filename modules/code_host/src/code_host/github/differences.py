@@ -33,6 +33,8 @@ from __future__ import annotations
 import re
 from typing import Final
 
+from evidence_contract import FileStatus
+
 from code_host.failures import RepositoryUnreadable
 from code_host.github.api import GitHubApi
 from code_host.github.comparing import (
@@ -49,14 +51,14 @@ from code_host.github.comparing import (
 from code_host.github.settings import GitHubReadSettings
 from code_host.port import ChangedFile, Relation, SourceDifference
 
-# The statuses a file is turned round between, read in the other direction: a
-# file one side added the other removed, one it renamed the other renamed back,
-# and one it copied the other removed. Every other status reads the same either
-# way.
+# GitHub's words for what became of a file, every one it documents.
 ADDED_FILE: Final = "added"
 REMOVED_FILE: Final = "removed"
+MODIFIED_FILE: Final = "modified"
 RENAMED_FILE: Final = "renamed"
 COPIED_FILE: Final = "copied"
+CHANGED_FILE: Final = "changed"
+UNCHANGED_FILE: Final = "unchanged"
 
 # How a patch says what it is a patch of: a hunk's header, its lines out and
 # in, and git's note that a line ends without one - which belongs to the line
@@ -75,6 +77,25 @@ _RELATIONS: Final = {
     IDENTICAL: Relation.IDENTICAL,
     BEHIND: Relation.BEHIND,
     DIVERGED: Relation.DIVERGED
+}
+
+# And its words for what became of a file, each as Argus's own.
+_STATUSES: Final = {
+    ADDED_FILE: FileStatus.ADDED,
+    REMOVED_FILE: FileStatus.REMOVED,
+    MODIFIED_FILE: FileStatus.MODIFIED,
+    RENAMED_FILE: FileStatus.RENAMED,
+    COPIED_FILE: FileStatus.COPIED,
+    CHANGED_FILE: FileStatus.CHANGED,
+    UNCHANGED_FILE: FileStatus.UNCHANGED
+}
+
+# How a file is turned round, read in the other direction: one side added what the
+# other removed. A rename goes back and a copy is removed, which is more than a word
+# (`_as_the_deploy_did_it`), and every other status reads the same either way.
+_TURNED_ROUND: Final = {
+    FileStatus.ADDED: FileStatus.REMOVED,
+    FileStatus.REMOVED: FileStatus.ADDED
 }
 
 
@@ -160,16 +181,15 @@ def _as_the_deploy_did_it(changed: ChangedFile) -> ChangedFile:
     A copy is removed, with no patch: its patch is how the copy differed from
     its source, which turned round is not what removing it took out.
     """
-    if changed.status == COPIED_FILE:
-        return ChangedFile(path=changed.path, status=REMOVED_FILE,
+    if changed.status is FileStatus.COPIED:
+        return ChangedFile(path=changed.path, status=FileStatus.REMOVED,
                            copied_from=changed.previous_path)
 
-    renamed = changed.status == RENAMED_FILE and changed.previous_path is not None
+    renamed = changed.status is FileStatus.RENAMED and changed.previous_path is not None
 
     return ChangedFile(
         path=changed.previous_path if renamed and changed.previous_path else changed.path,
-        status={ADDED_FILE: REMOVED_FILE, REMOVED_FILE: ADDED_FILE}.get(changed.status,
-                                                                        changed.status),
+        status=_TURNED_ROUND.get(changed.status, changed.status),
         patch=_the_other_way_round(changed.patch) if changed.patch is not None else None,
         previous_path=changed.path if renamed else changed.previous_path
     )
@@ -214,6 +234,16 @@ def _the_other_way_round(patch: str) -> str:
 
 
 def _a_changed_file_from(listed: ComparedFile) -> ChangedFile:
-    """One file GitHub's comparison lists, in the port's own shape."""
-    return ChangedFile(path=listed.path, status=listed.status, patch=listed.patch,
+    """One file GitHub's comparison lists, in the port's own shape.
+
+    Raises `RepositoryUnreadable` for a word of GitHub's that it does not document. Here
+    and not in `ComparedFile`, since only this reader reads the word: the index asks for
+    the paths alone, and may not stop for one.
+    """
+    status = _STATUSES.get(listed.status)
+    if status is None:
+        raise RepositoryUnreadable("could not read what changed: GitHub's answer gives a file "
+                                   "a status GitHub does not document")
+
+    return ChangedFile(path=listed.path, status=status, patch=listed.patch,
                        previous_path=listed.previous_path)

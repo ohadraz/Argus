@@ -34,7 +34,7 @@ import pytest
 from agent_runtime import RETRIEVED_TAG, ToolCall, fenced
 from argus_testkit import Assertion, Scenario, all_of, the_answer_was
 from core import new_id, parse_iso
-from evidence_contract import DeploymentChanges, DeploymentComparison, FileRead, Side
+from evidence_contract import DeploymentChanges, DeploymentComparison, FileRead, FileStatus, Side
 from incident_events import DeploymentChangesRead, IncidentEvent, Narrator, Publisher
 from investigation_agent.retrieval import DeploymentDiffFetcher
 from investigation_agent.tools.deployments import (
@@ -61,11 +61,14 @@ THE_CONFIGURATION_FILE = "deploy/values-production.yaml"
 WHAT_THE_READ_TIER_READ = DeploymentChanges(
     opening=[f"Deployment of revision {THE_REVISION_DEPLOYED} to {SOME_SERVICE}, compared "
              f"against {THE_REVISION_DEPLOYED_BEFORE} - the revision deployed before it."],
-    sides=[Side(files=[FileRead(path=THE_CONFIGURATION_FILE, status="modified",
+    sides=[Side(files=[FileRead(path=THE_CONFIGURATION_FILE, status=FileStatus.MODIFIED,
                                 patch=["-  port: 6379", "+  port: 6380"])])],
     lists_every_file=True
 )
 WHAT_THE_READ_TIER_SAID = WHAT_THE_READ_TIER_READ.said
+
+# What a feature flag's change is identified by, which no deployment has.
+A_FLAG_NAME = "monthly-spend-feature"
 
 # Reaches nobody, for every case not about what is published.
 DONT_CARE_NARRATOR = Narrator(new_id(), create_autospec(Publisher, instance=True))
@@ -121,6 +124,63 @@ def test_the_model_is_shown_the_lines_and_nothing_else() -> None:
     # model reads: what it is shown of a deploy is what it always was, fenced
     # as text written outside Argus.
     the_read_tier = a_deployment_that_changed(WHAT_THE_READ_TIER_READ)
+
+    Scenario() \
+        .given(the_read_tier) \
+        .when(
+            lambda: read_what_a_deployment_changed(
+                a_call_about(THE_REVISION_DEPLOYED), SOME_SERVICE, the_read_tier,
+                DONT_CARE_NARRATOR
+            ).result.content
+        ) \
+        .then(the_answer_was(fenced("\n".join(WHAT_THE_READ_TIER_SAID))))
+
+
+@pytest.mark.unit
+def test_a_model_that_named_no_deployment_is_told_which_of_its_tools_reports_a_flag() -> None:
+    # A flag's name is a change's `reference` exactly as a revision is. The read tier says
+    # a flag has no diff, and knows none of the names the model calls its tools by.
+    the_read_tier = a_deployment_that_changed(WHAT_THE_READ_TIER_READ,
+                                              comparison=DeploymentComparison.NOT_DEPLOYED)
+
+    Scenario() \
+        .given(the_read_tier) \
+        .when(
+            lambda: read_what_a_deployment_changed(
+                a_call_about(A_FLAG_NAME), SOME_SERVICE, the_read_tier, DONT_CARE_NARRATOR
+            ).result.content
+        ) \
+        .then(the_answer_was("\n".join([
+            fenced("\n".join(WHAT_THE_READ_TIER_SAID)),
+            "What changed about a flag is reported by get_changes."
+        ])))
+
+
+@pytest.mark.unit
+def test_what_is_published_of_no_deployment_is_what_the_read_tier_said_alone() -> None:
+    # Which tool to call next is the model's, and nobody else reading the account has it.
+    published: list[IncidentEvent] = []
+    the_read_tier = a_deployment_that_changed(WHAT_THE_READ_TIER_READ,
+                                              comparison=DeploymentComparison.NOT_DEPLOYED)
+
+    Scenario() \
+        .given(the_read_tier) \
+        .when(
+            lambda: read_what_a_deployment_changed(
+                a_call_about(A_FLAG_NAME), SOME_SERVICE, the_read_tier,
+                Narrator(new_id(), published.append)
+            )
+        ) \
+        .then(_published_saying(published, WHAT_THE_READ_TIER_SAID))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("comparison", [each for each in DeploymentComparison
+                                        if each is not DeploymentComparison.NOT_DEPLOYED])
+def test_an_answer_about_a_deployment_is_sent_to_the_model_as_it_came(
+        comparison: DeploymentComparison) -> None:
+    # Pointed at another tool, a model that named a deployment leaves the answer it has.
+    the_read_tier = a_deployment_that_changed(WHAT_THE_READ_TIER_READ, comparison=comparison)
 
     Scenario() \
         .given(the_read_tier) \
@@ -535,6 +595,18 @@ def _nothing_was_asked_of(the_read_tier: Any) -> Assertion[Any]:
                 f"Expected a call with no revision to cost no retrieval, and "
                 f"{the_read_tier.call_args_list} was asked for."
             )
+
+        return True
+
+    return assertion
+
+
+def _published_saying(published: list[IncidentEvent], said: list[str]) -> Assertion[Any]:
+    def assertion(dont_care_answer: Any) -> bool:
+        read = [event.said for event in published if isinstance(event, DeploymentChangesRead)]
+
+        if read != [said]:
+            raise AssertionError(f"Expected one read published saying {said}, got {read}.")
 
         return True
 

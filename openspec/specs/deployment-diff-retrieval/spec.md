@@ -165,6 +165,17 @@ hold configuration belongs to the repository being read and differs between
 repositories, so a label applied here would be this system deciding something it
 cannot know.
 
+What became of a file SHALL be said by one of a fixed list of words: added, removed,
+modified, renamed, copied, changed or unchanged. A code host's word that is none of
+them is a comparison that could not be made, since a caller reads the word and nobody
+knows what it would say.
+
+#### Scenario: The code host has a word for a file that is none of these
+- **GIVEN** a comparison that says of one file a word the code host does not document
+- **WHEN** what the deployment changed is requested
+- **THEN** the answer says the comparison could not be made, and no file is left out
+  or said to be modified in its place
+
 #### Scenario: A configuration change is shown as the value that moved
 - **GIVEN** a deployment whose only change is one value in a configuration file
 - **WHEN** what it changed is requested
@@ -252,11 +263,17 @@ A feature flag's change has no revision and no repository behind it. Asked about
 one, this channel has nothing to compare and the caller has confused two kinds of
 change - a correction that is cheap to make and only if it is made.
 
+The read tier SHALL say what is true of the flag and SHALL NOT name a channel to ask
+instead: what a model calls each of its tools is said by whoever offers them. The
+Investigator SHALL name to its model the tool that reports a flag's changes.
+
 #### Scenario: A flag toggle's reference is refused with a reason
 - **GIVEN** a change event for a feature flag toggle
 - **WHEN** its reference is passed to this channel
-- **THEN** the answer states that only a deployment has a revision to compare,
-  and names the channel that reports flag changes
+- **THEN** the answer states that no deployment has that revision, and that a flag
+  has no revision and no diff to read
+- **AND** the Investigator's model is also told which of its own tools reports what
+  changed about a flag
 
 ### Requirement: The Investigator is offered the channel and nothing it does not need
 

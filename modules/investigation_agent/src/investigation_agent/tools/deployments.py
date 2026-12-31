@@ -26,9 +26,11 @@ from __future__ import annotations
 from typing import Any, Final
 
 from agent_runtime import ToolCall
+from evidence_contract import DeploymentComparison
 from incident_events import DeploymentChangesRead, Narrator
 
 from investigation_agent.retrieval import DeploymentDiffFetcher
+from investigation_agent.tools.changes import CHANGES_TOOL
 from investigation_agent.tools.results import (
     DeploymentRead,
     Served,
@@ -49,6 +51,11 @@ _NOTHING_CAME_BACK = (
     "not an answer it gives - treat what this deployment changed as unread rather "
     "than as empty."
 )
+
+# Said where no deployment has the revision named, which is what comes back where a
+# flag's name was read off a change as a revision is. Here and not in the read tier's
+# answer, because the name is one of the model's own tools.
+_FLAGS_ARE_REPORTED_ELSEWHERE: Final = f"What changed about a flag is reported by {CHANGES_TOOL}."
 
 
 def read_what_a_deployment_changed(
@@ -97,11 +104,16 @@ def read_what_a_deployment_changed(
                  lists_every_file=changes.lists_every_file, comparison=changes.comparison,
                  service=service, sides=list(changes.sides), deployed_at=changes.deployed_at)
 
-    # The lines alone: whether they list every file, and whether they are a
+    # The lines alone, and the tool to ask instead where there is no such deployment:
+    # whether they list every file, and whether they are a
     # diff at all, is the write-up's to use, and what the model is shown of a
     # deploy is what it always was. The whole of it goes back beside them, for
     # the walk.
-    return answered(call, "\n".join(changes.said))._replace(
+    return answered(
+        call, "\n".join(changes.said),
+        said_last=([_FLAGS_ARE_REPORTED_ELSEWHERE]
+                   if changes.comparison is DeploymentComparison.NOT_DEPLOYED else [])
+    )._replace(
         deployment_read=DeploymentRead(revision=revision, changes=changes)
     )
 

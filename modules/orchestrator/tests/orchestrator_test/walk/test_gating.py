@@ -35,6 +35,7 @@ from evidence_contract import (
     ChangeEvent,
     DeploymentChanges,
     FileRead,
+    FileStatus,
     FlagChange,
     Ownership,
     ServiceDependency,
@@ -1457,7 +1458,7 @@ def _an_incident_whose_deploys_each_changed(path: str, *, about: Hypothesis) -> 
         "history": incident.history.model_copy(update={
             "deployment_changes": {
                 deploy.reference: DeploymentChanges(
-                    sides=[Side(files=[FileRead(path=path, status="modified")])],
+                    sides=[Side(files=[FileRead(path=path, status=FileStatus.MODIFIED)])],
                     lists_every_file=True)
                 for deploy in deploys
             }

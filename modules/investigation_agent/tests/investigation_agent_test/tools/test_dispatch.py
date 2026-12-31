@@ -25,7 +25,7 @@ from argus_testkit import (
     the_answer_was,
 )
 from core import parse_iso
-from evidence_contract import DatedEntry, DeploymentChanges, FileRead, Side
+from evidence_contract import DatedEntry, DeploymentChanges, FileRead, FileStatus, Side
 from incident_events import (
     IncidentEvent,
     LogsRetrieved,
@@ -81,7 +81,7 @@ def test_what_each_deployment_changed_is_kept_under_its_revision() -> None:
     # a file by the deploy whose diff names it.
     some_revision = "26f1d7e2c82ce2abff8f9b6424dc226f4f37fed2"
     some_path = "src/io_shop/purchase_ledger.py"
-    some_status = "modified"
+    some_status = FileStatus.MODIFIED
     some_changes = DeploymentChanges(
         sides=[Side(files=[FileRead(path=some_path, status=some_status)])],
         lists_every_file=True)
