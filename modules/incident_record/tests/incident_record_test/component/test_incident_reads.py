@@ -15,10 +15,11 @@ from typing import Any, Final
 import psycopg
 import pytest
 from argus_testkit import Assertion, Scenario, all_of, calling, the_answer_was
+from core import utc_now
 from core.models import Alert, IncidentStatus
 from incident_events import Actor, AgentInvoked, IncidentEvent
 from incident_record import incident_reads_on, incident_reads_over
-from incident_record.repository import events, hypotheses, runs
+from incident_record.repository import events, hypotheses, joined_alerts, runs
 from investigation_contract import FailureMode, Hypothesis
 from postgres import RunState, connect_from_env
 
@@ -30,6 +31,8 @@ from incident_record_test.framework.opening import (
 )
 
 DONT_CARE_ALERT = Alert(service="kuki-service", alert_name="HighErrorRate")
+AN_ALERT_OF_ANOTHER_RULE = Alert(service="kuki-service", alert_name="HighLatency",
+                                 rule="latency-rule")
 SOME_SUMMARY = "a feature flag was toggled on just before the errors began"
 SOME_CONFIDENCE = 0.9
 # An incident no row was ever written for.
@@ -67,7 +70,8 @@ def test_an_incident_just_opened_reads_as_nothing_done_yet() -> None:
                 "postmortem": None,
                 "synopsis": None,
                 "tokens_spent": NOTHING_SPENT,
-                "still_at_work": False
+                "still_at_work": False,
+                "joined_alerts": []
             }))
 
 
@@ -88,6 +92,21 @@ def test_argus_is_at_work_on_an_incident_until_its_run_is_settled(
             .given(calling(lambda: _its_run_is(conn, incident_id, its_run))) \
             .when(lambda: incident_reads_on(conn).still_at_work(incident_id)) \
             .then(the_answer_was(still_at_work))
+
+
+@pytest.mark.component
+@pytest.mark.parametrize("over", ["a-connection", "connections"])
+def test_the_alerts_that_joined_an_incident_are_read_back_to_be_asked_after(over: str) -> None:
+    with connect_from_env() as conn:
+        incident_id = an_incident_created_for(conn, DONT_CARE_ALERT)
+        joined_alerts.keep(conn, incident_id, AN_ALERT_OF_ANOTHER_RULE, at=utc_now())
+        conn.commit()
+        reads = (incident_reads_on(conn) if over == "a-connection"
+                 else incident_reads_over(connect_from_env))
+
+        Scenario() \
+            .when(lambda: [each.alert for each in reads.joined_alerts_to_ask_after(incident_id)]) \
+            .then(the_answer_was([AN_ALERT_OF_ANOTHER_RULE]))
 
 
 @pytest.mark.component
@@ -166,7 +185,8 @@ def _everything_read_about(reads: Any, incident_id: str) -> dict[str, Any]:
         "postmortem": reads.postmortem(incident_id),
         "synopsis": reads.synopsis(incident_id),
         "tokens_spent": reads.tokens_spent(incident_id),
-        "still_at_work": reads.still_at_work(incident_id)
+        "still_at_work": reads.still_at_work(incident_id),
+        "joined_alerts": reads.joined_alerts_to_ask_after(incident_id)
     }
 
 

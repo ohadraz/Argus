@@ -1,5 +1,6 @@
-"""The incident's own course: its alert taken in, an agent handed it, its
-status moved, a step of the walk run again.
+"""The incident's own course: its alert taken in, another rule's joining it, an
+agent handed it, its status moved, a step of the walk run again, and what became
+of each alert that joined.
 
 Internal to `incident_events`, which re-exports what a caller outside the
 package names.
@@ -7,10 +8,11 @@ package names.
 
 from __future__ import annotations
 
+from enum import StrEnum
 from typing import ClassVar, Final, Literal
 
 from conversation_contract import Report
-from core import Moment
+from core import Moment, SaidOutside
 from core.models import Alert, IncidentStatus
 
 from incident_events.actor import Actor
@@ -33,6 +35,52 @@ class AlertAcknowledged(Event):
 
     kind: Literal["alert-acknowledged"] = "alert-acknowledged"
     alert: Alert
+
+
+class AlertJoined(Event):
+    """Another rule fired for the incident's service while the incident was going
+    on, and its alert was kept with this incident rather than opening one of its own.
+
+    Said once for a rule, however often it fires again.
+    """
+
+    kind: Literal["alert-joined"] = "alert-joined"
+    alert: Alert
+
+
+class JoinedAlertOutcome(StrEnum):
+    """What became of an alert that had joined an incident, once the incident was
+    settled."""
+
+    # Its rule no longer fires: it was this incident's.
+    STOPPED = "stopped"
+    # The other three are each taken up by an incident of its own, or by another
+    # going on for the service.
+    STILL_FIRING = "still-firing"
+    COULD_NOT_BE_ASKED = "could-not-be-asked"
+    FIRED_SINCE_IT_WAS_ASKED = "fired-since-it-was-asked"
+    # The incident was withdrawn, so whoever has it in hand has this too.
+    LEFT_WITH_THE_PERSON = "left-with-the-person"
+    # Its alert cannot be read, so nobody can take it up.
+    COULD_NOT_BE_READ = "could-not-be-read"
+
+
+class JoinedAlertSettled(Event):
+    """What became of an alert that had joined the incident, said as the incident
+    was settled.
+
+    `alert_name` is the alert's own name, and `None` where the alert cannot be
+    read: `rule` is kept apart from it, and is always known. `because` is why its rule
+    could not be asked or its alert read, and `taken_up_by` the incident that goes on
+    with it, each `None` where there is none.
+    """
+
+    kind: Literal["joined-alert-settled"] = "joined-alert-settled"
+    rule: str
+    alert_name: SaidOutside | None
+    became: JoinedAlertOutcome
+    because: SaidOutside | None = None
+    taken_up_by: str | None = None
 
 
 class NobodyHasStarted(Event):

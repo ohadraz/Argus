@@ -2,8 +2,10 @@
 not the walk.
 
 Its operations behind one public name. `intake` takes an alert and makes an
-incident of it, `withdrawal` stops one and answers whether anybody still wants
-it walked, `ingesting` records a person's words about one, once, `publishing` is
+incident of it, or keeps it with one going on for its service, `joined_alerts` is
+what becomes of those kept once that incident is over - `JoinedAlert` is one, and
+`RuleAnswer` what its rule said - `withdrawal` stops one and answers whether anybody
+still wants it walked, `ingesting` records a person's words about one, once, `publishing` is
 the one subscriber the event stream has - where an event is written on the
 connection its decision is written on - `following` is how a reader of the
 event log finds what it has not yet read and keeps its place - the relay's
@@ -91,6 +93,7 @@ from incident_record.incident import (
     HistoryPage,
     Incident,
     IncidentStanding,
+    JoinedAlert,
 )
 from incident_record.incident_conversation import (
     IncidentConversation,
@@ -110,6 +113,7 @@ from incident_record.incident_reads import (
 from incident_record.incidents_on_show import IncidentsOnShow, incidents_on_show_on
 from incident_record.ingesting import ingest_a_message
 from incident_record.intake import start_incident
+from incident_record.joined_alerts import RuleAnswer
 from incident_record.no_longer_open import NoLongerOpen
 from incident_record.on_call_pages import (
     ReadPagesLife,
@@ -159,6 +163,7 @@ __all__ = [
     "IncidentStanding",
     "IncidentsOnShow",
     "IsStillWanted",
+    "JoinedAlert",
     "NoLongerOpen",
     "NoSuchIncident",
     "NotAccepted",
@@ -169,6 +174,7 @@ __all__ = [
     "ReadPagesLife",
     "ReadPagesUnder",
     "Refused",
+    "RuleAnswer",
     "Run",
     "RunQueue",
     "StillHeld",

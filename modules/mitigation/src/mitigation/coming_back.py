@@ -13,7 +13,6 @@ from typing import Final
 from anomaly import AnomalyThresholds, find_recovery
 from core import Now, utc_now
 from core.models import AlarmClaim, Alert
-from evidence_contract import ServiceUnderRule
 from investigation_contract import EstablishedOnset
 
 from mitigation.tier_ports import MetricsFetcher, RuleReader
@@ -23,10 +22,6 @@ logger = logging.getLogger(__name__)
 # How many minutes late the newest one may be and the service still be reporting: the one
 # due as the read was made may not have been written yet.
 _A_MINUTE_ON_ITS_WAY: Final = 1
-
-# A rule counting failures finds none once they stop, and calls that normal.
-_NOT_FIRING: Final = frozenset({ServiceUnderRule.NORMAL,
-                                ServiceUnderRule.NORMAL_FOR_WANT_OF_DATA})
 
 
 def the_rule_that_judges(alert: Alert) -> str | None:
@@ -69,8 +64,7 @@ def has_come_back(alert: Alert,
                 or buckets[-1].bucket_id < oldest_that_will_do):
             return False
 
-        return (rule is None
-                or read_rule(rule, service=alert.service).service_is in _NOT_FIRING)
+        return rule is None or read_rule(rule, service=alert.service).has_stopped_firing
     except Exception:
         logger.warning("whether the service came back could not be read", exc_info=True,
                        extra={"service": alert.service})

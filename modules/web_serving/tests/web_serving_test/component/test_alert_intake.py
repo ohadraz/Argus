@@ -143,6 +143,23 @@ def test_a_delivery_about_several_services_opens_an_incident_for_each() -> None:
 
 
 @pytest.mark.component
+def test_a_delivery_about_two_rules_of_one_service_is_answered_with_the_one_incident() -> None:
+    some_service = "kuki-seen-by-two-rules"
+    a_delivery = [an_alert_delivery(service=some_service, rule="some-rule"),
+                  an_alert_delivery(service=some_service, rule="another-rule")]
+
+    with TestClient(app) as client:
+        Scenario() \
+            .when(
+                lambda: client.post("/webhooks/alerts", json=a_delivery)
+            ) \
+            .then(all_of(
+                _it_was_answered_with_an_incident_for_each_of(some_service),
+                _incidents_were_opened_for(some_service, count=1)
+            ))
+
+
+@pytest.mark.component
 def test_each_of_several_incidents_is_received_in_a_trace_of_its_own() -> None:
     # One incident is one trace. Two sharing the delivery's would be one trace of
     # two walks, and neither could be read on its own.

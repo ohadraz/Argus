@@ -19,6 +19,7 @@ from typing import Final
 
 from core.telemetry import ARGUS_INCIDENT_ID, ERROR_TYPE
 from opentelemetry import baggage, context, propagate, trace
+from opentelemetry.context import Context
 from opentelemetry.trace import Span, SpanKind, Status, StatusCode, Tracer
 
 # The instrumentation scope this work's spans are reported under.
@@ -27,6 +28,22 @@ _SCOPE: Final = __name__
 # What an incident started outside any trace keeps: nothing, and nothing a
 # caller could add to by holding on to the default.
 NO_TRACE_CONTEXT: Final[Mapping[str, str]] = MappingProxyType({})
+
+
+def a_trace_of_its_own(span: str, tracer: Tracer | None = None) -> dict[str, str]:
+    """What an incident keeps so that its trace is its own, beginning in a span named
+    `span`, though it is opened inside another incident's: one incident is one trace.
+
+    Nothing of the current context goes with it, the baggage naming the other incident
+    least of all. Empty where the process has no telemetry. `tracer` defaults to the
+    process's own."""
+    opening = tracer if tracer is not None else trace.get_tracer(_SCOPE)
+    kept: dict[str, str] = {}
+
+    with opening.start_as_current_span(span, context=Context()) as begun:
+        propagate.inject(kept, context=trace.set_span_in_context(begun, Context()))
+
+    return kept
 
 
 @contextmanager

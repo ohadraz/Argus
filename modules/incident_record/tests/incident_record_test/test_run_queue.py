@@ -17,17 +17,21 @@ import pytest
 from argus_testkit import Assertion, Scenario, all_of, calling, the_answer_was
 from core import Fence, utc_now
 from core.models import Alert, IncidentStatus
-from incident_record import Run, incident_reads_on, run_queue_on
-from incident_record.repository import incidents, runs
+from incident_events import JoinedAlertOutcome
+from incident_record import RuleAnswer, Run, incident_reads_on, run_queue_on
+from incident_record.repository import incidents, joined_alerts, runs
 from postgres import connect_from_env
 
 from incident_record_test.framework.connections import autocommitting
 
 DONT_CARE_ALERT = Alert(service="kuki-service", alert_name="HighErrorRate")
+AN_ALERT_OF_ANOTHER_RULE = Alert(service="kuki-service", alert_name="HighLatency",
+                                 rule="latency-rule")
 SOME_WORKER = "worker-walking-it"
 SOME_OTHER_WORKER = "another-worker"
 # Long enough that nothing here expires on its own.
 A_GENEROUS_LEASE = timedelta(minutes=5)
+A_WAIT_ALREADY_OVER = timedelta(seconds=-1)
 
 
 @pytest.mark.integration
@@ -67,6 +71,36 @@ def test_a_run_handed_back_is_no_longer_its_claims_and_is_there_to_be_claimed() 
             .when(lambda: (queue.claim(SOME_OTHER_WORKER, A_GENEROUS_LEASE),
                            queue.claim(SOME_WORKER, A_GENEROUS_LEASE))) \
             .then(_only_the_first_claimed(incident_id))
+
+
+@pytest.mark.integration
+def test_a_run_given_a_wait_before_it_settles_is_claimed_once_that_is_over() -> None:
+    with connect_from_env() as conn:
+        incident_id = _an_incident_waiting_to_be_walked(conn)
+        held = _claimed(conn)
+        queue = run_queue_on(conn)
+
+        Scenario() \
+            .given(calling(lambda: queue.wait_before_settling(held, A_WAIT_ALREADY_OVER))) \
+            .when(lambda: (queue.claim(SOME_OTHER_WORKER, A_GENEROUS_LEASE),
+                           queue.claim(SOME_WORKER, A_GENEROUS_LEASE))) \
+            .then(_only_the_first_claimed(incident_id))
+
+
+@pytest.mark.integration
+def test_the_alerts_that_joined_an_incident_are_settled_by_what_their_rules_answered() -> None:
+    with connect_from_env() as conn:
+        incident_id = _an_incident_waiting_to_be_walked(conn)
+        joined_alerts.keep(conn, incident_id, AN_ALERT_OF_ANOTHER_RULE, at=utc_now())
+        answers = [RuleAnswer(joined, JoinedAlertOutcome.STOPPED)
+                   for joined in incident_reads_on(conn).joined_alerts_to_ask_after(incident_id)]
+        queue = run_queue_on(conn)
+
+        Scenario() \
+            .given(calling(lambda: queue.hold_intake_off(incident_id))) \
+            .when(lambda: [(each.rule, each.became) for each in queue.settle_joined_alerts(
+                incident_id, answers, unasked_because=None, a_newer_argus_may_come=False)]) \
+            .then(the_answer_was([(AN_ALERT_OF_ANOTHER_RULE.rule, JoinedAlertOutcome.STOPPED)]))
 
 
 @pytest.mark.integration

@@ -1,5 +1,6 @@
-"""What is said of the incident's own course: its alert taken in, an agent
-called in, its status moved, a step of the walk run again.
+"""What is said of the incident's own course: its alert taken in, another rule's
+joining it and what became of that, an agent called in, its status moved, a step of
+the walk run again.
 """
 
 from __future__ import annotations
@@ -13,10 +14,14 @@ from incident_events import (
     Actor,
     AgentInvoked,
     AlertAcknowledged,
+    AlertJoined,
+    JoinedAlertOutcome,
+    JoinedAlertSettled,
     NobodyHasStarted,
     StatusChanged,
     StepRunAgain,
 )
+from mitigation_contract import an_incident_said_short
 
 from narration.clock import a_moment
 from narration.lines import Said
@@ -40,6 +45,8 @@ _ARGUS_UI = "the Argus UI"
 LifecycleEvent = (
     AlertAcknowledged
     | NobodyHasStarted
+    | AlertJoined
+    | JoinedAlertSettled
     | AgentInvoked
     | StatusChanged
     | StepRunAgain
@@ -53,6 +60,10 @@ def said_of_lifecycle(event: LifecycleEvent) -> Said:
             return _said_of_alert_acknowledged(event)
         case NobodyHasStarted():
             return _said_of_nobody_has_started(event)
+        case AlertJoined():
+            return _said_of_alert_joined(event)
+        case JoinedAlertSettled():
+            return _said_of_joined_alert_settled(event)
         case AgentInvoked():
             return _said_of_agent_invoked(event)
         case StatusChanged() if event.reported is not None:
@@ -81,6 +92,47 @@ def _said_of_nobody_has_started(event: NobodyHasStarted) -> Said:
             f"{a_moment(to_iso(event.since))}")
 
     return Said(who=who, text=text, emphasis=emphasis)
+
+
+def _said_of_alert_joined(event: AlertJoined) -> Said:
+    who = ARGUS
+    emphasis = event.alert.alert_name
+    text = (f"{emphasis} fires on {event.alert.service} too, by another rule - taken as "
+            f"part of this incident")
+
+    return Said(who=who, text=text, emphasis=emphasis)
+
+
+def _said_of_joined_alert_settled(event: JoinedAlertSettled) -> Said:
+    who = ARGUS
+    # By its rule where its alert cannot be read, which is all that is known of it then.
+    emphasis = event.alert_name if event.alert_name is not None else f"rule {event.rule}"
+
+    return Said(who=who, text=_what_became_of(emphasis, event), emphasis=emphasis)
+
+
+def _what_became_of(named: str, event: JoinedAlertSettled) -> str:
+    """What became of an alert that had joined, said of it by the name given."""
+    taken_up = ("nothing takes it up" if event.taken_up_by is None else
+                f"incident {an_incident_said_short(event.taken_up_by)} takes it up")
+    why = f" - {event.because}" if event.because else ""
+
+    match event.became:
+        case JoinedAlertOutcome.STOPPED:
+            return f"{named} has stopped firing, so it ends with this incident"
+        case JoinedAlertOutcome.STILL_FIRING:
+            return f"{named} still fires now that this incident is over, so {taken_up}"
+        case JoinedAlertOutcome.COULD_NOT_BE_ASKED:
+            return (f"{named} may still fire: its rule could not be asked{why} - "
+                    f"so {taken_up}")
+        case JoinedAlertOutcome.FIRED_SINCE_IT_WAS_ASKED:
+            return f"{named} fired as this incident was being closed, so {taken_up}"
+        case JoinedAlertOutcome.LEFT_WITH_THE_PERSON:
+            return f"{named} is left with whoever has this incident in hand"
+        case JoinedAlertOutcome.COULD_NOT_BE_READ:
+            return f"{named} fired too and was not followed up: its alert could not be read{why}"
+        case _:
+            assert_never(event.became)
 
 
 def _said_of_agent_invoked(event: AgentInvoked) -> Said:

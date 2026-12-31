@@ -6,7 +6,8 @@ import time
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager, nullcontext
 from datetime import timedelta
-from typing import Any, TypedDict, Unpack, override
+from typing import Any, Literal, TypedDict, Unpack, override
+from unittest.mock import Mock, call, create_autospec
 
 import psycopg
 import pytest
@@ -25,9 +26,27 @@ from core import Fence, Holding, RunLost, utc_now
 from core.models import Alert, IncidentStatus
 from core.stored import NewerShape
 from core.telemetry import ARGUS_INCIDENT_ID, ARGUS_RUN_ID
-from incident_events import ChangeUndone, StatusChanged
-from incident_record import EndedByAPerson, Run, ended_by_a_person_via
-from incident_record.repository import events, hypotheses, incidents, runs, taken_actions
+from incident_events import (
+    ChangeUndone,
+    JoinedAlertOutcome,
+    JoinedAlertSettled,
+    StatusChanged,
+)
+from incident_record import (
+    EndedByAPerson,
+    RuleAnswer,
+    Run,
+    ended_by_a_person_via,
+    incident_reads_over,
+)
+from incident_record.repository import (
+    events,
+    hypotheses,
+    incidents,
+    joined_alerts,
+    runs,
+    taken_actions,
+)
 from incident_record.repository.shapes import ALERT, RECORD_SHAPES
 from mitigation_contract import (
     RESTART_SERVICE,
@@ -44,6 +63,7 @@ from mitigation_contract import (
 from opentelemetry import baggage
 from orchestrator import worker
 from orchestrator.giving_back import Claims
+from orchestrator.joined_rules import AskAfter, WhatWasAnswered
 from postgres import (
     Connections,
     DatabaseSettings,
@@ -234,6 +254,7 @@ def test_a_claim_the_database_failed_is_out_of_reach_and_the_next_is_made_on_a_n
                 walk=walked.append,
                 unwind=_an_unwind_that_must_not_be_called(),
                 ended_by_a_person=ended_by_a_person_via(connect_from_env),
+                ask_after=_nothing_to_ask,
                 holding=Holding(),
                 settings=DONT_CARE_RUN_SETTINGS
             )
@@ -262,6 +283,7 @@ def test_a_claim_refused_for_a_lost_run_is_a_lost_run_and_no_failure(
                 walk=_a_walk_that_must_not_be_called(),
                 unwind=_an_unwind_that_must_not_be_called(),
                 ended_by_a_person=ended_by_a_person_via(connect_from_env),
+                ask_after=_nothing_to_ask,
                 holding=Holding(),
                 settings=DONT_CARE_RUN_SETTINGS
             )
@@ -3227,6 +3249,7 @@ class _TakenWith(TypedDict):
     holding: Holding
     trying_again: worker.TryingAgain
     claims: Claims
+    ask_after: AskAfter
 
 
 class _Instead(TypedDict, total=False):
@@ -3237,18 +3260,20 @@ class _Instead(TypedDict, total=False):
     holding: Holding
     trying_again: worker.TryingAgain
     claims: Claims
+    ask_after: AskAfter
 
 
 def _taken_with(**instead: Unpack[_Instead]) -> _TakenWith:
     """What a run is taken with, as a case about something else needs it: the
     database this suite runs on, a holding nothing else reads, the tries a
-    deployment gives by default, and claims nobody puts an end to. A case names what
-    it takes a run with instead."""
+    deployment gives by default, claims nobody puts an end to, and no alert of another
+    rule to ask after. A case names what it takes a run with instead."""
     built = _TakenWith(ended_by_a_person=ended_by_a_person_via(connect_from_env),
                        connections=connect_from_env,
                        holding=Holding(),
                        trying_again=DONT_CARE_TRYING_AGAIN,
-                       claims=Claims())
+                       claims=Claims(),
+                       ask_after=_nothing_to_ask)
     built.update(instead)
 
     return built
@@ -3817,6 +3842,7 @@ def _a_worker(walk: Callable[[str], None]) -> worker.Worker:
         walk=walk,
         unwind=_an_unwind_that_must_not_be_called(),
         ended_by_a_person=ended_by_a_person_via(connect_from_env),
+        ask_after=_nothing_to_ask,
         holding=Holding(),
         settings=DONT_CARE_RUN_SETTINGS
     )
@@ -4414,6 +4440,489 @@ def test_a_withdrawal_ends_the_wait_of_a_walk_that_failed(a_clean_database: None
                 _the_incident_unwound_was(put_back, incident_id),
                 _the_run_is_done(conn, incident_id)
             ))
+
+
+@pytest.mark.component
+def test_the_rules_that_joined_an_incident_are_asked_once_its_walk_is_over(
+    a_clean_database: None
+) -> None:
+    # Asked while the incident goes on, a rule would answer before its fault was repaired.
+    in_order: list[str] = []
+
+    def ask(incident_id: str, /, *, last_try: bool) -> WhatWasAnswered:
+        in_order.append(f"asked of {incident_id}")
+        return WhatWasAnswered()
+
+    with connect_from_env() as conn:
+        incident_id = _a_queued_incident(conn)
+
+        Scenario() \
+            .when(
+                lambda: _taken_once(walk=lambda walked: in_order.append(f"walked {walked}"),
+                                    ask_after=ask)
+            ) \
+            .then(all_of(
+                _in_order_were(in_order, [f"walked {incident_id}", f"asked of {incident_id}"]),
+                _the_run_is_done(conn, incident_id)
+            ))
+
+
+@pytest.mark.component
+@pytest.mark.parametrize(("retries_before", "last_try"), [
+    (0, False), (SOME_TRYING_AGAIN.attempts - 1, True)
+], ids=["a-later-try-may-come", "its-last"])
+@pytest.mark.parametrize("walk_fails", [False, True], ids=["finished", "failed"])
+def test_whoever_asks_the_rules_is_told_whether_a_later_try_may_come(
+    a_clean_database: None, retries_before: int, *, last_try: bool, walk_fails: bool
+) -> None:
+    # An alert only a newer Argus reads is left to it while one may still claim the run.
+    ask_after = create_autospec(AskAfter, instance=True, return_value=WhatWasAnswered())
+
+    with connect_from_env() as conn:
+        incident_id = _a_queued_incident(conn)
+        _requeued_before(conn, incident_id, retries_before)
+
+        Scenario() \
+            .when(
+                lambda: _taken_once(walk=(_a_walk_failing_with(LookupError("no such rule"))
+                                          if walk_fails else _a_walk_with_nothing_to_do),
+                                    ask_after=ask_after, trying_again=SOME_TRYING_AGAIN)
+            ) \
+            .then(
+                _it_was_asked_once(ask_after, incident_id, last_try=last_try)
+            )
+
+
+@pytest.mark.component
+@pytest.mark.parametrize("walk_fails", [False, True], ids=["finished", "failed"])
+def test_an_alert_whose_rule_still_fires_is_taken_up_as_the_run_settles(
+    a_clean_database: None, *, walk_fails: bool
+) -> None:
+    with connect_from_env() as conn:
+        incident_id = _an_incident_another_rule_joined(conn)
+
+        Scenario() \
+            .when(
+                lambda: _taken_once(walk=(_a_walk_failing_with(LookupError("no such rule"))
+                                          if walk_fails else _a_walk_ending_it_as_mitigated),
+                                    ask_after=_every_rule_says(JoinedAlertOutcome.STILL_FIRING))
+            ) \
+            .then(all_of(
+                _the_run_failed_saying(conn, incident_id, SOME_REASON) if walk_fails
+                else _the_run_is_done(conn, incident_id),
+                _the_joined_alert_was_settled_as(conn, incident_id,
+                                                 JoinedAlertOutcome.STILL_FIRING),
+                _an_incident_of_its_own_waits_to_be_walked(conn, incident_id)
+            ))
+
+
+@pytest.mark.component
+def test_a_run_waits_in_line_while_a_rule_still_has_time_to_stop(a_clean_database: None) -> None:
+    # In line and not in a worker's hands: a rule may take twenty minutes, and other
+    # incidents are waiting.
+    some_time_left = timedelta(minutes=4)
+
+    with connect_from_env() as conn:
+        incident_id = _an_incident_another_rule_joined(conn)
+
+        Scenario() \
+            .when(
+                lambda: _taken_once(
+                    walk=_a_walk_ending_it_as_mitigated,
+                    ask_after=_every_rule_says(JoinedAlertOutcome.STILL_FIRING,
+                                               wait=some_time_left)
+                )
+            ) \
+            .then(all_of(
+                _the_run_waits_to_be_tried_again(conn, incident_id, retries=0),
+                _the_run_waits_about(conn, incident_id, some_time_left),
+                _no_joined_alert_was_settled(conn, incident_id)
+            ))
+
+
+@pytest.mark.component
+def test_the_claim_after_a_rule_s_time_is_over_asks_it_again_and_settles(
+    a_clean_database: None
+) -> None:
+    with connect_from_env() as conn:
+        incident_id = _an_incident_another_rule_joined(conn)
+
+        Scenario() \
+            .given(
+                calling(lambda: _taken_once(
+                    walk=_a_walk_ending_it_as_mitigated,
+                    ask_after=_every_rule_says(JoinedAlertOutcome.STILL_FIRING,
+                                               wait=A_WAIT_ALREADY_OVER)
+                ))
+            ) \
+            .when(
+                lambda: _taken_once(walk=_a_walk_with_nothing_to_do,
+                                    ask_after=_every_rule_says(JoinedAlertOutcome.STOPPED))
+            ) \
+            .then(all_of(
+                _the_run_is_done(conn, incident_id),
+                _the_joined_alert_was_settled_as(conn, incident_id, JoinedAlertOutcome.STOPPED),
+                _only_one_incident_exists(conn)
+            ))
+
+
+@pytest.mark.component
+def test_a_failed_run_that_waited_for_a_rule_is_settled_as_failed_and_not_walked_again(
+    a_clean_database: None
+) -> None:
+    with connect_from_env() as conn:
+        incident_id = _an_incident_another_rule_joined(conn)
+
+        Scenario() \
+            .given(
+                calling(lambda: _taken_once(
+                    walk=_a_walk_failing_with(LookupError("no such rule")),
+                    ask_after=_every_rule_says(JoinedAlertOutcome.STILL_FIRING,
+                                               wait=A_WAIT_ALREADY_OVER)
+                ))
+            ) \
+            .when(
+                lambda: _taken_once(walk=_a_walk_that_must_not_be_called(),
+                                    ask_after=_every_rule_says(JoinedAlertOutcome.STOPPED))
+            ) \
+            .then(all_of(
+                _the_run_failed_saying(conn, incident_id, SOME_REASON),
+                _the_joined_alert_was_settled_as(conn, incident_id, JoinedAlertOutcome.STOPPED)
+            ))
+
+
+@pytest.mark.component
+def test_a_failed_run_whose_rules_could_not_be_asked_still_fails_and_has_their_alerts_taken_up(
+    a_clean_database: None
+) -> None:
+    with connect_from_env() as conn:
+        incident_id = _an_incident_another_rule_joined(conn)
+
+        Scenario() \
+            .when(
+                lambda: _taken_once(walk=_a_walk_failing_with(LookupError("no such rule")),
+                                    ask_after=_an_asking_failing_with(RuntimeError("a bug")))
+            ) \
+            .then(all_of(
+                _the_run_failed_saying(conn, incident_id, SOME_REASON),
+                _the_joined_alert_was_settled_as(conn, incident_id,
+                                                 JoinedAlertOutcome.COULD_NOT_BE_ASKED,
+                                                 because="RuntimeError: a bug"),
+                _an_incident_of_its_own_waits_to_be_walked(conn, incident_id)
+            ))
+
+
+@pytest.mark.component
+@pytest.mark.parametrize("met", [
+    pytest.param(StoreUnavailable("no database", sqlstate=None), id="the-database-away"),
+    pytest.param(NewerShape("shape 9 of [alert]"), id="an-alert-of-a-newer-argus")
+])
+def test_a_failed_run_whose_asking_a_later_try_may_get_past_is_left_unsettled(
+    a_clean_database: None, met: Exception
+) -> None:
+    some_worker = "a-worker"
+
+    with connect_from_env() as conn:
+        incident_id = _an_incident_another_rule_joined(conn)
+
+        Scenario() \
+            .when(attempting(
+                lambda: _taken_once(walk=_a_walk_failing_with(LookupError("no such rule")),
+                                    ask_after=_an_asking_failing_with(met),
+                                    claimed_by=some_worker)
+            )) \
+            .then(all_of(
+                an_error_was_raised(type(met)),
+                _the_run_is_held_by(conn, incident_id, some_worker),
+                _no_joined_alert_was_settled(conn, incident_id)
+            ))
+
+
+@pytest.mark.component
+def test_a_finished_run_whose_joined_alert_only_a_newer_argus_reads_is_requeued_for_it(
+    a_clean_database: None
+) -> None:
+    with connect_from_env() as conn:
+        incident_id = _an_incident_another_rule_joined(conn)
+
+        Scenario() \
+            .when(
+                lambda: _taken_once(walk=_a_walk_ending_it_as_mitigated,
+                                    ask_after=_an_asking_failing_with(
+                                        NewerShape("shape 9 of [alert]")),
+                                    trying_again=SOME_TRYING_AGAIN)
+            ) \
+            .then(all_of(
+                _the_run_waits_to_be_tried_again(conn, incident_id, retries=1),
+                _no_joined_alert_was_settled(conn, incident_id)
+            ))
+
+
+@pytest.mark.component
+@pytest.mark.parametrize(("retries_before", "is_settled"), [
+    (0, False), (SOME_TRYING_AGAIN.attempts - 1, True)
+], ids=["a-later-try-may-come", "its-last"])
+def test_an_alert_a_newer_argus_wrote_since_the_asking_is_settled_on_the_last_try_alone(
+    a_clean_database: None, retries_before: int, *, is_settled: bool
+) -> None:
+    # It arrived between the two, so the asking said nothing of it.
+    some_worker = "a-worker"
+
+    with connect_from_env() as conn:
+        incident_id = _an_incident_another_rule_joined(conn)
+        _requeued_before(conn, incident_id, retries_before)
+        conn.execute("UPDATE joined_alert SET shape = 999")
+        conn.commit()
+
+        Scenario() \
+            .when(attempting(
+                lambda: _taken_once(walk=_a_walk_ending_it_as_mitigated,
+                                    ask_after=_nothing_to_ask, claimed_by=some_worker,
+                                    trying_again=SOME_TRYING_AGAIN)
+            )) \
+            .then(
+                all_of(
+                    _the_run_is_done(conn, incident_id),
+                    _the_account_says_it_became(conn, incident_id,
+                                                JoinedAlertOutcome.COULD_NOT_BE_READ)
+                ) if is_settled else all_of(
+                    an_error_was_raised(NewerShape),
+                    _the_run_is_held_by(conn, incident_id, some_worker),
+                    _no_joined_alert_was_settled(conn, incident_id)
+                )
+            )
+
+
+@pytest.mark.component
+def test_a_run_lost_while_its_rules_were_asked_leaves_their_alerts_to_the_new_holder(
+    a_clean_database: None
+) -> None:
+    def ask(incident_id: str, /, *, last_try: bool) -> WhatWasAnswered:
+        _the_run_taken_from_under_it(incident_id)
+
+        return _every_rule_says(JoinedAlertOutcome.STILL_FIRING)(incident_id, last_try=last_try)
+
+    with connect_from_env() as conn:
+        incident_id = _an_incident_another_rule_joined(conn)
+
+        Scenario() \
+            .when(
+                lambda: _taken_once(walk=_a_walk_ending_it_as_mitigated, ask_after=ask)
+            ) \
+            .then(all_of(
+                _the_run_is_held_by(conn, incident_id, THE_WORKER_THAT_TOOK_IT_BACK),
+                _no_joined_alert_was_settled(conn, incident_id),
+                _only_one_incident_exists(conn)
+            ))
+
+
+@pytest.mark.component
+def test_the_alerts_of_a_withdrawn_incident_are_left_with_the_person_and_open_nothing(
+    a_clean_database: None
+) -> None:
+    with connect_from_env() as conn:
+        incident_id = _an_incident_another_rule_joined(conn)
+
+        Scenario() \
+            .given(
+                calling(lambda: _withdrawn_by_a_person(incident_id))
+            ) \
+            .when(
+                lambda: _taken_once(walk=_a_walk_that_must_not_be_called(),
+                                    unwind=_an_unwind_recording_what_it_was_given([]),
+                                    ask_after=_nothing_to_ask)
+            ) \
+            .then(all_of(
+                _the_run_is_done(conn, incident_id),
+                _the_joined_alert_was_settled_as(conn, incident_id,
+                                                 JoinedAlertOutcome.LEFT_WITH_THE_PERSON),
+                _only_one_incident_exists(conn)
+            ))
+
+
+@pytest.mark.component
+def test_what_became_of_a_joined_alert_is_logged_once_it_is_settled(
+    a_clean_database: None, caplog: pytest.LogCaptureFixture
+) -> None:
+    with connect_from_env() as conn:
+        _an_incident_another_rule_joined(conn)
+
+        Scenario() \
+            .given(
+                calling(lambda: caplog.set_level(logging.INFO))
+            ) \
+            .when(
+                lambda: _taken_once(walk=_a_walk_ending_it_as_mitigated,
+                                    ask_after=_every_rule_says(JoinedAlertOutcome.STOPPED))
+            ) \
+            .then(
+                one_record_was_logged(caplog, THE_WORKER, logging.INFO,
+                                      "alert that had joined the incident settled",
+                                      values={"rule": THE_JOINED_ALERT.rule,
+                                              "became": JoinedAlertOutcome.STOPPED,
+                                              "taken_up_by": None})
+            )
+
+
+# Of another rule than the one the incident was opened for.
+THE_JOINED_ALERT = Alert(service="kuki-service", alert_name="HighLatency", rule="latency-rule")
+
+
+def _taken_once(walk: Callable[[str], None],
+                *,
+                unwind: Callable[[str], None] | None = None,
+                claimed_by: str = "dont-care-worker",
+                **instead: Unpack[_Instead]) -> bool:
+    """A run taken by one worker, its unwind one with nothing to put back unless a case
+    names another."""
+    return worker.take_one_run(
+        claimed_by, A_GENEROUS_LEASE, walk=walk,
+        unwind=unwind if unwind is not None else _a_walk_with_nothing_to_do,
+        **_taken_with(**instead)
+    )
+
+
+def _nothing_to_ask(dont_care_incident_id: str, /, *, last_try: bool) -> WhatWasAnswered:
+    """What asking comes to where no alert joined the incident."""
+    return WhatWasAnswered()
+
+
+def _every_rule_says(
+    became: Literal[JoinedAlertOutcome.STOPPED, JoinedAlertOutcome.STILL_FIRING],
+    wait: timedelta | None = None
+) -> AskAfter:
+    """Every rule that joined answering the same, with `wait` left for one of them."""
+    def ask(incident_id: str, /, *, last_try: bool) -> WhatWasAnswered:
+        joined = incident_reads_over(connect_from_env).joined_alerts_to_ask_after(incident_id)
+
+        return WhatWasAnswered([RuleAnswer(each, became) for each in joined], wait=wait)
+
+    return ask
+
+
+def _an_asking_failing_with(failure: Exception) -> AskAfter:
+    def ask(dont_care_incident_id: str, /, *, last_try: bool) -> WhatWasAnswered:
+        raise failure
+
+    return ask
+
+
+def _a_walk_ending_it_as_mitigated(incident_id: str) -> None:
+    _it_ended(incident_id, IncidentStatus.MITIGATED)
+
+
+def _an_incident_another_rule_joined(conn: psycopg.Connection) -> str:
+    """An incident waiting to be walked, which `THE_JOINED_ALERT` has joined, committed."""
+    incident_id = _a_queued_incident(conn)
+    joined_alerts.keep(conn, incident_id, THE_JOINED_ALERT, at=utc_now())
+    conn.commit()
+
+    return incident_id
+
+
+def _in_order_were(happened: list[str], expected: list[str]) -> Assertion[bool]:
+    def assertion(_took_work: object) -> bool:
+        if happened != expected:
+            raise AssertionError(f"Expected [{expected}] in that order, got [{happened}].")
+
+        return True
+
+    return assertion
+
+
+def _it_was_asked_once(ask_after: Mock, incident_id: str, *, last_try: bool) -> Assertion[bool]:
+    def assertion(_took_work: object) -> bool:
+        expected = [call(incident_id, last_try=last_try)]
+
+        if ask_after.call_args_list != expected:
+            raise AssertionError(f"Expected the rules to be asked by the calls [{expected}], "
+                                 f"got [{ask_after.call_args_list}].")
+
+        return True
+
+    return assertion
+
+
+def _what_was_said_of_joined_alerts(conn: psycopg.Connection,
+                                    incident_id: str) -> list[JoinedAlertSettled]:
+    return [event for event in events.get_by_incident(conn, incident_id)
+            if isinstance(event, JoinedAlertSettled)]
+
+
+def _the_joined_alert_was_settled_as(conn: psycopg.Connection,
+                                     incident_id: str,
+                                     became: JoinedAlertOutcome,
+                                     *,
+                                     because: str | None = None) -> Assertion[bool]:
+    """Said once on the incident's account, by the alert's own name, and left to be asked
+    after no longer."""
+    def assertion(_took_work: object) -> bool:
+        said = [(each.alert_name, each.became, each.because)
+                for each in _what_was_said_of_joined_alerts(conn, incident_id)]
+        left = joined_alerts.get_unsettled_by_incident(conn, incident_id)
+
+        if said != [(THE_JOINED_ALERT.alert_name, became, because)] or left:
+            raise AssertionError(
+                f"Expected the joined alert settled as [{became}] because [{because}], got "
+                f"[{said}] said and [{left}] left unsettled."
+            )
+
+        return True
+
+    return assertion
+
+
+def _the_account_says_it_became(conn: psycopg.Connection,
+                                incident_id: str,
+                                became: JoinedAlertOutcome) -> Assertion[Any]:
+    def assertion(_took_work: object) -> bool:
+        said = [each.became for each in _what_was_said_of_joined_alerts(conn, incident_id)]
+
+        if said != [became]:
+            raise AssertionError(f"Expected the account to say it became [{became}], got "
+                                 f"[{said}].")
+
+        return True
+
+    return assertion
+
+
+def _no_joined_alert_was_settled(conn: psycopg.Connection, incident_id: str) -> Assertion[Any]:
+    def assertion(_took_work: object) -> bool:
+        said = _what_was_said_of_joined_alerts(conn, incident_id)
+        kept = conn.execute("SELECT settled_at FROM joined_alert").fetchall()
+
+        if said or kept != [(None,)]:
+            raise AssertionError(f"Expected the joined alert kept unsettled and nothing said, "
+                                 f"got [{said}] said and settled at [{kept}].")
+
+        return True
+
+    return assertion
+
+
+def _an_incident_of_its_own_waits_to_be_walked(conn: psycopg.Connection,
+                                               incident_id: str) -> Assertion[bool]:
+    """That the incident said to take the joined alert up was opened for it, with its walk
+    in line."""
+    def assertion(_took_work: object) -> bool:
+        taken_up_by = [each.taken_up_by
+                       for each in _what_was_said_of_joined_alerts(conn, incident_id)]
+        opened: object = "none"
+
+        if len(taken_up_by) == 1 and taken_up_by[0] is not None:
+            incident = incidents.get(conn, taken_up_by[0])
+            run = runs.get_run_for_incident(conn, taken_up_by[0])
+            opened = (incident.alert if incident is not None else None,
+                      run.state if run is not None else None)
+
+        if opened != (THE_JOINED_ALERT, runs.RunState.QUEUED):
+            raise AssertionError(f"Expected an incident for [{THE_JOINED_ALERT}] waiting to be "
+                                 f"walked, got [{opened}].")
+
+        return True
+
+    return assertion
 
 
 def _taken_by_a_worker_whose_unwind_fails_with(met: Exception) -> None:

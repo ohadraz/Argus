@@ -16,19 +16,31 @@ it, rather than guessed.
 And that a service nothing was measured of is said with why, and one that was
 measured without: the reason is what a person is told, and beside a measurement
 it would say nobody took it.
+
+And the two things read from those together: whether the rule has stopped firing, and
+the moment past which it still firing is an answer.
 """
 from __future__ import annotations
 
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import pytest
-from argus_testkit import Assertion, Scenario, an_error_was_raised, attempting
+from argus_testkit import (
+    Assertion,
+    Scenario,
+    an_error_was_raised,
+    attempting,
+    the_answer_was,
+)
 from evidence_contract import AlertRuleStanding, ServiceUnderRule, Unit
 from pydantic import ValidationError
 
 DURATIONS = ["range_seconds", "interval_seconds", "keep_firing_for_seconds", "pending_seconds",
              "held_over_for_seconds"]
+
+# When the rule was last evaluated, on a tick of its own.
+AN_EVALUATION = datetime(2026, 10, 6, 10, 20, tzinfo=UTC)
 
 
 @pytest.mark.unit
@@ -122,11 +134,61 @@ def test_a_reason_goes_with_a_service_nothing_was_measured_of_and_with_no_other(
         .then(an_error_was_raised(ValidationError))
 
 
+@pytest.mark.unit
+@pytest.mark.parametrize(("service_is", "because", "has_stopped"), [
+    (ServiceUnderRule.NORMAL, "", True),
+    (ServiceUnderRule.NORMAL_FOR_WANT_OF_DATA, "", True),
+    (ServiceUnderRule.NOT_NORMAL, "", False),
+    (ServiceUnderRule.NOT_MEASURED, "the rule has no instance for it", False)
+])
+def test_a_rule_has_stopped_firing_only_where_it_calls_the_service_normal(
+    service_is: ServiceUnderRule, because: str, *, has_stopped: bool
+) -> None:
+    Scenario() \
+        .given(said := {"service_is": service_is.value, "unmeasured_because": because}) \
+        .when(lambda: AlertRuleStanding.model_validate(a_standing(**said)).has_stopped_firing) \
+        .then(the_answer_was(has_stopped))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("durations", "lag_minutes", "expected"), [
+    # Its range of 5 minutes, the evaluation that sees it over, and the evaluations it
+    # keeps firing through - then on to its next one.
+    pytest.param({}, 0, timedelta(minutes=5 + 1 + 2 + 1), id="its-own-times"),
+    pytest.param({}, 1, timedelta(minutes=5 + 1 + 1 + 2 + 1), id="a-source-a-minute-late"),
+    pytest.param({"keep_firing_for_seconds": 90}, 0, timedelta(minutes=5 + 1 + 2 + 1),
+                 id="kept-firing-in-whole-evaluations"),
+    pytest.param({"held_over_for_seconds": 300}, 0, timedelta(minutes=5 + 5 + 2 + 1),
+                 id="held-over-for-longer-than-an-evaluation"),
+    # With no evaluations to count in, the sum as it stands.
+    pytest.param({"interval_seconds": 0, "held_over_for_seconds": 60}, 0,
+                 timedelta(minutes=5 + 1 + 2), id="a-rule-with-no-interval")
+])
+def test_a_rule_would_have_resolved_once_all_it_looks_back_over_has_passed(
+    durations: dict[str, int], lag_minutes: int, expected: timedelta
+) -> None:
+    Scenario() \
+        .given(standing := AlertRuleStanding.model_validate(a_standing(**durations))) \
+        .when(lambda: standing.when_it_would_have_resolved(AN_EVALUATION, lag_minutes)) \
+        .then(the_answer_was(AN_EVALUATION + expected))
+
+
+@pytest.mark.unit
+def test_a_rule_is_waited_for_until_the_evaluation_after_a_service_well_between_two() -> None:
+    # A change that arrived just after an evaluation is first judged a whole interval on.
+    just_after_it = AN_EVALUATION + timedelta(milliseconds=100)
+
+    Scenario() \
+        .given(standing := AlertRuleStanding.model_validate(a_standing())) \
+        .when(lambda: standing.when_it_would_have_resolved(just_after_it, 0)) \
+        .then(the_answer_was(AN_EVALUATION + timedelta(minutes=5 + 1 + 2 + 1)))
+
+
 def a_standing(**overrides: Any) -> dict[str, Any]:
     return {
         "rule": "some-rule",
         "service_is": ServiceUnderRule.NORMAL.value,
-        "evaluated_at": datetime(2026, 10, 6, 10, 20, tzinfo=UTC),
+        "evaluated_at": AN_EVALUATION,
         "range_seconds": 300,
         "interval_seconds": 60,
         "keep_firing_for_seconds": 120,

@@ -28,8 +28,9 @@ class Run(BaseModel):
     `retries` is how many times the run was requeued to be tried again, and
     `not_before` when it may next be taken - see `RunQueue.try_again_later`.
 
-    `handed_back` is how many times a worker told to stop gave the run back - see
-    `RunQueue.hand_back`.
+    `handed_back` is how many times a claim gave the run back with nothing wrong: its
+    worker was told to stop (`RunQueue.hand_back`), or the incident is over and a rule that
+    joined it has time left to stop firing (`RunQueue.wait_before_settling`).
     """
 
     id: UuidStr
@@ -51,8 +52,8 @@ class Run(BaseModel):
 
         Worked out, since the row holds it already. Every claim moves `epoch` on,
         this one included, and every one that asked for a later try, or gave the
-        run back as its worker was told to stop, moved that count on as well. A
-        settled run is never claimed again.
+        run back with nothing wrong, moved that count on as well. A settled run is
+        never claimed again.
         """
         return self.epoch - 1 - self.retries - self.handed_back
 

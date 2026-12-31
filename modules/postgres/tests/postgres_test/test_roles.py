@@ -52,10 +52,13 @@ NEVER_MADE_BY_ITS_PROCESS = [
     (ProcessRole.WEBHOOKS, "SELECT 1 FROM incident_memory WHERE false"),
     # The columns a table it reads keeps beside the ones it reads.
     (ProcessRole.WEBHOOKS, "SELECT alert_payload FROM incident WHERE false"),
+    (ProcessRole.WEBHOOKS, "SELECT alert_payload FROM joined_alert WHERE false"),
     (ProcessRole.WEBHOOKS, "SELECT undo_descriptor FROM action WHERE false"),
-    (ProcessRole.WEBHOOKS, "SELECT state FROM incident_run WHERE false"),
+    (ProcessRole.WEBHOOKS, "SELECT failure_reason FROM incident_run WHERE false"),
     # What a person's ending and an intake never write.
     (ProcessRole.WEBHOOKS, "UPDATE incident SET alert_rule = alert_rule WHERE false"),
+    # What becomes of an alert that joined is the settling's to write.
+    (ProcessRole.WEBHOOKS, "UPDATE joined_alert SET settled_at = now() WHERE false"),
     (ProcessRole.WEBHOOKS, "UPDATE action SET outcome = NULL WHERE false"),
     (ProcessRole.WEBHOOKS, "UPDATE incident_run SET epoch = epoch WHERE false"),
     (ProcessRole.WEBHOOKS, "UPDATE thread_message SET person_name = NULL WHERE false"),

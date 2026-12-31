@@ -6,8 +6,8 @@ Argus chooses, which is the reason for a port rather than against one: every
 one of them is one more adapter behind the same question, and the route that
 receives it names which.
 
-What crosses is Argus's own `Alert`, already translated - one for each service a
-delivery is about - or the news that the delivery says only that rules stopped
+What crosses is Argus's own `Alert`, already translated - one for each rule failing on
+each service a delivery is about - or the news that the delivery says only that rules stopped
 firing; never the sender's payload.
 """
 
@@ -45,13 +45,14 @@ class AlertSource(Protocol):
 
     def parse_delivery(self, body: bytes, headers: Mapping[str, str],
                        /) -> tuple[Alert, ...] | OnlyResolved:
-        """What one delivery says: an alert for each service that is failing, in
-        the order the delivery names them and never none, or that only
-        resolutions were sent.
+        """What one delivery says: an alert for each rule failing on each service,
+        in the order the delivery names them and never none, or that only
+        resolutions were sent. Two rules failing on one service are two alerts, and
+        which incident each goes to is not the sender's to say.
 
-        A service whose alert cannot be read is said in the log and left out,
-        where another's can be: a delivery refused is not sent again, so refusing
-        it whole would lose the others.
+        An alert that cannot be read is said in the log and left out, where another
+        can be: a delivery refused is not sent again, so refusing it whole would
+        lose the others.
 
         Each alert names two things among its `references`, both the sender's own:
 
@@ -67,6 +68,6 @@ class AlertSource(Protocol):
         it is read. Raises `AlertUnverified` where the sender is believed only
         once it has signed and this delivery is not signed as it arrived, and
         `AlertUnreadable` for a delivery this sender's shape does not fit, or
-        one none of whose services can be read.
+        one none of whose alerts can be read.
         """
         ...

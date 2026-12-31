@@ -34,6 +34,7 @@ from incident_events import (
     AgentInvoked,
     AlarmDisproven,
     AlertAcknowledged,
+    AlertJoined,
     AnchoredOnTheAlarm,
     AwaitingRecovery,
     CandidateSelected,
@@ -49,6 +50,8 @@ from incident_events import (
     HypothesisFormed,
     IncidentEvent,
     IncidentRemembered,
+    JoinedAlertOutcome,
+    JoinedAlertSettled,
     LeadWeighed,
     LogsRetrieved,
     MessageUnderstood,
@@ -518,6 +521,23 @@ def test_a_step_run_again_is_said_where_the_interrupted_step_was_heard() -> None
     Scenario() \
         .given(a_step_run_again) \
         .when(lambda: how_it_is_said(a_step_run_again)) \
+        .then(_it_is_said(Register.FOLLOWED))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("event", [
+    AlertJoined(incident_id=new_id(), alert=Alert(service="some-service",
+                                                  alert_name="SomeAlert", rule="some-rule")),
+    JoinedAlertSettled(incident_id=new_id(), rule="some-rule", alert_name="SomeAlert",
+                       became=JoinedAlertOutcome.STOPPED)
+], ids=["joined", "settled"])
+def test_where_another_rule_s_alert_went_is_said_in_the_incident_s_conversation(
+        event: IncidentEvent) -> None:
+    # Its page went off and opened nothing here, so whoever saw it looks for it in the
+    # incident it is part of.
+    Scenario() \
+        .given(event) \
+        .when(lambda: how_it_is_said(event)) \
         .then(_it_is_said(Register.FOLLOWED))
 
 

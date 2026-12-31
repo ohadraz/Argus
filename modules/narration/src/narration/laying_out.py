@@ -14,6 +14,7 @@ from incident_events import (
     AgentInvoked,
     AlarmDisproven,
     AlertAcknowledged,
+    AlertJoined,
     AnchoredOnTheAlarm,
     AwaitingRecovery,
     CandidateSelected,
@@ -30,6 +31,7 @@ from incident_events import (
     HypothesisFormed,
     IncidentEvent,
     IncidentRemembered,
+    JoinedAlertSettled,
     LeadWeighed,
     LogsRetrieved,
     MessageUnderstood,
@@ -131,9 +133,9 @@ def _outside_the_walk(event: IncidentEvent) -> bool:
     the account.
 
     What a person wrote or reported, what the intent reader made of it, an offer
-    and its expiry, the relay failing to post, and the relay's word that nobody has
-    started. A status move is outside
-    only when a person reported it; the walk's own moves are its steps. A lead
+    and its expiry, the relay failing to post, the relay's word that nobody has
+    started, and another rule's alert joining and what became of it. A status move is
+    outside only when a person reported it; the walk's own moves are its steps. A lead
     weighed is not: it answers a person, at a step the walk takes either way.
 
     Every kind is named, so one added later is a type error here until somebody
@@ -145,7 +147,7 @@ def _outside_the_walk(event: IncidentEvent) -> bool:
             return event.reported is not None
         case (PersonWrote() | MessageUnderstood() | ResolutionOffered() | WithdrawalOffered()
               | OfferExpired() | QuestionAnswered() | CommunicationFailed()
-              | NobodyHasStarted()):
+              | NobodyHasStarted() | AlertJoined() | JoinedAlertSettled()):
             return True
         case (AlertAcknowledged() | AgentInvoked() | StepRunAgain()
               | RetrievalRequested() | MetricsRetrieved() | LogsRetrieved()
@@ -199,8 +201,11 @@ def _the_incident_it_names(event: IncidentEvent) -> str:
     only use where a destination leads them to it. And the incident whose
     change is open on a subject the claim was refused for, where it is another
     incident's: the page leads there, which is where a reader sees when the
-    subject frees.
+    subject frees. And the one that took up an alert that had joined this one.
     """
+    if isinstance(event, JoinedAlertSettled) and event.taken_up_by is not None:
+        return event.taken_up_by
+
     if isinstance(event, SimilarIncidentsRecalled):
         return event.recalled[0].incident_id
 

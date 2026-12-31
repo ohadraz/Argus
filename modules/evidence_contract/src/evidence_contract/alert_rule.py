@@ -1,9 +1,9 @@
 """Where the alert rule that paged stands."""
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import datetime, timedelta
 from enum import StrEnum
-from typing import Self
+from typing import Final, Self
 
 from pydantic import BaseModel, Field, model_validator
 
@@ -29,6 +29,11 @@ class ServiceUnderRule(StrEnum):
     NORMAL_FOR_WANT_OF_DATA = "normal-for-want-of-data"
     NOT_NORMAL = "not-normal"
     NOT_MEASURED = "not-measured"
+
+
+# What a rule says of a service it no longer fires for.
+_NOT_FIRING: Final = frozenset({ServiceUnderRule.NORMAL,
+                                ServiceUnderRule.NORMAL_FOR_WANT_OF_DATA})
 
 
 class AlertRuleStanding(BaseModel):
@@ -110,3 +115,53 @@ class AlertRuleStanding(BaseModel):
             )
 
         return self
+
+    @property
+    def has_stopped_firing(self) -> bool:
+        """Whether the rule no longer fires for the service. A rule that finds no data for
+        it, and calls that normal, has: one counting failures finds none once they stop."""
+        return self.service_is in _NOT_FIRING
+
+    def when_it_would_have_resolved(self, since: datetime,
+                                    reporting_lag_minutes: int) -> datetime:
+        """The moment past which the rule still firing is an answer, for a service that was
+        well again `since` then.
+
+        What was wrong has left the rule's range once the range has passed, and the next
+        evaluation sees that. Where the service left what the rule reads instead, the rule
+        may say it is firing for as long as it holds such an answer over, so the longer of
+        the two is waited for. A rule that keeps firing for a while after its condition
+        clears says so that much later, and in whole evaluations: it stops at one. The
+        source's lag is added for the reason a deadline on the metrics adds it: the minutes
+        the rule reads arrive `reporting_lag_minutes` late from a source that reports them
+        once they end.
+
+        The sum is then carried to the rule's next evaluation after it, because the rule
+        evaluates on its own ticks and not on the service's: a change arriving a tenth of a
+        second after a minute turned is first judged a whole interval after its range has
+        passed, and a deadline ending a tenth of a second after that evaluation left one
+        look to read it, which read the evaluation before - and a revert that had worked
+        was put back.
+
+        Every term but the lag is the rule's own; the lag is the one setting, and the
+        levels' deadline adds the same one.
+        """
+        interval = timedelta(seconds=self.interval_seconds)
+        held_over_for = timedelta(seconds=self.held_over_for_seconds)
+        keeps_firing_for = timedelta(seconds=self.keep_firing_for_seconds)
+        out_of_its_range = since + timedelta(seconds=self.range_seconds,
+                                             minutes=reporting_lag_minutes)
+
+        # A rule with no interval has no evaluations to count in, and no next one to carry
+        # the wait to.
+        if not interval:
+            return out_of_its_range + held_over_for + keeps_firing_for
+
+        evaluations_it_keeps_firing_through = -(-keeps_firing_for // interval)
+        unrounded = (
+            out_of_its_range
+            + max(interval, held_over_for)
+            + evaluations_it_keeps_firing_through * interval
+        )
+
+        return self.evaluated_at + ((unrounded - self.evaluated_at) // interval + 1) * interval

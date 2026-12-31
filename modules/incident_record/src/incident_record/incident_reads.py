@@ -4,7 +4,8 @@ Every reader that composes an answer about an incident - the postmortem's
 evidence, the incident's page, the walk asking what an earlier attempt staked -
 reads it through this one role, so that what it reads is one incident: its row,
 its account, its candidates, its actions, what people told it, its write-ups,
-what its walk spent, and whether Argus is still at work on it.
+what its walk spent, whether Argus is still at work on it, and the alerts of other
+rules that joined it.
 
 Built two ways, because readers hold two things. `incident_reads_on` reads on
 a unit of work its caller already holds, and nothing here commits: several reads
@@ -29,7 +30,8 @@ from postgres import Connections, RunState, UnitOfWork
 from postgres.driver import driver_of
 from postmortem_contract import ExecutiveSynopsis, Postmortem
 
-from incident_record.incident import Incident, IncidentStanding
+from incident_record import joined_alerts
+from incident_record.incident import Incident, IncidentStanding, JoinedAlert
 from incident_record.repository import (
     conversation,
     events,
@@ -119,6 +121,12 @@ class IncidentReads(Protocol):
         ending, and one that failed is never taken up again."""
         ...
 
+    def joined_alerts_to_ask_after(self, incident_id: str, /) -> list[JoinedAlert]:
+        """The alerts of other rules that joined the incident, are not settled, and whose
+        rules are to be asked before its run settles, in the order they joined: none
+        where they are left with a person (`incident_record.joined_alerts`)."""
+        ...
+
 
 class _Reads:
     """The reads, each asked on what `work` opens."""
@@ -188,6 +196,10 @@ class _Reads:
             run = runs.get_run_for_incident(driver_of(work), incident_id)
 
         return run is not None and run.state in (RunState.QUEUED, RunState.RUNNING)
+
+    def joined_alerts_to_ask_after(self, incident_id: str, /) -> list[JoinedAlert]:
+        with self._work() as work:
+            return joined_alerts.to_ask_after(driver_of(work), incident_id)
 
 
 def incident_reads_on(work: UnitOfWork) -> IncidentReads:

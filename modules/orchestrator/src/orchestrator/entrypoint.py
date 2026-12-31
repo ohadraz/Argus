@@ -36,6 +36,7 @@ from incident_record import (
 )
 from langgraph.checkpoint.base import BaseCheckpointSaver
 from langgraph.graph.state import CompiledStateGraph
+from langgraph.types import StateSnapshot
 from opentelemetry import metrics, trace
 from opentelemetry.metrics import Counter, Histogram, Meter
 from opentelemetry.trace import Status, StatusCode, Tracer
@@ -163,6 +164,10 @@ def run_incident(incident_id: str,
     too. Counted and timed by how the incident ended. `tracer` and `meter`
     default to the process's own, no-ops until telemetry is started.
 
+    A walk that had ended when this claim came to it is neither walked nor counted:
+    its run was put back in line for what comes after the walk, and LangGraph would
+    run nothing, which would be measured as a second walk of no length.
+
     Raises `WalkStoppedShort` where the graph returns and the incident is at no
     ending: taken for a walk that finished, its run would be settled with the
     incident left mid-walk and nobody on it.
@@ -177,7 +182,13 @@ def run_incident(incident_id: str,
     # Before anything below, all of which reads or writes as this walk: the
     # mark is what keeps an older worker from what is written from here on.
     _marked_as_walked_in(state_shape, incident_id, connections)
-    resumed = bool(graph.get_state({"configurable": {"thread_id": incident_id}}).values)
+    saved = graph.get_state({"configurable": {"thread_id": incident_id}})
+
+    if _had_ended(saved):
+        logger.info("walk had ended already, so nothing of it is left to run")
+        return
+
+    resumed = bool(saved.values)
 
     # Before any node runs, the incident stops being one nobody is on. Written
     # here rather than by a node, because a node's status is derived from the
@@ -257,6 +268,15 @@ def run_incident(incident_id: str,
         span.set_attribute(ARGUS_INCIDENT_OUTCOME, outcome)
         _measured(walks, walk_duration, walked, outcome)
         logger.info("walk ended", extra={"outcome": outcome, "duration_s": walked})
+
+
+def _had_ended(saved: StateSnapshot) -> bool:
+    """Whether a thread holds a walk with nothing left to run: saved at an ending, with no
+    step after it. One saved at none is not that, whatever its graph has next: LangGraph
+    says there is nothing next, too, of a walk waiting at a step this graph does not
+    have."""
+    return (bool(saved.values) and not saved.next
+            and IncidentStatus(saved.values["status"]).is_terminal())
 
 
 def _marked_as_walked_in(state_shape: int,

@@ -286,8 +286,8 @@ def try_again_later(conn: psycopg.Connection,
     The wait ends where the incident is withdrawn, unless `though_withdrawn`,
     which is for a run whose putting back is what has to wait.
 
-    No reason is kept: a run tried again has not failed, and one that has is
-    never requeued.
+    No reason is written, since a run tried again has not failed. One already on it -
+    its walk failed, and what came after is what has to wait - stays.
 
     Only by the claim that holds the run, as settling is, and for the same
     reason: one since taken back would take the run from the worker walking it.
@@ -300,6 +300,32 @@ def try_again_later(conn: psycopg.Connection,
             "claimed_by = NULL, leased_until = NULL "
             "WHERE id = %s AND epoch = %s AND state = %s RETURNING id",
             (RunState.QUEUED, wait, though_withdrawn, held.id, held.epoch, RunState.RUNNING)
+        )
+
+        return cursor.fetchone() is not None
+
+
+def wait_before_settling(conn: psycopg.Connection, held: Run, wait: timedelta) -> bool:
+    """Puts a run whose work is done back in line until `wait` is over, and answers
+    whether this claim still held it to put back.
+
+    For an incident that is over while a rule that joined it still has time to stop
+    firing. The worker takes other runs meanwhile, and the next claim of this one asks the
+    rule again.
+
+    Nothing went wrong, so it is none of the run's tries, and the claim that gave it back
+    is not one that ended with nothing settled: `handed_back` moves on with the epoch. A
+    reason kept on the run stays on it, so a walk that failed is not begun again.
+
+    Only by the claim that holds the run, as settling is. Committing is the caller's.
+    """
+    with conn.cursor() as cursor:
+        cursor.execute(
+            "UPDATE incident_run SET state = %s, handed_back = handed_back + 1, "
+            "not_before = now() + %s, waits_though_withdrawn = false, "
+            "claimed_by = NULL, leased_until = NULL "
+            "WHERE id = %s AND epoch = %s AND state = %s RETURNING id",
+            (RunState.QUEUED, wait, held.id, held.epoch, RunState.RUNNING)
         )
 
         return cursor.fetchone() is not None

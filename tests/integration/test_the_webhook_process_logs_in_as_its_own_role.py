@@ -4,9 +4,9 @@
 table holds more than they read. The schema's own suite says what it may not do; this
 says that what it may is enough. A route that comes to read one column more is refused
 by the database alone, so every statement a delivery leads to is run here: an incident
-opened, joined while it is open and joined by its firing's name, a push recorded and
-recorded again, a message kept, and an ending from the thread and from the on-call
-platform.
+opened, joined while it is open - by its own rule and by another - and joined by its
+firing's name, a push recorded and recorded again, a message kept, and an ending from the
+thread and from the on-call platform.
 
 Across modules because the grants are `postgres`'s, the statements the incident
 record's and the index's, and which of them a delivery leads to `web_deliveries`'s. What a
@@ -16,6 +16,7 @@ vendor's delivery says is stood in for, since each adapter's own suite decides t
 from __future__ import annotations
 
 from collections.abc import Iterator
+from datetime import timedelta
 from http import HTTPStatus as HttpStatus
 from typing import Final
 from unittest.mock import create_autospec
@@ -40,6 +41,7 @@ from core.models import (
     Alert,
     IncidentStatus,
     Reference,
+    Urgency,
     a_chat_message,
     a_chat_thread,
 )
@@ -133,6 +135,21 @@ def test_an_alert_of_a_rule_whose_incident_is_open_joins_it() -> None:
 
 
 @pytest.mark.component
+def test_an_alert_of_another_rule_joins_the_open_incident_and_the_next_takes_its_place(
+) -> None:
+    # Both halves again: the first is kept beside the incident, and the second is written
+    # over it, which are two privileges. Critical, so the incident's urgency is written too.
+    another_rule_s = Alert(service=AN_ALERT.service, alert_name="AnotherAlert",
+                           rule="another-rule", urgency=Urgency.FIRST)
+
+    with _the_webhook_process(hearing=(AN_ALERT, another_rule_s)) as client:
+        Scenario() \
+            .given(the_first := _the_incident_opened_by(client)) \
+            .when(lambda: client.post(ALERTS_WEBHOOK, content=DONT_CARE_BODY)) \
+            .then(_it_was_answered_with_the_incident(the_first))
+
+
+@pytest.mark.component
 def test_an_alert_of_a_firing_an_ended_incident_holds_joins_it() -> None:
     # Found by the firing's name rather than by the rule, since no incident of the rule
     # is open: the other of intake's two questions.
@@ -141,6 +158,21 @@ def test_an_alert_of_a_firing_an_ended_incident_holds_joins_it() -> None:
             .given(the_first := _escalated(_the_incident_opened_by(client))) \
             .when(lambda: client.post(ALERTS_WEBHOOK, content=DONT_CARE_BODY)) \
             .then(_it_was_answered_with_the_incident(the_first))
+
+
+@pytest.mark.component
+def test_an_alert_for_a_service_whose_open_incident_nobody_is_on_opens_one() -> None:
+    # Whether a run is left is asked of a table this role otherwise only writes to - for
+    # the alert's rule and for its firing, since it carries both.
+    with _the_webhook_process(hearing=AN_ALERT) as client:
+        Scenario() \
+            .given(the_first := _abandoned(_the_incident_opened_by(client))) \
+            .when(lambda: client.post(ALERTS_WEBHOOK, content=DONT_CARE_BODY)) \
+            .then(all_of(
+                _it_was_answered(HttpStatus.ACCEPTED),
+                _it_was_answered_with_another_than(the_first),
+                _a_run_is_queued_for_the_incident_answered()
+            ))
 
 
 @pytest.mark.component
@@ -204,17 +236,18 @@ def test_a_person_resolving_the_page_resolves_the_incident() -> None:
 
 
 def _the_webhook_process(*,
-                         hearing: Alert | None = None,
+                         hearing: Alert | tuple[Alert, ...] | None = None,
                          told_of: tuple[str, ...] = (),
                          told: Delivery | None = None,
                          paged_under: str = "dont-care") -> TestClient:
     """The webhook application, on a pool logged in as its own role, with
-    every sender and platform it hears stood in for: `hearing` is what each alert says,
+    every sender and platform it hears stood in for: `hearing` is what each delivery of
+    alerts says,
     `told_of` the commit each push in turn moved to, `told` what the chat platform says,
     and `paged_under` the key of the page a person resolved."""
     alerts = create_autospec(AlertSource, instance=True)
     alerts.verifies = True
-    alerts.parse_delivery.return_value = (hearing,)
+    alerts.parse_delivery.return_value = hearing if isinstance(hearing, tuple) else (hearing,)
 
     pushes = create_autospec(PushSource, instance=True)
     pushes.parse_delivery.side_effect = [
@@ -299,6 +332,20 @@ def _escalated(incident_id: str) -> str:
     return incident_id
 
 
+def _abandoned(incident_id: str) -> str:
+    """The one incident there is, its run failed and nothing written of its end."""
+    with connect_from_env() as conn:
+        held = runs.claim(conn, "dont-care-worker", timedelta(minutes=5))
+
+        if held is None:
+            raise AssertionError(f"Expected the run of [{incident_id}] to be taken, got none.")
+
+        runs.fail(conn, held, "dont care")
+        conn.commit()
+
+    return incident_id
+
+
 def _offered(ending: OfferedEnding, incident_id: str, message: Reference) -> str:
     """The incident, with `message` written in its thread and `ending` offered back to
     whoever wrote it."""
@@ -334,6 +381,18 @@ def _it_was_answered_with_the_incident(incident_id: str) -> Assertion[httpx2.Res
         if answered != incident_id:
             raise AssertionError(
                 f"Expected the alert to join the incident [{incident_id}], got [{answered}]."
+            )
+
+        return True
+
+    return assertion
+
+
+def _it_was_answered_with_another_than(incident_id: str) -> Assertion[httpx2.Response]:
+    def assertion(response: httpx2.Response) -> bool:
+        if response.json().get("incident_id") == incident_id:
+            raise AssertionError(
+                f"Expected the alert to open an incident other than [{incident_id}], got it."
             )
 
         return True

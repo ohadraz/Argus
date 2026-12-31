@@ -22,6 +22,7 @@ from incident_events import (
     ActionRecommended,
     ActionRefused,
     ActionTaken,
+    AlertJoined,
     AnchoredOnTheAlarm,
     ChangesRetrieved,
     ChangeUndone,
@@ -50,11 +51,13 @@ from narration_test.framework.builders import (
     a_bucket,
     a_deploy,
     a_fix_attempt,
+    a_joined_alert_that_goes_on_in,
     a_person_writing,
     a_post_slack_refused,
     a_pull_request,
     a_reading,
     a_weighing,
+    an_alert,
     an_answer,
     an_offer,
     an_offer_expired,
@@ -269,12 +272,16 @@ def test_a_line_of_the_walk_s_own_is_not_marked_as_markdown() -> None:
     an_offer(WithdrawalOffered),
     an_offer_expired(),
     an_answer(),
-    a_post_slack_refused()
+    a_post_slack_refused(),
+    AlertJoined(incident_id=new_id(), alert=an_alert()),
+    a_joined_alert_that_goes_on_in(new_id())
 ], ids=["person-wrote", "status-reported", "message-understood", "resolution-offered",
-        "withdrawal-offered", "offer-expired", "question-answered", "communication-failed"])
+        "withdrawal-offered", "offer-expired", "question-answered", "communication-failed",
+        "alert-joined", "joined-alert-settled"])
 def test_a_line_written_outside_the_walk_says_so(event: IncidentEvent) -> None:
-    # Written because somebody wrote in the thread or pressed on a page, or by
-    # the relay posting to Slack - never by the walk, so where one lands among
+    # Written because somebody wrote in the thread or pressed on a page, by the
+    # relay posting to Slack, or because another rule fired - never by the walk, so
+    # where one lands among
     # the walk's lines is a matter of timing. A destination numbering the walk's
     # lines numbers these apart, or a person writing a second earlier renumbers
     # every line of the walk after it.
@@ -282,6 +289,18 @@ def test_a_line_written_outside_the_walk_says_so(event: IncidentEvent) -> None:
         .given(event) \
         .when(lambda: build_narration([event])) \
         .then(_the_only_line_is_outside_the_walk(expected=True))
+
+
+@pytest.mark.unit
+def test_the_line_of_a_joined_alert_taken_up_names_the_incident_that_goes_on_with_it() -> None:
+    # The page leads there, which is where the alarm is followed from now on.
+    some_other_incident = new_id()
+    settled = a_joined_alert_that_goes_on_in(some_other_incident)
+
+    Scenario() \
+        .given(settled) \
+        .when(lambda: build_narration([settled])) \
+        .then(the_only_line_names_the_incident(some_other_incident))
 
 
 @pytest.mark.unit

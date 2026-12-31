@@ -18,7 +18,7 @@ from __future__ import annotations
 import logging
 import socket
 import threading
-from collections.abc import Callable, Generator
+from collections.abc import Callable, Generator, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from datetime import timedelta
@@ -29,7 +29,7 @@ from typing import Final
 from core import DeclaredSettings, Fence, Holding, RunLost, said_with_its_type, utc_now
 from core.models import IncidentStatus
 from core.telemetry import ARGUS_RUN_ID
-from incident_events import StatusChanged
+from incident_events import JoinedAlertSettled, StatusChanged
 from incident_record import (
     NO_TRACE_CONTEXT,
     EndedByAPerson,
@@ -48,6 +48,7 @@ from postgres import Connections, StoreUnavailable, UnitOfWork, atomic, fence, u
 from pydantic import BaseModel, ConfigDict, Field
 
 from orchestrator.giving_back import Claims, give_back
+from orchestrator.joined_rules import AskAfter, WhatWasAnswered
 from orchestrator.later_tries import A_LATER_TRY_MAY_PASS
 from orchestrator.renewing import between_renewals, keep_renewing
 from orchestrator.unwinding import (
@@ -222,7 +223,8 @@ def take_one_run(claimed_by: str,
                  *,
                  holding: Holding,
                  trying_again: TryingAgain,
-                 claims: Claims) -> bool:
+                 claims: Claims,
+                 ask_after: AskAfter) -> bool:
     """Takes one run if there is one, walks it, and says whether it found any.
 
     Answers `False` for an empty queue rather than blocking on it, so the
@@ -327,6 +329,15 @@ def take_one_run(claimed_by: str,
 
     `claims` is what the claim is made through, so that none is made once the
     worker is told to stop.
+
+    Alerts of other rules may have joined the incident while it was going on
+    (`incident_record.intake`), and what becomes of each is settled with the run. So
+    before a run settles, whichever way, `ask_after` asks their rules whether they still
+    fire, once the walk and the putting back are over and with the claim still held. Where
+    one still has time to stop, the run is put back in line until that time is over instead
+    of settled, and the claim that takes it next asks again: nothing is walked again, and
+    neither a try nor a claim taken back is counted for it. A withdrawn incident's are left
+    with whoever withdrew it.
     """
     # Committed before anything is done about it, and whether or not there was a
     # run to take: a claim nobody else can see yet is a run a second worker takes
@@ -371,7 +382,11 @@ def take_one_run(claimed_by: str,
                                    else A_LATER_TRY_MAY_PASS),
             unwind=(_saying_what_may_still_stand(connections) if nothing_put_back
                     else unwind),
-            ended_by_a_person=ended_by_a_person, connections=connections, lease=lease
+            ended_by_a_person=ended_by_a_person, connections=connections, lease=lease,
+            # Whether a worker of a newer release may be the next to claim the run, for
+            # an alert that only it can read. Not once this is the run's last try, or its
+            # claims are spent.
+            ask_after=ask_after, a_newer_argus_may_come=not (last_try or nothing_put_back)
         )
 
         # Round the settling as well as the walk: either may be told that the run
@@ -390,7 +405,8 @@ def take_one_run(claimed_by: str,
                                  trying_again=trying_again,
                                  last_try=last_try,
                                  nothing_put_back=nothing_put_back,
-                                 settle_the_failure=settle_the_failure)
+                                 settle_the_failure=settle_the_failure,
+                                 ask_after=ask_after)
         except RunLost:
             # Said once, whichever write was told it, and nothing is written about the
             # run after it.
@@ -409,7 +425,8 @@ def _walk_to_its_end(claimed: Run,
                      trying_again: TryingAgain,
                      last_try: bool,
                      nothing_put_back: bool,
-                     settle_the_failure: Callable[[str], None]) -> None:
+                     settle_the_failure: Callable[[str], None],
+                     ask_after: AskAfter) -> None:
     """Walks a claimed run and settles how it ended: finished, failed, or requeued
     to be tried again. Which of them is `take_one_run`'s to describe, and why.
 
@@ -439,6 +456,8 @@ def _walk_to_its_end(claimed: Run,
                 logger.info("incident withdrawn, unwinding", extra={"walked": to_be_walked})
                 putting_back = True
                 unwind(claimed.incident_id)
+
+            answered = ask_after(claimed.incident_id, last_try=last_try)
     except Exception as failure:
         if isinstance(failure, A_LATER_TRY_MAY_PASS) and not last_try:
             _requeue_to_try_again(claimed, failure, trying_again, connections,
@@ -450,7 +469,11 @@ def _walk_to_its_end(claimed: Run,
         _record_the_failure(claimed, reason, connections)
         settle_the_failure(reason)
     else:
-        _settle_as_finished(claimed, connections)
+        if _put_back_until_a_rule_has_had_its_time(claimed, answered, connections):
+            return
+
+        _settle_as_finished(claimed, answered, connections,
+                            a_newer_argus_may_come=not last_try)
         logger.info("run finished")
 
 
@@ -521,6 +544,46 @@ def _requeue_to_try_again(held: Run,
                    exc_info=failure)
 
 
+def _put_back_until_a_rule_has_had_its_time(held: Run,
+                                            answered: WhatWasAnswered,
+                                            connections: Connections) -> bool:
+    """Whether a rule that joined the incident still has time to stop firing, and the run
+    was put back in line until it is over, committed. Raises `RunLost` where the run was
+    taken back, with nothing put back in line."""
+    if answered.wait is None:
+        return False
+
+    with _writing_for(held, connections) as work:
+        _still_this_claims(
+            written=run_queue_on(work).wait_before_settling(held, answered.wait)
+        )
+
+    logger.info("run put back until a rule that joined its incident has had its time",
+                extra={"wait_s": answered.wait.total_seconds()})
+
+    return True
+
+
+def _asked_after(ask_after: AskAfter,
+                 incident_id: str,
+                 left_to_a_later_claim: tuple[type[Exception], ...],
+                 *,
+                 last_try: bool) -> WhatWasAnswered:
+    """What the rules that joined the incident of a failed run say.
+
+    A failure `left_to_a_later_claim` is raised, for that claim to ask again. Any other is
+    logged and is why none was asked: the run's own failure is what has to be recorded, and
+    an alert whose rule was not asked is taken up all the same."""
+    try:
+        return ask_after(incident_id, last_try=last_try)
+    except left_to_a_later_claim:
+        raise
+    except Exception as failure:
+        logger.exception("rules that joined the incident could not be asked after a failed run")
+
+        return WhatWasAnswered(unasked_because=said_with_its_type(failure))
+
+
 def _with_nothing_put_back(failed: Run) -> str:
     """Why a run failed, for one whose failure was on it already and whose changes
     this claim leaves as they stand: the reason as it was kept, and that.
@@ -544,7 +607,10 @@ def _settle_the_failure(held: Run,
                         ended_by_a_person: EndedByAPerson,
                         connections: Connections,
                         lease: timedelta,
-                        left_to_a_later_claim: tuple[type[Exception], ...]) -> None:
+                        left_to_a_later_claim: tuple[type[Exception], ...],
+                        ask_after: AskAfter,
+                        *,
+                        a_newer_argus_may_come: bool) -> None:
     """Puts back what a failed walk changed and settles its run as failed for
     `reason`, which the run already holds - or, where the run was taken back,
     raises `RunLost` from whichever of the two was told so, which `take_one_run`
@@ -565,16 +631,25 @@ def _settle_the_failure(held: Run,
     nothing back: then the database alone, since a worker of that release has had its
     turns, and the write server is asked nothing.
 
+    The rules that joined the incident are asked before it settles, and where one still
+    has time to stop the run is put back in line instead: the reason is on it, so the
+    claim that takes it next comes here again.
+
     The claim is kept alive while putting back, which may be as long as the change
-    was, and not while settling: a renewal just after it would find a run nobody
-    holds, and say it was lost.
+    was, and while asking, and not while settling: a renewal just after it would find a
+    run nobody holds, and say it was lost.
     """
     with _the_claim_kept_alive(held, lease, connections):
         if _to_be_put_back(connections, held.incident_id, left_to_a_later_claim):
             _put_back_what_it_changed(unwind, ended_by_a_person, held.incident_id,
                                       left_to_a_later_claim)
 
-    _settle_as_failed(held, reason, connections)
+        answered = _asked_after(ask_after, held.incident_id, left_to_a_later_claim,
+                                last_try=not a_newer_argus_may_come)
+
+    if not _put_back_until_a_rule_has_had_its_time(held, answered, connections):
+        _settle_as_failed(held, reason, answered, connections,
+                          a_newer_argus_may_come=a_newer_argus_may_come)
 
 
 def _to_be_put_back(connections: Connections,
@@ -609,16 +684,23 @@ def _to_be_put_back(connections: Connections,
     return True
 
 
-def _settle_as_failed(held: Run, reason: str, connections: Connections) -> None:
+def _settle_as_failed(held: Run,
+                      reason: str,
+                      answered: WhatWasAnswered,
+                      connections: Connections,
+                      *,
+                      a_newer_argus_may_come: bool) -> None:
     """Settles a run whose walk failed. Raises `RunLost` where the run was taken
     back, with none of it written.
 
     One transaction, committed once: the claims it left open, the incident
-    handed to a person, and the run's failure. A failed run is never taken
-    again, so a claim it left open would read as an action in flight for good;
-    and the three are one moment, so a reader never finds the run failed with
-    its incident still mid-walk. The failure is written last, so every write
-    before it is made while the run still reads as this claim's.
+    handed to a person, the alerts that joined it, and the run's failure. A failed
+    run is never taken again, so a claim it left open would read as an action in
+    flight for good, and an alert it left would be one nobody follows up; and they
+    are one moment, so a reader never finds the run failed with its incident still
+    mid-walk. The failure is written last, so every write before it is made while
+    the run still reads as this claim's - and intake is held off first, since an
+    alert arriving meanwhile waits for what is decided here.
 
     Where the run was taken back, none of it is written: the incident is
     another walk's now, and failing it, escalating it or settling its claims
@@ -628,16 +710,25 @@ def _settle_as_failed(held: Run, reason: str, connections: Connections) -> None:
     the transaction with it.
     """
     with _writing_for(held, connections) as work, atomic(work):
+        run_queue_on(work).hold_intake_off(held.incident_id)
         run_queue_on(work).settle_claims(held.incident_id)
         _the_incident_needs_a_person(work, held.incident_id, reason)
         # After the escalation, which refuses an incident a person ended:
         # a withdrawal landing before it is then seen by this write, which
         # asks the incident's status itself.
         _no_longer_open_once_settled(work, held.incident_id)
+        settled = _joined_alerts_settled(work, held.incident_id, answered,
+                                         a_newer_argus_may_come=a_newer_argus_may_come)
         _still_this_claims(written=run_queue_on(work).fail(held, reason))
 
+    _log_what_became_of(settled)
 
-def _settle_as_finished(held: Run, connections: Connections) -> None:
+
+def _settle_as_finished(held: Run,
+                        answered: WhatWasAnswered,
+                        connections: Connections,
+                        *,
+                        a_newer_argus_may_come: bool) -> None:
     """Settles a run walked to its end, in one commit. Raises `RunLost` where the
     run was taken back, with none of it written.
 
@@ -646,9 +737,40 @@ def _settle_as_finished(held: Run, connections: Connections) -> None:
     unwound, never walked, and finished with the dead worker's claim still open.
     """
     with _writing_for(held, connections) as work, atomic(work):
+        run_queue_on(work).hold_intake_off(held.incident_id)
         run_queue_on(work).settle_claims(held.incident_id)
         _no_longer_open_once_settled(work, held.incident_id)
+        settled = _joined_alerts_settled(work, held.incident_id, answered,
+                                         a_newer_argus_may_come=a_newer_argus_may_come)
         _still_this_claims(written=run_queue_on(work).finish(held))
+
+    _log_what_became_of(settled)
+
+
+def _joined_alerts_settled(work: UnitOfWork,
+                           incident_id: str,
+                           answered: WhatWasAnswered,
+                           *,
+                           a_newer_argus_may_come: bool) -> list[JoinedAlertSettled]:
+    """The alerts that joined the incident, settled by what their rules answered, and what
+    was said of each. Committing is the settling's.
+
+    Before the run is settled, since the database takes a worker's write only while its
+    run is still held. Raises `NewerShape` where a worker of a newer release may read one
+    that arrived after the asking: nothing is settled then, and the run is taken back."""
+    return run_queue_on(work).settle_joined_alerts(
+        incident_id, answered.answers, unasked_because=answered.unasked_because,
+        a_newer_argus_may_come=a_newer_argus_may_come
+    )
+
+
+def _log_what_became_of(settled: Sequence[JoinedAlertSettled]) -> None:
+    """Said once the settling has committed, so no line speaks of an incident that was
+    rolled back."""
+    for each in settled:
+        logger.info("alert that had joined the incident settled", extra={
+            "rule": each.rule, "became": each.became, "taken_up_by": each.taken_up_by
+        })
 
 
 def _no_longer_open_once_settled(work: UnitOfWork, incident_id: str) -> None:
@@ -813,6 +935,7 @@ class Worker:
     walk: Walk
     unwind: Unwind
     ended_by_a_person: EndedByAPerson
+    ask_after: AskAfter
     holding: Holding
     settings: RunSettings
     claims: Claims = field(default_factory=Claims)
@@ -837,7 +960,8 @@ class Worker:
                             timedelta(seconds=self.settings.run_lease_seconds),
                             self.walk, self.unwind, self.ended_by_a_person,
                             self.connections, holding=self.holding,
-                            trying_again=TryingAgain.of(self.settings), claims=self.claims)
+                            trying_again=TryingAgain.of(self.settings), claims=self.claims,
+                            ask_after=self.ask_after)
 
     def stop(self) -> None:
         """Takes no more runs, and gives back the one being walked (`give_back`), so

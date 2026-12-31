@@ -59,7 +59,7 @@ RULES_NOTHING_OUT = False
 THE_KINDS_THAT_RULE_NOTHING_OUT = frozenset({
     METRICS_RETRIEVED, "logs-retrieved", ONSET_DETECTED, "anchored-on-the-alarm",
     "hypothesis-formed", "candidate-selected", "candidates-reordered", RETRIEVAL_REQUESTED,
-    "step-run-again", "nobody-has-started"
+    "step-run-again", "nobody-has-started", "alert-joined", "joined-alert-settled"
 })
 
 INVESTIGATOR = "Investigator Agent"

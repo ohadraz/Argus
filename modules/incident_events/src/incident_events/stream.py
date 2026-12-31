@@ -48,6 +48,8 @@ from incident_events.investigation import (
 from incident_events.lifecycle import (
     AgentInvoked,
     AlertAcknowledged,
+    AlertJoined,
+    JoinedAlertSettled,
     NobodyHasStarted,
     StatusChanged,
     StepRunAgain,
@@ -120,6 +122,8 @@ type IncidentEvent = Annotated[
         | RememberingFailed
         | StepRunAgain
         | NobodyHasStarted
+        | AlertJoined
+        | JoinedAlertSettled
         | CommunicationFailed
         | PersonWrote
         | MessageUnderstood

@@ -129,11 +129,72 @@ def test_a_notification_about_two_services_is_an_alert_for_each_naming_its_own_f
 
 
 @pytest.mark.unit
+def test_a_notification_about_two_rules_of_one_service_is_an_alert_for_each() -> None:
+    # The first alone would leave nobody told that the second had fired. Each keeps its
+    # own rule's firings, and the one key the group is paged under.
+    some_service, another_rule = "some-service", "another-rule"
+    a_group_key = '{}:{service="some-service"}'
+
+    Scenario() \
+        .given(
+            notification := _a_notification_carrying(
+                a_grafana_payload(service=some_service, rule_uid=SOME_RULE, fingerprint="aa11",
+                                  group_key=a_group_key),
+                a_grafana_payload(service=some_service, rule_uid=another_rule,
+                                  fingerprint="bb22"),
+                a_grafana_payload(service=some_service, rule_uid=SOME_RULE, fingerprint="cc33",
+                                  status=RESOLVED)
+            )
+        ) \
+        .when(
+            lambda: GrafanaAlerts().parse_delivery(json.dumps(notification).encode(),
+                                                   DONT_CARE_HEADERS)
+        ) \
+        .then(the_answer_was((
+            parse_grafana_alert(_a_notification_carrying(
+                a_grafana_payload(service=some_service, rule_uid=SOME_RULE, fingerprint="aa11",
+                                  group_key=a_group_key),
+                a_grafana_payload(service=some_service, rule_uid=SOME_RULE, fingerprint="cc33",
+                                  status=RESOLVED)
+            )),
+            parse_grafana_alert(a_grafana_payload(service=some_service, rule_uid=another_rule,
+                                                  fingerprint="bb22", group_key=a_group_key))
+        )))
+
+
+@pytest.mark.unit
+def test_an_alert_whose_link_is_none_keeps_no_other_rule_s_of_its_service_from_being_read(
+    caplog: pytest.LogCaptureFixture
+) -> None:
+    # A bracket never closed: no address, so no rule to be told by.
+    readable = a_grafana_payload(service="some-service", rule_uid=SOME_RULE)
+
+    Scenario() \
+        .given(
+            notification := json.dumps(_a_notification_carrying(
+                a_grafana_payload(service="some-service", generator_url="http://[some-host"),
+                readable
+            )).encode()
+        ) \
+        .when(
+            lambda: GrafanaAlerts().parse_delivery(notification, DONT_CARE_HEADERS)
+        ) \
+        .then(all_of(
+            the_answer_was((parse_grafana_alert(readable),)),
+            one_record_was_logged(caplog, "alert_source.grafana", logging.WARNING,
+                                  "a service's alert could not be read, and opens no incident",
+                                  values={"service": "some-service"})
+        ))
+
+
+@pytest.mark.unit
 @pytest.mark.parametrize("beside_it", [
     a_grafana_payload(service="another-service", status=RESOLVED),
+    a_grafana_payload(service="some-service", rule_uid=SOME_RULE, status=RESOLVED),
     a_grafana_payload(service="some-service", alert_name="AnotherAlert")
-], ids=["another-service-that-resolved", "the-same-service-again"])
-def test_an_alert_beside_the_one_read_that_no_other_service_is_failing_by_is_no_alert_more(
+], ids=["another-service-that-resolved", "another-rule-that-resolved",
+        "one-of-no-rule-either"])
+def test_an_alert_beside_the_one_read_that_no_other_rule_is_failing_by_is_no_alert_more(
     beside_it: dict[str, Any], caplog: pytest.LogCaptureFixture
 ) -> None:
     Scenario() \

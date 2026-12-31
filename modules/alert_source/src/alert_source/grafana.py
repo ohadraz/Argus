@@ -9,6 +9,7 @@ import json
 import logging
 from collections.abc import Iterator, Mapping
 from contextlib import contextmanager
+from dataclasses import dataclass
 from datetime import timedelta
 from typing import Any, Final
 from urllib.parse import urlsplit
@@ -120,16 +121,16 @@ class GrafanaAlerts:
 
     def parse_delivery(self, body: bytes, headers: Mapping[str, str],
                        /) -> tuple[Alert, ...] | OnlyResolved:
-        """What one notification says: for each service with an alert still
-        firing in it, the first of them, or that it carries only resolutions.
+        """What one notification says: for each rule with an alert still firing in
+        it for a service, the first of them, or that it carries only resolutions.
 
         Anything that is not a notification in Grafana's shape - not JSON, not
         an object, alerts that are not a list of objects - is `AlertUnreadable`,
         saying what was wrong as the error that found it, and never what the
         notification held: the words go back to the sender and into the log,
         with whatever caused them. So is an alert missing a field the `Alert`
-        needs, unless another service's can be read: then it is a warning, and
-        the others are answered."""
+        needs, unless another can be read: then it is a warning, and the others
+        are answered."""
         with _said_as_unreadable():
             payload = json.loads(body)
 
@@ -139,25 +140,25 @@ class GrafanaAlerts:
             if reports_only_resolutions(payload):
                 return OnlyResolved()
 
-            each_service_s = _the_notification_of_each_service(payload)
+            each_rule_s = _the_notification_of_each_rule(payload)
 
         alerts: list[Alert] = []
-        refusals: list[tuple[str | None, AlertUnreadable]] = []
+        refusals: list[tuple[_FailingRule, AlertUnreadable]] = []
 
-        for service, notification in each_service_s.items():
+        for failing, notification in each_rule_s.items():
             try:
                 with _said_as_unreadable():
                     alerts.append(parse_grafana_alert(notification))
             except AlertUnreadable as refusal:
-                refusals.append((service, refusal))
+                refusals.append((failing, refusal))
 
         if not alerts:
             _, the_first = refusals[0]
             raise the_first
 
-        for service, refused in refusals:
+        for failing, refused in refusals:
             logger.warning("a service's alert could not be read, and opens no incident",
-                           extra={"service": service, "why": str(refused)})
+                           extra={"service": failing.service, "why": str(refused)})
 
         return tuple(alerts)
 
@@ -263,32 +264,51 @@ def _said_as_unreadable() -> Iterator[None]:
         raise AlertUnreadable(repr(unreadable)) from unreadable
 
 
-def _the_notification_of_each_service(
-    raw_payload: dict[str, Any]
-) -> dict[str | None, dict[str, Any]]:
-    """The notification as it would have been sent about each service alone that
-    has an alert firing in it, in the order they first fire.
+@dataclass(frozen=True)
+class _FailingRule:
+    """What one alert of a notification is told from the others by: the service it names,
+    and the rule it links to - each `None` where it says none."""
 
-    The same envelope with that service's alerts, its resolved ones too, so each
-    incident is named by its own firings and by the one key Grafana pages the
-    whole group under. An alert naming no service is kept under `None`, to be
-    refused in the words a notification of it alone is.
+    service: str | None
+    rule: str | None
+
+
+def _the_notification_of_each_rule(
+    raw_payload: dict[str, Any]
+) -> dict[_FailingRule, dict[str, Any]]:
+    """The notification as it would have been sent about each rule alone that has an
+    alert firing in it for a service, in the order they first fire.
+
+    By the rule as well as the service: a group holds every rule its labels bring together,
+    and the first alert alone would leave the others with nobody told of them. Alerts of a
+    service that link to no rule stay together, as nothing tells them apart.
+
+    The same envelope with that rule's alerts for the service, its resolved ones too, so
+    each is named by its own firings and by the one key Grafana pages the whole group
+    under. An alert naming no service is kept under `None`, to be refused in the words a
+    notification of it alone is.
     """
     alerts = raw_payload[ALERTS]
-    failing = dict.fromkeys(_the_service_of(each) for each in alerts
+    failing = dict.fromkeys(_what_fails_in(each) for each in alerts
                             if each.get(STATUS) != RESOLVED)
 
     return {
-        service: {**raw_payload,
-                  ALERTS: [each for each in alerts if _the_service_of(each) == service]}
-        for service in failing
+        rule: {**raw_payload, ALERTS: [each for each in alerts if _what_fails_in(each) == rule]}
+        for rule in failing
     }
 
 
-def _the_service_of(alert: dict[str, Any]) -> str | None:
-    service: str | None = (alert.get(LABELS) or {}).get(SERVICE_LABEL)
+def _what_fails_in(alert: dict[str, Any]) -> _FailingRule:
+    """The service and the rule of one alert. One whose link cannot be read is told by the
+    link as it stands: it is then refused by itself, when it is read, and no other is."""
+    link = alert.get(GENERATOR_URL)
 
-    return service
+    try:
+        rule = _the_rule_linked_from(link)
+    except UNREADABLE:
+        rule = repr(link)
+
+    return _FailingRule(service=(alert.get(LABELS) or {}).get(SERVICE_LABEL), rule=rule)
 
 
 def _how_urgent(severity: str | None) -> Urgency:
@@ -300,7 +320,7 @@ def parse_grafana_alert(raw_payload: dict[str, Any]) -> Alert:
     plain field mapping, no LLM call (spec §25 tracks generic, LLM-based
     ingestion as one more sender behind the same port).
 
-    Reads a notification about one service: the first of its alerts still
+    Reads a notification about one rule and one service: the first of its alerts still
     firing, named by every firing the notification carries."""
     alerts = raw_payload[ALERTS]
     # The first alert still firing. A notification carries every alert of its

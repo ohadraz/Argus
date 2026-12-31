@@ -13,6 +13,8 @@ from incident_events import (
     CommunicationFailed,
     FixAttempted,
     HypothesisFormed,
+    JoinedAlertOutcome,
+    JoinedAlertSettled,
     LeadWeighed,
     MessageUnderstood,
     OfferExpired,
@@ -78,6 +80,12 @@ def a_post_slack_refused(channel: str = "#some-channel",
 
 def an_alert() -> Alert:
     return Alert(service=SOME_SERVICE, alert_name=SOME_ALERT_NAME)
+
+
+def a_joined_alert_that_goes_on_in(incident_id: str) -> JoinedAlertSettled:
+    return JoinedAlertSettled(incident_id=new_id(), rule="some-rule",
+                              alert_name=SOME_ALERT_NAME,
+                              became=JoinedAlertOutcome.STILL_FIRING, taken_up_by=incident_id)
 
 
 def a_bucket(minute: str) -> MetricBucket:

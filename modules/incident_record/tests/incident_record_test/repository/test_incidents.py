@@ -1021,6 +1021,28 @@ def _an_incident_with_a_run(conn: psycopg.Connection, alert: Alert) -> str:
     return incident_id
 
 
+def _an_incident_whose_run_is(state: runs.RunState | None,
+                              conn: psycopg.Connection,
+                              alert: Alert) -> str:
+    """An incident nobody has ended, its run as far as `state` - or with none."""
+    if state is None:
+        return an_incident_created_for(conn, alert)
+
+    incident_id = _an_incident_with_a_run(conn, alert)
+
+    if state is runs.RunState.QUEUED:
+        return incident_id
+
+    held = _the_run_a_worker_takes(conn)
+
+    if state is runs.RunState.DONE:
+        runs.finish(conn, held)
+    elif state is runs.RunState.FAILED:
+        runs.fail(conn, held, "dont care")
+
+    return incident_id
+
+
 def _the_run_a_worker_takes(conn: psycopg.Connection) -> Run:
     taken = runs.claim(conn, DONT_CARE_WORKER, A_GENEROUS_LEASE)
 
@@ -1085,7 +1107,7 @@ def test_an_open_incident_is_found_by_the_rule_and_service_that_opened_it() -> N
     with connect_from_env() as conn:
         Scenario() \
             .given(
-                incident_id := an_incident_created_for(conn, some_alert)
+                incident_id := _an_incident_with_a_run(conn, some_alert)
             ) \
             .when(
                 lambda: incidents.get_open_by_rule_and_service(conn, some_rule, some_service)
@@ -1105,7 +1127,7 @@ def test_an_incident_that_ended_is_not_found_open(ending: IncidentStatus) -> Non
     some_alert = Alert(service=some_service, alert_name="HighErrorRate", rule=some_rule)
 
     with connect_from_env() as conn:
-        incident_id = an_incident_created_for(conn, some_alert)
+        incident_id = _an_incident_with_a_run(conn, some_alert)
 
         Scenario() \
             .given(
@@ -1128,11 +1150,11 @@ def test_of_two_open_incidents_from_one_rule_the_newer_is_found() -> None:
     some_alert = Alert(service=some_service, alert_name="HighErrorRate", rule=some_rule)
 
     with connect_from_env() as conn:
-        older = an_incident_created_for(conn, some_alert)
+        older = _an_incident_with_a_run(conn, some_alert)
         # `now()` is transaction time, so two incidents created in one
         # transaction share a timestamp and nothing is left to break the tie.
         conn.commit()
-        newer = an_incident_created_for(conn, some_alert)
+        newer = _an_incident_with_a_run(conn, some_alert)
 
         Scenario() \
             .given(
@@ -1158,7 +1180,7 @@ def test_another_rules_open_incident_is_not_found() -> None:
     with connect_from_env() as conn:
         Scenario() \
             .given(
-                an_incident_created_for(conn, an_alert_from_another_rule)
+                _an_incident_with_a_run(conn, an_alert_from_another_rule)
             ) \
             .when(
                 lambda: incidents.get_open_by_rule_and_service(conn, some_rule, some_service)
@@ -1182,13 +1204,235 @@ def test_the_same_rules_open_incident_for_another_service_is_not_found() -> None
     with connect_from_env() as conn:
         Scenario() \
             .given(
-                an_incident_created_for(conn, an_alert_for_another_service)
+                _an_incident_with_a_run(conn, an_alert_for_another_service)
             ) \
             .when(
                 lambda: incidents.get_open_by_rule_and_service(conn, some_rule, some_service)
             ) \
             .then(
                 _nothing_came_back()
+            )
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize("rule", ["some-rule", None], ids=["of-a-rule", "of-no-rule"])
+def test_an_open_incident_is_found_by_its_service_whatever_opened_it(rule: str | None) -> None:
+    # What an alert of another rule joins.
+    some_service = "kuki-service"
+
+    with connect_from_env() as conn:
+        Scenario() \
+            .given(
+                incident_id := _an_incident_with_a_run(
+                    conn, Alert(service=some_service, alert_name="HighErrorRate", rule=rule))
+            ) \
+            .when(
+                lambda: incidents.get_open_by_service(conn, some_service)
+            ) \
+            .then(
+                _it_found(incident_id)
+            )
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize("ending", [status for status in IncidentStatus if status.is_terminal()])
+def test_an_incident_that_ended_is_not_found_open_by_its_service(ending: IncidentStatus) -> None:
+    some_service = "kuki-service"
+
+    with connect_from_env() as conn:
+        incident_id = _an_incident_with_a_run(
+            conn, Alert(service=some_service, alert_name="HighErrorRate"))
+
+        Scenario() \
+            .given(
+                calling(lambda: incidents.transition(conn, incident_id, ending, at=utc_now()))
+            ) \
+            .when(
+                lambda: incidents.get_open_by_service(conn, some_service)
+            ) \
+            .then(
+                _nothing_came_back()
+            )
+
+
+@pytest.mark.integration
+def test_another_services_open_incident_is_not_found_by_this_service() -> None:
+    with connect_from_env() as conn:
+        Scenario() \
+            .given(
+                _an_incident_with_a_run(
+                    conn, Alert(service="buki-service", alert_name="HighErrorRate"))
+            ) \
+            .when(
+                lambda: incidents.get_open_by_service(conn, "kuki-service")
+            ) \
+            .then(
+                _nothing_came_back()
+            )
+
+
+@pytest.mark.integration
+def test_the_newest_open_incident_of_a_service_is_found_besides_the_one_named() -> None:
+    some_service = "kuki-service"
+    some_alert = Alert(service=some_service, alert_name="HighErrorRate")
+
+    with connect_from_env() as conn:
+        dont_care_oldest = _an_incident_with_a_run(conn, some_alert)
+        conn.commit()
+        older = _an_incident_with_a_run(conn, some_alert)
+        conn.commit()
+        newer = _an_incident_with_a_run(conn, some_alert)
+
+        Scenario() \
+            .given(
+                dont_care_oldest, older, newer
+            ) \
+            .when(
+                lambda: incidents.get_open_by_service(conn, some_service, besides=newer)
+            ) \
+            .then(
+                _it_found(older)
+            )
+
+
+@pytest.mark.integration
+def test_an_open_incident_a_worker_is_walking_is_found() -> None:
+    some_rule = "some-rule"
+    some_service = "kuki-service"
+    some_alert = Alert(service=some_service, alert_name="HighErrorRate", rule=some_rule)
+
+    with connect_from_env() as conn:
+        Scenario() \
+            .given(
+                incident_id := _an_incident_with_a_run(conn, some_alert),
+                _the_run_a_worker_takes(conn)
+            ) \
+            .when(
+                lambda: (incidents.get_open_by_rule_and_service(conn, some_rule, some_service),
+                         incidents.get_open_by_service(conn, some_service))
+            ) \
+            .then(
+                _each_found(incident_id)
+            )
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize("over", [runs.RunState.DONE, runs.RunState.FAILED])
+def test_an_open_incident_whose_run_is_over_is_not_found(over: runs.RunState) -> None:
+    # One whose escalation could not be written: it never ends, and an alert that joined
+    # it would be one nobody looks at.
+    some_rule = "some-rule"
+    some_service = "kuki-service"
+    some_alert = Alert(service=some_service, alert_name="HighErrorRate", rule=some_rule)
+
+    with connect_from_env() as conn:
+        Scenario() \
+            .given(
+                _an_incident_whose_run_is(over, conn, some_alert)
+            ) \
+            .when(
+                lambda: (incidents.get_open_by_rule_and_service(conn, some_rule, some_service),
+                         incidents.get_open_by_service(conn, some_service))
+            ) \
+            .then(
+                _each_found(None)
+            )
+
+
+@pytest.mark.integration
+def test_an_older_open_incident_with_a_run_is_found_past_a_newer_one_without() -> None:
+    some_service = "kuki-service"
+    some_alert = Alert(service=some_service, alert_name="HighErrorRate")
+
+    with connect_from_env() as conn:
+        older = _an_incident_with_a_run(conn, some_alert)
+        # `now()` is transaction time, so two incidents created in one
+        # transaction share a timestamp and nothing is left to break the tie.
+        conn.commit()
+        newer_with_no_run = an_incident_created_for(conn, some_alert)
+
+        Scenario() \
+            .given(
+                older, newer_with_no_run
+            ) \
+            .when(
+                lambda: incidents.get_open_by_service(conn, some_service)
+            ) \
+            .then(
+                _it_found(older)
+            )
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize(("state", "at_work"), [
+    (runs.RunState.QUEUED, True), (runs.RunState.RUNNING, True),
+    (runs.RunState.DONE, False), (runs.RunState.FAILED, False), (None, False)
+])
+def test_argus_is_at_work_on_an_incident_until_its_run_is_over(state: runs.RunState | None,
+                                                               *,
+                                                               at_work: bool) -> None:
+    # Its own run: another incident's says nothing of this one.
+    some_alert = Alert(service="kuki-service", alert_name="HighErrorRate")
+
+    with connect_from_env() as conn:
+        Scenario() \
+            .given(
+                incident_id := _an_incident_whose_run_is(state, conn, some_alert),
+                _an_incident_with_a_run(conn, some_alert)
+            ) \
+            .when(
+                lambda: incidents.is_at_work_on(conn, incident_id)
+            ) \
+            .then(
+                the_answer_was(at_work)
+            )
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize(("status", "withdrawn"), [
+    (status, status is IncidentStatus.WITHDRAWN) for status in IncidentStatus
+])
+def test_an_incident_is_withdrawn_where_a_person_took_it_off_argus(status: IncidentStatus,
+                                                                   *,
+                                                                   withdrawn: bool) -> None:
+    dont_care_alert = Alert(service="kuki-service", alert_name="HighErrorRate")
+
+    with connect_from_env() as conn:
+        Scenario() \
+            .given(
+                incident_id := _an_incident_at(conn, dont_care_alert, status)
+            ) \
+            .when(
+                lambda: incidents.is_withdrawn(conn, incident_id)
+            ) \
+            .then(
+                the_answer_was(withdrawn)
+            )
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize(("service", "refused"), [("kuki-service", True),
+                                                  ("buki-service", False)],
+                         ids=["its-service", "another-service"])
+def test_intake_held_off_for_an_incident_is_held_off_for_its_service_alone(
+        service: str, *, refused: bool) -> None:
+    some_alert = Alert(service="kuki-service", alert_name="HighErrorRate")
+
+    with connect_from_env() as settling, connect_from_env() as taking_in:
+        incident_id = an_incident_created_for(settling, some_alert)
+        settling.commit()
+
+        Scenario() \
+            .given(
+                calling(lambda: incidents.hold_intake_off(settling, incident_id)),
+                calling(lambda: taking_in.execute("SET lock_timeout = '1ms'"))
+            ) \
+            .when(
+                attempting(lambda: incidents.take_in_alone(taking_in, service))
+            ) \
+            .then(
+                an_error_was_raised(psycopg.errors.LockNotAvailable) if refused
+                else the_answer_was(None)
             )
 
 
@@ -1524,7 +1768,8 @@ def test_an_open_incident_whose_alert_cannot_be_read_is_still_found_by_its_rule(
     with connect_from_env() as conn:
         Scenario() \
             .given(
-                incident_id := an_incident_whose_alert_cannot_be_read(conn, some_alert)
+                incident_id := an_incident_whose_alert_cannot_be_read(conn, some_alert),
+                runs.enqueue(conn, incident_id)
             ) \
             .when(
                 lambda: incidents.get_open_by_rule_and_service(conn, some_rule, some_service)
@@ -1848,6 +2093,19 @@ def _it_found(expected: str) -> Assertion[IncidentStanding | None]:
             raise AssertionError(
                 f"Expected incident [{expected}] to be found, got [{found.id}]."
             )
+
+        return True
+
+    return assertion
+
+
+def _each_found(expected: str | None) -> Assertion[tuple[IncidentStanding | None, ...]]:
+    """That every lookup answered with this incident, or none of them with any."""
+    def assertion(answered: tuple[IncidentStanding | None, ...]) -> bool:
+        found = [str(each.id) if each is not None else None for each in answered]
+
+        if any(each != expected for each in found):
+            raise AssertionError(f"Expected every lookup to find [{expected}], got {found}.")
 
         return True
 

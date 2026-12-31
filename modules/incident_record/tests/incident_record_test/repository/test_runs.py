@@ -851,8 +851,9 @@ def test_a_second_change_for_a_run_held_for_one_is_refused_within_its_lock_timeo
     lambda conn, held: runs.finish(conn, held),
     lambda conn, held: runs.fail(conn, held, DONT_CARE_REASON),
     lambda conn, held: runs.try_again_later(conn, held, A_WAIT_NOTHING_OUTLASTS,
-                                            though_withdrawn=False)
-], ids=["renew", "finish", "fail", "try_again_later"])
+                                            though_withdrawn=False),
+    lambda conn, held: runs.wait_before_settling(conn, held, A_WAIT_NOTHING_OUTLASTS)
+], ids=["renew", "finish", "fail", "try_again_later", "wait_before_settling"])
 def test_a_run_held_for_a_change_is_renewed_or_settled_by_its_claim_without_waiting(
     asking: Callable[[psycopg.Connection, Run], bool]
 ) -> None:
@@ -1372,6 +1373,124 @@ def test_handing_back_a_run_leaves_committing_it_to_the_caller() -> None:
             .given(
                 held := _a_claimed_run_for(conn, dont_care_alert),
                 calling(lambda: runs.hand_back(conn, held)),
+                calling(conn.rollback)
+            ) \
+            .when(
+                lambda: runs.get(conn, held.id)
+            ) \
+            .then(
+                _the_run_is_still_running()
+            )
+
+
+@pytest.mark.integration
+def test_a_run_with_a_wait_before_it_settles_waits_unheld_and_for_no_retry() -> None:
+    dont_care_alert = Alert(service="kuki-service", alert_name="HighErrorRate")
+
+    with connect_from_env() as conn:
+        Scenario() \
+            .given(
+                held := _a_claimed_run_for(conn, dont_care_alert)
+            ) \
+            .when(
+                lambda: runs.wait_before_settling(conn, held, A_WAIT_NOTHING_OUTLASTS)
+            ) \
+            .then(all_of(
+                the_answer_was(expected=True),
+                _the_run_waits_unheld_after_retries(conn, held.id, retries=0)
+            ))
+
+
+@pytest.mark.integration
+def test_a_run_whose_wait_before_it_settles_is_not_over_is_not_claimed() -> None:
+    dont_care_alert = Alert(service="kuki-service", alert_name="HighErrorRate")
+
+    with connect_from_env() as conn:
+        Scenario() \
+            .given(
+                held := _a_claimed_run_for(conn, dont_care_alert),
+                calling(lambda: runs.wait_before_settling(conn, held, A_WAIT_NOTHING_OUTLASTS))
+            ) \
+            .when(
+                lambda: runs.claim(conn, "worker-looking-for-work", A_GENEROUS_LEASE)
+            ) \
+            .then(
+                _nothing_was_claimed()
+            )
+
+
+@pytest.mark.integration
+def test_a_run_whose_wait_before_it_settled_is_over_is_claimed_as_never_taken_back() -> None:
+    # Counted, a rule given its time twice would have the next claim hand a repaired
+    # incident to a person.
+    dont_care_alert = Alert(service="kuki-service", alert_name="HighErrorRate")
+
+    with connect_from_env() as conn:
+        Scenario() \
+            .given(
+                held := _a_claimed_run_for(conn, dont_care_alert),
+                calling(lambda: runs.wait_before_settling(conn, held, A_WAIT_ALREADY_OVER))
+            ) \
+            .when(
+                lambda: runs.claim(conn, "worker-looking-for-work", A_GENEROUS_LEASE)
+            ) \
+            .then(all_of(
+                _claimed_after_retries(0),
+                _taken_back_before(times=0)
+            ))
+
+
+@pytest.mark.integration
+def test_a_failure_kept_on_a_run_is_on_it_still_once_it_waited_before_settling() -> None:
+    # Without the reason, the next claim would walk a walk that had failed.
+    dont_care_alert = Alert(service="kuki-service", alert_name="HighErrorRate")
+    some_reason = "the walk ran out of tool calls"
+
+    with connect_from_env() as conn:
+        Scenario() \
+            .given(
+                held := _a_claimed_run_for(conn, dont_care_alert),
+                calling(lambda: runs.record_the_failure(conn, held, some_reason)),
+                calling(lambda: runs.wait_before_settling(conn, held, A_WAIT_ALREADY_OVER))
+            ) \
+            .when(
+                lambda: runs.claim(conn, "worker-looking-for-work", A_GENEROUS_LEASE)
+            ) \
+            .then(
+                _the_run_holds(some_reason)
+            )
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize("since", ["settled", "requeued", "taken-back"])
+def test_a_run_no_longer_its_claims_is_given_no_wait_before_it_settles(since: str) -> None:
+    dont_care_alert = Alert(service="kuki-service", alert_name="HighErrorRate")
+
+    with connect_from_env() as conn:
+        Scenario() \
+            .given(
+                _an_enqueued_run_for(conn, dont_care_alert),
+                held := _a_claim_by(conn, "worker-that-was-paused", A_LEASE_ALREADY_OVER),
+                as_it_stands := _the_run_as_it_stands_since(conn, held, since)
+            ) \
+            .when(
+                lambda: runs.wait_before_settling(conn, held, A_WAIT_ALREADY_OVER)
+            ) \
+            .then(all_of(
+                the_answer_was(expected=False),
+                _the_run_is_as_its_holder_left_it(conn, as_it_stands)
+            ))
+
+
+@pytest.mark.integration
+def test_a_wait_before_settling_leaves_committing_it_to_the_caller() -> None:
+    dont_care_alert = Alert(service="kuki-service", alert_name="HighErrorRate")
+
+    with connect_from_env() as conn:
+        Scenario() \
+            .given(
+                held := _a_claimed_run_for(conn, dont_care_alert),
+                calling(lambda: runs.wait_before_settling(conn, held, A_WAIT_ALREADY_OVER)),
                 calling(conn.rollback)
             ) \
             .when(

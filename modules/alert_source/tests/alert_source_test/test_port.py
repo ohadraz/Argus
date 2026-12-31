@@ -64,6 +64,9 @@ AN_ALERT_SAYING_EVERYTHING = Alert(
 
 AN_ALERT_SAYING_LITTLE = Alert(service="some-service", alert_name="SomeAlert")
 
+# For the service of the one saying everything, by a rule that is not its own.
+AN_ALERT_OF_ANOTHER_RULE = AN_ALERT_SAYING_LITTLE.model_copy(update={"rule": "another-rule"})
+
 AN_ALERT_OF_ANOTHER_SERVICE = Alert(service="another-service", alert_name="SomeAlert")
 
 AN_ALERT_NAMING_A_REFERENCE = AN_ALERT_SAYING_LITTLE.model_copy(update={"references": (
@@ -152,6 +155,19 @@ def test_a_delivery_about_several_services_is_an_alert_for_each_in_the_order_sen
     sender: _Sender
 ) -> None:
     several = (AN_ALERT_OF_ANOTHER_SERVICE, AN_ALERT_SAYING_EVERYTHING)
+
+    Scenario() \
+        .given(delivery := sender.writes(several)) \
+        .when(lambda: sender.source.parse_delivery(delivery, DONT_CARE_HEADERS)) \
+        .then(the_answer_was(several))
+
+
+@pytest.mark.unit
+@EVERY_SENDER
+def test_a_delivery_about_several_rules_of_one_service_is_an_alert_for_each(
+    sender: _Sender
+) -> None:
+    several = (AN_ALERT_SAYING_EVERYTHING, AN_ALERT_OF_ANOTHER_RULE)
 
     Scenario() \
         .given(delivery := sender.writes(several)) \

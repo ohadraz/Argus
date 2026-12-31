@@ -17,12 +17,13 @@ from core import Holding, Sleep, TelemetrySettings, the_clock
 from core.replay import Receipts
 from core.stored import NewerShape
 from incident_memory import models_filed_under
-from incident_record import calls_into, ended_by_a_person_via
+from incident_record import calls_into, ended_by_a_person_via, incident_reads_over
 from langgraph.checkpoint.postgres import PostgresSaver
 from mcp_transport import McpUnreachable, ReadMcpEndpoint, WriteMcpEndpoint
 from mitigation import undo_change, undo_unaccounted_change
 from mitigation_contract import WriteTierUnreachable
 from orchestrator import (
+    JoinedRules,
     RunSettings,
     Worker,
     graph_for,
@@ -226,6 +227,11 @@ def main() -> None:
                     acting_for=holding.acting_for
                 ),
                 ended_by_a_person=ended_by_a_person_via(connections),
+                ask_after=JoinedRules(
+                    reads=incident_reads_over(connections),
+                    read_rule=read.get_alert_rule,
+                    reporting_lag_minutes=settings.windows.metrics_reporting_lag_minutes
+                ),
                 holding=holding,
                 settings=runs
             )

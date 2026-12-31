@@ -19,6 +19,7 @@ import pytest
 from argus_testkit import Assertion, Scenario, all_of
 from core.telemetry import ARGUS_INCIDENT_ID, ERROR_TYPE
 from incident_record import inside_the_incidents_trace
+from incident_record.tracing import a_trace_of_its_own
 from opentelemetry import baggage, propagate
 from opentelemetry.sdk.trace import ReadableSpan, TracerProvider
 from opentelemetry.sdk.trace.export import SimpleSpanProcessor
@@ -113,6 +114,50 @@ def test_work_that_fails_is_said_on_its_span_and_raised_on() -> None:
                 _the_work_failed_with(ValueError, spans)
             )
         )
+
+
+@pytest.mark.unit
+def test_an_incident_opened_inside_anothers_work_begins_a_trace_of_its_own() -> None:
+    # One incident is one trace, and the other's name in the baggage would be put on every
+    # line of this one's walk.
+    some_opening = "take up an alert"
+
+    Scenario() \
+        .given(
+            spans := InMemorySpanExporter(),
+            a_tracer := _a_tracer_into(spans)
+        ) \
+        .when(
+            lambda: _opened_inside_work_on(SOME_INCIDENT, some_opening, a_tracer)
+        ) \
+        .then(
+            _it_carries_the_trace_that_began_in(some_opening, spans)
+        )
+
+
+def _opened_inside_work_on(incident_id: str, opening: str, tracer: Tracer) -> dict[str, str]:
+    with inside_the_incidents_trace(incident_id, {}, SOME_WORK, tracer=tracer):
+        return a_trace_of_its_own(opening, tracer)
+
+
+def _it_carries_the_trace_that_began_in(name: str,
+                                        spans: InMemorySpanExporter) -> Assertion[dict[str, str]]:
+    """The trace of the span called `name`, which has no parent, and nothing more."""
+    def assertion(kept: dict[str, str]) -> bool:
+        began = _named(spans, name)
+        the_trace = f"{began.context.trace_id:032x}"
+        around = f"{_named(spans, SOME_WORK).context.trace_id:032x}"
+
+        if (began.parent is not None or the_trace == around or list(kept) != ["traceparent"]
+                or kept["traceparent"].split("-")[1] != the_trace):
+            raise AssertionError(
+                f"Expected a trace other than [{around}], begun in [{name}] and carried "
+                f"alone, got [{kept}] with [{name}] under [{began.parent}]."
+            )
+
+        return True
+
+    return assertion
 
 
 def _a_tracer_into(spans: InMemorySpanExporter) -> Tracer:

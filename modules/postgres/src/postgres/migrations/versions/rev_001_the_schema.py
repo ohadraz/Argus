@@ -102,6 +102,43 @@ CREATE INDEX IF NOT EXISTS incident_newest_first_idx ON incident (created_at DES
 CREATE INDEX IF NOT EXISTS incident_unfinished_idx ON incident (alert_service, created_at DESC)
     WHERE status NOT IN (@@STATUSES_THAT_END_AN_INCIDENT@@);
 
+-- An alert of another rule that fired for an incident's service while the incident
+-- was going on. One fault is often seen by several rules, and each alert opening an
+-- incident of its own would be the one fault investigated several times. Kept with the
+-- incident until the incident's run settles, which is when its rule is asked: the alert
+-- of a rule that stopped goes with the incident, and one that still fires is taken up by
+-- another.
+CREATE TABLE IF NOT EXISTS joined_alert (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    incident_id UUID NOT NULL REFERENCES incident(id),
+    -- In a column of its own for the reason an incident's rule is, and because the
+    -- rule can then be named where the alert cannot be read. Never null: an alert
+    -- naming no rule has nothing to be asked by, and opens its own incident.
+    alert_rule TEXT NOT NULL,
+    -- The rule's newest alert, and the shape it was written in (core.stored): one that
+    -- fires again takes the place of the one kept.
+    alert_payload JSONB NOT NULL,
+    shape SMALLINT NOT NULL,
+    -- When the rule first joined, and when the alert now kept arrived - which is what
+    -- tells one that came after its rule was asked from the one that was asked about.
+    joined_at TIMESTAMPTZ NOT NULL,
+    received_at TIMESTAMPTZ NOT NULL,
+    -- When what became of it was decided, with the incident's run. NULL until then,
+    -- however the incident stands: while it is, the rule firing again is kept here.
+    settled_at TIMESTAMPTZ,
+    -- The incident that goes on with it, NULL where none does.
+    taken_up_by UUID REFERENCES incident(id),
+    CONSTRAINT joined_alert_taken_up_once_settled CHECK (
+        taken_up_by IS NULL OR settled_at IS NOT NULL
+    )
+);
+
+-- One alert kept for a rule at a time, which is what an alert that arrives looks for
+-- and what a settling reads.
+CREATE UNIQUE INDEX IF NOT EXISTS joined_alert_unsettled_idx
+    ON joined_alert (incident_id, alert_rule)
+    WHERE settled_at IS NULL;
+
 -- `id` keeps its default for hand-written rows, but the application supplies
 -- one: identity belongs to the entity, not to the table (core.ids).
 CREATE TABLE IF NOT EXISTS hypothesis (
@@ -722,17 +759,19 @@ CREATE TABLE IF NOT EXISTS incident_run (
     -- requeued. A run is requeued where its walk could not get an answer from
     -- the model or the database for now, or met a row a newer Argus wrote, and
     -- taken again only once the wait is over - taken at once, it would meet the
-    -- same again.
+    -- same again. A run given back until a rule's time is over has its moment
+    -- here too, and is no retry.
     retries INTEGER NOT NULL DEFAULT 0,
     not_before TIMESTAMPTZ,
     -- Whether the wait is kept though the incident is withdrawn. A withdrawal
     -- ends any other wait at once, so that what the walk changed is put back;
     -- true where the putting back is itself what has to wait.
     waits_though_withdrawn BOOLEAN NOT NULL DEFAULT false,
-    -- How many times a worker told to stop gave the run back. Kept apart from
-    -- `retries`, which is counted against the tries a run is given, and out of
-    -- the count of claims that ended with nothing settled: a redeployment is no
-    -- fault of the incident's.
+    -- How many times a claim gave the run back with nothing wrong: its worker was
+    -- told to stop, or the incident is over and a rule that had joined it still has
+    -- time to stop firing. Kept apart from `retries`, which is counted against the
+    -- tries a run is given, and out of the count of claims that ended with nothing
+    -- settled: neither a redeployment nor a slow rule is a fault of the incident's.
     handed_back INTEGER NOT NULL DEFAULT 0
 );
 
@@ -1157,26 +1196,33 @@ $roles$;
 
 GRANT SELECT ON incident, hypothesis, action, incident_event, replay_log, postmortem,
                 executive_synopsis, fix_claim, exchange_rate, incident_run,
-                incident_reference, thread_message, event_cursor
+                incident_reference, joined_alert, thread_message, event_cursor
     TO @@WEB@@, @@WORKER@@, @@RELAY@@, @@INTENT_READER@@;
 
 -- Intake, and a person's ending from a page.
-GRANT INSERT, UPDATE ON incident TO @@WEB@@;
+GRANT INSERT, UPDATE ON incident, joined_alert TO @@WEB@@;
 GRANT INSERT ON incident_reference, incident_run, incident_event TO @@WEB@@;
 GRANT UPDATE ON action TO @@WEB@@;
 
 -- Intake; what a person said in a thread, or on call; their ending from either; and
--- the push webhook. The run is queued and the events are told, and neither is read.
-GRANT SELECT (id, status, created_at, ended_at, alert_rule, alert_service, trace_context),
-      INSERT, UPDATE (status, ended_at) ON incident TO @@WEBHOOKS@@;
+-- the push webhook. Of a run it reads whether the incident has one left, and the events
+-- are told and not read.
+GRANT SELECT (id, status, created_at, ended_at, alert_rule, alert_service, urgency,
+              trace_context),
+      INSERT, UPDATE (status, ended_at, urgency) ON incident TO @@WEBHOOKS@@;
+GRANT SELECT (id, incident_id, alert_rule, settled_at),
+      INSERT, UPDATE (alert_payload, shape, received_at) ON joined_alert TO @@WEBHOOKS@@;
 GRANT SELECT, INSERT ON incident_reference, thread_message TO @@WEBHOOKS@@;
-GRANT SELECT (id), INSERT ON incident_run TO @@WEBHOOKS@@;
+GRANT SELECT (id, incident_id, state), INSERT ON incident_run TO @@WEBHOOKS@@;
 GRANT INSERT ON incident_event TO @@WEBHOOKS@@;
 GRANT SELECT (incident_id, open_until), UPDATE (open_until) ON action TO @@WEBHOOKS@@;
 GRANT SELECT, INSERT, UPDATE ON repository_index TO @@WEBHOOKS@@;
 
 -- The walk, its checkpoints and the record it files for long-term memory.
 GRANT UPDATE ON incident, incident_run, thread_message TO @@WORKER@@;
+-- An alert that joined an incident and still fires once it is over opens its own.
+GRANT INSERT ON incident, incident_run TO @@WORKER@@;
+GRANT INSERT, UPDATE ON joined_alert TO @@WORKER@@;
 GRANT INSERT, UPDATE, DELETE ON hypothesis TO @@WORKER@@;
 GRANT INSERT, UPDATE ON action TO @@WORKER@@;
 GRANT INSERT, DELETE ON incident_event, postmortem, executive_synopsis TO @@WORKER@@;

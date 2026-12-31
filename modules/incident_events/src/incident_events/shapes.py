@@ -352,6 +352,8 @@ HELD_AT: Final[Mapping[str, tuple[int, str]]] = {
     "incident-remembered": (1, "9c8aea0586c9"),
     "remembering-failed": (1, "72df52b61758"),
     "nobody-has-started": (1, "10a91579bb89"),
+    "alert-joined": (1, "7dd2b9faecb1"),
+    "joined-alert-settled": (1, "3015770fa531"),
     "step-run-again": (1, "c2b75b86a5b3"),
     "communication-failed": (1, "b334a27c8ba1"),
     "person-wrote": (1, "4a0b9eabf3f5"),

@@ -80,8 +80,8 @@ from concurrent.futures import Future
 from apps.worker.assembling import the_pools_for
 from apps.worker.process import take_runs_until_told_to_stop
 from core import Holding, TelemetrySettings
-from incident_record import ended_by_a_person_via
-from orchestrator import RunSettings, Worker
+from incident_record import ended_by_a_person_via, incident_reads_over
+from orchestrator import JoinedRules, RunSettings, Worker
 from postgres import DatabaseSettings
 from telemetry import start_telemetry
 
@@ -93,6 +93,10 @@ def walk(incident_id):
 
 def unwind(incident_id):
     raise AssertionError("nothing is put back for a run given back")
+
+
+def no_rule_is_read(rule, *, service):
+    raise AssertionError("no rule is asked for a run given back")
 
 
 holding = Holding()
@@ -112,6 +116,8 @@ with (
         walk=walk,
         unwind=unwind,
         ended_by_a_person=ended_by_a_person_via(pools.record.connection),
+        ask_after=JoinedRules(reads=incident_reads_over(pools.record.connection),
+                              read_rule=no_rule_is_read, reporting_lag_minutes=0),
         holding=holding,
         settings=RunSettings()
     ), pause=1.0)

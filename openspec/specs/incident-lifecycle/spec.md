@@ -18,12 +18,19 @@ outlives the request that asked for it and the connection that delivered the
 alert cannot be what a run depends on.
 
 A webhook carrying only `resolved` alerts SHALL NOT open an incident, and one carrying
-both SHALL open it from the first alert still firing. A firing alert whose rule identity and
+both SHALL be read by its alerts still firing: one for each rule failing on each service,
+the first of them. The answer SHALL carry the id of each incident once. A firing alert whose rule identity and
 service match the alert of an incident still open SHALL NOT open a new one, and the endpoint
 SHALL answer with that incident's id. A firing an earlier incident for the same
 service already holds SHALL join the newest such incident however it ended, unless
 it ended `mitigated`: an alarm still going after a mitigation contradicts it, and is
-a new incident.
+a new incident. An alert that belongs to none of these, and names its rule, SHALL join the
+newest incident still open for its service, whichever rule opened that.
+
+An incident SHALL be open to an alert while it has not ended and its run is queued or being
+walked. One that has not ended and has no run left - its run failed, and its escalation
+could not be written - SHALL take in no alert, by its rule, its firing or its service. An
+alert that finds it the newest holding its firing SHALL NOT join an older one by that firing.
 
 Every sender of alerts SHALL name, on each alert, the firing it is about, alike in every
 reminder of it and otherwise in any other firing; and where the sender also pages, the
@@ -55,6 +62,12 @@ and SHALL be warned of in the log, since its reminders cannot be told from new a
 - **GIVEN** an open incident opened by a rule
 - **WHEN** the same rule fires again
 - **THEN** no new incident is created, and the answer is the open one's id
+
+#### Scenario: An open incident nobody is on takes in nothing
+- **GIVEN** an incident that has not ended and whose run has failed
+- **WHEN** its rule fires again, or a delivery carries a firing it holds, or another rule
+  fires for its service
+- **THEN** a new incident is created with its run queued
 
 #### Scenario: A new firing after the incident closed is a new incident
 - **GIVEN** an incident opened by a rule and since closed
@@ -98,13 +111,57 @@ at once cannot walk the same incident twice.
 - **WHEN** both attempt to claim it
 - **THEN** exactly one of them walks it
 
+### Requirement: One fault several rules see is one incident until its rules say otherwise
+An alert of another rule that fires for a service with an incident open, its run queued or being walked, SHALL be kept with that incident, one for each rule and the newest of it, and SHALL queue no walk. The incident's account and its conversation SHALL say once that the rule fired too. The names the alert carries SHALL NOT become the incident's, so that a person who resolves another rule's page does not end it. An alert that names no rule SHALL NOT join an incident another rule opened, since nothing could be asked, at the end, whether it still fires.
+
+A rule whose alert is kept with an incident that has ended, and whose run has not settled, SHALL be kept there when it fires again, and SHALL open nothing.
+
+Before the incident's run settles, however it settles, the worker SHALL ask each of those rules whether it still fires. Where the incident ended with the service well again, `mitigated` or `resolved`, a rule still firing SHALL be given the time it would have taken to stop, counted from the incident's end and never longer than a rule is given to confirm a mitigation; the run SHALL wait for it in the queue, held by no worker, and the wait SHALL be neither a try nor a claim taken back. A rule that does not answer SHALL be asked again for a minute, and is then one that could not be asked.
+
+The alert of a rule that stopped SHALL end with the incident. Any other - its rule still fires, or could not be asked, or it fired after its rule was asked - SHALL be taken up in the transaction that settles the run: by an incident already open for the service, or by one opened for it with its walk queued. After a withdrawal no rule SHALL be asked and nothing SHALL be opened: the alerts are left with whoever withdrew the incident, and a reminder of one joins the withdrawn incident. What became of each SHALL be said on the incident's account, with the incident that goes on with it.
+
+#### Scenario: Two rules see one fault
+- **GIVEN** an open incident opened by a rule for a service
+- **WHEN** another rule fires for that service
+- **THEN** no new incident is created and no run is queued, and the answer is the open one's id
+
+#### Scenario: The second rule stops with the first
+- **GIVEN** an incident another rule's alert joined, ended `mitigated`
+- **WHEN** that rule has stopped firing by the time it would have
+- **THEN** the run settles, the account says that the rule stopped, and nothing is opened
+
+#### Scenario: The second rule was another fault
+- **GIVEN** an incident another rule's alert joined, ended `mitigated`
+- **WHEN** that rule still fires past the time it would have taken to stop
+- **THEN** an incident is opened for its alert with its run queued, and the first one's account names it
+
+#### Scenario: Nothing was repaired
+- **GIVEN** an incident another rule's alert joined, ended `escalated`
+- **WHEN** that rule still fires as the run comes to settle
+- **THEN** the run waits for nothing, and an incident is opened for its alert
+
+#### Scenario: Neither rule stopped
+- **GIVEN** an incident two other rules' alerts joined, and both still fire at its end
+- **WHEN** its run settles
+- **THEN** one incident is opened for the first, and the second's alert is kept with that one
+
+#### Scenario: The incident was withdrawn
+- **GIVEN** an incident another rule's alert joined, withdrawn by a person
+- **WHEN** its run settles
+- **THEN** nothing is opened, and the account says that the alert is left with whoever has the incident in hand
+
 ### Requirement: The most urgent incident waiting is walked first
-A worker SHALL claim the run of the most urgent incident that may be taken, and of two as urgent the one queued first. How urgent an incident is SHALL be read once, from the severity its alert arrived with, by the adapter of whatever sent it, and kept with the incident: critical first, a warning or less last, and an alert that names no severity, or a word the adapter does not know, between the two. The queue SHALL compare no sender's words.
+A worker SHALL claim the run of the most urgent incident that may be taken, and of two as urgent the one queued first. How urgent an alert is SHALL be read once, from the severity it arrived with, by the adapter of whatever sent it: critical first, a warning or less last, and an alert that names no severity, or a word the adapter does not know, between the two. An incident SHALL be as urgent as the most urgent alert in it, its own and those of other rules that joined it. The queue SHALL compare no sender's words.
 
 #### Scenario: A critical incident behind a warning
 - **GIVEN** a warning's incident queued first, and a critical one queued after it
 - **WHEN** a worker claims a run
 - **THEN** it is the critical incident's
+
+#### Scenario: A critical alert joins a warning's incident
+- **GIVEN** a warning's incident waiting to be walked
+- **WHEN** a critical alert of another rule joins it
+- **THEN** the incident is taken as a critical one is
 
 #### Scenario: Two as urgent
 - **GIVEN** two critical incidents

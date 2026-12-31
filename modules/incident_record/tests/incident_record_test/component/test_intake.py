@@ -5,9 +5,14 @@ going on, not a second one beside it. So is a reminder of a firing an incident
 already holds - the monitor saying again that an alert it told Argus about is
 still firing - however that incident ended, unless Argus said it mitigated it:
 an alarm still going contradicts that, and the contradiction is a new incident.
+
+An alert of another rule joins the incident going on for its service, since one
+fault is often seen by several rules. It is kept with that incident until the
+incident's run settles, and then taken up by another where its rule still fires.
+
 Everything else is a new incident - a rule whose incident ended firing anew, a
-rule firing for another service, and an alert naming neither a rule nor a
-firing, which has nothing to be joined by.
+rule firing for another service, and an alert naming no rule and no firing an
+incident holds, which has nothing to be joined by.
 
 A new incident keeps the trace its alert arrived in. Every walk of it, every
 unwind and every withdrawal continues that trace, so the incident's whole story
@@ -24,6 +29,7 @@ from __future__ import annotations
 import logging
 import threading
 import time
+from datetime import timedelta
 
 import psycopg
 import pytest
@@ -37,13 +43,21 @@ from argus_testkit import (
     the_same_error_reached_the_caller,
 )
 from core import utc_now
-from core.models import ALERT_FIRING, NOTIFICATION_KEY, Alert, IncidentStatus, Reference
+from core.models import (
+    ALERT_FIRING,
+    NOTIFICATION_KEY,
+    Alert,
+    IncidentStatus,
+    Reference,
+    Urgency,
+)
 from core.telemetry import ARGUS_INCIDENT_ID
-from incident_events import AlertAcknowledged, IncidentEvent, Publisher
+from incident_events import AlertAcknowledged, AlertJoined, IncidentEvent, Publisher
 from incident_record import events_into_connection, start_incident
-from incident_record.intake import Enqueue
-from incident_record.repository import events, incidents, references, runs
-from postgres import UnitOfWork, connect_from_env
+from incident_record.intake import Enqueue, take_up
+from incident_record.repository import events, incidents, joined_alerts, references, runs
+from opentelemetry import context, propagate
+from postgres import UnitOfWork, connect_from_env, unit_of_work
 from postgres.driver import driver_of
 
 from incident_record_test.framework.transactions import failing_on_its_connection
@@ -60,6 +74,13 @@ SOME_OTHER_TRACE_CONTEXT = {
 # One firing of one alert, as a monitor names it.
 SOME_FIRING = Reference(source="some-monitor", kind=ALERT_FIRING,
                         value="fp-1@2026-10-14T15:59:00Z")
+
+# Two rules watching one service: whichever fires first opens the incident.
+SOME_SERVICE = "kuki-service"
+AN_ALERT_OF_ONE_RULE = Alert(service=SOME_SERVICE, alert_name="HighErrorRate",
+                             rule="errors-rule")
+AN_ALERT_OF_ANOTHER = Alert(service=SOME_SERVICE, alert_name="HighLatency",
+                            rule="latency-rule")
 
 # A page of the history holding every incident a case opens.
 MORE_THAN_THERE_ARE = 1000
@@ -483,6 +504,292 @@ def test_an_alert_joining_an_open_incident_is_logged(caplog: pytest.LogCaptureFi
 
 
 @pytest.mark.component
+def test_an_alert_of_another_rule_joins_the_incident_going_on_for_its_service() -> None:
+    # One fault is often seen by several rules, and is walked, and paid for, once.
+    Scenario() \
+        .given(
+            first := _started(AN_ALERT_OF_ONE_RULE)
+        ) \
+        .when(
+            lambda: _started(AN_ALERT_OF_ANOTHER)
+        ) \
+        .then(all_of(
+            _it_is(first),
+            _incidents_were_opened_for(SOME_SERVICE, count=1),
+            _runs_in_line_are(1),
+            _what_it_keeps_is(AN_ALERT_OF_ANOTHER),
+            _those_said_to_have_joined_are(AN_ALERT_OF_ANOTHER)
+        ))
+
+
+@pytest.mark.component
+def test_a_joined_rule_firing_again_is_said_once_and_its_newest_alert_kept() -> None:
+    a_later_one = AN_ALERT_OF_ANOTHER.model_copy(update={"summary": "slower still"})
+
+    Scenario() \
+        .given(
+            first := _started(AN_ALERT_OF_ONE_RULE),
+            _started(AN_ALERT_OF_ANOTHER)
+        ) \
+        .when(
+            lambda: _started(a_later_one)
+        ) \
+        .then(all_of(
+            _it_is(first),
+            _what_it_keeps_is(a_later_one),
+            _those_said_to_have_joined_are(AN_ALERT_OF_ANOTHER)
+        ))
+
+
+@pytest.mark.component
+@pytest.mark.parametrize(("opened_at", "joining_at", "expected"), [
+    (Urgency.LAST, Urgency.FIRST, Urgency.FIRST),
+    (Urgency.FIRST, Urgency.LAST, Urgency.FIRST)
+], ids=["raised-by-a-more-urgent-one", "never-lowered"])
+def test_an_incident_is_as_urgent_as_the_most_urgent_alert_in_it(opened_at: Urgency,
+                                                                 joining_at: Urgency,
+                                                                 expected: Urgency) -> None:
+    Scenario() \
+        .given(
+            _started(AN_ALERT_OF_ONE_RULE.model_copy(update={"urgency": opened_at}))
+        ) \
+        .when(
+            lambda: _started(AN_ALERT_OF_ANOTHER.model_copy(update={"urgency": joining_at}))
+        ) \
+        .then(
+            _its_urgency_is(expected)
+        )
+
+
+@pytest.mark.component
+def test_an_alert_of_another_rule_gives_the_incident_none_of_its_names() -> None:
+    # Its page has a key of its own, and whoever resolves that page says nothing of the
+    # fault the incident was opened for.
+    its_page_key = Reference(source="some-monitor", kind=NOTIFICATION_KEY, value="page-2")
+
+    Scenario() \
+        .given(
+            _started(AN_ALERT_OF_ONE_RULE)
+        ) \
+        .when(
+            lambda: _started(AN_ALERT_OF_ANOTHER.model_copy(
+                update={"references": (SOME_FIRING, its_page_key)}
+            ))
+        ) \
+        .then(all_of(
+            _nothing_is_found_by(its_page_key),
+            _nothing_is_found_by(SOME_FIRING)
+        ))
+
+
+@pytest.mark.component
+def test_an_alert_naming_no_rule_joins_no_incident_another_rule_opened() -> None:
+    # Nothing could be asked, at the end, whether it still fires.
+    Scenario() \
+        .given(
+            first := _started(AN_ALERT_OF_ONE_RULE)
+        ) \
+        .when(
+            lambda: _started(Alert(service=SOME_SERVICE, alert_name="HighLatency"))
+        ) \
+        .then(all_of(
+            _it_is_not(first),
+            _incidents_were_opened_for(SOME_SERVICE, count=2)
+        ))
+
+
+@pytest.mark.component
+def test_an_alert_of_another_rule_joins_no_incident_that_has_ended() -> None:
+    Scenario() \
+        .given(
+            first := _an_incident_ended_as(IncidentStatus.MITIGATED, AN_ALERT_OF_ONE_RULE)
+        ) \
+        .when(
+            lambda: _started(AN_ALERT_OF_ANOTHER)
+        ) \
+        .then(all_of(
+            _it_is_not(first),
+            _incidents_were_opened_for(SOME_SERVICE, count=2)
+        ))
+
+
+@pytest.mark.component
+@pytest.mark.parametrize("arriving", [
+    AN_ALERT_OF_ONE_RULE,
+    Alert(service=SOME_SERVICE, alert_name="HighErrorRate", references=(SOME_FIRING,)),
+    AN_ALERT_OF_ANOTHER
+], ids=["its-own-rule-s", "a-reminder-of-its-firing", "another-rule-s"])
+def test_no_alert_joins_an_open_incident_nobody_is_on(arriving: Alert) -> None:
+    # Its run failed and its escalation could not be written, so it reads as going on for
+    # good. What joined it would be looked at by nobody.
+    Scenario() \
+        .given(
+            abandoned := _an_open_incident_whose_run_failed(
+                AN_ALERT_OF_ONE_RULE.model_copy(update={"references": (SOME_FIRING,)})
+            )
+        ) \
+        .when(
+            lambda: _started(arriving)
+        ) \
+        .then(all_of(
+            _it_is_not(abandoned),
+            _it_was_opened_for(arriving),
+            _it_is_put_in_line(),
+            _incidents_were_opened_for(SOME_SERVICE, count=2)
+        ))
+
+
+@pytest.mark.component
+def test_an_alert_of_another_rule_joins_the_older_incident_argus_is_still_on() -> None:
+    a_third_rule_s = Alert(service=SOME_SERVICE, alert_name="Saturation", rule="saturation-rule")
+
+    Scenario() \
+        .given(
+            older := _started(Alert(service=SOME_SERVICE, alert_name="HighErrorRate")),
+            _an_open_incident_whose_run_failed(
+                Alert(service=SOME_SERVICE, alert_name="HighErrorRate", urgency=Urgency.FIRST))
+        ) \
+        .when(
+            lambda: _started(a_third_rule_s)
+        ) \
+        .then(all_of(
+            _it_is(older),
+            _what_it_keeps_is(a_third_rule_s)
+        ))
+
+
+@pytest.mark.component
+def test_a_reminder_of_an_incident_nobody_is_on_joins_no_older_one_holding_its_firing() -> None:
+    # The newest incident holding a firing is the latest word about it, so an older one is
+    # not asked in its place.
+    the_later_firing = Reference(source="some-monitor", kind=ALERT_FIRING,
+                                 value="fp-2@2026-10-14T17:20:00Z")
+
+    Scenario() \
+        .given(
+            older := _an_incident_ended_as(IncidentStatus.ESCALATED, _a_reminder_of(SOME_FIRING)),
+            abandoned := _an_open_incident_whose_run_failed(
+                _a_reminder_of(the_later_firing).model_copy(update={"urgency": Urgency.FIRST}))
+        ) \
+        .when(
+            lambda: _started(_a_reminder_of(SOME_FIRING, the_later_firing))
+        ) \
+        .then(all_of(
+            _it_is_not(older),
+            _it_is_not(abandoned),
+            _it_is_put_in_line()
+        ))
+
+
+@pytest.mark.component
+@pytest.mark.parametrize("ending", [IncidentStatus.MITIGATED, IncidentStatus.WITHDRAWN])
+def test_a_joined_rule_firing_after_the_end_and_before_its_run_settles_opens_nothing(
+        ending: IncidentStatus) -> None:
+    # What becomes of the rule's alert is decided as the run settles, which a code fix and
+    # a write-up come before.
+    a_later_one = AN_ALERT_OF_ANOTHER.model_copy(update={"summary": "slower still"})
+
+    Scenario() \
+        .given(
+            first := _started(AN_ALERT_OF_ONE_RULE),
+            _started(AN_ALERT_OF_ANOTHER),
+            calling(lambda: _ended(first, ending))
+        ) \
+        .when(
+            lambda: _started(a_later_one)
+        ) \
+        .then(all_of(
+            _it_is(first),
+            _what_it_keeps_is(a_later_one),
+            _incidents_were_opened_for(SOME_SERVICE, count=1)
+        ))
+
+
+@pytest.mark.component
+def test_an_alert_of_another_rule_joining_is_logged(caplog: pytest.LogCaptureFixture) -> None:
+    Scenario() \
+        .given(
+            calling(lambda: caplog.set_level(logging.INFO)),
+            _started(AN_ALERT_OF_ONE_RULE)
+        ) \
+        .when(
+            lambda: _started(AN_ALERT_OF_ANOTHER)
+        ) \
+        .then(
+            _it_was_logged_naming_it(caplog, "alert of another rule joined open incident",
+                                     rule=AN_ALERT_OF_ANOTHER.rule)
+        )
+
+
+@pytest.mark.component
+def test_a_joined_alert_taken_up_opens_an_incident_of_its_own_with_its_walk_in_line() -> None:
+    Scenario() \
+        .given(
+            settled := _an_incident_ended_as(IncidentStatus.MITIGATED, AN_ALERT_OF_ONE_RULE)
+        ) \
+        .when(
+            lambda: _taken_up(AN_ALERT_OF_ANOTHER, no_longer_with=settled)
+        ) \
+        .then(all_of(
+            _it_is_not(settled),
+            _it_was_opened_for(AN_ALERT_OF_ANOTHER),
+            _it_is_put_in_line(),
+            _it_opened_when_its_account_did()
+        ))
+
+
+@pytest.mark.component
+def test_a_joined_alert_taken_up_joins_what_goes_on_for_its_service() -> None:
+    a_third_rule_s = Alert(service=SOME_SERVICE, alert_name="Saturation", rule="saturation-rule")
+
+    Scenario() \
+        .given(
+            settled := _an_incident_ended_as(IncidentStatus.MITIGATED, AN_ALERT_OF_ONE_RULE),
+            going_on := _started(a_third_rule_s)
+        ) \
+        .when(
+            lambda: _taken_up(AN_ALERT_OF_ANOTHER, no_longer_with=settled)
+        ) \
+        .then(all_of(
+            _it_is(going_on),
+            _what_it_keeps_is(AN_ALERT_OF_ANOTHER)
+        ))
+
+
+@pytest.mark.component
+def test_a_joined_alert_taken_up_never_goes_back_to_the_incident_it_is_settled_from() -> None:
+    # One whose escalation could not be written still reads as going on, and so does its
+    # run until the settling is written.
+    Scenario() \
+        .given(
+            settled := _started(AN_ALERT_OF_ONE_RULE)
+        ) \
+        .when(
+            lambda: _taken_up(AN_ALERT_OF_ANOTHER, no_longer_with=settled)
+        ) \
+        .then(all_of(
+            _it_is_not(settled),
+            _it_was_opened_for(AN_ALERT_OF_ANOTHER)
+        ))
+
+
+@pytest.mark.component
+def test_an_incident_opened_for_a_joined_alert_keeps_no_trace_of_the_settled_one() -> None:
+    # Settled inside the walk's own span, whose trace is the settled incident's story.
+    Scenario() \
+        .given(
+            settled := _an_incident_ended_as(IncidentStatus.MITIGATED, AN_ALERT_OF_ONE_RULE)
+        ) \
+        .when(
+            lambda: _taken_up_inside(SOME_TRACE_CONTEXT, AN_ALERT_OF_ANOTHER,
+                                     no_longer_with=settled)
+        ) \
+        .then(
+            _its_trace_is_not_that_of(SOME_TRACE_CONTEXT)
+        )
+
+
+@pytest.mark.component
 def test_an_incident_whose_walk_could_not_be_put_in_line_is_not_opened() -> None:
     # An incident with no walk is one nobody looks at - and, never ending, one
     # its rule firing again joins for good, which silences the rule. So the row
@@ -514,17 +821,19 @@ def test_an_incident_whose_walk_could_not_be_put_in_line_is_not_opened() -> None
      Alert(service="kuki-service", alert_name="HighErrorRate", references=(SOME_FIRING,))),
     (Alert(service="kuki-service", alert_name="HighErrorRate", rule="some-rule",
            references=(SOME_FIRING,)),
-     Alert(service="kuki-service", alert_name="HighErrorRate", references=(SOME_FIRING,)))
+     Alert(service="kuki-service", alert_name="HighErrorRate", references=(SOME_FIRING,))),
+    (AN_ALERT_OF_ONE_RULE, AN_ALERT_OF_ANOTHER)
 ], ids=["a rule firing twice", "a firing reminded of twice",
-        "a rule's firing, then a reminder naming no rule"])
+        "a rule's firing, then a reminder naming no rule", "two rules of one service"])
 def test_a_delivery_arriving_while_another_is_writing_its_incident_joins_it(
         first_alert: Alert, second_alert: Alert) -> None:
     # A monitor sends a delivery again when it believes the first went
     # unanswered, and two of its replicas can each send one. Each finding no
     # incident because the other had not finished writing would leave the
-    # service with two incidents walking one fault. The last pair is why the
-    # two wait for each other by service alone: the reminder names no rule, so
-    # waiting by rule as well would leave it waiting for nobody.
+    # service with two incidents walking one fault. The last two pairs are why
+    # they wait for each other by service alone: a reminder names no rule, and
+    # two rules are not one, so waiting by rule as well would leave the second
+    # waiting for nobody.
     Scenario() \
         .given(
             first := _a_delivery_caught_writing(first_alert)
@@ -711,6 +1020,145 @@ def _started(alert: Alert, trace_context: dict[str, str] | None = None) -> str:
                           trace_context=trace_context)
 
 
+def _taken_up(alert: Alert, *, no_longer_with: str) -> str:
+    with unit_of_work(connect_from_env) as work:
+        return take_up(work, alert, no_longer_with)
+
+
+def _taken_up_inside(trace_context: dict[str, str], alert: Alert, *, no_longer_with: str) -> str:
+    current = context.attach(propagate.extract(trace_context))
+
+    try:
+        return _taken_up(alert, no_longer_with=no_longer_with)
+    finally:
+        context.detach(current)
+
+
+def _ended(incident_id: str, status: IncidentStatus) -> None:
+    with connect_from_env() as conn:
+        if status == IncidentStatus.WITHDRAWN:
+            incidents.withdraw(conn, incident_id, at=utc_now())
+        else:
+            incidents.transition(conn, incident_id, status, at=utc_now())
+
+        conn.commit()
+
+
+def _runs_in_line_are(count: int) -> Assertion[object]:
+    def assertion(_: object) -> bool:
+        with connect_from_env() as conn:
+            row = conn.execute("SELECT count(*) FROM incident_run").fetchone()
+
+        in_line = row[0] if row is not None else None
+
+        if in_line != count:
+            raise AssertionError(f"Expected [{count}] runs in line, got [{in_line}].")
+
+        return True
+
+    return assertion
+
+
+def _what_it_keeps_is(*expected: Alert) -> Assertion[str]:
+    """That these alerts of other rules, whole, are the ones kept with the incident."""
+    def assertion(incident_id: str) -> bool:
+        with connect_from_env() as conn:
+            kept = [each.alert
+                    for each in joined_alerts.get_unsettled_by_incident(conn, incident_id)]
+
+        if kept != list(expected):
+            raise AssertionError(f"Expected the incident to keep [{list(expected)}], got "
+                                 f"[{kept}].")
+
+        return True
+
+    return assertion
+
+
+def _those_said_to_have_joined_are(*expected: Alert) -> Assertion[str]:
+    def assertion(incident_id: str) -> bool:
+        with connect_from_env() as conn:
+            said = [event.alert for event in events.get_by_incident(conn, incident_id)
+                    if isinstance(event, AlertJoined)]
+
+        if said != list(expected):
+            raise AssertionError(f"Expected the account to say [{list(expected)}] joined, got "
+                                 f"[{said}].")
+
+        return True
+
+    return assertion
+
+
+def _its_urgency_is(expected: Urgency) -> Assertion[str]:
+    """Asked of the column the queue is ordered by; the alert's own never changes."""
+    def assertion(incident_id: str) -> bool:
+        with connect_from_env() as conn:
+            row = conn.execute("SELECT urgency FROM incident WHERE id = %s",
+                               (incident_id,)).fetchone()
+
+        actual = row[0] if row is not None else None
+
+        if actual != expected:
+            raise AssertionError(f"Expected the incident to be walked at urgency "
+                                 f"[{expected!r}], got [{actual}].")
+
+        return True
+
+    return assertion
+
+
+def _nothing_is_found_by(reference: Reference) -> Assertion[object]:
+    def assertion(_: object) -> bool:
+        with connect_from_env() as conn:
+            found = [incident.id for incident in references.get_incidents_by_values(
+                conn, reference.kind, [reference.value]
+            )]
+
+        if found:
+            raise AssertionError(f"Expected the name [{reference}] to find no incident, got "
+                                 f"[{found}].")
+
+        return True
+
+    return assertion
+
+
+def _it_was_opened_for(alert: Alert) -> Assertion[str]:
+    def assertion(incident_id: str) -> bool:
+        with connect_from_env() as conn:
+            incident = incidents.get(conn, incident_id)
+
+        opened_for = incident.alert if incident is not None else None
+
+        if opened_for != alert:
+            raise AssertionError(f"Expected an incident opened for [{alert}], got one for "
+                                 f"[{opened_for}].")
+
+        return True
+
+    return assertion
+
+
+def _its_trace_is_not_that_of(other: dict[str, str]) -> Assertion[str]:
+    """That the incident keeps none of the trace `other` names: neither its id, nor
+    anything else carried with it."""
+    def assertion(incident_id: str) -> bool:
+        with connect_from_env() as conn:
+            incident = incidents.get(conn, incident_id)
+
+        kept = incident.trace_context if incident is not None else None
+        the_other_trace = other["traceparent"].split("-")[1]
+
+        if kept is None or the_other_trace in str(kept):
+            raise AssertionError(f"Expected the incident to keep nothing of the trace "
+                                 f"[{the_other_trace}], got [{kept}].")
+
+        return True
+
+    return assertion
+
+
 def _an_incident_that_ended(alert: Alert) -> str:
     incident_id = _started(alert)
 
@@ -755,6 +1203,24 @@ def _an_incident_ended_as(status: IncidentStatus, alert: Alert) -> str:
             case _:
                 incidents.transition(conn, incident_id, status, at=utc_now())
                 conn.commit()
+
+    return incident_id
+
+
+def _an_open_incident_whose_run_failed(alert: Alert) -> str:
+    """An incident `alert` opened whose run failed with nothing written of its end, as it
+    is left where its escalation could not be. `alert` has to be the most urgent in line,
+    since a worker takes that one's."""
+    incident_id = _started(alert)
+
+    with connect_from_env() as conn:
+        held = runs.claim(conn, "dont-care-worker", timedelta(minutes=5))
+
+        if held is None or str(held.incident_id) != incident_id:
+            raise AssertionError(f"Expected the run of [{incident_id}] to be taken, got [{held}].")
+
+        runs.fail(conn, held, "dont care")
+        conn.commit()
 
     return incident_id
 

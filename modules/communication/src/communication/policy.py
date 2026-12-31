@@ -30,6 +30,7 @@ from incident_events import (
     ActionTaken,
     AlarmDisproven,
     AlertAcknowledged,
+    AlertJoined,
     AnchoredOnTheAlarm,
     AwaitingRecovery,
     CandidateSelected,
@@ -38,6 +39,7 @@ from incident_events import (
     FixAttempted,
     HypothesisFormed,
     IncidentEvent,
+    JoinedAlertSettled,
     LeadWeighed,
     NobodyHasStarted,
     OfferExpired,
@@ -101,6 +103,13 @@ def how_it_is_said(event: IncidentEvent) -> Register:
             # Whoever read that the alert was received has reason to think somebody is on
             # it, and heard it in the channel: this takes that back, so it is said there.
             return Register.ANNOUNCED
+        case AlertJoined() | JoinedAlertSettled():
+            # A second alarm on the service that opened no incident is one people see in
+            # their monitor and look for here: this says where it went, and, once the
+            # incident is over, that it stopped or who goes on with it. Followed, since
+            # the incident it is part of was announced, and one it opens is announced
+            # itself.
+            return Register.FOLLOWED
         case StatusChanged():
             # Terminal rather than named: `fixing` reads like an ending and is
             # not one, and the state machine already knows the difference.

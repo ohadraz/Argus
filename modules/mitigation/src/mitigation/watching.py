@@ -353,7 +353,7 @@ def what_watching_the_service_settled(fetch_metrics: Callable[[], list[MetricBuc
 
     How long it is given is read off the service's own window rather than
     configured - `_when_a_recovery_would_have_shown` - or, where the rule that
-    paged judges, off the rule - `_when_the_rule_would_have_resolved`. A picked
+    paged judges, off the rule - `AlertRuleStanding.when_it_would_have_resolved`. A picked
     figure is wrong in both directions at once. The one that is picked is the most a
     rule is given, `LONGEST_WATCHED_BY_A_RULE`: a rule that asks for longer may still
     confirm the change before then, and never refutes it; from then on the levels judge,
@@ -813,9 +813,8 @@ class _ByTheRule:
             # as long as it may say what it last measured of a service gone,
             # plus how long it keeps firing, plus the source's lag. And no longer
             # than a rule may have.
-            it_would_have_resolved_by = _when_the_rule_would_have_resolved(
-                self.wait.arrived_at, standing,
-                reporting_lag_minutes=self.wait.reporting_lag_minutes
+            it_would_have_resolved_by = standing.when_it_would_have_resolved(
+                self.wait.arrived_at, self.wait.reporting_lag_minutes
             )
             the_longest_it_may_have = self.wait.arrived_at + LONGEST_WATCHED_BY_A_RULE
             self.the_rule_needs_longer = it_would_have_resolved_by > the_longest_it_may_have
@@ -1635,51 +1634,6 @@ def _may_have_been_measured_before(arrived_at: datetime, standing: AlertRuleStan
     measured_at = standing.evaluated_at - timedelta(seconds=standing.held_over_for_seconds)
 
     return measured_at - timedelta(seconds=standing.range_seconds) < arrived_at
-
-
-def _when_the_rule_would_have_resolved(arrived_at: datetime,
-                                       standing: AlertRuleStanding,
-                                       reporting_lag_minutes: int) -> datetime:
-    """The moment past which a rule still firing is an answer.
-
-    A change that worked has left the rule's range once the range has passed
-    since it arrived, and the next evaluation sees that. Where the service left what
-    the rule reads instead, the rule may say it is firing for as long as it holds
-    such an answer over, so the longer of the two is waited for. A rule that keeps
-    firing for a while after its condition clears says so that much later, and in whole
-    evaluations: it stops at one. The source's lag is added for the reason the metrics'
-    deadline adds it: the minutes the rule reads arrive `reporting_lag_minutes` late
-    from a source that reports them once they end.
-
-    The sum is then carried to the rule's next evaluation after it, because the
-    rule evaluates on its own ticks and not on the change's: a change arriving a
-    tenth of a second after a minute turned is first judged a whole interval
-    after its range has passed, and a deadline ending a tenth of a second after
-    that evaluation left one look to read it, which read the evaluation before -
-    and a revert that had worked was put back.
-
-    Every term but the lag is the rule's own; the lag is the one setting, and
-    the levels' deadline adds the same one.
-    """
-    interval = timedelta(seconds=standing.interval_seconds)
-    held_over_for = timedelta(seconds=standing.held_over_for_seconds)
-    keeps_firing_for = timedelta(seconds=standing.keep_firing_for_seconds)
-    out_of_its_range = arrived_at + timedelta(seconds=standing.range_seconds,
-                                              minutes=reporting_lag_minutes)
-
-    # A rule with no interval has no evaluations to count in, and no next one to carry the
-    # wait to.
-    if not interval:
-        return out_of_its_range + held_over_for + keeps_firing_for
-
-    evaluations_it_keeps_firing_through = -(-keeps_firing_for // interval)
-    unrounded = (
-        out_of_its_range
-        + max(interval, held_over_for)
-        + evaluations_it_keeps_firing_through * interval
-    )
-
-    return standing.evaluated_at + ((unrounded - standing.evaluated_at) // interval + 1) * interval
 
 
 def _nothing_was_seen_between(buckets: Sequence[MetricBucket],

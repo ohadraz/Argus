@@ -11,15 +11,18 @@ apart from the decisions they belong to.
 
 from __future__ import annotations
 
-from collections.abc import Iterator
+from collections.abc import Iterator, Sequence
 from contextlib import AbstractContextManager, contextmanager
 from datetime import datetime, timedelta
 from typing import Protocol
 
 from core import Fence
+from incident_events import JoinedAlertSettled
 from postgres import UnitOfWork
 from postgres.driver import driver_of
 
+from incident_record import joined_alerts
+from incident_record.joined_alerts import RuleAnswer
 from incident_record.no_longer_open import NoLongerOpen
 from incident_record.repository import incidents, runs, taken_actions
 from incident_record.run import Run
@@ -58,6 +61,12 @@ class RunQueue(Protocol):
         `though_withdrawn`."""
         ...
 
+    def wait_before_settling(self, held: Run, wait: timedelta, /) -> bool:
+        """Puts a run whose work is done back in line until `wait` is over, where the
+        claim still holds it: neither one of its tries, nor a claim taken back. A failure
+        kept on it stays."""
+        ...
+
     def hand_back(self, held: Run, /) -> bool:
         """Puts the run back in line, to be taken at once, where the claim still
         holds it and no change is being made for it."""
@@ -77,6 +86,25 @@ class RunQueue(Protocol):
         """Settles every claim the incident's walk left open."""
         ...
 
+    def hold_intake_off(self, incident_id: str, /) -> None:
+        """Keeps any alert on the incident's service from being taken in until this unit
+        of work ends. Asked before anything of a settling is written."""
+        ...
+
+    def settle_joined_alerts(self,
+                             incident_id: str,
+                             answers: Sequence[RuleAnswer],
+                             /,
+                             *,
+                             unasked_because: str | None,
+                             a_newer_argus_may_come: bool) -> list[JoinedAlertSettled]:
+        """Settles the alerts of other rules that joined the incident, by what their
+        rules `answers`: what became of each is said on the account and answered, and one
+        that goes on is taken up by an incident of its own or by another going on for the
+        service. Raises `NewerShape` for one a newer Argus wrote, where
+        `a_newer_argus_may_come` for the run (`incident_record.joined_alerts`)."""
+        ...
+
     def no_longer_open(self, incident_id: str, at: datetime, /, *,
                        which: NoLongerOpen) -> None:
         """Closes on their subjects the incident's changes that `which` names."""
@@ -87,6 +115,7 @@ class _OnAConnection:
     """The queue, on a connection somebody else holds and commits."""
 
     def __init__(self, work: UnitOfWork) -> None:
+        self._work = work
         self._conn = driver_of(work)
 
     def claim(self, claimed_by: str, lease: timedelta, /) -> Run | None:
@@ -108,6 +137,9 @@ class _OnAConnection:
                         though_withdrawn: bool) -> bool:
         return runs.try_again_later(self._conn, held, wait, though_withdrawn=though_withdrawn)
 
+    def wait_before_settling(self, held: Run, wait: timedelta, /) -> bool:
+        return runs.wait_before_settling(self._conn, held, wait)
+
     def hand_back(self, held: Run, /) -> bool:
         return runs.hand_back(self._conn, held)
 
@@ -121,6 +153,20 @@ class _OnAConnection:
 
     def settle_claims(self, incident_id: str, /) -> None:
         taken_actions.settle_claims(self._conn, incident_id)
+
+    def hold_intake_off(self, incident_id: str, /) -> None:
+        incidents.hold_intake_off(self._conn, incident_id)
+
+    def settle_joined_alerts(self,
+                             incident_id: str,
+                             answers: Sequence[RuleAnswer],
+                             /,
+                             *,
+                             unasked_because: str | None,
+                             a_newer_argus_may_come: bool) -> list[JoinedAlertSettled]:
+        return joined_alerts.settle(self._work, incident_id, answers,
+                                    unasked_because=unasked_because,
+                                    a_newer_argus_may_come=a_newer_argus_may_come)
 
     def no_longer_open(self, incident_id: str, at: datetime, /, *,
                        which: NoLongerOpen) -> None:

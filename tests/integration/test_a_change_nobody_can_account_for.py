@@ -56,8 +56,9 @@ from argus_testkit import (
 from core import Fence, Holding, utc_now
 from core.models import Alert
 from core.replay import CallType, Receipts
+from evidence_contract import AlertRuleStanding
 from incident_events import ChangeUndone
-from incident_record import calls_into, ended_by_a_person_via
+from incident_record import calls_into, ended_by_a_person_via, incident_reads_over
 from incident_record.repository import events, hypotheses, incidents, replay, runs, taken_actions
 from investigation_contract import FailureMode, Hypothesis
 from mcp_transport import WriteMcpEndpoint
@@ -75,6 +76,7 @@ from mitigation_contract import (
     Undone,
 )
 from orchestrator import (
+    JoinedRules,
     RunSettings,
     Worker,
     taken_actions_from,
@@ -361,11 +363,18 @@ def _the_next_worker_takes_a_run(estate: _Estate) -> bool:
                 acting_for=estate.holding.acting_for
             ),
             ended_by_a_person=ended_by_a_person_via(connections),
+            ask_after=JoinedRules(reads=incident_reads_over(connections),
+                                  read_rule=_a_rule_nobody_joined_by, reporting_lag_minutes=0),
             holding=estate.holding,
             settings=as_handed(RunSettings)(run_lease_seconds=A_GENEROUS_LEASE_SECONDS)
         )
 
         return next_worker.take_a_run()
+
+
+def _a_rule_nobody_joined_by(rule: str, *, service: str) -> AlertRuleStanding:
+    raise AssertionError(f"Expected no rule asked, since none joined the incident, got [{rule}] "
+                         f"asked about [{service}].")
 
 
 def _no_walk(incident_id: str) -> None:

@@ -5,6 +5,7 @@ from datetime import datetime
 
 from core import UuidStr
 from core.models import Alert, IncidentStatus, Lifespan
+from core.stored import Unreadable
 from pydantic import BaseModel, Field
 
 
@@ -41,6 +42,29 @@ class Incident(IncidentStanding):
     # The trace the alert arrived in, as the propagator wrote it, which every
     # walk of the incident continues. Empty for one started outside any trace.
     trace_context: dict[str, str] = Field(default_factory=dict)
+
+
+@dataclass(frozen=True)
+class KeptAlert:
+    """Which alert of another rule is kept, and with which incident."""
+
+    id: str
+    incident_id: str
+
+
+@dataclass(frozen=True)
+class JoinedAlert:
+    """An alert of another rule that joined an incident, as it is kept until the
+    incident's run settles.
+
+    `alert` is the rule's newest, which arrived at `received_at`, or what stopped it being
+    read. The rule is known either way.
+    """
+
+    id: str
+    rule: str
+    received_at: datetime
+    alert: Alert | Unreadable
 
 
 class CurrentIncidentUnreadable(Exception):

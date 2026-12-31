@@ -47,7 +47,9 @@ What a caller running the Mitigator has to supply is behind the same door, each 
 module named for it: the settings it behaves by (`settings.py`), what was changed just
 before the incident (`recent_changes.py`), what else was changed while a change was
 watched (`changed_beside.py`) and what it asks of the two tiers
-(`tier_ports.py`). Whether the walk is still wanted is the kernel's to name
+(`tier_ports.py`). How long a rule is given to say that its service came back
+(`LONGEST_WATCHED_BY_A_RULE`) and how one is read (`RuleReader`) are offered too, for
+whoever asks a rule after the walk. Whether the walk is still wanted is the kernel's to name
 (`core.still_wanted`).
 
 Every read it makes is a `Protocol` the read or write tier's own method
@@ -114,7 +116,7 @@ from mitigation.strategies import (
     the_audience_change_it_began_with,
     why_no_mitigation_answers,
 )
-from mitigation.tier_ports import PerformingWrites, PuttingBack
+from mitigation.tier_ports import PerformingWrites, PuttingBack, RuleReader
 from mitigation.trying import (
     ChangeMade,
     IncidentWaitedOn,
@@ -124,8 +126,10 @@ from mitigation.trying import (
     UndoChange,
 )
 from mitigation.unaccounted import undo_unaccounted_change
+from mitigation.watching import LONGEST_WATCHED_BY_A_RULE
 
 __all__ = [
+    "LONGEST_WATCHED_BY_A_RULE",
     "REVERT_FEATURE_FLAG",
     "VERIFICATION_TIMEOUT_SECONDS",
     "Action",
@@ -156,6 +160,7 @@ __all__ = [
     "RestartServiceStrategy",
     "Resuming",
     "RevertFeatureFlag",
+    "RuleReader",
     "ScaleOutStrategy",
     "SettleTheRefutation",
     "StillArgusS",

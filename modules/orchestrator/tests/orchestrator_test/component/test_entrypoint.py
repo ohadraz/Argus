@@ -431,6 +431,44 @@ def test_a_resumed_walk_leaves_its_incident_where_the_walk_had_taken_it(
 
 
 @pytest.mark.component
+def test_a_walk_that_had_ended_is_neither_walked_again_nor_counted(
+    a_clean_database: None
+) -> None:
+    # Against LangGraph itself, for the reason above. Its run was put back in line once
+    # the walk was over, for what comes after it, and a second walk of no length would
+    # make every such incident's walks look half as long as they were.
+    dont_care_alert = Alert(service="buki-service", alert_name="HighErrorRate")
+    ran: list[str] = []
+    a_graph = _a_two_step_graph_stopping_in_its_second(ran, times=0)
+    observed = observing()
+
+    with connect_from_env() as conn:
+        incident_id = incidents.create(conn, dont_care_alert, at=utc_now())
+        conn.commit()  # the walk reads it back on a connection of its own
+
+        Scenario() \
+            .given(
+                calling(lambda: entrypoint.run_incident(
+                    incident_id, connect_from_env, graph_of=lambda: a_graph,
+                    max_rounds=DONT_CARE_ROUNDS,
+                    max_candidates=DONT_CARE_CANDIDATES
+                ))
+            ) \
+            .when(
+                lambda: entrypoint.run_incident(
+                    incident_id, connect_from_env, graph_of=lambda: a_graph,
+                    tracer=observed.tracer, meter=observed.meter,
+                    max_rounds=DONT_CARE_ROUNDS,
+                    max_candidates=DONT_CARE_CANDIDATES
+                )
+            ) \
+            .then(all_of(
+                _the_steps_that_ran_were(ran, ["first", "second"]),
+                _no_walk_was_counted_or_timed(observed)
+            ))
+
+
+@pytest.mark.component
 def test_a_walk_waiting_at_a_step_its_graph_does_not_have_fails_rather_than_finishes(
     a_clean_database: None
 ) -> None:
@@ -817,11 +855,13 @@ def _the_steps_that_ran_were(ran: list[str], expected: list[str]) -> Assertion[N
 
 def _a_graph_holding(values: dict[str, Any]) -> Any:
     """A compiled graph whose checkpointer holds `values` on every thread -
-    nothing at all for an incident never walked - and which walks to an ending."""
+    nothing at all for an incident never walked, and otherwise a walk with a step
+    still to run - and which walks to an ending."""
     a_graph = create_autospec(CompiledStateGraph, instance=True)
     a_graph.invoke.return_value = {"status": IncidentStatus.MITIGATED}
     a_graph.get_state.return_value = StateSnapshot(
-        values=values, next=(), config={}, metadata=None, created_at=None,
+        values=values, next=("some_step",) if values else (), config={}, metadata=None,
+        created_at=None,
         parent_config=None, tasks=(), interrupts=()
     )
 
@@ -955,7 +995,7 @@ def _no_walk_was_counted_or_timed(observed: Observed) -> Assertion[Any]:
 
         if counted or timed:
             raise AssertionError(
-                f"Expected a walk stopped by no failure neither counted nor timed, and it "
+                f"Expected the walk to be neither counted nor timed, and it "
                 f"was counted as {counted} and timed as {timed}."
             )
 

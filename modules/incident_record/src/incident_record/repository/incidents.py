@@ -3,10 +3,10 @@ from __future__ import annotations
 import logging
 from collections.abc import Iterable, Mapping
 from datetime import datetime
-from typing import Any, Final
+from typing import Any, Final, LiteralString
 
 import psycopg
-from core.models import Alert, IncidentStatus
+from core.models import Alert, IncidentStatus, Urgency
 from core.stored import Shapes, Unreadable, up_to_date
 from core.telemetry import ARGUS_INCIDENT_ID
 from postgres import RunState
@@ -48,6 +48,15 @@ _STATUSES_THAT_END_ONE: Final = ", ".join(
     f"'{status}'" for status in IncidentStatus if status.is_terminal()
 )
 _UNFINISHED: Final = f"status NOT IN ({_STATUSES_THAT_END_ONE})"
+# An incident Argus is still at work on, as SQL: its run waits for a worker or is with one.
+# One that has not ended and has no such run is one nobody is on - its run failed, and its
+# escalation could not be written.
+_AT_WORK_ON_IT: Final = (
+    "EXISTS (SELECT 1 "
+    "          FROM incident_run run "
+    "         WHERE run.incident_id = incident.id "
+    f"           AND run.state IN ('{RunState.QUEUED}', '{RunState.RUNNING}'))"
+)
 # The incidents the history lists after one of them. Its moment is asked for apart
 # from the comparison, which is what lets the index answer it.
 _AFTER_THAT_ONE: Final = (
@@ -76,6 +85,20 @@ def take_in_alone(conn: psycopg.Connection, service: str) -> None:
     conn.execute(
         f"SELECT pg_advisory_xact_lock({int(AdvisoryLock.INTAKE_FOR_A_SERVICE)}, hashtext(%s))",
         (service,)
+    )
+
+
+def hold_intake_off(conn: psycopg.Connection, incident_id: str) -> None:
+    """Waits until no other transaction is taking in an alert for the incident's service,
+    then holds that off until this one ends, as `take_in_alone` does for a delivery.
+
+    By the service in its column, so that an incident whose alert cannot be read is held
+    for too."""
+    conn.execute(
+        f"SELECT pg_advisory_xact_lock({int(AdvisoryLock.INTAKE_FOR_A_SERVICE)}, "
+        "                              hashtext(alert_service)) "
+        "  FROM incident WHERE id = %s",
+        (incident_id,)
     )
 
 
@@ -449,12 +472,9 @@ def get_being_finished_besides(conn: psycopg.Connection,
             "  FROM incident "
             " WHERE status = ANY(%s) "
             "   AND id <> %s "
-            "   AND EXISTS (SELECT 1 "
-            "                 FROM incident_run run "
-            "                WHERE run.incident_id = incident.id "
-            "                  AND run.state IN (%s, %s)) "
+            f"   AND {_AT_WORK_ON_IT} "
             "ORDER BY created_at DESC",
-            (terminal, incident_id, RunState.QUEUED, RunState.RUNNING)
+            (terminal, incident_id)
         )
         rows = cursor.fetchall()
 
@@ -464,38 +484,97 @@ def get_being_finished_besides(conn: psycopg.Connection,
 def get_open_by_rule_and_service(conn: psycopg.Connection,
                                  rule: str,
                                  service: str) -> IncidentStanding | None:
-    """The newest unfinished incident `rule` opened for `service`, if any.
+    """The newest unfinished incident `rule` opened for `service` that Argus is still at
+    work on, if any.
 
     What a rule firing again while Argus is still on its incident joins: the
     incident going on rather than a second one beside it. Finished incidents are
-    not looked at - once one is over, the rule firing again is a new incident.
+    not looked at - once one is over, the rule firing again is a new incident - and
+    neither is one that never ended and has no run left, where nobody would look at it.
     Nor are other services': a rule watching several pages for each, and the
     service paged for is what an incident investigates.
 
     Where it stands, not the whole incident: the alert it holds is not read,
     so one whose alert cannot be read is still the incident a firing joins.
 
+    Asked as `get_open_by_service` asks.
+    """
+    return _the_newest_open(conn, "alert_rule = %(rule)s AND alert_service = %(service)s",
+                            {"rule": rule, "service": service})
+
+
+def get_open_by_service(conn: psycopg.Connection,
+                        service: str,
+                        *,
+                        besides: str | None = None) -> IncidentStanding | None:
+    """The newest unfinished incident for `service` that Argus is still at work on,
+    whichever rule opened it, if any - and none that is `besides`, for whoever is settling
+    that one, whose run still reads as being walked.
+
+    What an alert of another rule joins: one fault is often seen by several rules, and
+    each opening an incident would have it investigated several times. Where it stands, as
+    `get_open_by_rule_and_service` answers.
+
     Asked by the statuses this release knows to be unfinished: what is at another is
     a newer Argus's, and is not joined. That none has ended is said beside them for the
     index, and leaves out nothing they do not.
     """
+    return _the_newest_open(
+        conn, "alert_service = %(service)s AND id IS DISTINCT FROM %(besides)s::uuid",
+        {"service": service, "besides": besides}
+    )
+
+
+def _the_newest_open(conn: psycopg.Connection,
+                     which: LiteralString,
+                     values: Mapping[str, str | None]) -> IncidentStanding | None:
+    """The newest unfinished incident Argus is still at work on, of those `which` says, in
+    SQL over `values`."""
     still_going = [status for status in IncidentStatus if not status.is_terminal()]
 
     with conn.cursor(row_factory=dict_row) as cursor:
         cursor.execute(
             f"SELECT {_STANDING_COLUMNS} "
             "  FROM incident "
-            " WHERE alert_rule = %s "
-            "   AND alert_service = %s "
-            "   AND status = ANY(%s) "
+            f" WHERE {which} "
+            "   AND status = ANY(%(still_going)s) "
             f"   AND {_UNFINISHED} "
+            f"   AND {_AT_WORK_ON_IT} "
             "ORDER BY created_at DESC "
             " LIMIT 1",
-            (rule, service, still_going)
+            {**values, "still_going": still_going}
         )
         row = cursor.fetchone()
 
     return where_it_stands(row) if row is not None else None
+
+
+def raise_urgency(conn: psycopg.Connection, incident_id: str, urgency: Urgency) -> None:
+    """Has the incident walked as soon as `urgency` asks for, where that is sooner than
+    what it has: an alert that joins must not wait behind the one it joined."""
+    conn.execute("UPDATE incident SET urgency = LEAST(urgency, %s) WHERE id = %s",
+                 (urgency, incident_id))
+
+
+def is_withdrawn(conn: psycopg.Connection, incident_id: str) -> bool:
+    """Whether a person took the incident off Argus. Asked of the database rather than
+    read, so a status only a newer Argus knows is an answer too."""
+    with conn.cursor() as cursor:
+        cursor.execute("SELECT status = %s FROM incident WHERE id = %s",
+                       (IncidentStatus.WITHDRAWN, incident_id))
+        withdrawn: bool = the_row_returned(cursor.fetchone())[0]
+
+    return withdrawn
+
+
+def is_at_work_on(conn: psycopg.Connection, incident_id: str) -> bool:
+    """Whether Argus is still at work on the incident, whatever its status: its run waits
+    for a worker, or is with one."""
+    with conn.cursor() as cursor:
+        cursor.execute(f"SELECT {_AT_WORK_ON_IT} FROM incident WHERE id = %s", (incident_id,))
+        at_work: bool = the_row_returned(cursor.fetchone())[0]
+
+    return at_work
 
 
 def get_newest_by_names_and_service(conn: psycopg.Connection,

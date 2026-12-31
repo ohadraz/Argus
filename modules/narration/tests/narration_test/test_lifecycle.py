@@ -8,13 +8,22 @@ elsewhere, and are the subjects of `test_laying_out` and `test_ruling_out`.
 from __future__ import annotations
 
 from datetime import UTC, datetime
+from typing import Any
 
 import pytest
 from argus_testkit import Scenario, all_of
 from conversation_contract import Report, ReportChannel
 from core import new_id
 from core.models import IncidentStatus
-from incident_events import AlertAcknowledged, NobodyHasStarted, StatusChanged, StepRunAgain
+from incident_events import (
+    AlertAcknowledged,
+    AlertJoined,
+    JoinedAlertOutcome,
+    JoinedAlertSettled,
+    NobodyHasStarted,
+    StatusChanged,
+    StepRunAgain,
+)
 from narration.narrating import build_narration
 
 from narration_test.framework.assertions import (
@@ -37,6 +46,12 @@ from narration_test.framework.values import (
 # The on-call platform's name, as its adapter gives it.
 THE_ON_CALL_PLATFORM = "PagerDuty"
 
+SOME_RULE = "some-rule"
+SOME_REASON = "the alerting platform did not answer"
+THE_INCIDENT_THAT_GOES_ON = "0193a5c2-7e11-7b6e-9f0a-3f2d1c4b5a69"
+# As a sentence names an incident: its first characters.
+SAID_SHORT = THE_INCIDENT_THAT_GOES_ON[:8]
+
 
 @pytest.mark.unit
 def test_the_alert_line_names_the_alert_first() -> None:
@@ -49,6 +64,61 @@ def test_the_alert_line_names_the_alert_first() -> None:
         .given(some_event) \
         .when(lambda: build_narration([some_event])) \
         .then(the_only_line_mentions(f"Received {SOME_ALERT_NAME} on {SOME_SERVICE}"))
+
+
+@pytest.mark.unit
+def test_an_alert_of_another_rule_is_said_to_be_part_of_the_incident() -> None:
+    # Its page went off and opened nothing: this is where a person finds out why.
+    some_event = AlertJoined(incident_id=new_id(), alert=an_alert())
+
+    Scenario() \
+        .given(some_event) \
+        .when(lambda: build_narration([some_event])) \
+        .then(all_of(
+            the_only_line_says(SOME_SERVICE, "another rule", "part of this incident"),
+            the_only_line_marks(SOME_ALERT_NAME)
+        ))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("became", "said"), [
+    ({"became": JoinedAlertOutcome.STOPPED}, ("stopped firing",)),
+    ({"became": JoinedAlertOutcome.STILL_FIRING, "taken_up_by": THE_INCIDENT_THAT_GOES_ON},
+     ("still fires", SAID_SHORT)),
+    ({"became": JoinedAlertOutcome.COULD_NOT_BE_ASKED, "because": SOME_REASON,
+      "taken_up_by": THE_INCIDENT_THAT_GOES_ON},
+     ("could not be asked", SOME_REASON, SAID_SHORT)),
+    ({"became": JoinedAlertOutcome.FIRED_SINCE_IT_WAS_ASKED,
+      "taken_up_by": THE_INCIDENT_THAT_GOES_ON},
+     ("as this incident was being closed", SAID_SHORT)),
+    ({"became": JoinedAlertOutcome.LEFT_WITH_THE_PERSON},
+     ("whoever has this incident in hand",))
+], ids=lambda value: str(value["became"]) if isinstance(value, dict) else "")
+def test_what_became_of_a_joined_alert_says_who_goes_on_with_it_if_anybody(
+        became: dict[str, Any], said: tuple[str, ...]) -> None:
+    settled = JoinedAlertSettled(incident_id=new_id(), rule=SOME_RULE,
+                                 alert_name=SOME_ALERT_NAME, **became)
+
+    Scenario() \
+        .given(settled) \
+        .when(lambda: build_narration([settled])) \
+        .then(all_of(
+            the_only_line_says(*said),
+            the_only_line_marks(SOME_ALERT_NAME)
+        ))
+
+
+@pytest.mark.unit
+def test_a_joined_alert_nobody_could_read_is_said_by_its_rule_and_not_to_be_followed_up(
+) -> None:
+    settled = JoinedAlertSettled(incident_id=new_id(), rule=SOME_RULE, alert_name=None,
+                                 became=JoinedAlertOutcome.COULD_NOT_BE_READ,
+                                 because=SOME_REASON)
+
+    Scenario() \
+        .given(settled) \
+        .when(lambda: build_narration([settled])) \
+        .then(the_only_line_says(SOME_RULE, "not followed up", SOME_REASON))
 
 
 @pytest.mark.unit

@@ -22,10 +22,16 @@ import pytest
 from argus_testkit import Assertion, Kept, Scenario, all_of, as_handed, calling
 from core import Fence, Holding, utc_now
 from core.models import Alert
+from evidence_contract import AlertRuleStanding
 from incident_events import Actor, AgentInvoked
-from incident_record import ChangeInFlight, Run, ended_by_a_person_via
+from incident_record import (
+    ChangeInFlight,
+    Run,
+    ended_by_a_person_via,
+    incident_reads_over,
+)
 from incident_record.repository import events, incidents, runs
-from orchestrator import RunSettings, Worker
+from orchestrator import JoinedRules, RunSettings, Worker
 from postgres import DatabaseSettings, RunState, connect_from_env
 from write_mcp_server import HoldForAChange, holds_in_the_database
 
@@ -218,9 +224,16 @@ def _a_worker(walk: Callable[[str], None]) -> Worker:
         walk=walk,
         unwind=lambda dont_care_incident_id: None,
         ended_by_a_person=ended_by_a_person_via(connect_from_env),
+        ask_after=JoinedRules(reads=incident_reads_over(connect_from_env),
+                              read_rule=_a_rule_nobody_joined_by, reporting_lag_minutes=0),
         holding=Holding(),
         settings=as_handed(RunSettings)(run_lease_seconds=A_GENEROUS_LEASE.total_seconds())
     )
+
+
+def _a_rule_nobody_joined_by(rule: str, *, service: str) -> AlertRuleStanding:
+    raise AssertionError(f"Expected no rule asked, since none joined the incident, got [{rule}] "
+                         f"asked about [{service}].")
 
 
 def _a_run_waiting(conn: psycopg.Connection) -> str:

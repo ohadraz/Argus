@@ -72,9 +72,10 @@ type UsingAlertSources = Annotated[Mapping[str, AlertSource], Depends(alert_sour
 
 
 class Answered(BaseModel):
-    """What a delivery is answered with: the incident of the first service it is
-    about, and those of all of them, in the order the delivery names them. The
-    first on its own because it is what a sender of one alert reads."""
+    """What a delivery is answered with: the incident of the first alert in it, and
+    those of all of them, in the order the delivery names them and each once, since
+    two rules failing on one service are one incident. The first on its own because
+    it is what a sender of one alert reads."""
 
     model_config = ConfigDict(frozen=True)
 
@@ -126,9 +127,10 @@ def _a_delivery(body: bytes,
                 connections: Connections,
                 tracer: Tracer) -> Answered:
     """The Web Application's only incident-domain entrypoint (spec §7.9): the sender's
-    adapter reads the delivery into an `Alert` domain object for each service it
-    is about, then the incident record's intake is handed each - never the raw
-    payload - and writes its incident with its walk queued for a worker.
+    adapter reads the delivery into an `Alert` domain object for each rule failing on
+    each service it is about, then the incident record's intake is handed each - never
+    the raw payload - and writes its incident with its walk queued for a worker, or has
+    it join one going on.
 
     Answers as soon as the incidents exist, with their ids. The walk belongs to a
     worker: an investigation run here would hold this connection open for its
@@ -191,7 +193,8 @@ def _a_delivery(body: bytes,
 
             raise the_first
 
-        return Answered(incident_id=incident_ids[0], incident_ids=incident_ids)
+        return Answered(incident_id=incident_ids[0],
+                        incident_ids=list(dict.fromkeys(incident_ids)))
 
 
 def _taken_in(alert: Alert, received_in: Span, connections: Connections) -> str:

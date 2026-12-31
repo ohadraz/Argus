@@ -37,6 +37,7 @@ from incident_events import (
     AgentInvoked,
     AlarmDisproven,
     AlertAcknowledged,
+    AlertJoined,
     AnchoredOnTheAlarm,
     AwaitingRecovery,
     CandidateSelected,
@@ -53,6 +54,7 @@ from incident_events import (
     HypothesisFormed,
     IncidentEvent,
     IncidentRemembered,
+    JoinedAlertSettled,
     LeadWeighed,
     LogsRetrieved,
     MessageUnderstood,
@@ -116,6 +118,9 @@ def may_rule_out(event: IncidentEvent) -> bool:
             | OnsetDetected() | AnchoredOnTheAlarm()
             # What Argus made of the evidence, and what it tries next.
             | HypothesisFormed() | CandidateSelected() | CandidatesReordered()
+            # That another rule fired, which says nothing of why the service failed, and
+            # where that rule stands once the incident is over.
+            | AlertJoined() | JoinedAlertSettled()
             # That a step is being run again, and that nobody has started.
             | StepRunAgain() | NobodyHasStarted()
         ):
