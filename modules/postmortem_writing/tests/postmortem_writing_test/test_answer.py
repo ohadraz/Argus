@@ -49,12 +49,17 @@ from postmortem_writing.answer import (
 
 from postmortem_writing_test.framework.builders import an_answer
 
+# The fields of an answer that hold no prose: a row's label, a set of places, and
+# what was answered yes or no.
+THE_FIELDS_HOLDING_NO_PROSE = frozenset({
+    "went_well_timed_by", "said_by_code", REACHES_A_CAUSE_FIELD,
+    CAUSE_RESTS_ON_AN_UNRUN_READING_FIELD, LOGS_SHOW_SERVING_AS_BEFORE_FIELD
+})
 
-@pytest.mark.unit
-def test_every_sentence_the_answer_would_publish_is_read() -> None:
-    # The check reads only what this yields. A field left out is prose whose
-    # figures nothing refuses and whose names nothing writes in.
-    some_answer = SubmittedPostmortem(
+
+def _an_answer_filled_throughout() -> SubmittedPostmortem:
+    """An answer with one sentence of its own in each place one can be."""
+    return SubmittedPostmortem(
         root_cause="the root cause",
         cause_in_plain_words="the cause in plain words",
         still_at_risk="what is still at risk",
@@ -72,6 +77,13 @@ def test_every_sentence_the_answer_would_publish_is_read() -> None:
         action_items=[SubmittedItem(item="an item", type=ActionItemType.PREVENT)],
         lessons=Lessons(went_well=["went well"], went_wrong=["went wrong"],
                         got_lucky=["got lucky"]))
+
+
+@pytest.mark.unit
+def test_every_sentence_the_answer_would_publish_is_read() -> None:
+    # The check reads only what this yields. A field left out is prose whose
+    # figures nothing refuses and whose names nothing writes in.
+    some_answer = _an_answer_filled_throughout()
 
     Scenario() \
         .when(
@@ -93,24 +105,7 @@ def test_every_sentence_the_answer_would_publish_is_read_with_a_place_of_its_own
     # once it moves into another item: told of it in one item, a rewrite saying
     # it in another would count as already told. So every sentence comes with a
     # place of its own, which is what a fault found in it is keyed by.
-    some_answer = SubmittedPostmortem(
-        root_cause="the root cause",
-        cause_in_plain_words="the cause in plain words",
-        still_at_risk="what is still at risk",
-        symptom="the symptom",
-        stops_the_harm="what stops the harm",
-        why_it_did_not_help="why it did not help",
-        assumptions=["an assumption"],
-        lead_effects={"L1": "a lead's effect"},
-        causal_chain=[SubmittedStep(step="a step", cites=["T1"],
-                                    ruled_out=[SubmittedRuledOut(what="what it ruled out",
-                                                                 cites=["T2"])])],
-        contributing_factors=[SubmittedFactor(label="CF-1", factor="a factor",
-                                              had_it_been_otherwise="had it been otherwise",
-                                              addressed_by=["AI-1"])],
-        action_items=[SubmittedItem(item="an item", type=ActionItemType.PREVENT)],
-        lessons=Lessons(went_well=["went well"], went_wrong=["went wrong"],
-                        got_lucky=["got lucky"]))
+    some_answer = _an_answer_filled_throughout()
 
     Scenario() \
         .when(
@@ -120,6 +115,44 @@ def test_every_sentence_the_answer_would_publish_is_read_with_a_place_of_its_own
             _read_in_the_order_sentences_reads(some_answer),
             _each_in_a_place_of_its_own()
         ))
+
+
+@pytest.mark.unit
+def test_every_sentence_read_is_one_rewritten() -> None:
+    # A sentence read and not rewritten is checked and never has its figures
+    # written in; one rewritten and not read goes out with nothing having
+    # checked it.
+    some_answer = _an_answer_filled_throughout()
+
+    Scenario() \
+        .when(
+            lambda: list(some_answer.with_each_sentence(str.upper).sentences())
+        ) \
+        .then(
+            the_answer_was([sentence.upper() for sentence in some_answer.sentences()])
+        )
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("field", [field for field in SubmittedPostmortem.model_fields
+                                   if field not in THE_FIELDS_HOLDING_NO_PROSE])
+def test_every_field_of_an_answer_is_prose_or_is_named_as_none(field: str) -> None:
+    # A field added to the answer and read by nothing is prose no check sees.
+    # Left out of the filled answer or of what is read, it is named here.
+    some_answer = _an_answer_filled_throughout()
+    left_unfilled = SubmittedPostmortem()
+
+    Scenario() \
+        .given(
+            the_field_alone_filled := left_unfilled.model_copy(
+                update={field: getattr(some_answer, field)})
+        ) \
+        .when(
+            lambda: list(the_field_alone_filled.sentences())
+        ) \
+        .then(
+            _a_sentence_was_read_in(field)
+        )
 
 
 @pytest.mark.unit
@@ -646,6 +679,18 @@ def _read_in_the_order_sentences_reads(
             raise AssertionError(
                 f"Expected the sentences {list(answer.sentences())}, each with its place, "
                 f"got {read}.")
+
+        return True
+
+    return assertion
+
+
+def _a_sentence_was_read_in(field: str) -> Assertion[list[str]]:
+    def assertion(read: list[str]) -> bool:
+        if not read:
+            raise AssertionError(f"Expected a sentence read in [{field}], and none was: read it "
+                                 f"in the answer's walk, or name it among the fields holding "
+                                 f"no prose.")
 
         return True
 

@@ -9,7 +9,7 @@ back.
 
 from __future__ import annotations
 
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterable, Iterator
 from typing import Any, Final
 
 from postmortem_contract import ActionItemType, Lessons
@@ -265,12 +265,8 @@ class SubmittedPostmortem(BaseModel):
         return f"{self.root_cause} {rests} reading of the source nothing ran, so it is unverified."
 
     def sentences(self) -> Iterator[str]:
-        """Every sentence the answer would publish as written.
-
-        Beside `with_each_sentence`, and the two read the same fields: a field
-        one of them leaves out is prose the other's rule never sees - a figure
-        the check never refuses, or a name never written in.
-        """
+        """Every sentence the answer would publish in the model's words, as
+        `placed_sentences` reads them, without its place."""
         yield from (prose for _, prose in self.placed_sentences())
 
     def placed_sentences(self) -> Iterator[tuple[str, str]]:
@@ -284,77 +280,89 @@ class SubmittedPostmortem(BaseModel):
         yield from ((place, prose) for place, prose in self._every_placed_sentence()
                     if place not in self.said_by_code)
 
-    def _every_placed_sentence(self) -> Iterator[tuple[str, str]]:
-        yield from ((field, prose)
-                    for field, prose in ((ROOT_CAUSE_FIELD, self.root_cause),
-                                         (CAUSE_IN_PLAIN_WORDS_FIELD, self.cause_in_plain_words),
-                                         (STILL_AT_RISK_FIELD, self.still_at_risk),
-                                         (SYMPTOM_FIELD, self.symptom),
-                                         (STOPS_THE_HARM_FIELD, self.stops_the_harm),
-                                         (WHY_IT_DID_NOT_HELP_FIELD, self.why_it_did_not_help))
-                    if prose is not None)
-        yield from ((the_place_of(ASSUMPTIONS_FIELD, position), assumption)
-                    for position, assumption in enumerate(self.assumptions, start=1))
-        yield from ((the_place_of(LEAD_EFFECTS_FIELD, lead), effect)
-                    for lead, effect in self.lead_effects.items())
-        for position, step in enumerate(self.causal_chain or [], start=1):
-            yield the_place_of(CAUSAL_CHAIN_FIELD, position), step.step
-            yield from ((the_place_of(CAUSAL_CHAIN_FIELD, position, RULED_OUT_FIELD, ruled_at),
-                         ruled.what)
-                        for ruled_at, ruled in enumerate(step.ruled_out, start=1))
-        for position, factor in enumerate(self.contributing_factors or [], start=1):
-            yield the_place_of(CONTRIBUTING_FACTORS_FIELD, position), factor.factor
-            yield (the_place_of(CONTRIBUTING_FACTORS_FIELD, position,
-                                HAD_IT_BEEN_OTHERWISE_FIELD),
-                   factor.had_it_been_otherwise)
-        yield from ((the_place_of(ACTION_ITEMS_FIELD, position), item.item)
-                    for position, item in enumerate(self.action_items or [], start=1))
-
-        if self.lessons is not None:
-            for field, said in ((WENT_WELL_FIELD, self.lessons.went_well),
-                                (WENT_WRONG_FIELD, self.lessons.went_wrong),
-                                (GOT_LUCKY_FIELD, self.lessons.got_lucky)):
-                yield from ((the_place_of(field, position), lesson)
-                            for position, lesson in enumerate(said, start=1))
-
     def with_each_sentence(self, rewrite: Callable[[str], str]) -> SubmittedPostmortem:
         """The answer with `rewrite` applied to every sentence it would publish,
-        field for field the ones `sentences` reads."""
-        def rewritten(prose: str | None) -> str | None:
-            return rewrite(prose) if prose is not None else None
+        the ones code says instead or drops among them."""
+        return self._with_each_placed(lambda _, prose: rewrite(prose))
+
+    def _every_placed_sentence(self) -> list[tuple[str, str]]:
+        read: list[tuple[str, str]] = []
+
+        def kept(place: str, prose: str) -> str:
+            read.append((place, prose))
+
+            return prose
+
+        self._with_each_placed(kept)
+
+        return read
+
+    def _with_each_placed(self, say: Callable[[str, str], str]) -> SubmittedPostmortem:
+        """The answer with each sentence it would publish as `say` answers it,
+        handed the place the sentence is in and the sentence.
+
+        The one list of the answer's sentences, for reading them and rewriting
+        them alike: a field on one list and not on another was prose a check
+        never saw, or a name never written in. `say` is asked in the order the
+        fields stand here, which is the order the faults are sent back in and
+        the grounding judge reads the answer in.
+        """
+        def said(place: str, prose: str | None) -> str | None:
+            return say(place, prose) if prose is not None else None
+
+        def each_said(field: str, listed: Iterable[str]) -> list[str]:
+            return [say(the_place_of(field, position), prose)
+                    for position, prose in enumerate(listed, start=1)]
+
+        def step_said(position: int, step: SubmittedStep) -> SubmittedStep:
+            return step.model_copy(update={
+                STEP_FIELD: say(the_place_of(CAUSAL_CHAIN_FIELD, position), step.step),
+                RULED_OUT_FIELD: [
+                    ruled.model_copy(update={
+                        WHAT_FIELD: say(the_place_of(CAUSAL_CHAIN_FIELD, position,
+                                                     RULED_OUT_FIELD, ruled_at), ruled.what)})
+                    for ruled_at, ruled in enumerate(step.ruled_out, start=1)]})
+
+        def factor_said(position: int, factor: SubmittedFactor) -> SubmittedFactor:
+            return factor.model_copy(update={
+                FACTOR_FIELD: say(the_place_of(CONTRIBUTING_FACTORS_FIELD, position),
+                                  factor.factor),
+                HAD_IT_BEEN_OTHERWISE_FIELD: say(
+                    the_place_of(CONTRIBUTING_FACTORS_FIELD, position,
+                                 HAD_IT_BEEN_OTHERWISE_FIELD),
+                    factor.had_it_been_otherwise)})
 
         return self.model_copy(update={
-            ROOT_CAUSE_FIELD: rewritten(self.root_cause),
-            CAUSE_IN_PLAIN_WORDS_FIELD: rewritten(self.cause_in_plain_words),
-            STILL_AT_RISK_FIELD: rewritten(self.still_at_risk),
-            SYMPTOM_FIELD: rewritten(self.symptom),
-            STOPS_THE_HARM_FIELD: rewritten(self.stops_the_harm),
-            WHY_IT_DID_NOT_HELP_FIELD: rewritten(self.why_it_did_not_help),
-            ASSUMPTIONS_FIELD: [rewrite(each) for each in self.assumptions],
-            LEAD_EFFECTS_FIELD: {lead: rewrite(effect)
+            ROOT_CAUSE_FIELD: said(ROOT_CAUSE_FIELD, self.root_cause),
+            CAUSE_IN_PLAIN_WORDS_FIELD: said(CAUSE_IN_PLAIN_WORDS_FIELD,
+                                             self.cause_in_plain_words),
+            STILL_AT_RISK_FIELD: said(STILL_AT_RISK_FIELD, self.still_at_risk),
+            SYMPTOM_FIELD: said(SYMPTOM_FIELD, self.symptom),
+            STOPS_THE_HARM_FIELD: said(STOPS_THE_HARM_FIELD, self.stops_the_harm),
+            WHY_IT_DID_NOT_HELP_FIELD: said(WHY_IT_DID_NOT_HELP_FIELD, self.why_it_did_not_help),
+            ASSUMPTIONS_FIELD: each_said(ASSUMPTIONS_FIELD, self.assumptions),
+            LEAD_EFFECTS_FIELD: {lead: say(the_place_of(LEAD_EFFECTS_FIELD, lead), effect)
                                  for lead, effect in self.lead_effects.items()},
             CAUSAL_CHAIN_FIELD: (None if self.causal_chain is None else
-                                 [step.model_copy(update={
-                                     STEP_FIELD: rewrite(step.step),
-                                     RULED_OUT_FIELD: [
-                                         ruled.model_copy(update={WHAT_FIELD: rewrite(ruled.what)})
-                                         for ruled in step.ruled_out]})
-                                  for step in self.causal_chain]),
-            CONTRIBUTING_FACTORS_FIELD: (None if self.contributing_factors is None else
-                                         [factor.model_copy(update={
-                                             FACTOR_FIELD: rewrite(factor.factor),
-                                             HAD_IT_BEEN_OTHERWISE_FIELD: rewrite(
-                                                 factor.had_it_been_otherwise)})
-                                          for factor in self.contributing_factors]),
-            ACTION_ITEMS_FIELD: (None if self.action_items is None else
-                                 [item.model_copy(update={ITEM_FIELD: rewrite(item.item)})
-                                  for item in self.action_items]),
+                                 [step_said(position, step)
+                                  for position, step in enumerate(self.causal_chain, start=1)]),
+            CONTRIBUTING_FACTORS_FIELD: (
+                None if self.contributing_factors is None else
+                [factor_said(position, factor)
+                 for position, factor in enumerate(self.contributing_factors, start=1)]),
+            ACTION_ITEMS_FIELD: (
+                None if self.action_items is None else
+                [item.model_copy(update={
+                    ITEM_FIELD: say(the_place_of(ACTION_ITEMS_FIELD, position), item.item)})
+                 for position, item in enumerate(self.action_items, start=1)]),
             LESSONS_FIELD: (None if self.lessons is None else
                             self.lessons.model_copy(update={
-                                WENT_WELL_FIELD: [rewrite(each) for each in self.lessons.went_well],
-                                WENT_WRONG_FIELD: [rewrite(each)
-                                                   for each in self.lessons.went_wrong],
-                                GOT_LUCKY_FIELD: [rewrite(each) for each in self.lessons.got_lucky]
+                                WENT_WELL_FIELD: each_said(WENT_WELL_FIELD,
+                                                           self.lessons.went_well),
+                                WENT_WRONG_FIELD: each_said(WENT_WRONG_FIELD,
+                                                            self.lessons.went_wrong),
+                                GOT_LUCKY_FIELD: each_said(GOT_LUCKY_FIELD,
+                                                           self.lessons.got_lucky)
                             }))
         })
 
