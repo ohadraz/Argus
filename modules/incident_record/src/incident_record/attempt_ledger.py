@@ -91,6 +91,7 @@ class AttemptsOnRecord:
               subject: str | None,
               at: datetime,
               *,
+              subject_of: str | None,
               planned: Planned[Any] | None) -> ClaimAnswer:
         """Claims the right to act on one candidate, or says whose it is - and
         says nothing about it: the agent is announced as called in once the
@@ -98,7 +99,8 @@ class AttemptsOnRecord:
         with unit_of_work(self._connections) as work:
             return taken_actions.claim(driver_of(work), incident_id,
                                        hypothesis_id=hypothesis_id, action_type=action_type,
-                                       subject=subject, at=at, planned=planned)
+                                       subject=subject, at=at, subject_of=subject_of,
+                                       planned=planned)
 
     def plan(self, incident_id: str, hypothesis_id: str, planned: Planned[Any]) -> None:
         """Writes the plan a resumed attempt takes its action on onto a claim

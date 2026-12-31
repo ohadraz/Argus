@@ -298,7 +298,8 @@ def _a_withdrawn_incident_whose_worker_went(estate: _Estate,
 
         with connect_from_env() as conn:
             claimed = taken_actions.claim(conn, incident_id, candidate.id, action_type,
-                                          subject, utc_now(), planned=planned)
+                                          subject, utc_now(), subject_of=None,
+                                          planned=planned)
             assert isinstance(claimed, Claimed)
 
         with estate.holding.acting_for(claimed.action_id):

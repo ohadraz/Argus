@@ -32,6 +32,7 @@ from chat_platform import (
     ChatDeliveryUnreadable,
     ChatDeliveryUnverified,
     ChatPlatformReads,
+    ChatPlatformUnavailable,
     Delivery,
     Handshake,
     Pressed,
@@ -281,6 +282,26 @@ def test_an_unreadable_delivery_is_refused_as_unprocessable_and_logged(
                 the_response_was(HttpStatus.UNPROCESSABLE_ENTITY),
                 one_record_was_logged(caplog, "web_deliveries.webhooks", logging.WARNING,
                                       "chat delivery rejected")
+            ))
+
+
+@pytest.mark.component
+@pytest.mark.parametrize("webhook", [EVENTS_WEBHOOK, INTERACTIONS_WEBHOOK])
+def test_a_platform_that_cannot_be_asked_who_sent_a_delivery_is_answered_as_unavailable(
+    webhook: str, caplog: pytest.LogCaptureFixture
+) -> None:
+    # A platform whose signing keys are read over the network. Refused as a forgery
+    # while they are out of reach, a person's word would be turned away for good; as
+    # a failure, the platform sends it again.
+    with _the_platform_refusing(ChatPlatformUnavailable("its keys are out of reach")), \
+            TestClient(webhook_app) as client:
+        Scenario() \
+            .given(calling(lambda: caplog.set_level(logging.WARNING))) \
+            .when(lambda: client.post(webhook, content=DONT_CARE_BODY)) \
+            .then(all_of(
+                the_response_was(HttpStatus.SERVICE_UNAVAILABLE),
+                one_record_was_logged(caplog, "web_deliveries.webhooks", logging.WARNING,
+                                      "chat platform unreadable")
             ))
 
 

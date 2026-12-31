@@ -114,6 +114,7 @@ def test_an_action_is_claimed_at_the_instant_its_claim_is_handed() -> None:
                     action_type="roll-back-deployment",
                     subject="io-shop",
                     at=SOME_INSTANT,
+                    subject_of=None,
                     planned=None
                 )
             ) \
@@ -147,6 +148,7 @@ def test_a_claim_answers_with_the_id_of_the_row_it_wrote() -> None:
                     action_type="roll-back-deployment",
                     subject="io-shop",
                     at=DONT_CARE_INSTANT,
+                    subject_of=None,
                     planned=None
                 )
             ) \
@@ -178,6 +180,7 @@ def test_a_candidate_already_claimed_is_answered_with_no_row() -> None:
                 action_type="roll-back-deployment",
                 subject="io-shop",
                 at=DONT_CARE_INSTANT,
+                subject_of=None,
                 planned=None
             )
 
@@ -223,6 +226,7 @@ def test_a_claim_keeps_the_plan_it_was_handed_and_when_its_state_was_read() -> N
                     action_type="roll-back-deployment",
                     subject="io-shop",
                     at=DONT_CARE_INSTANT,
+                    subject_of=None,
                     planned=SOME_PLANNED_ROLLBACK
                 )
             ) \
@@ -259,6 +263,7 @@ def test_the_table_refuses_half_a_plan(columns: tuple[str, ...]) -> None:
                     action_type="roll-back-deployment",
                     subject="io-shop",
                     at=DONT_CARE_INSTANT,
+                    subject_of=None,
                     planned=SOME_PLANNED_ROLLBACK
                 )
             ) \
@@ -296,6 +301,7 @@ def test_a_claim_with_a_plan_says_nothing_of_argus_is_out_there_yet() -> None:
                     action_type="roll-back-deployment",
                     subject="io-shop",
                     at=DONT_CARE_INSTANT,
+                    subject_of=None,
                     planned=SOME_PLANNED_ROLLBACK
                 )
             ) \
@@ -330,6 +336,7 @@ def test_an_action_with_nothing_to_plan_is_claimed_without_a_plan() -> None:
                     action_type="restart-service",
                     subject="io-shop",
                     at=DONT_CARE_INSTANT,
+                    subject_of=None,
                     planned=None
                 )
             ) \
@@ -366,6 +373,7 @@ def test_a_second_claim_on_a_candidate_leaves_the_first_claims_plan() -> None:
                     action_type="roll-back-deployment",
                     subject="io-shop",
                     at=DONT_CARE_INSTANT,
+                    subject_of=None,
                     planned=SOME_PLANNED_ROLLBACK
                 ))
             ) \
@@ -377,6 +385,7 @@ def test_a_second_claim_on_a_candidate_leaves_the_first_claims_plan() -> None:
                     action_type="roll-back-deployment",
                     subject="io-shop",
                     at=DONT_CARE_INSTANT + timedelta(minutes=1),
+                    subject_of=None,
                     planned=Planned(descriptor=some_later_plan,
                                     since=SOME_MOMENT_ITS_STATE_WAS_READ + timedelta(minutes=1))
                 )
@@ -409,6 +418,7 @@ def test_a_change_made_leaves_the_plan_its_claim_kept() -> None:
                     action_type="roll-back-deployment",
                     subject="io-shop",
                     at=DONT_CARE_INSTANT,
+                    subject_of=None,
                     planned=SOME_PLANNED_ROLLBACK
                 )
             ) \
@@ -450,6 +460,7 @@ def test_a_completed_action_leaves_the_plan_its_claim_kept() -> None:
                     action_type="roll-back-deployment",
                     subject="io-shop",
                     at=DONT_CARE_INSTANT,
+                    subject_of=None,
                     planned=SOME_PLANNED_ROLLBACK
                 )
             ) \
@@ -884,6 +895,7 @@ def test_an_action_only_claimed_is_not_known_to_have_left_nothing() -> None:
                     action_type="revert-feature-flag",
                     subject="dont-care-flag",
                     at=DONT_CARE_INSTANT,
+                    subject_of=None,
                     planned=None
                 )
             ) \
@@ -961,6 +973,7 @@ def test_an_action_only_claimed_is_known_as_claimed() -> None:
                     action_type="revert-feature-flag",
                     subject="dont-care-flag",
                     at=DONT_CARE_INSTANT,
+                    subject_of=None,
                     planned=None
                 )
             ) \
@@ -993,6 +1006,7 @@ def test_a_change_made_is_recorded_with_what_puts_it_back_before_any_verdict() -
                     action_type="revert-feature-flag",
                     subject="monthly-spend-feature",
                     at=DONT_CARE_INSTANT,
+                    subject_of=None,
                     planned=None
                 )
             ) \
@@ -1075,7 +1089,8 @@ def test_an_action_nobody_can_account_for_stays_unaccounted_for() -> None:
         hypothesis_id = a_hypothesis_recorded_for(incident_id)
         taken_actions.claim(conn, incident_id, hypothesis_id=hypothesis_id,
                             action_type="revert-feature-flag", subject="dont-care-flag",
-                            at=DONT_CARE_INSTANT, planned=None)
+                            at=DONT_CARE_INSTANT, subject_of=None,
+                                               planned=None)
 
         Scenario() \
             .given(
@@ -1132,7 +1147,8 @@ def test_settling_an_incidents_claims_leaves_every_row_that_moved_on_alone() -> 
                                          SOME_INSTANT + timedelta(minutes=1))):
                 taken_actions.claim(conn, incident_id, hypothesis_id=candidate,
                                     action_type="revert-feature-flag",
-                                    subject=flag, at=at, planned=None)
+                                    subject=flag, at=at, subject_of=None,
+                                                       planned=None)
             taken_actions.advance(conn, incident_id, hypothesis_id=performed,
                                   to=ActionProgress.PERFORMED, undo_descriptor=None,
                                   performed_at=None)
@@ -1145,6 +1161,7 @@ def test_settling_an_incidents_claims_leaves_every_row_that_moved_on_alone() -> 
             taken_actions.claim(conn, another_incident_id, hypothesis_id=anothers,
                                 action_type="revert-feature-flag",
                                 subject=ANOTHER_INCIDENT_S_FLAG, at=DONT_CARE_INSTANT,
+                                subject_of=None,
                                 planned=None)
 
         Scenario() \
@@ -1242,6 +1259,7 @@ def test_an_action_claimed_and_not_yet_finished_already_names_its_subject() -> N
                     action_type="revert-feature-flag",
                     subject=the_flag_that_was_changed,
                     at=DONT_CARE_INSTANT,
+                    subject_of=None,
                     planned=None
                 )
             ) \
@@ -1452,6 +1470,7 @@ def test_an_outcome_no_verdict_spells_comes_back_unread_rather_than_absent() -> 
                     action_type="revert-feature-flag",
                     subject="monthly-spend-feature",
                     at=DONT_CARE_INSTANT,
+                    subject_of=None,
                     planned=None
                 )
             ) \
@@ -1498,6 +1517,7 @@ def test_a_completed_action_leaves_no_column_of_its_row_empty() -> None:
             taken_actions.claim(conn, incident_id, hypothesis_id=hypothesis_id,
                                 action_type=ROLL_BACK_DEPLOYMENT,
                                 subject=THE_ROLLBACK_AS_MADE.service, at=DONT_CARE_INSTANT,
+                                subject_of=some_alert.service,
                                 planned=SOME_PLANNED_ROLLBACK)
             taken_actions.advance(conn, incident_id, hypothesis_id=hypothesis_id,
                                   to=ActionProgress.PERFORMED,
@@ -1558,6 +1578,7 @@ def test_a_claim_rolled_back_by_its_caller_leaves_the_candidate_unclaimed() -> N
                     action_type="revert-feature-flag",
                     subject="dont-care-flag",
                     at=DONT_CARE_INSTANT,
+                    subject_of=None,
                     planned=None
                 )))
             ) \
@@ -1637,7 +1658,8 @@ def test_an_action_that_cannot_be_read_comes_back_in_its_place_among_the_others(
                 calling(lambda: taken_actions.claim(
                     conn, incident_id, hypothesis_id=readable_id,
                     action_type=RESTART_SERVICE, subject="kuki",
-                    at=DONT_CARE_INSTANT + timedelta(minutes=1), planned=None))
+                    at=DONT_CARE_INSTANT + timedelta(minutes=1), subject_of=None,
+                                       planned=None))
             ) \
             .when(
                 lambda: taken_actions.get_each_by_incident(conn, incident_id)
@@ -2425,7 +2447,8 @@ def _a_claim(conn: psycopg.Connection, incident_id: str, hypothesis_id: str) -> 
     """A rollback claimed on its plan, and nothing said since."""
     taken_actions.claim(conn, incident_id, hypothesis_id=hypothesis_id,
                         action_type="roll-back-deployment", subject="io-shop",
-                        at=DONT_CARE_INSTANT, planned=SOME_PLANNED_ROLLBACK)
+                        at=DONT_CARE_INSTANT, subject_of=None,
+                                           planned=SOME_PLANNED_ROLLBACK)
 
 
 def _a_claim_nobody_answered(conn: psycopg.Connection,
@@ -2501,7 +2524,8 @@ def _a_claim_with_no_plan(conn: psycopg.Connection, incident_id: str, hypothesis
     said since."""
     taken_actions.claim(conn, incident_id, hypothesis_id=hypothesis_id,
                         action_type="roll-back-deployment", subject="io-shop",
-                        at=DONT_CARE_INSTANT, planned=None)
+                        at=DONT_CARE_INSTANT, subject_of=None,
+                                           planned=None)
 
 
 def _a_claim_with_no_plan_nobody_answered(conn: psycopg.Connection,
@@ -2740,7 +2764,8 @@ def _a_change_made(conn: psycopg.Connection, incident_id: str, hypothesis_id: st
     """A rollback claimed on its plan and made, dated on the walk's clock."""
     taken_actions.claim(conn, incident_id, hypothesis_id=hypothesis_id,
                         action_type="roll-back-deployment", subject="io-shop",
-                        at=DONT_CARE_INSTANT, planned=SOME_PLANNED_ROLLBACK)
+                        at=DONT_CARE_INSTANT, subject_of=None,
+                                           planned=SOME_PLANNED_ROLLBACK)
     taken_actions.advance(conn, incident_id, hypothesis_id=hypothesis_id,
                           to=ActionProgress.PERFORMED, undo_descriptor=THE_ROLLBACK_AS_MADE,
                           performed_at=SOME_MOMENT_IT_WAS_ANNOUNCED)
@@ -2826,7 +2851,20 @@ NOBODY = None
 def _claimed(conn: psycopg.Connection, incident_id: str, hypothesis_id: str) -> None:
     taken_actions.claim(conn, incident_id, hypothesis_id=hypothesis_id,
                         action_type=REVERT_FEATURE_FLAG, subject=THE_CONTESTED_FLAG,
-                        at=SOME_INSTANT, planned=None)
+                        at=SOME_INSTANT, subject_of=None,
+                                           planned=None)
+
+
+def _it_was_answered_with(expected: type[ClaimAnswer]) -> Assertion[ClaimAnswer]:
+    def assertion(answer: ClaimAnswer) -> bool:
+        if not isinstance(answer, expected):
+            raise AssertionError(
+                f"Expected the claim answered with [{expected.__name__}], got [{answer}]."
+            )
+
+        return True
+
+    return assertion
 
 
 def _performed(conn: psycopg.Connection, incident_id: str, hypothesis_id: str) -> None:
@@ -2968,7 +3006,8 @@ def test_a_claim_on_a_subject_another_incident_s_change_may_still_stand_on_names
                 lambda: taken_actions.claim(conn, the_second,
                                             hypothesis_id=the_second_s_candidate,
                                             action_type=reaching_with,
-                                            subject=for_subject, at=A_LATER_INSTANT, planned=None)
+                                            subject=for_subject, at=A_LATER_INSTANT,
+                                            subject_of=None, planned=None)
             ) \
             .then(all_of(
                 the_answer_was(SubjectOpen(open_in=the_first)),
@@ -3000,7 +3039,8 @@ def test_a_claim_on_a_subject_whose_change_no_longer_stands_is_claimed(
                 lambda: taken_actions.claim(conn, the_second,
                                             hypothesis_id=the_second_s_candidate,
                                             action_type=reaching_with,
-                                            subject=for_subject, at=A_LATER_INSTANT, planned=None)
+                                            subject=for_subject, at=A_LATER_INSTANT,
+                                            subject_of=None, planned=None)
             ) \
             .then(
                 _the_id_of_the_row_claimed_for(conn, the_second, the_second_s_candidate)
@@ -3028,6 +3068,7 @@ def test_a_claim_on_a_subject_this_incident_s_own_change_may_still_stand_on_name
                                             hypothesis_id=the_second_candidate,
                                             action_type=REVERT_FEATURE_FLAG,
                                             subject=THE_CONTESTED_FLAG, at=A_LATER_INSTANT,
+                                            subject_of=None,
                                             planned=None)
             ) \
             .then(
@@ -3053,17 +3094,55 @@ def test_the_same_name_in_another_realm_is_another_subject() -> None:
                 calling(lambda: taken_actions.claim(
                     conn, the_first, hypothesis_id=a_hypothesis_recorded_for(the_first),
                     action_type=REVERT_FEATURE_FLAG,
-                    subject=a_flag_named_like_the_application, at=SOME_INSTANT, planned=None))
+                    subject=a_flag_named_like_the_application, at=SOME_INSTANT, subject_of=None,
+                                     planned=None))
             ) \
             .when(
                 lambda: taken_actions.claim(conn, the_second,
                                             hypothesis_id=the_second_s_candidate,
                                             action_type=ROLL_BACK_DEPLOYMENT,
                                             subject=THE_CONTESTED_APPLICATION,
-                                            at=A_LATER_INSTANT, planned=None)
+                                            at=A_LATER_INSTANT, subject_of=None,
+                                            planned=None)
             ) \
             .then(
                 _the_id_of_the_row_claimed_for(conn, the_second, the_second_s_candidate)
+            )
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize(("whose_the_second_is", "answered"), [
+    pytest.param("another-service", Claimed, id="another-service-s"),
+    pytest.param("some-service", SubjectOpen, id="the-same-service-s")
+])
+def test_a_flag_is_one_subject_with_another_of_its_name_only_where_one_service_has_both(
+    whose_the_second_is: str, answered: type[ClaimAnswer]
+) -> None:
+    # A provider keeps each service's flags apart. Held by the name alone, an incident
+    # blaming one service's flag was handed to a person over a change to another's.
+    whose_the_first_is = "some-service"
+    dont_care_alert = Alert(service="io-shop", alert_name="HighErrorRate")
+
+    with connect_from_env() as conn:
+        a_hypothesis_recorded_for = partial(_a_hypothesis_recorded_for, conn)
+        the_first = an_incident_created_for(conn, dont_care_alert)
+        the_second = an_incident_created_for(conn, dont_care_alert)
+        claiming = partial(taken_actions.claim, conn, action_type=REVERT_FEATURE_FLAG,
+                           subject=THE_CONTESTED_FLAG, planned=None)
+
+        Scenario() \
+            .given(
+                calling(lambda: claiming(the_first,
+                                         hypothesis_id=a_hypothesis_recorded_for(the_first),
+                                         at=SOME_INSTANT, subject_of=whose_the_first_is))
+            ) \
+            .when(
+                lambda: claiming(the_second,
+                                 hypothesis_id=a_hypothesis_recorded_for(the_second),
+                                 at=A_LATER_INSTANT, subject_of=whose_the_second_is)
+            ) \
+            .then(
+                _it_was_answered_with(answered)
             )
 
 
@@ -3084,13 +3163,15 @@ def test_a_claim_naming_no_subject_never_stands_in_the_way() -> None:
                 calling(lambda: taken_actions.claim(
                     conn, the_first, hypothesis_id=a_hypothesis_recorded_for(the_first),
                     action_type=REVERT_FEATURE_FLAG, subject=no_subject, at=SOME_INSTANT,
+                    subject_of=None,
                     planned=None))
             ) \
             .when(
                 lambda: taken_actions.claim(conn, the_second,
                                             hypothesis_id=the_second_s_candidate,
                                             action_type=REVERT_FEATURE_FLAG,
-                                            subject=no_subject, at=A_LATER_INSTANT, planned=None)
+                                            subject=no_subject, at=A_LATER_INSTANT, subject_of=None,
+                                            planned=None)
             ) \
             .then(
                 _the_id_of_the_row_claimed_for(conn, the_second, the_second_s_candidate)
@@ -3119,7 +3200,8 @@ def test_a_restart_holds_its_application_open_while_it_is_in_flight() -> None:
                                             hypothesis_id=the_second_s_candidate,
                                             action_type=SCALE_OUT,
                                             subject=THE_CONTESTED_APPLICATION,
-                                            at=A_LATER_INSTANT, planned=None)
+                                            at=A_LATER_INSTANT, subject_of=None,
+                                            planned=None)
             ) \
             .then(
                 the_answer_was(SubjectOpen(open_in=the_first))
@@ -3156,7 +3238,8 @@ def test_a_restart_holds_nothing_open_once_it_has_an_outcome() -> None:
                                             hypothesis_id=the_second_s_candidate,
                                             action_type=SCALE_OUT,
                                             subject=THE_CONTESTED_APPLICATION,
-                                            at=A_LATER_INSTANT, planned=None)
+                                            at=A_LATER_INSTANT, subject_of=None,
+                                            planned=None)
             ) \
             .then(
                 _the_id_of_the_row_claimed_for(conn, the_second, the_second_s_candidate)
@@ -3333,7 +3416,8 @@ def _a_restart_claimed(conn: psycopg.Connection,
                        at: datetime = SOME_INSTANT) -> None:
     taken_actions.claim(conn, incident_id, hypothesis_id=hypothesis_id,
                         action_type=RESTART_SERVICE, subject=THE_CONTESTED_APPLICATION,
-                        at=at, planned=None)
+                        at=at, subject_of=None,
+                                           planned=None)
 
 
 def _no_action_was_written_for(conn: psycopg.Connection,
@@ -3363,7 +3447,8 @@ def _another_incident_s_claim_on(conn: psycopg.Connection,
         answered = taken_actions.claim(
             conn, a_later_incident,
             hypothesis_id=_a_hypothesis_recorded_for(conn, a_later_incident),
-            action_type=action_type, subject=subject, at=A_LATER_INSTANT, planned=None
+            action_type=action_type, subject=subject, at=A_LATER_INSTANT, subject_of=None,
+            planned=None
         )
         found = (isinstance(answered, Claimed) if is_refused_for is NOBODY
                  else answered == SubjectOpen(open_in=is_refused_for))
@@ -3461,7 +3546,8 @@ def test_a_kind_with_no_way_back_holds_its_subject_open_only_at_a_word_still_in_
                                             hypothesis_id=the_second_s_candidate,
                                             action_type=SCALE_OUT,
                                             subject=THE_CONTESTED_APPLICATION,
-                                            at=A_LATER_INSTANT, planned=None)
+                                            at=A_LATER_INSTANT, subject_of=None,
+                                            planned=None)
             ) \
             .then(
                 _the_claim_was_refused_for(the_first if in_flight else NOBODY)
@@ -3492,6 +3578,7 @@ def test_a_change_with_a_way_back_holds_its_subject_open_only_after_a_word_it_st
                                             hypothesis_id=the_second_s_candidate,
                                             action_type=REVERT_FEATURE_FLAG,
                                             subject=THE_CONTESTED_FLAG, at=A_LATER_INSTANT,
+                                            subject_of=None,
                                             planned=None)
             ) \
             .then(

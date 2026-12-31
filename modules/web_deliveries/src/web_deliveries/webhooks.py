@@ -12,7 +12,12 @@ from collections.abc import Mapping, Sequence
 from typing import Annotated, Literal
 
 from alert_source import AlertSource
-from chat_platform import ChatDeliveryUnreadable, ChatDeliveryUnverified, ChatPlatformReads
+from chat_platform import (
+    ChatDeliveryUnreadable,
+    ChatDeliveryUnverified,
+    ChatPlatformReads,
+    ChatPlatformUnavailable,
+)
 from conversation_contract import Report
 from core.models import Reference
 from fastapi import APIRouter, Depends, FastAPI, HTTPException, Request
@@ -337,7 +342,9 @@ def receive_chat_delivery_from(platform: str,
     `404` for a name this deployment has no chat platform by, which is every
     name where it has none: a chat platform is optional. `401` for a delivery
     it did not sign, and `422` for one it signed in none of its shapes, as an
-    alert or a push is refused. `200` for everything else, acted on or not, and
+    alert or a push is refused. `503` where the platform has to be asked before a
+    delivery can be believed and does not answer, so that it sends the delivery
+    again. `200` for everything else, acted on or not, and
     inside the platform's three seconds: received intact is received, and a
     delivery answered late is one the platform sends again. Where the
     platform is checking the address, the answer is the one its adapter says it
@@ -372,6 +379,9 @@ def receive_chat_delivery_from(platform: str,
         raise HTTPException(
             status_code=422, detail=f"the delivery could not be read: {unreadable}"
         ) from unreadable
+    except ChatPlatformUnavailable as unavailable:
+        logger.warning("chat platform unreadable", exc_info=True)
+        raise HTTPException(status_code=503, detail=str(unavailable)) from unavailable
 
     return answer if answer is not None else Received(received=True)
 

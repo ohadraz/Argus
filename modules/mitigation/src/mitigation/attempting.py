@@ -215,6 +215,7 @@ class Attempts:
             # the symptom, so a row carrying it quotes something nobody did, in a
             # phrase that comes out different every round.
             subject=attempt.action.subject,
+            subject_of=attempt.action.subject_of,
             at=claimed_at,
             # Absent for an action with nothing to plan, and for a plan the tier
             # refused, since none was made.

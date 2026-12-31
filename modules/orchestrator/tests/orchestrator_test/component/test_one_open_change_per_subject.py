@@ -116,6 +116,7 @@ def test_a_subject_whose_change_was_put_back_is_claimed_by_a_third_incident(
                                  action_type=_the_revert().action_type,
                                  subject=THE_CONTESTED_FLAG,
                                  at=utc_now(),
+                                 subject_of=None,
                                  planned=None)
         ) \
         .then(
@@ -160,7 +161,8 @@ def _a_change_made_to_the_flag_in(incident_id: str, ledger: AttemptsOnRecord) ->
     candidate = _a_candidate_blaming_the_flag(incident_id)
     answer = ledger.claim(incident_id, hypothesis_id=candidate.id,
                           action_type=_the_revert().action_type,
-                          subject=THE_CONTESTED_FLAG, at=utc_now(), planned=None)
+                          subject=THE_CONTESTED_FLAG, at=utc_now(), subject_of=None,
+                                       planned=None)
     assert isinstance(answer, Claimed)
     ledger.mark_performed(incident_id, hypothesis_id=candidate.id,
                           undo_descriptor=THE_WAY_BACK, performed_at=utc_now(),

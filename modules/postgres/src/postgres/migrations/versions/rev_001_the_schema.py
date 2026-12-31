@@ -167,6 +167,10 @@ CREATE TABLE IF NOT EXISTS action (
     -- a change to the same thing. NULL exactly where `subject` is, which the
     -- check below holds.
     realm TEXT,
+    -- Whose the subject is, where its name alone does not say: a provider keeps
+    -- each service's flags apart, so two services may each have one of a name.
+    -- NULL where the name says all there is.
+    subject_of TEXT,
     -- Whether an action of this kind leaves a change behind that could be
     -- put back. Not what admitted it: that is membership of the closed set
     -- of generic mitigations (§13), which is decided before the row exists
@@ -317,9 +321,11 @@ CREATE UNIQUE INDEX IF NOT EXISTS action_once_per_candidate_idx
 -- subject undo each other: one's put-back takes the other's away, and one's
 -- wait measures the other's change. So the claim that would open a second is
 -- refused here, by the database, as a second claim on one candidate is above.
--- A NULL subject names nothing, and never conflicts.
+-- A NULL subject names nothing, and never conflicts. Whose the subject is counts as
+-- part of it, and none said is as good as one said: two changes that both name
+-- nobody are to one thing.
 CREATE UNIQUE INDEX IF NOT EXISTS action_open_once_per_subject_idx
-    ON action (realm, subject)
+    ON action (realm, subject, COALESCE(subject_of, ''))
     WHERE open_on_subject;
 
 -- What Argus did, as it did it (spec §4 principle 8) - the account beside the

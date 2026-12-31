@@ -192,7 +192,11 @@ class PlatformChange[Asked, Record: PlatformUndo, Answer: PutBack](Protocol):
         as the plan found it - answered as made, writing nothing, where this
         claim's change already landed - and reports what it cost. Whatever it
         leaves changed carries `mark` where the platform has an object to put
-        one on.
+        one on, and the two land in one write: a worker that stopped between them
+        would leave Argus's own change under nobody's name, with nothing to put it
+        back by. A platform that takes them in two is held to the same: the value
+        asked for, found under no mark, is refused as unaccounted for - here and by
+        `was_made` - and never answered as somebody else's.
 
         A plan the kind's own rule would not give is refused, writing nothing:
         the plan is the caller's data, and how far Argus may go is not."""

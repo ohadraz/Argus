@@ -487,6 +487,19 @@ def test_a_proposal_between_anything_but_two_branches_is_refused(
 
 @pytest.mark.integration
 @EVERY_ADAPTER
+def test_a_repository_is_named_as_its_host_names_it(stand_up: _StandsUp) -> None:
+    # Off the address the deployment platform clones from, which nothing past the
+    # port takes apart: how much of an address is a name is the host's to say.
+    some_owner_and_name = "kuki/io-shop"
+
+    Scenario() \
+        .given(host := stand_up(THE_SEED)) \
+        .when(lambda: host.reads.name_of(f"https://github.com/{some_owner_and_name}.git")) \
+        .then(the_answer_was(some_owner_and_name))
+
+
+@pytest.mark.integration
+@EVERY_ADAPTER
 def test_a_revision_on_a_host_whose_pages_are_not_known_has_none(stand_up: _StandsUp) -> None:
     Scenario() \
         .given(host := stand_up(THE_SEED)) \

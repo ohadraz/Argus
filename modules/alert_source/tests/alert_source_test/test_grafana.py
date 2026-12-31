@@ -24,6 +24,7 @@ from typing import Any
 
 import pytest
 from alert_source import AlertUnreadable, AlertUnverified, OnlyResolved
+from alert_source.annotations import STALE_ENTRIES_FOUND_ANNOTATION
 from alert_source.grafana import (
     ALERTS,
     ANNOTATIONS,
@@ -33,7 +34,6 @@ from alert_source.grafana import (
     RESOLVED,
     SERVICE_LABEL,
     SIGNATURE_HEADER,
-    STALE_ENTRIES_FOUND_ANNOTATION,
     STATUS,
     GrafanaAlerts,
     SignedGrafanaAlerts,
@@ -808,29 +808,6 @@ def test_a_notification_of_no_alerts_reports_only_resolutions(payload: dict[str,
         ) \
         .then(
             _it_reports_only_resolutions(expected=True)
-        )
-
-
-@pytest.mark.unit
-def test_a_claim_it_does_not_recognise_is_logged_as_a_warning(
-    caplog: pytest.LogCaptureFixture
-) -> None:
-    # Read conservatively rather than refused - and said, because a rule that
-    # meant something by it is being read as meaning something else, and only
-    # whoever wrote the rule can say which.
-    some_unrecognised_claim = "whatever-some-other-tool-writes"
-
-    Scenario() \
-        .given(
-            payload := a_grafana_payload(claim=some_unrecognised_claim)
-        ) \
-        .when(
-            lambda: parse_grafana_alert(payload)
-        ) \
-        .then(
-            one_record_was_logged(caplog, "alert_source.grafana", logging.WARNING,
-                                  "unknown claim annotation",
-                                  values={"claim": some_unrecognised_claim})
         )
 
 

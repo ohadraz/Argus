@@ -32,7 +32,8 @@ def test_a_settled_claim_says_what_its_put_back_did(undone: Undone | None) -> No
         hypotheses.record(conn, a_candidate)
         taken_actions.claim(conn, incident_id, hypothesis_id=a_candidate.id,
                             action_type=REVERT_FEATURE_FLAG, subject=DONT_CARE_FLAG,
-                            at=utc_now(), planned=None)
+                            at=utc_now(), subject_of=None,
+                                               planned=None)
 
     def settled_and_read_back() -> Undone | None:
         ledger.settle(

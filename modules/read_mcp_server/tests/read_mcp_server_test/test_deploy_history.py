@@ -174,25 +174,27 @@ def test_a_deploy_says_what_it_shipped_and_not_only_that_it_happened() -> None:
         .then(_the_first_deploy_says_it_shipped(some_path))
 
 
+# What the code host calls the repository it is asked the name of.
+SOME_REPOSITORY_NAME = "kuki/k8s-configs"
+
+
 @pytest.mark.unit
 @pytest.mark.parametrize(("repo_url", "path", "said"), [
     ("https://github.com/kuki/k8s-configs", "deploy",
      "deployed revision 9f4c1e7b from the kuki/k8s-configs repository's deploy/ directory"),
-    ("https://github.com/kuki/k8s-configs.git/", "apps/shop/",
+    ("https://github.com/kuki/k8s-configs", "apps/shop/",
      "deployed revision 9f4c1e7b from the kuki/k8s-configs repository's apps/shop/ directory"),
-    ("git@github.com:kuki/k8s-configs.git", "deploy",
-     "deployed revision 9f4c1e7b from the kuki/k8s-configs repository's deploy/ directory"),
     (None, "deploy", "deployed revision 9f4c1e7b from the deploy/ directory"),
     ("https://github.com/kuki/k8s-configs", None,
      "deployed revision 9f4c1e7b from the kuki/k8s-configs repository"),
     (None, None, "deployed revision 9f4c1e7b")
-], ids=["repository and directory", "a url ending in .git and a slash", "an ssh address",
-        "no repository", "no directory", "neither"])
+], ids=["repository and directory", "a directory ending in a slash", "no repository",
+        "no directory", "neither"])
 def test_a_deploy_says_its_revision_and_which_repository_and_directory_it_came_from(
     repo_url: str | None, path: str | None, said: str
 ) -> None:
     # The directory alone is half an address: every repository has a deploy/.
-    # Named by owner and name, which is what tells two repositories apart -
+    # Named as its host names it, which is what tells two repositories apart -
     # never the whole address, which says nothing more to a reader.
     Scenario() \
         .given(platform := _a_platform_that_recorded(
@@ -461,6 +463,7 @@ def a_code_host(where_to_read: RevisionSource | None = None) -> Any:
     `where_to_read` - nowhere, unless a test says otherwise."""
     code = create_autospec(CodeHostReads, instance=True)
     code.where_to_read.return_value = where_to_read
+    code.name_of.return_value = SOME_REPOSITORY_NAME
     return code
 
 

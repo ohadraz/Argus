@@ -35,6 +35,7 @@ from unittest.mock import create_autospec
 
 import httpx2
 import pytest
+from alert_source import SUMMARY_ANNOTATION
 from alert_source.grafana import (
     ALERT_NAME_LABEL,
     ALERTS,
@@ -48,7 +49,6 @@ from alert_source.grafana import (
     SERVICE_LABEL,
     STARTS_AT,
     STATUS,
-    SUMMARY_ANNOTATION,
     THE_ALERTING_PATH,
     GrafanaAlertSettings,
 )

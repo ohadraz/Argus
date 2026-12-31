@@ -18,7 +18,6 @@ from code_host.failures import (
     PullRequestNotOpened,
     RepositoryUnreadable,
 )
-from code_host.naming import owner_and_name
 from code_host.port import (
     ChangedFile,
     CodeHostReads,
@@ -36,6 +35,5 @@ __all__ = [
     "PullRequestNotOpened",
     "Relation",
     "RepositoryUnreadable",
-    "SourceDifference",
-    "owner_and_name"
+    "SourceDifference"
 ]

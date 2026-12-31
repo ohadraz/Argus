@@ -548,7 +548,8 @@ def _a_revert_reaching(incident_id: str,
     with connect_from_env() as conn:
         hypotheses.record(conn, candidate)
         taken_actions.claim(conn, incident_id, hypothesis_id=candidate.id,
-                            action_type=REVERT_FEATURE_FLAG, subject=flag, at=at, planned=None)
+                            action_type=REVERT_FEATURE_FLAG, subject=flag, at=at, subject_of=None,
+                                               planned=None)
         taken_actions.complete(conn, incident_id, hypothesis_id=candidate.id,
                                outcome=verdict,
                                undo_descriptor=FlagUndo(flag=flag, was_enabled=True),

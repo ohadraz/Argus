@@ -3618,7 +3618,8 @@ def _a_change_made_on(conn: psycopg.Connection,
     candidate = a_determined_hypothesis(incident_id)
     hypotheses.record(conn, candidate)
     taken_actions.claim(conn, incident_id, hypothesis_id=candidate.id,
-                        action_type=action_type, subject=subject, at=utc_now(), planned=None)
+                        action_type=action_type, subject=subject, at=utc_now(), subject_of=None,
+                                           planned=None)
     taken_actions.advance(conn, incident_id, hypothesis_id=candidate.id,
                           to=ActionProgress.PERFORMED,
                           undo_descriptor=(FlagUndo(flag=subject, was_enabled=True)
@@ -3675,7 +3676,8 @@ def _a_later_claim_on(action_type: ActionType,
             hypotheses.record(conn, candidate)
             answered = taken_actions.claim(conn, a_later_incident, hypothesis_id=candidate.id,
                                            action_type=action_type, subject=subject,
-                                           at=utc_now(), planned=None)
+                                           at=utc_now(), subject_of=None,
+                                                                   planned=None)
 
         found = (isinstance(answered, Claimed) if is_refused_for is NOBODY
                  else answered == SubjectOpen(open_in=is_refused_for))
@@ -4397,7 +4399,8 @@ def _an_action_claimed_on(conn: psycopg.Connection, incident_id: str) -> None:
     hypotheses.record(conn, candidate)
     taken_actions.claim(conn, incident_id, hypothesis_id=candidate.id,
                         action_type=REVERT_FEATURE_FLAG, subject="dont-care-flag",
-                        at=utc_now(), planned=None)
+                        at=utc_now(), subject_of=None,
+                                           planned=None)
 
 
 def _a_walk_that_claims_an_action_and_fails(

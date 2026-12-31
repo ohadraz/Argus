@@ -54,6 +54,7 @@ from typing import Any, Final, NamedTuple, assert_never, override
 import httpx2
 import psycopg
 from agent_runtime import FLAGS_FIELD, JUDGE_TOOL_NAME, QUOTE_FIELD, ROWS_FIELD, WHY_FIELD
+from alert_source import SUMMARY_ANNOTATION
 from alert_source.grafana import (
     ALERT_NAME_LABEL,
     ALERTS,
@@ -66,7 +67,6 @@ from alert_source.grafana import (
     SEVERITY_LABEL,
     STARTS_AT,
     STATUS,
-    SUMMARY_ANNOTATION,
 )
 from anthropic_double.recordings import (
     RECORDINGS_DIR,

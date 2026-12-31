@@ -668,7 +668,8 @@ def test_a_claim_won_answers_with_the_row_it_wrote() -> None:
         .when(
             lambda: ledger.claim(incident_id, hypothesis_id=a_candidate.id,
                                  action_type=DONT_CARE_ACTION, subject=DONT_CARE_FLAG,
-                                 at=utc_now(), planned=None)
+                                 at=utc_now(), subject_of=None,
+                                              planned=None)
         ) \
         .then(
             _the_id_of_the_row_for(incident_id, a_candidate.id)
@@ -694,7 +695,8 @@ def test_a_claim_lost_to_an_earlier_attempt_answers_with_no_row() -> None:
         .when(
             lambda: ledger.claim(incident_id, hypothesis_id=a_candidate.id,
                                  action_type=DONT_CARE_ACTION, subject=DONT_CARE_FLAG,
-                                 at=utc_now(), planned=None)
+                                 at=utc_now(), subject_of=None,
+                                              planned=None)
         ) \
         .then(
             _no_row_was_answered()
@@ -723,7 +725,8 @@ def test_a_claim_on_a_subject_another_incident_holds_open_answers_naming_it() ->
         .when(
             lambda: ledger.claim(incident_id, hypothesis_id=a_candidate.id,
                                  action_type=DONT_CARE_ACTION, subject=DONT_CARE_FLAG,
-                                 at=utc_now(), planned=None)
+                                 at=utc_now(), subject_of=None,
+                                              planned=None)
         ) \
         .then(
             the_answer_was(SubjectOpen(open_in=holding_incident_id))
@@ -778,7 +781,8 @@ def test_this_attempt_s_plan_leaves_a_planned_or_moved_on_row_as_it_was(
         hypotheses.record(conn, a_candidate)
         taken_actions.claim(conn, incident_id, hypothesis_id=a_candidate.id,
                             action_type=DONT_CARE_ACTION, subject=DONT_CARE_FLAG,
-                            at=utc_now(), planned=a_plan_already_on_it)
+                            at=utc_now(), subject_of=None,
+                                               planned=a_plan_already_on_it)
         if moved_on:
             taken_actions.advance(conn, incident_id, hypothesis_id=a_candidate.id,
                                   to=ActionProgress.UNKNOWN, undo_descriptor=None,
@@ -943,7 +947,8 @@ def _claimed_with_no_plan(conn: psycopg.Connection,
     no plan on it - what every case about the row afterwards starts from."""
     taken_actions.claim(conn, incident_id, hypothesis_id=candidate.id,
                         action_type=DONT_CARE_ACTION, subject=subject,
-                        at=utc_now(), planned=None)
+                        at=utc_now(), subject_of=None,
+                                           planned=None)
 
 
 def _a_refusal_of(candidate: Hypothesis) -> ActionRefused:

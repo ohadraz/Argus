@@ -55,9 +55,10 @@ CHAT_WITHDRAWAL_OFFER: Final = "chat-withdrawal-offer"
 # throttle sends it only to the ids it has not reached.
 CHAT_BRIEFING: Final = "chat-briefing"
 
-# Between the channel and the message in a place's value. A character no chat
-# platform puts in a channel id, because the schema finds the channel as
-# everything before it, to keep one thread per incident per channel.
+# Between the channel and the message in a place's value. A character no channel may
+# hold, because the schema finds the channel as everything before it, to keep one
+# thread per incident per channel: a platform that puts one in its ids is one whose
+# adapter names its channels otherwise.
 _PLACE_SEPARATOR: Final = "/"
 
 
@@ -124,7 +125,7 @@ def the_place_of(value: str) -> tuple[str, str]:
     back as its value, and a caller holding one should not have to build a
     reference around it only to have it taken apart again.
 
-    Split at the first separator: a channel id never holds one, and a message
+    Split at the first separator: no channel holds one, and a message
     id is returned whole whatever it holds.
     """
     channel, _, message = value.partition(_PLACE_SEPARATOR)
@@ -132,7 +133,21 @@ def the_place_of(value: str) -> tuple[str, str]:
     return channel, message
 
 
+def refuse_a_channel_no_place_can_hold(channel: str) -> None:
+    """Raises `ValueError` for a channel holding what a place puts between a channel
+    and a message: read back, it would come apart in the wrong place, so no reply in
+    it would ever find its incident and nothing would say why.
+
+    Asked where a channel is configured, and again where a place is built, which is
+    where an adapter's author meets it."""
+    if _PLACE_SEPARATOR in channel:
+        raise ValueError(f"[{channel}] cannot be a channel's id: it holds [{_PLACE_SEPARATOR}], "
+                         f"which stands between a channel and a message")
+
+
 def _a_place(platform: str, kind: str, channel: str, message: str) -> Reference:
+    refuse_a_channel_no_place_can_hold(channel)
+
     return Reference(source=platform,
                      kind=kind,
                      value=f"{channel}{_PLACE_SEPARATOR}{message}")

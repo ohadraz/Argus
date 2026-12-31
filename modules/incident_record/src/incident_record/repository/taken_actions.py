@@ -69,6 +69,7 @@ def claim(
     subject: str | None,
     at: datetime,
     *,
+    subject_of: str | None,
     planned: Planned[Any] | None
 ) -> ClaimAnswer:
     """Takes the right to act on one candidate, before anything is done
@@ -82,7 +83,9 @@ def claim(
     named. A refusal costs the caller's transaction nothing, and committing is
     the caller's.
 
-    `subject` is `None` for a candidate that names none. `at` is when the claim
+    `subject` is `None` for a candidate that names none, and `subject_of` says whose it
+    is where the name alone does not: another service's flag of one name is another
+    subject. `at` is when the claim
     is written, on the caller's clock: when the action was taken is
     `when_it_was_taken`'s to say. `planned` is the change the claim is to make
     and when the platform said what it was worked out from, `None` for a kind
@@ -99,6 +102,7 @@ def claim(
         action_type,
         subject,
         realm,
+        subject_of,
         leaves_something_to_put_back(action_type),
         at,
         ActionProgress.CLAIMED,
@@ -114,7 +118,7 @@ def claim(
             if refused.diag.constraint_name != _ONE_OPEN_CHANGE_PER_SUBJECT:
                 raise
 
-        open_in = _where_it_is_open(conn, realm, subject)
+        open_in = _where_it_is_open(conn, realm, subject, subject_of)
 
         if open_in is not None:
             return SubjectOpen(open_in=open_in)
@@ -129,9 +133,9 @@ def _inserted(conn: psycopg.Connection, columns: tuple[Any, ...]) -> ClaimAnswer
     with conn.transaction(), conn.cursor() as cursor:
         cursor.execute(
             "INSERT INTO action (incident_id, hypothesis_id, type, subject, realm, "
-            "                    has_a_way_back, taken_at, progress, plan, plan_shape, "
+            "                    subject_of, has_a_way_back, taken_at, progress, plan, plan_shape, "
             "                    since) "
-            "VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s) "
+            "VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s) "
             "ON CONFLICT (incident_id, hypothesis_id) "
             "WHERE hypothesis_id IS NOT NULL DO NOTHING "
             "RETURNING id",
@@ -144,14 +148,16 @@ def _inserted(conn: psycopg.Connection, columns: tuple[Any, ...]) -> ClaimAnswer
 
 def _where_it_is_open(conn: psycopg.Connection,
                       realm: str | None,
-                      subject: str | None) -> str | None:
+                      subject: str | None,
+                      subject_of: str | None) -> str | None:
     """The incident whose change is open on the subject, or `None` where none
     is now."""
     with conn.cursor() as cursor:
         cursor.execute(
             "SELECT incident_id FROM action "
-            " WHERE realm = %s AND subject = %s AND open_on_subject",
-            (realm, subject)
+            " WHERE realm = %s AND subject = %s AND subject_of IS NOT DISTINCT FROM %s "
+            "   AND open_on_subject",
+            (realm, subject, subject_of)
         )
         found = cursor.fetchone()
 
@@ -488,7 +494,7 @@ def record(
     never written would build one that isn't.
     """
     answered = claim(conn, incident_id, hypothesis_id, action_type, subject, at,
-                     planned=planned)
+                     subject_of=None, planned=planned)
 
     if not isinstance(answered, Claimed):
         raise ValueError(

@@ -65,6 +65,10 @@ class AttemptLedger(Protocol):
               # action was taken: that is its announcement's.
               at: datetime,
               *,
+              # Whose the subject is, where its name alone does not say
+              # (`ActionKind.subject_of`): a change left open on one service's flag is
+              # none on another's of that name.
+              subject_of: str | None,
               # The change the claim is taken to make, worked out before it, and
               # when the platform said what it was worked out from - `None` for an
               # action with nothing to plan, or a plan the tier refused. Written

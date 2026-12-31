@@ -7,8 +7,7 @@ directory at that commit are pages under it. A host whose pages this does not
 know gets no addresses at all, rather than ones that lead nowhere. A file at that
 commit is a page under it too, its path after the address its files open at.
 
-The repository is named by owner and name, which takes no knowledge of the
-host's pages (`code_host.naming`).
+The repository is named by owner and name (`code_host.github.naming`).
 """
 
 from __future__ import annotations
@@ -17,7 +16,7 @@ from typing import Final
 
 from evidence_contract import RevisionSource
 
-from code_host.naming import owner_and_name, the_parts_of
+from code_host.github.naming import owner_and_name, the_parts_of
 
 # The one host whose pages are known, and where it serves them.
 _GITHUB_HOST: Final = "github.com"

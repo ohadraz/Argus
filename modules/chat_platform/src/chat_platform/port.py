@@ -50,6 +50,17 @@ class ChatDeliveryUnreadable(Exception):
     """
 
 
+class ChatPlatformUnavailable(Exception):
+    """The platform could not be asked what reading a delivery needs, so nothing is
+    known of the delivery.
+
+    Apart from `ChatDeliveryUnverified`: a platform whose signing keys are read over
+    the network, and are out of reach, has refused nobody. Answered as a failure of
+    Argus's, it is sent again once the platform can be asked; answered as a forgery, a
+    person's word would be lost.
+    """
+
+
 class Handshake(BaseModel):
     """The platform checking that the address answers before it sends anything
     to it. Answered with `answer`, and nothing else is done.
@@ -185,8 +196,10 @@ class ChatPlatformReads(Protocol):
         """What one delivery says, once its signature proves who sent it.
 
         Raises `ChatDeliveryUnverified` for a delivery the platform did not
-        sign, just now, as it arrived - before any of it is read - and
-        `ChatDeliveryUnreadable` for one it did, in none of its shapes."""
+        sign, just now, as it arrived - before any of it is read -
+        `ChatDeliveryUnreadable` for one it did, in none of its shapes, and
+        `ChatPlatformUnavailable` where the platform has to be asked first and does
+        not answer. An adapter that asks it nothing never raises the last."""
         ...
 
     def person_named(self, person_id: str) -> str | None:

@@ -470,9 +470,8 @@ SHAPED_LIKE_ITS_VENDOR: dict[str, dict[str, tuple[frozenset[str], str]]] = {
 # says it any more.
 ARGUS_S_OWN_ON_THE_WIRE: dict[str, tuple[frozenset[str], str]] = {
     "alert_source.grafana": (
-        frozenset({"service", "severity", "summary", "claim", "stale_entry_keys",
-                   "stale_entries_found"}),
-        "the labels and annotations a rule in the estate writes for the adapter to read; "
+        frozenset({"service", "severity"}),
+        "the labels a rule in the estate writes for the adapter to read; "
         "Grafana's own words there are the fingerprint, when it started, the generator's URL "
         "and whether it resolved"
     ),

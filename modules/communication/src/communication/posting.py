@@ -8,6 +8,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+from core.models import refuse_a_channel_no_place_can_hold
+
 
 @dataclass(frozen=True)
 class WhereArgusPosts:
@@ -33,7 +35,14 @@ def where_argus_posts(*, war_room: str, archive: str, briefed: str) -> WhereArgu
     than going silent: a postmortem nobody was told about is the one thing worse
     than one in the wrong channel, and leaving the setting empty is not a decision
     to say nothing.
+
+    Raises `ValueError` for a place no thread or message in it could be found again
+    by (`refuse_a_channel_no_place_can_hold`), so the process that posts says so as it
+    starts and not once an incident is told.
     """
+    for place in (war_room, archive, briefed):
+        refuse_a_channel_no_place_can_hold(place)
+
     filed_at = archive or war_room
 
     return WhereArgusPosts(

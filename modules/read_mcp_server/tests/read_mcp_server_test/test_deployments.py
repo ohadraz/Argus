@@ -1006,6 +1006,7 @@ def a_code_host_finding(*files: ChangedFile,
     """
     code = create_autospec(CodeHostReads, instance=True)
     code.where_to_read.side_effect = _the_pages_on_the_code_host
+    code.name_of.side_effect = _named_as_github_names_one
     code.difference_between.return_value = SourceDifference(
         base=THE_REVISION_DEPLOYED_BEFORE,
         head=THE_REVISION_DEPLOYED,
@@ -1253,3 +1254,8 @@ def _no_comparison_was_made(code: Any) -> Assertion[DeploymentChanges]:
         return True
 
     return assertion
+
+
+def _named_as_github_names_one(repo_url: str) -> str:
+    """The code host's own name for the repository cloned from `repo_url`."""
+    return "/".join(repo_url.removesuffix(".git").split("/")[-2:])

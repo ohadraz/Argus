@@ -266,6 +266,17 @@ class ActionKind(BaseModel):
         """
 
     @property
+    def subject_of(self) -> str | None:
+        """Whose the subject is, for a kind whose subject is a name inside a service's
+        own set of them, or `None` where the name says all there is.
+
+        Two changes are to one thing only where this says so too: a provider keeps
+        each service's flags apart, so two services may each have a `new-style`, and
+        a change left open on one is no reason to leave the other be.
+        """
+        return None
+
+    @property
     @abstractmethod
     def service_addressed(self) -> str | None:
         """Which service this action acts on, or `None` where it acts on none.
@@ -353,6 +364,11 @@ class RevertFeatureFlag(ActionKind,
     @override
     def subject(self) -> str:
         return self.flag
+
+    @property
+    @override
+    def subject_of(self) -> str | None:
+        return self.service
 
     @property
     @override

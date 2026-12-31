@@ -52,6 +52,30 @@ def test_prose_naming_another_pull_request_names_the_record_s(named: str) -> Non
 
 
 @pytest.mark.unit
+@pytest.mark.parametrize("before_its_number", ["-/merge_requests", "pull-requests"])
+def test_an_address_is_known_by_the_word_the_record_s_own_host_puts_in_one(
+    before_its_number: str
+) -> None:
+    # Known by one host's word alone, the other run's address would stand in the
+    # document of a team on any other.
+    the_record_s = OpenedPullRequest(
+        number=SOME_PULL_REQUEST_NUMBER,
+        url=f"{DONT_CARE_REPOSITORY_ADDRESS}/{before_its_number}/{SOME_PULL_REQUEST_NUMBER}",
+        branch=DONT_CARE_BRANCH)
+    another_run_s = (f"{SOME_OTHER_RUNS_REPOSITORY_ADDRESS}/{before_its_number}/"
+                     f"{SOME_OTHER_RUNS_NUMBER}")
+
+    Scenario() \
+        .when(
+            lambda: the_pull_request_named(_a_draft_fix_awaiting_review(another_run_s),
+                                           the_record_s)
+        ) \
+        .then(
+            the_answer_was(_a_draft_fix_awaiting_review(ITS_NAME))
+        )
+
+
+@pytest.mark.unit
 def test_prose_naming_a_pull_request_where_the_record_holds_none_is_left_as_written() -> None:
     # Nothing here can say which one it meant.
     a_sentence_naming_one = _a_draft_fix_awaiting_review(f"PR #{SOME_OTHER_RUNS_NUMBER}")

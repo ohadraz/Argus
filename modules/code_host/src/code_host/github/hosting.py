@@ -43,6 +43,7 @@ from code_host.github import (
     reading,
 )
 from code_host.github.api import GitHubApi
+from code_host.github.naming import owner_and_name
 from code_host.github.settings import GitHubReadSettings, GitHubSettings
 from code_host.port import SourceDifference
 
@@ -110,6 +111,10 @@ class GitHubReads:
         (`containing.the_branch_contains`)."""
         return containing.the_branch_contains(ref, revision, self._settings, self._github,
                                               repository=repository)
+
+    def name_of(self, repo_url: str, /) -> str:
+        """`owner/name`, off either address GitHub clones from."""
+        return owner_and_name(repo_url)
 
     def where_to_read(self,
                       repo_url: str,

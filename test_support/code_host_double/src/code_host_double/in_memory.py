@@ -173,6 +173,11 @@ class InMemoryCodeHost:
     def contains(self, ref: str, revision: str, /, *, repository: str) -> bool:
         return self._commit_of(revision) in self._history_of(self._commit_of(ref))
 
+    def name_of(self, repo_url: str, /) -> str:
+        """The last two parts of the address, as a host names one that nests no deeper
+        than an owner."""
+        return "/".join(repo_url.removesuffix(".git").replace(":", "/").split("/")[-2:])
+
     def where_to_read(self,
                       repo_url: str,
                       revision: str,

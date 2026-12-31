@@ -6,7 +6,14 @@ What is posted there, and how, is `test_saying.py`'s.
 from __future__ import annotations
 
 import pytest
-from argus_testkit import Assertion, Scenario, all_of
+from argus_testkit import (
+    Assertion,
+    Scenario,
+    all_of,
+    an_error_was_raised,
+    attempting,
+    the_error_mentioned,
+)
 from communication.posting import WhereArgusPosts, where_argus_posts
 
 SOME_WAR_ROOM = "C0SOMEWARROOM"
@@ -42,6 +49,24 @@ def test_write_ups_filed_in_the_war_room_are_named_to_nobody() -> None:
             _the_war_room_is(SOME_WAR_ROOM),
             _write_ups_go_to(SOME_WAR_ROOM),
             _the_war_room_is_told_nothing_of_where_they_are()
+        ))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("place", ["war_room", "archive", "briefed"])
+def test_a_place_whose_threads_could_not_be_found_again_is_refused(place: str) -> None:
+    # As the process that posts starts, and not once an incident is told and every
+    # reply to it goes unheard.
+    a_channel_holding_what_a_place_is_split_at = "spaces/AAAA"
+    configured = {"war_room": SOME_WAR_ROOM, "archive": "", "briefed": "",
+                  place: a_channel_holding_what_a_place_is_split_at}
+
+    Scenario() \
+        .given(configured) \
+        .when(attempting(lambda: where_argus_posts(**configured))) \
+        .then(all_of(
+            an_error_was_raised(ValueError),
+            the_error_mentioned(a_channel_holding_what_a_place_is_split_at)
         ))
 
 

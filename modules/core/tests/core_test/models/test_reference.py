@@ -15,7 +15,14 @@ from __future__ import annotations
 from collections.abc import Callable
 
 import pytest
-from argus_testkit import Assertion, Scenario, all_of
+from argus_testkit import (
+    Assertion,
+    Scenario,
+    all_of,
+    an_error_was_raised,
+    attempting,
+    the_error_mentioned,
+)
 from core.models import (
     CHAT_BRIEFING,
     CHAT_MESSAGE,
@@ -73,6 +80,22 @@ def test_a_place_in_a_chat_is_the_platforms_and_of_its_own_kind(built_by: PlaceI
     Scenario() \
         .when(lambda: built_by(SOME_PLATFORM, SOME_CHANNEL, SOME_MESSAGE)) \
         .then(all_of(_its_kind_is(kind), _its_source_is(SOME_PLATFORM)))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("built_by", [a_chat_thread, a_chat_message, a_chat_resolution_offer,
+                                      a_chat_withdrawal_offer, a_chat_briefing])
+def test_a_place_in_a_channel_that_would_come_apart_in_the_wrong_place_is_refused(
+    built_by: PlaceInAChat
+) -> None:
+    # Google Chat's way of naming one. Written down, its thread would be found again
+    # by nobody, and nothing would say why.
+    a_channel_holding_what_a_place_is_split_at = "spaces/AAAA"
+
+    Scenario() \
+        .given(channel := a_channel_holding_what_a_place_is_split_at) \
+        .when(attempting(lambda: built_by(SOME_PLATFORM, channel, SOME_MESSAGE))) \
+        .then(all_of(an_error_was_raised(ValueError), the_error_mentioned(channel)))
 
 
 @pytest.mark.unit

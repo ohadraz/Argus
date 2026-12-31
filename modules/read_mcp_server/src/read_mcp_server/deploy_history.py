@@ -12,7 +12,7 @@ existed.
 
 from __future__ import annotations
 
-from code_host import CodeHostReads, owner_and_name
+from code_host import CodeHostReads
 from deployment_platform import (
     DeploymentPlatformError,
     DeploymentPlatformReads,
@@ -119,14 +119,16 @@ def _a_deploy_from(record: DeploymentRecord, code: CodeHostReads) -> ChangeEvent
         kind=ChangeKind.DEPLOY,
         occurred_at=record.deployed_at,
         reference=record.revision,
-        summary=_what_it_shipped(record.revision, record.repo_url, record.path),
+        summary=_what_it_shipped(
+            record.revision, code.name_of(record.repo_url) if record.repo_url else None,
+            record.path),
         actor=record.initiated_by,
         revision_source=(code.where_to_read(record.repo_url, record.revision, record.path)
                          if record.repo_url else None)
     )
 
 
-def _what_it_shipped(revision: str, repo_url: str | None, path: str | None) -> str:
+def _what_it_shipped(revision: str, repository: str | None, path: str | None) -> str:
     """A deployment said as the facts that locate it: its revision, and the
     repository and directory it was synced from.
 
@@ -135,7 +137,7 @@ def _what_it_shipped(revision: str, repo_url: str | None, path: str | None) -> s
     naming it - and the repository and directory are where the manifests it
     applied live, which is what a person opens. The directory alone is half an
     address, since every repository may have a `deploy/`; the repository is
-    named by owner and name, which is what tells two apart, rather than by the
+    named as its host names it, which is what tells two apart, rather than by the
     whole address, which says nothing more to a reader.
 
     The path is not what the deployment changed, and nothing here should be read
@@ -154,7 +156,6 @@ def _what_it_shipped(revision: str, repo_url: str | None, path: str | None) -> s
     source.
     """
     deployed = f"deployed revision {revision}"
-    repository = owner_and_name(repo_url) if repo_url else None
     directory = path.strip("/") if path else None
 
     if repository is None and not directory:

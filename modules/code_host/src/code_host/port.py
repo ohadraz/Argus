@@ -179,6 +179,13 @@ class CodeHostReads(Protocol):
         commit's."""
         ...
 
+    def name_of(self, repo_url: str, /) -> str:
+        """The repository a deployment platform names by `repo_url`, by the host's own
+        name for it - what tells it from another, said to a reader who has no use for
+        a whole address. How many parts of an address that is differs from host to
+        host. Reads nothing, as `where_to_read` does not."""
+        ...
+
     def where_to_read(self,
                       repo_url: str,
                       revision: str,

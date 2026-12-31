@@ -32,6 +32,7 @@ from core.models.reference import (
     a_chat_resolution_offer,
     a_chat_thread,
     a_chat_withdrawal_offer,
+    refuse_a_channel_no_place_can_hold,
     the_place_of,
 )
 
@@ -56,5 +57,6 @@ __all__ = [
     "a_chat_resolution_offer",
     "a_chat_thread",
     "a_chat_withdrawal_offer",
+    "refuse_a_channel_no_place_can_hold",
     "the_place_of"
 ]

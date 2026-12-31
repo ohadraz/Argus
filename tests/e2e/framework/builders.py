@@ -3,6 +3,7 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Any, Final
 
+from alert_source import SUMMARY_ANNOTATION
 from alert_source.grafana import (
     ALERT_NAME_LABEL,
     ALERTS,
@@ -16,7 +17,6 @@ from alert_source.grafana import (
     SEVERITY_LABEL,
     STARTS_AT,
     STATUS,
-    SUMMARY_ANNOTATION,
     THE_ALERTING_PATH,
 )
 from core import to_iso
