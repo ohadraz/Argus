@@ -27,7 +27,7 @@ import json
 import logging
 from collections.abc import Callable
 from datetime import UTC, datetime
-from typing import Any, Final, assert_never
+from typing import Any, Final, Self, assert_never
 from urllib.parse import quote
 
 import httpx2
@@ -38,6 +38,7 @@ from core import (
     AdapterSettings,
     AddressStr,
     parse_iso,
+    refuse_two_credentials,
     said_in_its_words,
     said_with_its_type,
     where_out_of_shape,
@@ -51,7 +52,7 @@ from http_applying import (
     raise_for_status,
     the_date_on,
 )
-from pydantic import Field, JsonValue, ValidationError
+from pydantic import Field, JsonValue, ValidationError, model_validator
 
 from deployment_platform.argocd.served import (
     ACCELERATOR_LABEL,
@@ -280,6 +281,13 @@ class ArgoCdReadSettings(ArgoCdServerSettings):
     # without one.
     argocd_read_token: str = ""
 
+    @model_validator(mode="after")
+    def _one_credential_at_most(self) -> Self:
+        refuse_two_credentials(self.argocd_base_url, self.argocd_read_token,
+                               address_in="ARGOCD_BASE_URL", token_in="ARGOCD_READ_TOKEN")
+
+        return self
+
 
 class ArgoCdSettings(ArgoCdServerSettings):
     """The server, the write tier's credential, and the routes a change goes to.
@@ -319,6 +327,13 @@ class ArgoCdSettings(ArgoCdServerSettings):
     # compares the two's images, because a `kubectl set image` leaves no history
     # entry to find it by.
     argocd_manifests_path: str = "/api/v1/applications/{application}/manifests"
+
+    @model_validator(mode="after")
+    def _one_credential_at_most(self) -> Self:
+        refuse_two_credentials(self.argocd_base_url, self.argocd_auth_token,
+                               address_in="ARGOCD_BASE_URL", token_in="ARGOCD_AUTH_TOKEN")
+
+        return self
 
 
 class _OneServer[S: ArgoCdServerSettings]:

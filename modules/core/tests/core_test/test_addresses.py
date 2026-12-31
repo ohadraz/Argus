@@ -19,6 +19,7 @@ from core import (
     DeclaredSettings,
     PasswordlessAddressStr,
     an_address_over,
+    refuse_two_credentials,
     without_a_password,
 )
 from pydantic import AfterValidator, BaseModel, ValidationError
@@ -264,6 +265,46 @@ def test_an_address_over_none_of_the_schemes_a_package_names_is_refused_with_how
             an_error_was_raised(ValidationError),
             the_error_mentioned(_AS_A_KUKI_ADDRESS_IS_WRITTEN)
         ))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("address", [
+    pytest.param(f"https://bobi:{A_PART_OF_A_PASSWORD}@some-host", id="a-user-and-a-password"),
+    pytest.param(f"https://:{A_PART_OF_A_PASSWORD}@some-host", id="a-password-alone"),
+    pytest.param(f"https://{A_PART_OF_A_PASSWORD}@some-host", id="a-user-alone")
+])
+def test_a_password_in_an_address_beside_a_token_is_refused_by_both_settings_and_neither_value(
+    address: str
+) -> None:
+    # A client sends the address's and never the token, and the vendor's refusal then
+    # reads as a token that is wrong.
+    Scenario() \
+        .given(address) \
+        .when(attempting(lambda: refuse_two_credentials(
+            address, ANOTHER_PART_OF_IT, address_in=SOME_SETTING, token_in="SOME_PLATFORM_TOKEN"
+        ))) \
+        .then(all_of(
+            an_error_was_raised(ValueError),
+            the_error_mentioned(SOME_SETTING),
+            the_error_mentioned("SOME_PLATFORM_TOKEN"),
+            _neither_part_of_the_password_was_said()
+        ))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("address", "token"), [
+    pytest.param("https://bobi:kuki@some-host", "", id="in-the-address-alone"),
+    pytest.param("https://some-host", "some-token", id="the-token-alone"),
+    pytest.param("https://some-host/@kuki", "some-token", id="an-at-sign-in-the-path"),
+    pytest.param("https://some-host", "", id="neither")
+])
+def test_one_credential_or_none_is_taken(address: str, token: str) -> None:
+    Scenario() \
+        .given(address, token) \
+        .when(attempting(lambda: refuse_two_credentials(
+            address, token, address_in=SOME_SETTING, token_in="SOME_PLATFORM_TOKEN"
+        ))) \
+        .then(the_answer_was(None))
 
 
 def _neither_part_of_the_password_was_said() -> Assertion[BaseException]:

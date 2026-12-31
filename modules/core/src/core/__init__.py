@@ -23,7 +23,13 @@ its own name, and its `record` - "keep this call's receipt" - reads as that only
 beside it. A bare `record` in the kernel's namespace would say nothing.
 """
 
-from core.addresses import AddressStr, PasswordlessAddressStr, an_address_over, without_a_password
+from core.addresses import (
+    AddressStr,
+    PasswordlessAddressStr,
+    an_address_over,
+    refuse_two_credentials,
+    without_a_password,
+)
 from core.answers import text_under
 from core.clock import Clock, Now, Sleep, Stopwatch, the_clock_named_by
 from core.config import AdapterSettings, DeclaredSettings, TelemetrySettings
@@ -73,6 +79,7 @@ __all__ = [
     "in_real_time",
     "new_id",
     "parse_iso",
+    "refuse_two_credentials",
     "said_in_its_words",
     "said_with_its_type",
     "services_left_out",

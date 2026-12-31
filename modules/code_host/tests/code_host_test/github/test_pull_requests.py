@@ -388,7 +388,8 @@ def test_no_failure_says_the_password_in_github_s_address(
             base_branch=DONT_CARE_BASE,
             title=DONT_CARE_TITLE,
             body=DONT_CARE_BODY,
-            settings=some_repository_settings(f"http://bobi:{some_password}@github.invalid"),
+            settings=some_repository_settings(f"http://bobi:{some_password}@github.invalid",
+                                              token=""),
             github=an_api_over(repository),
             sleep=repository.sleep,
             repository=DONT_CARE_REPOSITORY

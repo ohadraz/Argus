@@ -1503,6 +1503,29 @@ def test_a_grafana_nobody_said_the_address_of_is_refused(handed: dict[str, str])
         ))
 
 
+@pytest.mark.unit
+@pytest.mark.parametrize("signed_in_as", ["bobi:kuki-password", "kuki-password"],
+                         ids=["a-user-and-a-password", "a-user-alone"])
+def test_a_password_in_grafana_s_address_beside_a_token_is_refused(signed_in_as: str) -> None:
+    # The password would be sent and the token never, and Grafana's refusal reads as a
+    # token that is wrong. Said by the two settings, and by nothing they hold.
+    some_token = "kuki-token"
+
+    Scenario() \
+        .given(signed_in_as) \
+        .when(attempting(lambda: as_handed(GrafanaSettings)(
+            grafana_base_url=f"http://{signed_in_as}@grafana.invalid",
+            grafana_auth_token=some_token
+        ))) \
+        .then(all_of(
+            an_error_was_raised(ValidationError),
+            the_error_mentioned("GRAFANA_BASE_URL"),
+            the_error_mentioned("GRAFANA_AUTH_TOKEN"),
+            the_logged_error_left_out("kuki-password"),
+            the_logged_error_left_out(some_token)
+        ))
+
+
 def a_settings(token: str = "") -> GrafanaSettings:
     return as_handed(GrafanaSettings)(grafana_base_url=SOME_BASE_URL, grafana_auth_token=token)
 

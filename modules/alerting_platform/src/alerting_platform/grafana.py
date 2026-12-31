@@ -42,7 +42,7 @@ import logging
 import re
 from collections.abc import Sequence
 from datetime import UTC, datetime
-from typing import Any, Final, Protocol
+from typing import Any, Final, Protocol, Self
 from urllib.parse import quote
 
 import httpx2
@@ -52,6 +52,7 @@ from core import (
     AdapterSettings,
     AddressStr,
     parse_iso,
+    refuse_two_credentials,
     said_in_its_words,
     said_with_its_type,
     where_out_of_shape,
@@ -66,7 +67,7 @@ from evidence_contract import (
     WorseWhen,
 )
 from http_applying import open_client, raise_for_status, the_status_said
-from pydantic import BaseModel, ConfigDict, Field, JsonValue, ValidationError
+from pydantic import BaseModel, ConfigDict, Field, JsonValue, ValidationError, model_validator
 
 from alerting_platform.failures import AlertRuleUnreadable
 from alerting_platform.port import RuleEvaluation
@@ -246,6 +247,13 @@ class GrafanaSettings(AdapterSettings):
     # Empty means no credential is sent - the stand-in needs none, and a real
     # Grafana issues a service-account token for this.
     grafana_auth_token: str = ""
+
+    @model_validator(mode="after")
+    def _one_credential_at_most(self) -> Self:
+        refuse_two_credentials(self.grafana_base_url, self.grafana_auth_token,
+                               address_in="GRAFANA_BASE_URL", token_in="GRAFANA_AUTH_TOKEN")
+
+        return self
 
 
 class FetchFromGrafana(Protocol):

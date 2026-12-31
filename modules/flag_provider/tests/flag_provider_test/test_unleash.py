@@ -566,36 +566,22 @@ def test_an_unreadable_flag_state_says_which_flag_and_where_it_was_asked() -> No
         ))
 
 
-def _nobody_answers(dont_care: httpx2.Request) -> httpx2.Response:
-    raise httpx2.ConnectError(REFUSED)
-
-
-@pytest.mark.integration
-@pytest.mark.parametrize("asked", [
-    pytest.param(lambda unleash: unleash.state_of(SOME_SERVICE, SOME_FLAG), id="its-state"),
-    pytest.param(lambda unleash: unleash.set(SOME_SERVICE, SOME_FLAG, enabled=False), id="a-write"),
-    pytest.param(lambda unleash: unleash.changes_since(SOME_SERVICE, SINCE), id="its-history")
-])
-@pytest.mark.parametrize("answers", [
-    pytest.param(_nobody_answers, id="nobody-answers"),
-    pytest.param(lambda request: httpx2.Response(401, request=request), id="an-error-status")
-])
-def test_no_failure_says_the_password_in_the_provider_s_address(
-    answers: Callable[[httpx2.Request], httpx2.Response], asked: Callable[[Unleash], object]
+@pytest.mark.unit
+@pytest.mark.parametrize("signed_in_as", ["bobi:kuki-password", "kuki-password"],
+                         ids=["a-user-and-a-password", "a-user-alone"])
+def test_a_password_in_the_provider_s_address_is_refused_without_being_said(
+    signed_in_as: str
 ) -> None:
-    some_password = "kuki-password"
-
+    # Unleash is asked by its tokens, and a password in the address would be sent in
+    # their place: every request refused, as though the token were wrong.
     Scenario() \
-        .given(unleash := Unleash(
-            _settings(base_url=f"http://bobi:{some_password}@unleash.invalid"),
-            transport=httpx2.MockTransport(answers),
-            sleep=dont_care_sleep
-        )) \
-        .when(attempting(lambda: asked(unleash))) \
+        .given(signed_in_as) \
+        .when(attempting(lambda: _settings(base_url=f"http://{signed_in_as}@unleash.invalid"))) \
         .then(all_of(
-            the_error_mentioned("[http://unleash.invalid/api/admin/"),
-            _it_never_said(some_password),
-            the_logged_error_left_out(some_password)
+            an_error_was_raised(ValidationError),
+            the_error_mentioned("base_url"),
+            _it_never_said("kuki-password"),
+            the_logged_error_left_out("kuki-password")
         ))
 
 
@@ -914,6 +900,25 @@ def test_a_write_accepted_and_never_seen_in_effect_carries_what_puts_it_back() -
 
 
 @pytest.mark.integration
+def test_a_write_accepted_and_then_unconfirmable_carries_what_puts_it_back() -> None:
+    # The same change taken, and the evaluation read gone with it.
+    provider = _Provider() \
+        .answering(POST, _the_toggle_of(SOME_FLAG, enabled=False), _accepting()) \
+        .answering(GET, THE_EVALUATION, _failing_with(httpx2.ConnectError(REFUSED)))
+
+    Scenario() \
+        .given(unleash := _unleash_over(provider)) \
+        .when(attempting(lambda: unleash.set(SOME_SERVICE, SOME_FLAG, enabled=False))) \
+        .then(all_of(
+            _it_failed_the_write(known_not_applied=False, left_behind=FlagUndo(
+                flag=SOME_FLAG, service=SOME_SERVICE, was_enabled=True,
+                environment=SOME_ENVIRONMENT, written_at=None
+            )),
+            _it_began(f"could not confirm flag [{SOME_FLAG}] is {flag_state_name(enabled=False)}: ")
+        ))
+
+
+@pytest.mark.integration
 @pytest.mark.parametrize("lost", [
     pytest.param(_failing_with(httpx2.ConnectError(REFUSED)), id="no-answer"),
     pytest.param(_answering_status(503), id="an-error-status"),
@@ -947,25 +952,6 @@ def test_looks_at_the_evaluation_that_fail_one_after_another_are_logged_once(
         .then(one_record_was_logged(caplog, "flag_provider.unleash", logging.WARNING,
                                     "whether the flag is evaluating could not be read",
                                     values={"flag": SOME_FLAG}))
-
-
-@pytest.mark.integration
-def test_a_write_accepted_and_then_unconfirmable_carries_what_puts_it_back() -> None:
-    # The same change taken, and the evaluation read gone with it.
-    provider = _Provider() \
-        .answering(POST, _the_toggle_of(SOME_FLAG, enabled=False), _accepting()) \
-        .answering(GET, THE_EVALUATION, _failing_with(httpx2.ConnectError(REFUSED)))
-
-    Scenario() \
-        .given(unleash := _unleash_over(provider)) \
-        .when(attempting(lambda: unleash.set(SOME_SERVICE, SOME_FLAG, enabled=False))) \
-        .then(all_of(
-            _it_failed_the_write(known_not_applied=False, left_behind=FlagUndo(
-                flag=SOME_FLAG, service=SOME_SERVICE, was_enabled=True,
-                environment=SOME_ENVIRONMENT, written_at=None
-            )),
-            _it_began(f"could not confirm flag [{SOME_FLAG}] is {flag_state_name(enabled=False)}: ")
-        ))
 
 
 @pytest.mark.integration

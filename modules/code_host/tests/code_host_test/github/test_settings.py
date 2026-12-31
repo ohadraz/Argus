@@ -1,8 +1,8 @@
 """What GitHub's settings refuse to start on - the name a service's source paths once
-went by - and what they do not.
+went by, and two credentials at once - and what they do not.
 
-Spelled in GitHub's namespace, so GitHub's settings refuse it. Read from a `.env`
-written for the case, because a name in a deployment's file is the claim.
+The name is spelled in GitHub's namespace, so GitHub's settings refuse it. Read from a
+`.env` written for the case, because a name in a deployment's file is the claim.
 """
 
 from __future__ import annotations
@@ -17,6 +17,7 @@ from argus_testkit import (
     attempting,
     the_answer_was,
     the_error_mentioned,
+    the_logged_error_left_out,
 )
 from code_host.github import GitHubReadSettings, GitHubSettings
 from pydantic import ValidationError
@@ -65,6 +66,51 @@ def test_an_environment_naming_a_repository_in_github_s_own_variable_starts(
     an_env_file = tmp_path / ".env"
     an_env_file.write_text(f"GITHUB_REPOSITORY=some-owner/some-repository\n"
                            f"GITHUB_API_URL={some_api}\n", encoding="utf-8")
+
+    Scenario() \
+        .given(an_env_file) \
+        .when(lambda: _settings_read_from(reading, an_env_file).github_api_url) \
+        .then(the_answer_was(some_api))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("signed_in_as", ["bobi:kuki-password", "kuki-password"],
+                         ids=["a-user-and-a-password", "a-user-alone"])
+@pytest.mark.parametrize(("reading", "token_in"), [
+    pytest.param(GitHubReadSettings, "GITHUB_READ_TOKEN", id="read"),
+    pytest.param(GitHubSettings, "GITHUB_TOKEN", id="write")
+])
+def test_a_password_in_github_s_address_beside_a_token_is_refused(
+    tmp_path: Path, reading: type[GitHubReadSettings | GitHubSettings], token_in: str,
+    signed_in_as: str
+) -> None:
+    # The password would be sent and the token never, and GitHub's refusal reads as a
+    # token that is wrong. Said by the two settings, and by nothing they hold.
+    some_token = "ghp_kuki-token"
+    an_env_file = tmp_path / ".env"
+    an_env_file.write_text(f"GITHUB_API_URL=https://{signed_in_as}@github.invalid\n"
+                           f"{token_in}={some_token}\n", encoding="utf-8")
+
+    Scenario() \
+        .given(an_env_file) \
+        .when(attempting(lambda: _settings_read_from(reading, an_env_file))) \
+        .then(all_of(
+            an_error_was_raised(ValidationError),
+            the_error_mentioned("GITHUB_API_URL"),
+            the_error_mentioned(token_in),
+            the_logged_error_left_out("kuki-password"),
+            the_logged_error_left_out(some_token)
+        ))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("reading", EACH_TIERS_SETTINGS)
+def test_a_password_in_github_s_address_with_no_token_is_taken(
+    tmp_path: Path, reading: type[GitHubReadSettings | GitHubSettings]
+) -> None:
+    some_api = "https://bobi:kuki-password@github.invalid"
+    an_env_file = tmp_path / ".env"
+    an_env_file.write_text(f"GITHUB_API_URL={some_api}\n", encoding="utf-8")
 
     Scenario() \
         .given(an_env_file) \

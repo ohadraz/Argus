@@ -453,7 +453,8 @@ def test_an_unreachable_repository_is_said_without_the_password_in_its_address()
             base_commit=SOME_BASE_COMMIT,
             files=DONT_CARE_FILES,
             message=DONT_CARE_MESSAGE,
-            settings=some_repository_settings(f"http://bobi:{some_password}@github.invalid"),
+            settings=some_repository_settings(f"http://bobi:{some_password}@github.invalid",
+                                              token=""),
             github=an_api_over(repository),
             sleep=repository.sleep,
             repository=DONT_CARE_REPOSITORY

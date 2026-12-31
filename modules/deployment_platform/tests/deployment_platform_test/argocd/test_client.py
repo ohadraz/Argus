@@ -395,6 +395,34 @@ def test_an_argo_cd_nobody_said_the_address_of_is_refused(
         ))
 
 
+@pytest.mark.unit
+@pytest.mark.parametrize("signed_in_as", ["bobi:kuki-password", "kuki-password"],
+                         ids=["a-user-and-a-password", "a-user-alone"])
+@pytest.mark.parametrize(("settings", "token_in"), [
+    pytest.param(ArgoCdReadSettings, "argocd_read_token", id="read"),
+    pytest.param(ArgoCdSettings, "argocd_auth_token", id="write")
+])
+def test_a_password_in_argo_cd_s_address_beside_a_token_is_refused(
+    settings: type[ArgoCdReadSettings] | type[ArgoCdSettings], token_in: str, signed_in_as: str
+) -> None:
+    # The password would be sent and the token never, and Argo CD's refusal reads as a
+    # token that is wrong. Said by the two settings, and by nothing they hold.
+    some_token = "kuki-token"
+
+    Scenario() \
+        .given(signed_in_as) \
+        .when(attempting(lambda: as_handed(settings).model_validate({
+            "argocd_base_url": f"http://{signed_in_as}@argocd.invalid", token_in: some_token
+        }))) \
+        .then(all_of(
+            an_error_was_raised(ValidationError),
+            the_error_mentioned("ARGOCD_BASE_URL"),
+            the_error_mentioned(token_in.upper()),
+            the_logged_error_left_out("kuki-password"),
+            the_logged_error_left_out(some_token)
+        ))
+
+
 # Every read the read tier asks the platform.
 EVERY_READ = [
     pytest.param(lambda argo_cd: argo_cd.deployments_of(SOME_APPLICATION), id="deployments"),
@@ -3128,7 +3156,7 @@ def test_an_answer_that_could_not_be_read_is_said_without_the_address_s_password
 
     Scenario() \
         .given(argo_cd := _argo_cd_reads_over(
-            platform, base_url=f"http://bobi:{some_password}@argocd.invalid"
+            platform, read_token="", base_url=f"http://bobi:{some_password}@argocd.invalid"
         )) \
         .when(attempting(lambda: asked(argo_cd))) \
         .then(all_of(
@@ -3146,7 +3174,7 @@ def test_a_refusal_is_said_without_the_address_s_password() -> None:
 
     Scenario() \
         .given(argo_cd := _argo_cd_reads_over(
-            platform, base_url=f"http://bobi:{some_password}@argocd.invalid"
+            platform, read_token="", base_url=f"http://bobi:{some_password}@argocd.invalid"
         )) \
         .when(attempting(lambda: argo_cd.deployments_of(SOME_APPLICATION))) \
         .then(all_of(

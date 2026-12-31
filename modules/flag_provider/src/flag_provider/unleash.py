@@ -43,7 +43,7 @@ from core import (
     AUTHORIZATION_HEADER,
     UNREADABLE,
     AdapterSettings,
-    AddressStr,
+    PasswordlessAddressStr,
     Sleep,
     WrittenStr,
     parse_iso,
@@ -51,7 +51,6 @@ from core import (
     said_with_its_type,
     services_left_out,
     text_under,
-    without_a_password,
 )
 from evidence_contract import FlagChange, flag_state_name
 from http_applying import (
@@ -189,7 +188,7 @@ class UnleashSettings(AdapterSettings):
 
     model_config = SettingsConfigDict(env_prefix="UNLEASH_")
 
-    base_url: AddressStr = Field(default=..., min_length=1)
+    base_url: PasswordlessAddressStr = Field(default=..., min_length=1)
     # Scoped to one environment by the provider, so the environment is the
     # token's rather than a parameter: evaluation cannot be asked about one it was
     # not given access to.
@@ -276,7 +275,7 @@ class Unleash:
                  sleep: Sleep = time.sleep) -> None:
         self._settings = settings
         # The provider's address, as a failure says it.
-        self._at = without_a_password(settings.base_url, configured_in="UNLEASH_BASE_URL")
+        self._at = settings.base_url
         self._frontend = _a_client(settings.base_url, settings.frontend_token, transport)
         self._admin = _a_client(settings.base_url, settings.admin_token, transport)
         self._sleep = sleep

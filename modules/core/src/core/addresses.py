@@ -77,10 +77,16 @@ AddressStr = Annotated[str, AfterValidator(
 )]
 
 
+def _carries_a_user(address: str) -> bool:
+    """Whether `address` carries a user or a password. A client sends either alone in a
+    token's place, as it does the two."""
+    return "@" in urlsplit(address).netloc
+
+
 def _one_with_no_password(address: str) -> str:
     """`address` as it was written, or a refusal where it carries a user or a password.
     Says neither."""
-    if "@" in urlsplit(address).netloc:
+    if _carries_a_user(address):
         raise ValueError(
             "this address carries a user or a password, and what is asked there is asked "
             f"by a key of its own: write it as {_AS_AN_HTTP_ADDRESS_IS_WRITTEN}"
@@ -93,6 +99,21 @@ def _one_with_no_password(address: str) -> str:
 # password in the address sends that in the key's place, or finds no host. Nothing could
 # ever be read there, and some of those clients say the whole address in their failures.
 PasswordlessAddressStr = Annotated[AddressStr, AfterValidator(_one_with_no_password)]
+
+
+def refuse_two_credentials(address: str, token: str, *, address_in: str, token_in: str) -> None:
+    """Raises `ValueError` where `address` carries a user or a password and there is a
+    `token` as well.
+
+    For a vendor asked by either. By both, a client sends the address's and never the
+    token, and the vendor's refusal then reads as a token that is wrong. Says the two
+    settings they came from, `address_in` and `token_in`, and nothing of what either holds.
+    """
+    if token and _carries_a_user(address):
+        raise ValueError(
+            f"{address_in} carries a user or a password, which would be sent in place of "
+            f"{token_in}: leave one of them out"
+        )
 
 
 def without_a_password(address: str, *, configured_in: str) -> str:

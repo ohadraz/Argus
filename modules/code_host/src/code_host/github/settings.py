@@ -17,7 +17,7 @@ from __future__ import annotations
 
 from typing import Final, Self
 
-from core import AdapterSettings, AddressStr, without_a_password
+from core import AdapterSettings, AddressStr, refuse_two_credentials, without_a_password
 from pydantic import Field, model_validator
 
 # The environment variable a service's source paths were once read from, and the
@@ -26,6 +26,9 @@ from pydantic import Field, model_validator
 # read. GitHub's to refuse because the name is spelled in GitHub's namespace.
 RETIRED_SOURCE_PATHS: Final = "GITHUB_SOURCE_PATHS"
 THE_REPOSITORIES_DECLARED_IN: Final = "TARGET_REPOSITORIES"
+
+# The setting the API's address is read from, as whoever set it knows it.
+THE_ADDRESS_IS_CONFIGURED_IN: Final = "GITHUB_API_URL"
 
 
 class GitHubApiSettings(AdapterSettings):
@@ -73,6 +76,14 @@ class GitHubReadSettings(GitHubApiSettings):
 
     github_read_token: str = Field(default="")
 
+    @model_validator(mode="after")
+    def _one_credential_at_most(self) -> Self:
+        refuse_two_credentials(self.github_api_url, self.github_read_token,
+                               address_in=THE_ADDRESS_IS_CONFIGURED_IN,
+                               token_in="GITHUB_READ_TOKEN")
+
+        return self
+
 
 class GitHubSettings(GitHubApiSettings):
     """What the write tier is allowed to know about the host it proposes
@@ -97,7 +108,14 @@ class GitHubSettings(GitHubApiSettings):
     github_write_retries: int = Field(default=2, ge=0)
     github_write_retry_wait_ms: int = Field(default=200, ge=0)
 
+    @model_validator(mode="after")
+    def _one_credential_at_most(self) -> Self:
+        refuse_two_credentials(self.github_api_url, self.github_token,
+                               address_in=THE_ADDRESS_IS_CONFIGURED_IN, token_in="GITHUB_TOKEN")
+
+        return self
+
 
 def as_a_failure_says_it(url: str) -> str:
     """A `url` of GitHub's API, without a password the configured address may carry."""
-    return without_a_password(url, configured_in="GITHUB_API_URL")
+    return without_a_password(url, configured_in=THE_ADDRESS_IS_CONFIGURED_IN)

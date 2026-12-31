@@ -98,7 +98,7 @@ def test_a_branch_that_could_not_be_read_is_refused_rather_than_answered() -> No
 def test_a_refused_read_is_said_without_the_password_in_github_s_address() -> None:
     # Said by what every read of GitHub says its failure with, so held here for them all.
     some_password = "kuki-password"
-    settings = some_settings(f"http://bobi:{some_password}@github.invalid")
+    settings = some_settings(f"http://bobi:{some_password}@github.invalid", read_token="")
 
     refusing = Mock(return_value=httpx2.Response(401))
 
