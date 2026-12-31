@@ -24,6 +24,7 @@ from evidence_contract import (
     ChangeKind,
     FileRead,
     FileStatus,
+    NoDiff,
     RevisionPages,
     RevisionSource,
     Side,
@@ -155,6 +156,24 @@ def test_what_became_of_a_file_stored_as_the_host_s_word_comes_back_as_argus_s_o
         .given(as_stored) \
         .when(lambda: DeploymentChangesRead.model_validate(
             up_to_date(kind, before_it_was_a_type, as_stored, EVENT_SHAPES))) \
+        .then(the_answer_was(a_read))
+
+
+@pytest.mark.unit
+def test_a_renamed_file_stored_before_it_said_where_it_was_is_read_as_not_saying() -> None:
+    kind = "deployment-changes-read"
+    before_it_was_said = FIRST_SHAPE + 3
+    a_read = DeploymentChangesRead(
+        incident_id=new_id(), revision="7c3ca00", said=["some line"],
+        sides=[Side(files=[FileRead(path="src/some.py", status=FileStatus.RENAMED,
+                                    no_diff=NoDiff.NONE_CARRIED)])])
+    as_stored = a_read.model_dump(
+        mode="json", exclude={"sides": {"__all__": {"files": {"__all__": {"moved_from"}}}}})
+
+    Scenario() \
+        .given(as_stored) \
+        .when(lambda: DeploymentChangesRead.model_validate(
+            up_to_date(kind, before_it_was_said, as_stored, EVENT_SHAPES))) \
         .then(the_answer_was(a_read))
 
 

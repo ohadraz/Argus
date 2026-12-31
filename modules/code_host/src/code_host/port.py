@@ -79,6 +79,10 @@ class ChangedFile:
     # removed for not having it - which carries no patch, since the comparison
     # shows only how the copy differed from its source. Set there alone.
     copied_from: str | None = None
+    # How many of its lines the host counts as changed, and `None` where it does not
+    # say, which is not a count of none. What tells a file that was only moved from one
+    # whose diff the host left out. A file that is not text has no lines to count.
+    lines_changed: int | None = None
 
 
 @dataclass(frozen=True)

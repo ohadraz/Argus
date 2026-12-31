@@ -117,6 +117,15 @@ A_NUMBERED_MODULE = "src/io_shop/module_{number}.py"
 # budget and not about how long a diff happens to be.
 A_ONE_LINE_PATCH = "@@ -1 +1 @@\n"
 
+# Where a file was before the deployment moved it, or what it was copied from.
+SOME_OLD_PATH = "src/io_shop/summaries.py"
+
+# What is said of a file whose change the host left out.
+THE_COMPARISON_CARRIES_NONE = (
+    "  (no diff: the comparison carries none for this file - it is not text, or its change "
+    "was too large to list)"
+)
+
 # Where the two revisions' lines of history part, for a deploy cut from before
 # the revision that ran.
 THE_MERGE_BASE = "a97029318f2d4c6b8e0a1c3e5f7092b4d6f8a0c2"
@@ -701,6 +710,52 @@ def test_a_file_outside_the_service_s_own_source_is_reported_like_any_other() ->
             _the_answer_mentions(THE_CONFIGURATION_FILE),
             _the_answer_does_not_mention("changed no file")
         ))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("changed", "said"), [
+    (ChangedFile(path=THE_SOURCE_FILE, status=FileStatus.RENAMED,
+                 previous_path=SOME_OLD_PATH, lines_changed=0),
+     [f"renamed {THE_SOURCE_FILE}",
+      f"  (no diff: it was moved from {SOME_OLD_PATH}, and the comparison counts no line of "
+      f"it changed)"]),
+    (ChangedFile(path=THE_SOURCE_FILE, status=FileStatus.RENAMED,
+                 previous_path=SOME_OLD_PATH, lines_changed=1, patch=A_ONE_LINE_PATCH),
+     [f"renamed {THE_SOURCE_FILE}", f"  (it was moved from {SOME_OLD_PATH})",
+      f"  {A_ONE_LINE_PATCH.strip()}"]),
+    (ChangedFile(path=THE_SOURCE_FILE, status=FileStatus.RENAMED,
+                 previous_path=SOME_OLD_PATH, lines_changed=50_000),
+     [f"renamed {THE_SOURCE_FILE}", f"  (it was moved from {SOME_OLD_PATH})",
+      THE_COMPARISON_CARRIES_NONE]),
+    (ChangedFile(path=THE_SOURCE_FILE, status=FileStatus.RENAMED,
+                 previous_path=SOME_OLD_PATH),
+     [f"renamed {THE_SOURCE_FILE}", f"  (it was moved from {SOME_OLD_PATH})",
+      THE_COMPARISON_CARRIES_NONE]),
+    (ChangedFile(path=THE_SOURCE_FILE, status=FileStatus.COPIED,
+                 previous_path=SOME_OLD_PATH, lines_changed=0),
+     [f"copied {THE_SOURCE_FILE}",
+      f"  (no diff: it is a copy of {SOME_OLD_PATH}, and the comparison counts no line of it "
+      f"changed)"]),
+    (ChangedFile(path=THE_SOURCE_FILE, status=FileStatus.MODIFIED, lines_changed=0),
+     [f"modified {THE_SOURCE_FILE}", THE_COMPARISON_CARRIES_NONE])
+], ids=["only-moved", "moved-and-edited", "moved-and-too-large", "moved-with-no-count",
+        "copied-as-it-was", "not-text"])
+def test_a_file_that_came_from_another_path_says_so_and_what_is_known_of_its_change(
+        changed: ChangedFile, said: list[str]) -> None:
+    # The host leaves the diff out of a file only moved, of one too large and of one that
+    # is not text alike. The count of lines tells the first from the second, and a count
+    # it did not give tells nothing.
+    Scenario() \
+        .when(
+            lambda: what_a_deployment_changed(
+                SOME_SERVICE,
+                THE_REVISION_DEPLOYED,
+                platform=an_application_deployed_twice(),
+                code=a_code_host_finding(changed),
+                repository=a_repository()
+            )
+        ) \
+        .then(_the_file_is_said_as(said))
 
 
 @pytest.mark.unit
@@ -1415,6 +1470,18 @@ def _at_most_this_many_files_were_named(ceiling: int) -> Assertion[DeploymentCha
                 f"Expected at most [{ceiling}] files to be named, and "
                 f"[{len(named)}] were."
             )
+
+        return True
+
+    return assertion
+
+
+def _the_file_is_said_as(said: list[str]) -> Assertion[DeploymentChanges]:
+    """What is said of the one file, under the line naming the two revisions."""
+    def assertion(answered: DeploymentChanges) -> bool:
+        _, *of_the_file = answered.said
+        if of_the_file != said:
+            raise AssertionError(f"Expected the file to be said as {said}, got {of_the_file}.")
 
         return True
 

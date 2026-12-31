@@ -191,7 +191,8 @@ def _as_the_deploy_did_it(changed: ChangedFile) -> ChangedFile:
         path=changed.previous_path if renamed and changed.previous_path else changed.path,
         status=_TURNED_ROUND.get(changed.status, changed.status),
         patch=_the_other_way_round(changed.patch) if changed.patch is not None else None,
-        previous_path=changed.path if renamed else changed.previous_path
+        previous_path=changed.path if renamed else changed.previous_path,
+        lines_changed=changed.lines_changed
     )
 
 
@@ -246,4 +247,4 @@ def _a_changed_file_from(listed: ComparedFile) -> ChangedFile:
                                    "a status GitHub does not document")
 
     return ChangedFile(path=listed.path, status=status, patch=listed.patch,
-                       previous_path=listed.previous_path)
+                       previous_path=listed.previous_path, lines_changed=listed.lines_changed)

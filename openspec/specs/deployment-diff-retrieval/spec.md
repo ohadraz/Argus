@@ -170,6 +170,27 @@ modified, renamed, copied, changed or unchanged. A code host's word that is none
 them is a comparison that could not be made, since a caller reads the word and nobody
 knows what it would say.
 
+A file that was moved SHALL be said with where it was, whether or not it was also
+edited. A file with no change to show SHALL be said with the reason: that it was moved,
+or is a copy, and the comparison counts no line of it changed; that it was a copy the
+deployment took away; or that the comparison carries none for it. That no line changed
+SHALL be said only where the code host counts none, since it also leaves out a change
+that is too large and one to a file that is not text.
+
+#### Scenario: A file was only moved
+- **GIVEN** a deployment that moved a file and changed no line of it
+- **WHEN** what it changed is requested
+- **THEN** the answer names the file, says where it was, and says that no line of it is
+  counted as changed
+- **AND** does not say that it is not text or that its change was too large
+
+#### Scenario: A file was moved and the change to it is too large to carry
+- **GIVEN** a deployment that moved a file and rewrote it, whose change the code host
+  leaves out
+- **WHEN** what it changed is requested
+- **THEN** the answer says where the file was and that the comparison carries no change
+  for it, and does not say that no line of it changed
+
 #### Scenario: The code host has a word for a file that is none of these
 - **GIVEN** a comparison that says of one file a word the code host does not document
 - **WHEN** what the deployment changed is requested

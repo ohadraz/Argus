@@ -40,6 +40,7 @@ from evidence_contract import (
     DeploymentChanges,
     DeploymentComparison,
     FileRead,
+    FileStatus,
     NoDiff,
     Side,
 )
@@ -287,14 +288,15 @@ def _said(service: str, difference: SourceDifference) -> DeploymentChanges:
 
             files_left -= 1
 
-            if changed.copied_from is not None:
-                named.append(FileRead(path=changed.path, status=changed.status,
-                                      no_diff=NoDiff.COPY, copied_from=changed.copied_from))
-                continue
+            moved_from = (changed.previous_path if changed.status is FileStatus.RENAMED
+                          else None)
 
             if changed.patch is None:
+                no_diff = _why_there_is_no_diff(changed)
                 named.append(FileRead(path=changed.path, status=changed.status,
-                                      no_diff=NoDiff.NONE_CARRIED))
+                                      no_diff=no_diff, moved_from=moved_from,
+                                      copied_from=(changed.copied_from or changed.previous_path
+                                                   if no_diff is NoDiff.COPY else None)))
                 continue
 
             patch = changed.patch.splitlines()
@@ -304,10 +306,12 @@ def _said(service: str, difference: SourceDifference) -> DeploymentChanges:
             # many went unshown.
             if len(patch) > lines_left:
                 unshown += 1
-                named.append(FileRead(path=changed.path, status=changed.status))
+                named.append(FileRead(path=changed.path, status=changed.status,
+                                      moved_from=moved_from))
                 continue
 
-            named.append(FileRead(path=changed.path, status=changed.status, patch=patch))
+            named.append(FileRead(path=changed.path, status=changed.status, patch=patch,
+                                  moved_from=moved_from))
             lines_left -= len(patch)
 
         sides.append(Side(sentence=sentence, files=named))
@@ -320,6 +324,26 @@ def _said(service: str, difference: SourceDifference) -> DeploymentChanges:
                           and not difference.has_an_unlisted_side
                           and not unnamed)
     )
+
+
+def _why_there_is_no_diff(changed: ChangedFile) -> NoDiff:
+    """Why a file the comparison carries no patch for has none.
+
+    Moved, or a copy, where the host names the other path and counts no line changed.
+    By its count and never by the patch alone: the host leaves the patch out of a file
+    whose change is too large as well, and of one that is not text. A count it did not
+    give is not a count of none.
+    """
+    if changed.copied_from is not None:
+        return NoDiff.COPY
+
+    if changed.previous_path is not None and changed.lines_changed == 0:
+        if changed.status is FileStatus.RENAMED:
+            return NoDiff.MOVED
+        if changed.status is FileStatus.COPIED:
+            return NoDiff.COPY
+
+    return NoDiff.NONE_CARRIED
 
 
 def _the_sides(difference: SourceDifference) -> list[tuple[str | None, tuple[ChangedFile, ...]]]:

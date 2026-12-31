@@ -39,9 +39,10 @@ from code_host.github.settings import GitHubReadSettings, the_address_of
 FILES_FIELD: Final = "files"
 FILENAME_FIELD: Final = "filename"
 PREVIOUS_FILENAME_FIELD: Final = "previous_filename"
-# How GitHub says whether a file arrived, left, moved or merely changed, and the
-# change itself.
+# How GitHub says whether a file arrived, left, moved or merely changed, how many of its
+# lines did, and the change itself.
 STATUS_FIELD: Final = "status"
+CHANGES_FIELD: Final = "changes"
 PATCH_FIELD: Final = "patch"
 
 # How the two commits are named in the path: base first, three dots, head.
@@ -81,11 +82,13 @@ class ComparedFile(GitHubsShape):
 
     The patch and the previous path are GitHub's to leave out: a file it draws no
     patch of has none, and only a rename says where the file was, or a copy what it
-    was copied from.
+    was copied from. The count of lines changed is read alike: one GitHub did not send is
+    not known, which is not a count of none.
     """
 
     path: str = Field(alias=FILENAME_FIELD)
     status: str = Field(alias=STATUS_FIELD)
+    lines_changed: int | None = Field(default=None, alias=CHANGES_FIELD)
     patch: str | None = Field(default=None, alias=PATCH_FIELD)
     previous_path: str | None = Field(default=None, alias=PREVIOUS_FILENAME_FIELD)
 

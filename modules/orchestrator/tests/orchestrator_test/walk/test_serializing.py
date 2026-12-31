@@ -472,7 +472,9 @@ def _everything_learnt() -> WhatWasLearnt:
                     FileRead(path=SOME_PATH, status=FileStatus.MODIFIED, patch=["+some line"]),
                     FileRead(path=SOME_PATH, status=FileStatus.COPIED, no_diff=NoDiff.COPY,
                              copied_from="src/another_module.py"),
-                    FileRead(path=SOME_PATH, status=FileStatus.ADDED, no_diff=NoDiff.NONE_CARRIED)
+                    FileRead(path=SOME_PATH, status=FileStatus.ADDED, no_diff=NoDiff.NONE_CARRIED),
+                    FileRead(path=SOME_PATH, status=FileStatus.RENAMED,
+                             no_diff=NoDiff.MOVED, moved_from="src/another_module.py")
                 ])],
                 notices=["some notice"],
                 lists_every_file=False,

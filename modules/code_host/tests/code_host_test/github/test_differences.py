@@ -297,6 +297,33 @@ def test_a_renamed_file_names_where_it_was_as_well_as_where_it_is() -> None:
 
 
 @pytest.mark.unit
+@pytest.mark.parametrize(("sent", "lines_changed"), [
+    ({"changes": 0}, 0),
+    ({"changes": 412}, 412),
+    ({}, None),
+    ({"changes": None}, None)
+], ids=["none-changed", "many-changed", "no-count", "a-null-count"])
+def test_how_many_lines_of_a_file_changed_is_as_github_counts_them(
+        sent: dict[str, Any], lines_changed: int | None) -> None:
+    # What tells a file that was only moved from one whose diff GitHub left out for its
+    # size. A count that never came is not a count of none.
+    compared = a_comparison_of({"filename": SOME_FILE_RENAMED_TO, "status": "renamed",
+                                "previous_filename": SOME_FILE_RENAMED_FROM, **sent})
+
+    Scenario() \
+        .when(
+            lambda: the_difference_between(
+                DONT_CARE_BASE,
+                DONT_CARE_HEAD,
+                some_settings(),
+                github=an_api_over(compared),
+                repository=DONT_CARE_REPOSITORY
+            )
+        ) \
+        .then(_the_lines_changed_in(SOME_FILE_RENAMED_TO, were=lines_changed))
+
+
+@pytest.mark.unit
 def test_two_commits_with_nothing_between_them_differ_in_no_file() -> None:
     # A real answer, and one an investigation acts on: this deployment changed
     # nothing, so it did not cause this. Distinct from the comparison that could
@@ -567,12 +594,13 @@ def test_a_no_newline_note_on_the_side_taken_away_stays_under_its_own_line() -> 
 
 @pytest.mark.unit
 def test_a_file_renamed_on_the_side_taken_away_is_renamed_back() -> None:
-    # The base's side moved it; the deploy moved it back to where it was.
+    # The base's side moved it; the deploy moved it back to where it was. As many lines
+    # changed one way as the other.
     compared = two_comparisons(
         {"status": "behind", "merge_base_commit": {"sha": DONT_CARE_HEAD}, "files": []},
         {"status": "ahead", "merge_base_commit": {"sha": DONT_CARE_HEAD},
          "files": [{"filename": SOME_FILE_RENAMED_TO, "status": "renamed",
-                    "previous_filename": SOME_FILE_RENAMED_FROM}]})
+                    "previous_filename": SOME_FILE_RENAMED_FROM, "changes": 0}]})
 
     Scenario() \
         .when(
@@ -587,7 +615,8 @@ def test_a_file_renamed_on_the_side_taken_away_is_renamed_back() -> None:
         .then(
             _what_was_taken_away_is([ChangedFile(path=SOME_FILE_RENAMED_FROM,
                                                  status=FileStatus.RENAMED,
-                                                 previous_path=SOME_FILE_RENAMED_TO)])
+                                                 previous_path=SOME_FILE_RENAMED_TO,
+                                                 lines_changed=0)])
         )
 
 
@@ -920,6 +949,22 @@ def _the_status_of(path: str, was: FileStatus) -> Assertion[SourceDifference]:
             raise AssertionError(
                 f"Expected [{path}] to be reported as [{was}], and it is "
                 f"reported as [{reported}]."
+            )
+
+        return True
+
+    return assertion
+
+
+def _the_lines_changed_in(path: str, were: int | None) -> Assertion[SourceDifference]:
+    """How many lines of the file the host counts as changed, if it says."""
+    def assertion(difference: SourceDifference) -> bool:
+        counted = _the_entry_for(path, difference).lines_changed
+
+        if counted != were:
+            raise AssertionError(
+                f"Expected [{were}] lines of [{path}] to be counted as changed, got "
+                f"[{counted}]."
             )
 
         return True

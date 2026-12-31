@@ -100,8 +100,9 @@ def test_a_file_with_no_patch_has_no_hunks(no_diff: NoDiff | None) -> None:
 @pytest.mark.parametrize(("a_file", "said"), [
     (FileRead(path=SOME_PATH, status=SOME_STATUS, patch=[SOME_HEADER, SOME_ADDED_LINE]),
      [f"{SOME_STATUS} {SOME_PATH}", f"  {SOME_HEADER}", f"  {SOME_ADDED_LINE}"]),
-    (FileRead(path=SOME_PATH, status=SOME_STATUS, no_diff=NoDiff.COPY, copied_from=SOME_SOURCE),
-     [f"{SOME_STATUS} {SOME_PATH}",
+    (FileRead(path=SOME_PATH, status=FileStatus.REMOVED, no_diff=NoDiff.COPY,
+              copied_from=SOME_SOURCE),
+     [f"removed {SOME_PATH}",
       f"  (no diff: it was a copy of {SOME_SOURCE}, and the comparison shows only how the "
       f"copy differed from it)"]),
     (FileRead(path=SOME_PATH, status=SOME_STATUS, no_diff=NoDiff.NONE_CARRIED),
@@ -110,7 +111,7 @@ def test_a_file_with_no_patch_has_no_hunks(no_diff: NoDiff | None) -> None:
       "change was too large to list)"]),
     (FileRead(path=SOME_PATH, status=SOME_STATUS),
      [f"{SOME_STATUS} {SOME_PATH}"])
-], ids=["a-patch", "a-copy", "none-carried", "named-alone"])
+], ids=["a-patch", "a-copy-taken-away", "none-carried", "named-alone"])
 def test_each_shape_of_file_is_said_as_the_model_has_always_read_it(
         a_file: FileRead, said: list[str]) -> None:
     # Byte for byte: these lines are what recorded answers were replayed
@@ -120,6 +121,57 @@ def test_each_shape_of_file_is_said_as_the_model_has_always_read_it(
         .given(a_file) \
         .when(lambda: a_file.said) \
         .then(the_answer_was(said))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("a_file", "said"), [
+    (FileRead(path=SOME_PATH, status=FileStatus.RENAMED, no_diff=NoDiff.MOVED,
+              moved_from=SOME_SOURCE),
+     [f"renamed {SOME_PATH}",
+      f"  (no diff: it was moved from {SOME_SOURCE}, and the comparison counts no line of it "
+      f"changed)"]),
+    (FileRead(path=SOME_PATH, status=FileStatus.RENAMED, moved_from=SOME_SOURCE,
+              patch=[SOME_HEADER, SOME_ADDED_LINE]),
+     [f"renamed {SOME_PATH}", f"  (it was moved from {SOME_SOURCE})",
+      f"  {SOME_HEADER}", f"  {SOME_ADDED_LINE}"]),
+    (FileRead(path=SOME_PATH, status=FileStatus.RENAMED, moved_from=SOME_SOURCE,
+              no_diff=NoDiff.NONE_CARRIED),
+     [f"renamed {SOME_PATH}", f"  (it was moved from {SOME_SOURCE})",
+      "  (no diff: the comparison carries none for this file - it is not text, or its "
+      "change was too large to list)"]),
+    (FileRead(path=SOME_PATH, status=FileStatus.RENAMED, moved_from=SOME_SOURCE),
+     [f"renamed {SOME_PATH}", f"  (it was moved from {SOME_SOURCE})"]),
+    (FileRead(path=SOME_PATH, status=FileStatus.COPIED, no_diff=NoDiff.COPY,
+              copied_from=SOME_SOURCE),
+     [f"copied {SOME_PATH}",
+      f"  (no diff: it is a copy of {SOME_SOURCE}, and the comparison counts no line of it "
+      f"changed)"])
+], ids=["only-moved", "moved-and-edited", "moved-with-none-carried", "moved-and-named-alone",
+        "a-copy-made"])
+def test_a_file_that_came_from_another_path_is_said_with_that_path(a_file: FileRead,
+                                                                   said: list[str]) -> None:
+    # Where it was is the half of a move a reader learns nowhere else, and "not text, or
+    # too large" is false of a file nobody edited.
+    Scenario() \
+        .given(a_file) \
+        .when(lambda: a_file.said) \
+        .then(the_answer_was(said))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("status", "no_diff", "moved_from"), [
+    (FileStatus.RENAMED, NoDiff.MOVED, None),
+    (FileStatus.MODIFIED, NoDiff.MOVED, SOME_SOURCE),
+    (FileStatus.MODIFIED, None, SOME_SOURCE)
+], ids=["moved-from-nowhere-said", "moved-and-not-renamed", "an-old-path-on-an-edited-file"])
+def test_only_a_renamed_file_says_where_it_was_and_one_only_moved_always_does(
+        status: FileStatus, no_diff: NoDiff | None, moved_from: str | None) -> None:
+    # Its notice would name `None`, or claim a move the comparison never reported.
+    Scenario() \
+        .given(status) \
+        .when(attempting(lambda: FileRead(path=SOME_PATH, status=status, no_diff=no_diff,
+                                          moved_from=moved_from))) \
+        .then(an_error_was_raised(ValidationError))
 
 
 @pytest.mark.unit

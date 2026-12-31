@@ -79,17 +79,20 @@ class DeploymentComparison(StrEnum):
 
 class NoDiff(StrEnum):
     """Why a file the comparison named carries no patch: it was a copy, which
-    the comparison shows only against its source, or the comparison carried
-    none - a file that is not text, or a change too large to list."""
+    the comparison shows only against its source, or it is one the deployment made,
+    or was moved, and the comparison counts no line of it changed; or the comparison
+    carried none - a file that is not text, or a change too large to list."""
 
     COPY = "copy"
+    MOVED = "moved"
     NONE_CARRIED = "none-carried"
 
 
 class FileRead(BaseModel):
     """One file the comparison named: its status, its path, and its patch's
     lines - or why it has none (`no_diff`), or neither, where the answer's
-    budget for patch lines ran out before it and it is named alone."""
+    budget for patch lines ran out before it and it is named alone. A renamed one says
+    where it was as well (`moved_from`), whether or not it was also edited."""
 
     model_config = ConfigDict(frozen=True)
 
@@ -98,16 +101,25 @@ class FileRead(BaseModel):
     patch: list[str] | None = None
     no_diff: NoDiff | None = None
     copied_from: str | None = None
+    moved_from: str | None = None
 
     @model_validator(mode="after")
     def _says_one_thing_of_its_patch(self) -> FileRead:
-        """A patch, or why there is none, never both; and the file it was
-        copied from only on a copy, which always names it."""
+        """A patch, or why there is none, never both; the file it was
+        copied from only on a copy, which always names it; and where it was only on a
+        file that was renamed, which one with no diff for having been moved always
+        says."""
         if self.patch is not None and self.no_diff is not None:
             raise ValueError(f"[{self.path}] carries a patch and says it has none")
         if (self.no_diff is NoDiff.COPY) != (self.copied_from is not None):
             raise ValueError(f"[{self.path}] names the file it was copied from only where it "
                              f"is a copy, and says {self.no_diff!r} with {self.copied_from!r}")
+        if self.moved_from is not None and self.status is not FileStatus.RENAMED:
+            raise ValueError(f"[{self.path}] was not renamed, and says it was moved from "
+                             f"{self.moved_from!r}")
+        if self.no_diff is NoDiff.MOVED and self.moved_from is None:
+            raise ValueError(f"[{self.path}] has no diff for having been moved, and does not "
+                             f"say from where")
         return self
 
     @property
@@ -129,9 +141,21 @@ class FileRead(BaseModel):
 
     @property
     def said(self) -> list[str]:
-        """The file as the lines say it: the line naming it, and under it its
-        patch, or the notice that it has none."""
+        """The file as the lines say it: the line naming it, and under it where it
+        was, if it was moved, and its patch, or the notice that it has none."""
         named = [a_changed_file_line(self.status, self.path)]
+
+        if self.no_diff is NoDiff.MOVED:
+            return [*named, f"{PATCH_LINE_INDENT}(no diff: it was moved from {self.moved_from}, "
+                            f"and the comparison counts no line of it changed)"]
+
+        if self.moved_from is not None:
+            named.append(f"{PATCH_LINE_INDENT}(it was moved from {self.moved_from})")
+
+        # A copy the deployment made still is one. The one it took away was.
+        if self.no_diff is NoDiff.COPY and self.status is FileStatus.COPIED:
+            return [*named, f"{PATCH_LINE_INDENT}(no diff: it is a copy of {self.copied_from}, "
+                            f"and the comparison counts no line of it changed)"]
 
         if self.no_diff is NoDiff.COPY:
             return [*named, f"{PATCH_LINE_INDENT}(no diff: it was a copy of {self.copied_from}, "
