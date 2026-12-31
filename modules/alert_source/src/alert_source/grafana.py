@@ -309,6 +309,7 @@ def parse_grafana_alert(raw_payload: dict[str, Any]) -> Alert:
     firing = [each for each in alerts if each.get(STATUS) != RESOLVED]
     alert = firing[0] if firing else alerts[0]
     labels = alert[LABELS]
+    said = what_the_rule_says(alert.get(ANNOTATIONS, {}))
 
     return Alert(
         service=labels[SERVICE_LABEL],
@@ -321,7 +322,11 @@ def parse_grafana_alert(raw_payload: dict[str, Any]) -> Alert:
         rule=_the_rule_linked_from(alert.get(GENERATOR_URL)),
         references=(*_the_names_grafana_pages_with(raw_payload.get(GROUP_KEY)),
                     *_the_firings_in(alerts)),
-        **what_the_rule_says(alert.get(ANNOTATIONS, {}))
+        summary=said.summary,
+        stated_onset=said.stated_onset,
+        claim=said.claim,
+        stale_entry_keys=said.stale_entry_keys,
+        stale_entries_found=said.stale_entries_found
     )
 
 

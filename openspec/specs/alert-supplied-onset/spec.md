@@ -43,6 +43,15 @@ proceed anchored on the minute the alarm fired in, said as where it looked from
 and never as when the incident began. Where the alert does not say when it
 fired either, it SHALL end without asking a model.
 
+An onset that cannot be read as a moment SHALL be one the alert does not state, and
+the incident SHALL open without it. One that names no zone SHALL be read as UTC.
+
+#### Scenario: An onset its template left empty
+- **GIVEN** an alert whose onset is empty, or is no moment
+- **WHEN** the alert is read
+- **THEN** the incident opens, the alert states no onset, and the log names the
+  annotation that was left out
+
 #### Scenario: A flat window with a stated onset is investigated
 - **GIVEN** an alert carrying an onset, for a window in which no series departs
 - **WHEN** the investigation runs

@@ -11,9 +11,12 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Mapping
-from typing import Any, Final
+from dataclasses import dataclass
+from datetime import UTC, datetime
+from typing import Final
 
 from core.models import AlarmClaim
+from pydantic import TypeAdapter, ValidationError
 
 logger = logging.getLogger(__name__)
 
@@ -34,13 +37,34 @@ STALE_ENTRIES_FOUND_ANNOTATION: Final = "stale_entries_found"
 # the character it renders between them.
 KEYS_ARE_SEPARATED_BY: Final = ","
 
+# What an annotation is read as. A template renders a query's value as a decimal, and
+# a moment as whoever wrote the rule spells one, unix seconds among them.
+_A_MOMENT: Final = TypeAdapter(datetime)
+_A_COUNT: Final = TypeAdapter(int)
 
-def what_the_rule_says(annotations: Mapping[str, str]) -> dict[str, Any]:
-    """The fields of an `Alert` its rule fills through its annotations, by the names
-    of those fields and as written: what is a minute and what a count is the model's to
-    say, and to refuse. Every one is optional, and one left out says so.
+
+@dataclass(frozen=True)
+class WhatTheRuleSays:
+    """What one rule says of its alert, each `None` where it does not say it - and
+    where what it wrote could not be read, which the log tells apart."""
+
+    summary: str | None
+    stated_onset: datetime | None
+    claim: AlarmClaim
+    stale_entry_keys: tuple[str, ...] | None
+    stale_entries_found: int | None
+
+
+def what_the_rule_says(annotations: Mapping[str, str]) -> WhatTheRuleSays:
+    """What a rule says through its annotations. Every one is optional, so one that
+    cannot be read is left out with a warning, and refuses nothing: an alert refused
+    at this boundary is an incident nobody is told about.
+
+    A warning names the annotation and never what it held, which is the estate's.
     """
-    return dict(
+    stale_entry_keys, stale_entries_found = _the_stale_entries_in(annotations)
+
+    return WhatTheRuleSays(
         summary=annotations.get(SUMMARY_ANNOTATION),
         # An annotation rather than a label, because labels are an alert's
         # identity and a timestamp in one would make every firing a different
@@ -48,7 +72,7 @@ def what_the_rule_says(annotations: Mapping[str, str]) -> dict[str, Any]:
         # defaulted to when the alert fired: an onset invented here would be a
         # measured minute's rival carrying none of its evidence, and would be the
         # minute somebody noticed rather than the minute it began.
-        stated_onset=annotations.get(ONSET_ANNOTATION),
+        stated_onset=_the_onset_in(annotations.get(ONSET_ANNOTATION)),
         # What the rule looked at, which decides whether a window holding no
         # departure contradicts this alarm or says nothing about it.
         #
@@ -59,19 +83,65 @@ def what_the_rule_says(annotations: Mapping[str, str]) -> dict[str, Any]:
         # rule's name either, which would be a table every rule in the estate has
         # to join and would read a rule named after its service by its spelling.
         claim=_the_claim_in(annotations.get(CLAIM_ANNOTATION)),
-        # Annotations, for the reason the onset is one, and carried as text
-        # because an annotation is all there is: a check templating its finding
-        # into an alert writes a list, not a structure.
-        #
-        # Split on a comma, which is what such a template produces - and a key
-        # holding one would split into two addresses that look exactly as real
-        # as the rest. Nothing here can tell the difference, so nothing here
-        # tries: the count travels beside the keys and the alert refuses itself
-        # when the two disagree, which catches a bad split and a truncated list
-        # with one rule.
-        stale_entry_keys=_the_keys_listed_in(annotations.get(STALE_ENTRY_KEYS_ANNOTATION)),
-        stale_entries_found=annotations.get(STALE_ENTRIES_FOUND_ANNOTATION)
+        stale_entry_keys=stale_entry_keys,
+        stale_entries_found=stale_entries_found
     )
+
+
+def _the_onset_in(stated: str | None) -> datetime | None:
+    """The moment one annotation states, in UTC where it names no zone, or `None`
+    where there is none or it cannot be read."""
+    if stated is None:
+        return None
+
+    try:
+        onset = _A_MOMENT.validate_python(stated)
+    except ValidationError:
+        _said_as_left_out(ONSET_ANNOTATION)
+        return None
+
+    return onset if onset.tzinfo is not None else onset.replace(tzinfo=UTC)
+
+
+def _the_stale_entries_in(
+    annotations: Mapping[str, str]
+) -> tuple[tuple[str, ...] | None, int | None]:
+    """The entries a check found stale and how many it found, each `None` where the
+    rule does not say it - and both, where they do not agree.
+
+    Annotations, for the reason the onset is one, and carried as text because an
+    annotation is all there is: a check templating its finding into an alert writes
+    a list, not a structure.
+
+    A key with a comma in it splits into two addresses that look as real as the
+    rest, and a template can list fewer than it found. Neither can be seen in the
+    keys, and both can in the count, so keys whose count says another number, or
+    cannot be read, are not used: acted on, they are some of the entries, or none.
+    """
+    keys = _the_keys_listed_in(annotations.get(STALE_ENTRY_KEYS_ANNOTATION))
+    counted = annotations.get(STALE_ENTRIES_FOUND_ANNOTATION)
+
+    if counted is None:
+        return keys, None
+
+    try:
+        found = _A_COUNT.validate_python(counted)
+    except ValidationError:
+        _said_as_left_out(STALE_ENTRIES_FOUND_ANNOTATION)
+        return None, None
+
+    if keys is not None and len(keys) != found:
+        logger.warning("stale entries do not agree with their count, and are left out",
+                       extra={"annotation": STALE_ENTRY_KEYS_ANNOTATION,
+                              "keys_listed": len(keys), "entries_found": found})
+        return None, None
+
+    return keys, found
+
+
+def _said_as_left_out(annotation: str) -> None:
+    logger.warning("an annotation could not be read, and is left out",
+                   extra={"annotation": annotation})
 
 
 def _the_claim_in(stated: str | None) -> AlarmClaim:

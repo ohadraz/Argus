@@ -24,7 +24,11 @@ from typing import Any
 
 import pytest
 from alert_source import AlertUnreadable, AlertUnverified, OnlyResolved
-from alert_source.annotations import STALE_ENTRIES_FOUND_ANNOTATION
+from alert_source.annotations import (
+    ONSET_ANNOTATION,
+    STALE_ENTRIES_FOUND_ANNOTATION,
+    STALE_ENTRY_KEYS_ANNOTATION,
+)
 from alert_source.grafana import (
     ALERTS,
     ANNOTATIONS,
@@ -281,19 +285,26 @@ def test_a_field_the_alert_refuses_is_said_by_its_name_and_never_by_what_it_held
 
 
 @pytest.mark.unit
-def test_an_alert_refused_as_a_whole_says_the_rule_it_broke_and_nothing_it_held() -> None:
-    held = "kuki-secret"
-    a_payload = a_grafana_payload(service=held, stale_entry_keys=("some:key",))
-    a_payload[ALERTS][0][ANNOTATIONS][STALE_ENTRIES_FOUND_ANNOTATION] = "2"
+@pytest.mark.parametrize("annotated", [
+    pytest.param({ONSET_ANNOTATION: ""}, id="an-onset-its-template-left-empty"),
+    pytest.param({STALE_ENTRY_KEYS_ANNOTATION: "product:7,product:8,product:9",
+                  STALE_ENTRIES_FOUND_ANNOTATION: "40"}, id="three-keys-of-forty"),
+    pytest.param({STALE_ENTRY_KEYS_ANNOTATION: "product:7,red",
+                  STALE_ENTRIES_FOUND_ANNOTATION: "1"}, id="one-key-with-a-comma-in-it")
+])
+def test_an_alert_one_of_whose_annotations_cannot_be_read_is_an_alert_without_it(
+    annotated: dict[str, str]
+) -> None:
+    # Every one of them is optional. Refused over it, the delivery opens nothing,
+    # and the service it is about goes on failing with nobody told.
+    without_it = a_grafana_payload(service="some-service")
+    a_payload = a_grafana_payload(service="some-service")
+    a_payload[ALERTS][0][ANNOTATIONS] |= annotated
 
     Scenario() \
-        .when(attempting(lambda: GrafanaAlerts().parse_delivery(json.dumps(a_payload).encode(),
-                                                                DONT_CARE_HEADERS))) \
-        .then(all_of(
-            an_error_was_raised(AlertUnreadable),
-            _it_mentions("carries 1 stale entry keys and reports 2"),
-            the_logged_error_left_out(held)
-        ))
+        .when(lambda: GrafanaAlerts().parse_delivery(json.dumps(a_payload).encode(),
+                                                     DONT_CARE_HEADERS)) \
+        .then(the_answer_was((parse_grafana_alert(without_it),)))
 
 
 @pytest.mark.unit
@@ -425,8 +436,7 @@ def test_parse_grafana_alert_reads_the_stale_cache_keys_an_alert_names() -> None
     #
     # The count travels beside them and is not redundant. Split this list on the
     # wrong character and it comes out longer than the count; truncate it and it
-    # comes out shorter. Either way the alert refuses itself, which is the only
-    # place either mistake is visible.
+    # comes out shorter. Either way neither is used, and the log says so.
     the_keys = ("io:summary:s-0007", "io:summary:s-0002")
 
     Scenario() \

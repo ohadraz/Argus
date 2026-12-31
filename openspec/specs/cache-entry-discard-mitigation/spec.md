@@ -69,6 +69,18 @@ not which keys they are. A list of addresses re-rendered on every round of a wal
 token spend for no decision it informs, and a later change that helpfully included
 them would otherwise be invisible.
 
+Keys that do not agree with the number of entries their alert says were found SHALL
+NOT be used, and neither SHALL keys whose number cannot be read. The incident SHALL
+open without either. A list cut short and a key split in two are both lists of
+plausible keys, and only the number shows that they are not the entries that were
+found.
+
+#### Scenario: Fewer keys are listed than entries were found
+- **GIVEN** an alert that lists 3 keys and says that 40 entries were found
+- **WHEN** the alert is read
+- **THEN** the incident opens with no stale entry named, so none is discarded, and
+  the log gives the two numbers
+
 #### Scenario: The strategy is handed the keys
 - **GIVEN** evidence naming a set of stale cache keys
 - **WHEN** the mitigation for `state-divergence` is proposed
