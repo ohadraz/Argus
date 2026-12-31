@@ -40,7 +40,7 @@ from typing import TypedDict, Unpack
 
 import pytest
 from agent_runtime import ToolCall, Turn
-from argus_testkit import Assertion, Scenario, all_of, the_answer_was
+from argus_testkit import Assertion, Scenario, all_of, attempting, the_answer_was
 from conversation_contract import ThreadMessage
 from fix_contract import CodeUse
 from grounded_writing import Figure
@@ -72,6 +72,7 @@ from postmortem_writing.checking import (
 )
 from postmortem_writing.estimate import ErrorRates
 from postmortem_writing.figures import figures_of
+from pydantic import ValidationError
 
 from postmortem_writing_test.framework.builders import (
     a_lead,
@@ -84,9 +85,23 @@ SOME_CAUSE_WITHOUT_A_NUMBER = "checkout failed for several minutes, for most req
 
 DONT_CARE_PROSE = "dont care"
 
+
+def _given(*,
+           labels: frozenset[str],
+           hypotheses: frozenset[str] = frozenset(),
+           items_on_record: int = 0) -> Given:
+    """What a model shown these labels was given, and nothing else of what the
+    checks read."""
+    return Given(labels=labels, hypotheses=hypotheses, items_on_record=items_on_record,
+                 revisions=frozenset(), trigger_revision=None, figures={}, as_it_ran={},
+                 uses={}, read_by_the_walk_alone={}, rates_the_logs_name=frozenset(),
+                 speakers=frozenset(), timeline_rows=frozenset(), rows={}, rows_as_shown={},
+                 headings={}, quoted=frozenset(), shown="")
+
+
 # What the model was handed: two labelled pieces of evidence and one action
 # item already on the record.
-SOME_GIVEN = Given(labels=frozenset({"E1", "E2"}), items_on_record=1)
+SOME_GIVEN = _given(labels=frozenset({"E1", "E2"}), items_on_record=1)
 
 # What a model shown Code-Fix's reading and one file as it ran was given.
 SOME_GIVEN_WITH_A_FILE_AS_IT_RAN = SOME_GIVEN.model_copy(update={
@@ -165,6 +180,24 @@ def test_an_answer_carrying_what_was_required_has_nothing_wrong_with_it() -> Non
         ) \
         .then(
             _found_nothing_wrong()
+        )
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("left_out", list(Given.model_fields))
+def test_what_a_check_reads_cannot_be_left_out(left_out: str) -> None:
+    # A check handed nothing of what it reads finds nothing, and an answer
+    # nobody checked reads exactly as one with nothing wrong with it.
+    Scenario() \
+        .given(
+            everything_else := {field: value for field, value in SOME_GIVEN
+                                if field != left_out}
+        ) \
+        .when(
+            attempting(lambda: Given.model_validate(everything_else))
+        ) \
+        .then(
+            _was_refused_for_leaving_out(left_out)
         )
 
 
@@ -1922,8 +1955,8 @@ def test_a_step_citing_a_candidate_cause_is_named() -> None:
         ) \
         .when(
             lambda: faults_in(an_answer_citing_a_guess,
-                              given=Given(labels=frozenset({"E1", "C1"}),
-                                          hypotheses=frozenset({"C1"})))
+                              given=_given(labels=frozenset({"E1", "C1"}),
+                                           hypotheses=frozenset({"C1"})))
         ) \
         .then(
             all_of(
@@ -2051,8 +2084,8 @@ def test_what_a_step_ruled_out_citing_a_candidate_is_named_as_that_entry() -> No
         ) \
         .when(
             lambda: faults_in(an_answer_ruling_out_on_a_guess,
-                              given=Given(labels=frozenset({"E1", "C1"}),
-                                          hypotheses=frozenset({"C1"})))
+                              given=_given(labels=frozenset({"E1", "C1"}),
+                                           hypotheses=frozenset({"C1"})))
         ) \
         .then(
             all_of(
@@ -3067,6 +3100,21 @@ def _given_figures(*names: str, figures: Mapping[str, Figure] = SOME_FIGURES) ->
     one nobody cares about where it has none."""
     return SOME_GIVEN.model_copy(
         update={"figures": {name: figures.get(name, DONT_CARE_FIGURE) for name in names}})
+
+
+def _was_refused_for_leaving_out(field: str) -> Assertion[BaseException | None]:
+    def assertion(error: BaseException | None) -> bool:
+        if not isinstance(error, ValidationError):
+            raise AssertionError(f"Expected what was given without its [{field}] to be refused, "
+                                 f"got [{error!r}].")
+
+        refused = [(fault["type"], fault["loc"]) for fault in error.errors()]
+        if refused != [("missing", (field,))]:
+            raise AssertionError(f"Expected [{field}] alone to be said missing, got {refused}.")
+
+        return True
+
+    return assertion
 
 
 def _named(expected: str) -> Assertion[list[str]]:

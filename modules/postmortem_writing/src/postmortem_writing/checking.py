@@ -225,56 +225,59 @@ class Given(BaseModel):
     could cite and which of them name a hypothesis, how many action items the
     record already held, the revisions the incident read and which of them the
     deploy that set it off went to, the figures it gave, by name, each file
-    shown as it ran, by label, and each change the walk alone read."""
+    shown as it ran, by label, and each change the walk alone read.
 
-    labels: frozenset[str] = frozenset()
-    hypotheses: frozenset[str] = frozenset()
-    items_on_record: int = 0
-    revisions: frozenset[str] = frozenset()
+    None of it has a default: a check handed nothing of what it reads finds
+    nothing, so what was left out has to be an error and not an empty value."""
+
+    labels: frozenset[str]
+    hypotheses: frozenset[str]
+    items_on_record: int
+    revisions: frozenset[str]
     # `None` where no deploy set the incident off.
-    trigger_revision: str | None = None
-    figures: dict[str, Figure] = {}
+    trigger_revision: str | None
+    figures: dict[str, Figure]
     # Each file shown as it ran - its path at its revision - by its label.
-    as_it_ran: dict[str, str] = {}
+    as_it_ran: dict[str, str]
     # Each line outside Code-Fix's patch that uses what it changes, by label.
-    uses: dict[str, CodeUse] = {}
+    uses: dict[str, CodeUse]
     # Each change only Argus's own read of the flag provider's history found,
     # by label, with the flag it switched - the two ways the prose names a
     # change. Not one a candidate names, which the Investigator did weigh.
-    read_by_the_walk_alone: dict[str, str] = {}
+    read_by_the_walk_alone: dict[str, str]
     # Each error rate the service's own log lines name ("account page error
     # rate"), lowercased - taken to be none of them the service's rate over all
     # its requests, which no log line names today.
-    rates_the_logs_name: frozenset[str] = frozenset()
+    rates_the_logs_name: frozenset[str]
     # The first word of each name a line of the timeline is said by ("Argus",
     # "Investigator", "Code-Fix", a person's) - what an item timed by a row may
     # begin with, the document saying its time ahead of it.
-    speakers: frozenset[str] = frozenset()
+    speakers: frozenset[str]
     # The labels of the timeline's own rows, the T and XW ones - the only rows
     # an item of what went well may be timed by: another row's first figure
     # is a claim's instant or a count, not when anything was done.
-    timeline_rows: frozenset[str] = frozenset()
+    timeline_rows: frozenset[str]
     # Those rows themselves, by label in the order they happened, as the model
     # was told them.
-    rows: dict[str, TimelineEntry] = {}
+    rows: dict[str, TimelineEntry]
     # The same rows as the document's timeline shows them - what code says a
     # rule-out resting on Argus's reads, and a timed item, in the words of
     # (`ruling`, `timing`): said in the document, a row reads as the timeline
     # beside it says it, not as the model was told it.
-    rows_as_shown: dict[str, TimelineEntry] = {}
+    rows_as_shown: dict[str, TimelineEntry]
     # The heading each label is listed beneath (`the_headings_of`): what the
     # grounding judge reads beside a citation, as the page says a row by what
     # it is.
-    headings: dict[str, str] = {}
+    headings: dict[str, str]
     # Each word in braces the incident's own text holds, wherever the model was
     # shown it, and no figure is named - a format string a candidate or a diff
     # quotes, '{amount_cents}', or a host in the alert's title. Quoted back, it is
     # the incident's, and nothing is to be written in for it.
-    quoted: frozenset[str] = frozenset()
+    quoted: frozenset[str]
     # Everything the model was handed to write from, as it read it. What it has in
     # braces that is no figure's name - a log line's JSON, a rule's labels - may be
     # quoted back.
-    shown: str = ""
+    shown: str
 
 
 def faults_by_check(answer: SubmittedPostmortem,
