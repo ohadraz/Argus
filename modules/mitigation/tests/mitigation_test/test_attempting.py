@@ -292,9 +292,8 @@ def test_what_is_recorded_is_what_the_action_acted_on_not_what_the_candidate_cal
     # The candidate describes the fault in prose - "io-shop process heap
     # (memory_used_bytes / heap of 2048MiB limit)" is one a model wrote - and
     # the row is the account of what was changed. Recording the description
-    # there leaves the write-up quoting something nobody did, and leaves the
-    # per-subject cap counting a phrase that comes out different every round,
-    # so a restart loop would never reach it.
+    # there leaves the write-up quoting something nobody did, in a phrase that
+    # comes out different every round.
     some_restarted_service = "kuki-service"
 
     Scenario() \
@@ -1051,9 +1050,9 @@ def test_a_plan_refused_is_recorded_as_the_attempt_and_the_action_is_not_taken(
 ) -> None:
     # The refusals the write used to raise are raised at the plan, and the
     # record of the attempt is what it was: a claim, settled with the refusal
-    # as its verdict and nothing performed - so the cap on attempts per subject,
-    # the write-up and the memory of what was tried all read the same row they
-    # read before. The claim carries no plan, since none was made.
+    # as its verdict and nothing performed - so the write-up and the memory of
+    # what was tried both read the same row they read before. The claim carries no
+    # plan, since none was made.
     Scenario() \
         .given(
             calling(lambda: _this_attempt_holds_the_claim(ledger)),
@@ -2246,7 +2245,7 @@ def _the_subject_recorded_is(service: str,
     """The row and the announcement both name what the action acted on.
 
     Both, because they are read by different people and drift apart quietly:
-    the row is what the attempt cap counts and what the write-up quotes, and
+    the row is what the write-up quotes, and
     the event is what a reader watching the incident sees happen.
     """
     def assertion(dont_care_answer: AttemptAnswer) -> bool:

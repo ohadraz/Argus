@@ -18,7 +18,6 @@ from mitigation import deployed_again_since, propose_action
 from mitigation_contract import (
     RECOMMENDED_RATHER_THAN_TAKEN,
     Action,
-    Attempt,
     Circumstances,
     Refusal,
     the_identity_of,
@@ -50,15 +49,13 @@ def tier_gate_node(
     state: IncidentState,
     record_outcome: RecordOutcome,
     admit: Admit,
-    attempts_per_subject: int,
     has_come_back: HasComeBack,
     publisher: Publisher
 ) -> StateDelta:
     """Refuses to let an action reach its call unless it is pre-authorised, aimed
-    within the estate, inside the cap, confirmable, and for an incident that is not
-    over (spec §13).
+    within the estate, confirmable, and for an incident that is not over (spec §13).
 
-    Five questions rather than one, and the reason none of them is answered by
+    Four questions rather than one, and the reason none of them is answered by
     the code that performs the write: a guarantee enforced by the code it
     constrains is a convention, not a guarantee. The first two are the autonomy
     policy's (`mitigation.autonomy.admit`), a module of the Mitigator's package
@@ -68,7 +65,7 @@ def tier_gate_node(
     membership of the closed set of generic mitigations - a kind somebody
     declared and defended - and not any property of the particular action,
     however it is labelled, and then that it is aimed within the estate. The
-    other three are this walk's. An incident with no action at all has nothing
+    other two are this walk's. An incident with no action at all has nothing
     for this stage to admit.
 
     What this returns for an admitted action is nothing. The proof the policy
@@ -115,12 +112,9 @@ def tier_gate_node(
     subject came from the alert, so it was by construction something Argus was
     already acting on.
 
-    Admission is not the only question. A mitigation in the set may be applied
-    to one subject only so many times within one incident, because the risk a
-    repeatable mitigation carries is repetition rather than irreversibility: a
-    restart can be taken again and again, each one buying a few minutes, and a
-    restart loop is what operators actually guard against - with a limit, not
-    with an approval step.
+    Whether this incident has already taken the action is not asked here: a candidate
+    whose action was taken is passed over before anything is proposed for it
+    (`candidates.next_candidate`).
 
     Silently passing an ungated action would be the failure this node exists to
     make impossible; silently dropping it would leave an incident that simply
@@ -133,8 +127,6 @@ def tier_gate_node(
         admit,
         state.alert.service,
         state.evidence.dependencies,
-        state.history.attempts,
-        attempts_per_subject,
         candidate,
         # As the proposal node built them, so the gate says why nothing was
         # proposed from the record the proposal was made against.
@@ -269,8 +261,6 @@ def _why_the_action_cannot_proceed(action: Action | None,
                                    admit: Admit,
                                    alerting_service: str,
                                    dependencies: Sequence[ServiceDependency],
-                                   attempts: Sequence[Attempt],
-                                   attempts_per_subject: int,
                                    hypothesis: Hypothesis | None,
                                    circumstances: Circumstances,
                                    *,
@@ -285,8 +275,7 @@ def _why_the_action_cannot_proceed(action: Action | None,
     change the candidate named that the record does not hold, one that several recorded
     deploys made, a flag somebody has already put back, a record nobody could read,
     nothing to do about a cause that does have an answer, something to do that nobody
-    pre-authorised, something aimed at a service Argus may not touch, or something that
-    has already been done to this subject as often as it may be. Answered as the value, so
+    pre-authorised, or something aimed at a service Argus may not touch. Answered as the value, so
     that the sentence a reader sees is derived from it in one place rather than written
     here and matched on somewhere else.
 
@@ -304,10 +293,8 @@ def _why_the_action_cannot_proceed(action: Action | None,
     Nothing about an instance can put its kind in or out of the declared set,
     and an action that could answer for its own admissibility would be one that
     admits itself. The policy asks the kind and then where it is aimed, in the
-    order the questions narrow, and answers with whichever refused - and that is
-    asked before the cap, which narrows further: whether Argus does this sort of
-    thing at all, then whether it may do it *there*, then whether it has done it
-    there often enough already.
+    order the questions narrow, and answers with whichever refused: whether Argus
+    does this sort of thing at all, then whether it may do it *there*.
 
     The policy is a seam a test replaces, because one of its refusals cannot be
     reached any other way: every action type Argus has is in the declared set,
@@ -315,13 +302,9 @@ def _why_the_action_cannot_proceed(action: Action | None,
     - an admission is built by the policy alone - so replacing it never lets
     through what the real one would stop.
 
-    The cap is asked last of the questions about the action, because it is the
-    narrowest: it presumes an action that is admitted in general and asks only
-    whether *this* incident has had enough of it.
-
-    Confirmability is asked after all of them, because it is not a question
-    about the action at all. The kind may be pre-authorised, the subject Argus's
-    to touch, the cap nowhere near, and the action exactly right - and it still
+    Confirmability is asked after both, because it is not a question about the
+    action at all. The kind may be pre-authorised, the subject Argus's to touch,
+    and the action exactly right - and it still
     must not be taken if nothing would say afterwards whether it worked.
     Reporting that ahead of the others would tell somebody their register is
     fine and their declared set is fine about an action that was neither.
@@ -365,9 +348,6 @@ def _why_the_action_cannot_proceed(action: Action | None,
     if isinstance(admission, Refusal):
         return admission
 
-    if _times_already_tried(action, attempts) >= attempts_per_subject:
-        return Refusal.ALREADY_TRIED_ENOUGH
-
     unconfirmable = why_nothing_could_confirm(action.action_type,
                                               dated_by_the_alert=dated_by_the_alert,
                                               minutes_since_the_onset=minutes_since_the_onset)
@@ -376,20 +356,6 @@ def _why_the_action_cannot_proceed(action: Action | None,
         return unconfirmable
 
     return Refusal.THE_SERVICE_CAME_BACK if has_come_back() else None
-
-
-def _times_already_tried(action: Action, attempts: Sequence[Attempt]) -> int:
-    """How often this incident has already done this to this subject.
-
-    Both halves matter, which is why the comparison is against an identity
-    rather than against two fields. Per subject, because restarting one service
-    says nothing about whether another may be restarted - the blast radius of a
-    mitigation is the thing it acts on. And per kind, because a flag reverted
-    and a service restarted are different experiments that happen to share a
-    name in the record. Written as two comparisons, either half could be
-    dropped by an edit and the cap would go on looking like a cap.
-    """
-    return sum(1 for attempt in attempts if attempt.identity == the_identity_of(action))
 
 
 def route_after_gate(state: IncidentState) -> str:

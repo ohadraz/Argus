@@ -41,15 +41,6 @@ class MitigationSettings(DeclaredSettings):
         default=VERIFICATION_TIMEOUT_SECONDS, gt=0.0
     )
 
-    # How often one incident may apply one kind of mitigation to one subject.
-    # The control a repeatable mitigation needs: a restart can be taken again
-    # and again, each one buying a few minutes, and a restart loop is the
-    # failure mode operators actually guard against. One by default, and low on
-    # purpose - a second attempt on a subject the first did not fix is a
-    # hypothesis the evidence has already answered, and the walk has other
-    # candidates to spend its time on.
-    mitigation_attempts_per_subject: int = Field(default=1, gt=0)
-
     # How long after a flag is written it is in force on the service. Nothing for a
     # service that reads its flags on every request; for one that holds what it read,
     # as long as it holds it. The minutes in between are served under the old value,

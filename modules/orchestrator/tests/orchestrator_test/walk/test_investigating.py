@@ -985,8 +985,7 @@ def test_a_later_round_does_not_restart_a_service_it_already_restarted(
 ) -> None:
     # The same guard, for the kind of action it never used to cover. A leak is
     # described in fresh prose every round, so comparing the candidates found
-    # nothing alike and the walk would restart one service once per candidate -
-    # with the gate's cap as the only thing stopping it.
+    # nothing alike and the walk would restart one service once per candidate.
     a_round_after_the_restart = _an_investigating_incident().model_copy(
         update={"history": WhatWasLearnt(attempts=[_an_attempt_to(restarting(SOME_SERVICE))])}
     )

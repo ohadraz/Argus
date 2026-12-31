@@ -176,8 +176,8 @@ def test_a_restart_already_taken_disqualifies_a_candidate_worded_nothing_like_it
     # The gap the identity closed. Two rounds describe one leak in two sets of
     # words - "io-shop process heap" and "unbounded cache growth" - and a
     # restart addressed to the alert's service is the same experiment in both.
-    # Compared by the candidate's own subject nothing matched, and the gate's
-    # cap was all that stopped the walk restarting one service per candidate.
+    # Compared by the candidate's own subject nothing would match, and the walk
+    # would restart one service once per candidate.
     some_incident_id = a_new_id()
     restarting_the_shop = restarting(SOME_SERVICE)
 
@@ -200,7 +200,7 @@ def test_a_restart_already_taken_disqualifies_a_candidate_worded_nothing_like_it
 
 @pytest.mark.unit
 def test_the_same_subject_done_a_different_way_is_still_worth_trying() -> None:
-    # Both halves of the identity, or the cap answers a question nobody asked.
+    # Both halves of the identity, or a candidate is passed over for another's action.
     # Restarting io-shop says nothing about whether a flag of the same name may
     # be reverted: they are different experiments about the same cause.
     some_incident_id = a_new_id()

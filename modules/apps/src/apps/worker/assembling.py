@@ -654,7 +654,6 @@ def _the_mitigation(connections: Connections,
         # standing between a proposal and production is asked of something a
         # test can replace with a refusal.
         admit=admit,
-        attempts_per_subject=mitigation.mitigation_attempts_per_subject,
         # Over the reads and the thresholds the Mitigator judges a change by, so what a
         # service that came back looks like is one answer before the change and after it.
         has_come_back=lambda alert, onset, /: has_come_back(

@@ -644,8 +644,7 @@ class DiscardCacheEntries(ActionKind,
     `service` is what it is addressed to and what its identity is taken from. The
     keys are deliberately not part of that identity - the entries a check finds
     stale differ between one run and the next, so an identity carrying them would
-    make every attempt a new one and the cap on repeating a mitigation would
-    never be reached.
+    make every attempt a new one, and one incident would discard again and again.
     """
 
     action_type: Literal["discard-cache-entries"] = "discard-cache-entries"
@@ -658,8 +657,8 @@ class DiscardCacheEntries(ActionKind,
         # The service rather than the keys, and the keys are the reason to say
         # so. A subject is what an action is known by across attempts, and the
         # entries a check finds stale differ between one run and the next - so
-        # a subject carrying them would make every discard a different action
-        # and the cap on repeating one unreachable.
+        # a subject carrying them would make every discard a different action, and
+        # none would be known for one already taken.
         return self.service
 
     @property
@@ -702,8 +701,8 @@ class PinToAccelerator(ActionKind,
     recorded against the onset and never read at the moment of acting - what a
     platform says once the incident is under way is the very thing in question.
     It is not part of the action's identity, for the reason a discard's keys are
-    not: an identity carrying it would let one deployment be pinned once per card
-    under a cap meant to stop the same thing being done over and over.
+    not: an identity carrying it would let one incident pin one deployment once per
+    card, where it takes one action on one subject once.
 
     Like the scale-out and the autoscaler's pin, it carries **no undo
     descriptor**: what it replaces - the selector the deployment had, and whether

@@ -141,9 +141,6 @@ A_GENEROUS_BUDGET = recursion_limit(max_rounds=SOME_ROUND_BUDGET,
 # The span a resumed walk's metrics are read over, which no case here resumes
 # a walk to reach.
 DONT_CARE_METRICS_WINDOW_IN_MINUTES = 360
-# The cap is not what any case here turns on, and a walk that reaches it would
-# stop for a reason the test never asked about.
-EVERY_ATTEMPT_A_WALK_MAKES = 99
 
 # What a walk is noted doing, by the doubles that note it: waiting for people,
 # and writing the postmortem.
@@ -170,7 +167,6 @@ def collaborators(transition_incident: MagicMock) -> Collaborators:
         ),
         mitigation=MitigationPorts(
             admit=admit,
-            attempts_per_subject=EVERY_ATTEMPT_A_WALK_MAKES,
             has_come_back=lambda dont_care_alert, dont_care_onset, /: False,
             record_outcome=lambda *dont_care_args, **dont_care_keywords: None,
             attempts=Attempts(

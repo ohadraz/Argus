@@ -134,9 +134,9 @@ class Admitted[A: Action]:
     was answered. Nor pickled: a pickle is a row by another name, and the
     default one for a slotted class rebuilds it without the key.
 
-    Admission is the whole of what this says. The cap on attempts and whether
-    anything could confirm the action are the walk's questions, asked by its
-    gate before the action is taken; nothing here carries their answers.
+    Admission is the whole of what this says. Whether anything could confirm the
+    action is the walk's question, asked by its gate before the action is taken;
+    nothing here carries its answer.
     """
 
     __slots__ = ("_action",)

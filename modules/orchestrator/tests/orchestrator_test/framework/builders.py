@@ -154,7 +154,7 @@ def discarding(service: str) -> ActionIdentity:
     Addressed to the service and never to the keys, which is what the action
     kind's own subject says: the entries a check finds stale differ between one
     run and the next, so an identity carrying them would make every discard a
-    different action and the cap on repeating one unreachable.
+    different action, and none known for one already taken.
     """
     return an_identity(DISCARD_CACHE_ENTRIES, service)
 

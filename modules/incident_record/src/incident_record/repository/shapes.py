@@ -148,6 +148,13 @@ def from_before_a_newer_deploy_refused(raw: Stored) -> Stored:
     return raw
 
 
+def with_no_action_tried_too_often(raw: Stored) -> Stored:
+    """A postmortem stored while one of the reasons for refusing was that an action had been
+    tried often enough. None holds it: a candidate whose action was taken was always
+    passed over before anything could refuse it. As it was."""
+    return raw
+
+
 def of_no_said_urgency(raw: Stored) -> Stored:
     """An alert stored before an alert said how soon it is walked. It stands as it was
     written: an alert that says nothing of that is read as one whose sender said
@@ -164,7 +171,7 @@ RECORD_SHAPES: Final = Shapes(upcasters={
     POSTMORTEM: (narrowed_to_nothing, with_no_record_unread, with_no_metrics_unread,
                  with_its_facts_as_fields, with_the_memory_read,
                  with_no_flag_changed_only_since, with_no_service_back_first,
-                 from_before_a_newer_deploy_refused),
+                 from_before_a_newer_deploy_refused, with_no_action_tried_too_often),
     EXECUTIVE_SYNOPSIS: (),
     FIX_CLAIM: ()
 })
@@ -176,7 +183,7 @@ HELD_AT: Final[Mapping[str, tuple[int, str]]] = {
     ALERT: (2, "0690ba39edc6"),
     EVIDENCE: (1, "28e32a4597a3"),
     UNDO_DESCRIPTOR: (3, "a26e5837ebdc"),
-    POSTMORTEM: (9, "fe6f9acbbfae"),
+    POSTMORTEM: (10, "950990b804da"),
     EXECUTIVE_SYNOPSIS: (1, "55d5a18a4419"),
     FIX_CLAIM: (1, "a63010f6f5a1")
 }

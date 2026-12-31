@@ -232,13 +232,18 @@ def the_next_worth_trying(
     to it as evidence, but nothing obliges it to change its mind, and nothing
     should oblige the walk to keep acting on it either.
 
-    Matched on the action rather than on the candidate's own subject, which is
-    what it used to be. The two are alike for a flag - what the model blames is
-    the flag's name, and the action is addressed to that same name - and
-    unalike for anything addressed to a service, where the candidate holds
-    prose about the symptom. A restart already tried therefore disqualified
-    nothing, and the gate's cap was the only thing standing between the walk
-    and restarting the same service once per candidate.
+    That is the whole of what bounds repetition: one incident takes one action on
+    one subject once, and nothing after this asks again. What a repeatable
+    mitigation risks is not irreversibility but being repeated - a restart can be
+    taken again and again, each one buying a few minutes.
+
+    Matched on the action's identity - its kind and its subject as one value - rather
+    than on the candidate's own subject. The two subjects are alike for a flag - what
+    the model blames is the flag's name, and the action is addressed to that same
+    name - and unalike for anything addressed to a service, where the candidate holds
+    prose about the symptom. And both halves of the identity, since restarting one
+    service says nothing about whether another may be, and a flag put back and a
+    service restarted are different experiments.
 
     A third thing disqualifies one, and it is the only one that is not about the
     candidate at all: the platform its action would act through is not answering. Most

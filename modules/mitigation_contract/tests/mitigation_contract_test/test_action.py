@@ -151,8 +151,8 @@ def test_the_same_thing_done_twice_is_the_same_identity() -> None:
 def test_two_kinds_of_action_on_one_name_are_different_identities() -> None:
     # A service restarted and a flag reverted are different experiments that
     # happen to share a name in the record. An identity that was the subject
-    # alone would let a refuted restart demote a flag revert, and would let the
-    # cap on one kind spend the other's budget.
+    # alone would let a refuted restart demote a flag revert, and pass one over for
+    # the other.
     some_name_both_could_carry = "checkout"
 
     Scenario() \
@@ -493,8 +493,7 @@ def test_the_identity_of_a_discard_is_its_kind_and_its_service() -> None:
     # The keys are deliberately not part of it. Identity answers whether this
     # has been done before, and the entries a check finds stale differ between
     # one run and the next - so an identity carrying them would make every
-    # attempt a new one, and the cap that stops Argus discarding over and over
-    # would never be reached.
+    # attempt a new one, and nothing would stop Argus discarding over and over.
     Scenario() \
         .given(
             a_discard := _a_discard_of(SOME_OTHER_SERVICE)
@@ -645,7 +644,7 @@ def test_the_identity_of_a_pin_to_an_accelerator_is_its_kind_and_its_application
     # The card is deliberately not part of it, for the reason a discard's keys
     # are not: it is what this attempt was worked out to be, from a placement a
     # later round reads again - so a card in the identity would let the same
-    # deployment be pinned over and over under the cap, once per card.
+    # deployment be pinned over and over, once per card.
     Scenario() \
         .given(
             a_pin := PinToAccelerator(

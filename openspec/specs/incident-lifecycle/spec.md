@@ -346,8 +346,7 @@ The system SHALL include a node for every sub-agent the walk runs
 proposed action and the call that performs it, and SHALL refuse a candidate for
 which no action was proposed, and an action whose kind is not in the declared
 set of generic mitigations, that is addressed to a service outside the estate
-Argus may touch, that this incident has already applied to its subject as often
-as configured, whose result nothing could confirm, or whose incident is over - so
+Argus may touch, whose result nothing could confirm, or whose incident is over - so
 that the guarantee does not rest on the agent that performs the write also policing itself.
 
 #### Scenario: Graph shape matches the full FSM

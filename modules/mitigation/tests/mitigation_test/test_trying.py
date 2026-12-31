@@ -2353,13 +2353,11 @@ def _some_mitigation_settings() -> MitigationSettings:
 
     Every field is stated, so that nothing is read from the environment the
     suite runs in, and nothing here reads one: no case runs the real watch, so
-    the wait and the reporting lag are never reached, and nothing taken here
-    asks the gate for a second attempt. The watch a case stands in is handed
+    the wait and the reporting lag are never reached. The watch a case stands in is handed
     them, which is all they are for.
     """
     return as_handed(MitigationSettings)(
-        mitigation_verification_timeout_seconds=A_SHORT_WAIT_IN_SECONDS,
-        mitigation_attempts_per_subject=1
+        mitigation_verification_timeout_seconds=A_SHORT_WAIT_IN_SECONDS
     )
 
 

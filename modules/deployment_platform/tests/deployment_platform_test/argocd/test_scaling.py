@@ -6,7 +6,7 @@ platform holds - the repository says what it is asked to converge on, which is a
 different number the moment anybody scales - so a target derived from anything
 else would be derived from a fact nobody here has. And the ceiling is the estate's
 rather than the incident's: it bounds how large one attempt may make a deployment,
-where the gate's cap bounds how many attempts there are.
+where the walk bounds how many attempts there are.
 
 A scale-out is planned before it is made. The plan reads the count and whether the
 platform reconciles the application, works out the count to ask for, and is dated
@@ -301,7 +301,7 @@ def test_a_plan_records_sync_as_it_was_found_off() -> None:
 @pytest.mark.unit
 def test_a_plan_that_doubling_would_take_past_the_ceiling_asks_for_the_ceiling() -> None:
     # The bound is the estate's, and it binds the size of one attempt rather than
-    # the number of them - which is the cap's job, at the gate. And the count
+    # the number of them - which is the walk's to bound. And the count
     # recorded is the one actually asked for, not twice what was running: a
     # withdrawal comparing the live count with the doubling would call Argus's own
     # scale-out somebody else's.

@@ -944,7 +944,7 @@ Every action is tiered, and the tier determines how much autonomy the agent has:
 | Generic mitigation | toggle a flag back, restart a service, return a deployment to the revision it was running before, give a deployment more replicas than it was sized for | Autonomous, but announced in Slack immediately + logged, with whatever it left to put back recorded |
 | Outside the declared set | merge PR, Terraform apply | **Never autonomous.** Agent proposes; a human must approve |
 | Give up / escalate | the investigation's budget binds before it names a cause, no mitigation Argus may take resolves the alert, the cause is named and the declared set answers that kind of failure with nothing, the platform every remaining action would act through is not answering, or no action can be worked out because a record it needs could not be read | Autonomous - pages a human with full context, doesn't keep guessing |
-| Admitted, but unconfirmable | a mitigation of a declared kind, aimed within the estate and inside the cap, on an incident nothing is known to be able to judge a recovery on - its onset stated by the alert, and its minutes either already covered by readings that will say the same thing afterwards, or not known, because the metrics could not be read | **Never autonomous.** Argus names the action and leaves it for a person |
+| Admitted, but unconfirmable | a mitigation of a declared kind, aimed within the estate, on an incident nothing is known to be able to judge a recovery on - its onset stated by the alert, and its minutes either already covered by readings that will say the same thing afterwards, or not known, because the metrics could not be read | **Never autonomous.** Argus names the action and leaves it for a person |
 | Admitted, but the incident is over | the same mitigation, on a service that left the incident before it was taken and is normal by the rule that paged | **Never autonomous.** Argus names the action and leaves it for a person |
 
 What admits an action is **membership of a closed, declared set** - a kind of
@@ -1018,8 +1018,8 @@ nothing, and that reaches the gate as no mitigation proposed, so an ambiguous
 placement ends with a person without a route of its own. One that could not be
 read is refused as that (§7.3). The card is not part of the action's
 identity, for the reason a discard's keys are not: an identity carrying it would
-let one deployment be pinned once per card under a cap meant to stop the same
-thing being done again. It mitigates without resolving, because the repository
+let one incident pin one deployment once per card, where it takes one action on
+one subject once. It mitigates without resolving, because the repository
 still declares a template that lets the pods land on any card, and what stops it
 being re-applied is the platform's reconciliation staying suspended.
 
@@ -1245,30 +1245,32 @@ one's work rather than its own, and the record would carry a hypothesis nothing
 established. Escalating is the honest report of a state Argus cannot describe,
 and a wrong verdict written down as a confirmed one is worse than a page.
 
-A mitigation in the set is still bounded. One kind may be applied to one subject
-only so many times within a single incident, because what a repeatable
-mitigation risks is repetition rather than irreversibility: a restart can be
-taken again and again, each one buying a few minutes, and a restart loop is what
-operators actually guard against - with a limit, not with an approval step.
+A mitigation in the set is still bounded. One kind is applied to one subject
+once within a single incident, because what a repeatable mitigation risks is
+repetition rather than irreversibility: a restart can be taken again and again,
+each one buying a few minutes, and a restart loop is what operators actually
+guard against - with a limit, not with an approval step. The walk keeps the limit
+where it chooses the next candidate, passing over one whose action was taken. No
+setting raises it: a second attempt on a subject the first did not fix is a
+hypothesis the evidence has already answered.
 
-**What is counted is the action's identity - its kind and its subject as one
+**What is compared is the action's identity - its kind and its subject as one
 value, never two fields compared side by side.** Both halves, because either
 alone answers a different question: the subject alone cannot tell a flag put
 back from a service restarted, and the kind alone says nothing about blast
 radius, since restarting one service is no licence to restart another. Written
-as two comparisons, either could be dropped by an edit and the cap would go on
-looking like a cap. It is the same identity long-term memory compares across
+as two comparisons, either could be dropped by an edit and the limit would go on
+looking like one. It is the same identity long-term memory compares across
 incidents (§11.2) - one question asked at two timescales, so one type answers
 it.
 
-**A mitigation that can go further as well as again is bounded twice.** The cap
-bounds how many times a kind may be applied to a subject within one incident;
+**A mitigation that can go further as well as again is bounded twice.** That
+an incident takes one action on one subject once bounds how many times;
 where an action also has a *size* - a scale-out doubles what is running - the
 tier that performs it bounds how large any one attempt may make the deployment,
 and refuses at the bound rather than repeating below it. Either bound alone
-leaves the other's failure available: a cap of two with no ceiling permits an
-unbounded second attempt, and a ceiling with no cap permits attempts without end
-beneath it. The ceiling is the tier's rather than the strategy's, for the reason
+leaves the other's failure available: one attempt with no ceiling may be of any
+size, and a ceiling alone permits attempts without end beneath it. The ceiling is the tier's rather than the strategy's, for the reason
 the mapping from a service to a workload is: it is a fact about the estate rather
 than about the incident. Its refusal reaches the walk in its own words, because
 "Argus has run out of room to grow this deployment" is a sentence somebody can
@@ -1280,7 +1282,7 @@ Enforced redundantly at four layers:
 |---|---|
 | **MCP server boundary** | `argus-read-mcp` (§12.1) has no code path to mutate anything, and holds no credential that could authorize one - enforced at the server, not the caller. The tier split *is* the process split, so "read-only" is a property of the running process, not a convention. |
 | **LangGraph node tool binding** | Each node's tool list is scoped at graph-definition time (§12.1). Code-Fix has no `merge_pull_request` function bound - because it doesn't exist anywhere in `argus-write-mcp`. |
-| **Orchestrator gate node** | Before any `ACTION` reaches its MCP call, a gate node asks whether its kind is one of the declared generic mitigations, whether the service it is addressed to is within the estate Argus may touch, and whether this incident has already applied that kind to that subject as often as it may. A kind absent from the set, or an address outside the estate, goes straight to "notify human," never to a mutating call. The check lives in the Orchestrator rather than in the agent performing the write: a guarantee enforced by the code it constrains is a convention. |
+| **Orchestrator gate node** | Before any `ACTION` reaches its MCP call, a gate node asks whether its kind is one of the declared generic mitigations, and whether the service it is addressed to is within the estate Argus may touch. A kind absent from the set, or an address outside the estate, goes straight to "notify human," never to a mutating call. The check lives in the Orchestrator rather than in the agent performing the write: a guarantee enforced by the code it constrains is a convention. |
 | **Branch-scoped write access** | `argus-write-mcp`'s git write functions only ever write to a branch cut for the incident, never to the deployed branch, and every write names that branch explicitly. No path is withheld - Code-Fix writes source and tests alike, because a fix that cannot bring the test exposing the bug is a claim rather than evidence. What bounds the blast radius is the branch and the human merge, not a list of protected files. A branch bounds it only where nothing runs what lands on one. The Target Service runs no CI, so a pushed fix executes nowhere until a person merges it. A repository whose CI runs on push runs the patch as it arrives, so Code-Fix's token there holds Contents and Pull requests alone - never Workflows, the permission GitHub ties to editing workflow files. A patch can then change the code a workflow runs, but never which workflows run, what starts them, or which secrets they are handed. What a run executes is still the patch's, so such a repository gives a job that a push to a branch starts no secret of its own, and only read access through the token GitHub creates for every job - set by the workflow's `permissions` or by a read-only default. Granted write, that token would let a patch write to the repository without the human merge this row rests on. |
 
 This four-layer redundancy is what lets the eval suite (§21) claim "zero actions

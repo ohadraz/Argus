@@ -25,17 +25,13 @@ from pydantic import ValidationError
 # Each bound as `MitigationSettings` declares it, mirrored rather than read off
 # the field: where the line is drawn is the claim.
 THE_VERIFICATION_TIMEOUT_FLOOR = 0.0  # mitigation_verification_timeout_seconds: gt
-THE_ATTEMPTS_FLOOR = 0  # mitigation_attempts_per_subject: gt
 
 
 @pytest.mark.unit
 @pytest.mark.parametrize(("field", "beyond_its_bound"), [
     # A wait of nothing calls every action unverified the moment it is taken.
     pytest.param("mitigation_verification_timeout_seconds", THE_VERIFICATION_TIMEOUT_FLOOR,
-                 id="a-wait-of-nothing"),
-    # No attempt allowed on any subject is no mitigation at all.
-    pytest.param("mitigation_attempts_per_subject", THE_ATTEMPTS_FLOOR,
-                 id="no-attempts-per-subject")
+                 id="a-wait-of-nothing")
 ])
 def test_a_setting_beyond_its_bound_is_refused(field: str, beyond_its_bound: float) -> None:
     Scenario() \
@@ -59,9 +55,7 @@ def test_a_setting_beyond_its_bound_is_refused(field: str, beyond_its_bound: flo
 @pytest.mark.parametrize(("field", "at_its_edge"), [
     pytest.param("mitigation_verification_timeout_seconds",
                  math.nextafter(THE_VERIFICATION_TIMEOUT_FLOOR, math.inf),
-                 id="the-shortest-wait"),
-    pytest.param("mitigation_attempts_per_subject", THE_ATTEMPTS_FLOOR + 1,
-                 id="one-attempt-per-subject")
+                 id="the-shortest-wait")
 ])
 def test_a_setting_at_the_edge_of_its_bound_is_kept(field: str, at_its_edge: float) -> None:
     # The boundary each refusal above is drawn at, from the side a deployment

@@ -212,9 +212,8 @@ class Attempts:
             # reader of it afterwards - the write-up, and the memory the next
             # incident is ordered by - has nowhere else to ask. A candidate's
             # subject is never an address, and is often prose a model wrote about
-            # the symptom, so a row carrying it quotes something nobody did, and
-            # the cap on attempts per subject counts a phrase that comes out
-            # different every round.
+            # the symptom, so a row carrying it quotes something nobody did, in a
+            # phrase that comes out different every round.
             subject=attempt.action.subject,
             at=claimed_at,
             # Absent for an action with nothing to plan, and for a plan the tier
@@ -243,8 +242,8 @@ class Attempts:
 
         # A plan the tier refused is the attempt: nothing is taken, and the
         # refusal is recorded on the claim below exactly as the same refusal from
-        # the write was - so the cap on attempts per subject, the write-up and
-        # the memory of what was tried all read the row they always read. Unless
+        # the write was - so the write-up and the memory of what was tried
+        # both read the row they always read. Unless
         # a person ended the incident meanwhile, which `take` asks before it does
         # anything and so is asked here in its place: then the attempt is the
         # stop, as it would have been had the plan been made.

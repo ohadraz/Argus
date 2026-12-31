@@ -15,8 +15,8 @@ to know which of those happened, and so does anything counting how often a
 boundary is what stopped a walk.
 
 They are also not equally a reason to change anything. One asks for more
-evidence, one asks whether a kind of action should be pre-authorised, one asks
-whether a register entry is right, and one is a cap doing exactly its job.
+evidence, one asks whether a kind of action should be pre-authorised, and one asks
+whether a register entry is right.
 
 Here rather than beside the gate, for the reason `Verdict` is here: the gate
 names it, the published event carries it, and a vocabulary kept inside one of
@@ -101,11 +101,6 @@ class Refusal(StrEnum):
     # generic mitigations is closed, and a kind absent from it is one nobody has
     # argued for rather than one that happens not to be listed yet.
     NOT_A_GENERIC_MITIGATION = "not-a-generic-mitigation"
-    # This has been done to this subject as often as the incident allows. The
-    # control a repeatable mitigation actually needs: the failure mode of a
-    # restart is repetition, not irreversibility, and a restart loop is what a
-    # cap exists to stop.
-    ALREADY_TRIED_ENOUGH = "already-tried-enough"
     # There is something to do, its kind is pre-authorised, and the service it
     # is addressed to is not one Argus may touch. The only refusal that is about
     # the *instance* rather than the kind, and it exists because a mitigation
@@ -170,8 +165,7 @@ RECOMMENDED_RATHER_THAN_TAKEN: Final = frozenset({
 # the review all say it in - three spellings of one reason read as three
 # reasons. Each carries its own subject, so it reads after "Refused to act - ",
 # as a row on its own, and as a review's reason, where no line before it lends
-# a bare "it" or "the action" a meaning. The cap says "the action" alone: the
-# review never shows it, and "would test" is wrong of a candidate that was.
+# a bare "it" or "the action" a meaning.
 _WHY_IT_WAS_REFUSED = {
     # Said as what was missing rather than as what did not happen. "No
     # mitigation was proposed" reads as Argus having none for the candidate,
@@ -222,11 +216,6 @@ _WHY_IT_WAS_REFUSED = {
     # The kind, because the kind is what somebody widens.
     Refusal.NOT_A_GENERIC_MITIGATION: "the action that would test the candidate is not "
                                       "of a kind Argus may take unasked",
-    # The cap, said as the count it is rather than as a failure. A reader who
-    # took this for something going wrong would look for a fault; what happened
-    # is a control working.
-    Refusal.ALREADY_TRIED_ENOUGH: "the action has already been tried on this subject as "
-                                  "often as the incident allows",
     # Said as the estate rather than as the action, because that is the half
     # somebody can correct. The kind was fine and the address was not, and a
     # reader who read this as "Argus may not do that" would go looking at the

@@ -57,7 +57,7 @@ The walk SHALL leave its search for a mitigation when no untried candidate that 
 - **THEN** that candidate is tried
 
 ### Requirement: The walk has no overall attempt cap
-The system SHALL NOT limit the number of attempts across an incident by a configured count. The candidate set is bounded by the evidence and the number of rounds is bounded by the configured round budget, so the walk is finite by construction. What SHALL be capped is how often one incident applies one kind of mitigation to one subject (`mitigation_attempts_per_subject`, one by default): an action past that cap is refused at the tier gate.
+The system SHALL NOT limit the number of attempts across an incident by a configured count. The candidate set is bounded by the evidence and the number of rounds is bounded by the configured round budget, so the walk is finite by construction. One incident SHALL apply one kind of mitigation to one subject once: a candidate whose action it has already taken is passed over, and no configured number changes that.
 
 #### Scenario: A long walk is not cut short
 - **GIVEN** an incident whose rounds keep naming untried candidates within the round budget

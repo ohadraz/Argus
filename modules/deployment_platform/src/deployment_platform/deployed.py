@@ -17,10 +17,8 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 # How far one scale-out may take a deployment, and how high a pin may raise an
 # autoscaler's floor, where nothing is declared: two doublings past the three replicas
-# the demo's one service is deployed with. It bounds the *size* of an attempt where the
-# gate's cap bounds the *number* of them, and either alone leaves the other's failure
-# available: a cap of two with no ceiling permits an unbounded second attempt, and a
-# ceiling with no cap permits attempts without end below it.
+# the demo's one service is deployed with. It bounds the *size* of an attempt, where the
+# walk bounds the *number* of them by taking one action on one subject once.
 _THE_MOST_UNLESS_DECLARED: Final = 12
 
 

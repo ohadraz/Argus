@@ -5,7 +5,7 @@ What admits an action Argus may take without asking: membership of a
 declared, closed set of generic mitigations, decided by the action's kind
 rather than by whether the change could be put back. The undo descriptor
 keeps its job - unwinding a refuted or withdrawn change - and a repeatable
-mitigation is bounded by a cap rather than by an approval step.
+mitigation is bounded by being taken once rather than by an approval step.
 ## Requirements
 ### Requirement: Autonomy is decided by membership of a closed set of mitigations
 The system SHALL take an action without human approval only when that action's
@@ -63,24 +63,23 @@ record.
 - **THEN** no undo is attempted, and the absence is recorded as having nothing
   to put back rather than as a failure to put it back
 
-### Requirement: A mitigation that can be repeated is bounded by a cap
-The system SHALL bound how many times one kind of generic mitigation may be
-applied to one subject within one incident, and SHALL refuse further attempts
-once the bound is reached. The risk a repeatable mitigation carries is
-repetition rather than irreversibility - a restart loop is the recognised
-failure mode, and the control real operators use for it is a limit, not an
-approval step.
+### Requirement: One incident takes one action on one subject once
+The system SHALL apply one kind of generic mitigation to one subject at most once
+within one incident, and SHALL pass over a candidate whose action has already been
+taken. The risk a repeatable mitigation carries is repetition rather than
+irreversibility - a restart loop is the recognised failure mode, and the control real
+operators use for it is a limit, not an approval step. The limit SHALL be kept in one
+place, where the next candidate is chosen, and SHALL NOT be configured.
 
-#### Scenario: A repeated mitigation is refused once the cap is reached
-- **GIVEN** an incident in which a mitigation has already been applied to a
-  subject as many times as the configured cap allows
-- **WHEN** the same mitigation is proposed again for that subject
-- **THEN** it is refused, the refusal names the cap, and the walk moves on to
-  another candidate or escalates
+#### Scenario: A mitigation already taken is not taken again
+- **GIVEN** an incident in which a mitigation has already been applied to a subject
+- **WHEN** a later candidate yields the same mitigation for that subject
+- **THEN** the candidate is passed over, and the walk moves on to another candidate,
+  another round or its end
 
-#### Scenario: The cap is per incident and per subject
-- **GIVEN** a mitigation applied to one subject up to its cap
-- **WHEN** the same mitigation is proposed for a different subject in the same
+#### Scenario: Another subject is another action
+- **GIVEN** a mitigation already applied to one subject
+- **WHEN** a candidate yields the same mitigation for a different subject in the same
   incident
 - **THEN** it is allowed
 
@@ -234,20 +233,19 @@ fact about the kind answers any of those.
 - **THEN** the bound does not refuse it, whether or not the catalogue holds an
   entry for that service
 
-### Requirement: A mitigation with a magnitude is bounded by a ceiling as well as by a cap
+### Requirement: A mitigation with a magnitude is bounded by a ceiling as well
 The system SHALL bound how far one application of a mitigation may go, for any
 mitigation whose effect is a quantity rather than a state. The bound SHALL be
 held by the tier that performs the action, because it is a fact about the estate
 rather than about the incident, and SHALL be refused rather than exceeded.
 
-It is a second bound and not a restatement of the cap. The cap bounds how many
-times a repeatable mitigation may be applied to one subject within one incident;
-this bounds how large any single application may be. Either alone leaves the
-other's failure mode available - a cap of two with no ceiling permits an
-unbounded second attempt, and a ceiling with no cap permits attempts without end
-below it.
+It is a second bound and not a restatement of the first. That one incident takes one
+action on one subject once bounds how many applications there are; this bounds how
+large the one may be. Either alone leaves the other's failure mode available - one
+attempt with no ceiling may be of any size, and a ceiling alone permits attempts
+without end below it.
 
-Every mitigation that restores a state needs only the cap, because the state it
+Every mitigation that restores a state needs only the first, because the state it
 restores is the bound: a flag has two positions and a revision was already
 deployed. A mitigation that adds capacity has no such natural limit, which is
 what makes the second bound necessary rather than symmetrical.
@@ -267,7 +265,7 @@ what makes the second bound necessary rather than symmetrical.
 #### Scenario: A state-restoring mitigation is unaffected
 - **GIVEN** a mitigation that puts a state back rather than changing a quantity
 - **WHEN** it is proposed
-- **THEN** only the cap is consulted, and no ceiling is required of it
+- **THEN** no ceiling is required of it
 
 ### Requirement: The declared set admits an action that removes a derived copy
 

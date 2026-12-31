@@ -148,8 +148,7 @@ def review_of(document: PostmortemDocument,
 # back first is one as well: Argus had nothing left to undo. So is a flag that
 # changed only since the incident began, whose earlier change is a person's to find. Not
 # `NO_MITIGATION_PROPOSED`, which is evidence missing - an analysis short of what
-# it needed - nor `ALREADY_TRIED_ENOUGH`, which follows a test rather than
-# standing in for one. One the metrics could not be read for is one: the action
+# it needed. One the metrics could not be read for is one: the action
 # stands, and a person can take it. So is one the service came back before. The claim's
 # refusal is one too: another change of Argus's to the subject may still stand, and
 # Argus does not act beside it.

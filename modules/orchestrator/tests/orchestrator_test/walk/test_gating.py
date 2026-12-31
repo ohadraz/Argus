@@ -51,7 +51,6 @@ from investigation_contract import (
 from mitigation import propose_action
 from mitigation.autonomy import admit
 from mitigation_contract import (
-    RESTART_SERVICE,
     REVERT_FEATURE_FLAG,
     Action,
     ActionIdentity,
@@ -102,9 +101,6 @@ from orchestrator_test.framework.builders import (
 
 DONT_CARE_FLAG = "dont-care-flag"
 DONT_CARE_SERVICE = "dont-care-service"
-# How many attempts a subject is allowed where a case is about something else:
-# none of those incidents has tried anything yet, so no cap above zero can bind.
-DONT_CARE_ATTEMPT_CAP = 1
 
 
 @pytest.mark.unit
@@ -316,138 +312,6 @@ def test_an_incident_whose_mode_nothing_answers_stops_trying_candidates() -> Non
         ) \
         .when(lambda: route_after_gate(an_incident_nothing_answers)) \
         .then(the_route_is(FIXING_ROUTE))
-
-
-@pytest.mark.unit
-def test_a_mitigation_already_tried_on_this_subject_as_often_as_allowed_is_refused(
-    record_outcome: MagicMock
-) -> None:
-    # The risk a repeatable mitigation carries is repetition, not
-    # irreversibility. A restart loop is what operators actually guard against,
-    # and it is guarded with a limit rather than an approval step: nobody is
-    # woken to approve the second restart of a service that did not come back.
-    published: list[IncidentEvent] = []
-    some_leaking_service = "kuki-service"
-
-    Scenario() \
-        .given(
-            an_incident_that_already_restarted_it := _a_mitigating_incident(
-                proposing=_a_proposed_restart(some_leaking_service),
-                already_tried=[_an_attempt_to(RESTART_SERVICE, some_leaking_service)]
-            )
-        ) \
-        .when(lambda: tier_gate_node(an_incident_that_already_restarted_it,
-                                     record_outcome=record_outcome,
-                                     admit=_a_kind_argus_may_take(),
-                                     **_gated_with(attempts_per_subject=1,
-                                                   publisher=published.append))) \
-        .then(all_of(_the_action_was_cleared(),
-                     _nothing_was_narrated(),
-                     _the_refusal_was_published(Refusal.ALREADY_TRIED_ENOUGH,
-                                                published)))
-
-
-@pytest.mark.unit
-def test_an_allowance_of_two_lets_the_second_attempt_through(
-    record_outcome: MagicMock
-) -> None:
-    # The cap is a number, not a rule against trying twice. A deployment that
-    # has decided a second restart is worth the noise says so in its
-    # configuration, and the gate reads it rather than holding an opinion.
-    some_leaking_service = "kuki-service"
-
-    Scenario() \
-        .given(
-            an_incident_that_already_restarted_it := _a_mitigating_incident(
-                proposing=_a_proposed_restart(some_leaking_service),
-                already_tried=[_an_attempt_to(RESTART_SERVICE, some_leaking_service)]
-            )
-        ) \
-        .when(lambda: tier_gate_node(an_incident_that_already_restarted_it,
-                                     record_outcome=record_outcome,
-                                     admit=_a_kind_argus_may_take(),
-                                     **_gated_with(attempts_per_subject=2))) \
-        .then(all_of(_the_gate_changed_nothing(),
-                     _no_outcome_was_recorded(record_outcome)))
-
-
-@pytest.mark.unit
-def test_restarting_one_service_does_not_spend_another_services_allowance(
-    record_outcome: MagicMock
-) -> None:
-    # The blast radius of a mitigation is the thing it acts on. A cap counted
-    # across the incident rather than per subject would let one unlucky service
-    # use up what every other service in the incident was owed.
-    some_leaking_service = "kuki-service"
-    another_service_entirely = "kuki-payments"
-
-    Scenario() \
-        .given(
-            an_incident_that_restarted_something_else := _a_mitigating_incident(
-                proposing=_a_proposed_restart(some_leaking_service),
-                already_tried=[_an_attempt_to(RESTART_SERVICE, another_service_entirely)]
-            )
-        ) \
-        .when(lambda: tier_gate_node(an_incident_that_restarted_something_else,
-                                     record_outcome=record_outcome,
-                                     admit=_a_kind_argus_may_take(),
-                                     **_gated_with(attempts_per_subject=1))) \
-        .then(all_of(_the_gate_changed_nothing(),
-                     _no_outcome_was_recorded(record_outcome)))
-
-
-@pytest.mark.unit
-def test_a_mitigation_of_another_kind_on_the_same_subject_does_not_spend_it(
-    record_outcome: MagicMock
-) -> None:
-    # A flag reverted and a service restarted are different experiments that
-    # happen to name the same thing. Counted together, a flag that had already
-    # been tried would refuse the first restart the incident ever asked for.
-    some_leaking_service = "kuki-service"
-
-    Scenario() \
-        .given(
-            an_incident_that_already_moved_a_flag := _a_mitigating_incident(
-                proposing=_a_proposed_restart(some_leaking_service),
-                already_tried=[
-                    _an_attempt_to(REVERT_FEATURE_FLAG, some_leaking_service)
-                ]
-            )
-        ) \
-        .when(lambda: tier_gate_node(an_incident_that_already_moved_a_flag,
-                                     record_outcome=record_outcome,
-                                     admit=_a_kind_argus_may_take(),
-                                     **_gated_with(attempts_per_subject=1))) \
-        .then(all_of(_the_gate_changed_nothing(),
-                     _no_outcome_was_recorded(record_outcome)))
-
-
-@pytest.mark.unit
-def test_a_candidate_refused_for_having_been_tried_enough_says_so_in_its_row(
-    record_outcome: MagicMock
-) -> None:
-    # Three rejections reach the same status for different reasons, and the
-    # row is where a human finds out which. "Nobody authorised this" and "this
-    # has been tried already" call for quite different next moves.
-    some_leaking_service = "kuki-service"
-
-    Scenario() \
-        .given(
-            some_candidate := a_determined_hypothesis(a_new_id()),
-            an_incident_that_already_restarted_it := _a_mitigating_incident(
-                proposing=_a_proposed_restart(some_leaking_service),
-                about=some_candidate,
-                already_tried=[_an_attempt_to(RESTART_SERVICE, some_leaking_service)]
-            )
-        ) \
-        .when(lambda: tier_gate_node(an_incident_that_already_restarted_it,
-                                     record_outcome=record_outcome,
-                                     admit=_a_kind_argus_may_take(),
-                                     **_gated_with(attempts_per_subject=1))) \
-        .then(_the_candidate_was_recorded_as_untried(
-            some_candidate,
-            why_it_was_refused(Refusal.ALREADY_TRIED_ENOUGH),
-            record_outcome))
 
 
 @pytest.mark.unit
@@ -849,8 +713,8 @@ def test_an_action_nothing_could_confirm_is_refused(
     record_outcome: MagicMock
 ) -> None:
     # The one refusal that is not a judgement on the action. The kind is
-    # pre-authorised, the subject is Argus's to touch, the cap is nowhere near -
-    # and the action may well be exactly right. What stops it is that nothing
+    # pre-authorised, the subject is Argus's to touch, and
+    # the action may well be exactly right. What stops it is that nothing
     # would say afterwards whether it worked.
     #
     # Read off how the incident was dated. An onset stated by the alert means
@@ -1375,7 +1239,6 @@ class _GatedWith(TypedDict):
     """What the gate is asked with, beside the incident, the policy it answers by
     and where an outcome is written down."""
 
-    attempts_per_subject: int
     has_come_back: ports.HasComeBack
     publisher: Publisher
 
@@ -1383,17 +1246,15 @@ class _GatedWith(TypedDict):
 class _Instead(TypedDict, total=False):
     """Any of `_GatedWith`, named by a case that asks the gate with it instead."""
 
-    attempts_per_subject: int
     has_come_back: ports.HasComeBack
     publisher: Publisher
 
 
 def _gated_with(**instead: Unpack[_Instead]) -> _GatedWith:
-    """What the gate is asked with, as a case about something else needs it: a cap
-    its incident is below, a service still in its incident, and a publisher nobody
-    reads. A case names what it asks with instead."""
-    built = _GatedWith(attempts_per_subject=DONT_CARE_ATTEMPT_CAP,
-                       has_come_back=_a_service_that(came_back=False),
+    """What the gate is asked with, as a case about something else needs it: a
+    service still in its incident, and a publisher nobody reads. A case names what it
+    asks with instead."""
+    built = _GatedWith(has_come_back=_a_service_that(came_back=False),
                        publisher=create_autospec(Publisher, instance=True))
     built.update(instead)
 
@@ -1490,7 +1351,7 @@ def _a_proposed_discard(service: str = DONT_CARE_SERVICE) -> Action:
 
 
 def _a_proposed_restart(service: str = DONT_CARE_SERVICE) -> Action:
-    """The repeatable mitigation, which is what the cap is really about.
+    """The repeatable mitigation, as a case about any action proposes it.
 
     A restart can be taken again and again, each one buying a few minutes, and
     nothing about the action itself says it has been taken before.

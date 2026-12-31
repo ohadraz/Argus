@@ -52,9 +52,6 @@ from mitigation_contract import Refusal, why_it_was_refused
     (Refusal.NOT_A_GENERIC_MITIGATION,
      "the action that would test the candidate is not of a kind Argus may take "
      "unasked"),
-    (Refusal.ALREADY_TRIED_ENOUGH,
-     "the action has already been tried on this subject as often as the incident "
-     "allows"),
     (Refusal.OUTSIDE_WHAT_ARGUS_MAY_TOUCH,
      "the action that would test the candidate is addressed to a service outside "
      "the estate Argus may act on"),
@@ -76,14 +73,12 @@ from mitigation_contract import Refusal, why_it_was_refused
         "flag-history-not-read", "deploy-history-not-read", "neither-history-read",
         "placement-not-read",
         "somebody-elses-service", "would-undo-a-meant-change", "not-a-generic-mitigation",
-        "already-tried-enough", "outside-what-argus-may-touch", "nothing-could-confirm-it",
+        "outside-what-argus-may-touch", "nothing-could-confirm-it",
         "metrics-not-read", "the-service-came-back", "subject-already-open"])
 def test_each_refusal_is_said_in_its_one_sentence(refusal: Refusal, said: str) -> None:
     # Every one the review can show names what it is about - "the candidate",
     # "the action that would test the candidate" - because a review's reason
-    # has no line before it to lend a bare "it" or "the action" a meaning. The
-    # cap is the exception: the review never shows it, and "would test" is
-    # wrong of a candidate that was tested.
+    # has no line before it to lend a bare "it" or "the action" a meaning.
     #
     # Those that reach the gate with no action say what was missing, or that
     # nothing is left to undo, rather than that nothing was proposed. Told "no

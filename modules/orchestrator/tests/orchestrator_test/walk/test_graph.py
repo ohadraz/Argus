@@ -144,10 +144,9 @@ EVERY_EDGE_IN_THE_WALK: frozenset[Edge] = frozenset({
     (SYNOPSIS_NODE, END)
 })
 
-# The two collaborators that are numbers rather than calls, which no case here
-# reads: the graph's shape does not depend on either.
+# The one collaborator that is a number rather than a call, which no case here
+# reads: the graph's shape does not depend on it.
 DONT_CARE_ROUNDS = 3
-DONT_CARE_ATTEMPTS = 2
 
 SOME_WALKS_THREAD: RunnableConfig = {"configurable": {"thread_id": "some-incident"}}
 
@@ -274,8 +273,7 @@ def _a_graph_over_stand_ins(
     """
     return build_graph(checkpointer or MemorySaver(), Collaborators(
         investigation=_never_asked_anything(InvestigationPorts),
-        mitigation=_never_asked_anything(MitigationPorts,
-                                         attempts_per_subject=DONT_CARE_ATTEMPTS),
+        mitigation=_never_asked_anything(MitigationPorts),
         fix=_never_asked_anything(FixPorts),
         closing=_never_asked_anything(ClosingPorts),
         walk=_never_asked_anything(WalkPorts, max_rounds=DONT_CARE_ROUNDS)
