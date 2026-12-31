@@ -984,15 +984,16 @@ name = "what reads the wire is what carries it: the tiers' clients, their server
 type = "protected"
 # A refusal is decided on in the domain's words, never the wire's. A write tool
 # refuses with `mitigation_contract.ChangeRefused`, and the write tier's client
-# raises the same refusal on the other side of the call: the Mitigator, the
+# raises the same refusal on the other side of the call; between the two it is the
+# transport's own `CallRefused`, which carries it unread. The Mitigator, the
 # walk, the tools that make a change and the deployment platform's adapter,
 # which makes the platform's, decide on what was refused, never on how the
 # refusal travelled. So moving a tier in-process changes the codec and nothing
 # that decides.
 #
 # What carries a call is the two clients, the read server's `server`, and the
-# write server's own with its fence and the two modules that read a call's meta
-# keys. A server is named by the module and not by the package, so that a tool
+# write server's own with its fence, the two modules that read a call's meta
+# keys and the one that says what its refusals are on the wire. A server is named by the module and not by the package, so that a tool
 # which came to read the wire is refused. The roots take each tier's endpoint
 # from the transport.
 protected_modules = ["mcp_transport"]
@@ -1003,9 +1004,25 @@ allowed_importers = [
     "write_mcp_client",
     "write_mcp_server.fencing",
     "write_mcp_server.marking",
+    "write_mcp_server.refusal_on_the_wire",
     "write_mcp_server.refusing",
     "write_mcp_server.server",
 ]
+
+[[tool.importlinter.contracts]]
+name = "mcp_transport carries a call and knows only the kernel"
+type = "forbidden"
+source_modules = ["mcp_transport"]
+forbidden_modules = ["*"]
+# Both tiers and both their clients install this, so whatever it imported all four
+# would, and a context's contract least of all: the read tier once answered a refusal
+# in the words of a change, though it makes none. A refusal is carried unread, and how
+# long a change is waited for is the write tier's client's to say.
+ignore_imports = [
+    "mcp_transport.** -> core.**",
+    "mcp_transport.** -> core",
+]
+unmatched_ignore_imports_alerting = "warn"
 
 [[tool.importlinter.contracts]]
 name = "the write server reads neither the service's logs nor its register"

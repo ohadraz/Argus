@@ -20,7 +20,7 @@ refused too, before it runs - but without saying it left nothing, since the
 change asking may be that same one asked again, and the first may have landed.
 
 Every refusal here is one the tier foresaw, and is raised as a `ChangeRefused`,
-which the server answers itself with the refusal whole (`TracedMCPServer`):
+which the server answers itself with the refusal whole (`refusal_on_the_wire`):
 nothing reaches the SDK to be logged as a crash. The call's span says it
 failed with `ChangeRefused`, which of the refusals it was being in the refusal.
 
@@ -64,7 +64,7 @@ from core import Fence, said_in_its_words
 from incident_record import ChangeInFlight, run_queue_on
 from mcp.server.mcpserver import Context
 from mcp.types import CallToolResult, InputRequiredResult
-from mcp_transport import FENCE_META_KEY, TracedMCPServer
+from mcp_transport import FENCE_META_KEY, CallRefused, TracedMCPServer
 from mitigation_contract import (
     A_CHANGE_TAKES_AT_MOST,
     ChangeRefused,
@@ -75,6 +75,7 @@ from mitigation_contract import (
 from postgres import DatabaseSettings, connect, require_schema_at
 
 from write_mcp_server.marking import the_action_in
+from write_mcp_server.refusal_on_the_wire import refusal_on_the_wire
 from write_mcp_server.turns import TurnsByRun
 
 logger = logging.getLogger(__name__)
@@ -90,7 +91,7 @@ type OpensHolds = Callable[[DatabaseSettings], AbstractContextManager[HoldForACh
 
 # How long the database lets a connection keep a run held with nothing said on
 # it: longer than a change may take, and than its client waits for the answer
-# (`mcp_transport.endpoints`), so that no other worker takes the run while the
+# (`mitigation_contract.A_CHANGE_IS_WAITED_FOR`), so that no other worker takes the run while the
 # change is still being made. A bound on a server that hung holding a run, not a
 # wait anybody expects: the database closes the connection, and the run is let go
 # with it.
@@ -182,6 +183,11 @@ class FencedMCPServer(TracedMCPServer):
         named = _the_claim_in(meta)
 
         return self._turns.of(named.run_id if named is not None else None)
+
+    @override
+    def refusal_in(self, raised: Exception) -> CallRefused | None:
+        """A refusal in the write tier's own words, as the transport carries it."""
+        return refusal_on_the_wire(raised)
 
     @override
     async def answer(self,

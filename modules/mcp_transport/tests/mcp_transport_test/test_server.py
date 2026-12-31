@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+from collections.abc import Mapping
 from contextlib import suppress
 from typing import Any, Final, override
 from unittest.mock import Mock, create_autospec
@@ -22,14 +23,17 @@ from argus_testkit.scenario import Scenario, attempting
 from core.telemetry import ARGUS_INCIDENT_ID
 from mcp.client import Client
 from mcp.server.mcpserver import Context
-from mcp.types import CallToolResult, InputRequiredResult
+from mcp.types import CallToolResult, InputRequiredResult, TextContent
 from mcp_transport import (
     REFUSAL_KEY,
+    REFUSED_FOR_KEY,
     SESSION_IDLE_SECONDS,
+    ArgumentUndeclared,
+    CallRefused,
+    RefusedFor,
     TracedMCPServer,
     serving_a_tool_call,
 )
-from mitigation_contract import ChangeRefusal, ChangeRefusalKind
 from opentelemetry import baggage
 from opentelemetry.trace import SpanKind
 from starlette.applications import Starlette
@@ -60,6 +64,12 @@ LONG_PAST_ANY_ARRIVAL_SECONDS = 30.0
 
 # A tool that changes something, for a server that knows less than its caller.
 A_RESTART = "restart"
+
+
+# What a tool refuses with: its words, and what its tier's client is to read, which
+# means nothing to the server that carries it.
+SOME_WORDS = "some-application is as it was"
+WHAT_IS_CARRIED = {"some-field": "some-value", "some-other-field": {"nested": [1, None]}}
 
 
 # How the SDK's client is told to open a session by the `initialize` handshake,
@@ -182,7 +192,7 @@ def test_a_server_says_the_contract_it_speaks_as_a_session_opens() -> None:
 
 
 @pytest.mark.unit
-def test_a_call_naming_an_argument_its_tool_does_not_declare_is_refused_and_leaves_nothing(
+def test_a_call_naming_an_argument_its_tool_does_not_declare_is_refused_as_the_server_s_own(
 ) -> None:
     # A later release asked for a restart "only if it started before", and this
     # server knew no such argument: dropped, the service was restarted all the same.
@@ -197,9 +207,86 @@ def test_a_call_naming_an_argument_its_tool_does_not_declare_is_refused_and_leav
                 A_RESTART, {"service": "some-service", "only_if_started_before": "some-moment"}))
         ) \
         .then(all_of(
-            _it_was_refused_leaving_nothing(naming="only_if_started_before"),
+            _it_was_refused_carrying_nothing(naming="only_if_started_before"),
             _nothing_was_restarted(restart)
         ))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("speaks_for", RefusedFor, ids=str)
+def test_a_tool_s_refusal_is_answered_with_its_words_and_what_it_speaks_for_and_carries(
+    speaks_for: RefusedFor
+) -> None:
+    refusal = CallRefused(SOME_WORDS, speaks_for=speaks_for, carried=WHAT_IS_CARRIED)
+
+    Scenario() \
+        .given(
+            a_server := _a_server_restarting_with(Mock(side_effect=refusal))
+        ) \
+        .when(
+            lambda: asyncio.run(a_server.call_tool(A_RESTART, {"service": "some-service"}))
+        ) \
+        .then(
+            the_answer_was(CallToolResult(
+                content=[TextContent(type="text", text=SOME_WORDS)],
+                structured_content={REFUSED_FOR_KEY: speaks_for.value,
+                                    REFUSAL_KEY: WHAT_IS_CARRIED},
+                is_error=True
+            ))
+        )
+
+
+@pytest.mark.unit
+def test_a_server_that_knows_a_failure_as_a_refusal_answers_with_that_refusal() -> None:
+    # How a tier refuses in its own domain's words: the server is told what a failure
+    # is as a refusal, and never what the failure means.
+    Scenario() \
+        .given(
+            a_server := _a_server_restarting_with(
+                Mock(side_effect=PermissionError(SOME_WORDS)), _KnowingARefusal
+            )
+        ) \
+        .when(
+            lambda: asyncio.run(a_server.call_tool(A_RESTART, {"service": "some-service"}))
+        ) \
+        .then(
+            the_answer_was(CallToolResult(
+                content=[TextContent(type="text", text=SOME_WORDS)],
+                structured_content={REFUSED_FOR_KEY: RefusedFor.THE_ESTATE.value,
+                                    REFUSAL_KEY: WHAT_IS_CARRIED},
+                is_error=True
+            ))
+        )
+
+
+@pytest.mark.unit
+def test_a_server_may_answer_its_own_refusal_of_an_argument_as_its_tier_says_it() -> None:
+    Scenario() \
+        .given(
+            a_server := _a_server_restarting_with(Mock(), _KnowingARefusal)
+        ) \
+        .when(
+            lambda: asyncio.run(a_server.call_tool(
+                A_RESTART, {"service": "some-service", "only_if_started_before": "some-moment"}))
+        ) \
+        .then(
+            _it_carried(WHAT_IS_CARRIED)
+        )
+
+
+@pytest.mark.unit
+def test_a_failure_that_is_no_refusal_is_answered_as_a_crash_and_carries_none() -> None:
+    Scenario() \
+        .given(
+            a_server := _a_server_restarting_with(Mock(side_effect=ValueError(SOME_WORDS)),
+                                                  _KnowingARefusal)
+        ) \
+        .when(
+            lambda: asyncio.run(a_server.call_tool(A_RESTART, {"service": "some-service"}))
+        ) \
+        .then(
+            _it_carried(None)
+        )
 
 
 @pytest.mark.unit
@@ -303,10 +390,25 @@ def _the_version_said_by(server: TracedMCPServer) -> str:
     return asyncio.run(over_a_session())
 
 
-def _a_server_restarting_with(restart: Mock) -> TracedMCPServer:
+class _KnowingARefusal(TracedMCPServer):
+    """A server that knows a `PermissionError` as a refusal, and says its own refusal
+    of an argument as it says any other - as a tier with refusals of its own does."""
+
+    @override
+    def refusal_in(self, raised: Exception) -> CallRefused | None:
+        if isinstance(raised, PermissionError | ArgumentUndeclared):
+            return CallRefused(str(raised), speaks_for=RefusedFor.THE_ESTATE,
+                               carried=WHAT_IS_CARRIED)
+
+        return super().refusal_in(raised)
+
+
+def _a_server_restarting_with(
+    restart: Mock, built_as: type[TracedMCPServer] = TracedMCPServer
+) -> TracedMCPServer:
     """A server with one tool, which restarts the service it is asked for."""
-    server = TracedMCPServer("some-server", host=DONT_CARE_HOST, port=DONT_CARE_PORT,
-                             anticipated=(), contract=DONT_CARE_CONTRACT, told={})
+    server = built_as("some-server", host=DONT_CARE_HOST, port=DONT_CARE_PORT,
+                      anticipated=(), contract=DONT_CARE_CONTRACT, told={})
 
     @server.tool(name=A_RESTART)
     def restarted(service: str) -> list[str]:
@@ -317,21 +419,32 @@ def _a_server_restarting_with(restart: Mock) -> TracedMCPServer:
     return server
 
 
-def _it_was_refused_leaving_nothing(naming: str) -> Assertion[Any]:
-    """An error that carries the refusal whole, which says that nothing was left
-    behind: one without it is read as nobody knowing whether anything was changed."""
+def _it_was_refused_carrying_nothing(naming: str) -> Assertion[Any]:
+    """A refusal that speaks for that call alone, says `naming` in its words, and
+    carries nothing: a server of no domain has nothing more to say of one."""
+    expected = {REFUSED_FOR_KEY: RefusedFor.THAT_CALL.value}
+
     def assertion(answered: Any) -> bool:
-        said = answered.structured_content or {}
+        words = "".join(block.text for block in answered.content)
 
-        if not answered.is_error or REFUSAL_KEY not in said:
-            raise AssertionError(f"Expected the call refused, got {answered!r}.")
+        if (not answered.is_error or answered.structured_content != expected
+                or naming not in words):
+            raise AssertionError(f"Expected the call refused naming [{naming}] and saying "
+                                 f"[{expected}], got {answered!r}.")
 
-        refusal = ChangeRefusal.model_validate(said[REFUSAL_KEY])
+        return True
 
-        if (refusal.kind is not ChangeRefusalKind.LEFT_BEHIND_KNOWN
-                or refusal.left_behind is not None or naming not in refusal.words):
-            raise AssertionError(f"Expected a refusal of [{naming}] that left nothing, "
-                                 f"got {refusal!r}.")
+    return assertion
+
+
+def _it_carried(expected: Mapping[str, object] | None) -> Assertion[Any]:
+    """An error, carrying `expected` for its caller to read - `None` for one that is
+    no refusal at all."""
+    def assertion(answered: Any) -> bool:
+        carried = (answered.structured_content or {}).get(REFUSAL_KEY)
+
+        if not answered.is_error or carried != expected:
+            raise AssertionError(f"Expected an error carrying [{expected}], got {answered!r}.")
 
         return True
 

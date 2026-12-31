@@ -1,5 +1,5 @@
 """How Argus answers as an MCP server: inside its caller's trace, in the order the
-server keeps where it keeps one, and a refusal with the refusal whole.
+server keeps where it keeps one, and a refusal with what it speaks for and carries.
 
 The server's half of the convention `client` keeps the other half of: the client
 sends its span's context in the request's `_meta`, and `TracedMCPServer` is the
@@ -26,11 +26,17 @@ from core.telemetry import (
 from mcp.server.mcpserver import Context, MCPServer
 from mcp.server.mcpserver.exceptions import UnexpectedToolError
 from mcp.types import CallToolResult, InputRequiredResult, TextContent
-from mitigation_contract import ChangeRefusal, ChangeRefused, a_refusal_saying_what_it_left
 from opentelemetry import context, propagate, trace
 from opentelemetry.trace import Span, SpanKind, Tracer
 
-from mcp_transport.errors import REFUSAL_KEY, TOOL_ERROR_PREFIX, said_on
+from mcp_transport.errors import (
+    REFUSAL_KEY,
+    REFUSED_FOR_KEY,
+    TOOL_ERROR_PREFIX,
+    ArgumentUndeclared,
+    CallRefused,
+    said_on,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -54,11 +60,17 @@ WHAT_IT_WAS_TOLD: Final = "argus://what-it-was-told"
 SESSION_IDLE_SECONDS: Final = 6 * 60 * 60.0
 
 
-def _a_refusing_answer(refusal: ChangeRefusal) -> CallToolResult:
+def _a_refusing_answer(refusal: CallRefused) -> CallToolResult:
     """The error result a refused call is answered with: the refusal's words for
-    whoever reads the content, and the refusal whole for the caller to act on."""
-    return CallToolResult(content=[TextContent(type="text", text=refusal.words)],
-                          structured_content={REFUSAL_KEY: refusal.model_dump(mode="json")},
+    whoever reads the content, and beside them what it speaks for, for the client, and
+    what it carries, for the tier's own."""
+    said: dict[str, Any] = {REFUSED_FOR_KEY: refusal.speaks_for.value}
+
+    if refusal.carried is not None:
+        said[REFUSAL_KEY] = dict(refusal.carried)
+
+    return CallToolResult(content=[TextContent(type="text", text=str(refusal))],
+                          structured_content=said,
                           is_error=True)
 
 
@@ -174,10 +186,11 @@ class TracedMCPServer(MCPServer):
         """Calls the tool, once its turn has come (`turn_for`), inside a span
         continuing whatever trace the request carried.
 
-        A refusal - this server's own, raised bare, or a tool's, which the SDK
-        wraps as the cause of an `UnexpectedToolError` - is answered with the
-        error result that carries it (`_a_refusing_answer`): its words for
-        whoever reads them, and the refusal whole for the caller to act on.
+        A refusal (`refusal_in`) - this server's own, raised bare, or a tool's,
+        which the SDK wraps as the cause of an `UnexpectedToolError` - is answered
+        with the error result that carries it (`_a_refusing_answer`): its words for
+        whoever reads them, and what it speaks for and carries for the caller to
+        act on. A bare failure that is no refusal is raised as it came.
 
         Any other crash is answered as the SDK answered it until mcp 2.1: its
         own words, behind `TOOL_ERROR_PREFIX` - the SDK now withholds them, and
@@ -194,15 +207,17 @@ class TracedMCPServer(MCPServer):
             try:
                 with serving_a_tool_call(name, meta):
                     return await self.answer(name, arguments, meta, context)
-            except ChangeRefused as refused:
-                return _a_refusing_answer(refused.refusal)
-            except UnexpectedToolError as crashed:
-                cause = crashed.__cause__
+            except Exception as failed:
+                cause = _what_the_tool_raised(failed)
+                refusal = self.refusal_in(cause)
 
-                if isinstance(cause, ChangeRefused):
-                    return _a_refusing_answer(cause.refusal)
+                if refusal is not None:
+                    return _a_refusing_answer(refusal)
 
-                said = (str(cause) if cause is None or isinstance(cause, self._anticipated)
+                if not isinstance(failed, UnexpectedToolError):
+                    raise
+
+                said = (str(cause) if isinstance(cause, self._anticipated)
                         else said_with_its_type(cause))
 
                 return CallToolResult(
@@ -220,6 +235,16 @@ class TracedMCPServer(MCPServer):
         """
         return nullcontext()
 
+    def refusal_in(self, raised: Exception) -> CallRefused | None:
+        """What a failed call is as a refusal, or `None` where it is no refusal.
+
+        `raised` itself where it is a `CallRefused`, here. For a server whose tools
+        refuse in their own domain's words to say what each of those is on the wire:
+        what it speaks for, and what its client is to read. Asked outside the call's
+        span, which says what the tool raised.
+        """
+        return raised if isinstance(raised, CallRefused) else None
+
     async def answer(self,
                      name: str,
                      arguments: dict[str, Any],
@@ -228,8 +253,8 @@ class TracedMCPServer(MCPServer):
         """What a call is answered with, inside its span: the tool's own answer.
 
         A call naming an argument its tool does not declare is refused before the
-        tool runs, and the refusal says it left nothing. Dropped instead, a change
-        asked for on a condition would be made without it.
+        tool runs (`ArgumentUndeclared`). Dropped instead, a change asked for on a
+        condition would be made without it.
 
         The one place a server built from this decides more about a call than
         the SDK does, so that whatever it refuses is refused inside the caller's
@@ -242,11 +267,10 @@ class TracedMCPServer(MCPServer):
         undeclared = sorted(set(arguments) - set(declared))
 
         if undeclared:
-            raise ChangeRefused(a_refusal_saying_what_it_left(
+            raise ArgumentUndeclared(
                 f"[{name}] takes no {undeclared}, so it was not asked: whoever called it is "
-                f"of another release than this server",
-                left_behind=None
-            ))
+                f"of another release than this server"
+            )
 
         return await super().call_tool(name, arguments, context)
 

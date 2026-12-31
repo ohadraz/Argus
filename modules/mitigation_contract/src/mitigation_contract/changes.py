@@ -61,10 +61,17 @@ from mitigation_contract.undo_descriptor import (
 
 # The longest the write tier spends on one change, whatever platform makes it. A
 # restart, the slowest there is, ends by it (`write_mcp_server.restarting`). A client
-# waits longer than this for its answer (`mcp_transport.endpoints`), and the database
+# waits longer than this for its answer (`A_CHANGE_IS_WAITED_FOR`), and the database
 # holds the change's run for longer still (`write_mcp_server.fencing`): each is worked
 # out from it, so that the three keep that order.
 A_CHANGE_TAKES_AT_MOST: Final = timedelta(minutes=11)
+
+# How long a client waits for a change's answer before it takes the call to be lost,
+# unless its process is told another. The minute over what a change may take is for the
+# question the platform is being asked when a restart's time is up, and for what comes
+# before it: up to five seconds at each of the tier's database's addresses to reach it,
+# and five more for the run to be free.
+A_CHANGE_IS_WAITED_FOR: Final = A_CHANGE_TAKES_AT_MOST + timedelta(minutes=1)
 
 # The names the write tier's tools ask for a plan and for a change's record by, on both
 # ends of the wire. What a plan is asked with is named by the fields of the value it is

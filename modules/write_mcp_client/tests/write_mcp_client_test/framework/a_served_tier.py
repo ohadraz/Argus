@@ -29,7 +29,7 @@ from flag_provider import FlagProviderWrites
 from mcp_transport import WriteMcpEndpoint
 from serving_testkit import LOOPBACK, served
 from target_repository import RepositoryOf
-from write_mcp_client import WriteTier, write_mcp
+from write_mcp_client import WriteMcpWait, WriteTier, write_mcp
 from write_mcp_server import build_server
 
 THE_RUN_HELD: Final = Fence(run_id="6f1c1d2e-0000-4000-8000-000000000001", epoch=3)
@@ -77,7 +77,10 @@ class AServedTier:
             holding = Holding()
 
             with (
-                write_mcp(self.endpoint, holding=holding,
+                write_mcp(self.endpoint,
+                          answered_within=as_handed(WriteMcpWait)(
+                          ).write_mcp_answered_within_seconds,
+                          holding=holding,
                           receipts=create_autospec(Receipts, instance=True)) as tier,
                 (holding.of(held, incident_id=_DONT_CARE_INCIDENT_ID) if held is not None
                  else nullcontext()),

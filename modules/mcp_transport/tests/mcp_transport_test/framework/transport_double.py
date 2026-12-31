@@ -41,17 +41,14 @@ from core import Fence
 from mcp.server.mcpserver import Context
 from mcp.server.streamable_http import MCP_SESSION_ID_HEADER
 from mcp.types import CallToolResult, InputRequiredResult, TextContent
-from mcp_transport import ACTION_META_KEY, FENCE_META_KEY, REFUSAL_KEY, TracedMCPServer
-from mitigation_contract import (
-    ChangeRefused,
-    DeploymentRef,
-    DeploymentRollbackUndo,
-    a_change_made_since,
-    a_lost_run,
-    a_refusal_saying_what_it_left,
-    an_exhausted_action,
-    an_unreachable_platform,
-    with_what_it_left,
+from mcp_transport import (
+    ACTION_META_KEY,
+    FENCE_META_KEY,
+    REFUSAL_KEY,
+    REFUSED_FOR_KEY,
+    CallRefused,
+    RefusedFor,
+    TracedMCPServer,
 )
 from opentelemetry import trace
 from opentelemetry.sdk.trace import ReadableSpan, TracerProvider
@@ -109,8 +106,14 @@ _held: Counter[str] = Counter()
 # What this process was started to answer its control route with, so the handle
 # that started it can tell it from any other copy of the double on the port.
 _token = ""
-# What a tool refusing as a lost run says, as a write tier refuses one.
+# What a tool refusing for the run says, as a write tier refuses a lost one.
 A_NEWER_CLAIM_HOLDS_THE_RUN: Final = "a newer claim holds this run"
+# What every other refusal here says in words, and what those that carry something
+# carry: a JSON object that means nothing to the transport, nested and with a `null`
+# in it, so one carried with anything lost shows.
+WHAT_A_REFUSAL_SAYS: Final = "some-application was left as it was"
+WHAT_A_REFUSAL_CARRIES: Final = {"some-field": "some-value",
+                                 "some-other-field": {"nested": [1, None]}}
 # What the refusal nobody can read says in words.
 AN_UNREADABLE_REFUSAL_SAYS: Final = "refused in a way no client here can read"
 # The key a crashing tool finds missing, as a reader of an answer finds one
@@ -139,19 +142,10 @@ _HOLDING_PATH: Final = "/double-control/holding"
 _REQUESTS_PATH: Final = "/double-control/requests"
 _RESET_PATH: Final = "/double-control/reset"
 
-# What the refusals that changed something leave behind: one suspension, as the
-# rollback's shape leaves it.
-_A_SUSPENSION = DeploymentRollbackUndo(
-    service="some-application",
-    was_on=DeploymentRef(id="41", revision="0f1e2d3"),
-    rolled_back_to=DeploymentRef(id="40", revision="9e8d7c6"),
-    was_reconciling_itself=True
-)
-
-
 class _AnsweringAnUnreadableRefusal(TracedMCPServer):
     """A traced server that answers `refuse_unreadably` with a refusal no client
-    can read - a kind nobody has - as a server of another version might."""
+    can read - one speaking for what nobody knows - as a server of another version
+    might."""
 
     @override
     async def answer(self,
@@ -164,8 +158,8 @@ class _AnsweringAnUnreadableRefusal(TracedMCPServer):
 
         return CallToolResult(
             content=[TextContent(type="text", text=AN_UNREADABLE_REFUSAL_SAYS)],
-            structured_content={REFUSAL_KEY: {"kind": "a-kind-nobody-has",
-                                              "said": AN_UNREADABLE_REFUSAL_SAYS}},
+            structured_content={REFUSED_FOR_KEY: "what-nobody-knows",
+                                REFUSAL_KEY: WHAT_A_REFUSAL_CARRIES},
             is_error=True
         )
 
@@ -226,76 +220,20 @@ def build_double(port: int) -> TracedMCPServer:
         return _times_refused
 
     @server.tool()
-    def refuse_as_exhausted() -> list[str]:
-        """Refuses the way a tier refuses an action it has no room left to take.
+    def refuse_for_that_call() -> list[str]:
+        """Refuses the way a tier refuses for that asking alone, carrying what its
+        client is to read.
 
-        Refused as the exhausted kind rather than said in words that sound
-        exhausted, because the kind is what a client recognises: a refusal a
-        caller had to read prose to classify would be one that classified
-        differently the day somebody rephrased it.
-
-        Raised through the server's own helper, so this double refuses exactly
-        the way `argus-write-mcp` refuses rather than the way a test imagines it
-        does.
+        Raised as a tier raises one, so this double refuses exactly the way
+        `argus-write-mcp` refuses rather than the way a test imagines it does.
         """
-        raise ChangeRefused(an_exhausted_action("this tool has nothing left to do"))
+        raise CallRefused(WHAT_A_REFUSAL_SAYS, speaks_for=RefusedFor.THAT_CALL,
+                          carried=WHAT_A_REFUSAL_CARRIES)
 
     @server.tool()
-    def refuse_as_unreachable_platform() -> list[str]:
-        """Refuses the way a tier refuses when the platform is not answering.
-
-        Raised through the server's own helper for `refuse_as_exhausted`'s
-        reason: this double refuses exactly the way `argus-write-mcp` refuses
-        rather than the way a test imagines it does. The platform is named in
-        what is said, because naming it is the tier's job and a double that
-        left it out would let a transport that dropped the name pass.
-        """
-        raise ChangeRefused(an_unreachable_platform(
-            platform="some-deployment-platform", said="did not answer", undo_descriptor=None
-        ))
-
-    @server.tool()
-    def refuse_as_unreachable_platform_mid_action() -> list[str]:
-        """Refuses the way a tier refuses when the platform went after a write.
-
-        The rollback's shape: reconciliation was suspended, which is itself a
-        change, and the platform stopped answering before the revision moved. So
-        what is reported is an unreachable platform *and* the descriptor that
-        puts the suspension back.
-        """
-        raise ChangeRefused(an_unreachable_platform(
-            "some-deployment-platform",
-            "stopped answering after reconciliation was suspended",
-            undo_descriptor=_A_SUSPENSION
-        ))
-
-    @server.tool()
-    def refuse_saying_it_left_nothing() -> list[str]:
-        """Refuses the way a tier refuses before it has asked for any change -
-        a read the platform answered with a no."""
-        raise ChangeRefused(a_refusal_saying_what_it_left(
-            "could not read some-application",
-            left_behind=None
-        ))
-
-    @server.tool()
-    def refuse_saying_what_it_left() -> list[str]:
-        """Refuses the way a tier refuses an action's own write that the
-        platform answered with a no, after suspending reconciliation."""
-        raise ChangeRefused(a_refusal_saying_what_it_left(
-            "the rollback was refused after reconciliation was suspended",
-            _A_SUSPENSION
-        ))
-
-    @server.tool()
-    def refuse_with_what_it_left() -> list[str]:
-        """Refuses the way a tier refuses an action's own write whose answer was
-        lost, after suspending reconciliation: what it left is carried, and not
-        said to be all of it."""
-        raise ChangeRefused(with_what_it_left(
-            "the rollback's answer was lost after reconciliation was suspended",
-            _A_SUSPENSION
-        ))
+    def refuse_carrying_nothing() -> list[str]:
+        """Refuses the way a tier with no more to say than its words refuses."""
+        raise CallRefused(WHAT_A_REFUSAL_SAYS, speaks_for=RefusedFor.THAT_CALL, carried=None)
 
     @server.tool()
     def refuse_as_lost_run() -> list[str]:
@@ -308,33 +246,15 @@ def build_double(port: int) -> TracedMCPServer:
         global _times_refused
         _times_refused += 1
 
-        raise ChangeRefused(a_lost_run(A_NEWER_CLAIM_HOLDS_THE_RUN))
+        raise CallRefused(A_NEWER_CLAIM_HOLDS_THE_RUN, speaks_for=RefusedFor.THE_RUN,
+                          carried=WHAT_A_REFUSAL_CARRIES)
 
     @server.tool()
-    def refuse_as_changed_since() -> list[str]:
+    def refuse_for_the_estate() -> list[str]:
         """Refuses the way a tier refuses a change somebody else made since the
-        plan, where an earlier asking of it landed only the suspension before it:
-        what it left is carried, and the change itself is not said performed.
-
-        Raised through the server's own helper for `refuse_as_exhausted`'s
-        reason.
-        """
-        raise ChangeRefused(a_change_made_since(
-            "some-application was changed by somebody else since it was planned",
-            _A_SUSPENSION,
-            performed=False
-        ))
-
-    @server.tool()
-    def refuse_as_changed_since_after_the_change() -> list[str]:
-        """Refuses as `refuse_as_changed_since` does, where the earlier asking
-        landed the change itself before somebody overtook it - so the refusal
-        says it was performed."""
-        raise ChangeRefused(a_change_made_since(
-            "some-application was changed by somebody else after Argus changed it",
-            _A_SUSPENSION,
-            performed=True
-        ))
+        plan: having read the estate, after whatever an earlier asking did."""
+        raise CallRefused(WHAT_A_REFUSAL_SAYS, speaks_for=RefusedFor.THE_ESTATE,
+                          carried=WHAT_A_REFUSAL_CARRIES)
 
     @server.tool()
     def the_fence_i_was_sent(ctx: Context[Any, Any]) -> dict[str, object]:
@@ -390,29 +310,24 @@ def build_double(port: int) -> TracedMCPServer:
         return _times_stalled
 
     @server.tool()
-    async def stall_then_refuse_saying_it_left_nothing(seconds: float) -> list[str]:
+    async def stall_then_refuse_for_that_call(seconds: float) -> list[str]:
         """Stalls at its first asking, as a write whose answer is lost, and
-        refuses at every later one saying it left nothing - a second asking the
-        tier turned away before it changed anything."""
+        refuses at every later one as `refuse_for_that_call` does - a second
+        asking the tier turned away before it changed anything."""
         await _stalling_at_the_first_asking(seconds)
 
-        raise ChangeRefused(a_refusal_saying_what_it_left(
-            "could not read some-application",
-            left_behind=None
-        ))
+        raise CallRefused(WHAT_A_REFUSAL_SAYS, speaks_for=RefusedFor.THAT_CALL,
+                          carried=WHAT_A_REFUSAL_CARRIES)
 
     @server.tool()
-    async def stall_then_refuse_as_changed_since(seconds: float) -> list[str]:
+    async def stall_then_refuse_for_the_estate(seconds: float) -> list[str]:
         """Stalls at its first asking, and refuses at every later one as
-        `refuse_as_changed_since` does - a second asking that found somebody
+        `refuse_for_the_estate` does - a second asking that found somebody
         else acting on the service since the plan."""
         await _stalling_at_the_first_asking(seconds)
 
-        raise ChangeRefused(a_change_made_since(
-            "some-application was changed by somebody else since it was planned",
-            _A_SUSPENSION,
-            performed=False
-        ))
+        raise CallRefused(WHAT_A_REFUSAL_SAYS, speaks_for=RefusedFor.THE_ESTATE,
+                          carried=WHAT_A_REFUSAL_CARRIES)
 
     @server.tool()
     async def stall_then_answer(seconds: float) -> list[str]:
@@ -428,7 +343,8 @@ def build_double(port: int) -> TracedMCPServer:
         `refuse_as_lost_run` does - a second asking made after the run moved on."""
         await _stalling_at_the_first_asking(seconds)
 
-        raise ChangeRefused(a_lost_run(A_NEWER_CLAIM_HOLDS_THE_RUN))
+        raise CallRefused(A_NEWER_CLAIM_HOLDS_THE_RUN, speaks_for=RefusedFor.THE_RUN,
+                          carried=WHAT_A_REFUSAL_CARRIES)
 
     @server.tool()
     def times_asked_stalling_first() -> int:

@@ -10,6 +10,7 @@ tools are written here.
 
 from __future__ import annotations
 
+import logging
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -26,16 +27,19 @@ from argus_testkit.assertions import (
     the_error_mentioned,
     the_same_error_reached_the_caller,
 )
+from argus_testkit.logs import one_record_was_logged
 from argus_testkit.scenario import Scenario, attempting
 from core import Holding, RunLost, to_iso
 from core.replay import Receipts
 from mcp_transport import (
     Asking,
+    CallRefused,
     LostAfterSending,
     McpClient,
     McpToolError,
     McpUnreachable,
     NothingSent,
+    RefusedFor,
     WriteMcpEndpoint,
 )
 from mitigation_contract import (
@@ -64,6 +68,9 @@ from mitigation_contract import (
     UndoDescriptor,
     WriteTierUnreachable,
     a_change_made_since,
+    a_refusal_saying_what_it_left,
+    an_exhausted_action,
+    an_unreachable_platform,
     with_what_it_left,
 )
 from pydantic import BaseModel
@@ -103,16 +110,15 @@ DONT_CARE_BRANCH = "argus/dont-care"
 DONT_CARE_BASE = "main"
 DONT_CARE_TEXT = "dont care"
 
-# Where a write tier is, waiting for its answers a bound that is not the one
-# the settings default to - so a client built waiting it waited for what its
-# endpoint said, and not for a figure of its own.
+# A wait that is not the one a process defaults to - so a client built waiting it
+# waits as long as it was told, and not for a figure of its own.
 SOME_ANSWER_BOUND = 690.0
+DONT_CARE_ANSWER_BOUND = 1.0
 DONT_CARE_HOST = "dont-care-host"
 DONT_CARE_PORT = 8199
-AN_ENDPOINT_WAITING_SOME_BOUND = as_handed(WriteMcpEndpoint)(
+DONT_CARE_ENDPOINT = as_handed(WriteMcpEndpoint)(
     write_mcp_host=DONT_CARE_HOST,
-    write_mcp_port=DONT_CARE_PORT,
-    write_mcp_answered_within_seconds=SOME_ANSWER_BOUND
+    write_mcp_port=DONT_CARE_PORT
 )
 
 
@@ -375,6 +381,19 @@ EVERY_CALL_OF_NO_KIND = [
 SOMEBODY_S_CHANGE_SINCE = a_change_made_since("somebody scaled it since the plan",
                                               THE_SCALE_OUT_PLANNED, performed=True)
 
+# One refusal of every kind this client is ever told of. A lost run is the one it is
+# not: the transport raises that as `RunLost`, before anything it carried is read.
+EVERY_REFUSAL_A_CALL_IS_ANSWERED_WITH = [
+    pytest.param(refusal, id=str(refusal.kind)) for refusal in (
+        SOMEBODY_S_CHANGE_SINCE,
+        an_exhausted_action("it is as large as it may be made"),
+        an_unreachable_platform("some-deployment-platform", "stopped answering",
+                                THE_SCALE_OUT_PLANNED),
+        a_refusal_saying_what_it_left("the platform said no", THE_SCALE_OUT_PLANNED),
+        with_what_it_left("the answer was lost", THE_SCALE_OUT_PLANNED)
+    )
+]
+
 # What the transport said of a tool that failed without a refusal, and of a
 # change sent and never answered.
 SOME_FAILURE = "[scale_out] failed: the platform's answer could not be read"
@@ -582,8 +601,10 @@ def test_a_refusal_the_tier_answered_with_reaches_the_caller_as_the_refusal_it_g
     # tool raised, whole, as the domain's own exception.
     Scenario() \
         .given(
-            session := _a_session_raising(McpToolError(SOMEBODY_S_CHANGE_SINCE.words,
-                                                       SOMEBODY_S_CHANGE_SINCE))
+            session := _a_session_raising(_a_call_refused(
+                SOMEBODY_S_CHANGE_SINCE.words,
+                carrying=SOMEBODY_S_CHANGE_SINCE.model_dump(mode="json")
+            ))
         ) \
         .when(
             attempting(lambda: asking(WriteTier(session)))
@@ -591,6 +612,63 @@ def test_a_refusal_the_tier_answered_with_reaches_the_caller_as_the_refusal_it_g
         .then(
             _it_was_refused_with(SOMEBODY_S_CHANGE_SINCE)
         )
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("refusal", EVERY_REFUSAL_A_CALL_IS_ANSWERED_WITH)
+def test_a_refusal_of_any_kind_reaches_the_caller_whole(refusal: ChangeRefusal) -> None:
+    Scenario() \
+        .given(
+            session := _a_session_raising(
+                _a_call_refused(refusal.words, carrying=refusal.model_dump(mode="json"))
+            )
+        ) \
+        .when(
+            attempting(lambda: WriteTier(session).restart_service(DONT_CARE_SERVICE))
+        ) \
+        .then(
+            _it_was_refused_with(refusal)
+        )
+
+
+@pytest.mark.unit
+def test_a_refusal_that_carried_nothing_reaches_the_caller_vouching_for_nothing(
+    caplog: pytest.LogCaptureFixture
+) -> None:
+    Scenario() \
+        .given(
+            session := _a_session_raising(_a_call_refused(SOME_FAILURE, carrying=None))
+        ) \
+        .when(
+            attempting(lambda: WriteTier(session).restart_service(DONT_CARE_SERVICE))
+        ) \
+        .then(all_of(
+            _it_was_refused_with(with_what_it_left(SOME_FAILURE, None)),
+            _nothing_was_logged(caplog)
+        ))
+
+
+@pytest.mark.unit
+def test_a_carried_refusal_nobody_here_can_read_vouches_for_nothing_and_is_logged(
+    caplog: pytest.LogCaptureFixture
+) -> None:
+    # What it said of the estate is lost, and read as "it left nothing" it would close
+    # an incident over a change still there.
+    Scenario() \
+        .given(
+            session := _a_session_raising(
+                _a_call_refused(SOME_FAILURE, carrying={"kind": "a-kind-nobody-has"})
+            )
+        ) \
+        .when(
+            attempting(lambda: WriteTier(session).restart_service(DONT_CARE_SERVICE))
+        ) \
+        .then(all_of(
+            _it_was_refused_with(with_what_it_left(SOME_FAILURE, None)),
+            one_record_was_logged(caplog, "write_mcp_client.client", logging.WARNING,
+                                  "what a refusal carried could not be read",
+                                  values={"tool": "restart_service"})
+        ))
 
 
 @pytest.mark.unit
@@ -694,17 +772,18 @@ def test_a_failure_that_is_not_the_tier_s_answer_reaches_the_caller_as_it_came(
 
 
 @pytest.mark.unit
-def test_a_write_client_waits_for_an_answer_as_long_as_its_endpoint_says() -> None:
+def test_a_write_client_waits_for_an_answer_as_long_as_it_is_told() -> None:
     # Above the slowest tool this tier serves, a restart: waited for less, a
-    # restart still being made is handed to a person as lost. The figure is the
-    # endpoint's, which the settings give it, and not one the client keeps.
+    # restart still being made is handed to a person as lost. The figure is its
+    # process's, which the settings give it, and not one the client keeps.
     Scenario() \
         .given(
             builds := create_autospec(McpClient)
         ) \
         .when(
-            lambda: write_mcp(AN_ENDPOINT_WAITING_SOME_BOUND, holding=Holding(),
-                              receipts=_dont_care_receipts(), builds_client=builds)
+            lambda: write_mcp(DONT_CARE_ENDPOINT, answered_within=SOME_ANSWER_BOUND,
+                              holding=Holding(), receipts=_dont_care_receipts(),
+                              builds_client=builds)
         ) \
         .then(
             _it_was_built_waiting(builds, SOME_ANSWER_BOUND)
@@ -718,8 +797,9 @@ def test_a_write_client_is_given_no_session_by_a_tier_of_another_contract() -> N
             builds := create_autospec(McpClient)
         ) \
         .when(
-            lambda: write_mcp(AN_ENDPOINT_WAITING_SOME_BOUND, holding=Holding(),
-                              receipts=_dont_care_receipts(), builds_client=builds)
+            lambda: write_mcp(DONT_CARE_ENDPOINT, answered_within=DONT_CARE_ANSWER_BOUND,
+                              holding=Holding(), receipts=_dont_care_receipts(),
+                              builds_client=builds)
         ) \
         .then(
             _it_was_built_speaking(builds, WRITE_TIER_CONTRACT)
@@ -738,8 +818,9 @@ def test_a_write_client_makes_its_calls_for_the_run_its_process_holds() -> None:
             builds := create_autospec(McpClient)
         ) \
         .when(
-            lambda: write_mcp(AN_ENDPOINT_WAITING_SOME_BOUND, holding=the_process_holding,
-                              receipts=_dont_care_receipts(), builds_client=builds)
+            lambda: write_mcp(DONT_CARE_ENDPOINT, answered_within=DONT_CARE_ANSWER_BOUND,
+                              holding=the_process_holding, receipts=_dont_care_receipts(),
+                              builds_client=builds)
         ) \
         .then(
             _it_was_built_holding(builds, the_process_holding)
@@ -757,8 +838,9 @@ def test_a_write_client_hands_its_answered_calls_to_the_receipts_its_process_kee
             builds := create_autospec(McpClient)
         ) \
         .when(
-            lambda: write_mcp(AN_ENDPOINT_WAITING_SOME_BOUND, holding=Holding(),
-                              receipts=the_process_s_receipts, builds_client=builds)
+            lambda: write_mcp(DONT_CARE_ENDPOINT, answered_within=DONT_CARE_ANSWER_BOUND,
+                              holding=Holding(), receipts=the_process_s_receipts,
+                              builds_client=builds)
         ) \
         .then(
             _it_was_built_filing_with(builds, the_process_s_receipts)
@@ -908,6 +990,24 @@ def _a_session_raising(failure: BaseException) -> Any:
     session.call.side_effect = failure
 
     return session
+
+
+def _a_call_refused(words: str, *, carrying: Mapping[str, Any] | None) -> McpToolError:
+    """A tool's refusal as the transport raises it, `carrying` what the tier said for
+    this client to read. What it speaks for is the transport's to act on, and is read
+    by nothing here."""
+    return McpToolError(words, CallRefused(words, speaks_for=RefusedFor.THAT_CALL,
+                                           carried=carrying))
+
+
+def _nothing_was_logged(caplog: pytest.LogCaptureFixture) -> Assertion[object]:
+    def assertion(dont_care_raised: object) -> bool:
+        if caplog.records:
+            raise AssertionError(f"Expected nothing logged, got {caplog.messages}.")
+
+        return True
+
+    return assertion
 
 
 def _it_was_refused_with(expected: ChangeRefusal) -> Assertion[Exception | None]:

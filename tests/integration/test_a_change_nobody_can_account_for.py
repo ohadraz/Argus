@@ -85,7 +85,7 @@ from postgres import DatabaseSettings, connect_from_env, open_pool
 from serving_testkit import LOOPBACK, served
 from unleash_double import HeldByUnleash
 from unleash_double import serving as serving_a_provider
-from write_mcp_client import WriteTier, write_mcp
+from write_mcp_client import WriteMcpWait, WriteTier, write_mcp
 
 SOME_SERVICE: Final = "io-shop"
 SOME_FLAG: Final = "monthly-spend-feature"
@@ -163,7 +163,9 @@ def estate(write_tier: _AWriteTierOfItsOwn) -> Iterator[_Estate]:
     holding = Holding()
 
     try:
-        with write_mcp(write_tier.endpoint, holding=holding,
+        with write_mcp(write_tier.endpoint,
+                       answered_within=as_handed(WriteMcpWait)().write_mcp_answered_within_seconds,
+                       holding=holding,
                        receipts=Receipts(holding.current_incident,
                                          calls_into(connect_from_env))) as write:
             yield _Estate(provider=provider, platform=platform, write=write, holding=holding)

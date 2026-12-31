@@ -40,8 +40,9 @@ from incident_record import ChangeInFlight
 from mcp.client import Client
 from mcp.server.mcpserver import Context
 from mcp.types import CallToolResult, InputRequiredResult, RequestParamsMeta, TextContent
-from mcp_transport import ACTION_META_KEY, FENCE_META_KEY, REFUSAL_KEY, WriteMcpEndpoint
+from mcp_transport import ACTION_META_KEY, FENCE_META_KEY, REFUSAL_KEY
 from mitigation_contract import (
+    A_CHANGE_IS_WAITED_FOR,
     ChangeRefusal,
     ChangeRefusalKind,
     ChangeRefused,
@@ -607,10 +608,8 @@ def test_a_run_is_held_for_a_change_longer_than_its_client_waits_for_the_answer(
     # Let go sooner, the run is taken by another worker while the change is still being
     # made, and two walks act on one incident.
     Scenario() \
-        .given(the_client_waits := timedelta(
-            seconds=as_handed(WriteMcpEndpoint)().write_mcp_answered_within_seconds)) \
         .when(lambda: LONGER_THAN_ANY_CHANGE) \
-        .then(_it_is_longer_than(the_client_waits))
+        .then(_it_is_longer_than(A_CHANGE_IS_WAITED_FOR))
 
 
 def _it_is_longer_than(the_client_waits: timedelta) -> Assertion[timedelta]:

@@ -9,7 +9,6 @@ requires-python = ">=3.14"
 # The telemetry API is named because a call is traced across the boundary here.
 dependencies = [
     "argus-core",
-    "argus-mitigation_contract",
     "mcp>=2.3.0",
     "uvicorn>=0.30",
     "httpx2",
@@ -29,7 +28,6 @@ dev = [
 
 [tool.uv.sources]
 argus-core = { workspace = true }
-argus-mitigation_contract = { workspace = true }
 argus-argus_testkit = { workspace = true }
 
 

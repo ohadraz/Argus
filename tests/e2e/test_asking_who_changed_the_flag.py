@@ -39,7 +39,7 @@ from mitigation_contract import (
     Planned,
 )
 from postgres import connect_from_env
-from write_mcp_client import WriteTier, write_mcp
+from write_mcp_client import WriteMcpWait, WriteTier, write_mcp
 
 from tests.e2e.framework.flags import THE_DEMO_FLAG, THE_FALLBACK_FLAG
 from tests.e2e.framework.worker import the_worker_is_paused, the_worker_resumes
@@ -86,7 +86,9 @@ def write_tier(claimed_run: Run) -> Iterator[WriteTier]:
     holding = Holding()
 
     with (
-        write_mcp(WriteMcpEndpoint(), holding=holding,
+        write_mcp(WriteMcpEndpoint(),
+                  answered_within=WriteMcpWait().write_mcp_answered_within_seconds,
+                  holding=holding,
                   receipts=create_autospec(Receipts, instance=True)) as tier,
         holding.of(Fence(run_id=claimed_run.id, epoch=claimed_run.epoch),
                    incident_id=claimed_run.incident_id)

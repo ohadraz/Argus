@@ -4,18 +4,25 @@ A failed call is one of three things to whoever made it: a tool that answered
 with a failure (`McpToolError`), a server no session could be had to
 (`McpUnreachable`), or a change sent whose answer never came
 (`LostAfterSending`). Which failures prove a call never ran is here too
-(`never_sent`), since what the retry does turns on it, and so are the two places
+(`never_sent`), since what the retry does turns on it, and so are the places
 the server writes a tool's failure and the client reads it back.
+
+A server that refuses a call says so with a `CallRefused`. The transport reads one
+thing of it, what it speaks for (`RefusedFor`): whether the call is asked again and
+whether the walk stops turn on that. What the refusal means is the tier's own, carried
+from one end to the other and read by neither half here, so a tier's domain names its
+refusals without the transport knowing any of them.
 """
 
 from __future__ import annotations
 
-from typing import Final
+from collections.abc import Mapping
+from enum import StrEnum
+from typing import Any, Final
 
 from core.telemetry import ERROR_TYPE
 from mcp.shared.exceptions import MCPError
 from mcp.types import INVALID_REQUEST
-from mitigation_contract import ChangeRefusal
 from opentelemetry.trace import Span, Status, StatusCode
 
 # The MCP SDK's answer to a request a server turned away as made over a session
@@ -38,12 +45,56 @@ SESSION_TERMINATED_WORDS: Final = "Session terminated"
 # tool's words, and these are what a person reads of why a change was refused.
 TOOL_ERROR_PREFIX: Final = "Error executing tool {name}: "
 
-# Where in an error result's structured content a write tool's refusal
-# (`mitigation_contract.ChangeRefusal`) is said, written by the server's catch
-# (`TracedMCPServer`) and read by the client's (`McpClient`) - beside the words
-# rather than inside them, so nothing finds it by reading substrings. Prefixed
-# with the project's name, as MCP asks of a key that is not its own.
+# Where in an error result's structured content a refusal says what it speaks for
+# (`RefusedFor`), and where it carries what its tier's client is to read, where it
+# carries anything. Written by the server's catch (`TracedMCPServer`) and read by the
+# client's (`McpClient`) - beside the words rather than inside them, so nothing finds
+# either by reading substrings. Prefixed with the project's name, as MCP asks of a key
+# that is not its own.
+REFUSED_FOR_KEY: Final = "argus/refused-for"
 REFUSAL_KEY: Final = "argus/refusal"
+
+
+class RefusedFor(StrEnum):
+    """What a refusal speaks for, which is all the transport reads of one."""
+
+    # That asking alone: what an earlier asking of the same call did is not said.
+    THAT_CALL = "that call"
+    # The estate, read after whatever an earlier asking did: it answers for both.
+    THE_ESTATE = "the estate"
+    # The run the call was made for, which has moved past the claim that asked: lost
+    # over every session, and the walk stops.
+    THE_RUN = "the run"
+
+
+class CallRefused(Exception):
+    """A call this server did not make: its words, what it speaks for, and what its
+    tier's client is to read, which the transport carries and never reads.
+
+    Raised by a tool, or made of what one raised (`TracedMCPServer.refusal_in`), and
+    answered by the server; made again from that answer on the client's side, where it
+    is what a `McpToolError` holds. Its words are its message, which is what a person
+    reads. `carried` is a JSON object, or `None` where there is nothing to read but the
+    words.
+    """
+
+    def __init__(self,
+                 words: str,
+                 *,
+                 speaks_for: RefusedFor,
+                 carried: Mapping[str, Any] | None) -> None:
+        super().__init__(words)
+        self.speaks_for = speaks_for
+        self.carried = carried
+
+
+class ArgumentUndeclared(CallRefused):
+    """The transport's own refusal: the call named an argument its tool does not have,
+    so the tool was not asked. A type of its own for a tier that has more to say of a
+    call that never ran, as the write tier has of what it left behind."""
+
+    def __init__(self, words: str) -> None:
+        super().__init__(words, speaks_for=RefusedFor.THAT_CALL, carried=None)
 
 
 class McpToolError(RuntimeError):
@@ -53,14 +104,12 @@ class McpToolError(RuntimeError):
     said no has been reached, and a second session would carry the same answer.
     Every other failure means the connection, not the answer.
 
-    `refusal` is the refusal the tool answered with (`mitigation_contract.ChangeRefusal`),
-    whole - which it was, what the refused call left behind, whether that is all
-    of it - or `None` for a tool that failed without one, which said nothing
-    about the estate. The client reads it only for what the retry turns on; what
-    a refusal means is its tier's client's to say, as the domain's `ChangeRefused`.
+    `refusal` is the refusal the server answered with, or `None` for a tool that
+    failed without one, which said nothing about the estate. The client reads it only
+    for what the retry turns on; what it carries is its tier's client's to read.
     """
 
-    def __init__(self, said: str, refusal: ChangeRefusal | None = None) -> None:
+    def __init__(self, said: str, refusal: CallRefused | None = None) -> None:
         super().__init__(said)
         self.refusal = refusal
 

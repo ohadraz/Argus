@@ -69,18 +69,20 @@ from mcp.types import (
     TextResourceContents,
     Tool,
 )
-from mitigation_contract import ChangeRefusal, ChangeRefusalKind
 from opentelemetry import metrics, propagate, trace
 from opentelemetry.metrics import Meter
 from opentelemetry.trace import SpanKind, Tracer
-from pydantic import TypeAdapter, ValidationError
+from pydantic import TypeAdapter
 
 from mcp_transport.errors import (
     REFUSAL_KEY,
+    REFUSED_FOR_KEY,
     TOOL_ERROR_PREFIX,
+    CallRefused,
     LostAfterSending,
     McpToolError,
     McpUnreachable,
+    RefusedFor,
     never_sent,
     said_on,
 )
@@ -158,9 +160,8 @@ AskingBound = Callable[[str, WhichAsking], float]
 
 def _about_the_world(refused: McpToolError) -> bool:
     """Whether a second asking's refusal speaks for the estate rather than for
-    that asking alone: somebody's change since, read by the tier after whatever
-    the first asking did."""
-    return refused.refusal is not None and refused.refusal.kind is ChangeRefusalKind.CHANGED_SINCE
+    that asking alone: read by the tier after whatever the first asking did."""
+    return refused.refusal is not None and refused.refusal.speaks_for is RefusedFor.THE_ESTATE
 
 
 def _the_words_of(result: CallToolResult) -> str:
@@ -186,24 +187,29 @@ def _the_tools_own_words(name: str, spoken: str) -> str:
     return own if own else f"[{name}] failed and said nothing"
 
 
-def _the_refusal_in(name: str, result: CallToolResult) -> ChangeRefusal | None:
-    """The refusal a failed call carried in its structured content, or `None`
-    where it carried none - a tool that raised for a reason nobody foresaw.
+def _the_refusal_in(name: str, result: CallToolResult) -> CallRefused | None:
+    """The refusal a failed call was answered with, or `None` where it was answered
+    with none - a tool that raised for a reason nobody foresaw.
 
-    One that will not read is no refusal, and said so in the log: what is in
-    hand is already a failure, and it is read as one nobody accounted for
-    rather than as one that left nothing."""
+    One speaking for something this client does not know is no refusal, and said so in
+    the log: what is in hand is already a failure, and it is read as one nobody
+    accounted for rather than as one asked, or stopped, for a reason guessed at. What
+    it carries is handed on unread.
+    """
     structured = result.structured_content
 
-    if structured is None or REFUSAL_KEY not in structured:
+    if structured is None or REFUSED_FOR_KEY not in structured:
         return None
 
     try:
-        return ChangeRefusal.model_validate(structured[REFUSAL_KEY])
-    except ValidationError:
+        speaks_for = RefusedFor(structured[REFUSED_FOR_KEY])
+    except ValueError:
         logger.warning("a refusal could not be read", exc_info=True, extra={"tool": name})
 
         return None
+
+    return CallRefused(_the_words_of(result), speaks_for=speaks_for,
+                       carried=structured.get(REFUSAL_KEY))
 
 
 class BuildsClient(Protocol):
@@ -536,9 +542,9 @@ class McpClient:
         may be running still, and is `LostAfterSending` rather than asked again.
 
         And for a change whose first asking may have been sent, the call ends in
-        whatever the second answers for the world: its answer, a refusal of
-        somebody's change since as it came - the tier read the estate after
-        whatever the first did - or `RunLost`. Anything else speaks for the
+        whatever the second answers for the world: its answer, a refusal that
+        speaks for the estate as it came - the tier read it after whatever the
+        first did - or `RunLost`. Anything else speaks for the
         second asking alone, while the first may be carrying the change out
         still, so it is `LostAfterSending`.
         So is a second asking of a change that failed without proving it never
@@ -703,12 +709,10 @@ def _answered(name: str, result: CallToolResult) -> object:
 
         # The walk's own exception rather than a kind of tool error, because
         # what it means is not about the tool: the walk is to stop.
-        if refusal.kind is ChangeRefusalKind.RUN_LOST:
-            raise RunLost(refusal.words)
+        if refusal.speaks_for is RefusedFor.THE_RUN:
+            raise RunLost(str(refusal))
 
-        # Any refusal may carry what it left, the unaccounted ones too: a change
-        # request whose answer was lost still reports the suspension before it.
-        raise McpToolError(refusal.words, refusal)
+        raise McpToolError(str(refusal), refusal)
 
     structured = result.structured_content
 

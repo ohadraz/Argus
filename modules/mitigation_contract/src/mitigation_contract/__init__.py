@@ -86,6 +86,7 @@ from mitigation_contract.change_refusal import (
     with_what_it_left,
 )
 from mitigation_contract.changes import (
+    A_CHANGE_IS_WAITED_FOR,
     A_CHANGE_TAKES_AT_MOST,
     ACCELERATOR_PINS,
     AUTOSCALER_PINS,
@@ -185,6 +186,7 @@ from mitigation_contract.undone import (
 )
 
 __all__ = [
+    "A_CHANGE_IS_WAITED_FOR",
     "A_CHANGE_TAKES_AT_MOST",
     "ACCELERATOR_PINS",
     "AUTOSCALER_PINS",

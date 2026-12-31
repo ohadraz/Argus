@@ -34,7 +34,7 @@ from orchestrator import (
 from postgres import DatabaseSettings, StoreUnavailable
 from read_mcp_client import read_mcp
 from telemetry import STOP_SIGNALS, start_telemetry
-from write_mcp_client import write_mcp
+from write_mcp_client import WriteMcpWait, write_mcp
 
 from apps.adapters.trace_backend import TraceBackendSettings, to_the_trace_backend
 from apps.starting.floors import the_floor_is_its_models
@@ -173,7 +173,9 @@ def main() -> None:
             read_mcp(ReadMcpEndpoint(), receipts=receipts) as read,
             # Only the write tier is told what is held: it makes changes, and a
             # change is made only for the claim that holds its run.
-            write_mcp(WriteMcpEndpoint(), holding=holding, receipts=receipts) as write,
+            write_mcp(WriteMcpEndpoint(),
+                      answered_within=WriteMcpWait().write_mcp_answered_within_seconds,
+                      holding=holding, receipts=receipts) as write,
             the_store_for(settings.memory) as store,
             the_money_for(vendors, settings.costs) as money
         ):

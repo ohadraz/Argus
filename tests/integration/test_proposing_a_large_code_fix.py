@@ -58,7 +58,7 @@ from investigation_contract import FailureMode, Hypothesis
 from llm_anthropic import to_turn
 from mcp_transport import WriteMcpEndpoint
 from postgres import connect_from_env
-from write_mcp_client import write_mcp
+from write_mcp_client import WriteMcpWait, write_mcp
 
 from tests.framework.code_fix import a_code_fix_through
 from tests.framework.recordings import the_model_answers
@@ -95,7 +95,9 @@ def test_a_fix_that_rewrites_a_large_file_reaches_the_branch_whole(
     claimed = _a_claimed_run()
 
     with (
-        write_mcp(WriteMcpEndpoint(), holding=holding,
+        write_mcp(WriteMcpEndpoint(),
+                  answered_within=WriteMcpWait().write_mcp_answered_within_seconds,
+                  holding=holding,
                   receipts=create_autospec(Receipts, instance=True)) as write,
         holding.of(Fence(run_id=claimed.id, epoch=claimed.epoch),
                    incident_id=claimed.incident_id)

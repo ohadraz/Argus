@@ -1,4 +1,5 @@
-"""What a tier's endpoint carries: where it is, and how long a caller waits.
+"""What a tier's endpoint carries: where it is, and for the read tier how long a
+caller waits.
 
 How long a caller waits is bounded, and the bound is asked from both sides: a
 wait of nothing is refused, and the shortest wait above it is kept as it was
@@ -9,7 +10,6 @@ field the case does not name.
 from __future__ import annotations
 
 import math
-from datetime import timedelta
 
 import pytest
 from argus_testkit import (
@@ -24,30 +24,30 @@ from argus_testkit import (
 )
 from core import DeclaredSettings
 from mcp_transport import ReadMcpEndpoint, WriteMcpEndpoint
-from mitigation_contract import A_CHANGE_TAKES_AT_MOST
 from pydantic import BaseModel, ValidationError
 
-# Each tier's bound on the wait as its endpoint declares it, mirrored rather
+# The read tier's bound on the wait as its endpoint declares it, mirrored rather
 # than read off the field: where the line is drawn is the claim.
-THE_READ_WAIT_FLOOR = 0.0  # read_mcp_answered_within_seconds: gt
-THE_WRITE_WAIT_FLOOR = 0.0  # write_mcp_answered_within_seconds: gt
+THE_WAIT_FLOOR = 0.0  # read_mcp_answered_within_seconds: gt
+THE_WAIT = "read_mcp_answered_within_seconds"
 
 
 @pytest.mark.unit
 @pytest.mark.parametrize(("an_endpoint", "its_fields"), [
     pytest.param(ReadMcpEndpoint,
-                 {"read_mcp_host", "read_mcp_port", "read_mcp_answered_within_seconds"},
+                 {"read_mcp_host", "read_mcp_port", THE_WAIT},
                  id="the-read-tier-s"),
     pytest.param(WriteMcpEndpoint,
-                 {"write_mcp_host", "write_mcp_port", "write_mcp_answered_within_seconds"},
+                 {"write_mcp_host", "write_mcp_port"},
                  id="the-write-tier-s")
 ])
-def test_an_endpoint_carries_only_where_its_tier_is_and_how_long_it_answers_within(
+def test_an_endpoint_carries_only_where_its_tier_is_and_how_long_a_read_is_waited_for(
         an_endpoint: type[BaseModel], its_fields: set[str]) -> None:
     # A process that reaches a tier does not name a credential - not because
     # the environment withheld it, but because the type has no field to put it
-    # in. What it does carry is where the tier is and how long a caller waits
-    # for its answers.
+    # in. What it does carry is where the tier is, and how long a caller waits
+    # for the read tier's answers: how long a change is waited for is the write
+    # tier's client's to say.
     Scenario() \
         .given(
             an_endpoint
@@ -96,81 +96,41 @@ def test_the_write_tier_is_reached_at_the_url_its_host_and_port_compose() -> Non
 
 
 @pytest.mark.unit
-@pytest.mark.parametrize(("an_endpoint", "field", "beyond_its_bound"), [
+def test_a_wait_of_nothing_for_the_read_tier_s_answer_is_refused() -> None:
     # A caller that waits no time for an answer takes every call to be lost
     # the moment it is sent.
-    pytest.param(as_handed(ReadMcpEndpoint), "read_mcp_answered_within_seconds",
-                 THE_READ_WAIT_FLOOR, id="the-read-tier-s"),
-    pytest.param(as_handed(WriteMcpEndpoint), "write_mcp_answered_within_seconds",
-                 THE_WRITE_WAIT_FLOOR, id="the-write-tier-s")
-])
-def test_a_wait_of_nothing_for_a_tier_s_answer_is_refused(
-        an_endpoint: type[DeclaredSettings], field: str, beyond_its_bound: float) -> None:
     Scenario() \
         .given(
-            beyond_its_bound
+            THE_WAIT_FLOOR
         ) \
         .when(
             attempting(
-                lambda: an_endpoint.model_validate({field: beyond_its_bound})
+                lambda: as_handed(ReadMcpEndpoint).model_validate({THE_WAIT: THE_WAIT_FLOOR})
             )
         ) \
         .then(
             all_of(
                 an_error_was_raised(ValidationError),
-                the_error_mentioned(field)
+                the_error_mentioned(THE_WAIT)
             )
         )
 
 
 @pytest.mark.unit
-@pytest.mark.parametrize(("an_endpoint", "field", "at_its_edge"), [
-    pytest.param(as_handed(ReadMcpEndpoint), "read_mcp_answered_within_seconds",
-                 math.nextafter(THE_READ_WAIT_FLOOR, math.inf), id="the-read-tier-s"),
-    pytest.param(as_handed(WriteMcpEndpoint), "write_mcp_answered_within_seconds",
-                 math.nextafter(THE_WRITE_WAIT_FLOOR, math.inf), id="the-write-tier-s")
-])
-def test_the_shortest_wait_for_a_tier_s_answer_is_kept(
-        an_endpoint: type[DeclaredSettings], field: str, at_its_edge: float) -> None:
+def test_the_shortest_wait_for_the_read_tier_s_answer_is_kept() -> None:
     # The boundary the refusal above is drawn at, from the side a deployment
     # may choose: the nearest value above it. What is pinned is that the value
     # survived the validator rather than being quietly adjusted into range.
     Scenario() \
         .given(
-            at_its_edge
+            at_its_edge := math.nextafter(THE_WAIT_FLOOR, math.inf)
         ) \
         .when(
-            lambda: an_endpoint.model_validate({field: at_its_edge})
+            lambda: as_handed(ReadMcpEndpoint).model_validate({THE_WAIT: at_its_edge})
         ) \
         .then(
-            _it_kept(field, at_its_edge)
+            _it_kept(THE_WAIT, at_its_edge)
         )
-
-
-@pytest.mark.unit
-def test_a_client_waits_for_the_write_tier_longer_than_a_change_may_take() -> None:
-    # Given up on sooner, a restart that is still being made is handed to a person as
-    # one whose answer was lost.
-    Scenario() \
-        .when(
-            lambda: as_handed(WriteMcpEndpoint)().write_mcp_answered_within_seconds
-        ) \
-        .then(
-            _it_is_longer_than(A_CHANGE_TAKES_AT_MOST)
-        )
-
-
-def _it_is_longer_than(a_change: timedelta) -> Assertion[float]:
-    def assertion(waits_seconds: float) -> bool:
-        if waits_seconds <= a_change.total_seconds():
-            raise AssertionError(
-                f"Expected a client to wait longer than the [{a_change.total_seconds()}] "
-                f"seconds a change may take, and it waits [{waits_seconds}]."
-            )
-
-        return True
-
-    return assertion
 
 
 def _it_carries_exactly(field_names: set[str]) -> Assertion[BaseModel]:

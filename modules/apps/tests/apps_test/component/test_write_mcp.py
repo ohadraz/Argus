@@ -35,7 +35,7 @@ from mitigation_contract import FLAG_CHANGES, ROLLBACKS, ChangeFound, OnAFlag, O
 from serving_testkit import LOOPBACK, served
 from unleash_double import HeldByUnleash
 from unleash_double import serving as serving_a_provider
-from write_mcp_client import WriteTier, write_mcp
+from write_mcp_client import WriteMcpWait, WriteTier, write_mcp
 
 from apps_test.framework.a_deployed_service import (
     A_SERVICE_DEPLOYED_UNDER_ANOTHER_NAME,
@@ -200,7 +200,9 @@ def _asked[T](running: ARunningTier, ask: Callable[[WriteTier], T]) -> Callable[
         holding = Holding()
 
         with (
-            write_mcp(running.endpoint, holding=holding,
+            write_mcp(running.endpoint,
+                      answered_within=as_handed(WriteMcpWait)().write_mcp_answered_within_seconds,
+                      holding=holding,
                       receipts=create_autospec(Receipts, instance=True)) as tier,
             holding.of(THE_RUN_HELD, incident_id=DONT_CARE_INCIDENT_ID),
             holding.acting_for(SOME_ACTION_ID)

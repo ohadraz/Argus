@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import logging
 from collections.abc import Callable, Mapping, Sequence
 from datetime import datetime
 from types import TracebackType
@@ -12,6 +13,7 @@ from fix_contract import OpenedPullRequest
 from mcp_transport import (
     Asking,
     BuildsClient,
+    CallRefused,
     LostAfterSending,
     McpClient,
     McpToolError,
@@ -27,6 +29,7 @@ from mitigation_contract import (
     CacheEntriesDiscarded,
     ChangeFound,
     ChangeKind,
+    ChangeRefusal,
     ChangeRefused,
     FlagUndo,
     Made,
@@ -42,7 +45,9 @@ from mitigation_contract import (
     parse_undo_descriptor,
     with_what_it_left,
 )
-from pydantic import BaseModel, TypeAdapter
+from pydantic import BaseModel, TypeAdapter, ValidationError
+
+logger = logging.getLogger(__name__)
 
 # The provider's history, answered as a list this module has to build.
 _FLAG_HISTORY: Final = TypeAdapter(list[FlagChange])
@@ -74,6 +79,7 @@ _MCP_PATH: Final = "/mcp"
 
 def write_mcp(endpoint: WriteMcpEndpoint,
               *,
+              answered_within: float,
               holding: Holding,
               receipts: Receipts,
               builds_client: BuildsClient = McpClient) -> WriteTier:
@@ -87,17 +93,14 @@ def write_mcp(endpoint: WriteMcpEndpoint,
     claim that holds its run. `receipts` keeps each answered call for the
     incident that run walks, whoever asked it.
 
-    Each call waits as long as the endpoint says for its answer: above the
-    slowest tool this tier serves, which is `restart_service`, and that takes no
-    longer than a change may (`mitigation_contract.A_CHANGE_TAKES_AT_MOST`), after
-    up to five seconds' wait at each of its database's addresses to reach it, and
-    five more for its run to be free. `builds_client` builds the session, and is
-    a parameter so that what it was built with can be asserted without
-    building one.
+    Each call waits `answered_within` seconds for its answer, which its process is
+    configured with (`WriteMcpWait`): above the slowest tool this tier serves, which
+    is `restart_service`. `builds_client` builds the session, and is a parameter so
+    that what it was built with can be asserted without building one.
     """
     return WriteTier(builds_client(f"{endpoint.write_mcp_url}{_MCP_PATH}",
                                    contract=WRITE_TIER_CONTRACT,
-                                   answered_within=endpoint.write_mcp_answered_within_seconds,
+                                   answered_within=answered_within,
                                    holding=holding,
                                    receipts=receipts))
 
@@ -140,6 +143,26 @@ def _on_the_wire(asked: Mapping[str, object]) -> dict[str, object]:
     """
     return {name: said.model_dump(mode="json") if isinstance(said, BaseModel) else said
             for name, said in asked.items()}
+
+
+def _what_was_refused(tool: str, words: str, refusal: CallRefused | None) -> ChangeRefusal:
+    """The refusal `tool` answered with, read from what the transport carried of it.
+
+    A tool that answered with none, or with one that carried nothing, said nothing about
+    the estate, and is a refusal saying the same: in its own `words`, and vouching for
+    nothing. So is one this client cannot read, which is logged, since what it said is
+    lost.
+    """
+    if refusal is None or refusal.carried is None:
+        return with_what_it_left(words, None)
+
+    try:
+        return ChangeRefusal.model_validate(refusal.carried)
+    except ValidationError:
+        logger.warning("what a refusal carried could not be read", exc_info=True,
+                       extra={"tool": tool})
+
+        return with_what_it_left(words, None)
 
 
 class WriteTier:
@@ -214,7 +237,7 @@ class WriteTier:
             return self._session.call(name, returns, asking=asking, **arguments)
         except McpToolError as refused:
             raise ChangeRefused(
-                refused.refusal or with_what_it_left(str(refused), None)
+                _what_was_refused(name, str(refused), refused.refusal)
             ) from refused
         except LostAfterSending as lost:
             raise OutcomeUnknown(str(lost)) from lost

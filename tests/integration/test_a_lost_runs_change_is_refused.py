@@ -30,7 +30,7 @@ from incident_record.repository import incidents, runs
 from mcp_transport import WriteMcpEndpoint
 from mitigation_contract import FLAG_CHANGES, FlagUndo, Planned
 from postgres import connect_from_env
-from write_mcp_client import WriteTier, write_mcp
+from write_mcp_client import WriteMcpWait, WriteTier, write_mcp
 
 # The first claim's lease is over before it begins, which is what lets the
 # second claim take the run back; the second's outlasts the test.
@@ -57,7 +57,9 @@ def test_a_change_for_a_claim_the_run_moved_past_is_refused_as_a_lost_run(
 ) -> None:
     holding = Holding()
 
-    with write_mcp(WriteMcpEndpoint(), holding=holding,
+    with write_mcp(WriteMcpEndpoint(),
+                   answered_within=WriteMcpWait().write_mcp_answered_within_seconds,
+                   holding=holding,
                    receipts=create_autospec(Receipts, instance=True)) as write:
         Scenario() \
             .given(
@@ -94,7 +96,9 @@ def test_a_change_asked_for_once_its_run_was_given_back_is_refused_as_a_lost_run
     # tell the run by: it is refused for being walked by nobody.
     holding = Holding()
 
-    with write_mcp(WriteMcpEndpoint(), holding=holding,
+    with write_mcp(WriteMcpEndpoint(),
+                   answered_within=WriteMcpWait().write_mcp_answered_within_seconds,
+                   holding=holding,
                    receipts=create_autospec(Receipts, instance=True)) as write:
         Scenario() \
             .given(

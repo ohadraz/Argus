@@ -27,7 +27,7 @@ import queue
 import threading
 import time
 import warnings
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterator, Mapping
 from contextlib import suppress
 from queue import Empty
 from typing import Any, NamedTuple
@@ -60,19 +60,14 @@ from mcp_transport import (
     PING_SECONDS,
     Asking,
     AskingBound,
+    CallRefused,
     LostAfterSending,
     McpClient,
     McpToolError,
     McpUnreachable,
+    RefusedFor,
     WhichAsking,
     an_http_client_waiting,
-)
-from mitigation_contract import (
-    ChangeRefusal,
-    ChangeRefusalKind,
-    DeploymentRef,
-    DeploymentRollbackUndo,
-    UndoDescriptor,
 )
 from opentelemetry.sdk.trace import ReadableSpan
 from opentelemetry.trace import SpanKind, StatusCode
@@ -93,6 +88,8 @@ from mcp_transport_test.framework.transport_double import (
     AN_UNREADABLE_REFUSAL_SAYS,
     THE_DOUBLE_SPEAKS,
     THE_KEY_A_CRASH_MISSED,
+    WHAT_A_REFUSAL_CARRIES,
+    WHAT_A_REFUSAL_SAYS,
     WHAT_THE_DOUBLE_WAS_TOLD,
     RunningDouble,
     a_running_double,
@@ -170,14 +167,14 @@ DONT_CARE_INCIDENT_ID = "3cd00c42-6c21-4209-9d22-8f2f89455386"
 
 # The double's tools a case names in what it asserts, as well as asks: one that
 # counts every asking; one that stalls at every asking; four that stall at the
-# first and, at every later one, refuse saying they left nothing, refuse as
-# changed since, answer, or refuse as a lost run; one that ends its server's
+# first and, at every later one, refuse for that asking alone, refuse for the
+# estate, answer, or refuse as a lost run; one that ends its server's
 # process on being asked; and the one that has the server forget a session
 # after the next ping it answers.
 COUNTING_TOOL = "count_an_asking"
 STALLING_TOOL = "stall"
-STALLING_THEN_LEAVING_NOTHING_TOOL = "stall_then_refuse_saying_it_left_nothing"
-STALLING_THEN_CHANGED_SINCE_TOOL = "stall_then_refuse_as_changed_since"
+STALLING_THEN_REFUSING_FOR_THAT_CALL_TOOL = "stall_then_refuse_for_that_call"
+STALLING_THEN_REFUSING_FOR_THE_ESTATE_TOOL = "stall_then_refuse_for_the_estate"
 STALLING_THEN_ANSWERING_TOOL = "stall_then_answer"
 STALLING_THEN_LOST_RUN_TOOL = "stall_then_refuse_as_lost_run"
 ENDING_THE_SERVER_TOOL = "end_the_server_on_being_asked"
@@ -192,25 +189,6 @@ WHAT_THE_SECOND_ASKING_ANSWERED = ["something"]
 # once they have passed.
 A_TOOL_ASKED_WITH_AN_ARGUMENT = "dawdle"
 WHAT_THAT_TOOL_ANSWERS = ["eventually"]
-
-
-# The platform the double's refusal names. A value the test owns rather than the
-# production spelling imported, because what is asserted is that whatever the
-# tier names travels intact - not that both sides agree with one constant.
-PLATFORM = "some-deployment-platform"
-
-
-# What the double leaves behind when it loses the platform mid-action, and the
-# words it says about it. A real descriptor rather than an invented shape,
-# because what is asserted is that this exact value survives the crossing - and a
-# shape production never produces would prove nothing about the one it does.
-WHAT_THE_TIER_SAID = "stopped answering after reconciliation was suspended"
-WHAT_WAS_LEFT_BEHIND = DeploymentRollbackUndo(
-    service="some-application",
-    was_on=DeploymentRef(id="41", revision="0f1e2d3"),
-    rolled_back_to=DeploymentRef(id="40", revision="9e8d7c6"),
-    was_reconciling_itself=True
-)
 
 
 @pytest.fixture(scope="module")
@@ -314,21 +292,18 @@ def test_the_tools_a_server_lists_come_back_in_its_order_as_it_declares_them(
                 _the_tools_listed_are([
                     "say_something", "refuse", "refuse_without_a_word", "crash",
                     "crash_without_a_word", "times_refused",
-                    "refuse_as_exhausted",
-                    "refuse_as_unreachable_platform",
-                    "refuse_as_unreachable_platform_mid_action",
-                    "refuse_saying_it_left_nothing", "refuse_saying_what_it_left",
-                    "refuse_with_what_it_left", "refuse_as_lost_run",
-                    "refuse_as_changed_since", "refuse_as_changed_since_after_the_change",
+                    "refuse_for_that_call", "refuse_carrying_nothing", "refuse_as_lost_run",
+                    "refuse_for_the_estate",
                     "the_fence_i_was_sent", "the_action_i_was_sent", "dawdle",
                     COUNTING_TOOL, STALLING_TOOL, "times_stalled",
-                    STALLING_THEN_LEAVING_NOTHING_TOOL, STALLING_THEN_CHANGED_SINCE_TOOL,
+                    STALLING_THEN_REFUSING_FOR_THAT_CALL_TOOL,
+                    STALLING_THEN_REFUSING_FOR_THE_ESTATE_TOOL,
                     STALLING_THEN_ANSWERING_TOOL, STALLING_THEN_LOST_RUN_TOOL,
                     "times_asked_stalling_first", ENDING_THE_SERVER_TOOL,
                     FORGETTING_AFTER_A_PING_TOOL, "the_trace_i_am_in", "refuse_unreadably"
                 ]),
                 _the_tool_listed_requires("dawdle", ["seconds"]),
-                _the_tool_listed_is_described("refuse_as_exhausted",
+                _the_tool_listed_is_described("refuse_for_that_call",
                                               "Refuses the way a tier refuses")
             )
         )
@@ -432,40 +407,48 @@ def test_a_failure_nobody_foresaw_that_said_nothing_is_said_by_its_type(
 
 
 @pytest.mark.component
-def test_a_refusal_the_server_gave_as_exhausted_says_so_to_the_caller(
+@pytest.mark.parametrize(
+    ("tool", "speaks_for", "carried"),
+    [("refuse_for_that_call", RefusedFor.THAT_CALL, WHAT_A_REFUSAL_CARRIES),
+     ("refuse_carrying_nothing", RefusedFor.THAT_CALL, None),
+     ("refuse_for_the_estate", RefusedFor.THE_ESTATE, WHAT_A_REFUSAL_CARRIES)],
+    ids=["that call", "that call, carrying nothing", "the estate"]
+)
+def test_a_refusal_reaches_the_caller_with_what_it_speaks_for_and_carries(
+    tool: str,
+    speaks_for: RefusedFor,
+    carried: Mapping[str, object] | None,
     running_double: RunningDouble
 ) -> None:
-    """A tool refusing because there is nothing left to do is its own answer.
+    """What a tier's client decides on crosses the wire beside the words.
 
-    The distinction a walk acts on. A tier that cannot make a deployment larger
-    than it already is has not failed - it has answered - and a caller that read
-    that as a failure would wake a human while the explanation that actually
-    caused the incident sat untried further down the list. So the refusal's kind
-    crosses the wire and arrives as itself, because the alternative is matching
-    on the words of a sentence somebody will rewrite.
+    The alternative is matching on the words of a sentence somebody will rewrite.
+    What is carried is the tier's own, so it arrives exactly as it was given: a
+    transport that lost a field of it, or filled one in, would have the walk put
+    back something other than what was changed.
     """
     Scenario() \
         .given(running_double) \
-        .when(_asking(running_double, _refusing_as_exhausted)) \
-        .then(_refused_as(ChangeRefusalKind.EXHAUSTED))
+        .when(_asking(running_double, _failing_at(tool))) \
+        .then(_refused_for(speaks_for, carrying=carried))
 
 
 @pytest.mark.component
-def test_an_ordinary_refusal_is_not_read_as_an_exhausted_action(
+def test_a_tool_that_failed_without_refusing_carries_no_refusal(
     running_double: RunningDouble
 ) -> None:
     """A broken tool is still a broken tool.
 
     The other half, and the one that decides whether the first is worth having: a
-    transport that read every refusal as exhausted would satisfy the test above
-    and quietly turn every platform outage into a candidate being skipped.
+    tool that raised for a reason nobody foresaw has said nothing for its caller to
+    act on, and one read as a refusal would have a walk act on what nobody said.
     """
     Scenario() \
         .given(running_double) \
         .when(_asking(running_double, _refusing_once_and_counting)) \
         .then(all_of(
             _what_was_raised_was(McpToolError),
-            _not_refused_as(ChangeRefusalKind.EXHAUSTED)
+            _it_carried_no_refusal()
         ))
 
 
@@ -622,52 +605,6 @@ def test_an_ordinary_refusal_is_not_read_as_a_lost_run(
         .then(
             _what_was_raised_was_not(RunLost)
         )
-
-
-@pytest.mark.component
-@pytest.mark.parametrize(
-    ("tool", "performed"),
-    [("refuse_as_changed_since", False), ("refuse_as_changed_since_after_the_change", True)],
-    ids=["suspension-alone", "change-landed"]
-)
-def test_a_refusal_the_server_gave_as_changed_since_says_so_with_what_it_left(
-    tool: str, *, performed: bool, running_double: RunningDouble
-) -> None:
-    """A tool refusing because somebody else changed the estate since the plan.
-
-    The distinction the walk hands an incident to a person on: somebody is
-    acting on the service now, and Argus does not act beside them. The kind
-    crosses the wire and arrives as itself, for the reason an exhausted action's
-    does. What an earlier asking of the action left travels with it, because it
-    is recorded nowhere else - and whether that included the change itself, since
-    the walk records an action whose change landed and was overtaken as
-    performed, and one that landed only a suspension as not.
-    """
-    Scenario() \
-        .given(running_double) \
-        .when(_asking(running_double, _refusing_with(tool))) \
-        .then(all_of(
-            _refused_as(ChangeRefusalKind.CHANGED_SINCE),
-            _what_it_left_behind_is_known(expected=True),
-            _what_it_left_behind_is(WHAT_WAS_LEFT_BEHIND),
-            _its_change_is_said_performed(expected=performed)
-        ))
-
-
-@pytest.mark.component
-def test_an_ordinary_refusal_is_not_read_as_changed_since(
-    running_double: RunningDouble
-) -> None:
-    # A walk told somebody else changed the estate hands the incident to a
-    # person, so a broken tool read as one would escalate while candidates sat
-    # untried.
-    Scenario() \
-        .given(running_double) \
-        .when(_asking(running_double, _refusing_once_and_counting)) \
-        .then(all_of(
-            _what_was_raised_was(McpToolError),
-            _not_refused_as(ChangeRefusalKind.CHANGED_SINCE)
-        ))
 
 
 @pytest.mark.component
@@ -1132,7 +1069,7 @@ def test_a_change_that_may_be_asked_again_sent_and_unanswered_whose_server_then_
 
 
 @pytest.mark.component
-def test_a_call_unanswered_and_then_refused_saying_it_left_nothing_is_lost_after_sending(
+def test_a_call_unanswered_and_then_refused_for_that_call_is_lost_after_sending(
     running_double: RunningDouble
 ) -> None:
     """A call whose first asking got no answer, and whose second the tier
@@ -1145,9 +1082,10 @@ def test_a_call_unanswered_and_then_refused_saying_it_left_nothing_is_lost_after
     Scenario() \
         .given(running_double) \
         .when(
-            _asking_with_no_patience(running_double, STALLING_THEN_LEAVING_NOTHING_TOOL,
-                                     ITS_FIRST_ASKING,
-                                     _refused_after_a_stall(STALLING_THEN_LEAVING_NOTHING_TOOL))
+            _asking_with_no_patience(
+                running_double, STALLING_THEN_REFUSING_FOR_THAT_CALL_TOOL, ITS_FIRST_ASKING,
+                _refused_after_a_stall(STALLING_THEN_REFUSING_FOR_THAT_CALL_TOOL)
+            )
         ) \
         .then(all_of(
             _what_was_raised_was(LostAfterSending),
@@ -1156,28 +1094,28 @@ def test_a_call_unanswered_and_then_refused_saying_it_left_nothing_is_lost_after
 
 
 @pytest.mark.component
-def test_a_call_unanswered_and_then_refused_as_changed_since_is_raised_as_it_came(
+def test_a_call_unanswered_and_then_refused_for_the_estate_is_raised_as_it_came(
     running_double: RunningDouble
 ) -> None:
     """A call whose first asking got no answer, and whose second found
     somebody else acting on the service, is the refusal the second asking got,
-    carrying what it left.
+    carrying what the tier gave it to carry.
 
-    Changed since is an answer about the world, whichever asking it came to:
-    the tier read the estate after whatever the first asking did, and says what
-    of this claim's it found landed. The walk escalates on it, as it does on
-    the first asking's.
+    A refusal that speaks for the estate is an answer about the world, whichever
+    asking it came to: the tier read the estate after whatever the first asking
+    did, and says what of this claim's it found landed. The walk escalates on it,
+    as it does on the first asking's.
     """
     Scenario() \
         .given(running_double) \
         .when(
-            _asking_with_no_patience(running_double, STALLING_THEN_CHANGED_SINCE_TOOL,
-                                     ITS_FIRST_ASKING,
-                                     _refused_after_a_stall(STALLING_THEN_CHANGED_SINCE_TOOL))
+            _asking_with_no_patience(
+                running_double, STALLING_THEN_REFUSING_FOR_THE_ESTATE_TOOL, ITS_FIRST_ASKING,
+                _refused_after_a_stall(STALLING_THEN_REFUSING_FOR_THE_ESTATE_TOOL)
+            )
         ) \
         .then(all_of(
-            _refused_as(ChangeRefusalKind.CHANGED_SINCE),
-            _what_it_left_behind_is(WHAT_WAS_LEFT_BEHIND),
+            _refused_for(RefusedFor.THE_ESTATE, carrying=WHAT_A_REFUSAL_CARRIES),
             _what_was_raised_was_not(LostAfterSending)
         ))
 
@@ -1295,232 +1233,23 @@ def test_a_server_that_cannot_be_reached_is_reported_as_unreachable() -> None:
 
 
 @pytest.mark.component
-def test_a_refusal_the_server_gave_as_an_unreachable_platform_says_so(
+def test_a_refused_call_is_not_reported_as_an_unreachable_server(
     running_double: RunningDouble
 ) -> None:
-    """A tool that could not reach the platform it acts through is its own answer.
-
-    The distinction the walk narrows itself on. Five of the seven generic
-    mitigations act through one deployment platform, so a platform that is not
-    answering has taken five actions away at once - and a caller that read that
-    as this one action failing would escalate while a flag it could revert in
-    seconds sat untried. The kind crosses the wire and arrives as itself, for
-    the reason an exhausted action's does: the alternative is matching on the words
-    of a sentence somebody will rewrite.
-    """
-    Scenario() \
-        .given(running_double) \
-        .when(_asking(running_double, _refusing_as_an_unreachable_platform)) \
-        .then(all_of(
-            _refused_as(ChangeRefusalKind.PLATFORM_UNREACHABLE),
-            _what_was_said_names(PLATFORM)
-        ))
-
-
-@pytest.mark.component
-def test_an_ordinary_refusal_is_not_read_as_an_unreachable_platform(
-    running_double: RunningDouble
-) -> None:
-    """A broken tool is still a broken tool.
-
-    The other half, and the one that decides whether the first is worth having: a
-    transport that read every refusal as an unreachable platform would pass the
-    test above and quietly have the walk write off four actions whenever one tool
-    was merely broken.
-    """
-    Scenario() \
-        .given(running_double) \
-        .when(_asking(running_double, _refusing_once_and_counting)) \
-        .then(all_of(
-            _what_was_raised_was(McpToolError),
-            _not_refused_as(ChangeRefusalKind.PLATFORM_UNREACHABLE)
-        ))
-
-
-@pytest.mark.component
-def test_an_unreachable_platform_is_not_reported_as_an_unreachable_server(
-    running_double: RunningDouble
-) -> None:
-    """A reachable server whose platform is down is not a server that is gone.
+    """A server that refused is not a server that is gone.
 
     They look alike and mean opposite things. If the write server is gone, every
     action is unavailable whatever platform it acts through and there is nothing
-    left to narrow to; if a platform is down, the actions on the other platform
-    are still there to be tried. The types cannot collapse - one is an
-    `McpToolError` and the other a `RuntimeError` - so what this holds is the
-    reporting: the platform is named when it is the platform, and not named when
-    the session itself could not be had.
+    left to narrow to; if it refused, it said why, and other actions are still there
+    to be tried.
     """
     Scenario() \
         .given(running_double) \
-        .when(_asking(running_double, _refusing_as_an_unreachable_platform)) \
-        .then(all_of(
-            _what_was_raised_was_not(McpUnreachable),
-            _what_was_said_names(PLATFORM)
-        ))
-
-
-@pytest.mark.component
-def test_a_server_that_could_not_be_reached_names_no_platform() -> None:
-    """And the other direction: nothing was reached, so nothing is known.
-
-    Separate from the test above it rather than folded in, because this one needs
-    no server and that one needs a running double - and a single test that both
-    starts a double and points at a dead port would be two arrangements holding
-    one claim.
-    """
-    Scenario() \
-        .given(NOTHING_IS_LISTENING_HERE) \
-        .when(attempting(_asking_a_client_at(NOTHING_IS_LISTENING_HERE))) \
-        .then(all_of(
-            an_error_was_raised(McpUnreachable),
-            _nothing_was_said_about_a_platform()
-        ))
-
-
-@pytest.mark.component
-def test_a_platform_lost_after_something_landed_carries_what_it_left_behind(
-    running_double: RunningDouble
-) -> None:
-    """The failure that is both: the platform is gone and the estate changed.
-
-    Four of the five actions through this platform change something before the
-    thing they were asked for - they suspend its reconciliation first, because it
-    refuses otherwise. A platform that stops answering after that point has taken
-    every action through it away *and* left an application un-reconciled, and a
-    caller has to be told both: it narrows itself on the first, and something has
-    to put back the second.
-
-    Carried on the refusal, beside its words, as part of what the server
-    answers the failed call with - and on the failure the caller raises, where
-    the walk reads it.
-    """
-    Scenario() \
-        .given(running_double) \
-        .when(_asking(
-            running_double, _refusing_as_an_unreachable_platform_that_changed_something
-        )) \
-        .then(all_of(
-            _refused_as(ChangeRefusalKind.PLATFORM_UNREACHABLE),
-            _what_it_left_behind_is(WHAT_WAS_LEFT_BEHIND),
-            _what_was_said_names(PLATFORM)
-        ))
-
-
-@pytest.mark.component
-def test_a_platform_lost_before_anything_landed_carries_nothing_to_put_back(
-    running_double: RunningDouble
-) -> None:
-    """The ordinary case, and the one that says the field means something.
-
-    Most of the time the platform is gone before the first write, so there is
-    nothing to put back and the failure says so by carrying nothing. A transport
-    that filled this in regardless would have every walk record a change nobody
-    made.
-    """
-    Scenario() \
-        .given(running_double) \
-        .when(_asking(running_double, _refusing_as_an_unreachable_platform)) \
-        .then(all_of(
-            _refused_as(ChangeRefusalKind.PLATFORM_UNREACHABLE),
-            _it_left_nothing_behind()
-        ))
-
-
-@pytest.mark.component
-def test_a_refusal_saying_it_left_nothing_is_known_to_have_changed_nothing(
-    running_double: RunningDouble
-) -> None:
-    """A tier that refused before it asked for anything to change says so.
-
-    The refusal is still an ordinary one - the platform answered and said no, so
-    nothing is narrowed and nothing is spent - but a caller can now tell it from
-    a failure nobody can account for, and say the estate is as it was.
-    """
-    Scenario() \
-        .given(running_double) \
-        .when(_asking(running_double, _refusing_with("refuse_saying_it_left_nothing"))) \
+        .when(_asking(running_double, _failing_at("refuse_for_that_call"))) \
         .then(all_of(
             _what_was_raised_was(McpToolError),
-            _not_refused_as(ChangeRefusalKind.EXHAUSTED),
-            _not_refused_as(ChangeRefusalKind.PLATFORM_UNREACHABLE),
-            _what_it_left_behind_is_known(expected=True),
-            _it_left_nothing_behind()
+            _what_was_raised_was_not(McpUnreachable)
         ))
-
-
-@pytest.mark.component
-def test_a_refusal_saying_what_it_left_carries_it_and_is_known(
-    running_double: RunningDouble
-) -> None:
-    """A tier refused the action's own write after suspending reconciliation.
-
-    The application is sitting un-reconciled, and the refusal is the only record
-    of it - so it travels on the failure, and the failure says that is all.
-    """
-    Scenario() \
-        .given(running_double) \
-        .when(_asking(running_double, _refusing_with("refuse_saying_what_it_left"))) \
-        .then(all_of(
-            _what_was_raised_was(McpToolError),
-            _not_refused_as(ChangeRefusalKind.PLATFORM_UNREACHABLE),
-            _what_it_left_behind_is_known(expected=True),
-            _what_it_left_behind_is(WHAT_WAS_LEFT_BEHIND)
-        ))
-
-
-@pytest.mark.component
-def test_a_refusal_that_may_have_changed_more_still_carries_what_it_knows_it_left(
-    running_double: RunningDouble
-) -> None:
-    """A tier whose change request may have landed, after one that surely did.
-
-    Not known: the request whose answer was lost may be taking effect this
-    second. What the earlier calls answered for is still carried, because the
-    suspension they report is in place either way and something has to put it
-    back.
-    """
-    Scenario() \
-        .given(running_double) \
-        .when(_asking(running_double, _refusing_with("refuse_with_what_it_left"))) \
-        .then(all_of(
-            _what_was_raised_was(McpToolError),
-            _not_refused_as(ChangeRefusalKind.PLATFORM_UNREACHABLE),
-            _what_it_left_behind_is_known(expected=False),
-            _what_it_left_behind_is(WHAT_WAS_LEFT_BEHIND)
-        ))
-
-
-@pytest.mark.component
-def test_an_ordinary_refusal_is_not_known_to_have_changed_nothing(
-    running_double: RunningDouble
-) -> None:
-    """A tool that raised for a reason nobody foresaw has said nothing about the
-    estate, and is not taken to have said it was untouched."""
-    Scenario() \
-        .given(running_double) \
-        .when(_asking(running_double, _refusing_once_and_counting)) \
-        .then(all_of(
-            _what_it_left_behind_is_known(expected=False),
-            _it_left_nothing_behind()
-        ))
-
-
-@pytest.mark.component
-@pytest.mark.parametrize(
-    "tool", ["refuse_as_exhausted", "refuse_as_unreachable_platform"],
-    ids=["exhausted", "unreachable platform"]
-)
-def test_a_refusal_of_its_own_kind_is_known_to_say_what_it_left(
-    tool: str, running_double: RunningDouble
-) -> None:
-    """Both kinds already promise it: an exhausted action is spent before
-    anything is touched, and a platform is only said to be unreachable where the
-    tier can say what it left behind."""
-    Scenario() \
-        .given(running_double) \
-        .when(_asking(running_double, _refusing_with(tool))) \
-        .then(_what_it_left_behind_is_known(expected=True))
 
 
 @pytest.mark.component
@@ -1528,21 +1257,18 @@ def test_a_refusal_no_client_can_read_is_one_nobody_accounted_for(
     running_double: RunningDouble,
     caplog: pytest.LogCaptureFixture
 ) -> None:
-    """A refusal whose kind the client does not know - a server of another
-    version - is read as a failure that said nothing about the estate, not as
-    one that left nothing; and said so in the log, since what was meant is lost.
+    """A refusal speaking for what the client does not know - a server of another
+    version - is read as a failure that carried no refusal, whatever it carried; and
+    said so in the log, since what was meant is lost.
     """
     caplog.set_level(logging.WARNING)
 
     Scenario() \
         .given(running_double) \
-        .when(_asking(running_double, _refusing_with("refuse_unreadably"))) \
+        .when(_asking(running_double, _failing_at("refuse_unreadably"))) \
         .then(all_of(
             _what_was_raised_was(McpToolError),
-            _not_refused_as(ChangeRefusalKind.EXHAUSTED),
-            _not_refused_as(ChangeRefusalKind.PLATFORM_UNREACHABLE),
-            _what_it_left_behind_is_known(expected=False),
-            _it_left_nothing_behind(),
+            _it_carried_no_refusal(),
             _what_was_said_names(AN_UNREADABLE_REFUSAL_SAYS),
             one_record_was_logged(caplog, "mcp_transport.client", logging.WARNING,
                                   "a refusal could not be read",
@@ -1552,20 +1278,17 @@ def test_a_refusal_no_client_can_read_is_one_nobody_accounted_for(
 
 @pytest.mark.component
 def test_what_a_person_reads_is_not_the_payload(running_double: RunningDouble) -> None:
-    """What the refusal left behind travels beside its words, never in them.
+    """What the refusal carries travels beside its words, never in them.
 
     The words are what a human is shown - the timeline, the postmortem, a Slack
-    line - so the sentence has to arrive as the tier said it, the platform it
-    could not reach named, and nothing encoded in it. Said exactly, because
-    whatever its kind, the caller raises a refusal with its words and nothing
-    else.
+    line - so the sentence has to arrive as the tier said it, and nothing encoded
+    in it. Said exactly, because whatever it speaks for, the caller raises a refusal
+    with its words and nothing else.
     """
     Scenario() \
         .given(running_double) \
-        .when(_asking(
-            running_double, _refusing_as_an_unreachable_platform_that_changed_something
-        )) \
-        .then(_what_was_raised_said(f"{PLATFORM} {WHAT_THE_TIER_SAID}"))
+        .when(_asking(running_double, _failing_at("refuse_for_that_call"))) \
+        .then(_what_was_raised_said(WHAT_A_REFUSAL_SAYS))
 
 
 @pytest.mark.component
@@ -2845,15 +2568,20 @@ def _what_was_raised_was_not(
     return assertion
 
 
-def _refused_as(expected: ChangeRefusalKind) -> Assertion[_Attempt]:
-    """The tool's refusal came back, carrying the refusal it gave, of this kind."""
+def _refused_for(speaks_for: RefusedFor, *,
+                 carrying: Mapping[str, object] | None) -> Assertion[_Attempt]:
+    """The tool's refusal came back, speaking for `speaks_for` and carrying
+    `carrying` with nothing lost and nothing filled in."""
+    expected = (speaks_for, carrying)
+
     def assertion(attempt: _Attempt) -> bool:
         refusal = _the_refusal_raised(attempt)
+        said = None if refusal is None else (refusal.speaks_for, refusal.carried)
 
-        if refusal is None or refusal.kind is not expected:
+        if said != expected:
             raise AssertionError(
-                f"Expected a {expected} refusal to be raised, got {attempt.raised!r}, "
-                f"carrying {refusal!r}."
+                f"Expected a refusal with (speaks_for, carried) of {expected!r} to be raised, "
+                f"got {attempt.raised!r}, with {said!r}."
             )
 
         return True
@@ -2861,21 +2589,20 @@ def _refused_as(expected: ChangeRefusalKind) -> Assertion[_Attempt]:
     return assertion
 
 
-def _not_refused_as(excluded: ChangeRefusalKind) -> Assertion[_Attempt]:
-    """The failure was not a refusal of this kind.
+def _it_carried_no_refusal() -> Assertion[_Attempt]:
+    """The tool failed, and its failure says nobody refused.
 
     Needed beside the general case, because asserting a tool error alone cannot
-    catch the failure that matters here: a transport reading every refusal as
-    exhausted would pass every test above and would have the walk skip a
-    candidate whenever a server was merely broken.
+    catch the failure that matters here: a transport reading every failure as a
+    refusal would have the walk act on what a broken server never said.
     """
     def assertion(attempt: _Attempt) -> bool:
         refusal = _the_refusal_raised(attempt)
 
-        if refusal is not None and refusal.kind is excluded:
+        if refusal is not None:
             raise AssertionError(
-                f"Expected the failure not to be a {excluded} refusal, and it "
-                f"was: {attempt.raised!r}."
+                f"Expected the failure to carry no refusal, and it carried {refusal!r}, "
+                f"speaking for [{refusal.speaks_for}]: {attempt.raised!r}."
             )
 
         return True
@@ -2883,7 +2610,7 @@ def _not_refused_as(excluded: ChangeRefusalKind) -> Assertion[_Attempt]:
     return assertion
 
 
-def _the_refusal_raised(attempt: _Attempt) -> ChangeRefusal | None:
+def _the_refusal_raised(attempt: _Attempt) -> CallRefused | None:
     """The refusal the tool's error carried back, or `None` where what was
     raised carried none."""
     if isinstance(attempt.raised, McpToolError):
@@ -3008,27 +2735,9 @@ def _closing_while_a_call_is_in_flight(
     return step
 
 
-def _refusing_as_exhausted(client: McpClient) -> _Attempt:
-    try:
-        client.call("refuse_as_exhausted", SOMETHING.validate_python, asking=Asking.READ)
-    except Exception as refusal:
-        return _Attempt(raised=refusal)
-
-    return _Attempt()
-
-
-def _refusing_as_an_unreachable_platform(client: McpClient) -> _Attempt:
-    try:
-        client.call("refuse_as_unreachable_platform", SOMETHING.validate_python, asking=Asking.READ)
-    except Exception as refusal:
-        return _Attempt(raised=refusal)
-
-    return _Attempt()
-
-
 def _what_was_said_names(name: str) -> Assertion[_Attempt]:
-    """`name` is in the words, for whoever reads the failure - the platform
-    that went, or the tool whose answer was lost.
+    """`name` is in the words, for whoever reads the failure - what the tool
+    said, or the tool whose answer was lost.
 
     Asserted separately from the type because the two carry different halves: the
     type is what a walk branches on, and the words are what a person reads. A
@@ -3040,149 +2749,6 @@ def _what_was_said_names(name: str) -> Assertion[_Attempt]:
             raise AssertionError(
                 f"Expected the failure to name {name!r}, "
                 f"and it said: {attempt.raised!r}."
-            )
-
-        return True
-
-    return assertion
-
-
-def _nothing_was_said_about_a_platform() -> Assertion[Exception | None]:
-    """A server that was never reached names no platform, because none is known.
-
-    The half that makes the claim above worth having. A transport that reported
-    every unreachable thing the same way would satisfy every assertion about the
-    platform and tell a walk that its four platform actions were gone when what
-    was actually gone was the write server and all five with it.
-
-    Takes what `attempting` yields - an `Exception | None` - rather than an
-    `_Attempt`, because the step it judges is the one that points at a dead port
-    and has no client to come back through.
-    """
-    def assertion(raised: Exception | None) -> bool:
-        if PLATFORM in str(raised):
-            raise AssertionError(
-                f"Expected a server that could not be reached to name no "
-                f"platform, and it said: {raised!r}."
-            )
-
-        return True
-
-    return assertion
-
-
-def _refusing_as_an_unreachable_platform_that_changed_something(
-    client: McpClient
-) -> _Attempt:
-    try:
-        client.call(
-            "refuse_as_unreachable_platform_mid_action", SOMETHING.validate_python,
-            asking=Asking.READ
-        )
-    except Exception as refusal:
-        return _Attempt(raised=refusal)
-
-    return _Attempt()
-
-
-def _what_it_left_behind_is(expected: UndoDescriptor) -> Assertion[_Attempt]:
-    """The descriptor arrived, and arrived as itself.
-
-    Compared as a value rather than checked for presence, because the whole point
-    of carrying it is that somebody can act on it: a descriptor that survived the
-    crossing with a field lost would put back something other than what was
-    changed, and would look right in every assertion short of this one.
-    """
-    def assertion(attempt: _Attempt) -> bool:
-        refusal = _the_refusal_raised(attempt)
-        carried = None if refusal is None else refusal.left_behind
-
-        if carried != expected:
-            raise AssertionError(
-                f"Expected the failure to carry {expected!r} as what it left "
-                f"behind, it carries {carried!r}."
-            )
-
-        return True
-
-    return assertion
-
-
-def _it_left_nothing_behind() -> Assertion[_Attempt]:
-    """Nothing to put back, said as nothing rather than as an empty something.
-
-    The half that keeps the claim above meaningful. A transport that invented a
-    descriptor where none was sent would satisfy a presence check, and the walk
-    would then record a change nobody made against an action that changed
-    nothing.
-    """
-    def assertion(attempt: _Attempt) -> bool:
-        refusal = _the_refusal_raised(attempt)
-        carried = None if refusal is None else refusal.left_behind
-
-        if carried is not None:
-            raise AssertionError(
-                f"Expected the failure to carry nothing to put back, it carries "
-                f"{carried!r}."
-            )
-
-        return True
-
-    return assertion
-
-
-def _refusing_with(tool: str) -> Callable[[McpClient], _Attempt]:
-    def ask(client: McpClient) -> _Attempt:
-        try:
-            client.call(tool, SOMETHING.validate_python, asking=Asking.READ)
-        except Exception as refusal:
-            return _Attempt(raised=refusal)
-
-        return _Attempt()
-
-    return ask
-
-
-def _what_it_left_behind_is_known(*, expected: bool) -> Assertion[_Attempt]:
-    """Whether the failure says it carries the whole of what it left behind - a
-    tool error carrying no refusal said nothing, and so vouches for nothing."""
-    def assertion(attempt: _Attempt) -> bool:
-        if not isinstance(attempt.raised, McpToolError):
-            raise AssertionError(
-                f"Expected a tool's refusal, and what was raised was {attempt.raised!r}."
-            )
-
-        refusal = attempt.raised.refusal
-        known = refusal is not None and refusal.left_behind_known
-
-        if known is not expected:
-            raise AssertionError(
-                f"Expected the refusal to say what it left behind is "
-                f"{'known' if expected else 'not known'}, and it carried "
-                f"{refusal!r}: [{attempt.raised}]."
-            )
-
-        return True
-
-    return assertion
-
-
-def _its_change_is_said_performed(*, expected: bool) -> Assertion[_Attempt]:
-    """Whether a changed-since refusal arrived saying the action's own change had
-    landed before somebody overtook it."""
-    def assertion(attempt: _Attempt) -> bool:
-        refusal = _the_refusal_raised(attempt)
-
-        if refusal is None or refusal.kind is not ChangeRefusalKind.CHANGED_SINCE:
-            raise AssertionError(
-                f"Expected a changed-since refusal, and what was raised was {attempt.raised!r}."
-            )
-
-        if refusal.performed is not expected:
-            raise AssertionError(
-                f"Expected the refusal to say the change was "
-                f"{'performed' if expected else 'not performed'}, and it said "
-                f"performed={refusal.performed}: [{attempt.raised}]."
             )
 
         return True

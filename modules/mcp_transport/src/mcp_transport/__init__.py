@@ -20,10 +20,14 @@ from mcp_transport.client import (
 from mcp_transport.endpoints import ReadMcpEndpoint, WriteMcpEndpoint
 from mcp_transport.errors import (
     REFUSAL_KEY,
+    REFUSED_FOR_KEY,
+    ArgumentUndeclared,
+    CallRefused,
     LostAfterSending,
     McpToolError,
     McpUnreachable,
     NothingSent,
+    RefusedFor,
 )
 from mcp_transport.server import SESSION_IDLE_SECONDS, TracedMCPServer, serving_a_tool_call
 from mcp_transport.session import PING_SECONDS, an_http_client_waiting
@@ -33,16 +37,20 @@ __all__ = [
     "FENCE_META_KEY",
     "PING_SECONDS",
     "REFUSAL_KEY",
+    "REFUSED_FOR_KEY",
     "SESSION_IDLE_SECONDS",
+    "ArgumentUndeclared",
     "Asking",
     "AskingBound",
     "BuildsClient",
+    "CallRefused",
     "LostAfterSending",
     "McpClient",
     "McpToolError",
     "McpUnreachable",
     "NothingSent",
     "ReadMcpEndpoint",
+    "RefusedFor",
     "TracedMCPServer",
     "WhichAsking",
     "WriteMcpEndpoint",

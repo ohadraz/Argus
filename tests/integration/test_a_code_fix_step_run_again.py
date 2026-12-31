@@ -37,7 +37,7 @@ from investigation_contract import FailureMode, Hypothesis
 from mcp_transport import WriteMcpEndpoint
 from orchestrator import Records
 from postgres import connect_from_env
-from write_mcp_client import WriteTier, write_mcp
+from write_mcp_client import WriteMcpWait, WriteTier, write_mcp
 
 from tests.framework.code_fix import a_code_fix_through
 from tests.framework.recordings import the_model_answers
@@ -72,7 +72,9 @@ def test_a_code_fix_step_run_again_proposes_the_fix_its_first_attempt_claimed(
     first: list[ProposedFix] = []
 
     with (
-        write_mcp(WriteMcpEndpoint(), holding=holding,
+        write_mcp(WriteMcpEndpoint(),
+                  answered_within=WriteMcpWait().write_mcp_answered_within_seconds,
+                  holding=holding,
                   receipts=create_autospec(Receipts, instance=True)) as write,
         holding.of(Fence(run_id=the_run.id, epoch=the_run.epoch),
                    incident_id=the_run.incident_id)

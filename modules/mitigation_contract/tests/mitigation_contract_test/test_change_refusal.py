@@ -14,6 +14,7 @@ import pytest
 from argus_testkit.assertions import Assertion, all_of, an_error_was_raised, the_answer_was
 from argus_testkit.scenario import Scenario, attempting
 from mitigation_contract import (
+    AcceleratorPinUndo,
     ChangeRefusal,
     ChangeRefusalKind,
     ChangeRefused,
@@ -204,6 +205,44 @@ def test_a_lost_run_is_refused_as_lost() -> None:
         .when(lambda: a_lost_run(SOME_WORDS)) \
         .then(the_answer_was(ChangeRefusal(kind=ChangeRefusalKind.RUN_LOST, said=SOME_WORDS,
                                            left_behind=None, performed=False)))
+
+
+@pytest.mark.unit
+def test_a_descriptor_recording_that_there_was_nothing_before_survives_the_crossing(
+) -> None:
+    # "There was no pin" is a fact a descriptor records, in a field with no
+    # default. Encoded as though it were absent, the descriptor stops parsing on
+    # the far side, and a suspension it records arrives as nothing left behind -
+    # an application sitting un-reconciled that no withdrawal will put back.
+    refusal = an_unreachable_platform(SOME_PLATFORM, SOME_WORDS, AcceleratorPinUndo(
+        service="some-application",
+        was_pinned_to=None,
+        pinned_to="some-card",
+        was_reconciling_itself=True
+    ))
+
+    Scenario() \
+        .given(refusal) \
+        .when(lambda: _across_the_wire(refusal)) \
+        .then(the_answer_was(refusal))
+
+
+@pytest.mark.unit
+def test_a_refusal_crosses_the_wire_whole() -> None:
+    # Read back on the far side as the value it was on this one: its kind, its
+    # words and what it left behind - the caller acts on all three.
+    refusal = a_refusal_saying_what_it_left(SOME_WORDS, SOME_SUSPENSION)
+
+    Scenario() \
+        .given(refusal) \
+        .when(lambda: _across_the_wire(refusal)) \
+        .then(the_answer_was(refusal))
+
+
+def _across_the_wire(refusal: ChangeRefusal) -> ChangeRefusal:
+    """`refusal` as the far side reads it: written as JSON, as a server answers
+    with it, and read back from that."""
+    return ChangeRefusal.model_validate_json(refusal.model_dump_json())
 
 
 def _a_refusal_of(kind: ChangeRefusalKind) -> ChangeRefusal:

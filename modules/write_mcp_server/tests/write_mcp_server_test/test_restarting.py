@@ -25,7 +25,6 @@ from argus_testkit import (
     Scenario,
     all_of,
     an_error_was_raised,
-    as_handed,
     attempting,
     calling,
     dont_care_sleep,
@@ -38,8 +37,7 @@ from deployment_platform import (
     DeploymentPlatformUnavailable,
     DeploymentPlatformWrites,
 )
-from mcp_transport import WriteMcpEndpoint
-from mitigation_contract import ChangeRefusalKind, RestartedService
+from mitigation_contract import A_CHANGE_IS_WAITED_FOR, ChangeRefusalKind, RestartedService
 from write_mcp_server.restarting import ServiceNotRestarted, restart_service
 
 from write_mcp_server_test.framework.refusals import (
@@ -145,8 +143,6 @@ def test_a_restart_ends_before_its_client_stops_waiting_though_the_platform_answ
     # for is its adapter's figure, and the next one's may be more than Argo CD's ten
     # seconds.
     some_slow_answer = timedelta(seconds=15)
-    the_client_waits = timedelta(
-        seconds=as_handed(WriteMcpEndpoint)().write_mcp_answered_within_seconds)
     a_clock = _AClock()
 
     Scenario() \
@@ -156,7 +152,7 @@ def test_a_restart_ends_before_its_client_stops_waiting_though_the_platform_answ
                                                  sleep=a_clock.moves_on, now=a_clock))) \
         .then(all_of(
             an_error_was_raised(ServiceNotRestarted),
-            _it_took_less_than(the_client_waits, a_clock)
+            _it_took_less_than(A_CHANGE_IS_WAITED_FOR, a_clock)
         ))
 
 
