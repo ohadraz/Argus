@@ -737,7 +737,8 @@ def _a_server(flags: Mock | None = None,
         ),
         platform if platform is not None else _a_platform(),
         store if store is not None else create_autospec(CacheStore, instance=True),
-        hold if hold is not None else _a_hold_never_asked
+        hold if hold is not None else _a_hold_never_asked,
+        told={}
     )
 
 

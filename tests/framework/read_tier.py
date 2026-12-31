@@ -97,5 +97,6 @@ def _a_read_tier(mode: CodeSearch) -> MCPServer:
         create_autospec(Embedder, instance=True),
         create_autospec(AlertingPlatform, instance=True),
         create_autospec(SeriesClassifier, instance=True),
-        create_autospec(Connections, instance=True)
+        create_autospec(Connections, instance=True),
+        told={}
     )

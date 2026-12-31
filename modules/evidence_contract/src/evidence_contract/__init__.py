@@ -5,7 +5,8 @@ that asks for it, the agents that weigh it, the walk that carries it and every
 reader that tells of it have to agree about its shape, and a shape kept inside
 one of them is one the others install it to read. So it lives here, knowing
 only the kernel: a thing the service logged, with its time, and what one read of
-them came to, a minute of its metrics, the rule that paged and the series it
+them came to, a minute of its metrics, and what one read of those
+came to, the rule that paged and the series it
 watches with what that measures, a level's unit, a change - a deploy or a flag's
 toggle - and what a deployment changed, where the pods ran and how a rollout stands,
 what the service depends on, the window one read is over (`Window`), and how wide
@@ -69,6 +70,7 @@ from evidence_contract.metrics import (
     WorseWhen,
     memory_was_read_throughout,
 )
+from evidence_contract.metrics_read import MetricsRead
 from evidence_contract.placement import (
     PodPlacement,
     RecordedPlacement,
@@ -118,6 +120,7 @@ __all__ = [
     "LogsRead",
     "Measure",
     "MetricBucket",
+    "MetricsRead",
     "NoDiff",
     "Ownership",
     "PlatformSync",

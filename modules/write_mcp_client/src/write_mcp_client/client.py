@@ -181,6 +181,11 @@ class WriteTier:
                  traceback: TracebackType | None) -> None:
         self._session.close()
 
+    def what_it_was_told(self) -> dict[str, str]:
+        """What this tier's process was told of what it shares with the others, each
+        fact by the name it is configured under. Raises `McpUnreachable`."""
+        return self._session.what_it_was_told()
+
     def _call[T](self, name: str, returns: Callable[[Any], T], *, asking: Asking,
                  **arguments: object) -> T:
         """Asks the tier's tool `name`, and says how it failed in the domain's

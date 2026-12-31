@@ -88,7 +88,7 @@ def test_a_tier_that_marks_a_change_otherwise_than_its_row_is_refused_naming_it(
 def _a_tier_serving(changes: Iterable[ChangeTool]) -> FencedMCPServer:
     """A write tier serving each of `changes` under its name, marked as it says."""
     tier = FencedMCPServer(DONT_CARE_NAME, _a_hold_never_asked,
-                           host=DONT_CARE_HOST, port=DONT_CARE_PORT, anticipated=())
+                           host=DONT_CARE_HOST, port=DONT_CARE_PORT, anticipated=(), told={})
 
     for change in changes:
         def made() -> None:

@@ -683,7 +683,7 @@ def _a_tier_making(made: list[str], hold: HoldForAChange) -> FencedMCPServer:
 
 def _a_tier(hold: HoldForAChange) -> FencedMCPServer:
     return FencedMCPServer("some-tier", hold_for_a_change=hold,
-                           host=DONT_CARE_HOST, port=DONT_CARE_PORT, anticipated=())
+                           host=DONT_CARE_HOST, port=DONT_CARE_PORT, anticipated=(), told={})
 
 
 def _cancelled_while_being_made(hold: HoldForAChange) -> None:
@@ -729,7 +729,7 @@ class _CountingArrivals(FencedMCPServer):
 
     def __init__(self, hold: HoldForAChange) -> None:
         super().__init__("some-tier", hold_for_a_change=hold,
-                         host=DONT_CARE_HOST, port=DONT_CARE_PORT, anticipated=())
+                         host=DONT_CARE_HOST, port=DONT_CARE_PORT, anticipated=(), told={})
         self.a_second_arrived = threading.Event()
         self._arrived = 0
 

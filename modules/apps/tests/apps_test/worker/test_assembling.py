@@ -60,7 +60,7 @@ from codefix_agent import CodeFix, explanation_judge_policy
 from core import DeclaredSettings, Fence, Holding, RunLost
 from core.models import AlarmClaim, Alert
 from core.replay import Recorder, Replay
-from evidence_contract import EvidenceWindows, Window
+from evidence_contract import EvidenceWindows, MetricsRead, Window
 from exchange_rate_source.frankfurter import FrankfurterSettings
 from executive_synopsis import SynopsisWriter, synopsis_policy
 from incident_memory import IncidentMemorySettings, RememberedIncident
@@ -778,7 +778,7 @@ def test_the_gate_asks_the_read_tier_whether_the_service_came_back() -> None:
     # Bound at the root to the reads a change is judged by afterwards. Answered from
     # nothing, every incident would read as going on and an over one be acted on.
     read = _a_read_tier_answering_nothing_changed()
-    read.get_metrics_summary.return_value = []
+    read.get_metrics_summary.return_value = MetricsRead(window=SOME_WINDOW, buckets=[])
     an_alert = Alert(service=SOME_SERVICE, alert_name="KukiIsHigh", rule="kuki-rule",
                      claim=AlarmClaim.A_SERIES_CONDITION)
 

@@ -126,8 +126,8 @@ class FencedMCPServer(TracedMCPServer):
     and inside that hold. Asked inside the call's span, so a refusal is said in
     the trace of the walk it refused.
 
-    `anticipated` is the traced server's own, taken by name so that a tier that
-    leaves it out is a type error at its own line.
+    `anticipated` and `told` are the traced server's own, taken by name so that a
+    tier that leaves one out is a type error at its own line.
     """
 
     def __init__(self,
@@ -137,8 +137,10 @@ class FencedMCPServer(TracedMCPServer):
                  host: str,
                  port: int,
                  anticipated: tuple[type[Exception], ...],
+                 told: Mapping[str, str],
                  **settings: Any) -> None:
-        super().__init__(name, host=host, port=port, anticipated=anticipated, **settings)
+        super().__init__(name, host=host, port=port, anticipated=anticipated, told=told,
+                         **settings)
         self._hold_for_a_change = hold_for_a_change
         self._turns = TurnsByRun()
         self._changes: set[str] = set()

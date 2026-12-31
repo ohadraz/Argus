@@ -15,6 +15,7 @@ read tier stated as a type rather than promised in a comment.
 from __future__ import annotations
 
 import logging
+from collections.abc import Mapping
 from typing import Annotated
 
 from alerting_platform import AlertingPlatform, AlertRuleUnreadable
@@ -28,7 +29,7 @@ from evidence_contract import (
     DeploymentChanges,
     EvidenceWindows,
     LogsRead,
-    MetricBucket,
+    MetricsRead,
     PodPlacement,
     RolloutAccount,
     RolloutProgress,
@@ -102,7 +103,9 @@ def build_server(endpoint: ReadMcpEndpoint,
                  embed: Embedder,
                  rules: AlertingPlatform,
                  classify: SeriesClassifier,
-                 connections: Connections) -> TracedMCPServer:
+                 connections: Connections,
+                 *,
+                 told: Mapping[str, str]) -> TracedMCPServer:
     """Registers every read tool against one deployment's configuration.
 
     A function rather than module-level code, so that importing this module -
@@ -120,6 +123,9 @@ def build_server(endpoint: ReadMcpEndpoint,
     that is none, every such tool refuses, but for the one asked what a deployment
     changed, where it is an answer.
 
+    `told` is what this process was told of what it shares with the others, which
+    the server says to whoever asks.
+
     The tool bodies stay one-line delegations. What they delegate to is where
     the behaviour lives, and where an injection seam a decorated function
     cannot have - a `Callable`-typed default breaks the MCP SDK's schema
@@ -129,7 +135,8 @@ def build_server(endpoint: ReadMcpEndpoint,
         "argus-read-mcp",
         host=endpoint.read_mcp_host,
         port=endpoint.read_mcp_port,
-        anticipated=_ANTICIPATED
+        anticipated=_ANTICIPATED,
+        told=told
     )
 
     _register_telemetry(mcp, retrieval_settings, logs, metrics, platform, code, rules)
@@ -229,7 +236,7 @@ def _register_telemetry(mcp: TracedMCPServer,
                             alert_time: Moment | None = None,
                             window_start: Moment | None = None,
                             window_end: Moment | None = None,
-                            rule: str | None = None) -> list[MetricBucket]:
+                            rule: str | None = None) -> MetricsRead:
         """Returns one service's per-minute aggregated metrics for one window of an
         incident.
 
@@ -237,7 +244,9 @@ def _register_telemetry(mcp: TracedMCPServer,
         the incident's shape - which minutes are anomalous, and whether error
         rate or latency moved - so a caller can locate the onset and anchor a
         log window on it.
-        Windowing works exactly as in `get_log_lines`. `rule` is the uid of the
+        Naming an alert or no window works as in `get_log_lines`. An explicit
+        window is cut to the configured maximum span too, keeping its start, and
+        the answer says the window it served. `rule` is the uid of the
         alert rule that paged: its own series is read beside the fixed ones and
         carried on each minute as `rule_reading`, with the direction the rule
         fires in. The behavior lives in `retrieval.get_metrics_summary`."""

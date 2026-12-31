@@ -366,7 +366,7 @@ def test_the_paging_rules_series_reaches_the_caller_through_the_client(
                 service=SOME_SERVICE,
                 window=Window(start=some_minute, end=some_minute + timedelta(minutes=1)),
                 rule=some_rule
-            ))
+            ).buckets)
         ) \
         .then(
             _every_bucket_carried(RuleReading(value=0.41, worse_when="below",
@@ -643,7 +643,7 @@ class _ThreeAnswers(NamedTuple):
 def _every_channel_in_turn(read: ReadTier, over: Window) -> _ThreeAnswers:
     return _ThreeAnswers(
         read=read.get_log_lines(service=SOME_SERVICE, window=over),
-        buckets=read.get_metrics_summary(service=SOME_SERVICE),
+        buckets=read.get_metrics_summary(service=SOME_SERVICE).buckets,
         changes=read.get_change_events(SOME_SERVICE, over)
     )
 
@@ -790,7 +790,7 @@ def _drilling_down_from_metrics_to_logs(endpoint: ReadMcpEndpoint,
                                         into: Callable[[MetricBucket], bool]
 ) -> Callable[[], _DrillDown]:
     def both_phases(read: ReadTier) -> _DrillDown:
-        buckets = read.get_metrics_summary(service=SOME_SERVICE, alert_time=alert_time)
+        buckets = read.get_metrics_summary(service=SOME_SERVICE, alert_time=alert_time).buckets
         anomalous = [bucket for bucket in buckets if into(bucket)]
         onset = anomalous[0].bucket_id if anomalous else None
 

@@ -13,6 +13,8 @@ carry.
 
 from __future__ import annotations
 
+from functools import partial
+
 import psycopg
 import pytest
 from argus_testkit import (
@@ -22,6 +24,7 @@ from argus_testkit import (
     an_error_was_raised,
     attempting,
     calling,
+    the_answer_was,
 )
 from core import Fence, RunLost
 from core.stored import Shapes, Stored
@@ -30,12 +33,14 @@ from incident_memory.filing import (
     UnreadableRecord,
     file_a_memory,
     get_undelivered,
+    models_filed_under,
     park,
     record_delivered,
 )
 from incident_memory.records import REMEMBERED_INCIDENT, RememberedIncident
 from mitigation_contract import Verdict
-from postgres import connect_from_env, fence, translating
+from postgres import ProcessRole, connect_from_env, fence, translating
+from psycopg import sql
 
 from incident_memory_test.framework.builders import (
     SOME_INCIDENT,
@@ -50,6 +55,8 @@ from incident_memory_test.framework.database import (
 )
 
 ENOUGH_ROOM_FOR_THEM_ALL = 10
+
+ANOTHER_INCIDENT = "1f5c4d6e-3a1b-4c2d-8e9f-1a2b3c4d5e6f"
 
 # The deliverer reading, and one started since - by a later release, which may
 # hold the step a record one of them parked needed.
@@ -88,6 +95,52 @@ def test_a_record_filed_waits_to_be_delivered_whole(records: psycopg.Connection)
                                       deliverer=SOME_DELIVERER,
                                       embedded_with=SOME_EMBEDDING_MODEL)) \
         .then(_these_wait(the_record, at_version=1))
+
+
+@pytest.mark.integration
+def test_the_models_filed_under_are_each_named_once(records: psycopg.Connection) -> None:
+    # Two incidents under one model, and one of them under another too, as a deployment
+    # that switched models has it.
+    the_records = [_a_record_trying("some-flag", Verdict.REFUTED, incident=incident)
+                   for incident in (SOME_INCIDENT, ANOTHER_INCIDENT)]
+
+    Scenario() \
+        .given(*(
+            step for record in the_records for step in (
+                calling(partial(an_incident_on_record, records, record.incident_id)),
+                calling(partial(file_a_memory, records, record)),
+                calling(partial(record_delivered, records, record.incident_id,
+                                version=THE_FIRST_VERSION, embedded_with=SOME_EMBEDDING_MODEL))
+            )
+        ), calling(lambda: record_delivered(records, SOME_INCIDENT, version=THE_FIRST_VERSION,
+                                            embedded_with=ANOTHER_EMBEDDING_MODEL))) \
+        .when(lambda: models_filed_under(records)) \
+        .then(the_answer_was({SOME_EMBEDDING_MODEL, ANOTHER_EMBEDDING_MODEL}))
+
+
+@pytest.mark.integration
+def test_the_worker_may_ask_which_models_were_filed_under(records: psycopg.Connection) -> None:
+    # The worker's to ask, as it starts, of the marks the deliverer alone writes: as a
+    # role that may not read them it would never start.
+    Scenario() \
+        .given(calling(lambda: _made_from_now_on_as(ProcessRole.WORKER, records))) \
+        .when(lambda: models_filed_under(records)) \
+        .then(the_answer_was(set()))
+
+
+@pytest.mark.integration
+def test_a_record_filed_and_never_delivered_is_filed_under_no_model(
+    records: psycopg.Connection
+) -> None:
+    Scenario() \
+        .given(
+            calling(lambda: an_incident_on_record(records, SOME_INCIDENT)),
+            calling(lambda: file_a_memory(
+                records, _a_record_trying("some-flag", Verdict.REFUTED)
+            ))
+        ) \
+        .when(lambda: models_filed_under(records)) \
+        .then(the_answer_was(set()))
 
 
 @pytest.mark.integration
@@ -454,8 +507,15 @@ def test_a_record_filed_again_since_it_was_read_is_not_parked(
         .then(_these_wait(what_it_says_now, at_version=THE_FIRST_VERSION + 1))
 
 
-def _a_record_trying(subject: str, verdict: Verdict) -> RememberedIncident:
-    return a_remembered_incident(SOME_INCIDENT, tried=[(an_identity(subject), verdict)])
+def _a_record_trying(subject: str, verdict: Verdict,
+                     incident: str = SOME_INCIDENT) -> RememberedIncident:
+    return a_remembered_incident(incident, tried=[(an_identity(subject), verdict)])
+
+
+def _made_from_now_on_as(role: ProcessRole, conn: psycopg.Connection) -> None:
+    """Every statement made on `conn` after this is made as `role` would make it."""
+    conn.execute(sql.SQL("SET ROLE {}").format(sql.Identifier(role.value)))
+    conn.commit()
 
 
 def _a_step_writing_the_description(raw: Stored) -> Stored:

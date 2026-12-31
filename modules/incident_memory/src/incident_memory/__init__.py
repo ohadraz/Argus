@@ -21,7 +21,8 @@ the `RememberedIncident` itself, and which verdicts judge an action) and filed a
 a row (`file_a_memory`); what earlier records say, asked of the store (`recalling_from`,
 and `recalled` beneath it), and the one thing they may change, which is an order
 (`demoting_what_was_refuted`); the filed rows no store holds yet
-(`get_undelivered`, `UnreadableRecord`); and the settings.
+(`get_undelivered`, `UnreadableRecord`), and the models the ones that were delivered
+were filed under (`models_filed_under`); and the settings.
 
 What writes to the store is named by its own module, `incident_memory.delivering`
 and `incident_memory.keeping`, because the walk may import neither and a contract
@@ -32,7 +33,12 @@ from __future__ import annotations
 
 from incident_memory.composing import VERDICTS_THAT_JUDGE_AN_ACTION, a_memory_of
 from incident_memory.describing import what_it_looked_like
-from incident_memory.filing import UnreadableRecord, file_a_memory, get_undelivered
+from incident_memory.filing import (
+    UnreadableRecord,
+    file_a_memory,
+    get_undelivered,
+    models_filed_under,
+)
 from incident_memory.ordering import demoting_what_was_refuted
 from incident_memory.recalling import recalled, recalling_from, recalling_what_it_can
 from incident_memory.records import RememberedIncident
@@ -47,6 +53,7 @@ __all__ = [
     "demoting_what_was_refuted",
     "file_a_memory",
     "get_undelivered",
+    "models_filed_under",
     "recalled",
     "recalling_from",
     "recalling_what_it_can",

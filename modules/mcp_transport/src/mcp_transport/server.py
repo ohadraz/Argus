@@ -8,6 +8,7 @@ server that reads it back and answers inside the caller's trace.
 
 from __future__ import annotations
 
+import json
 import logging
 from collections.abc import Callable, Generator, Mapping
 from contextlib import AbstractAsyncContextManager, contextmanager, nullcontext
@@ -35,6 +36,10 @@ logger = logging.getLogger(__name__)
 
 # The instrumentation scope a served call's span is reported under.
 _SCOPE = __name__
+
+# Where a server says what it was told: one resource, which a process reads as it
+# starts. A resource and not a tool, since a tool is listed for a model to choose.
+WHAT_IT_WAS_TOLD: Final = "argus://what-it-was-told"
 
 # How long a server keeps a session once no request is in flight over it. The
 # client's open stream counts as one, and a worker reopens its stream when it
@@ -132,6 +137,10 @@ class TracedMCPServer(MCPServer):
     with its words alone, and any other crash with its type beside them, since
     a failure nobody foresaw - a `KeyError` naming nothing but a key - says
     little or nothing without it. `()` for a server whose tools raise none.
+
+    `told` is what this server's process was told of the facts it shares with
+    others, each by the name it is configured under. Whoever asks is answered with
+    it whole (`McpClient.what_it_was_told`), and nothing here reads it.
     """
 
     def __init__(self,
@@ -140,11 +149,15 @@ class TracedMCPServer(MCPServer):
                  host: str,
                  port: int,
                  anticipated: tuple[type[Exception], ...],
+                 told: Mapping[str, str],
                  **settings: Any) -> None:
         super().__init__(name, **settings)
         self._host = host
         self._port = port
         self._anticipated = anticipated
+        self.resource(WHAT_IT_WAS_TOLD, name="what_it_was_told", mime_type="application/json")(
+            lambda: json.dumps(dict(told))
+        )
 
     @override
     async def call_tool(self,

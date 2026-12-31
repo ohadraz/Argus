@@ -92,6 +92,7 @@ from mcp_transport_test.framework.traced_caller import (
 from mcp_transport_test.framework.transport_double import (
     AN_UNREADABLE_REFUSAL_SAYS,
     THE_KEY_A_CRASH_MISSED,
+    WHAT_THE_DOUBLE_WAS_TOLD,
     RunningDouble,
     a_running_double,
 )
@@ -257,6 +258,41 @@ def test_one_session_answers_every_call_made_over_it(
         ) \
         .then(
             _every_call_answered(["something"], times=3)
+        )
+
+
+@pytest.mark.component
+def test_what_a_server_was_told_comes_back_as_it_was_told(running_double: RunningDouble) -> None:
+    # Asked by a process as it starts, which compares it with what it was told itself.
+    Scenario() \
+        .given(running_double) \
+        .when(
+            _asking(running_double, lambda client: client.what_it_was_told())
+        ) \
+        .then(
+            the_answer_was(WHAT_THE_DOUBLE_WAS_TOLD)
+        )
+
+
+@pytest.mark.component
+def test_what_a_server_was_told_is_asked_again_over_a_new_session(
+    a_double_of_its_own: RunningDouble
+) -> None:
+    # A server restarted under a held session answers the next question over no session
+    # it knows, and is up all the same.
+    def asking_either_side_of_a_restart(client: McpClient) -> dict[str, str]:
+        client.what_it_was_told()
+        a_double_of_its_own.restart()
+
+        return client.what_it_was_told()
+
+    Scenario() \
+        .given(a_double_of_its_own) \
+        .when(
+            _asking(a_double_of_its_own, asking_either_side_of_a_restart)
+        ) \
+        .then(
+            the_answer_was(WHAT_THE_DOUBLE_WAS_TOLD)
         )
 
 
@@ -958,8 +994,9 @@ def test_a_held_session_is_opened_over_an_http_client_waiting_its_bound_and_clos
 @pytest.mark.component
 @pytest.mark.parametrize("asked", [
     lambda client: client.call(DONT_CARE_TOOL, SOMETHING.validate_python, asking=Asking.READ),
-    lambda client: client.list_tools()
-], ids=["a call", "a listing"])
+    lambda client: client.list_tools(),
+    lambda client: client.what_it_was_told()
+], ids=["a call", "a listing", "what it was told"])
 def test_what_is_asked_of_a_closed_client_is_refused_and_leaves_nothing_unawaited(
     asked: Callable[[McpClient], object], running_double: RunningDouble
 ) -> None:

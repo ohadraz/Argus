@@ -40,6 +40,7 @@ from apps.starting.database import BETWEEN_ASKS, once_the_database_answers
 from apps.starting.deployed import the_undeclared_named
 from apps.starting.floors import the_floor_is_its_models
 from apps.starting.services import each_service_read_alone
+from apps.starting.told import what_a_process_was_told
 
 # What this process is called in its telemetry, and the directory its runs are
 # written under.
@@ -120,6 +121,8 @@ def main() -> None:
                                                   index=IndexSettings()))
     the_one_service = the_one_service_declared(declared.repository)
     database = DatabaseSettings()
+    windows = EvidenceWindows()
+    deployed = DeployedServiceSettings()
 
     with (
         start_telemetry(TelemetrySettings(), _SERVICE,
@@ -138,10 +141,11 @@ def main() -> None:
         closing(Prometheus(declared.prometheus, reported_by=the_one_service)) as metrics,
         # The deployment platform's reads, under the read credential alone, since its
         # settings have nowhere to put the one that rolls back. What the platform calls
-        # each service is this deployment's to declare, and the write tier is told the same.
-        closing(ArgoCdReads(ArgoCdReadSettings(),
-                            the_undeclared_named(DeployedServiceSettings(),
-                                                 beside=declared.repository).of)) as deployments,
+        # each service is this deployment's to declare, and the worker holds the write
+        # tier to the same.
+        closing(ArgoCdReads(
+            ArgoCdReadSettings(), the_undeclared_named(deployed, beside=declared.repository).of
+        )) as deployments,
         # The code host's reading side, under the read credential alone for the same reason.
         the_code_host_read(CodeHostReadSettings()) as code_host,
         # The service register, which has no credential to give.
@@ -161,7 +165,7 @@ def main() -> None:
         build_server(
             ReadMcpEndpoint(),
             # The windows a read derives and is bounded by.
-            EvidenceWindows(),
+            windows,
             logs,
             metrics,
             deployments,
@@ -181,7 +185,8 @@ def main() -> None:
             the_embedder_for(declared.index.repository_index_embedding_model),
             alerting,
             metrics.classify,
-            pool.connection
+            pool.connection,
+            told=what_a_process_was_told(declared.repository, windows, deployed)
         ).serve()
 
 

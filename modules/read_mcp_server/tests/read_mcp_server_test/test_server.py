@@ -961,7 +961,8 @@ def _a_read_tier(mode: CodeSearch,
         embed if embed is not None else create_autospec(Embedder, instance=True),
         rules if rules is not None else create_autospec(AlertingPlatform, instance=True),
         classify if classify is not None else create_autospec(SeriesClassifier, instance=True),
-        create_autospec(Connections, instance=True)
+        create_autospec(Connections, instance=True),
+        told={}
     )
 
 

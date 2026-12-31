@@ -1150,6 +1150,8 @@ GRANT INSERT, UPDATE ON action TO @@WORKER@@;
 GRANT INSERT, DELETE ON incident_event, postmortem, executive_synopsis TO @@WORKER@@;
 GRANT INSERT ON replay_log, fix_claim, exchange_rate, incident_reference TO @@WORKER@@;
 GRANT SELECT, INSERT, UPDATE ON incident_memory TO @@WORKER@@;
+-- Which models a memory was filled with, asked as the worker starts.
+GRANT SELECT (embedded_with) ON incident_memory_delivery TO @@WORKER@@;
 GRANT SELECT ON checkpoint_migrations TO @@WORKER@@;
 GRANT SELECT, INSERT, UPDATE ON checkpoints, checkpoint_blobs, checkpoint_writes TO @@WORKER@@;
 

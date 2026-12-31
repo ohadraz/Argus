@@ -66,6 +66,7 @@ from mcp.types import (
     PaginatedRequestParams,
     RequestParamsMeta,
     TextContent,
+    TextResourceContents,
     Tool,
 )
 from mitigation_contract import ChangeRefusal, ChangeRefusalKind
@@ -83,6 +84,7 @@ from mcp_transport.errors import (
     never_sent,
     said_on,
 )
+from mcp_transport.server import WHAT_IT_WAS_TOLD
 from mcp_transport.session import (
     NOT_A_CALL_SECONDS,
     PING_SECONDS,
@@ -92,8 +94,13 @@ from mcp_transport.session import (
 
 logger = logging.getLogger(__name__)
 
-# MCP's method for listing a server's tools, as a refusal names what was asked.
+# MCP's methods for listing a server's tools and for reading a resource of it, as a
+# refusal names what was asked.
 _TOOLS_LIST_METHOD: Final = "tools/list"
+_RESOURCES_READ_METHOD: Final = "resources/read"
+
+# What a server's process was told, each fact by its name.
+_TOLD: Final = TypeAdapter(dict[str, str])
 
 # The instrumentation scope a call's span and duration are reported under.
 _SCOPE = __name__
@@ -374,6 +381,18 @@ class McpClient:
 
         return asyncio.run_coroutine_threadsafe(self._listed(), loop).result()
 
+    def what_it_was_told(self) -> dict[str, str]:
+        """What the server's process was told of the facts it shares with others, each
+        by the name it is configured under (`TracedMCPServer`).
+
+        Raises `McpUnreachable` where no session could be had. Neither a tool's call
+        nor filed as one: a process asks as it starts, for no incident.
+        """
+        # The loop first, as in `list_tools`.
+        loop = self._session.running_loop()
+
+        return asyncio.run_coroutine_threadsafe(self._told(), loop).result()
+
     @contextmanager
     def _a_tool_call(self, name: str) -> Generator[dict[str, Any]]:
         """One call's span and duration, and the `_meta` that carries it across.
@@ -589,17 +608,43 @@ class McpClient:
         ))
 
     async def _listed(self) -> list[Tool]:
-        """Every tool listed, and the one retry a held session needs - for
-        `_asked_again_if_the_connection_failed`'s reason."""
+        """Every tool listed, and the one retry a held session needs."""
+        return await self._once_more_over_a_new_session(
+            self._every_tool_listed_now, again="listing the tools again over a new session"
+        )
+
+    async def _told(self) -> dict[str, str]:
+        """What the server was told, and the one retry a held session needs."""
+        return await self._once_more_over_a_new_session(
+            self._told_now, again="asking what a server was told again over a new session"
+        )
+
+    async def _once_more_over_a_new_session[T](self,
+                                               ask: Callable[[], Awaitable[T]],
+                                               *,
+                                               again: str) -> T:
+        """What `ask` answers, asked once more over a new session where the first
+        failed, for `_asked_again_if_the_connection_failed`'s reason - and the second
+        failure raised as it came. For what no tool does, and changes nothing."""
         try:
-            return await self._every_tool_listed_now()
+            return await ask()
         except McpUnreachable:
             raise
         except Exception:
-            logger.warning("listing the tools again over a new session", exc_info=True,
-                           extra={"url": self._url})
+            logger.warning(again, exc_info=True, extra={"url": self._url})
             await self._session.rebuilt()
-            return await self._every_tool_listed_now()
+
+            return await ask()
+
+    async def _told_now(self) -> dict[str, str]:
+        """What the server was told, over whatever session is currently published."""
+        session = await self._session.the_session_for(_RESOURCES_READ_METHOD)
+        said = await session.read_resource(WHAT_IT_WAS_TOLD)
+
+        return _TOLD.validate_json("".join(
+            content.text for content in said.contents
+            if isinstance(content, TextResourceContents)
+        ))
 
     async def _every_tool_listed_now(self) -> list[Tool]:
         """Every tool listed over whatever session is currently published."""

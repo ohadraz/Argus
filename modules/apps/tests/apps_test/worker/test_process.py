@@ -10,15 +10,22 @@ from __future__ import annotations
 import signal
 import subprocess
 import sys
-from collections.abc import Callable, Generator
+from collections.abc import Callable, Generator, Mapping
 from contextlib import contextmanager
 from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any, Final
+from unittest.mock import Mock, create_autospec
 
 import pytest
+from apps.starting.told import what_a_process_was_told
 from apps.worker.assembling import Configuration, Vendors
-from apps.worker.process import fit_to_start_on, keep_taking_runs
+from apps.worker.process import (
+    SaysWhatItWasTold,
+    fit_to_start_on,
+    keep_taking_runs,
+    told_as_the_tiers_were,
+)
 from argus_testkit import (
     Assertion,
     Kept,
@@ -38,6 +45,7 @@ from core.stored import NewerShape
 from incident_memory import IncidentMemorySettings
 from incident_record.repository import incidents, runs
 from llm_anthropic import context_window_of
+from mcp_transport import McpUnreachable
 from postgres import RunState, StoreError, connect_from_env
 from revenue_source.stripe_settings import StripeSettings
 
@@ -52,6 +60,7 @@ from apps_test.framework.passes import (
 from apps_test.framework.repositories import SOME_OTHER_SERVICE, SOME_SERVICE, declaring
 
 ANOTHER_EMBEDDING_MODEL = "kuki/another-embedding-model"
+DONT_CARE_PAUSE = 2.5
 
 # What a child says once it is walking its incident.
 WALKING: Final = "walking"
@@ -115,6 +124,15 @@ def _remembering(*, searching: bool) -> Configuration:
         incident_memory_enabled=searching,
         incident_memory_embedding_model=ANOTHER_EMBEDDING_MODEL
     ))
+
+
+def _a_tier_told(*answers: Mapping[str, str] | Exception) -> Mock:
+    """A tier answering each time it is asked with the next of `answers`, or raising it
+    where it is a failure."""
+    tier: Mock = create_autospec(SaysWhatItWasTold, instance=True)
+    tier.what_it_was_told.side_effect = answers
+
+    return tier
 
 
 def _watching_two_services() -> Configuration:
@@ -209,6 +227,47 @@ def test_the_worker_starts_on_several_services_whose_takings_are_never_mixed(
         .given(declared := vendors()) \
         .when(lambda: fit_to_start_on(settings, declared)) \
         .then(the_answer_was((settings, declared)))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("told_otherwise", ["read", "write"])
+def test_the_worker_is_refused_a_tier_told_otherwise_than_itself(told_otherwise: str) -> None:
+    # What is compared is `test_told`'s. This holds that each of the two tiers is asked.
+    settings = _watching_two_services()
+    told_of_one = what_a_process_was_told(declaring(SOME_SERVICE))
+    told_of_both = what_a_process_was_told(settings.repository)
+
+    Scenario() \
+        .given(tiers := {tier: _a_tier_told(told_of_one if tier == told_otherwise
+                                            else told_of_both)
+                         for tier in ("read", "write")}) \
+        .when(attempting(lambda: told_as_the_tiers_were(
+            settings, tiers["read"], tiers["write"], pause=DONT_CARE_PAUSE, sleep=dont_care_sleep
+        ))) \
+        .then(all_of(
+            an_error_was_raised(ValueError),
+            the_error_mentioned(f"to the {told_otherwise} tier")
+        ))
+
+
+@pytest.mark.unit
+def test_the_worker_waits_for_a_tier_that_is_not_up_and_then_starts() -> None:
+    # The two start side by side, and nothing can be compared before both are there.
+    some_pause = 2.5
+    settings = a_configuration()
+    the_same = what_a_process_was_told(settings.repository, settings.windows)
+    waited = Kept[float]()
+
+    Scenario() \
+        .given(a_tier_coming_up := _a_tier_told(McpUnreachable("no session"), the_same)) \
+        .when(attempting(lambda: told_as_the_tiers_were(
+            settings, a_tier_coming_up, _a_tier_told(the_same), pause=some_pause,
+            sleep=waited.take
+        ))) \
+        .then(all_of(
+            the_answer_was(None),
+            these_were_collected(waited, [some_pause])
+        ))
 
 
 @pytest.mark.unit

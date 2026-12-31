@@ -22,6 +22,8 @@ was in. The process that serves it - its telemetry, its holds, its adapters - is
 
 from __future__ import annotations
 
+from collections.abc import Mapping
+
 from cache_store import CacheStore
 from code_host import BranchNotWritten, CodeHostWrites, PullRequestNotOpened
 from core import Moment
@@ -72,7 +74,9 @@ def build_server(endpoint: WriteMcpEndpoint,
                  repository_of: RepositoryOf,
                  platform: DeploymentPlatformWrites,
                  store: CacheStore,
-                 hold_for_a_change: HoldForAChange) -> FencedMCPServer:
+                 hold_for_a_change: HoldForAChange,
+                 *,
+                 told: Mapping[str, str]) -> FencedMCPServer:
     """Registers the write tools against one deployment's configuration.
 
     Four ports. The discard speaks to the store a service keeps its derived
@@ -90,6 +94,9 @@ def build_server(endpoint: WriteMcpEndpoint,
     holds it, from what this tier's own root declared: a caller names what its
     incident is on, and never where to push. Where that is none, the write is
     refused.
+
+    `told` is what this process was told of what it shares with the others, which
+    the server says to whoever asks.
 
     The tool bodies stay registration only. The behaviour of every change to the
     deployment platform that leaves something to put back lives behind its port,
@@ -145,7 +152,8 @@ def build_server(endpoint: WriteMcpEndpoint,
         hold_for_a_change=hold_for_a_change,
         host=endpoint.write_mcp_host,
         port=endpoint.write_mcp_port,
-        anticipated=_ANTICIPATED
+        anticipated=_ANTICIPATED,
+        told=told
     )
 
     @mcp.tool()

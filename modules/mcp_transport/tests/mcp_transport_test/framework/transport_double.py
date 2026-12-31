@@ -170,13 +170,18 @@ class _AnsweringAnUnreadableRefusal(TracedMCPServer):
         )
 
 
+# What the double says it was told, which means nothing: a client reads it as said.
+WHAT_THE_DOUBLE_WAS_TOLD: Final = {"SOME_WINDOW_MINUTES": "360", "SOME_SERVICES": "[\"kuki\"]"}
+
+
 def build_double(port: int) -> TracedMCPServer:
     """The server: one tool that answers, one that refuses, one that counts."""
     # `RuntimeError` declared foreseen: the tools refusing with one stand for a
     # tier's deliberate refusals, said in their own words, and the tools raising
     # anything else for a failure nobody foresaw.
     server = _AnsweringAnUnreadableRefusal("transport-double", host=_HOST, port=port,
-                                           anticipated=(RuntimeError,))
+                                           anticipated=(RuntimeError,),
+                                           told=WHAT_THE_DOUBLE_WAS_TOLD)
 
     @server.tool()
     def say_something() -> list[str]:

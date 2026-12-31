@@ -9,7 +9,7 @@ from evidence_contract import (
     DatedEntry,
     EvidenceWindows,
     LogsRead,
-    MetricBucket,
+    MetricsRead,
     RuleSeries,
     Window,
 )
@@ -114,14 +114,15 @@ def get_metrics_summary(service: str,
                         settings: EvidenceWindows,
                         source: MetricsSource,
                         series_of: SeriesTheRuleWatches,
-                        now: Now = utc_now) -> list[MetricBucket]:
+                        now: Now = utc_now) -> MetricsRead:
     """Returns `service`'s per-minute aggregated metrics for one window of an
-    incident.
+    incident, and the window that was served.
 
     Phase one of spec §16's two-phase retrieval: cheap enough to read whole,
     it shows the incident's shape - which minutes are anomalous, and whether
     error rate or latency moved - so a caller can locate the onset and anchor
-    a log window on it. Windowing follows `resolve_metrics_window`, and the
+    a log window on it. Windowing follows `resolve_metrics_window`, and the window
+    that was served is in the answer, so one cut to the ceiling says so. The
     window is the source's to honour rather than this function's to filter: a
     metrics source answers for a window, and asking it for everything to throw
     most of it away would be the whole retention per question.
@@ -142,7 +143,10 @@ def get_metrics_summary(service: str,
     )
     rule_series = series_of(rule) if rule is not None else None
 
-    return source(service, window.start, window.end, rule_series=rule_series)
+    return MetricsRead(
+        window=window,
+        buckets=source(service, window.start, window.end, rule_series=rule_series)
+    )
 
 
 def get_change_events(service: str,

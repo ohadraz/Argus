@@ -9,16 +9,17 @@ from __future__ import annotations
 
 import signal
 import time
-from collections.abc import Callable
-from typing import Final, NoReturn
+from collections.abc import Callable, Mapping
+from typing import Final, NoReturn, Protocol
 
-from background_loop import pass_forever, run_until_told_to_stop
+from background_loop import once_it_answers, pass_forever, run_until_told_to_stop
 from core import Holding, Sleep, TelemetrySettings, the_clock
 from core.replay import Receipts
 from core.stored import NewerShape
+from incident_memory import models_filed_under
 from incident_record import calls_into, ended_by_a_person_via
 from langgraph.checkpoint.postgres import PostgresSaver
-from mcp_transport import ReadMcpEndpoint, WriteMcpEndpoint
+from mcp_transport import McpUnreachable, ReadMcpEndpoint, WriteMcpEndpoint
 from mitigation import undo_change, undo_unaccounted_change
 from orchestrator import (
     RunSettings,
@@ -37,6 +38,11 @@ from write_mcp_client import write_mcp
 from apps.adapters.trace_backend import TraceBackendSettings, to_the_trace_backend
 from apps.starting.floors import the_floor_is_its_models
 from apps.starting.services import each_service_read_alone
+from apps.starting.told import (
+    told_the_same,
+    warn_where_memory_is_filled_with_another_model,
+    what_a_process_was_told,
+)
 from apps.worker.assembling import (
     Configuration,
     Vendors,
@@ -74,6 +80,36 @@ def fit_to_start_on(settings: Configuration, vendors: Vendors) -> tuple[Configur
     return settings, vendors
 
 
+class SaysWhatItWasTold(Protocol):
+    """A tool server's process, asked what it was told of what the processes share.
+    Raises `McpUnreachable` where it is not up."""
+
+    def what_it_was_told(self) -> Mapping[str, str]: ...
+
+
+def told_as_the_tiers_were(settings: Configuration,
+                           read: SaysWhatItWasTold,
+                           write: SaysWhatItWasTold,
+                           *,
+                           pause: float,
+                           sleep: Sleep = time.sleep) -> None:
+    """Refuses to start where this process and the two tiers were not all told the same
+    of what they share (`told_the_same`).
+
+    A tier that is not up is waited for, asked again every `pause` seconds: nothing can
+    be investigated or changed without it, and what it was told is not known until then.
+    """
+    def said_by(tier: SaysWhatItWasTold, called: str) -> Mapping[str, str]:
+        return once_it_answers(tier.what_it_was_told, called=f"asking {called} what it was told",
+                               pause=pause, transient=(McpUnreachable,), sleep=sleep)
+
+    told_the_same({
+        "the worker": what_a_process_was_told(settings.repository, settings.windows),
+        "the read tier": said_by(read, "the read tier"),
+        "the write tier": said_by(write, "the write tier")
+    })
+
+
 def main() -> None:
     """The process itself: two pools, two sessions, then take runs until told to stop.
 
@@ -85,8 +121,8 @@ def main() -> None:
     The clients are held for the life of the worker, which is the point of them:
     one session per tier, reused by every retrieval of every incident this
     process walks, rather than a connection and an MCP handshake per tool call.
-    Neither dials anything until the first call, so a worker that finds an empty
-    queue and is killed never opened a socket.
+    Each is dialled as the worker starts, to ask what its process was told, and a
+    worker told otherwise ends before it takes a run (`told_as_the_tiers_were`).
 
     The store is held on the same terms, and by the same owner: one client for
     searching long-term memory, opened here and closed here, or none at all
@@ -140,6 +176,14 @@ def main() -> None:
             the_store_for(settings.memory) as store,
             the_money_for(vendors, settings.costs) as money
         ):
+            told_as_the_tiers_were(settings, read, write, pause=runs.run_poll_interval_seconds)
+
+            if settings.memory.incident_memory_enabled:
+                with connections() as work:
+                    warn_where_memory_is_filled_with_another_model(
+                        settings.memory.incident_memory_embedding_model, models_filed_under(work)
+                    )
+
             graph_of = graph_for(
                 PostgresSaver(pools.checkpoints),
                 against(connections, read, write, store, holding,

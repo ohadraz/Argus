@@ -143,6 +143,16 @@ def get_undelivered(work: UnitOfWork,
             for incident_id, record, shape, version in found]
 
 
+def models_filed_under(work: UnitOfWork) -> set[str]:
+    """Every embedding model a collection of this memory was filled with, by name -
+    none where nothing was ever delivered. A model filled with before and replaced
+    since is still among them."""
+    with driver_of(work).cursor() as cursor:
+        cursor.execute("SELECT DISTINCT embedded_with FROM incident_memory_delivery")
+
+        return {str(model) for (model,) in cursor.fetchall()}
+
+
 def park(work: UnitOfWork, incident_id: str, version: int, deliverer: str) -> bool:
     """Leaves this version of the incident's record out of every pass
     `deliverer` makes, until it is filed anew, and answers whether it did.

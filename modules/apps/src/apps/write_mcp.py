@@ -30,6 +30,7 @@ from apps.adapters.trace_backend import TraceBackendSettings, to_the_trace_backe
 from apps.starting.database import BETWEEN_ASKS, once_the_database_answers
 from apps.starting.deployed import the_undeclared_named
 from apps.starting.services import each_service_read_alone, no_service_left_out
+from apps.starting.told import what_a_process_was_told
 
 # What this process is called in its telemetry, and the directory its runs are
 # written under.
@@ -109,6 +110,7 @@ def main(holds: OpensHolds = holds_once_the_database_answers) -> None:
     declared = fit_to_start_on(DeclaredForTheTier(repository=RepositorySettings(),
                                                   flags=UnleashSettings(),
                                                   cache=RedisSettings()))
+    deployed = DeployedServiceSettings()
 
     with (
         start_telemetry(TelemetrySettings(), _SERVICE,
@@ -123,9 +125,9 @@ def main(holds: OpensHolds = holds_once_the_database_answers) -> None:
         closing(GitHub(GitHubSettings())) as code_host,
         # The deployment platform's, for the same reason: no action names a route. How
         # each service is deployed is this deployment's to declare.
-        closing(ArgoCd(ArgoCdSettings(),
-                       the_undeclared_named(DeployedServiceSettings(),
-                                            beside=declared.repository).of)) as deployments
+        closing(ArgoCd(
+            ArgoCdSettings(), the_undeclared_named(deployed, beside=declared.repository).of
+        )) as deployments
     ):
         build_server(
             WriteMcpEndpoint(),
@@ -138,7 +140,8 @@ def main(holds: OpensHolds = holds_once_the_database_answers) -> None:
             # The cache store's adapter, built here for the same reason and
             # handed on as its port: no action names a command or a client.
             RedisStore(declared.cache),
-            hold_for_a_change
+            hold_for_a_change,
+            told=what_a_process_was_told(declared.repository, deployed)
         ).serve()
 
 

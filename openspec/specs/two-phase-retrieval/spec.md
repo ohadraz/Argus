@@ -9,7 +9,8 @@ full log (spec §16).
 ### Requirement: argus-read-mcp exposes get_metrics_summary
 The system SHALL provide a
 `get_metrics_summary(alert_time, window_start, window_end, rule)` tool on
-`argus-read-mcp` returning per-minute pre-aggregated buckets - each
+`argus-read-mcp` returning the window it served and per-minute pre-aggregated
+buckets - each
 carrying its bucket id, error rate, p50, p95 and p99 latency, request volume,
 memory and CPU use with their limits, the process's start time and the cache
 hit ratio - for the Target Service, read through the configured metrics source
@@ -34,12 +35,12 @@ cannot be followed adds nothing.
 #### Scenario: No active scenario yields no buckets
 - **GIVEN** the Target Service has no active scenario
 - **WHEN** `get_metrics_summary` is called
-- **THEN** it returns an empty list
+- **THEN** it returns no bucket, and the window it read
 
 #### Scenario: An unreadable metrics source is not an empty summary
 - **GIVEN** the metrics source cannot be read
 - **WHEN** `get_metrics_summary` is called
-- **THEN** the call fails, rather than returning an empty list
+- **THEN** the call fails, rather than returning no bucket
 
 ### Requirement: The metrics summary identifies anomalous minutes
 The system SHALL return bucket values that distinguish anomalous minutes from
@@ -123,8 +124,24 @@ The system SHALL let a caller supply an explicit `window_start`/`window_end`
 in place of the derived window, and SHALL clamp any such window to that
 phase's configured maximum span rather than raising, so that widening a window
 cannot degenerate into retrieving the full log. `get_log_lines` SHALL keep the
-window's end and SHALL answer with the window it served; `get_metrics_summary`
-clamps its window to its own span without saying so.
+window's end and `get_metrics_summary` its start, and each SHALL answer with the
+window it served.
+
+The maximum is the read tier's to know. A caller that wants the metrics of a window
+of any width SHALL ask for what is left of it, again from where each answer's window
+ends, until none is left; and an answer that serves none of what was asked for SHALL
+be taken for a read that failed.
+
+#### Scenario: A metrics window wider than the maximum is cut, and the answer says where
+- **GIVEN** an explicit window wider than the configured metrics span
+- **WHEN** `get_metrics_summary` is called with it
+- **THEN** the window in the answer starts where the one asked for does and is as wide
+  as the span
+
+#### Scenario: A postmortem reads an incident of any length whole
+- **GIVEN** an incident longer than the configured metrics span
+- **WHEN** its postmortem reads the metrics
+- **THEN** every minute of it is read once, whatever the span is
 
 #### Scenario: An explicit window takes precedence over the alert time
 - **GIVEN** an alert time and an explicit window that differ

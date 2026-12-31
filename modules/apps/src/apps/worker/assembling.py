@@ -549,7 +549,11 @@ def _the_investigation(read: ReadTier,
         # two systems and the Investigator reads one history - the flags off the
         # write tier, which the Investigator never holds.
         reads=EvidenceReads(
-            metrics=read.get_metrics_summary,
+            # The minutes alone: it names no window, so the tier reads the whole of its own
+            # span and cuts nothing.
+            metrics=lambda *, service, alert_time, rule: read.get_metrics_summary(
+                service=service, alert_time=alert_time, rule=rule
+            ).buckets,
             logs=read.get_log_lines,
             changes=changes_from(read.get_change_events, write.get_recent_flag_changes),
             dependencies=register,
@@ -610,7 +614,10 @@ def _the_mitigation(connections: Connections,
         settings=mitigation,
         metrics_reporting_lag_minutes=settings.windows.metrics_reporting_lag_minutes,
         thresholds=thresholds,
-        fetch_metrics=read.get_metrics_summary,
+        # The minutes alone, for the same reason the Investigator is handed them alone.
+        fetch_metrics=lambda *, service, rule: read.get_metrics_summary(
+            service=service, rule=rule
+        ).buckets,
         # Where the alert rule that paged stands, which is what an action on a
         # series alert is judged by. Over the read tier, since it is a read.
         read_rule=read.get_alert_rule,
@@ -652,7 +659,9 @@ def _the_mitigation(connections: Connections,
         # service that came back looks like is one answer before the change and after it.
         has_come_back=lambda alert, onset, /: has_come_back(
             alert, onset,
-            fetch_metrics=read.get_metrics_summary,
+            fetch_metrics=lambda *, service, rule: read.get_metrics_summary(
+                service=service, rule=rule
+            ).buckets,
             read_rule=read.get_alert_rule,
             thresholds=thresholds,
             reporting_lag_minutes=settings.windows.metrics_reporting_lag_minutes
@@ -843,9 +852,7 @@ def the_sources_for(settings: Configuration,
         settings.costs, connections, thresholds,
         metrics_between=read.get_metrics_summary,
         rule_as_defined=read.get_alert_rule,
-        # The window the read tier serves, and how late the metrics source
-        # reports a minute.
-        metrics_window_minutes=settings.windows.metrics_window_minutes,
+        # How late the metrics source reports a minute.
         metrics_reporting_lag_minutes=settings.windows.metrics_reporting_lag_minutes,
         # The worker reads the platform and never hears from it, so it holds
         # no webhook secret.

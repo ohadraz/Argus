@@ -13,7 +13,7 @@ from evidence_contract import (
     ChangeEvent,
     DeploymentChanges,
     LogsRead,
-    MetricBucket,
+    MetricsRead,
     PodPlacement,
     RolloutAccount,
     RolloutProgress,
@@ -31,7 +31,7 @@ from read_mcp_client.offering import offered
 # values this module's signatures promise - one adapter per tool rather than a
 # `cast` at every call site and a `model_validate` in a comprehension beside it.
 _LOGS_READ: Final = TypeAdapter(LogsRead)
-_METRIC_BUCKETS: Final = TypeAdapter(list[MetricBucket])
+_METRICS_READ: Final = TypeAdapter(MetricsRead)
 _CHANGE_EVENTS: Final = TypeAdapter(list[ChangeEvent])
 _SERVICE_DEPENDENCIES: Final = TypeAdapter(list[ServiceDependency])
 _FILE_PATHS: Final = TypeAdapter(list[str])
@@ -108,6 +108,11 @@ class ReadTier:
                  traceback: TracebackType | None) -> None:
         self._session.close()
 
+    def what_it_was_told(self) -> dict[str, str]:
+        """What this tier's process was told of what it shares with the others, each
+        fact by the name it is configured under. Raises `McpUnreachable`."""
+        return self._session.what_it_was_told()
+
     def offered(self, holds: Mapping[str, Collection[str]]) -> list[ToolDefinition]:
         """The tools `holds` names, as this tier declares them, in the order
         `holds` names them - each less the arguments `holds` says its caller
@@ -148,12 +153,13 @@ class ReadTier:
                             service: str,
                             window: Window | None = None,
                             alert_time: datetime | None = None,
-                            rule: str | None = None) -> list[MetricBucket]:
+                            rule: str | None = None) -> MetricsRead:
         """Reads one service's per-minute aggregated metrics for one window of an
-        incident.
+        incident, and the window they were served over.
 
         Over `window` where it is named, or the fixed span around `alert_time`, or up
-        to now where neither is.
+        to now where neither is. A window wider than the tier serves is cut at its
+        end, and the answer's own window says where.
 
         Phase one of spec §16's two-phase retrieval: the buckets it returns show
         which minutes are anomalous, and the earliest anomalous one gives the
@@ -166,7 +172,7 @@ class ReadTier:
         """
         return self._session.call(
             "get_metrics_summary",
-            _METRIC_BUCKETS.validate_python,
+            _METRICS_READ.validate_python,
             asking=Asking.READ,
             service=service,
             alert_time=to_iso(alert_time) if alert_time is not None else None,

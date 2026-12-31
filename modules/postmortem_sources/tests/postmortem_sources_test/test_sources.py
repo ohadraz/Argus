@@ -17,7 +17,7 @@ from __future__ import annotations
 
 import logging
 import math
-from collections.abc import Callable, Generator
+from collections.abc import Callable, Generator, Sequence
 from contextlib import contextmanager
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
@@ -42,6 +42,7 @@ from core import the_minute
 from evidence_contract import (
     AlertRuleStanding,
     MetricBucket,
+    MetricsRead,
     SeriesQuery,
     ServiceUnderRule,
     Window,
@@ -66,10 +67,9 @@ SOME_SERVICE = "kukibuki-service"
 # What a read that failed says, which nothing here reads.
 SOME_FAILURE = "some failure"
 
-# The widest window the metrics are served in - stated rather than read from
-# the environment, so the windows a long incident is asked in are arithmetic
-# on a number the test can see.
-SOME_SERVED_WINDOW_IN_MINUTES = 360
+# The most of a window that whoever answers for the metrics serves at once. Theirs
+# alone: nothing here is told it, and a case says it in what is answered.
+SOME_SERVED_SPAN = timedelta(hours=6)
 # How long after a minute ends the metrics source reports it. Carried on
 # `Sources`, and read by nothing here.
 DONT_CARE_REPORTING_LAG_IN_MINUTES = 2
@@ -114,14 +114,14 @@ def test_the_postmortems_metrics_are_read_for_the_rule_that_paged() -> None:
 
 @pytest.mark.unit
 def test_an_incident_longer_than_one_window_serves_is_read_whole_in_turns() -> None:
-    # Whoever answers serves one window of a configured span and cuts anything
-    # wider down to it, from the start - it bounds what a model is handed. The
-    # postmortem is code, not a model, and a week-long incident read as its
-    # first six hours is one whose recovery, and most of whose failing, was
-    # never seen. So it asks in consecutive windows that are served whole.
-    span = timedelta(minutes=SOME_SERVED_WINDOW_IN_MINUTES)
+    # Whoever answers cuts a window wider than its own ceiling down to it, from the
+    # start - it bounds what a model is handed. The postmortem is code, not a model,
+    # and a week-long incident read as its first six hours is one whose recovery, and
+    # most of whose failing, was never seen. So it asks for all that is left, from
+    # where the answer says it stopped - and knows no ceiling of its own, since one
+    # that differed from the answerer's would leave holes that nothing tells of.
     some_start = DONT_CARE_START
-    some_end = some_start + 2 * span + timedelta(minutes=30)
+    some_end = some_start + 2 * SOME_SERVED_SPAN + timedelta(minutes=30)
 
     Scenario() \
         .given(
@@ -134,9 +134,9 @@ def test_an_incident_longer_than_one_window_serves_is_read_whole_in_turns() -> N
         ) \
         .then(
             _the_windows_asked_for_were(read, [
-                Window(start=some_start, end=some_start + span),
-                Window(start=some_start + span, end=some_start + 2 * span),
-                Window(start=some_start + 2 * span, end=some_end)
+                Window(start=some_start, end=some_end),
+                Window(start=some_start + SOME_SERVED_SPAN, end=some_end),
+                Window(start=some_start + 2 * SOME_SERVED_SPAN, end=some_end)
             ])
         )
 
@@ -146,9 +146,8 @@ def test_the_minute_two_windows_share_is_read_once() -> None:
     # A range read answers for both its ends, so the minute where one window
     # stops and the next starts comes back from each. Read twice, it would
     # weigh double in every level the document reports.
-    span = timedelta(minutes=SOME_SERVED_WINDOW_IN_MINUTES)
-    the_shared_minute = DONT_CARE_START + span
-    the_last_minute = DONT_CARE_START + 2 * span
+    the_shared_minute = DONT_CARE_START + SOME_SERVED_SPAN
+    the_last_minute = DONT_CARE_START + 2 * SOME_SERVED_SPAN
 
     Scenario() \
         .given(
@@ -197,8 +196,7 @@ def test_metrics_one_window_of_which_cannot_be_read_are_none_read() -> None:
     # Never the windows that answered alone. A read whose rows stop where the
     # failed window begins is what a metrics outage looks like, and the document
     # would say the service's metrics stopped where only the read did.
-    span = timedelta(minutes=SOME_SERVED_WINDOW_IN_MINUTES)
-    some_end = DONT_CARE_START + 2 * span
+    some_end = DONT_CARE_START + 2 * SOME_SERVED_SPAN
 
     Scenario() \
         .given(
@@ -211,6 +209,26 @@ def test_metrics_one_window_of_which_cannot_be_read_are_none_read() -> None:
         ) \
         .then(
             the_answer_was([])
+        )
+
+
+@pytest.mark.unit
+def test_metrics_served_none_of_what_was_asked_for_are_none_read(
+    caplog: pytest.LogCaptureFixture
+) -> None:
+    # An answer whose window ends where the question began says nothing of the rest,
+    # and asking again would be asking for ever.
+    Scenario() \
+        .given(read := _metrics_serving_at_once(timedelta(0))) \
+        .when(lambda: _the_sources_over(metrics_between=read).metrics(
+            SOME_SERVICE, DONT_CARE_WINDOW, DONT_CARE_RULE
+        )) \
+        .then(
+            all_of(
+                the_answer_was([]),
+                one_record_was_logged(caplog, "postmortem_sources.sources", logging.WARNING,
+                                      "metrics could not be read", failure=ValueError)
+            )
         )
 
 
@@ -366,7 +384,6 @@ def _the_sources_over(*,
         as_handed(CostSettings)(), _connections_that_must_not_be_opened(), DONT_CARE_THRESHOLDS,
         metrics_between=metrics_between or _never_read("the service's metrics"),
         rule_as_defined=rule_as_defined or _never_read("the alert rule's definition"),
-        metrics_window_minutes=SOME_SERVED_WINDOW_IN_MINUTES,
         metrics_reporting_lag_minutes=DONT_CARE_REPORTING_LAG_IN_MINUTES,
         oncall=None,
         charges=charges or _never_read("the payment provider"),
@@ -386,7 +403,6 @@ def _the_sources_whose_bands_cannot_be_read() -> Sources:
         DONT_CARE_THRESHOLDS,
         metrics_between=_never_read("the service's metrics"),
         rule_as_defined=_never_read("the alert rule's definition"),
-        metrics_window_minutes=SOME_SERVED_WINDOW_IN_MINUTES,
         metrics_reporting_lag_minutes=DONT_CARE_REPORTING_LAG_IN_MINUTES,
         oncall=None,
         charges=_never_read("the payment provider"),
@@ -415,8 +431,29 @@ def _the_charges_were_asked_for(charges: Mock, *expected: object) -> Assertion[o
 
 def _metrics_answering_nothing() -> Mock:
     """The metrics, holding no minute of any window they are asked for."""
+    return _metrics_serving_at_once(SOME_SERVED_SPAN)
+
+
+def _metrics_serving_at_once(span: timedelta,
+                             holding: Sequence[list[MetricBucket] | Exception] = ()) -> Mock:
+    """The metrics, served no more than `span` of at once, from the start of what is asked
+    for. Each read is answered with the next of `holding`, or raises it where it is a
+    failure, and with no minute once there are no more."""
+    left = list(holding)
+
+    def served(*, service: str, window: Window, rule: str | None) -> MetricsRead:
+        held = left.pop(0) if left else []
+
+        if isinstance(held, Exception):
+            raise held
+
+        return MetricsRead(
+            window=Window(start=window.start, end=min(window.end, window.start + span)),
+            buckets=held
+        )
+
     read: Mock = create_autospec(MetricsBetween, instance=True)
-    read.return_value = []
+    read.side_effect = served
 
     return read
 
@@ -479,10 +516,7 @@ def _the_windows_asked_for_were(read: Mock, windows: list[Window]) -> Assertion[
 def _metrics_answering(*answers: list[MetricBucket] | Exception) -> Mock:
     """The metrics, answering each read with the next of `answers`, in turn - or
     raising it, where it is a failure."""
-    read: Mock = create_autospec(MetricsBetween, instance=True)
-    read.side_effect = list(answers)
-
-    return read
+    return _metrics_serving_at_once(SOME_SERVED_SPAN, holding=answers)
 
 
 def _a_rule_read_as(standing: AlertRuleStanding) -> Mock:

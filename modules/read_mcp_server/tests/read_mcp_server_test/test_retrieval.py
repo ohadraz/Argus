@@ -31,6 +31,7 @@ from argus_testkit import (
     calling,
     raising,
     returning,
+    the_answer_was,
 )
 from core import parse_iso, to_iso
 from evidence_contract import (
@@ -82,6 +83,9 @@ CONFIGURED_WINDOWS = as_handed(EvidenceWindows)(
     log_max_window_minutes=180,
     metrics_window_minutes=360
 )
+
+# The most of a window of metrics served at once, as configured above.
+THE_METRICS_SPAN = timedelta(minutes=360)
 
 
 @pytest.mark.unit
@@ -409,10 +413,42 @@ def test_get_metrics_summary_returns_what_the_source_reports() -> None:
                 settings=CONFIGURED_WINDOWS,
                 source=metrics_source,
                 series_of=_a_platform_following_nothing()
-            )
+            ).buckets
         ) \
         .then(
             _the_buckets_are(some_buckets)
+        )
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("asked_for", "served"), [
+    pytest.param(THE_METRICS_SPAN, THE_METRICS_SPAN, id="all-of-it"),
+    pytest.param(THE_METRICS_SPAN + timedelta(minutes=1), THE_METRICS_SPAN, id="a-minute-over")
+])
+def test_a_metrics_read_says_which_window_it_served(
+    asked_for: timedelta, served: timedelta
+) -> None:
+    # Cut and not said, a caller takes the part for the whole: a twelve-hour incident
+    # came back with two hours missing from its middle and nothing after the tenth.
+    some_start = datetime.now(UTC).replace(microsecond=0) - 2 * THE_METRICS_SPAN
+    metrics_source = _a_mock_metrics_source()
+
+    Scenario() \
+        .given(
+            calling(returning(metrics_source, []))
+        ) \
+        .when(
+            lambda: get_metrics_summary(
+                SOME_SERVICE,
+                window_start=some_start,
+                window_end=some_start + asked_for,
+                settings=CONFIGURED_WINDOWS,
+                source=metrics_source,
+                series_of=_a_platform_following_nothing()
+            ).window
+        ) \
+        .then(
+            the_answer_was(Window(start=some_start, end=some_start + served))
         )
 
 

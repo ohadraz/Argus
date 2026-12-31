@@ -67,10 +67,8 @@ SOME_ENDING = SOME_BEGINNING + timedelta(hours=1)
 # In the currency a deployment reports in where it names none.
 SOME_RATES = PublishedRates(base="usd", on=date(2026, 11, 20), per_unit={"eur": Decimal("0.92")})
 
-# The widest window the metrics are served in, and how long the metrics source takes to report
-# a minute: carried on `Sources`, and read by no case here, which asks who
-# responded.
-DONT_CARE_SERVED_WINDOW_IN_MINUTES = 360
+# How long the metrics source takes to report a minute: carried on `Sources`, and read
+# by no case here, which asks who responded.
 DONT_CARE_REPORTING_LAG_IN_MINUTES = 2
 
 DONT_CARE_THRESHOLDS = AnomalyThresholds(
@@ -369,7 +367,6 @@ def _the_sources_over(platform: Any,
                             DONT_CARE_THRESHOLDS,
                             metrics_between=_never_read("the service's metrics"),
                             rule_as_defined=_never_read("the alert rule's definition"),
-                            metrics_window_minutes=DONT_CARE_SERVED_WINDOW_IN_MINUTES,
                             metrics_reporting_lag_minutes=DONT_CARE_REPORTING_LAG_IN_MINUTES,
                             oncall=platform,
                             charges=_never_read("the payment provider"),

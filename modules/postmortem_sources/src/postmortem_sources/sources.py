@@ -16,14 +16,14 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Iterable, Mapping, Sequence
-from datetime import datetime, timedelta
+from datetime import datetime
 from decimal import Decimal
 from typing import Protocol
 
 from anomaly import AnomalyThresholds
 from core import DeclaredSettings
 from core.models import ON_CALL_INCIDENT, Lifespan
-from evidence_contract import AlertRuleStanding, MetricBucket, Window
+from evidence_contract import AlertRuleStanding, MetricBucket, MetricsRead, Window
 from exchange_rate_source import ExchangeRateSource
 from incident_cost import MoneySources, PayBand, PublishedRates, RateTable
 from incident_record import (
@@ -53,13 +53,14 @@ logger = logging.getLogger(__name__)
 class MetricsBetween(Protocol):
     """One service's metrics, minute by minute, over one window.
 
-    Asked for none wider than whoever answers serves whole. `rule`
-    is the alert rule that paged, whose own series each minute then carries, or
-    `None` where the alert names none. Raises where they could not be read.
+    Whoever answers may serve less of the window than was asked for, from its start,
+    and says in the answer how far it went. `rule` is the alert rule that paged, whose
+    own series each minute then carries, or `None` where the alert names none. Raises
+    where they could not be read.
     """
 
     def __call__(self, *, service: str, window: Window,
-                 rule: str | None) -> list[MetricBucket]: ...
+                 rule: str | None) -> MetricsRead: ...
 
 
 class RuleAsDefined(Protocol):
@@ -132,7 +133,6 @@ def the_real_sources(settings: CostSettings,
                      *,
                      metrics_between: MetricsBetween,
                      rule_as_defined: RuleAsDefined,
-                     metrics_window_minutes: int,
                      metrics_reporting_lag_minutes: int,
                      oncall: OnCallReads | None,
                      charges: RevenueSource,
@@ -145,10 +145,9 @@ def the_real_sources(settings: CostSettings,
     rate provider's latest table, `bands` the HR source's - by the process's
     root, which is the one place that names a vendor. What is read off
     `settings` here is Argus's own: the currency it reports in and the working
-    year. `metrics_window_minutes` is the widest window `metrics_between` serves, and
-    `metrics_reporting_lag_minutes` how long after a minute ends the metrics
-    source reports it - both declared in `evidence_contract.EvidenceWindows` and
-    handed in by the root.
+    year. `metrics_reporting_lag_minutes` is how long after a minute ends the metrics
+    source reports it, declared in `evidence_contract.EvidenceWindows` and handed in
+    by the root.
 
     `metrics_between` and `rule_as_defined` are the two reads of the service a
     postmortem needs, and the root says who answers them: a postmortem's metrics
@@ -188,8 +187,7 @@ def the_real_sources(settings: CostSettings,
             incident_id, platform=oncall, connections=connections
         ),
         metrics=lambda service, window, rule: _the_metrics_over(
-            service, window, rule,
-            read=metrics_between, served=timedelta(minutes=metrics_window_minutes)
+            service, window, rule, read=metrics_between
         ),
         alert_rule=lambda rule, *, service: _the_alert_rule(
             rule, service=service, read=rule_as_defined
@@ -381,23 +379,25 @@ def _the_metrics_over(service: str,
                       window: Window,
                       rule: str | None,
                       *,
-                      read: MetricsBetween,
-                      served: timedelta) -> list[MetricBucket]:
+                      read: MetricsBetween) -> list[MetricBucket]:
     """The metrics channel, asked of `service` for a window spanning the whole incident and
     for the rule that paged, so the document's figures are read off the series
     the walk's were.
 
-    In consecutive windows no wider than `read` serves whole. Its ceiling
-    bounds what a model is handed, and cuts a wider window down from the start;
-    the postmortem is code, and a week-long incident read as its first six hours
-    is one whose recovery, and most of whose failing, was never seen.
+    Asked for all that is left, and asked again from where each answer says it
+    stopped. `read` has a ceiling, which bounds what a model is handed and cuts a
+    wider window down from the start; the postmortem is code, and a week-long
+    incident read as its first six hours is one whose recovery, and most of whose
+    failing, was never seen. The ceiling is whoever answers', and is not known here:
+    a copy of it that said more than was served would leave holes nothing tells of.
 
     A range read answers for both its ends, so the minute two windows share
     comes back from each - and is kept once, or it would weigh double in every
     level the document reports.
 
     Nothing where any window could not be read, however the read failed - a
-    refusal, no server, or an answer that never came back in time - which the
+    refusal, no server, an answer that never came back in time, or one that served
+    no part of what was asked for - which the
     document already says as no minute of the metrics read. Never raised, for
     `_the_alert_rule`'s reason: raised, a read of the shop that timed out failed
     the run of an incident already over, and nothing was written up. And never
@@ -410,10 +410,17 @@ def _the_metrics_over(service: str,
 
     try:
         while start < window.end:
-            end = min(start + served, window.end)
-            for bucket in read(service=service, window=Window(start=start, end=end), rule=rule):
+            answered = read(
+                service=service, window=Window(start=start, end=window.end), rule=rule
+            )
+
+            if answered.window.end <= start:
+                raise ValueError(f"asked for the metrics from {start} on, and served none of it")
+
+            for bucket in answered.buckets:
                 kept.setdefault(bucket.bucket_id, bucket)
-            start = end
+
+            start = answered.window.end
     except Exception:
         logger.warning("metrics could not be read", exc_info=True, extra={"rule": rule})
 
