@@ -1,6 +1,6 @@
 """The real write server, for a world in which one claim holds one run.
 
-Run as `python -m write_mcp_client_test.a_write_server_holding_one_run`. The
+Run as `python -m apps_test.framework.a_write_server_holding_one_run`. The
 server's own root, `apps.write_mcp`, every tool and every adapter as it starts
 in production, with one thing stood in for: whether a claim still holds its
 run. That is a row in a database the client never sees, decided by a protocol

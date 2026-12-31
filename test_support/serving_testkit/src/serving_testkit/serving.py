@@ -34,6 +34,9 @@ _ANY_FREE_PORT: Final = 0
 # what it takes on an idle one.
 _LONG_PAST_ANY_START_SECONDS: Final = 180.0
 _BETWEEN_LOOKS_SECONDS: Final = 0.05
+# How long a server told to stop waits for a stream a client left open - an MCP
+# session's, whose client is gone before the server has seen it go - before it ends it.
+_WAITED_FOR_AN_OPEN_STREAM_SECONDS: Final = 1
 # How long a server has to let go of its port before it is left to its daemon
 # thread.
 _LONG_ENOUGH_TO_STOP_SECONDS: Final = 10.0
@@ -57,6 +60,7 @@ def served(app: Callable[..., Any],
     dates its answers does so by its own clock, and would otherwise send two.
     """
     config = uvicorn.Config(app, log_level="warning", date_header=False,
+                            timeout_graceful_shutdown=_WAITED_FOR_AN_OPEN_STREAM_SECONDS,
                             ssl_certfile=ssl_certfile, ssl_keyfile=ssl_keyfile)
     config.load()
 

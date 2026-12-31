@@ -45,25 +45,18 @@ from mitigation_contract import (
     ROLLBACKS,
     SCALE_OUTS,
     THE_CHANGE_KINDS,
-    AcceleratorPinUndo,
     ActionKind,
-    AutoscalerUndo,
     ChangeKind,
     ChangeRefusal,
     ChangeRefused,
-    DeploymentRef,
-    DeploymentRollbackUndo,
     FlagUndo,
     Made,
     OnAFlag,
-    OnAService,
-    OnAServicesCard,
     OutcomeUnknown,
     PinAutoscaler,
     PinToAccelerator,
     Planned,
     PlatformChangeKind,
-    ReplicaUndo,
     RevertFeatureFlag,
     RollBackDeployment,
     ScaleOut,
@@ -75,70 +68,26 @@ from mitigation_contract import (
 from pydantic import BaseModel
 from write_mcp_client import WriteTier, write_mcp
 
-from write_mcp_client_test.a_running_deployment_platform import (
+from write_mcp_client_test.framework.changes import (
+    SOME_CARD,
+    SOME_FLAG,
+    THE_ACCELERATOR_PIN_PLANNED,
+    THE_AUTOSCALER_PIN_PLANNED,
+    THE_FLAG_CHANGE_PLANNED,
+    THE_FLAG_OFF,
+    THE_PLATFORM_S_TIME,
+    THE_PROVIDER_S_TIME,
+    THE_ROLLBACK_PLANNED,
+    THE_SCALE_OUT_PLANNED,
+    THE_SERVICE,
+    THE_SERVICE_ON_SOME_CARD,
+    WHOSE_FLAG_IT_IS,
+)
+from write_mcp_client_test.framework.changes import (
     SOME_SERVICE as SOME_OTHER_SERVICE,
 )
-from write_mcp_client_test.a_running_deployment_platform import (
-    THE_AUTOSCALER_CEILING,
-    THE_AUTOSCALER_FLOOR,
-    THE_COUNT_RUNNING,
-    THE_HISTORY_BEFORE_IT,
-    THE_HISTORY_RUNNING_NOW,
-    THE_PLATFORM_S_TIME,
-    THE_REVISION_BEFORE_IT,
-    THE_REVISION_RUNNING_NOW,
-)
-from write_mcp_client_test.a_running_write_server import THE_PROVIDER_S_TIME
 
 SINCE = datetime(2026, 8, 20, 11, tzinfo=UTC)
-
-
-SOME_CARD = "Tesla-V100-SXM2-16GB"
-SOME_FLAG = "monthly-spend-feature"
-WHOSE_FLAG_IT_IS = "monthly-spend"
-
-# What a change to the platform is asked for with: the service, and for a
-# pin to a card the card beside it.
-THE_SERVICE = OnAService(service=SOME_OTHER_SERVICE)
-THE_SERVICE_ON_SOME_CARD = OnAServicesCard(service=SOME_OTHER_SERVICE,
-                                           accelerator=SOME_CARD)
-
-
-# The rollback the platform's history plans: from the entry running back to the
-# one before it, from a platform reconciling the application itself.
-THE_ROLLBACK_PLANNED = DeploymentRollbackUndo(
-    service=SOME_OTHER_SERVICE,
-    was_on=DeploymentRef(id=str(THE_HISTORY_RUNNING_NOW), revision=THE_REVISION_RUNNING_NOW),
-    rolled_back_to=DeploymentRef(id=str(THE_HISTORY_BEFORE_IT), revision=THE_REVISION_BEFORE_IT),
-    was_reconciling_itself=True
-)
-
-
-# Twice the count running, under the most replicas Argus may ask for.
-THE_SCALE_OUT_PLANNED = ReplicaUndo(
-    service=SOME_OTHER_SERVICE,
-    was_replicas=THE_COUNT_RUNNING,
-    replicas_asked_for=2 * THE_COUNT_RUNNING,
-    was_reconciling_itself=True
-)
-
-
-# The floor raised to the ceiling, which is under the most Argus may ask for.
-THE_AUTOSCALER_PIN_PLANNED = AutoscalerUndo(
-    service=SOME_OTHER_SERVICE,
-    was_min_replicas=THE_AUTOSCALER_FLOOR,
-    min_replicas_asked_for=THE_AUTOSCALER_CEILING,
-    was_reconciling_itself=True
-)
-
-
-# From a Deployment held to no card.
-THE_ACCELERATOR_PIN_PLANNED = AcceleratorPinUndo(
-    service=SOME_OTHER_SERVICE,
-    was_pinned_to=None,
-    pinned_to=SOME_CARD,
-    was_reconciling_itself=True
-)
 
 
 # A plan and a descriptor nothing in a case reads, for the cases about how a
@@ -296,9 +245,9 @@ class _Written:
 
 WRITTEN_HERE: Final[Mapping[type[ActionKind], _Written]] = {
     RevertFeatureFlag: _Written(
-        asked=OnAFlag(flag=SOME_FLAG, service=WHOSE_FLAG_IT_IS, enabled=False),
+        asked=THE_FLAG_OFF,
         asked_with={"flag": SOME_FLAG, "service": WHOSE_FLAG_IT_IS, "enabled": False},
-        undo=FlagUndo(flag=SOME_FLAG, service=WHOSE_FLAG_IT_IS, was_enabled=True),
+        undo=THE_FLAG_CHANGE_PLANNED,
         beside_the_plan={"enabled": False},
         tools={
             "plan": "plan_flag",

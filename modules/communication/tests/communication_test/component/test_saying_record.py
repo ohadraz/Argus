@@ -15,7 +15,7 @@ from core.models import CHAT_THREAD, Alert, a_chat_thread
 from incident_record.repository import incidents
 from postgres import connect_from_env
 
-THE_CHAT_PLATFORM = "Slack"
+THE_CHAT_PLATFORM = "some-chat-platform"
 A_WAR_ROOM = "C-war-room"
 AN_ARCHIVE = "C-postmortems"
 SOME_MESSAGE = "1788999990.000001"

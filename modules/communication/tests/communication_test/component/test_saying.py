@@ -1,31 +1,29 @@
 """What the record holds once a line was said, and what is said from it.
 
-Over a real record and the Slack double, because each case here is about what a
-later pass finds there: the thread an incident is told in, the offer whose button
-an ending takes away, the ids a synopsis has reached, the gap written down, the
-synopsis itself. Which words are said, where and how loudly is asked with both
-stood in for, in `test_saying.py`.
+Over a real record, because each case here is about what a later pass finds there:
+the thread an incident is told in, the offer whose button an ending takes away, the
+ids a synopsis has reached, the gap written down, the synopsis itself. The chat
+platform is a mock of its port. Which words are said, where and how loudly is asked
+with both stood in for, in the module's own `test_saying.py`.
 """
 
 from __future__ import annotations
 
 import logging
-from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 from typing import Any
+from unittest.mock import Mock
 
-import httpx2
 import psycopg
 import pytest
 from argus_testkit import (
     Assertion,
     Scenario,
     all_of,
-    as_handed,
     calling,
     one_record_was_logged,
 )
-from chat_platform.slack import Slack, SlackSettings
+from chat_platform import Line, Posted
 from communication.offers import OfferFacts, the_offers_in
 from communication.policy import Register
 from communication.relaying import Destination, Outcome
@@ -60,26 +58,31 @@ from incident_record.repository import events, incidents, references
 from incident_record.repository.shapes import EXECUTIVE_SYNOPSIS, RECORD_SHAPES
 from narration import NarrationLine, a_narration_line
 from postgres import connect_from_env
-from slack_sdk import WebClient
 
 from communication_test.framework.builders import an_incident_with_a_synopsis
-from communication_test.framework.slack import messages_posted_to, slack_will_throttle
+from communication_test.framework.chat import (
+    THE_CHAT_PLATFORM,
+    TOLD_TO_WAIT,
+    a_chat,
+    nothing_was_posted,
+    the_lines_posted,
+    the_posts_asked_for_were,
+)
 
-# The chat platform's name, as its adapter gives it - what a reader is
-# told a report came from, and what its references are filed under.
-THE_CHAT_PLATFORM = "Slack"
 # The on-call platform's name, as its adapter gives it.
-THE_ON_CALL_PLATFORM = "PagerDuty"
+THE_ON_CALL_PLATFORM = "some-on-call-platform"
 
 A_WAR_ROOM = "C-war-room"
 
 # Who an executive synopsis is sent to: a member, as a direct message, and a
-# channel. The double takes any id as somewhere to post, as Slack takes either.
+# channel.
 A_MEMBER = "U-some-member"
 A_BOARD_CHANNEL = "C-board"
 
-# What Slack answers a post to such an id, as the double is told to answer it.
-CHANNEL_NOT_FOUND = "channel_not_found"
+# What the platform calls the message a case posts, and why it refuses one.
+SOME_MESSAGE = "some-message"
+ANOTHER_MESSAGE = "another-message"
+SOME_REFUSAL = "some-refusal"
 
 # Why a synopsis nobody could read reached nobody, as the timeline says it.
 SYNOPSIS_UNREADABLE = "the synopsis could not be read"
@@ -93,10 +96,10 @@ ARGUS_AT = "http://argus.example"
 # over every line.
 NO_LINK = None
 
-# The message a person wrote in the war room's thread, as Slack named it - what
-# an offer is about, and what its button has to carry back.
-SOME_PERSONS_MESSAGE = "1788999999.000001"
-ANOTHER_PERSONS_MESSAGE = "1788999999.000002"
+# The message a person wrote in the war room's thread, as the platform named it -
+# what an offer is about, and what its button has to carry back.
+SOME_PERSONS_MESSAGE = "some-persons-message"
+ANOTHER_PERSONS_MESSAGE = "another-persons-message"
 
 # The person who wrote, and who goes on to resolve the incident themselves.
 SOME_PERSON_NAME = "some person"
@@ -119,23 +122,20 @@ DONT_CARE_SAID = "rolled the flag back by hand, we're fine"
 DONT_CARE_OTHER_PERSON_ID = "another-person-id"
 DONT_CARE_OTHER_PERSON_NAME = "another person"
 DONT_CARE_OTHER_SAID = "stop, I've got this"
-DONT_CARE_TOKEN = "xoxb-dont-care"
-DONT_CARE_SIGNING_SECRET = ""
 DONT_CARE_ARGUS_AT = ""
-# Where an offer of one kind is remembered, as the incident's references name it.
-type OfferPlace = Callable[[str, str, str], Reference]
 
 
 @pytest.mark.component
 def test_the_first_message_becomes_the_conversation_the_incident_is_told_in(
-        slack: str, a_clean_database: None) -> None:
-    # An incident's thread is whatever Slack called its first message. Not
+        a_clean_database: None) -> None:
+    # An incident's thread is whatever the platform called its first message. Not
     # remembering it would leave every later line to start a conversation of
     # its own, which is a channel of loose sentences about several incidents.
     with connect_from_env() as conn:
         an_incident_id = incidents.create(conn, DONT_CARE_ALERT, at=utc_now())
         conn.commit()
-        a_destination = _a_destination_pointed_at(slack)
+        chat = a_chat(posting=[Posted(message=SOME_MESSAGE), Posted(message=ANOTHER_MESSAGE)])
+        a_destination = _a_destination_through(chat)
 
         Scenario() \
             .given(
@@ -144,12 +144,12 @@ def test_the_first_message_becomes_the_conversation_the_incident_is_told_in(
                                               Register.ANNOUNCED, NO_LINK))
             ) \
             .when(lambda: _the_thread_in(conn, an_incident_id, A_WAR_ROOM)) \
-            .then(_it_is_the_thread_slack_opened(slack))
+            .then(_it_is_the_thread(SOME_MESSAGE))
 
 
 @pytest.mark.component
 def test_a_revision_the_incident_read_is_said_short_and_opens_its_commit(
-        slack: str, a_clean_database: None) -> None:
+        a_clean_database: None) -> None:
     # Said whole in the record; forty characters in a channel read as noise.
     # Short as the postmortem says it, from the changes the incident read -
     # and, short, a name a reader cannot look up by hand, so it opens there.
@@ -159,54 +159,58 @@ def test_a_revision_the_incident_read_is_said_short_and_opens_its_commit(
         an_incident_id = incidents.create(conn, DONT_CARE_ALERT, at=utc_now())
         events.record(conn, _a_deploy_read_on(an_incident_id, some_revision))
         conn.commit()
+        chat = a_chat()
 
         Scenario() \
             .given(
-                a_destination := _a_destination_pointed_at(slack)
+                a_destination := _a_destination_through(chat)
             ) \
             .when(lambda: a_destination(an_incident_id,
                                         *_told(_a_postmortem_naming_on(an_incident_id,
                                                                        some_revision)),
                                         Register.ANNOUNCED, NO_LINK)) \
-            .then(
-                _that_message_marks(slack,
-                                    f"<{_the_commit_address(some_revision)}|"
-                                    f"{some_revision[:7]}> {SOME_CONSEQUENCE}")
-            )
+            .then(all_of(
+                _the_line_marks(chat, f"{some_revision[:7]} {SOME_CONSEQUENCE}"),
+                _the_line_leads(chat, {some_revision[:7]: _the_commit_address(some_revision)})
+            ))
 
 
 @pytest.mark.component
 def test_an_offer_is_remembered_so_that_it_can_be_retired(
-        slack: str, a_clean_database: None) -> None:
+        a_clean_database: None) -> None:
     # A button outlives the question it asked: the incident may end by another
-    # channel while it is still on screen. Whatever Slack called the offer is
+    # channel while it is still on screen. Whatever the platform called the offer is
     # kept against the incident, so that whoever ends it can find the button
     # again and take it away.
     with connect_from_env() as conn:
         an_incident_id = incidents.create(conn, DONT_CARE_ALERT, at=utc_now())
         conn.commit()
+        chat = a_chat(posting=[Posted(message=SOME_MESSAGE)])
 
         Scenario() \
             .given(
-                a_destination := _a_destination_pointed_at(slack)
+                a_destination := _a_destination_through(chat)
             ) \
             .when(lambda: a_destination(an_incident_id,
                                         *_told(_the_offer_on(an_incident_id)),
                                         Register.FOLLOWED, NO_LINK)) \
-            .then(_the_offers_remembered_are_the_ones_slack_holds(conn, an_incident_id, slack))
+            .then(_the_offers_remembered_are(
+                conn, an_incident_id,
+                a_chat_resolution_offer(THE_CHAT_PLATFORM, A_WAR_ROOM, SOME_MESSAGE)))
 
 
 @pytest.mark.component
 def test_an_incident_past_resolving_takes_the_button_off_its_offer(
-        slack: str, a_clean_database: None) -> None:
+        a_clean_database: None) -> None:
     # A button outlives the question it asked. Once the incident is resolved -
-    # by this press, by PagerDuty, from the page - the offer says who ended it
+    # by this press, by the on-call platform, from the page - the offer says who ended it
     # and through what, and carries nothing left to press: a button that does
     # nothing when pressed reads as Argus not listening.
     with connect_from_env() as conn:
         an_incident_id = incidents.create(conn, DONT_CARE_ALERT, at=utc_now())
         conn.commit()
-        a_destination = _a_destination_pointed_at(slack)
+        chat = a_chat(posting=[Posted(message=SOME_MESSAGE), Posted(message=ANOTHER_MESSAGE)])
+        a_destination = _a_destination_through(chat)
 
         Scenario() \
             .given(
@@ -227,39 +231,42 @@ def test_an_incident_past_resolving_takes_the_button_off_its_offer(
                                         Register.ANNOUNCED, NO_LINK)) \
             .then(all_of(
                 _it_landed(),
-                _the_offer_now_says(slack, SOME_PERSON_NAME, "PagerDuty")
+                _the_message_rewritten_says(chat, ANOTHER_MESSAGE,
+                                            by=SOME_PERSON_NAME, through=THE_ON_CALL_PLATFORM)
             ))
 
 
 @pytest.mark.component
 def test_an_offer_to_withdraw_is_remembered_as_one(
-        slack: str, a_clean_database: None) -> None:
+        a_clean_database: None) -> None:
     # Remembered by what it offers, because the incident's endings retire the
     # two differently: mitigated takes a withdrawal's button away and leaves a
     # resolution's.
     with connect_from_env() as conn:
         an_incident_id = incidents.create(conn, DONT_CARE_ALERT, at=utc_now())
         conn.commit()
+        chat = a_chat(posting=[Posted(message=SOME_MESSAGE)])
 
         Scenario() \
             .given(
-                a_destination := _a_destination_pointed_at(slack)
+                a_destination := _a_destination_through(chat)
             ) \
             .when(lambda: a_destination(an_incident_id,
                                         *_told(
                                             _the_withdrawal_offer_on(an_incident_id)),
                                         Register.FOLLOWED, NO_LINK)) \
             .then(all_of(
-                _the_offers_remembered_are_the_ones_slack_holds(conn, an_incident_id, slack,
-                                                                a_chat_withdrawal_offer),
+                _the_offers_remembered_are(
+                    conn, an_incident_id,
+                    a_chat_withdrawal_offer(THE_CHAT_PLATFORM, A_WAR_ROOM, SOME_MESSAGE)),
                 _no_offer_is_remembered(conn, an_incident_id, CHAT_RESOLUTION_OFFER)
             ))
 
 
 @pytest.mark.component
 def test_a_line_refused_for_good_is_written_down_on_the_incident(
-        slack: str, a_clean_database: None) -> None:
-    # The gap in the account, explained where the account is. Slack is where a
+        a_clean_database: None) -> None:
+    # The gap in the account, explained where the account is. The channel is where a
     # human was going to read this and the one place it cannot now be said, so
     # the timeline is what has to carry that Argus tried and was refused - and
     # which refusal it was, because a renamed channel and a revoked token need
@@ -268,17 +275,17 @@ def test_a_line_refused_for_good_is_written_down_on_the_incident(
         an_incident_id = incidents.create(conn, DONT_CARE_ALERT, at=utc_now())
         conn.commit()
         an_onset = _the_onset_of(an_incident_id)
+        chat = a_chat(posting=[Posted(message=None, refusal=SOME_REFUSAL)])
 
         Scenario() \
             .given(
-                a_destination := _a_destination_pointed_at(slack),
-                calling(lambda: _slack_will_refuse(slack))
+                a_destination := _a_destination_through(chat)
             ) \
             .when(lambda: a_destination(an_incident_id, *_told(an_onset),
                                         Register.ANNOUNCED, NO_LINK)) \
             .then(
                 _that_failure_says(conn, an_incident_id,
-                                   refusal=CHANNEL_NOT_FOUND,
+                                   refusal=SOME_REFUSAL,
                                    channel=A_WAR_ROOM,
                                    about=an_onset.kind)
             )
@@ -286,7 +293,7 @@ def test_a_line_refused_for_good_is_written_down_on_the_incident(
 
 @pytest.mark.component
 def test_a_synopsis_is_its_overview_and_a_link_to_the_whole_of_it(
-        slack: str, a_clean_database: None) -> None:
+        a_clean_database: None) -> None:
     # The overview is what a notification shows before the message is opened,
     # so it is the message's line, said once. The rest of the synopsis is not
     # in the message: it is a click away, in its PDF, as the postmortem is.
@@ -295,39 +302,38 @@ def test_a_synopsis_is_its_overview_and_a_link_to_the_whole_of_it(
     with connect_from_env() as conn:
         an_incident_id = an_incident_with_a_synopsis(conn, overview=some_overview)
         its_pdf = f"{ARGUS_AT}/incidents/{an_incident_id}/synopsis.pdf"
+        chat = a_chat()
 
         Scenario() \
             .given(
-                a_destination := _a_briefing_pointed_at(slack, sent_to=A_MEMBER,
-                                                        argus_at=ARGUS_AT)
+                a_destination := _a_briefing_through(chat, sent_to=A_MEMBER, argus_at=ARGUS_AT)
             ) \
             .when(lambda: a_destination(an_incident_id,
                                         *_told(_the_synopsis_written_for(an_incident_id)),
                                         Register.BRIEFED, NO_LINK)) \
             .then(all_of(
-                _that_message_opens_with(slack, f"Postmortem Writer: {some_overview}"),
-                _that_message_says_once(slack, some_overview),
-                _that_message_does_not_say(slack, "Human cost"),
-                _that_message_says(slack, its_pdf)
+                _the_line_is(chat, who="Postmortem Writer", text=some_overview),
+                _nothing_is_said_under_it(chat),
+                _the_line_links_to(chat, its_pdf)
             ))
 
 
 @pytest.mark.component
-def test_an_id_slack_asks_to_wait_is_sent_it_on_the_next_pass_and_nobody_twice(
-        slack: str, a_clean_database: None) -> None:
-    # A throttle says nothing about the message, so the line waits and comes
+def test_an_id_told_to_wait_is_sent_it_on_the_next_pass_and_nobody_twice(
+        a_clean_database: None) -> None:
+    # Being told to wait says nothing about the message, so the line waits and comes
     # round again. Whoever already has the synopsis is not sent it a second
     # time: each id it reached is remembered against the incident.
     with connect_from_env() as conn:
         an_incident_id = an_incident_with_a_synopsis(conn)
         a_line, its_offers = _told(_the_synopsis_written_for(an_incident_id))
+        chat = a_chat(posting=[TOLD_TO_WAIT])
 
         Scenario() \
             .given(
-                a_destination := _a_briefing_pointed_at(slack,
-                                                        sent_to=f"{A_MEMBER},{A_BOARD_CHANNEL}",
-                                                        argus_at=DONT_CARE_ARGUS_AT),
-                calling(lambda: slack_will_throttle(slack))
+                a_destination := _a_briefing_through(chat,
+                                                     sent_to=f"{A_MEMBER},{A_BOARD_CHANNEL}",
+                                                     argus_at=DONT_CARE_ARGUS_AT)
             ) \
             .when(lambda: [a_destination(an_incident_id, a_line, its_offers, Register.BRIEFED,
                                          NO_LINK),
@@ -335,23 +341,23 @@ def test_an_id_slack_asks_to_wait_is_sent_it_on_the_next_pass_and_nobody_twice(
                                          NO_LINK)]) \
             .then(all_of(
                 _the_outcomes_were([Outcome.NOT_NOW, Outcome.SAID]),
-                _the_messages_in(slack, A_MEMBER, count=1),
-                _the_messages_in(slack, A_BOARD_CHANNEL, count=1)
+                the_posts_asked_for_were(chat, [A_MEMBER, A_BOARD_CHANNEL, A_MEMBER])
             ))
 
 
 @pytest.mark.component
 def test_a_synopsis_nobody_can_read_never_lands_and_is_written_down(
-        slack: str, a_clean_database: None, caplog: pytest.LogCaptureFixture) -> None:
+        a_clean_database: None, caplog: pytest.LogCaptureFixture) -> None:
     # Raised instead, every start of the relay would end at this line, and no
     # incident's line behind it would be said again.
     with connect_from_env() as conn:
         an_incident_id = an_incident_with_a_synopsis(conn)
+        chat = a_chat()
 
         Scenario() \
             .given(
-                a_destination := _a_briefing_pointed_at(slack, sent_to=A_MEMBER,
-                                                        argus_at=DONT_CARE_ARGUS_AT),
+                a_destination := _a_briefing_through(chat, sent_to=A_MEMBER,
+                                                     argus_at=DONT_CARE_ARGUS_AT),
                 calling(lambda: _its_synopsis_rewritten(conn, an_incident_id,
                                                         "cost_by_title = '{}'"))
             ) \
@@ -360,7 +366,7 @@ def test_a_synopsis_nobody_can_read_never_lands_and_is_written_down(
                                         Register.BRIEFED, NO_LINK)) \
             .then(all_of(
                 _it_will_never_land(),
-                _slack_holds_nothing(slack),
+                nothing_was_posted(chat),
                 _that_failure_says(conn, an_incident_id,
                                    refusal=SYNOPSIS_UNREADABLE,
                                    channel=A_MEMBER,
@@ -372,17 +378,18 @@ def test_a_synopsis_nobody_can_read_never_lands_and_is_written_down(
 
 @pytest.mark.component
 def test_a_synopsis_a_newer_release_wrote_is_waited_for(
-        slack: str, a_clean_database: None, caplog: pytest.LogCaptureFixture) -> None:
+        a_clean_database: None, caplog: pytest.LogCaptureFixture) -> None:
     # The release that knows its shape will send it, as it will say an event
     # this one cannot read.
     with connect_from_env() as conn:
         an_incident_id = an_incident_with_a_synopsis(conn)
         a_line, its_offers = _told(_the_synopsis_written_for(an_incident_id))
+        chat = a_chat()
 
         Scenario() \
             .given(
-                a_destination := _a_briefing_pointed_at(slack, sent_to=A_MEMBER,
-                                                        argus_at=DONT_CARE_ARGUS_AT),
+                a_destination := _a_briefing_through(chat, sent_to=A_MEMBER,
+                                                     argus_at=DONT_CARE_ARGUS_AT),
                 calling(lambda: _its_synopsis_rewritten(
                     conn, an_incident_id,
                     f"shape = {RECORD_SHAPES.current(EXECUTIVE_SYNOPSIS) + 1}"))
@@ -391,7 +398,7 @@ def test_a_synopsis_a_newer_release_wrote_is_waited_for(
                                          Register.BRIEFED, NO_LINK)]) \
             .then(all_of(
                 _the_outcomes_were([Outcome.NOT_NOW]),
-                _slack_holds_nothing(slack),
+                nothing_was_posted(chat),
                 one_record_was_logged(caplog, LOGGED_BY, logging.ERROR,
                                       "synopsis waiting: it was written by a newer release")
             ))
@@ -413,14 +420,14 @@ def _told(event: IncidentEvent) -> tuple[NarrationLine, OfferFacts]:
     return a_narration_line(event), the_offers_in(event)
 
 
-def _a_destination_pointed_at(base_url: str, channel: str = A_WAR_ROOM) -> Destination:
-    return a_chat_destination(saying_record_over(connect_from_env), channel=channel,
-                              chat=_slack_at(base_url))
+def _a_destination_through(chat: Mock) -> Destination:
+    return a_chat_destination(saying_record_over(connect_from_env), channel=A_WAR_ROOM,
+                              chat=chat)
 
 
-def _a_briefing_pointed_at(base_url: str, sent_to: str, argus_at: str) -> Destination:
-    return a_briefing(saying_record_over(connect_from_env), sent_to=sent_to,
-                      chat=_slack_at(base_url), argus_at=argus_at)
+def _a_briefing_through(chat: Mock, sent_to: str, argus_at: str) -> Destination:
+    return a_briefing(saying_record_over(connect_from_env), sent_to=sent_to, chat=chat,
+                      argus_at=argus_at)
 
 
 def _the_synopsis_written_for(incident_id: str) -> IncidentEvent:
@@ -489,12 +496,6 @@ def _a_postmortem_naming_on(incident_id: str, revision: str) -> IncidentEvent:
                              cause_in_plain_words=some_cause)
 
 
-def _slack_will_refuse(base_url: str) -> None:
-    """Queues the refusal the next post is met with."""
-    httpx2.post(f"{base_url}/double-control/seed",
-                json={"error": CHANNEL_NOT_FOUND}).raise_for_status()
-
-
 def _it_landed() -> Assertion[Outcome]:
     def assertion(outcome: Outcome) -> bool:
         if outcome is not Outcome.SAID:
@@ -534,84 +535,83 @@ def _the_outcomes_were(expected: list[Outcome]) -> Assertion[list[Outcome]]:
     return assertion
 
 
-def _slack_holds_nothing(base_url: str) -> Assertion[Any]:
+def _the_last_line_posted(chat: Mock) -> Line:
+    posted = the_lines_posted(chat)
+
+    if not posted:
+        raise AssertionError("Expected a line posted, there is none.")
+
+    return posted[-1]
+
+
+def _the_line_is(chat: Mock, *, who: str, text: str) -> Assertion[Any]:
+    """The line whole, and who says it: what a notification shows before the
+    message is opened."""
     def assertion(_: Any) -> bool:
-        held = messages_posted_to(base_url)
-        if held:
-            raise AssertionError(f"Expected nothing said, Slack holds {held}")
+        line = _the_last_line_posted(chat)
+
+        if (line.who, line.text) != (who, text):
+            raise AssertionError(f"Expected [{who}] to say [{text}], got {line}.")
 
         return True
 
     return assertion
 
 
-def _that_message_says(base_url: str, words: str) -> Assertion[Any]:
+def _nothing_is_said_under_it(chat: Mock) -> Assertion[Any]:
     def assertion(_: Any) -> bool:
-        said = messages_posted_to(base_url)[-1]["text"]
-        if words not in said:
-            raise AssertionError(f"Expected [{words}] said in [{said}].")
+        aside = _the_last_line_posted(chat).aside
+
+        if aside:
+            raise AssertionError(f"Expected nothing said under the line, got [{aside}].")
 
         return True
 
     return assertion
 
 
-def _that_message_marks(base_url: str, word: str) -> Assertion[Any]:
+def _the_line_links_to(chat: Mock, url: str) -> Assertion[Any]:
     def assertion(_: Any) -> bool:
-        said = messages_posted_to(base_url)[-1]["text"]
-        if f"*{word}*" not in said:
-            raise AssertionError(f"Expected [*{word}*] marked in [{said}].")
+        link = _the_last_line_posted(chat).link
+
+        if link is None or link.url != url:
+            raise AssertionError(f"Expected the line to link to [{url}], got {link}.")
 
         return True
 
     return assertion
 
 
-def _that_message_opens_with(base_url: str, words: str) -> Assertion[Any]:
+def _the_line_marks(chat: Mock, words: str) -> Assertion[Any]:
     def assertion(_: Any) -> bool:
-        said = messages_posted_to(base_url)[-1]["text"]
-        if not said.startswith(words):
-            raise AssertionError(f"Expected [{said}] to open with [{words}].")
+        marked = _the_last_line_posted(chat).emphasis
+
+        if marked != words:
+            raise AssertionError(f"Expected [{words}] marked, got [{marked}].")
 
         return True
 
     return assertion
 
 
-def _that_message_does_not_say(base_url: str, words: str) -> Assertion[Any]:
+def _the_line_leads(chat: Mock, links: dict[str, str]) -> Assertion[Any]:
+    """Which of its words open somewhere of their own, and where."""
     def assertion(_: Any) -> bool:
-        said = messages_posted_to(base_url)[-1]["text"]
-        if words in said:
-            raise AssertionError(f"Expected nothing of [{words}] said in [{said}].")
+        leads = _the_last_line_posted(chat).links
+
+        if leads != links:
+            raise AssertionError(f"Expected the line to lead to {links}, got {leads}.")
 
         return True
 
     return assertion
 
 
-def _that_message_says_once(base_url: str, words: str) -> Assertion[Any]:
-    def assertion(_: Any) -> bool:
-        said = messages_posted_to(base_url)[-1]["text"]
-        times = said.count(words)
-        if times != 1:
-            raise AssertionError(f"Expected [{words}] said once, it was said {times} times "
-                                 f"in [{said}].")
-
-        return True
-
-    return assertion
-
-
-def _it_is_the_thread_slack_opened(base_url: str) -> Assertion[str | None]:
+def _it_is_the_thread(message: str) -> Assertion[str | None]:
     def assertion(remembered: str | None) -> bool:
-        held = messages_posted_to(base_url)
-        if not held:
-            raise AssertionError("Expected a message in Slack to compare the thread against.")
-
-        if remembered != held[0]["ts"]:
+        if remembered != message:
             raise AssertionError(
-                f"Expected the incident to be in thread [{held[0]['ts']}], "
-                f"it is in [{remembered}]."
+                f"Expected the incident to be in thread [{message}], it is in [{remembered}]."
             )
 
         return True
@@ -619,27 +619,20 @@ def _it_is_the_thread_slack_opened(base_url: str) -> Assertion[str | None]:
     return assertion
 
 
-def _the_offers_remembered_are_the_ones_slack_holds(
-        conn: psycopg.Connection,
-        incident_id: str,
-        base_url: str,
-        an_offer: OfferPlace = a_chat_resolution_offer) -> Assertion[Any]:
-    """Every offer of `an_offer`'s kind the incident remembers, against every
-    message Slack holds.
+def _the_offers_remembered_are(conn: psycopg.Connection,
+                               incident_id: str,
+                               offer: Reference) -> Assertion[Any]:
+    """The one offer of its kind the incident remembers.
 
     Compared whole rather than counted, because the claim is that the offer can
     be found again: a reference to the wrong message is one the ending would
     rewrite, and that message is somebody else's line.
     """
     def assertion(_: Any) -> bool:
-        held = [an_offer(THE_CHAT_PLATFORM, message["channel"], message["ts"])
-                for message in messages_posted_to(base_url)]
-        kind = held[0].kind if held else "nothing posted"
-        remembered = references.get_values_for(conn, incident_id, kind)
-        if remembered != [offer.value for offer in held]:
-            raise AssertionError(
-                f"Expected the offers {held} remembered, got {remembered}."
-            )
+        remembered = references.get_values_for(conn, incident_id, offer.kind)
+
+        if remembered != [offer.value]:
+            raise AssertionError(f"Expected the offer {offer} remembered, got {remembered}.")
 
         return True
 
@@ -659,20 +652,27 @@ def _no_offer_is_remembered(conn: psycopg.Connection,
     return assertion
 
 
-def _the_offer_now_says(base_url: str, *words: str, at: int = 1) -> Assertion[Any]:
-    """The offer - by default the second message, after the one that opened
-    the thread - rewritten to name how the incident ended, with nothing left to
+def _the_message_rewritten_says(chat: Mock,
+                                message: str,
+                                *,
+                                by: str,
+                                through: str) -> Assertion[Any]:
+    """This message of the war room and no other rewritten, once, to a line of
+    who ended the incident and through what. A rewrite leaves nothing to
     press."""
     def assertion(_: Any) -> bool:
-        offer = messages_posted_to(base_url)[at]
-        if not offer["updated"] or offer["blocks"]:
-            raise AssertionError(
-                f"Expected the offer rewritten with no blocks, it reads {offer}."
-            )
+        rewritten = [asked.args for asked in chat.rewrite.call_args_list]
+        messages = [(channel, name) for channel, name, _ in rewritten]
 
-        missing = [word for word in words if word not in offer["text"]]
-        if missing:
-            raise AssertionError(f"Expected {missing} in [{offer['text']}].")
+        if messages != [(A_WAR_ROOM, message)]:
+            raise AssertionError(f"Expected [{message}] alone rewritten in [{A_WAR_ROOM}], "
+                                 f"got {messages}.")
+
+        line: Line = rewritten[0][2]
+
+        if line.who != by or through not in line.text:
+            raise AssertionError(f"Expected [{by}] to say it was ended through [{through}], "
+                                 f"got {line}.")
 
         return True
 
@@ -680,8 +680,8 @@ def _the_offer_now_says(base_url: str, *words: str, at: int = 1) -> Assertion[An
 
 
 def _the_thread_in(conn: psycopg.Connection, incident_id: str, channel: str) -> str | None:
-    """The thread the incident is told in in this channel, as Slack named its
-    first message, or `None`."""
+    """The thread the incident is told in in this channel, as the platform named
+    its first message, or `None`."""
     for value in references.get_values_for(conn, incident_id, CHAT_THREAD):
         in_channel, message = the_place_of(value)
 
@@ -725,40 +725,3 @@ def _that_failure_says(conn: psycopg.Connection,
         return True
 
     return assertion
-
-
-def _the_messages_in(base_url: str, channel: str, count: int) -> Assertion[Any]:
-    """How many messages one channel is holding, and only that channel.
-
-    Counted per channel rather than in total, because the claim is about where
-    lines went: two messages in the right place and two in the wrong one add
-    up to the same total as four correct ones.
-    """
-    def assertion(_: Any) -> bool:
-        held = [
-            message for message in messages_posted_to(base_url)
-            if message["channel"] == channel
-        ]
-        if len(held) != count:
-            raise AssertionError(
-                f"Expected {count} message(s) in [{channel}], got {len(held)}: {held}"
-            )
-
-        return True
-
-    return assertion
-
-
-def _slack_at(base_url: str) -> Slack:
-    """The chat platform's adapter, aimed at `base_url` as the relay's process
-    would aim it.
-
-    A token because a workspace without one builds no platform, and an empty
-    signing secret because nothing here reads a delivery.
-    """
-    return Slack(
-        as_handed(SlackSettings)(slack_bot_token=DONT_CARE_TOKEN, slack_base_url=base_url),
-        signing_secret=DONT_CARE_SIGNING_SECRET,
-        client_of=WebClient,
-        clock=utc_now
-    )

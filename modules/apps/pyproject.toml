@@ -148,6 +148,14 @@ dev = [
     # here rather than relied on from an `--all-packages` venv, since
     # `test_module` resolves this module against its own declarations alone.
     "argus-apps[worker,web,webhooks,read_mcp,write_mcp,deliverer,indexer,relay,intent_reader,schema]",
+    # The vendors a tier's process is started over (`component/test_read_mcp.py`,
+    # `component/test_write_mcp.py`), which is where they are chosen.
+    "argus-argocd_double",
+    "argus-unleash_double",
+    # An MCP client's answers and an HTTP client's own responses, which those suites
+    # and `component/test_alert_rules.py` read and build.
+    "mcp-types>=2.3.0",
+    "httpx2",
     "argus-bamboohr_double",
     "argus-serving_testkit",
     # The two passes made one at a time (`component/test_relay.py`,
@@ -206,6 +214,8 @@ argus-message_intent = { workspace = true }
 argus-mcp_transport = { workspace = true }
 argus-narration = { workspace = true }
 argus-argus_testkit = { workspace = true }
+argus-argocd_double = { workspace = true }
+argus-unleash_double = { workspace = true }
 argus-bamboohr_double = { workspace = true }
 argus-serving_testkit = { workspace = true }
 argus-postgres_testkit = { workspace = true }

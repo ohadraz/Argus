@@ -6,7 +6,7 @@ a reply reaches whoever is following that thread. Nothing above here has an
 opinion about threads, and nothing below here has one about what is worth
 interrupting a person with.
 
-The chat platform and the incident record are stood in for: how Slack spells a
+The chat platform and the incident record are stood in for: how a platform spells a
 marked word, a link or a button is `chat_platform`'s and tested there, and what
 the record holds of an incident once a line was said is asked of a real one in
 `component/test_saying.py`. What is asserted here is what each is asked for:
@@ -62,7 +62,7 @@ from narration import NarrationLine, a_narration_line
 
 # The chat platform's name, as its adapter gives it - what the incident's
 # references are filed under.
-THE_CHAT_PLATFORM = "Slack"
+THE_CHAT_PLATFORM = "some-chat-platform"
 # The on-call platform's name, as its adapter gives it.
 THE_ON_CALL_PLATFORM = "PagerDuty"
 

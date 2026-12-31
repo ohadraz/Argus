@@ -1,18 +1,22 @@
-"""Where an alert rule stands, composed whole: the real Grafana adapter, over an
-HTTP transport answering the paths the adapter reads as Grafana answers them,
-and the real Prometheus classifier.
+"""Where an alert rule stands, through the two vendors the read tier's root pairs: the
+real Grafana adapter, over an HTTP transport answering the paths the adapter reads as
+Grafana answers them, and the real Prometheus classifier.
 
-So the query the one reads out of a rule is the query the other says the
-meaning of, with nothing between: a latency rule reads as a latency in the unit
-its panel shows, and one whose panel shows no unit reads in the unit its
-metric's name carries.
+So the query the one reads out of a rule is the query the other says the meaning of, with
+nothing between but the tier's own tool: a latency rule reads as a latency in the unit its
+panel shows, and one whose panel shows no unit reads in the unit its metric's name carries.
+Here and not in the tier's suite, since which two vendors meet is what a deployment
+chooses; what the tool makes of any two is `read_mcp_server_test.test_alert_rules`'s.
 """
 
 from __future__ import annotations
 
+import asyncio
+from collections.abc import Callable
 from datetime import UTC, datetime
 from http import HTTPMethod
 from typing import Any
+from unittest.mock import Mock, create_autospec
 
 import httpx2
 import pytest
@@ -63,12 +67,24 @@ from alerting_platform.grafana import (
 from argus_testkit import as_handed
 from argus_testkit.assertions import Assertion
 from argus_testkit.scenario import Scenario
-from evidence_contract import AlertRuleStanding, Measure, SeriesQuery, Unit
-from metrics_source import SeriesKind
+from code_host import CodeHostReads
+from core.embedding import Embedder
+from deployment_platform import DeploymentPlatformReads
+from evidence_contract import AlertRuleStanding, EvidenceWindows, Measure, SeriesQuery, Unit
+from log_source import LogSource
+from mcp.types import CallToolResult
+from mcp_transport import ReadMcpEndpoint
+from metrics_source import MetricsSource
 from metrics_source.prometheus_adapter import QUERIES, Prometheus
 from metrics_source.prometheus_settings import PrometheusSettings
-from read_mcp_server.alert_rules import how_the_rule_stands
+from postgres import Connections
+from read_mcp_server import build_server
+from repository_index import IndexSettings
+from service_register import ServiceRegister
+from target_repository import CodeSearch, RepositoryOf
 
+# The read tier's tool that says where a rule stands.
+THE_ALERT_RULE = "get_alert_rule"
 SOME_RULE = "some-rule"
 # The Prometheus the queries are read for watches one service, so none is named.
 # What a series measures is said without asking it.
@@ -101,46 +117,55 @@ A_RATIO_QUERY = SeriesQuery("avg(some_confident_ratio)")
 @pytest.mark.component
 def test_a_latency_rule_reads_as_a_latency_in_the_unit_its_panel_shows() -> None:
     Scenario() \
-        .when(
-            lambda: how_the_rule_stands(
-                SOME_RULE,
-                service=DONT_CARE_SERVICE,
-                rules=Grafana(a_grafana_settings(), transport=a_grafana_over_http(
-                    THE_P95_QUERY, panel_unit=MILLISECONDS_UNIT)),
-                classify=_as_prometheus_says
-            )
-        ) \
-        .then(
-            _the_series_reads(query=THE_P95_QUERY, unit=Unit.MILLISECONDS,
-                              measures=Measure.LATENCY)
-        )
+        .when(_the_standing_of_a_rule_over(THE_P95_QUERY, panel_unit=MILLISECONDS_UNIT)) \
+        .then(_the_series_reads(query=THE_P95_QUERY, unit=Unit.MILLISECONDS,
+                                measures=Measure.LATENCY))
 
 
 @pytest.mark.component
 def test_a_rule_whose_panel_shows_no_unit_reads_in_the_unit_its_metric_s_name_carries() -> None:
     Scenario() \
-        .when(
-            lambda: how_the_rule_stands(
-                SOME_RULE,
-                service=DONT_CARE_SERVICE,
-                rules=Grafana(a_grafana_settings(), transport=a_grafana_over_http(
-                    A_RATIO_QUERY, panel_unit=None)),
-                classify=_as_prometheus_says
-            )
-        ) \
-        .then(
-            _the_series_reads(query=A_RATIO_QUERY, unit=Unit.SHARE_OF_ONE,
-                              measures=Measure.OTHER)
+        .when(_the_standing_of_a_rule_over(A_RATIO_QUERY, panel_unit=None)) \
+        .then(_the_series_reads(query=A_RATIO_QUERY, unit=Unit.SHARE_OF_ONE,
+                                measures=Measure.OTHER))
+
+
+def _the_standing_of_a_rule_over(query: str,
+                                 *,
+                                 panel_unit: str | None) -> Callable[[], AlertRuleStanding]:
+    """What the read tier answers of `SOME_RULE`, over the two vendors and nothing else
+    behind it."""
+    def step() -> AlertRuleStanding:
+        prometheus = Prometheus(A_PROMETHEUS_WATCHING_ONE_SERVICE,
+                                transport=httpx2.MockTransport(_a_prometheus_not_to_be_asked),
+                                reported_by=None)
+        server = build_server(
+            as_handed(ReadMcpEndpoint)(read_mcp_host="dont-care", read_mcp_port=8198),
+            as_handed(EvidenceWindows)(),
+            create_autospec(LogSource, instance=True),
+            create_autospec(MetricsSource, instance=True),
+            create_autospec(DeploymentPlatformReads, instance=True),
+            create_autospec(CodeHostReads, instance=True),
+            create_autospec(ServiceRegister, instance=True),
+            create_autospec(RepositoryOf, instance=True),
+            CodeSearch.GREP,
+            create_autospec(IndexSettings, instance=True),
+            Mock(),
+            create_autospec(Embedder, instance=True),
+            Grafana(a_grafana_settings(), transport=a_grafana_over_http(query, panel_unit)),
+            prometheus.classify,
+            create_autospec(Connections, instance=True),
+            told={}
         )
+        answered = asyncio.run(server.call_tool(THE_ALERT_RULE, {"rule": SOME_RULE,
+                                                                 "service": DONT_CARE_SERVICE}))
 
+        if not isinstance(answered, CallToolResult) or answered.is_error:
+            raise AssertionError(f"Expected the rule's standing, got {answered!r}.")
 
-def _as_prometheus_says(service: str, query: SeriesQuery, /) -> SeriesKind:
-    """What a series measures, by the adapter a deployment reads metrics through."""
-    prometheus = Prometheus(A_PROMETHEUS_WATCHING_ONE_SERVICE,
-                            transport=httpx2.MockTransport(_a_prometheus_not_to_be_asked),
-                            reported_by=None)
+        return AlertRuleStanding.model_validate(answered.structured_content)
 
-    return prometheus.classify(service, query)
+    return step
 
 
 def _a_prometheus_not_to_be_asked(request: httpx2.Request) -> httpx2.Response:

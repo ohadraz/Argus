@@ -473,11 +473,15 @@ write-mcp = [
 [package.dev-dependencies]
 dev = [
     { name = "argus-apps", extra = ["deliverer", "indexer", "intent-reader", "read-mcp", "relay", "schema", "web", "webhooks", "worker", "write-mcp"] },
+    { name = "argus-argocd-double" },
     { name = "argus-argus-testkit" },
     { name = "argus-bamboohr-double" },
     { name = "argus-postgres-testkit" },
     { name = "argus-qdrant-testkit" },
     { name = "argus-serving-testkit" },
+    { name = "argus-unleash-double" },
+    { name = "httpx2" },
+    { name = "mcp-types" },
 ]
 
 [package.metadata]
@@ -574,11 +578,15 @@ provides-extras = ["worker", "web", "webhooks", "read-mcp", "write-mcp", "delive
 [package.metadata.requires-dev]
 dev = [
     { name = "argus-apps", extras = ["worker", "web", "webhooks", "read-mcp", "write-mcp", "deliverer", "indexer", "relay", "intent-reader", "schema"] },
+    { name = "argus-argocd-double", editable = "test_support/argocd_double" },
     { name = "argus-argus-testkit", editable = "test_support/argus_testkit" },
     { name = "argus-bamboohr-double", editable = "test_support/bamboohr_double" },
     { name = "argus-postgres-testkit", editable = "test_support/postgres_testkit" },
     { name = "argus-qdrant-testkit", editable = "test_support/qdrant_testkit" },
     { name = "argus-serving-testkit", editable = "test_support/serving_testkit" },
+    { name = "argus-unleash-double", editable = "test_support/unleash_double" },
+    { name = "httpx2" },
+    { name = "mcp-types", specifier = ">=2.3.0" },
 ]
 
 [[package]]
@@ -893,7 +901,6 @@ dependencies = [
 [package.dev-dependencies]
 dev = [
     { name = "argus-argus-testkit" },
-    { name = "argus-chat-platform", extra = ["slack"] },
     { name = "argus-conversation-contract" },
     { name = "argus-evidence-contract" },
     { name = "argus-fix-contract" },
@@ -901,9 +908,6 @@ dev = [
     { name = "argus-mitigation-contract" },
     { name = "argus-postgres-testkit" },
     { name = "argus-postmortem-contract" },
-    { name = "argus-serving-testkit" },
-    { name = "argus-slack-double" },
-    { name = "httpx2" },
 ]
 
 [package.metadata]
@@ -919,7 +923,6 @@ requires-dist = [
 [package.metadata.requires-dev]
 dev = [
     { name = "argus-argus-testkit", editable = "test_support/argus_testkit" },
-    { name = "argus-chat-platform", extras = ["slack"], editable = "modules/chat_platform" },
     { name = "argus-conversation-contract", editable = "modules/conversation_contract" },
     { name = "argus-evidence-contract", editable = "modules/evidence_contract" },
     { name = "argus-fix-contract", editable = "modules/fix_contract" },
@@ -927,9 +930,6 @@ dev = [
     { name = "argus-mitigation-contract", editable = "modules/mitigation_contract" },
     { name = "argus-postgres-testkit", editable = "test_support/postgres_testkit" },
     { name = "argus-postmortem-contract", editable = "modules/postmortem_contract" },
-    { name = "argus-serving-testkit", editable = "test_support/serving_testkit" },
-    { name = "argus-slack-double", editable = "test_support/slack_double" },
-    { name = "httpx2" },
 ]
 
 [[package]]
@@ -2402,12 +2402,18 @@ dependencies = [
 
 [package.dev-dependencies]
 dev = [
-    { name = "argus-apps", extra = ["read-mcp"] },
-    { name = "argus-argocd-double" },
+    { name = "argus-alerting-platform" },
     { name = "argus-argus-testkit" },
-    { name = "argus-postgres-testkit" },
+    { name = "argus-code-host" },
+    { name = "argus-deployment-platform" },
+    { name = "argus-log-source" },
+    { name = "argus-metrics-source" },
+    { name = "argus-postgres" },
+    { name = "argus-read-mcp-server" },
+    { name = "argus-repository-index" },
+    { name = "argus-service-register" },
     { name = "argus-serving-testkit" },
-    { name = "mcp-types" },
+    { name = "argus-target-repository" },
 ]
 
 [package.metadata]
@@ -2421,12 +2427,18 @@ requires-dist = [
 
 [package.metadata.requires-dev]
 dev = [
-    { name = "argus-apps", extras = ["read-mcp"], editable = "modules/apps" },
-    { name = "argus-argocd-double", editable = "test_support/argocd_double" },
+    { name = "argus-alerting-platform", editable = "modules/alerting_platform" },
     { name = "argus-argus-testkit", editable = "test_support/argus_testkit" },
-    { name = "argus-postgres-testkit", editable = "test_support/postgres_testkit" },
+    { name = "argus-code-host", editable = "modules/code_host" },
+    { name = "argus-deployment-platform", editable = "modules/deployment_platform" },
+    { name = "argus-log-source", editable = "modules/log_source" },
+    { name = "argus-metrics-source", editable = "modules/metrics_source" },
+    { name = "argus-postgres", editable = "modules/postgres" },
+    { name = "argus-read-mcp-server", editable = "modules/read_mcp_server" },
+    { name = "argus-repository-index", editable = "modules/repository_index" },
+    { name = "argus-service-register", editable = "modules/service_register" },
     { name = "argus-serving-testkit", editable = "test_support/serving_testkit" },
-    { name = "mcp-types", specifier = ">=2.3.0" },
+    { name = "argus-target-repository", editable = "modules/target_repository" },
 ]
 
 [[package]]
@@ -2453,10 +2465,7 @@ dependencies = [
 
 [package.dev-dependencies]
 dev = [
-    { name = "argus-alerting-platform", extra = ["grafana"] },
     { name = "argus-argus-testkit" },
-    { name = "argus-metrics-source", extra = ["prometheus"] },
-    { name = "httpx2" },
 ]
 
 [package.metadata]
@@ -2479,12 +2488,7 @@ requires-dist = [
 ]
 
 [package.metadata.requires-dev]
-dev = [
-    { name = "argus-alerting-platform", extras = ["grafana"], editable = "modules/alerting_platform" },
-    { name = "argus-argus-testkit", editable = "test_support/argus_testkit" },
-    { name = "argus-metrics-source", extras = ["prometheus"], editable = "modules/metrics_source" },
-    { name = "httpx2" },
-]
+dev = [{ name = "argus-argus-testkit", editable = "test_support/argus_testkit" }]
 
 [[package]]
 name = "argus-repository-index"
@@ -3109,12 +3113,14 @@ dependencies = [
 
 [package.dev-dependencies]
 dev = [
-    { name = "argus-apps", extra = ["write-mcp"] },
-    { name = "argus-argocd-double" },
     { name = "argus-argus-testkit" },
+    { name = "argus-cache-store" },
+    { name = "argus-code-host" },
+    { name = "argus-deployment-platform" },
+    { name = "argus-flag-provider" },
     { name = "argus-serving-testkit" },
-    { name = "argus-unleash-double" },
-    { name = "mcp-types" },
+    { name = "argus-target-repository" },
+    { name = "argus-write-mcp-server" },
 ]
 
 [package.metadata]
@@ -3128,12 +3134,14 @@ requires-dist = [
 
 [package.metadata.requires-dev]
 dev = [
-    { name = "argus-apps", extras = ["write-mcp"], editable = "modules/apps" },
-    { name = "argus-argocd-double", editable = "test_support/argocd_double" },
     { name = "argus-argus-testkit", editable = "test_support/argus_testkit" },
+    { name = "argus-cache-store", editable = "modules/cache_store" },
+    { name = "argus-code-host", editable = "modules/code_host" },
+    { name = "argus-deployment-platform", editable = "modules/deployment_platform" },
+    { name = "argus-flag-provider", editable = "modules/flag_provider" },
     { name = "argus-serving-testkit", editable = "test_support/serving_testkit" },
-    { name = "argus-unleash-double", editable = "test_support/unleash_double" },
-    { name = "mcp-types", specifier = ">=2.3.0" },
+    { name = "argus-target-repository", editable = "modules/target_repository" },
+    { name = "argus-write-mcp-server", editable = "modules/write_mcp_server" },
 ]
 
 [[package]]

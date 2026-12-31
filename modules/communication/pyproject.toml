@@ -17,18 +17,12 @@ dependencies = [
 dev = [
     "argus-postgres_testkit",
     "argus-argus_testkit",
-    "argus-serving_testkit",
-    # The adapter the component suite posts through, and its client. The
-    # package itself names the port.
-    "argus-chat_platform[slack]",
     "argus-conversation_contract",
     "argus-evidence_contract",
     "argus-fix_contract",
     "argus-investigation_contract",
     "argus-mitigation_contract",
     "argus-postmortem_contract",
-    "argus-slack_double",
-    "httpx2",
 ]
 
 
@@ -44,11 +38,9 @@ argus-postgres = { workspace = true }
 argus-incident_record = { workspace = true }
 argus-narration = { workspace = true }
 argus-argus_testkit = { workspace = true }
-argus-serving_testkit = { workspace = true }
 argus-mitigation_contract = { workspace = true }
 argus-postmortem_contract = { workspace = true }
 argus-chat_platform = { workspace = true }
-argus-slack_double = { workspace = true }
 
 
 [build-system]

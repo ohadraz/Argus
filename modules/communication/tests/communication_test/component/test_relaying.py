@@ -5,18 +5,20 @@ at all, and the log and the place it reads through are `incident_record`' and
 tested there. What is left to ask here is the two together: that everything
 published is said once, that a second look with nothing new says nothing, and
 that a line is tried until every message of it was taken or refused for good -
-with none of those Slack took posted again.
+with none of those the chat platform took posted again.
 
 A component test rather than an integration one: what talks to postgres is
 `incident_record`' repositories, which have integration tests of their own.
 This is one module through its own front door with the infrastructure it cannot
-fake behind it.
+fake behind it, and the chat platform a mock of its port: which one a deployment
+talks in is its root's to choose.
 """
 
 from __future__ import annotations
 
 import logging
 from typing import Any
+from unittest.mock import Mock
 
 import psycopg
 import pytest
@@ -24,13 +26,11 @@ from argus_testkit import (
     Assertion,
     Scenario,
     all_of,
-    as_handed,
     attempting,
     calling,
     one_record_was_logged,
 )
-from chat_platform import Line, Offer
-from chat_platform.slack import Slack, SlackSettings
+from chat_platform import Posted
 from communication.relaying import Relay
 from communication.saying import a_briefing, a_chat_destination, a_destination_per_register
 from communication.saying_record import saying_record_over
@@ -39,7 +39,6 @@ from core.models import (
     CHAT_THREAD,
     Alert,
     IncidentStatus,
-    Reference,
     a_chat_resolution_offer,
     a_chat_withdrawal_offer,
     the_place_of,
@@ -55,7 +54,6 @@ from incident_events import (
 from incident_record import CHAT_RELAY, events_since, place_for
 from incident_record.repository import events, incidents, references
 from postgres import Connections, connect_from_env
-from slack_sdk import WebClient
 
 from communication_test.framework.assertions import (
     it_said_nothing,
@@ -69,7 +67,14 @@ from communication_test.framework.builders import (
     an_incident_with_a_synopsis,
     three_steps_of,
 )
-from communication_test.framework.slack import messages_posted_to, slack_will_throttle
+from communication_test.framework.chat import (
+    THE_CHAT_PLATFORM,
+    TOLD_TO_WAIT,
+    a_chat,
+    the_channels_posted_to,
+    the_lines_posted,
+    the_posts_asked_for_were,
+)
 
 A_WAR_ROOM = "C-war-room"
 # Where write-ups are kept, somewhere other than where incidents are worked.
@@ -77,17 +82,16 @@ AN_ARCHIVE = "C-postmortems"
 # Two people an executive synopsis is sent to, in the order they are configured.
 A_MEMBER = "U-some-member"
 ANOTHER_MEMBER = "U-another-member"
-# A message an offer is remembered for that Slack never posted, and what Slack
-# answers an update to it, as the double answers it of its own accord.
-A_MESSAGE_NEVER_POSTED = "1788999999.999999"
-MESSAGE_NOT_FOUND = "message_not_found"
-DONT_CARE_ABOUT = Reference(source="some-chat", kind="some-kind", value="some-message")
+# The messages two offers were made in, and what the platform answers a rewrite of the
+# one it no longer holds.
+AN_OFFER_HELD = "some-offer"
+AN_OFFER_GONE = "another-offer"
+NO_SUCH_MESSAGE = "some-refusal"
 DONT_CARE_ALERT = Alert(service="io-shop", alert_name="HighErrorRate")
 DONT_CARE_PROSE = "dont care"
+DONT_CARE_MESSAGE = "dont care"
 DONT_CARE_BRIEFED_TO = ""
 DONT_CARE_ARGUS_AT = ""
-DONT_CARE_TOKEN = "xoxb-dont-care"
-DONT_CARE_SIGNING_SECRET = ""
 
 
 @pytest.mark.component
@@ -121,7 +125,7 @@ def test_a_relay_over_the_real_log_says_what_was_published_and_then_stops(
 
 @pytest.mark.component
 def test_an_incident_whose_alert_cannot_be_read_is_still_told_and_so_is_the_next(
-        slack: str, a_clean_database: None) -> None:
+        a_clean_database: None) -> None:
     # Its first line carries the alert, so it is passed over. The line saying
     # it was escalated is one a person has to hear - and looking up the names
     # in that line reads the account the unreadable one is in. Raised there,
@@ -129,6 +133,7 @@ def test_an_incident_whose_alert_cannot_be_read_is_still_told_and_so_is_the_next
     # would be told of again.
     some_alert = Alert(service="io-shop", alert_name="HighErrorRate")
     another_alert = Alert(service="io-shop", alert_name="HighLatency")
+    chat = a_chat()
 
     with connect_from_env() as conn:
         unreadable_id = incidents.create(conn, some_alert, at=utc_now())
@@ -140,25 +145,26 @@ def test_an_incident_whose_alert_cannot_be_read_is_still_told_and_so_is_the_next
 
         Scenario() \
             .given(
-                a_relay := _a_relay_to_the_war_room(slack),
+                a_relay := _a_relay_to_the_war_room(chat),
                 calling(lambda: _publish(conn, opened, escalated, the_next_opened)),
                 calling(lambda: _rewritten(conn, opened, "payload = '{}'"))
             ) \
             .when(lambda: a_relay.say_what_is_new()) \
             .then(all_of(
                 it_said_something(),
-                _slack_was_told_of(slack, ["escalated", another_alert.alert_name]),
+                _the_lines_say(chat, ["escalated", another_alert.alert_name]),
                 _the_relay_has_got_to(conn, the_next_opened)
             ))
 
 
 @pytest.mark.component
 def test_a_line_before_one_a_newer_release_wrote_is_said_and_the_relay_waits_after_it(
-        slack: str, a_clean_database: None, caplog: pytest.LogCaptureFixture) -> None:
+        a_clean_database: None, caplog: pytest.LogCaptureFixture) -> None:
     # An upgrade part-way through: the incident's later line is one this relay
     # cannot read yet, and the earlier one it can. Looking up the earlier one's
     # names reads both.
     some_alert = Alert(service="io-shop", alert_name="HighErrorRate")
+    chat = a_chat()
 
     with connect_from_env() as conn:
         incident_id = incidents.create(conn, some_alert, at=utc_now())
@@ -167,7 +173,7 @@ def test_a_line_before_one_a_newer_release_wrote_is_said_and_the_relay_waits_aft
 
         Scenario() \
             .given(
-                a_relay := _a_relay_to_the_war_room(slack),
+                a_relay := _a_relay_to_the_war_room(chat),
                 calling(lambda: _publish(conn, opened, escalated)),
                 calling(lambda: _rewritten(conn, escalated,
                                            f"shape = {EVENT_SHAPES.current(escalated.kind) + 1}"))
@@ -175,7 +181,7 @@ def test_a_line_before_one_a_newer_release_wrote_is_said_and_the_relay_waits_aft
             .when(lambda: a_relay.say_what_is_new()) \
             .then(all_of(
                 it_said_something(),
-                _slack_was_told_of(slack, [some_alert.alert_name]),
+                _the_lines_say(chat, [some_alert.alert_name]),
                 _the_relay_has_got_to(conn, opened),
                 one_record_was_logged(
                     caplog, "communication.relaying", logging.ERROR,
@@ -185,11 +191,12 @@ def test_a_line_before_one_a_newer_release_wrote_is_said_and_the_relay_waits_aft
 
 @pytest.mark.component
 def test_a_line_whose_place_cannot_be_moved_is_posted_once_however_often_it_is_tried(
-        slack: str, a_clean_database: None) -> None:
+        a_clean_database: None) -> None:
     # A database with no room left answers every read and refuses every write.
     # The line is in the channel and the place cannot say so, so every look
     # finds it again - every two seconds, for as long as it lasts.
     a_database = _ADatabaseThatRefusesWrites()
+    chat = a_chat()
 
     with connect_from_env() as conn:
         incident_id = incidents.create(conn, DONT_CARE_ALERT, at=utc_now())
@@ -197,28 +204,30 @@ def test_a_line_whose_place_cannot_be_moved_is_posted_once_however_often_it_is_t
 
         Scenario() \
             .given(
-                a_relay := _a_relay_to_the_war_room(slack, place_kept_in=a_database),
+                a_relay := _a_relay_to_the_war_room(chat, place_kept_in=a_database),
                 calling(lambda: _publish(conn, opened)),
                 calling(attempting(lambda: a_relay.say_what_is_new())),
                 calling(attempting(lambda: a_relay.say_what_is_new())),
-                calling(lambda: _it_has_reached(slack, A_WAR_ROOM)),
+                calling(lambda: _it_has_reached(chat, A_WAR_ROOM)),
                 calling(a_database.takes_writes_again)
             ) \
             .when(lambda: a_relay.say_what_is_new()) \
             .then(all_of(
                 it_said_something(),
-                _each_was_posted_once(slack, [A_WAR_ROOM]),
+                the_posts_asked_for_were(chat, [A_WAR_ROOM]),
                 _the_relay_has_got_to(conn, opened)
             ))
 
 
 @pytest.mark.component
 def test_a_first_line_whose_thread_could_not_be_kept_is_posted_once_and_its_thread_kept(
-        slack: str, a_clean_database: None) -> None:
+        a_clean_database: None) -> None:
     # Not only the place: the first line's message is the thread every later
     # line replies in. Remembered as said and no more, the line would be done
     # with and the rest of the incident would have no thread to join.
+    some_message = "some-message"
     a_database = _ADatabaseThatRefusesWrites()
+    chat = a_chat(posting=[Posted(message=some_message)])
 
     with connect_from_env() as conn:
         incident_id = incidents.create(conn, DONT_CARE_ALERT, at=utc_now())
@@ -226,30 +235,31 @@ def test_a_first_line_whose_thread_could_not_be_kept_is_posted_once_and_its_thre
 
         Scenario() \
             .given(
-                a_relay := _a_relay_to_the_war_room(slack, thread_kept_in=a_database),
+                a_relay := _a_relay_to_the_war_room(chat, thread_kept_in=a_database),
                 calling(lambda: _publish(conn, opened)),
                 calling(attempting(lambda: a_relay.say_what_is_new())),
-                calling(lambda: _it_has_reached(slack, A_WAR_ROOM)),
+                calling(lambda: _it_has_reached(chat, A_WAR_ROOM)),
                 calling(a_database.takes_writes_again)
             ) \
             .when(lambda: a_relay.say_what_is_new()) \
             .then(all_of(
                 it_said_something(),
-                _each_was_posted_once(slack, [A_WAR_ROOM]),
-                _the_thread_kept_is_the_message_posted(conn, incident_id, slack),
+                the_posts_asked_for_were(chat, [A_WAR_ROOM]),
+                _the_thread_kept_is(conn, incident_id, (A_WAR_ROOM, some_message)),
                 _the_relay_has_got_to(conn, opened)
             ))
 
 
 @pytest.mark.component
 def test_a_write_up_and_the_pointer_to_it_both_land_and_each_once(
-        slack: str, a_clean_database: None) -> None:
+        a_clean_database: None) -> None:
     # One line in two channels. The archive has the write-up and the database
     # would not keep its thread, so the war room was not told yet: the next look
     # owes the war room its pointer, and the archive nothing. Remembered as a
     # line and not by channel, the pointer would be taken for the write-up said
     # again, and the war room would never hear that one exists.
     a_database = _ADatabaseThatRefusesWrites()
+    chat = a_chat()
 
     with connect_from_env() as conn:
         incident_id = incidents.create(conn, DONT_CARE_ALERT, at=utc_now())
@@ -257,28 +267,29 @@ def test_a_write_up_and_the_pointer_to_it_both_land_and_each_once(
 
         Scenario() \
             .given(
-                a_relay := _a_relay_filing_write_ups(slack, archive_kept_in=a_database),
+                a_relay := _a_relay_filing_write_ups(chat, archive_kept_in=a_database),
                 calling(lambda: _publish(conn, written)),
                 calling(attempting(lambda: a_relay.say_what_is_new())),
-                calling(lambda: _it_has_reached(slack, AN_ARCHIVE)),
+                calling(lambda: _it_has_reached(chat, AN_ARCHIVE)),
                 calling(a_database.takes_writes_again)
             ) \
             .when(lambda: a_relay.say_what_is_new()) \
             .then(all_of(
                 it_said_something(),
-                _each_was_posted_once(slack, [AN_ARCHIVE, A_WAR_ROOM]),
+                the_posts_asked_for_were(chat, [AN_ARCHIVE, A_WAR_ROOM]),
                 _the_relay_has_got_to(conn, written)
             ))
 
 
 @pytest.mark.component
 def test_a_pointer_told_to_wait_lands_on_a_later_look(
-        slack: str, a_clean_database: None) -> None:
+        a_clean_database: None) -> None:
     # The write-up is in the archive and nobody in the war room knows it. The
     # line is not finished until they do, and the write-up is not filed again
     # while it waits. The first look fails to keep the archive's thread, so that
-    # the throttle after it is met by the pointer: the only post left to make.
+    # the wait after it is met by the pointer: the only post left to make.
     a_database = _ADatabaseThatRefusesWrites()
+    chat = a_chat(posting=[Posted(message=DONT_CARE_MESSAGE), TOLD_TO_WAIT])
 
     with connect_from_env() as conn:
         incident_id = incidents.create(conn, DONT_CARE_ALERT, at=utc_now())
@@ -286,18 +297,17 @@ def test_a_pointer_told_to_wait_lands_on_a_later_look(
 
         Scenario() \
             .given(
-                a_relay := _a_relay_filing_write_ups(slack, archive_kept_in=a_database),
+                a_relay := _a_relay_filing_write_ups(chat, archive_kept_in=a_database),
                 calling(lambda: _publish(conn, written)),
                 calling(attempting(lambda: a_relay.say_what_is_new())),
-                calling(lambda: _it_has_reached(slack, AN_ARCHIVE)),
+                calling(lambda: _it_has_reached(chat, AN_ARCHIVE)),
                 calling(a_database.takes_writes_again),
-                calling(lambda: slack_will_throttle(slack)),
                 calling(lambda: a_relay.say_what_is_new())
             ) \
             .when(lambda: a_relay.say_what_is_new()) \
             .then(all_of(
                 it_said_something(),
-                _each_was_posted_once(slack, [AN_ARCHIVE, A_WAR_ROOM]),
+                the_posts_asked_for_were(chat, [AN_ARCHIVE, A_WAR_ROOM, A_WAR_ROOM]),
                 the_gaps_written_down_are(conn, incident_id, []),
                 _the_relay_has_got_to(conn, written)
             ))
@@ -305,13 +315,15 @@ def test_a_pointer_told_to_wait_lands_on_a_later_look(
 
 @pytest.mark.component
 def test_a_button_told_to_wait_goes_on_a_later_look_and_one_refused_is_written_down_once(
-        slack: str, a_clean_database: None) -> None:
-    # Two offers the ending leaves with nothing to answer. Slack asks for the
-    # first to be rewritten later, and does not hold the second. The line waits
-    # for the first, and the second is refused on each of the looks that takes.
-    # The first look fails to keep the thread, so that the throttle after it is
-    # met by a rewrite: the ending itself is posted already.
+        a_clean_database: None) -> None:
+    # Two offers the ending leaves with nothing to answer. The platform asks for
+    # the first to be rewritten later, and does not hold the second. The line
+    # waits for the first, and the second is refused on each of the looks that
+    # takes. The first look fails to keep the thread, so that the ending itself
+    # is posted before either is rewritten.
+    refused = Posted(message=None, refusal=NO_SUCH_MESSAGE)
     a_database = _ADatabaseThatRefusesWrites()
+    chat = a_chat(rewriting=[TOLD_TO_WAIT, refused, Posted(message=AN_OFFER_HELD), refused])
 
     with connect_from_env() as conn:
         incident_id = incidents.create(conn, DONT_CARE_ALERT, at=utc_now())
@@ -319,30 +331,31 @@ def test_a_button_told_to_wait_goes_on_a_later_look_and_one_refused_is_written_d
 
         Scenario() \
             .given(
-                a_relay := _a_relay_to_the_war_room(slack, thread_kept_in=a_database),
-                calling(lambda: _an_offer_with_a_button_and_one_slack_never_held(
-                    conn, incident_id, slack)),
+                a_relay := _a_relay_to_the_war_room(chat, thread_kept_in=a_database),
+                calling(lambda: _two_offers_are_remembered_on(conn, incident_id)),
                 calling(lambda: _publish(conn, resolved)),
                 calling(attempting(lambda: a_relay.say_what_is_new())),
                 calling(a_database.takes_writes_again),
-                calling(lambda: slack_will_throttle(slack)),
                 calling(lambda: a_relay.say_what_is_new())
             ) \
             .when(lambda: a_relay.say_what_is_new()) \
             .then(all_of(
                 it_said_something(),
-                _the_offer_then_the_ending_are_held_with_no_button(slack),
-                the_gaps_written_down_are(conn, incident_id, [(A_WAR_ROOM, MESSAGE_NOT_FOUND)]),
+                the_posts_asked_for_were(chat, [A_WAR_ROOM]),
+                _the_rewrites_asked_for_were(chat, [AN_OFFER_HELD, AN_OFFER_GONE,
+                                                    AN_OFFER_HELD, AN_OFFER_GONE]),
+                the_gaps_written_down_are(conn, incident_id, [(A_WAR_ROOM, NO_SUCH_MESSAGE)]),
                 _the_relay_has_got_to(conn, resolved)
             ))
 
 
 @pytest.mark.component
 def test_a_synopsis_that_stopped_part_way_is_sent_to_nobody_twice(
-        slack: str, a_clean_database: None) -> None:
+        a_clean_database: None) -> None:
     # The first person has it, the database would not keep that they do, and the
     # second was not reached. The next look sends it to the second alone.
     a_database = _ADatabaseThatRefusesWrites()
+    chat = a_chat()
 
     with connect_from_env() as conn:
         written = ExecutiveSynopsisWritten(incident_id=an_incident_with_a_synopsis(conn))
@@ -352,20 +365,20 @@ def test_a_synopsis_that_stopped_part_way_is_sent_to_nobody_twice(
                 a_relay := Relay(
                     backlog=events_since(connect_from_env),
                     place=place_for(connect_from_env, CHAT_RELAY),
-                    chat=_slack_at(slack),
+                    chat=chat,
                     saying_through=lambda chat: a_briefing(
                         saying_record_over(a_database),
                         sent_to=f"{A_MEMBER},{ANOTHER_MEMBER}", chat=chat,
                         argus_at=DONT_CARE_ARGUS_AT)),
                 calling(lambda: _publish(conn, written)),
                 calling(attempting(lambda: a_relay.say_what_is_new())),
-                calling(lambda: _it_has_reached(slack, A_MEMBER)),
+                calling(lambda: _it_has_reached(chat, A_MEMBER)),
                 calling(a_database.takes_writes_again)
             ) \
             .when(lambda: a_relay.say_what_is_new()) \
             .then(all_of(
                 it_said_something(),
-                _each_was_posted_once(slack, [A_MEMBER, ANOTHER_MEMBER]),
+                the_posts_asked_for_were(chat, [A_MEMBER, ANOTHER_MEMBER]),
                 _the_relay_has_got_to(conn, written)
             ))
 
@@ -387,30 +400,30 @@ class _ADatabaseThatRefusesWrites:
         self._refusing = False
 
 
-def _a_relay_to_the_war_room(base_url: str,
+def _a_relay_to_the_war_room(chat: Mock,
                              *,
                              place_kept_in: Connections = connect_from_env,
                              thread_kept_in: Connections = connect_from_env) -> Relay:
-    """The relay over the real log, saying every line to the war room of the
-    Slack at `base_url` - with its place, and what it keeps of the incident,
-    each written where the case says."""
+    """The relay over the real log, saying every line to the war room - with its
+    place, and what it keeps of the incident, each written where the case
+    says."""
     return Relay(
         backlog=events_since(connect_from_env),
         place=place_for(place_kept_in, CHAT_RELAY),
-        chat=_slack_at(base_url),
+        chat=chat,
         saying_through=lambda chat: a_chat_destination(saying_record_over(thread_kept_in),
                                                        channel=A_WAR_ROOM, chat=chat)
     )
 
 
-def _a_relay_filing_write_ups(base_url: str, *, archive_kept_in: Connections) -> Relay:
+def _a_relay_filing_write_ups(chat: Mock, *, archive_kept_in: Connections) -> Relay:
     """The relay over the real log, with the destinations its process builds:
     write-ups go to an archive of their own, and the war room is told so. What
     is kept of the archive is written where the case says."""
     return Relay(
         backlog=events_since(connect_from_env),
         place=place_for(connect_from_env, CHAT_RELAY),
-        chat=_slack_at(base_url),
+        chat=chat,
         saying_through=lambda chat: a_destination_per_register(
             conversation=a_chat_destination(saying_record_over(connect_from_env),
                                             channel=A_WAR_ROOM, chat=chat),
@@ -430,94 +443,57 @@ def _the_write_up_of(incident_id: str) -> IncidentEvent:
                              cause_in_plain_words=DONT_CARE_PROSE)
 
 
-def _an_offer_with_a_button_and_one_slack_never_held(conn: psycopg.Connection,
-                                                     incident_id: str,
-                                                     base_url: str) -> None:
-    """An offer to resolve that Slack holds, button and all, and an offer to
-    withdraw for a message it never posted, both remembered by the incident -
-    which has no thread, so its next line is the one that opens it."""
-    chat = _slack_at(base_url)
-    offered = chat.post(A_WAR_ROOM, Line(who=DONT_CARE_PROSE, text=DONT_CARE_PROSE), thread=None,
-                        offer=Offer(about=DONT_CARE_ABOUT, label=DONT_CARE_PROSE))
-
-    if offered.message is None:
-        raise AssertionError(f"Expected Slack to take the offer, it answered {offered}")
-
+def _two_offers_are_remembered_on(conn: psycopg.Connection, incident_id: str) -> None:
+    """An offer to resolve and an offer to withdraw, each remembered by the
+    incident - which has no thread, so its next line is the one that opens
+    it."""
     references.add(conn, incident_id, [
-        a_chat_resolution_offer(chat.name, A_WAR_ROOM, offered.message),
-        a_chat_withdrawal_offer(chat.name, A_WAR_ROOM, A_MESSAGE_NEVER_POSTED)
+        a_chat_resolution_offer(THE_CHAT_PLATFORM, A_WAR_ROOM, AN_OFFER_HELD),
+        a_chat_withdrawal_offer(THE_CHAT_PLATFORM, A_WAR_ROOM, AN_OFFER_GONE)
     ])
     conn.commit()
 
 
-def _the_offer_then_the_ending_are_held_with_no_button(base_url: str) -> Assertion[Any]:
-    """Two messages and no more: the offer, rewritten with nothing to press,
-    and the ending, posted once."""
-    def assertion(_: Any) -> bool:
-        held = [(message["updated"], bool(message["blocks"]))
-                for message in messages_posted_to(base_url)]
-        the_offer_rewritten, the_ending = (True, False), (False, False)
-
-        if held != [the_offer_rewritten, the_ending]:
-            raise AssertionError(
-                f"Expected the offer rewritten without its button and then the ending, as "
-                f"(updated, has blocks) {[the_offer_rewritten, the_ending]}, got {held}"
-            )
-
-        return True
-
-    return assertion
-
-
-def _slack_at(base_url: str) -> Slack:
-    """The chat platform's adapter as the relay's process builds it, aimed at
-    `base_url`."""
-    return Slack(as_handed(SlackSettings)(slack_bot_token=DONT_CARE_TOKEN,
-                                          slack_base_url=base_url),
-                 signing_secret=DONT_CARE_SIGNING_SECRET,
-                 client_of=WebClient,
-                 clock=utc_now)
-
-
-def _it_has_reached(base_url: str, channel: str) -> None:
+def _it_has_reached(chat: Mock, channel: str) -> None:
     """Refuses to go on unless the tries before this got as far as a post.
 
     They were expected to fail, and one that failed before it posted anything
     would leave a case that only one post was ever made in.
     """
-    reached = [message["channel"] for message in messages_posted_to(base_url)]
+    reached = the_channels_posted_to(chat)
 
     if channel not in reached:
         raise AssertionError(
             f"Expected a message in [{channel}] before the next look, the channels reached "
-            f"were {reached}"
+            f"were {reached}."
         )
 
 
-def _each_was_posted_once(base_url: str, channels: list[str]) -> Assertion[Any]:
-    """One message in each of `channels`, in that order, and none anywhere
-    else."""
+def _the_rewrites_asked_for_were(chat: Mock, messages: list[str]) -> Assertion[Any]:
+    """These messages of the war room asked to be rewritten, in that order. A
+    rewrite leaves no button."""
     def assertion(_: Any) -> bool:
-        reached = [message["channel"] for message in messages_posted_to(base_url)]
+        asked_for = [asked.args[:2] for asked in chat.rewrite.call_args_list]
+        expected = [(A_WAR_ROOM, message) for message in messages]
 
-        if reached != channels:
-            raise AssertionError(f"Expected one message in each of {channels}, got {reached}")
+        if asked_for != expected:
+            raise AssertionError(f"Expected {expected} rewritten, got {asked_for}.")
 
         return True
 
     return assertion
 
 
-def _the_thread_kept_is_the_message_posted(conn: psycopg.Connection,
-                                           incident_id: str,
-                                           base_url: str) -> Assertion[Any]:
+def _the_thread_kept_is(conn: psycopg.Connection,
+                        incident_id: str,
+                        expected: tuple[str, str]) -> Assertion[Any]:
+    """The one thread the incident is told in, as its channel and message."""
     def assertion(_: Any) -> bool:
         kept = [the_place_of(value)
                 for value in references.get_values_for(conn, incident_id, CHAT_THREAD)]
-        posted = [(message["channel"], message["ts"]) for message in messages_posted_to(base_url)]
 
-        if kept != posted:
-            raise AssertionError(f"Expected the thread {posted} kept, got {kept}")
+        if kept != [expected]:
+            raise AssertionError(f"Expected the thread {expected} kept, got {kept}.")
 
         return True
 
@@ -532,15 +508,15 @@ def _rewritten(conn: psycopg.Connection, event: IncidentEvent, assignment: str) 
     conn.commit()
 
 
-def _slack_was_told_of(base_url: str, expected: list[str]) -> Assertion[Any]:
-    """One message for each of `expected`, in that order, each saying it."""
+def _the_lines_say(chat: Mock, expected: list[str]) -> Assertion[Any]:
+    """One line for each of `expected`, in that order, each saying it."""
     def assertion(_: Any) -> bool:
-        told = [message["text"] for message in messages_posted_to(base_url)]
+        said = [line.text for line in the_lines_posted(chat)]
 
-        if (len(told) != len(expected)
+        if (len(said) != len(expected)
                 or any(words.lower() not in text.lower()
-                       for words, text in zip(expected, told, strict=True))):
-            raise AssertionError(f"Expected messages saying {expected}, got {told}.")
+                       for words, text in zip(expected, said, strict=True))):
+            raise AssertionError(f"Expected lines saying {expected}, got {said}.")
 
         return True
 

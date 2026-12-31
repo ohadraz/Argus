@@ -11,26 +11,22 @@ dependencies = [
 ]
 
 [dependency-groups]
-# The write server, through its root in `apps`, is a *dev* dependency, never a
-# runtime one - the same boundary the read tier draws. The client talks to the
-# server over HTTP and imports nothing from it; it is installed here only
-# because the client's component test drives a real server process rather
-# than a stub, and `test_module` resolves each module against its own
+# The write server is a *dev* dependency, never a runtime one - the same boundary the
+# read tier draws. The client talks to the server over HTTP and imports nothing from
+# it; it is installed here only because the client's component test asks the real tier
+# rather than a stub, and `test_module` resolves each module against its own
 # dependencies alone.
 dev = [
     "argus-argus_testkit",
-    # The server as its process starts it: its root, which builds every adapter
-    # it serves through.
-    "argus-apps[write_mcp]",
-    # The SDK's own types package, which the suite's knock on the server
-    # reads the version it opens a session at from (`mcp_types.version`). It
-    # arrives with `mcp`, and is declared because the suite imports it by name.
-    "mcp-types>=2.3.0",
-    # The flag provider and the deployment platform behind the server, and what
-    # serves each on a port.
-    "argus-argocd_double",
-    "argus-unleash_double",
     "argus-serving_testkit",
+    "argus-write_mcp_server",
+    # The ports the tier is built over, which the suite stands in for. No adapter of
+    # any: which vendor answers one is the process's root's, in `apps`.
+    "argus-cache_store",
+    "argus-code_host",
+    "argus-deployment_platform",
+    "argus-flag_provider",
+    "argus-target_repository",
 ]
 
 [tool.uv.sources]
@@ -39,11 +35,14 @@ argus-evidence_contract = { workspace = true }
 argus-fix_contract = { workspace = true }
 argus-mitigation_contract = { workspace = true }
 argus-mcp_transport = { workspace = true }
-argus-argocd_double = { workspace = true }
 argus-argus_testkit = { workspace = true }
 argus-serving_testkit = { workspace = true }
-argus-apps = { workspace = true }
-argus-unleash_double = { workspace = true }
+argus-write_mcp_server = { workspace = true }
+argus-cache_store = { workspace = true }
+argus-code_host = { workspace = true }
+argus-deployment_platform = { workspace = true }
+argus-flag_provider = { workspace = true }
+argus-target_repository = { workspace = true }
 
 [build-system]
 requires = ["hatchling"]
