@@ -472,7 +472,7 @@ stateDiagram-v2
     mitigating --> mitigating: mitigation refuted, another candidate to try
     mitigating --> investigating: candidates exhausted, one refuted since the round began, rounds remain
     mitigating --> escalated: action could not be taken at all, or another change to its subject is open, or nothing was tried and every candidate needed a record nobody could read
-    mitigating --> recommended: nothing could confirm the action, or the metrics could not be read, so it is recommended
+    mitigating --> recommended: nothing could confirm the action, the metrics could not be read, or the service came back before it, so it is recommended
     mitigating --> fixing: no mitigation left to try
     mitigating --> fixing: Argus takes no mitigation for the cause in hand
     fixing --> escalated: a fix proposed or none found, with the symptom still there
@@ -939,6 +939,7 @@ Every action is tiered, and the tier determines how much autonomy the agent has:
 | Outside the declared set | merge PR, Terraform apply | **Never autonomous.** Agent proposes; a human must approve |
 | Give up / escalate | the investigation's budget binds before it names a cause, no mitigation Argus may take resolves the alert, the cause is named and the declared set answers that kind of failure with nothing, the platform every remaining action would act through is not answering, or no action can be worked out because a record it needs could not be read | Autonomous - pages a human with full context, doesn't keep guessing |
 | Admitted, but unconfirmable | a mitigation of a declared kind, aimed within the estate and inside the cap, on an incident nothing is known to be able to judge a recovery on - its onset stated by the alert, and its minutes either already covered by readings that will say the same thing afterwards, or not known, because the metrics could not be read | **Never autonomous.** Argus names the action and leaves it for a person |
+| Admitted, but the incident is over | the same mitigation, on a service that left the incident before it was taken and is normal by the rule that paged | **Never autonomous.** Argus names the action and leaves it for a person |
 
 What admits an action is **membership of a closed, declared set** - a kind of
 action somebody wrote down and defended - and not any property of the particular
@@ -1081,8 +1082,8 @@ widen a declared set and defend the addition; "Argus does not touch that" is
 usually somebody correcting an entry in the register.
 
 **An action that nothing could confirm is not taken, however well it is
-admitted.** This is the one refusal the gate makes that is not a judgement on
-the action: the kind may be pre-authorised, the subject Argus's to touch, the
+admitted.** This is not a judgement on the action, as the refusals above it are:
+the kind may be pre-authorised, the subject Argus's to touch, the
 cap nowhere near, and the action exactly right. What stops it is that nothing
 would say afterwards whether it worked. Autonomy here rests on verification, not
 on reversibility and not on membership - both of those are satisfied - because
@@ -1119,6 +1120,16 @@ Read back-to-front, which is the right way round: an alert-dated incident whose
 minutes were read has already shown its answer, and one whose minutes were never
 published has a return to look forward to. That is two inferences from facts about the incident, not a
 policy with a knob, and no failure mode is named in either.
+
+**Nor is an action taken on a service that has already come back.** An
+investigation takes minutes, and so does each wait for a verdict, and in any of
+them a person may repair the service or it may repair itself. The gate asks this
+last, on a read made as it asks: whether the incident is over by the measure the
+action would be judged by, whether the service still reports, and whether the rule
+that paged is normal for it. Taken after that, an action would be confirmed by a
+recovery it had no part in, left in place, and remembered as what works. A read that
+fails answers no, and so does an incident the metrics did not date, whose series had
+no level to come back from.
 
 **An action whose own answer states what it changed is confirmed by that
 answer, and the refusal above does not reach it.** Both inferences are about

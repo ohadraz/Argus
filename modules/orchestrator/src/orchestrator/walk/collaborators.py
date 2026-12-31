@@ -36,6 +36,7 @@ from orchestrator.walk.ports import (
     FetchDeployments,
     FetchFlagChanges,
     FixClaimedIn,
+    HasComeBack,
     Investigate,
     LeadsOf,
     MitigationAttempts,
@@ -75,7 +76,7 @@ class MitigationPorts:
     """What judging a proposed action takes, and performing the one admitted.
 
     One record because they are one decision and its act. The gate is handed the
-    first three alone: it judges, and `attempts` is how something is done.
+    first four alone: it judges, and `attempts` is how something is done.
     """
 
     # The autonomy policy the gate asks. A record field because one of its
@@ -86,6 +87,9 @@ class MitigationPorts:
     # subject. Configuration rather than a constant, because how many
     # restarts a deployment will tolerate is a deployment's judgement.
     attempts_per_subject: int
+    # Whether the service came back before the action the gate is asked about: the
+    # read alone, since the gate judges and does nothing.
+    has_come_back: HasComeBack
     record_outcome: RecordOutcome
     # The Mitigator's attempt at the action the gate admitted: planned, claimed,
     # taken and recorded through the ledger it was built with, or an earlier

@@ -61,6 +61,9 @@ from mitigation_contract import Refusal, why_it_was_refused
     (Refusal.METRICS_NOT_READ,
      "the metrics could not be read, so nothing says whether the action that would test "
      "the candidate could be confirmed, and it is recommended rather than taken"),
+    (Refusal.THE_SERVICE_CAME_BACK,
+     "the service came back before the action that would test the candidate was taken, so "
+     "nothing would say whether it worked, and it is recommended rather than taken"),
     (Refusal.SUBJECT_ALREADY_OPEN,
      "another change of Argus's to the same thing is in progress or may still be in "
      "place, so it was left alone")
@@ -71,7 +74,7 @@ from mitigation_contract import Refusal, why_it_was_refused
         "placement-not-read",
         "somebody-elses-service", "would-undo-a-meant-change", "not-a-generic-mitigation",
         "already-tried-enough", "outside-what-argus-may-touch", "nothing-could-confirm-it",
-        "metrics-not-read", "subject-already-open"])
+        "metrics-not-read", "the-service-came-back", "subject-already-open"])
 def test_each_refusal_is_said_in_its_one_sentence(refusal: Refusal, said: str) -> None:
     # Every one the review can show names what it is about - "the candidate",
     # "the action that would test the candidate" - because a review's reason

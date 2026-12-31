@@ -119,6 +119,13 @@ class FetchDeployments(Protocol):
     def __call__(self, *, service: str, onset: datetime | None) -> list[ChangeEvent]: ...
 
 
+class HasComeBack(Protocol):
+    """Whether the alert's service left the incident that began at `onset` and is normal
+    now, by the measure an action is judged by. `False` where nobody can say."""
+
+    def __call__(self, alert: Alert, onset: EstablishedOnset | None, /) -> bool: ...
+
+
 class FetchDependencies(Protocol):
     """The register, asked what one service calls and whose each one is.
 

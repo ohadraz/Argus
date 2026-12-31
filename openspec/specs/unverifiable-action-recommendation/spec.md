@@ -35,14 +35,58 @@ one scenario.
 - **WHEN** Mitigation names an action for it
 - **THEN** it is performed as it always was
 
+### Requirement: An incident that is over is not acted on
+
+The system SHALL refuse to perform a mitigation where the service has come back
+since the incident began, and SHALL record the action it refused as a
+recommendation. It SHALL ask this last, of an action nothing else refused, on a
+read made as it asks.
+
+The service has come back where the metrics that dated the onset show the incident
+ended, by the measure an action is judged by after it is taken; where it still
+reports; and where the rule that paged, if a rule over a series did, is normal for
+it. A service that comes and goes has not come back. Where a read fails, or the
+metrics did not date the onset, the system SHALL NOT take the service for one that
+came back.
+
+An investigation takes minutes, and so does every wait for a verdict. A person may
+have repaired the service in any of them, or it may have repaired itself. An action
+taken then is watched on a service that is well: it is confirmed by a recovery it
+had no part in, left in place, and remembered as what works.
+
+#### Scenario: An incident that ended before the action is left alone
+- **GIVEN** a service that failed from 10:00 to 10:12, whose rule has been normal
+  since 10:17
+- **WHEN** an action for it reaches the gate at 10:40
+- **THEN** the action is not performed, and is recorded as what was recommended,
+  with the reason that the service came back before it was taken
+
+#### Scenario: A service that comes and goes is still acted on
+- **GIVEN** a service failing every few minutes and clear in between, whose rule is
+  normal as the gate asks
+- **WHEN** an action for it reaches the gate
+- **THEN** it is not refused for the service having come back
+
+#### Scenario: A service that went away has not come back
+- **GIVEN** a service that was clear for a few minutes after it failed and has
+  reported nothing since
+- **WHEN** an action for it reaches the gate
+- **THEN** it is not refused for the service having come back
+
+#### Scenario: A read that fails says nothing of the service
+- **GIVEN** a gate that cannot read the metrics, or the rule that paged
+- **WHEN** an action for a service reaches it
+- **THEN** it is not refused for the service having come back
+
 ### Requirement: This refusal stops the walk rather than reaching for the next candidate
 
 The system SHALL end the mitigation phase when an action is refused as
-unconfirmable, and SHALL NOT try the next candidate.
+unconfirmable or because the service has come back, and SHALL NOT try the next
+candidate.
 
 The other refusals reject a particular action - it is outside the estate, it has
 been tried enough, it is not a generic mitigation - so another candidate is worth
-reaching for. This one rejects the possibility of confirming any action on this
+reaching for. These reject the possibility of confirming any action on this
 incident, and a second candidate is no better placed than the first.
 
 #### Scenario: No further candidate is tried
@@ -54,13 +98,15 @@ incident, and a second candidate is no better placed than the first.
 - **GIVEN** an action refused as unconfirmable
 - **WHEN** the candidate's row is read
 - **THEN** it says why nothing could: that nothing would confirm the action within
-  the time Argus waits, or that the metrics could not be read
+  the time Argus waits, that the metrics could not be read, or that the service had
+  come back already
 
 ### Requirement: `RECOMMENDED` is where such an incident ends
 
 The system SHALL derive the status `RECOMMENDED` for an incident in which an
-action was named and none was taken because none could be confirmed, or because the
-metrics could not be read, and that status SHALL be terminal.
+action was named and none was taken because none could be confirmed, because the
+metrics could not be read, or because the service had come back before one was, and
+that status SHALL be terminal.
 
 It is not escalation. Escalation is Argus running out of moves and handing over;
 here there is a move and Argus is declining to make it. A reader of an outcome
@@ -78,7 +124,7 @@ to do, or go and do a named thing - and a shared status erases exactly that.
 
 #### Scenario: Running out of candidates is still escalation
 - **GIVEN** an incident in which every candidate was refused for a reason other
-  than confirmability
+  than confirmability or the service having come back
 - **WHEN** its status is derived
 - **THEN** it is `ESCALATED`
 

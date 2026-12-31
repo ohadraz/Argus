@@ -228,6 +228,7 @@ def _the_steps(graph: StateGraph[IncidentState], collaborators: Collaborators) -
                 record_outcome=mitigation.record_outcome,
                 admit=mitigation.admit,
                 attempts_per_subject=mitigation.attempts_per_subject,
+                has_come_back=mitigation.has_come_back,
                 publisher=walk.publisher
             ),
             discard=discarding(TIER_GATE_NODE)

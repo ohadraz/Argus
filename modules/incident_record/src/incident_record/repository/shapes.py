@@ -133,6 +133,13 @@ def with_no_flag_changed_only_since(raw: Stored) -> Stored:
     return raw
 
 
+def with_no_service_back_first(raw: Stored) -> Stored:
+    """A postmortem stored before a step could be refused because the service had come
+    back first. It stands as it was written: every reason it gives is one still. The
+    step is for the reader of the release before, which cannot read the new one."""
+    return raw
+
+
 # Every kind above, the ones that have taken no step among them. A table's
 # writer and its readers take the shape from here alike.
 RECORD_SHAPES: Final = Shapes(upcasters={
@@ -141,7 +148,7 @@ RECORD_SHAPES: Final = Shapes(upcasters={
     UNDO_DESCRIPTOR: (of_no_recorded_service, under_no_other_name),
     POSTMORTEM: (narrowed_to_nothing, with_no_record_unread, with_no_metrics_unread,
                  with_its_facts_as_fields, with_the_memory_read,
-                 with_no_flag_changed_only_since),
+                 with_no_flag_changed_only_since, with_no_service_back_first),
     EXECUTIVE_SYNOPSIS: (),
     FIX_CLAIM: ()
 })
@@ -153,7 +160,7 @@ HELD_AT: Final[Mapping[str, tuple[int, str]]] = {
     ALERT: (1, "416933662f94"),
     EVIDENCE: (1, "28e32a4597a3"),
     UNDO_DESCRIPTOR: (3, "a26e5837ebdc"),
-    POSTMORTEM: (7, "684402566a0f"),
+    POSTMORTEM: (8, "e6221ee26d5a"),
     EXECUTIVE_SYNOPSIS: (1, "55d5a18a4419"),
     FIX_CLAIM: (1, "a63010f6f5a1")
 }

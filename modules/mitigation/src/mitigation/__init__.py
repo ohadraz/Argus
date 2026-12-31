@@ -75,6 +75,7 @@ from mitigation.arriving import Arrival
 from mitigation.attempt_ledger import AttemptLedger
 from mitigation.attempt_steps import AttemptAnswer, AttemptFor, Course, HandedOver, Reached
 from mitigation.attempting import Attempts
+from mitigation.coming_back import has_come_back
 from mitigation.kinds import (
     Performed,
     arrival_of,
@@ -166,6 +167,7 @@ __all__ = [
     "arrival_of",
     "fetch_recent_deployments",
     "fetch_recent_flag_changes",
+    "has_come_back",
     "kind_of_where_a_flag_takes",
     "performed_as_recorded",
     "propose_action",

@@ -170,6 +170,7 @@ def collaborators(transition_incident: MagicMock) -> Collaborators:
         mitigation=MitigationPorts(
             admit=admit,
             attempts_per_subject=EVERY_ATTEMPT_A_WALK_MAKES,
+            has_come_back=lambda dont_care_alert, dont_care_onset, /: False,
             record_outcome=lambda *dont_care_args, **dont_care_keywords: None,
             attempts=Attempts(
                 ledger=_a_ledger_claiming(DONT_CARE_ACTION_ID),

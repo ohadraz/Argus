@@ -70,6 +70,7 @@ from mitigation import (
     arrival_of,
     fetch_recent_deployments,
     fetch_recent_flag_changes,
+    has_come_back,
     kind_of_where_a_flag_takes,
     put_back_arrival_of,
     undo_change,
@@ -641,6 +642,15 @@ def _the_mitigation(connections: Connections,
         # test can replace with a refusal.
         admit=admit,
         attempts_per_subject=mitigation.mitigation_attempts_per_subject,
+        # Over the reads and the thresholds the Mitigator judges a change by, so what a
+        # service that came back looks like is one answer before the change and after it.
+        has_come_back=lambda alert, onset, /: has_come_back(
+            alert, onset,
+            fetch_metrics=read.get_metrics_summary,
+            read_rule=read.get_alert_rule,
+            thresholds=thresholds,
+            reporting_lag_minutes=settings.windows.metrics_reporting_lag_minutes
+        ),
         # The Mitigator's attempt, built once for the process: the ledger it
         # writes the action's rows through, over the same fenced connections
         # every write of the walk is made on, and what it asks the Mitigator -

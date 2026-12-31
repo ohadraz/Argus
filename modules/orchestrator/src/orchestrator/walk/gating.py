@@ -3,7 +3,8 @@
 from __future__ import annotations
 
 import logging
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
+from functools import partial
 
 from evidence_contract import ServiceDependency
 from incident_events import (
@@ -29,7 +30,7 @@ from orchestrator.walk.candidates import (
     why_nothing_could_confirm,
 )
 from orchestrator.walk.deltas import Narration, StateDelta
-from orchestrator.walk.ports import Admit, RecordOutcome
+from orchestrator.walk.ports import Admit, HasComeBack, RecordOutcome
 from orchestrator.walk.routes import (
     FIXING_ROUTE,
     MITIGATING_ROUTE,
@@ -50,12 +51,14 @@ def tier_gate_node(
     record_outcome: RecordOutcome,
     admit: Admit,
     attempts_per_subject: int,
+    has_come_back: HasComeBack,
     publisher: Publisher
 ) -> StateDelta:
     """Refuses to let an action reach its call unless it is pre-authorised, aimed
-    within the estate, inside the cap, and confirmable (spec §13).
+    within the estate, inside the cap, confirmable, and for an incident that is not
+    over (spec §13).
 
-    Four questions rather than one, and the reason none of them is answered by
+    Five questions rather than one, and the reason none of them is answered by
     the code that performs the write: a guarantee enforced by the code it
     constrains is a convention, not a guarantee. The first two are the autonomy
     policy's (`mitigation.autonomy.admit`), a module of the Mitigator's package
@@ -65,7 +68,7 @@ def tier_gate_node(
     membership of the closed set of generic mitigations - a kind somebody
     declared and defended - and not any property of the particular action,
     however it is labelled, and then that it is aimed within the estate. The
-    other two are this walk's. An incident with no action at all has nothing
+    other three are this walk's. An incident with no action at all has nothing
     for this stage to admit.
 
     What this returns for an admitted action is nothing. The proof the policy
@@ -80,10 +83,12 @@ def tier_gate_node(
     unauthorised proposal spend the whole of Argus's autonomy. Where nothing follows,
     the node that decides that says so.
 
-    The rest stop instead, because none is a judgement on the action. Two reject
-    the possibility of confirming *any* action on this incident, so the next
-    candidate would be refused for the same reason and would overwrite the
-    recommendation with its own on the way past. The others are the diagnosis
+    The rest stop instead, because none is a judgement on the action. Three reject
+    the possibility of confirming *any* action on this incident - nothing would say
+    whether it worked, nobody can read whether anything would, or the service is back
+    and would be whatever was done - so the next candidate would be refused for the
+    same reason and would overwrite the recommendation with its own on the way past.
+    The others are the diagnosis
     saying Argus takes no mitigation for this kind of failure - the fault is in
     another company's service, or the one action that reaches it would undo a
     change somebody meant: the candidate in hand is the likeliest explanation
@@ -92,7 +97,7 @@ def tier_gate_node(
     A refusal the walk moves on from takes the incident nowhere - a rejection is the end
     of this attempt, not of the incident, so the status is `mitigating` before and
     after. The ones that stop do move it, because none is an attempt that failed but an
-    ending: two leave a recommendation and the others a mode Argus takes nothing for,
+    ending: three leave a recommendation and the others a mode Argus takes nothing for,
     and the status derives from each. So this node narrates in exactly those cases and
     in no other, a narration for a move that did not happen being a line in the account
     describing nothing.
@@ -139,7 +144,8 @@ def tier_gate_node(
         # the incident's minutes - both properties of the evidence, and neither a
         # judgement about the action.
         dated_by_the_alert=state.alert.stated_onset is not None,
-        minutes_since_the_onset=state.evidence.minutes_since_the_onset
+        minutes_since_the_onset=state.evidence.minutes_since_the_onset,
+        has_come_back=partial(has_come_back, state.alert, state.history.onset)
     )
 
     if refusal is None:
@@ -265,7 +271,8 @@ def _why_the_action_cannot_proceed(action: Action | None,
                                    circumstances: Circumstances,
                                    *,
                                    dated_by_the_alert: bool,
-                                   minutes_since_the_onset: MinutesSinceTheOnset
+                                   minutes_since_the_onset: MinutesSinceTheOnset,
+                                   has_come_back: Callable[[], bool]
                                    ) -> Refusal | None:
     """Which refusal this is, or `None` when there is none to give.
 
@@ -337,6 +344,12 @@ def _why_the_action_cannot_proceed(action: Action | None,
     An action *refused* where the readings would have returned is the same cost
     the other way round: a change Argus could have made and confirmed within a
     minute, left as a recommendation, on an incident that reads as handled.
+
+    Whether the service has come back is asked last, and only of an action nothing else
+    refused, because it is the one question that takes a read. An investigation and each
+    wait for a verdict last minutes, and in any of them the incident may have ended. The
+    action would then be watched on a service that is well, and confirmed by a recovery
+    it had no part in.
     """
     if action is None:
         answered = propose_action(hypothesis, circumstances)
@@ -351,9 +364,14 @@ def _why_the_action_cannot_proceed(action: Action | None,
     if _times_already_tried(action, attempts) >= attempts_per_subject:
         return Refusal.ALREADY_TRIED_ENOUGH
 
-    return why_nothing_could_confirm(action.action_type,
-                                     dated_by_the_alert=dated_by_the_alert,
-                                     minutes_since_the_onset=minutes_since_the_onset)
+    unconfirmable = why_nothing_could_confirm(action.action_type,
+                                              dated_by_the_alert=dated_by_the_alert,
+                                              minutes_since_the_onset=minutes_since_the_onset)
+
+    if unconfirmable is not None:
+        return unconfirmable
+
+    return Refusal.THE_SERVICE_CAME_BACK if has_come_back() else None
 
 
 def _times_already_tried(action: Action, attempts: Sequence[Attempt]) -> int:

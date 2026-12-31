@@ -150,8 +150,9 @@ def review_of(document: PostmortemDocument,
 # `NO_MITIGATION_PROPOSED`, which is evidence missing - an analysis short of what
 # it needed - nor `ALREADY_TRIED_ENOUGH`, which follows a test rather than
 # standing in for one. One the metrics could not be read for is one: the action
-# stands, and a person can take it. The claim's refusal is one too: another change
-# of Argus's to the subject may still stand, and Argus does not act beside it.
+# stands, and a person can take it. So is one the service came back before. The claim's
+# refusal is one too: another change of Argus's to the subject may still stand, and
+# Argus does not act beside it.
 _HELD_AT_A_BOUNDARY: Final = frozenset({
     Refusal.NAMED_CHANGE_NOT_RECORDED,
     Refusal.CARRIED_BY_SEVERAL_DEPLOYS,
@@ -167,6 +168,7 @@ _HELD_AT_A_BOUNDARY: Final = frozenset({
     Refusal.SOMEBODY_ELSES_SERVICE,
     Refusal.NOTHING_COULD_CONFIRM_IT,
     Refusal.METRICS_NOT_READ,
+    Refusal.THE_SERVICE_CAME_BACK,
     Refusal.SUBJECT_ALREADY_OPEN
 })
 

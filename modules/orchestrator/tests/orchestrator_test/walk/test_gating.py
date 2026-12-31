@@ -977,6 +977,57 @@ def test_an_action_is_left_to_a_person_where_the_metrics_could_not_be_read(
 
 
 @pytest.mark.unit
+def test_an_action_is_left_to_a_person_where_the_service_has_come_back(
+    record_outcome: MagicMock
+) -> None:
+    # Somebody repaired it, or it repaired itself, while Argus was looking for the cause.
+    # Taken now, the action is watched on a well service, confirmed and left in place.
+    published: list[IncidentEvent] = []
+    some_action = _a_proposed_action()
+    some_candidate = a_determined_hypothesis(a_new_id())
+    has_come_back = _a_service_that(came_back=True)
+    an_incident_that_is_over = _a_mitigating_incident(
+        proposing=some_action, about=some_candidate,
+        whose_onset_was=datetime(2026, 9, 22, 10, 0, tzinfo=UTC)
+    )
+
+    Scenario() \
+        .given(an_incident_that_is_over) \
+        .when(lambda: tier_gate_node(an_incident_that_is_over,
+                                     record_outcome=record_outcome,
+                                     admit=_a_kind_argus_may_take(),
+                                     **_gated_with(has_come_back=has_come_back,
+                                                   publisher=published.append))) \
+        .then(all_of(
+            _it_was_asked_of(has_come_back, (an_incident_that_is_over.alert,
+                                             an_incident_that_is_over.history.onset)),
+            _the_action_was_cleared(),
+            _it_was_kept_as_the_recommendation(some_action),
+            _the_recommendation_was_narrated(Refusal.THE_SERVICE_CAME_BACK),
+            _the_refusal_was_published(Refusal.THE_SERVICE_CAME_BACK, published),
+            _the_recommendation_was_published(DONT_CARE_FLAG, published),
+            _the_candidate_was_recorded_as_untried(
+                some_candidate, why_it_was_refused(Refusal.THE_SERVICE_CAME_BACK),
+                record_outcome)))
+
+
+@pytest.mark.unit
+def test_an_action_refused_already_is_not_asked_whether_the_service_came_back(
+    record_outcome: MagicMock
+) -> None:
+    # The question is a read, and the action's own refusal is what a person has to hear.
+    has_come_back = _a_service_that(came_back=True)
+
+    Scenario() \
+        .given(an_incident := _a_mitigating_incident(proposing=_a_proposed_action())) \
+        .when(lambda: tier_gate_node(an_incident,
+                                     record_outcome=record_outcome,
+                                     admit=_a_kind_argus_may_not_take(),
+                                     **_gated_with(has_come_back=has_come_back))) \
+        .then(_it_was_asked_of(has_come_back))
+
+
+@pytest.mark.unit
 def test_an_action_a_series_dated_is_let_through_though_the_metrics_were_not_read(
     record_outcome: MagicMock
 ) -> None:
@@ -1275,6 +1326,7 @@ class _GatedWith(TypedDict):
     and where an outcome is written down."""
 
     attempts_per_subject: int
+    has_come_back: ports.HasComeBack
     publisher: Publisher
 
 
@@ -1282,14 +1334,16 @@ class _Instead(TypedDict, total=False):
     """Any of `_GatedWith`, named by a case that asks the gate with it instead."""
 
     attempts_per_subject: int
+    has_come_back: ports.HasComeBack
     publisher: Publisher
 
 
 def _gated_with(**instead: Unpack[_Instead]) -> _GatedWith:
     """What the gate is asked with, as a case about something else needs it: a cap
-    its incident is below, and a publisher nobody reads. A case names what it asks
-    with instead."""
+    its incident is below, a service still in its incident, and a publisher nobody
+    reads. A case names what it asks with instead."""
     built = _GatedWith(attempts_per_subject=DONT_CARE_ATTEMPT_CAP,
+                       has_come_back=_a_service_that(came_back=False),
                        publisher=create_autospec(Publisher, instance=True))
     built.update(instead)
 
@@ -1404,6 +1458,29 @@ def _an_attempt_to(action_type: ActionType, subject: str) -> Attempt:
         identity=ActionIdentity(action_type=action_type, subject=subject),
         occurred_at=dont_care_moment
     )
+
+
+def _a_service_that(*, came_back: bool) -> MagicMock:
+    has_come_back: MagicMock = create_autospec(ports.HasComeBack)
+    has_come_back.return_value = came_back
+
+    return has_come_back
+
+
+def _it_was_asked_of(has_come_back: MagicMock, *asked: tuple[Alert, EstablishedOnset | None]
+                     ) -> Assertion[StateDelta]:
+    def assertion(_updates: StateDelta) -> bool:
+        was_asked = [call.args for call in has_come_back.call_args_list]
+
+        if was_asked != list(asked):
+            raise AssertionError(
+                f"Expected whether the service came back to be asked of {list(asked)}, and it "
+                f"was asked of {was_asked}."
+            )
+
+        return True
+
+    return assertion
 
 
 def _a_kind_argus_may_take() -> ports.Admit:

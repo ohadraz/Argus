@@ -12,7 +12,7 @@ from functools import partial
 from typing import Any, Final
 
 from core import Now
-from core.models import AlarmClaim, Alert
+from core.models import Alert
 from core.still_wanted import StillWanted
 from incident_events import (
     ActionTaken,
@@ -38,6 +38,7 @@ from mitigation_contract import (
 
 from mitigation.attempt_ledger import AttemptLedger
 from mitigation.autonomy import Admitted
+from mitigation.coming_back import the_rule_that_judges
 from mitigation.ports import ActingFor, Resuming, TakeAction
 from mitigation.trying import IncidentWaitedOn
 
@@ -211,14 +212,9 @@ def what_the_wait_is_handed(attempt: AttemptFor,
         # The minute the investigation dated the incident from, so the recovery is
         # measured from the calm before it and never dated before it.
         incident_began=attempt.incident_began,
-        # The rule that paged, where the alert is about a series - the action
-        # is judged by whether it stops firing. A finding's check runs on its
-        # own schedule, so it keeps the confirmation it has.
-        rule=(
-            attempt.alert.rule
-            if attempt.alert.claim is AlarmClaim.A_SERIES_CONDITION
-            else None
-        )
+        # The action is judged by whether it stops firing. A finding keeps the
+        # confirmation it has.
+        rule=the_rule_that_judges(attempt.alert)
     )
 
 

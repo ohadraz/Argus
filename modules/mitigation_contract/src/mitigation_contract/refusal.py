@@ -115,8 +115,8 @@ class Refusal(StrEnum):
     OUTSIDE_WHAT_ARGUS_MAY_TOUCH = "outside-what-argus-may-touch"
     # There is something to do, its kind is pre-authorised, the subject is
     # Argus's to touch - and nothing could tell Argus afterwards whether it
-    # worked. This one and the next are the only refusals about the *evidence
-    # after* the action rather than about the action itself, and neither is a
+    # worked. This one and the next two are the only refusals about the *evidence
+    # after* the action rather than about the action itself, and none is a
     # judgement on the proposal at all: the action may be exactly right, and
     # taking it would still be taking it blind.
     #
@@ -129,7 +129,7 @@ class Refusal(StrEnum):
     #
     # Distinct from the three above it in where it leaves the walk. Each of those
     # rejects a particular action, so the next candidate is worth reaching for;
-    # each of these two rejects the possibility of confirming any action on this
+    # each of these rejects the possibility of confirming any action on this
     # incident, and a second candidate is no better placed than the first.
     NOTHING_COULD_CONFIRM_IT = "nothing-could-confirm-it"
     # The same action and the same doubt, for another reason: the metrics could
@@ -137,6 +137,12 @@ class Refusal(StrEnum):
     # the one above, which is a finding about the service. This is one about the
     # read, and a reader goes to the metrics and not to the check.
     METRICS_NOT_READ = "metrics-not-read"
+    # The same action again, on a service that came back while its cause was being looked
+    # for or an earlier candidate tried. Taken, it would be watched, found to have worked
+    # and left in place, for a recovery that somebody else made. Like the two above it, a
+    # finding about the incident and not about the action, so the next candidate meets it
+    # too.
+    THE_SERVICE_CAME_BACK = "the-service-came-back"
     # The one refusal the claim makes rather than the gate: another change of
     # Argus's to the same subject is still being made or judged, or may still
     # be in place - another incident's, or this one's own from an earlier
@@ -150,7 +156,8 @@ class Refusal(StrEnum):
 # review names the item it is done under.
 RECOMMENDED_RATHER_THAN_TAKEN: Final = frozenset({
     Refusal.NOTHING_COULD_CONFIRM_IT,
-    Refusal.METRICS_NOT_READ
+    Refusal.METRICS_NOT_READ,
+    Refusal.THE_SERVICE_CAME_BACK
 })
 
 # Why Argus refused, in the one sentence the timeline, a candidate's row and
@@ -229,6 +236,10 @@ _WHY_IT_WAS_REFUSED = {
     Refusal.METRICS_NOT_READ: "the metrics could not be read, so nothing says whether the "
                               "action that would test the candidate could be confirmed, "
                               "and it is recommended rather than taken",
+    # What ended before the action, so a person asks what brought the service back first.
+    Refusal.THE_SERVICE_CAME_BACK: "the service came back before the action that would test "
+                                   "the candidate was taken, so nothing would say whether it "
+                                   "worked, and it is recommended rather than taken",
     # Said with no incident in it, because the review and the candidate's row
     # read it with no event to name one from: whose change it is travels on the
     # event, and narration says it after this (`whose_open_change`). Nor when

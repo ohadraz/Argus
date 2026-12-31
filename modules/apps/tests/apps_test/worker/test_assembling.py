@@ -58,6 +58,7 @@ from argus_testkit import (
 )
 from codefix_agent import CodeFix, explanation_judge_policy
 from core import DeclaredSettings, Fence, Holding, RunLost
+from core.models import AlarmClaim, Alert
 from core.replay import Recorder, Replay
 from evidence_contract import EvidenceWindows, Window
 from exchange_rate_source.frankfurter import FrankfurterSettings
@@ -65,6 +66,7 @@ from executive_synopsis import SynopsisWriter, synopsis_policy
 from incident_memory import IncidentMemorySettings, RememberedIncident
 from incident_record import CHAT_RELAY
 from investigation_agent import Investigator
+from investigation_contract import EstablishedOnset, HowTheMinuteIsKnown
 from llm_anthropic import AnthropicProvider, context_window_of
 from mitigation import Arrival, Attempts, MitigationSettings, Mitigator
 from mitigation_contract import FlagUndo, RevertFeatureFlag
@@ -744,6 +746,33 @@ def test_a_flag_the_walk_reverts_is_waited_for_as_long_as_the_deployment_says() 
             )()
         ) \
         .then(the_answer_was(Arrival.STILL_ARRIVING))
+
+
+@pytest.mark.unit
+def test_the_gate_asks_the_read_tier_whether_the_service_came_back() -> None:
+    # Bound at the root to the reads a change is judged by afterwards. Answered from
+    # nothing, every incident would read as going on and an over one be acted on.
+    read = _a_read_tier_answering_nothing_changed()
+    read.get_metrics_summary.return_value = []
+    an_alert = Alert(service=SOME_SERVICE, alert_name="KukiIsHigh", rule="kuki-rule",
+                     claim=AlarmClaim.A_SERIES_CONDITION)
+
+    Scenario() \
+        .given(
+            collaborators := against(connections_that_must_not_be_opened(), read,
+                                     _a_write_tier_that_must_not_be_reached(), None, Holding(),
+                                     settings=a_configuration(),
+                                     vendors=Vendors.read(as_handed),
+                                     models=_models_that_must_not_be_asked(),
+                                     money=money_that_must_not_be_asked())
+        ) \
+        .when(lambda: (
+            collaborators.mitigation.has_come_back(an_alert, EstablishedOnset(
+                minute=SOME_WINDOW.start, how_known=HowTheMinuteIsKnown.MEASURED
+            )),
+            read.get_metrics_summary.call_args
+        )) \
+        .then(the_answer_was((False, call(service=SOME_SERVICE, rule="kuki-rule"))))
 
 
 @pytest.mark.unit

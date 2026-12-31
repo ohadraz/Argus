@@ -177,8 +177,9 @@ path.
 The incident stays in `mitigating` for the next candidate rather than passing
 through any other status on the way. It leaves `mitigating` for `mitigated` on
 a confirmed action; for `recommended` on an action the tier gate refused because
-nothing could confirm it, or because the metrics could not be read, so nothing
-says whether anything could; for `fixing` when no mitigation answers the mode, or
+nothing could confirm it, because the metrics could not be read, so nothing
+says whether anything could, or because the service came back before it was
+taken; for `fixing` when no mitigation answers the mode, or
 when the walk has run out of candidates and no further investigation round is
 bought; for `investigating` when a further round is bought; and for `escalated`
 on an action that settled nothing Argus can go on from - its outcome could not
@@ -310,8 +311,8 @@ proposed action and the call that performs it, and SHALL refuse a candidate for
 which no action was proposed, and an action whose kind is not in the declared
 set of generic mitigations, that is addressed to a service outside the estate
 Argus may touch, that this incident has already applied to its subject as often
-as configured, or whose result nothing could confirm - so that the guarantee
-does not rest on the agent that performs the write also policing itself.
+as configured, whose result nothing could confirm, or whose incident is over - so
+that the guarantee does not rest on the agent that performs the write also policing itself.
 
 #### Scenario: Graph shape matches the full FSM
 - **GIVEN** the assembled `StateGraph`
