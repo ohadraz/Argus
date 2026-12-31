@@ -1,9 +1,10 @@
 """Which experiment an action is, for asking whether an earlier incident ran it.
 
-A rollback is the one kind whose identity does not say: every rollback of a service is one
-pair of kind and subject, and two of them take two revisions away. So most cases here are
-about where that revision is read from, and about the rollback nobody knows it of, which
-is no experiment that anything can be compared with.
+Two kinds have an identity that does not say. Every rollback of a service is one pair of kind
+and subject, and two of them take two revisions away; every revert of a flag is one pair, and
+one switches it off where another switches it on. So most cases here are about where the
+revision and the direction are read from, and about the action nobody knows them of, which is
+no experiment that anything can be compared with.
 """
 
 from __future__ import annotations
@@ -19,7 +20,6 @@ from mitigation_contract import (
     RESTART_SERVICE,
     REVERT_FEATURE_FLAG,
     ROLL_BACK_DEPLOYMENT,
-    Action,
     ActionIdentity,
     ActionType,
     Circumstances,
@@ -45,6 +45,7 @@ AN_OLDER_REVISION = "b" * 40
 
 ROLLING_THE_SERVICE_BACK = ActionIdentity(action_type=ROLL_BACK_DEPLOYMENT, subject=SOME_SERVICE)
 REVERTING_THE_FLAG = ActionIdentity(action_type=REVERT_FEATURE_FLAG, subject=SOME_FLAG)
+RESTARTING_THE_SERVICE = ActionIdentity(action_type=RESTART_SERVICE, subject=SOME_SERVICE)
 
 DONT_CARE_MOMENT = datetime(2026, 8, 30, 10, 14, tzinfo=UTC)
 
@@ -79,20 +80,28 @@ def test_a_rollback_with_no_deployment_read_is_no_experiment(
 
 
 @pytest.mark.unit
-@pytest.mark.parametrize(("action", "identity"), [
-    (RevertFeatureFlag(flag=SOME_FLAG, enabled=False, service=SOME_SERVICE,
-                       undo_descriptor=FlagUndo(flag=SOME_FLAG, was_enabled=True)),
-     REVERTING_THE_FLAG),
-    (RestartService(service=SOME_SERVICE),
-     ActionIdentity(action_type=RESTART_SERVICE, subject=SOME_SERVICE))
-], ids=["a flag's revert", "a restart"])
-def test_any_other_action_is_its_kind_and_its_subject(action: Action,
-                                                      identity: ActionIdentity) -> None:
+@pytest.mark.parametrize("switches_on", [True, False], ids=["switches on", "switches off"])
+def test_a_flag_s_revert_is_the_way_it_would_switch_the_flag(*, switches_on: bool) -> None:
+    # Whatever was deployed, which it does not touch.
+    Scenario() \
+        .given(
+            circumstances := _with_deployed(_a_deploy_of(SOME_REVISION)),
+            the_revert := RevertFeatureFlag(
+                flag=SOME_FLAG, enabled=switches_on, service=SOME_SERVICE,
+                undo_descriptor=FlagUndo(flag=SOME_FLAG, was_enabled=not switches_on)
+            )
+        ) \
+        .when(lambda: the_experiment_of(the_revert, circumstances)) \
+        .then(the_answer_was(Experiment(REVERTING_THE_FLAG, switched_on=switches_on)))
+
+
+@pytest.mark.unit
+def test_any_other_action_is_its_kind_and_its_subject() -> None:
     # Whatever was deployed, which it does not touch.
     Scenario() \
         .given(circumstances := _with_deployed(_a_deploy_of(SOME_REVISION))) \
-        .when(lambda: the_experiment_of(action, circumstances)) \
-        .then(the_answer_was(Experiment(identity)))
+        .when(lambda: the_experiment_of(RestartService(service=SOME_SERVICE), circumstances)) \
+        .then(the_answer_was(Experiment(RESTARTING_THE_SERVICE)))
 
 
 @pytest.mark.unit
@@ -112,13 +121,31 @@ def test_a_rollback_whose_record_is_missing_is_no_experiment() -> None:
 
 
 @pytest.mark.unit
-@pytest.mark.parametrize("descriptor", [FlagUndo(flag=SOME_FLAG, was_enabled=True), None],
-                         ids=["with its record", "without it"])
-def test_a_flag_on_record_is_its_kind_and_its_subject(descriptor: UndoDescriptor | None) -> None:
+@pytest.mark.parametrize("was_enabled", [True, False], ids=["found on", "found off"])
+def test_a_flag_on_record_was_switched_from_where_it_was_found(*, was_enabled: bool) -> None:
     Scenario() \
-        .given(a_row := _a_row(REVERT_FEATURE_FLAG, SOME_FLAG, descriptor)) \
+        .given(
+            a_row := _a_row(REVERT_FEATURE_FLAG, SOME_FLAG,
+                            FlagUndo(flag=SOME_FLAG, was_enabled=was_enabled))
+        ) \
         .when(lambda: the_experiment_recorded(a_row)) \
-        .then(the_answer_was(Experiment(REVERTING_THE_FLAG)))
+        .then(the_answer_was(Experiment(REVERTING_THE_FLAG, switched_on=not was_enabled)))
+
+
+@pytest.mark.unit
+def test_a_flag_whose_record_is_missing_is_no_experiment() -> None:
+    Scenario() \
+        .given(a_row := _a_row(REVERT_FEATURE_FLAG, SOME_FLAG, None)) \
+        .when(lambda: the_experiment_recorded(a_row)) \
+        .then(the_answer_was(None))
+
+
+@pytest.mark.unit
+def test_a_restart_on_record_is_its_kind_and_its_subject() -> None:
+    Scenario() \
+        .given(a_row := _a_row(RESTART_SERVICE, SOME_SERVICE, None)) \
+        .when(lambda: the_experiment_recorded(a_row)) \
+        .then(the_answer_was(Experiment(RESTARTING_THE_SERVICE)))
 
 
 @pytest.mark.unit
@@ -160,13 +187,36 @@ def test_a_rollback_remembered_before_its_revision_was_is_no_experiment() -> Non
 
 
 @pytest.mark.unit
-def test_a_flag_remembered_is_its_kind_and_its_subject() -> None:
+@pytest.mark.parametrize("switched_on", [True, False], ids=["switched on", "switched off"])
+def test_a_flag_remembered_with_its_direction_is_an_experiment(*, switched_on: bool) -> None:
     Scenario() \
         .given(
-            remembered := WhatWasTried(identity=REVERTING_THE_FLAG, verdict=Verdict.REFUTED)
+            remembered := WhatWasTried(identity=REVERTING_THE_FLAG, verdict=Verdict.REFUTED,
+                                       switched_on=switched_on)
         ) \
         .when(lambda: remembered.experiment) \
-        .then(the_answer_was(Experiment(REVERTING_THE_FLAG)))
+        .then(the_answer_was(Experiment(REVERTING_THE_FLAG, switched_on=switched_on)))
+
+
+@pytest.mark.unit
+def test_a_flag_remembered_before_its_direction_was_is_no_experiment() -> None:
+    # What an incident filed by an older release says of one: that it was reverted, and not
+    # which way. Switching it on is no more known to be the same than switching it off.
+    Scenario() \
+        .given(
+            stored := {"identity": {"action_type": REVERT_FEATURE_FLAG, "subject": SOME_FLAG},
+                       "verdict": Verdict.REFUTED.value}
+        ) \
+        .when(lambda: WhatWasTried.model_validate(stored).experiment) \
+        .then(the_answer_was(None))
+
+
+@pytest.mark.unit
+def test_a_flag_switched_no_known_way_cannot_be_made_an_experiment() -> None:
+    # Two of them would be equal, and one may have switched the flag on and the other off.
+    Scenario() \
+        .when(attempting(lambda: Experiment(REVERTING_THE_FLAG))) \
+        .then(an_error_was_raised(ValueError))
 
 
 @pytest.mark.unit

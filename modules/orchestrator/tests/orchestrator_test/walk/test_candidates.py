@@ -636,7 +636,9 @@ def test_a_candidate_no_action_answers_is_no_experiment() -> None:
             dated_by_the_alert=DONT_CARE_DATED_BY_THE_ALERT,
             minutes_since_the_onset=DONT_CARE_MINUTES
         )) \
-        .then(_each_would_be_the_experiment([None, Experiment(reverting(SOME_FLAG))]))
+        .then(_each_would_be_the_experiment([
+            None, Experiment(reverting(SOME_FLAG), switched_on=False)
+        ]))
 
 
 @pytest.mark.unit

@@ -1004,7 +1004,8 @@ class ActionIdentity(BaseModel, frozen=True):
     incident asks it of itself: the walk, to bound how often a repeatable
     mitigation may be applied (spec §13). Long-term memory asks it across
     incidents and compares this and more, since two rollbacks of one service may
-    take two deployments away (`Experiment`, spec §11.2).
+    take two deployments away, and two reverts of one flag may switch it opposite
+    ways (`Experiment`, spec §11.2).
 
     Both halves, because either alone answers something else. The subject alone
     cannot tell a flag reverted from a service restarted, and those are

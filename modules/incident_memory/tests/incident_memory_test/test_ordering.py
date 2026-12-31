@@ -29,6 +29,7 @@ from incident_memory.ordering import Reordering, demoting_what_was_refuted
 from incident_memory.records import RememberedIncident
 from mitigation_contract import (
     RESTART_SERVICE,
+    REVERT_FEATURE_FLAG,
     ROLL_BACK_DEPLOYMENT,
     ActionIdentity,
     Experiment,
@@ -616,9 +617,96 @@ def test_a_nearer_incidents_rollback_of_another_revision_does_not_answer_for_thi
         ))
 
 
+@pytest.mark.unit
+@pytest.mark.parametrize("it_was_switched_on", [True, False],
+                         ids=["switching it on failed", "switching it off failed"])
+def test_a_flag_switched_one_way_before_does_not_move_switching_it_the_other(
+    *, it_was_switched_on: bool
+) -> None:
+    # The kind and the subject are the same and the two undo each other: what did not help
+    # one way is no evidence about the other, which may be the very change to put back.
+    reverting_the_flag = an_identity("new-checkout-flow")
+    restarting_the_shop = an_identity("io-shop", RESTART_SERVICE)
+
+    Scenario() \
+        .given(
+            what_happened_before := [
+                a_remembered_incident(tried=[(reverting_the_flag, Verdict.REFUTED)],
+                                      switched_on=it_was_switched_on)
+            ]
+        ) \
+        .when(lambda: demoting_what_was_refuted(
+            [
+                _a_candidate_answered_by(reverting_the_flag, 0.9,
+                                         switches_on=not it_was_switched_on),
+                _a_candidate_answered_by(restarting_the_shop, 0.4)
+            ],
+            what_happened_before
+        )) \
+        .then(all_of(
+            _the_order_is([reverting_the_flag, restarting_the_shop]),
+            _nothing_was_reordered()
+        ))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("the_same_way", [True, False], ids=["on again", "off again"])
+def test_a_flag_switched_the_same_way_before_is_tried_later(*, the_same_way: bool) -> None:
+    reverting_the_flag = an_identity("new-checkout-flow")
+    restarting_the_shop = an_identity("io-shop", RESTART_SERVICE)
+
+    Scenario() \
+        .given(
+            what_happened_before := [
+                a_remembered_incident(tried=[(reverting_the_flag, Verdict.REFUTED)],
+                                      switched_on=the_same_way)
+            ]
+        ) \
+        .when(lambda: demoting_what_was_refuted(
+            [
+                _a_candidate_answered_by(reverting_the_flag, 0.9, switches_on=the_same_way),
+                _a_candidate_answered_by(restarting_the_shop, 0.4)
+            ],
+            what_happened_before
+        )) \
+        .then(all_of(
+            _the_order_is([restarting_the_shop, reverting_the_flag]),
+            _what_moved_was(reverting_the_flag, switched_on=the_same_way)
+        ))
+
+
+@pytest.mark.unit
+def test_a_flag_switched_nobody_recorded_which_way_moves_nothing() -> None:
+    # As every record filed before the direction was: nobody can say it is the same.
+    reverting_the_flag = an_identity("new-checkout-flow")
+    restarting_the_shop = an_identity("io-shop", RESTART_SERVICE)
+
+    Scenario() \
+        .given(
+            what_happened_before := [
+                a_remembered_incident(tried=[(reverting_the_flag, Verdict.REFUTED)],
+                                      switched_on=None)
+            ]
+        ) \
+        .when(lambda: demoting_what_was_refuted(
+            [
+                _a_candidate_answered_by(reverting_the_flag, 0.9),
+                _a_candidate_answered_by(restarting_the_shop, 0.4)
+            ],
+            what_happened_before
+        )) \
+        .then(all_of(
+            _the_order_is([reverting_the_flag, restarting_the_shop]),
+            _nothing_was_reordered()
+        ))
+
+
 def _a_candidate_answered_by(identity: ActionIdentity | None,
-                             confidence: float) -> WhatWouldBeTried:
-    """One candidate, beside the action that answers it, which is no rollback.
+                             confidence: float,
+                             *,
+                             switches_on: bool = False) -> WhatWouldBeTried:
+    """One candidate, beside the action that answers it, which is no rollback. A flag's
+    revert switches the flag off unless the case is about the direction.
 
     Every candidate here carries the same subject, and it is deliberate: what
     the ordering compares is the action, so a builder that let the candidate's
@@ -628,7 +716,8 @@ def _a_candidate_answered_by(identity: ActionIdentity | None,
     return WhatWouldBeTried(
         candidate=a_hypothesis(subject=DONT_CARE_SUBJECT, confidence=confidence),
         identity=identity,
-        experiment=Experiment(identity) if identity is not None else None,
+        experiment=(_the_experiment(identity, switched_on=switches_on)
+                    if identity is not None else None),
         ends_the_trying=False
     )
 
@@ -693,9 +782,23 @@ def _it_was_reordered_on(incident_id: str) -> Assertion[Reordering]:
     return assertion
 
 
+def _the_experiment(identity: ActionIdentity,
+                    *,
+                    took_away: str | None = None,
+                    switched_on: bool) -> Experiment:
+    """`identity`'s experiment, with the direction where it is a flag's revert."""
+    return Experiment(identity, took_away=took_away,
+                      switched_on=(switched_on if identity.action_type == REVERT_FEATURE_FLAG
+                                   else None))
+
+
 def _what_moved_was(identity: ActionIdentity,
-                    took_away: str | None = None) -> Assertion[Reordering]:
-    expected = Experiment(identity, took_away)
+                    took_away: str | None = None,
+                    *,
+                    switched_on: bool = False) -> Assertion[Reordering]:
+    """`identity`'s experiment is what moved, a flag's revert switching it off unless the
+    case is about the direction."""
+    expected = _the_experiment(identity, took_away=took_away, switched_on=switched_on)
 
     def assertion(reordered: Reordering) -> bool:
         if reordered.moved != expected:

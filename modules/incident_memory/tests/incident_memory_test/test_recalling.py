@@ -521,6 +521,35 @@ def test_a_record_kept_before_shapes_were_recorded_is_read_as_the_first_shape() 
 
 
 @pytest.mark.unit
+def test_a_flag_s_revert_kept_before_its_direction_was_is_recalled_with_none() -> None:
+    # As the second shape kept one: that the flag was reverted, and not which way. It is
+    # still told, and no later revert is known to be the same.
+    reverting_the_flag = ActionIdentity(action_type=REVERT_FEATURE_FLAG,
+                                        subject="new-checkout-flow")
+    the_incident = a_remembered_incident(tried=[(reverting_the_flag, Verdict.REFUTED)])
+    as_the_second_shape_kept_it = the_incident.model_dump(
+        mode="json", exclude={"tried": {"__all__": {"switched_on"}}}
+    )
+
+    Scenario() \
+        .given(
+            a_store := _a_store_answering([
+                Hit(id="0", score=DONT_CARE_SCORE,
+                    payload={RECORD_FIELD: as_the_second_shape_kept_it,
+                             SHAPE_FIELD: FIRST_SHAPE + 1})
+            ])
+        ) \
+        .when(
+            lambda: [(attempt.identity, attempt.experiment)
+                     for incident in recalled(a_store, DONT_CARE_VECTOR,
+                                              service=DONT_CARE_SERVICE, limit=DONT_CARE_LIMIT,
+                                              floor=DONT_CARE_FLOOR)
+                     for attempt in incident.tried]
+        ) \
+        .then(the_answer_was([(reverting_the_flag, None)]))
+
+
+@pytest.mark.unit
 def test_a_rollback_kept_before_its_revision_was_is_recalled_with_none() -> None:
     # As the first shape kept one: that the service was rolled back, and not from what.
     # It is still told, and no later rollback is known to be the same.

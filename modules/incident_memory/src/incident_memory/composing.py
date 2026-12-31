@@ -88,8 +88,9 @@ def _what_the_attempt_was_worth(action: TakenAction) -> WhatWasTried | None:
     kind this Argus no longer has.
 
     A rollback whose row does not hold what it found running is kept with no
-    revision: what it was worth is still told, and no later rollback is matched
-    with it.
+    revision, and a flag's revert whose row does not hold where it found the flag
+    with no direction: what it was worth is still told, and nothing later is
+    matched with it.
     """
     if not action.subject:
         return None
@@ -107,4 +108,5 @@ def _what_the_attempt_was_worth(action: TakenAction) -> WhatWasTried | None:
     experiment = the_experiment_recorded(action)
 
     return WhatWasTried(identity=identity, verdict=outcome,
-                        took_away=experiment.took_away if experiment is not None else None)
+                        took_away=experiment.took_away if experiment is not None else None,
+                        switched_on=experiment.switched_on if experiment is not None else None)

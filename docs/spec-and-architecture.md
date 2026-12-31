@@ -818,7 +818,7 @@ One collection per embedding model, one record per finished incident in each:
 {
   incident_id, embedding(described_as),
   service, alert_name,
-  tried: [ { identity: { action_type, subject }, verdict, took_away }, ... ]
+  tried: [ { identity: { action_type, subject }, verdict, took_away, switched_on }, ... ]
 }
 ```
 
@@ -826,7 +826,7 @@ One collection per embedding model, one record per finished incident in each:
 
 **An action is identified by its kind and its subject together, never by either alone.** The subject alone cannot tell a flag reverted from a service restarted, and those are different evidence about the same cause; the kind alone says nothing about blast radius, since restarting one service is no licence to restart another. The pair is what the walk compares within an incident (§13).
 
-**Memory compares the experiment: the identity and, for a rollback, the revision it took away.** Every rollback of a service has one identity, whichever deployment it took away, and one incident rolls a service back once, so within it the pair is enough. Months apart it is not: that returning one deployment did not help says nothing about returning another. `took_away` is that revision - the one the rollback found running, as the action's row keeps it, and, before the fact, the newest deployment the round read. Where it is not known, on either side, nobody can say that the two are the same rollback: the record is kept and told, and matches nothing.
+**Memory compares the experiment: the identity and, for a rollback, the revision it took away, or, for a flag's revert, the way it switched the flag.** Every rollback of a service has one identity, whichever deployment it took away, and every revert of a flag has one, whether it switched the flag on or off; one incident rolls a service back once and puts a flag back once, so within it the pair is enough. Months apart it is not: that returning one deployment did not help says nothing about returning another, and that switching a flag off did not help says nothing about switching it on. `took_away` is that revision - the one the rollback found running, as the action's row keeps it, and, before the fact, the newest deployment the round read. `switched_on` is that direction - the opposite of where the revert found the flag, as the action's row keeps it, and, before the fact, what the action would set. Where either is not known, on either side, nobody can say that the two are the same experiment: the record is kept and told, and matches nothing.
 
 Every incident that ends is recorded, not only a resolved one. An escalation after three refutations is the more informative of the two: it says three actions were taken and the service stayed broken, which is exactly what the ordering rule below consumes. An incident where no attempt reached a verdict on an action it can identify writes no record - its content would be empty.
 
@@ -1299,8 +1299,9 @@ alone answers a different question: the subject alone cannot tell a flag put
 back from a service restarted, and the kind alone says nothing about blast
 radius, since restarting one service is no licence to restart another. Written
 as two comparisons, either could be dropped by an edit and the limit would go on
-looking like one. Long-term memory compares it across incidents too, and for a
-rollback the revision it took away beside it (§11.2).
+looking like one. Long-term memory compares it across incidents too, and beside it, for a
+rollback, the revision it took away and, for a flag's revert, the way it switched the flag
+(§11.2).
 
 **A mitigation that can go further as well as again is bounded twice.** That
 an incident takes one action on one subject once bounds how many times;

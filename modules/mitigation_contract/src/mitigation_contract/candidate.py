@@ -40,7 +40,7 @@ class WhatWouldBeTried(BaseModel):
     `experiment` is what memory matches, and `identity` what the walk matches
     within the incident. It is `None` where the identity is, and for a rollback
     where no deployment was read: the service would be rolled back all the same,
-    and from which revision nobody knows.
+    and from which revision nobody knows. A flag's says which way it would be switched.
 
     `ends_the_trying` is whether the gate would end the walk's trying at this
     candidate rather than pass on to the next, so that whatever sits behind it

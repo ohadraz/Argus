@@ -1165,6 +1165,32 @@ def test_an_action_an_earlier_incident_refuted_is_tried_last(investigate: MagicM
 
 
 @pytest.mark.unit
+def test_a_flag_an_earlier_incident_switched_the_other_way_keeps_its_place(
+    investigate: MagicMock
+) -> None:
+    # Switching it on did not help then, and what this incident asks for is switching it off.
+    an_investigating_incident = _an_investigating_incident()
+
+    Scenario() \
+        .given(
+            calling(lambda: _the_investigation_returned(
+                investigate,
+                a_candidate_blaming(an_investigating_incident.incident_id, SOME_FLAG),
+                a_candidate_blaming(an_investigating_incident.incident_id, ANOTHER_FLAG)
+            ))
+        ) \
+        .when(
+            lambda: investigator_node(an_investigating_incident, investigate=investigate,
+                                      **_run_with(
+                                          recall_similar=_an_earlier_incident_that_refuted(
+                                              reverting(SOME_FLAG), switched_on=True
+                                          )
+                                      ))
+        ) \
+        .then(_the_candidates_are_about([SOME_FLAG, ANOTHER_FLAG]))
+
+
+@pytest.mark.unit
 def test_a_restart_an_earlier_incident_refuted_demotes_a_leak_worded_otherwise(
     investigate: MagicMock
 ) -> None:
@@ -2219,10 +2245,13 @@ def _the_platform_cannot_be_reached(fetch_deployments: MagicMock) -> None:
 def _an_earlier_incident_that_refuted(
     identity: ActionIdentity,
     incident_id: str = "3f2b1a09-0000-4000-8000-00000000000a",
-    took_away: str | None = None
+    took_away: str | None = None,
+    *,
+    switched_on: bool = False
 ) -> ports.RecallSimilar:
     """Memory holding one incident that took this action and did not recover -
-    a rollback, with the revision it `took_away`.
+    a rollback, with the revision it `took_away`, and a flag's revert, with whether
+    the flag was `switched_on`: off, as what is undone here is a flag switched on.
 
     Everything a search would have needed to find it is arbitrary: the search
     already happened by the time a walk reads one, and what it reads is the
@@ -2237,7 +2266,7 @@ def _an_earlier_incident_that_refuted(
                 service=SOME_SERVICE,
                 alert_name="HighErrorRate",
                 tried=[WhatWasTried(identity=identity, verdict=Verdict.REFUTED,
-                                    took_away=took_away)]
+                                    took_away=took_away, switched_on=switched_on)]
             )
         ]
 

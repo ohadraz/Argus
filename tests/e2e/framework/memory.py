@@ -80,7 +80,9 @@ def that_flag_was_tried_before_and_did_not_help() -> None:
                         identity=ActionIdentity(
                             action_type=REVERT_FEATURE_FLAG, subject=THE_DEMO_FLAG
                         ),
-                        verdict=Verdict.REFUTED
+                        verdict=Verdict.REFUTED,
+                        # Off, as the case's own revert switches it: the same experiment.
+                        switched_on=False
                     )
                 ]
             )

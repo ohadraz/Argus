@@ -23,8 +23,10 @@ class WhatWasTried(BaseModel):
     has to know which thing was done to it.
 
     `took_away` is the revision a rollback undid: `None` for every other kind, and
-    for a rollback nobody recorded it of, as in a record kept before this was. What
-    a later walk is compared against is the two together (`experiment`): it asks
+    for a rollback nobody recorded it of, as in a record kept before this was.
+    `switched_on` is the same of a flag's revert: whether it left the flag on or off,
+    since one that did not help says nothing of switching the flag the other way. What
+    a later walk is compared against is all of it together (`experiment`): it asks
     what it would do about a candidate and matches the answer here.
 
     Only a reached verdict is expressible here. `Verdict` also spells the two
@@ -38,10 +40,12 @@ class WhatWasTried(BaseModel):
     identity: ActionIdentity
     verdict: Verdict
     took_away: str | None = None
+    switched_on: bool | None = None
 
     @property
     def experiment(self) -> Experiment | None:
         """What this was, to be compared with what another incident ran or would run -
-        `None` for a rollback of no recorded revision, which nobody can say is the same
-        as another."""
-        return an_experiment(self.identity, self.took_away)
+        `None` for a rollback of no recorded revision and for a revert of no recorded
+        direction, which nobody can say is the same as another."""
+        return an_experiment(self.identity, took_away=self.took_away,
+                             switched_on=self.switched_on)

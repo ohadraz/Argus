@@ -3533,7 +3533,8 @@ def test_an_action_carries_what_it_came_to_on_each_earlier_incident_that_tried_i
             recalled=[
                 RecalledIncident(incident_id=the_earlier_incident,
                                  tried=[WhatWasTried(identity=this_action,
-                                                     verdict=Verdict.REFUTED)]),
+                                                     verdict=Verdict.REFUTED,
+                                                     switched_on=False)]),
                 RecalledIncident(incident_id=another_earlier_incident,
                                  tried=[WhatWasTried(identity=another_action,
                                                      verdict=Verdict.CONFIRMED)])])
@@ -3552,6 +3553,41 @@ def test_an_action_carries_what_it_came_to_on_each_earlier_incident_that_tried_i
         ) \
         .then(
             the_answer_was([[Verdict.REFUTED]])
+        )
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("switched_on", "tried_before"), [
+    (False, [Verdict.REFUTED]), (True, []), (None, [])
+], ids=["the same way", "the other way", "nobody recorded which"])
+def test_a_flag_was_reverted_before_only_where_it_was_switched_the_same_way(
+    *, switched_on: bool | None, tried_before: list[Verdict]
+) -> None:
+    # Said of switching it the other way, "Argus had also reverted it" would tell a reader
+    # that what was done here had been tried.
+    what_the_earlier_incident_tried = WhatWasTried(
+        identity=ActionIdentity(action_type=REVERT_FEATURE_FLAG, subject=SOME_FLAG),
+        verdict=Verdict.REFUTED, switched_on=switched_on
+    )
+
+    Scenario() \
+        .given(
+            an_incident := _an_incident_that_attempted(
+                _an_action_taken(REVERT_FEATURE_FLAG, Verdict.CONFIRMED,
+                                 FlagUndo(flag=SOME_FLAG, was_enabled=True)),
+                followed_by=[SimilarIncidentsRecalled(
+                    incident_id=DONT_CARE_INCIDENT_ID,
+                    recalled=[RecalledIncident(incident_id=new_id(),
+                                               tried=[what_the_earlier_incident_tried])]
+                )]
+            )
+        ) \
+        .when(
+            lambda: [action.tried_before
+                     for action in gather_evidence(DONT_CARE_INCIDENT_ID, an_incident).actions]
+        ) \
+        .then(
+            the_answer_was([tried_before])
         )
 
 

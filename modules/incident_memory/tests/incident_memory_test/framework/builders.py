@@ -44,7 +44,8 @@ DONT_CARE_DESCRIPTION = "checkout began failing after a flag was switched on"
 
 # Both fixed, and neither read by anything under test. An action's moment and
 # the tier it was taken at belong to the incident record; a memory of what was
-# tried keeps the subject, the verdict and what a rollback took away, and nothing else.
+# tried keeps the subject, the verdict, what a rollback took away and which way a flag was
+# switched, and nothing else.
 DONT_CARE_MOMENT = datetime(2026, 8, 30, 10, 14, tzinfo=UTC)
 
 # What the investigation concluded, where a test is about something else. It is
@@ -126,12 +127,16 @@ def an_identity(subject: str,
 def a_remembered_incident(incident_id: str = SOME_INCIDENT,
                           tried: list[tuple[ActionIdentity, Verdict]] | None = None,
                           service: str = DONT_CARE_SERVICE,
-                          took_away: str | None = None) -> RememberedIncident:
+                          took_away: str | None = None,
+                          *,
+                          switched_on: bool | None = False) -> RememberedIncident:
     """One past incident, as long-term memory holds it.
 
     What an ordering reads is `tried` and nothing else, so everything a search
     would have needed to find this record is fixed here. `took_away` is the
     revision that what it tried undid, for an incident that tried a rollback.
+    `switched_on` is read of a flag's revert alone, and says off unless a case is
+    about the direction, as `test_ordering.py`'s candidates do.
     """
     return RememberedIncident(
         incident_id=incident_id,
@@ -139,7 +144,8 @@ def a_remembered_incident(incident_id: str = SOME_INCIDENT,
         service=service,
         alert_name=DONT_CARE_ALERT_NAME,
         tried=[
-            WhatWasTried(identity=identity, verdict=verdict, took_away=took_away)
+            WhatWasTried(identity=identity, verdict=verdict, took_away=took_away,
+                         switched_on=switched_on)
             for identity, verdict in (tried if tried is not None else [])
         ]
     )
@@ -155,7 +161,7 @@ def an_action(subject: str | None,
     `verdict` is optional because a row with no outcome is a real state and one
     the composer has to answer for: the action was claimed and the walk stopped
     between taking it and saying what happened. `undo_descriptor` is what the
-    action left to put back, read of a rollback alone.
+    action left to put back, read of a rollback and of a flag's revert.
     """
     return TakenAction(
         id=new_id(),

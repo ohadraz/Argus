@@ -23,6 +23,7 @@ from mitigation_contract import (
     ActionIdentity,
     DeploymentRef,
     DeploymentRollbackUndo,
+    FlagUndo,
     Verdict,
 )
 
@@ -225,6 +226,34 @@ def test_a_rollback_is_filed_with_the_revision_it_took_away() -> None:
 
 
 @pytest.mark.unit
+@pytest.mark.parametrize("was_enabled", [True, False], ids=["found on", "found off"])
+def test_a_flag_s_revert_is_filed_with_the_way_it_switched_the_flag(*, was_enabled: bool) -> None:
+    # Two reverts of one flag are two experiments where one switched it off and the other
+    # on, and the record is the only place a later walk can read which this was.
+    some_flag = "new-checkout-flow"
+
+    Scenario() \
+        .given(
+            the_revert := an_action(some_flag, Verdict.REFUTED,
+                                    undo_descriptor=FlagUndo(flag=some_flag,
+                                                             was_enabled=was_enabled))
+        ) \
+        .when(lambda: a_memory_of(SOME_INCIDENT, an_alert(), [the_revert],
+                                  described_as=DONT_CARE_DESCRIPTION)) \
+        .then(_the_ways_it_remembers_are([not was_enabled]))
+
+
+@pytest.mark.unit
+def test_a_flag_s_revert_that_left_no_record_is_filed_with_no_direction() -> None:
+    # What it was worth is still said of it; which way it switched the flag nobody knows.
+    Scenario() \
+        .given(the_revert := an_action("new-checkout-flow", Verdict.REFUTED)) \
+        .when(lambda: a_memory_of(SOME_INCIDENT, an_alert(), [the_revert],
+                                  described_as=DONT_CARE_DESCRIPTION)) \
+        .then(_the_ways_it_remembers_are([None]))
+
+
+@pytest.mark.unit
 def test_a_rollback_that_left_no_record_is_filed_with_no_revision() -> None:
     # What it was worth is still said of it; which revision it took away nobody knows.
     some_service = "io-shop"
@@ -307,6 +336,23 @@ def _what_it_remembers_taken_away_is(
         if taken_away != expected:
             raise AssertionError(
                 f"Expected what each attempt took away to be {expected}, got {taken_away}."
+            )
+
+        return True
+
+    return assertion
+
+
+def _the_ways_it_remembers_are(
+    expected: list[bool | None]
+) -> Assertion[RememberedIncident | None]:
+    def assertion(remembered: RememberedIncident | None) -> bool:
+        switched_on = [attempt.switched_on for attempt in _a_record(remembered).tried]
+
+        if switched_on != expected:
+            raise AssertionError(
+                f"Expected whether each attempt switched its flag on to be {expected}, "
+                f"got {switched_on}."
             )
 
         return True

@@ -747,7 +747,8 @@ def _what_each_was_before(account: list[IncidentEvent]) -> dict[Experiment, list
     """Each experiment an earlier incident ran, with the verdict it reached on
     each incident that ran it - off the recalls this incident made, which
     carry what each earlier incident had tried when it was read. A rollback of
-    no recorded revision is left out: nobody can say which it was.
+    no recorded revision and a flag's revert of no recorded direction are left
+    out: nobody can say which it was.
 
     Once per earlier incident, by the last recall naming it: a walk recalls
     again each round, and the same incident found twice is one incident that
@@ -769,8 +770,9 @@ def _what_each_was_before(account: list[IncidentEvent]) -> dict[Experiment, list
 def _what_it_was_before(taken_action: TakenAction,
                         before: Mapping[Experiment, list[Verdict]]) -> list[Verdict]:
     """What this action came to on the earlier incidents that tried it -
-    matched as memory matches it, a rollback by the revision it took away too -
-    and nothing for a row that does not say which experiment it was."""
+    matched as memory matches it, a rollback by the revision it took away too and a
+    flag's revert by the way it switched the flag - and nothing for a row that does
+    not say which experiment it was."""
     experiment = the_experiment_recorded(taken_action)
     if experiment is None:
         return []

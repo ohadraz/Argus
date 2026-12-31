@@ -69,8 +69,9 @@ def demoting_what_was_refuted(candidates: Sequence[WhatWouldBeTried],
     help last time" is evidence the walk can act on.
 
     A rollback is matched by the revision it takes away as well, since rolling
-    back one deployment says nothing of another; one whose revision is not known,
-    here or in the record, matches nothing (`Experiment`).
+    back one deployment says nothing of another, and a flag's revert by the way it
+    switches the flag; one whose revision or direction is not known, here or in the
+    record, matches nothing (`Experiment`).
 
     A candidate that ends the trying stands where it is, refuted before or not,
     and each stretch between two of them is ordered by itself. Moving one back

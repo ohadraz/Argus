@@ -154,6 +154,11 @@ from_before_a_ceiling_was_recommended_raised: Final = as_it_stands(
 from_before_a_recalled_rollback_said_its_revision: Final = as_it_stands(
     "stored before a rollback an earlier incident tried said which revision it took away")
 
+# One that says none is of a direction nobody recorded. The release before would take a
+# revert either way for the same.
+from_before_a_recalled_revert_said_its_direction: Final = as_it_stands(
+    "stored before a flag's revert an earlier incident tried said which way it switched the flag")
+
 with_every_figure_reported: Final = as_it_stands(
     "stored before a minute of the metrics could lack its memory or its process's start")
 
@@ -294,7 +299,8 @@ STEPS_TAKEN: Final[Mapping[type[Event], tuple[Upcaster, ...]]] = {
                     with_the_candidate_it_never_numbered),
     ActionRecommended: (from_before_a_ceiling_was_recommended_raised,
                         with_the_candidate_it_never_numbered),
-    SimilarIncidentsRecalled: (from_before_a_recalled_rollback_said_its_revision,)
+    SimilarIncidentsRecalled: (from_before_a_recalled_rollback_said_its_revision,
+                               from_before_a_recalled_revert_said_its_direction)
 }
 
 # What each kind of event can hold, as one word that changes when that does
@@ -335,7 +341,7 @@ HELD_AT: Final[Mapping[str, tuple[int, str]]] = {
     "postmortem-written": (1, "1a5c9e29142f"),
     "executive-synopsis-written": (1, "04cdcf67498f"),
     "executive-synopsis-withheld": (1, "14070d42125f"),
-    "similar-incidents-recalled": (2, "69a74684817c"),
+    "similar-incidents-recalled": (3, "5989fbc6e98a"),
     "candidates-reordered": (1, "5f2a1c7229a0"),
     "incident-remembered": (1, "9c8aea0586c9"),
     "remembering-failed": (1, "72df52b61758"),

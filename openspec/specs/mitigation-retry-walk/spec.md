@@ -177,8 +177,9 @@ attempt in progress.
 
 Before the first action of each investigation round is proposed, the system SHALL search long-term memory for records of similar past incidents, and SHALL
 demote any candidate whose action - its kind, its subject and, for a rollback, the
-revision it took away - was taken in one of them and refuted. A rollback whose
-revision is not known, in the record or of the candidate, SHALL match no other. Where several of them judged the same action, the most
+revision it took away, or, for a flag's revert, the way it switched the flag - was taken in
+one of them and refuted. A rollback whose revision is not known, and a revert whose direction
+is not, in the record or of the candidate, SHALL match no other. Where several of them judged the same action, the most
 similar one SHALL decide. Candidates not demoted SHALL keep the model's ranking
 among themselves, and so SHALL the demoted ones.
 
@@ -191,7 +192,7 @@ it can be compared.
 #### Scenario: An action refuted on a similar incident is tried later
 
 - **GIVEN** an incident with two candidates, the model's first answered by
-  reverting a flag that a similar past incident reverted and was refuted on
+  reverting a flag that a similar past incident reverted the same way and was refuted on
 - **WHEN** the candidate order is fixed
 - **THEN** the other candidate is tried first
 
@@ -214,6 +215,20 @@ it can be compared.
 - **GIVEN** a candidate answered by rolling a service back, and a similar past
   incident whose record says that rolling it back was refuted and not which
   revision that took away
+- **WHEN** the candidate order is fixed
+- **THEN** it is not demoted
+
+#### Scenario: A flag switched the other way keeps its place
+
+- **GIVEN** a candidate answered by switching a flag on, and a similar past incident on
+  which switching the same flag off was refuted
+- **WHEN** the candidate order is fixed
+- **THEN** it is not demoted
+
+#### Scenario: A revert recorded with no direction demotes nothing
+
+- **GIVEN** a candidate answered by reverting a flag, and a similar past incident whose
+  record says that reverting it was refuted and not which way that switched the flag
 - **WHEN** the candidate order is fixed
 - **THEN** it is not demoted
 
