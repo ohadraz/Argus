@@ -878,6 +878,11 @@ class AnthropicLLMClient:
                 self._sleep(wait)
                 retries_made += 1
 
+                # Asked again after the pause, which may take longer than it was told to.
+                if self._now() >= deadline:
+                    raise OutOfTime("the agent's time ran out before the model could be asked "
+                                    "again") from failed
+
     def _request(self,
                  transcript: Transcript,
                  offered: list[ToolParam],

@@ -563,10 +563,21 @@ def _arguments_as_written(offer: ToolDefinition | None,
     file's contents, a search pattern or a path repaired as prose is no longer
     what the model asked for - and nothing would show it.
     """
-    prose = offer.prose if offer is not None else frozenset()
+    if offer is None:
+        return asked_for
 
-    return {name: _as_written(value) if name in prose else value
+    return {name: _as_written(value)
+            if name in offer.prose and not _is_json_text(offer, name, value) else value
             for name, value in asked_for.items()}
+
+
+def _is_json_text(offer: ToolDefinition, name: str, value: Any) -> bool:
+    """Whether `value` is the text of an array or an object the tool takes there. Its
+    escapes are JSON's own, read where the text is (`agent_runtime.fitting`): resolved
+    before that, an escaped quote ends the string it stands in."""
+    declared = offer.properties.get(name, {}).get(TYPE_KEY)
+
+    return isinstance(value, str) and isinstance(declared, str) and declared in _DECODED_AS
 
 
 def _as_written(value: Any) -> Any:

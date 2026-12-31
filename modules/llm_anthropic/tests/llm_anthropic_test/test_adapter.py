@@ -2517,18 +2517,20 @@ ASKED_AGAIN: Final = "model did not answer, asking again"
 
 class _Clock:
     """A monotonic clock that moves only when it is slept on or told to - the
-    adapter's `now` and `sleep`, and how long each attempt takes."""
+    adapter's `now` and `sleep`, and how long each attempt takes. Each sleep takes
+    `oversleeping` seconds more than it was asked for."""
 
-    def __init__(self) -> None:
+    def __init__(self, oversleeping: float = 0.0) -> None:
         self.reading = 0.0
         self.slept: list[float] = []
+        self._oversleeping = oversleeping
 
     def now(self) -> float:
         return self.reading
 
     def sleep(self, seconds: float) -> None:
         self.slept.append(seconds)
-        self.reading += seconds
+        self.reading += seconds + self._oversleeping
 
     def taking(self, seconds: float, then: object) -> Callable[..., object]:
         """An attempt that takes `seconds` and then answers, or raises, `then`."""
@@ -2722,6 +2724,27 @@ def test_a_retry_whose_wait_would_end_past_the_deadline_is_not_waited_for() -> N
         .then(
             all_of(_out_of_time(),
                    _slept(clock, []),
+                   _attempts_made(an_api, 1))
+        )
+
+
+@pytest.mark.unit
+def test_a_pause_that_took_longer_than_the_time_left_is_not_followed_by_another_try() -> None:
+    # A machine that was busy, or asleep, comes back late from the pause.
+    some_seconds_left = FIRST_WAIT * 2
+
+    Scenario() \
+        .given(
+            clock := _Clock(oversleeping=some_seconds_left),
+            an_api := _an_api_answering_each(clock, [(0.0, _unavailable()), (0.0, _an_answer())]),
+            a_client := _a_client(an_api, clock)
+        ) \
+        .when(
+            lambda: _what_was_raised_by(a_client, within=some_seconds_left)
+        ) \
+        .then(
+            all_of(_out_of_time(),
+                   _slept(clock, [FIRST_WAIT]),
                    _attempts_made(an_api, 1))
         )
 

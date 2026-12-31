@@ -18,12 +18,12 @@ import logging
 import threading
 import time
 from collections.abc import Callable
-from email.utils import parsedate_to_datetime
 from http import HTTPStatus
 from typing import Any, Final
 
 import httpx2
 from core import UNREADABLE, Stopwatch
+from http_applying import the_date_on
 
 logger = logging.getLogger(__name__)
 
@@ -40,10 +40,8 @@ MESSAGE_FIELD: Final = "message"
 NONE_REMAINING: Final = "0"
 A_RATE_LIMIT_IN_WORDS: Final = "rate limit"
 
-# When the requests of a primary limit are given back, in UTC epoch seconds, and
-# when GitHub wrote the answer that says so.
+# When the requests of a primary limit are given back, in UTC epoch seconds.
 RESET_HEADER: Final = "x-ratelimit-reset"
-DATE_HEADER: Final = "date"
 
 # The parameters a request's address carries, as the HTTP library takes them.
 _PARAMS_OPTION: Final = "params"
@@ -198,11 +196,11 @@ def _the_seconds_to_the_reset(answered: httpx2.Response) -> int | None:
 
     try:
         reset = int(answered.headers.get(RESET_HEADER, ""))
-        written = parsedate_to_datetime(answered.headers.get(DATE_HEADER, ""))
+        written = the_date_on(answered)
     except ValueError:
         return None
 
-    return reset - int(written.timestamp())
+    return None if written is None else reset - int(written.timestamp())
 
 
 def _said_again(answered: httpx2.Response, request: httpx2.Request) -> httpx2.Response:

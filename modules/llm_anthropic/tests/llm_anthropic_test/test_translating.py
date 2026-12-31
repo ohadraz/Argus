@@ -1325,6 +1325,40 @@ def test_a_character_escaped_inside_a_prose_argument_is_asked_for_as_that_charac
 
 
 @pytest.mark.unit
+@pytest.mark.parametrize(("declared", "as_text"), [
+    (ARRAY_TYPE, '["The page said \\u0022not found\\u0022 at 18:00."]'),
+    (OBJECT_TYPE, '{"said": "The page said \\u0022not found\\u0022 at 18:00."}')
+], ids=["an-array", "an-object"])
+def test_a_list_given_as_its_text_keeps_the_escapes_that_text_is_read_by(
+    declared: str, as_text: str
+) -> None:
+    # The model sometimes writes a list as one string of JSON, and it is read as JSON
+    # later. An escaped quote written out before that ends the string it stands in, and
+    # an answer that was right is one nobody can read.
+    assumptions = "assumptions"
+    a_write_up_tool = ToolDefinition(
+        name="submit_postmortem",
+        description=DONT_CARE_DESCRIPTION,
+        properties={assumptions: {TYPE_KEY: declared}},
+        required=[assumptions],
+        prose=frozenset({assumptions})
+    )
+
+    Scenario() \
+        .given(
+            a_message := _a_message_asking_for(
+                _a_tool_call(name=a_write_up_tool.name, arguments={assumptions: as_text})
+            )
+        ) \
+        .when(
+            lambda: to_turn(a_message, [a_write_up_tool])
+        ) \
+        .then(
+            _the_calls_ask_for({assumptions: as_text})
+        )
+
+
+@pytest.mark.unit
 def test_an_argument_not_declared_prose_keeps_what_looks_like_an_escape() -> None:
     # A file's contents, a search pattern, a path: arguments whose text is
     # code, where an escape is the code itself - a string literal naming a
