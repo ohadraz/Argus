@@ -8,9 +8,16 @@ four words means "it worked" is a reader that will one day match none of them.
 from __future__ import annotations
 
 import pytest
-from argus_testkit import Scenario, attempting
+from argus_testkit import Scenario, attempting, the_answer_was
 from core import new_id
-from incident_events import ActionRefused, VerdictReached
+from incident_events import (
+    ActionRefused,
+    AnchoredOnTheAlarm,
+    IncidentEvent,
+    RetrievalUnanswered,
+    VerdictReached,
+    the_minute_judged,
+)
 
 from incident_events_test.framework.assertions import it_was_refused
 
@@ -48,3 +55,28 @@ def test_a_refusal_is_one_of_the_reasons_the_gate_gives() -> None:
             "refusal": some_word_that_is_not_a_refusal
         }))) \
         .then(it_was_refused())
+
+
+SOME_MINUTE = "2026-08-30T10:14:00Z"
+DONT_CARE_READ = "the service's metrics"
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("event", "expected"), [
+    pytest.param(RetrievalUnanswered(incident_id=new_id(), what_was_asked=DONT_CARE_READ,
+                                     minute=SOME_MINUTE),
+                 SOME_MINUTE, id="a-look-at-a-verdict-s-minute"),
+    pytest.param(RetrievalUnanswered(incident_id=new_id(), what_was_asked=DONT_CARE_READ),
+                 None, id="an-investigation-s-read"),
+    pytest.param(AnchoredOnTheAlarm(incident_id=new_id(), minute=SOME_MINUTE),
+                 None, id="a-line-naming-a-minute-of-another-kind")
+])
+def test_only_a_look_taken_for_a_verdict_names_the_minute_it_was_taken_for(
+    event: IncidentEvent, expected: str | None
+) -> None:
+    # What a step run again keeps such a line by. A minute any other line names is
+    # its own, and a line kept for that would be said twice.
+    Scenario() \
+        .given(event) \
+        .when(lambda: the_minute_judged(event)) \
+        .then(the_answer_was(expected))

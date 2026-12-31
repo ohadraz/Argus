@@ -420,7 +420,7 @@ class ChangeUndone(Event):
 
 
 # What a step run again keeps of its account: every line up to the last of
-# these, or of a look that went unanswered (the kind below). An attempt is
+# these, or of a look that went unanswered (`the_minute_judged`). An attempt is
 # picked up from its claim, so the change it made, the looks it took, answered
 # or not, and the verdict it reached are not said a second time, and what led up
 # to them stands with them. Only an attempt says any of them, so every other
@@ -430,7 +430,12 @@ KINDS_A_STEP_RUN_AGAIN_KEEPS: Final[tuple[str, ...]] = tuple(
     for event in (ActionTaken, RecoveryChecked, VerdictReached)
 )
 
-# Kept as those are, but only where the line names the minute a verdict is
-# judged on: that is a look an attempt took and was not answered. An
-# investigation's read that went unanswered names none, and is asked again.
-KIND_KEPT_WHERE_IT_NAMES_A_MINUTE: Final[str] = stored_kind_of(RetrievalUnanswered)
+def the_minute_judged(event: Event) -> str | None:
+    """The minute of a verdict an unanswered look was taken for, or `None` for any
+    other line.
+
+    What such a look is kept by when its step is run again, as the kinds above are
+    kept by what they are: an attempt took it and was not answered. An
+    investigation's read that went unanswered names no minute, and is asked again.
+    """
+    return event.minute if isinstance(event, RetrievalUnanswered) else None

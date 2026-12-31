@@ -26,6 +26,8 @@ POSTMORTEM: Final = "postmortem"
 EXECUTIVE_SYNOPSIS: Final = "executive-synopsis"
 # The fix Code-Fix claimed before writing any of it.
 FIX_CLAIM: Final = "fix-claim"
+# A call Argus made out of its process: what was sent and what came back, together.
+RECORDED_CALL: Final = "recorded-call"
 
 
 def of_no_recorded_service(raw: Stored) -> Stored:
@@ -173,7 +175,8 @@ RECORD_SHAPES: Final = Shapes(upcasters={
                  with_no_flag_changed_only_since, with_no_service_back_first,
                  from_before_a_newer_deploy_refused, with_no_action_tried_too_often),
     EXECUTIVE_SYNOPSIS: (),
-    FIX_CLAIM: ()
+    FIX_CLAIM: (),
+    RECORDED_CALL: ()
 })
 
 # What each can hold, as one word that changes when that does (`argus_testkit.digests`),
@@ -185,5 +188,6 @@ HELD_AT: Final[Mapping[str, tuple[int, str]]] = {
     UNDO_DESCRIPTOR: (3, "a26e5837ebdc"),
     POSTMORTEM: (10, "950990b804da"),
     EXECUTIVE_SYNOPSIS: (1, "55d5a18a4419"),
-    FIX_CLAIM: (1, "a63010f6f5a1")
+    FIX_CLAIM: (1, "a63010f6f5a1"),
+    RECORDED_CALL: (1, "0acf45e32b41")
 }

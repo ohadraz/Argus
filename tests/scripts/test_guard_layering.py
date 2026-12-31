@@ -170,7 +170,9 @@ from scripts.layering.third_parties import (
 )
 from scripts.layering.tiers import (
     the_admissions_made_outside_the_walk,
+    the_stale_write_sides,
     the_write_sides_named_outside_the_write_tier,
+    the_write_sides_on_no_list,
 )
 from scripts.layering.transactions import (
     the_failures_caught_holding_a_connection,
@@ -1234,6 +1236,69 @@ def test_a_module_named_like_an_allowed_one_is_not_it(module: str) -> None:
             "from deployment_platform.argocd import ArgoCd")}) \
         .when(lambda: the_write_sides_named_outside_the_write_tier(sources)) \
         .then(_these_write_sides_are_refused([(module, 1)]))
+
+
+# A port that holds a write side built on its read side, an adapter answering each,
+# and the list that names the write one.
+A_PLATFORM_S_PORT = """
+class PlatformReads(Protocol):
+    def history(self, service: str) -> str: ...
+
+class PlatformWrites(PlatformReads, Protocol):
+    def make(self, change: str) -> str: ...
+"""
+AN_ADAPTER_OF_BOTH_SIDES = """
+class FluxReads:
+    def history(self, service: str) -> str: ...
+
+class Flux(FluxReads):
+    def make(self, change: str) -> str: ...
+"""
+A_PLATFORM_WITH_ITS_ADAPTER = {"platform.port": A_PLATFORM_S_PORT,
+                               "platform.flux.hosting": AN_ADAPTER_OF_BOTH_SIDES}
+THE_WRITE_PORT = "platform.PlatformWrites"
+NOTHING_LISTED: dict[str, frozenset[str]] = {}
+NO_PORT_LEFT_OUT: frozenset[str] = frozenset()
+
+
+@pytest.mark.unit
+def test_an_adapter_answering_a_write_port_and_on_no_list_is_reported() -> None:
+    # By the methods it has, one of them from what it is built on: it names no port,
+    # and the read side beside it is refused nowhere.
+    Scenario() \
+        .given(sources := A_PLATFORM_WITH_ITS_ADAPTER) \
+        .when(lambda: the_write_sides_on_no_list(sources, NOTHING_LISTED, NO_PORT_LEFT_OUT)) \
+        .then(the_answer_was([("platform.flux.hosting", "Flux", THE_WRITE_PORT)]))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("listed", "left_out"), [
+    pytest.param({"platform.flux": frozenset({"Flux"})}, NO_PORT_LEFT_OUT, id="it-is-listed"),
+    pytest.param(NOTHING_LISTED, frozenset({THE_WRITE_PORT}), id="no-tier-holds-its-port")
+])
+def test_an_adapter_answering_a_write_port_is_accepted_where_somebody_said_so(
+    listed: dict[str, frozenset[str]], left_out: frozenset[str]
+) -> None:
+    Scenario() \
+        .given(sources := A_PLATFORM_WITH_ITS_ADAPTER) \
+        .when(lambda: the_write_sides_on_no_list(sources, listed, left_out)) \
+        .then(the_answer_was([]))
+
+
+@pytest.mark.unit
+def test_a_listed_write_side_that_is_gone_is_reported() -> None:
+    # The adapter was replaced: the old name refuses nothing, and the one that took
+    # its place is held by nothing.
+    a_port_no_adapter_answers = "platform.QueueWrites"
+
+    Scenario() \
+        .given(sources := A_PLATFORM_WITH_ITS_ADAPTER) \
+        .when(lambda: the_stale_write_sides(
+            sources,
+            {"platform.flux": frozenset({"Flux"}), "platform.argocd": frozenset({"ArgoCd"})},
+            frozenset({THE_WRITE_PORT, a_port_no_adapter_answers})
+        )) \
+        .then(the_answer_was(["platform.QueueWrites", "platform.argocd.ArgoCd"]))
 
 
 # A library the walk runs, standing where a module reading the environment for

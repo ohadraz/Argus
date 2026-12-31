@@ -23,11 +23,21 @@ from typing import Any
 
 import psycopg
 import pytest
-from argus_testkit import Assertion, Scenario, all_of, calling
+from argus_testkit import (
+    Assertion,
+    Scenario,
+    all_of,
+    an_error_was_raised,
+    attempting,
+    calling,
+    the_answer_was,
+)
 from core import utc_now
 from core.models import Alert
 from core.replay import CallType, ReplayEntry
+from core.stored import NewerShape, Shapes, Stored
 from incident_record.repository import incidents, replay
+from incident_record.repository.shapes import RECORD_SHAPES, RECORDED_CALL
 from postgres import connect_from_env
 from pydantic import JsonValue
 
@@ -35,6 +45,11 @@ from incident_record_test.framework import no_column_is_empty, written_and_rolle
 from incident_record_test.framework.builders import an_incident_created_for
 
 SOME_MODEL = "claude-opus-5"
+SOME_INPUT_TOKENS = 9_501
+SOME_OUTPUT_TOKENS = 308
+
+# What a step of a later release makes of a call's answer.
+WHAT_A_STEP_WROTE = "as a later release words it"
 
 
 @pytest.mark.integration
@@ -176,6 +191,72 @@ def test_what_an_incident_spent_is_what_its_model_calls_read_and_wrote() -> None
 
 
 @pytest.mark.integration
+def test_what_an_incident_spent_does_not_rest_on_what_its_stored_answers_call_it() -> None:
+    # An older release's calls name the counts as it named them. Summed out of the
+    # answers, every one of them would count for nothing and the total would say so
+    # with confidence.
+    with connect_from_env() as conn:
+        incident_id = an_incident_created_for(conn, _an_alert())
+        an_entry_naming_no_count = _an_entry_for(incident_id, response={"text": "kukibuki"})
+
+        Scenario() \
+            .given(
+                calling(lambda: replay.record(conn, an_entry_naming_no_count))
+            ) \
+            .when(
+                lambda: replay.get_tokens_spent(conn, incident_id)
+            ) \
+            .then(
+                _what_was_spent_was(SOME_INPUT_TOKENS + SOME_OUTPUT_TOKENS)
+            )
+
+
+@pytest.mark.integration
+def test_a_call_written_in_an_older_shape_is_brought_up_before_it_is_read() -> None:
+    # Read with the shapes of a release one step on.
+    one_step_on = Shapes(upcasters={
+        RECORDED_CALL: [*RECORD_SHAPES.steps_of(RECORDED_CALL), _a_step_rewording_the_answer]
+    })
+
+    with connect_from_env() as conn:
+        incident_id = an_incident_created_for(conn, _an_alert())
+        an_entry = _an_entry_for(incident_id)
+
+        Scenario() \
+            .given(
+                calling(lambda: replay.record(conn, an_entry))
+            ) \
+            .when(
+                lambda: replay.get_by_incident(conn, incident_id, one_step_on)
+            ) \
+            .then(
+                the_answer_was([
+                    an_entry.model_copy(update={"response": {"said": WHAT_A_STEP_WROTE}})
+                ])
+            )
+
+
+@pytest.mark.integration
+def test_a_call_a_newer_release_wrote_is_refused_as_one() -> None:
+    a_later_shape = RECORD_SHAPES.current(RECORDED_CALL) + 1
+
+    with connect_from_env() as conn:
+        incident_id = an_incident_created_for(conn, _an_alert())
+
+        Scenario() \
+            .given(
+                calling(lambda: replay.record(conn, _an_entry_for(incident_id))),
+                calling(lambda: _every_call_marked_as_in(conn, a_later_shape))
+            ) \
+            .when(
+                attempting(lambda: replay.get_by_incident(conn, incident_id))
+            ) \
+            .then(
+                an_error_was_raised(NewerShape)
+            )
+
+
+@pytest.mark.integration
 def test_what_an_incident_spent_counts_nothing_for_the_tools_it_called() -> None:
     # A retrieval is a call out of the process and costs no tokens. Counted
     # here it would inflate every incident by however many windows it read,
@@ -226,6 +307,15 @@ def test_an_incident_that_called_no_model_spent_nothing_rather_than_nothing_know
             .then(
                 _what_was_spent_was(0)
             )
+
+
+def _a_step_rewording_the_answer(raw: Stored) -> Stored:
+    return ({**raw, "response": {"said": WHAT_A_STEP_WROTE}} if isinstance(raw, dict)
+            else raw)
+
+
+def _every_call_marked_as_in(conn: psycopg.Connection, shape: int) -> None:
+    conn.execute("UPDATE replay_log SET shape = %s", (shape,))
 
 
 def _an_alert() -> Alert:
@@ -313,7 +403,9 @@ def _an_entry_for(incident_id: str,
         call_type=CallType.LLM,
         target=SOME_MODEL,
         request=request if request is not None else {"dont": "care"},
-        response=response if response is not None else {"dont": "care"}
+        response=response if response is not None else {"dont": "care"},
+        input_tokens=SOME_INPUT_TOKENS,
+        output_tokens=SOME_OUTPUT_TOKENS
     )
 
 
@@ -361,6 +453,8 @@ def _a_model_call(incident_id: str,
         call_type=CallType.LLM,
         target=SOME_MODEL,
         request=dont_care_request,
+        input_tokens=input_tokens,
+        output_tokens=output_tokens,
         response={
             "text": dont_care_text,
             "tool_calls": dont_care_tool_calls,

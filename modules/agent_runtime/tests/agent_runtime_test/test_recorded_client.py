@@ -241,8 +241,47 @@ def test_a_call_that_produced_no_turn_still_records_what_it_cost() -> None:
         .then(
             all_of(
                 _the_failure_recorded_was(recorded, some_truncation),
-                _the_failure_recorded_cost(recorded, some_truncation.billed)
+                _the_failure_recorded_cost(recorded, some_truncation.billed),
+                _the_entry_says_it_spent(recorded, some_truncation.billed.input_tokens,
+                                         some_truncation.billed.output_tokens)
             )
+        )
+
+
+@pytest.mark.unit
+def test_a_call_is_recorded_with_what_it_read_and_wrote_beside_its_answer() -> None:
+    # Summed from there and not out of the answer, whose fields a later release may
+    # name otherwise.
+    a_turn = Turn(text="checking the logs first", tool_calls=[], input_tokens=9_501,
+                  output_tokens=308, cache_read_tokens=9_479, cache_write_tokens=0)
+
+    Scenario() \
+        .given(
+            recorded := a_recorder_that_keeps_what_it_is_given()
+        ) \
+        .when(
+            lambda: (_a_recorded_client(a_client_that_answers(a_turn), recorded)
+                     .converse(DONT_CARE_TRANSCRIPT, [_a_tool()]))
+        ) \
+        .then(
+            _the_entry_says_it_spent(recorded, a_turn.input_tokens, a_turn.output_tokens)
+        )
+
+
+@pytest.mark.unit
+def test_a_call_that_failed_before_the_model_could_say_is_recorded_as_having_no_count() -> None:
+    # Not as having spent nothing: nobody knows.
+    Scenario() \
+        .given(
+            recorded := a_recorder_that_keeps_what_it_is_given()
+        ) \
+        .when(
+            lambda: _what_was_raised_by(
+                _a_recorded_client(_a_client_that_fails(TimeoutError("no answer")), recorded)
+            )
+        ) \
+        .then(
+            _the_entry_says_it_spent(recorded, None, None)
         )
 
 
@@ -607,16 +646,33 @@ def _the_refusal_recorded_was_for(recorded: KeptEntries, category: str) -> Asser
     return assertion
 
 
+def _the_entry_says_it_spent(recorded: KeptEntries,
+                             input_tokens: int | None,
+                             output_tokens: int | None) -> Assertion[Any]:
+    def assertion(_result: Any) -> bool:
+        entry = recorded.only()
+
+        if (entry.input_tokens, entry.output_tokens) != (input_tokens, output_tokens):
+            raise AssertionError(
+                f"Expected the entry to say [{input_tokens}] tokens read and "
+                f"[{output_tokens}] written, got [{entry.input_tokens}] and "
+                f"[{entry.output_tokens}]."
+            )
+
+        return True
+
+    return assertion
+
+
 def _the_failure_recorded_cost(recorded: KeptEntries, billed: Turn) -> Assertion[Any]:
     """What a call that produced no turn was charged for producing nothing.
 
-    Under the same four keys a completed turn uses, because the same SQL reads
-    them: `get_tokens_spent` reads the counts out of the stored response,
-    and a failure filing them anywhere else would be a spend the incident's
-    own total cannot see. That total already has to agree with what the
-    budget charged, and since a truncated turn is now charged, a receipt
-    without these counts puts the two paths back into disagreement on exactly
-    the calls that cost the most and explain the least.
+    Under the same four keys a completed turn uses, and beside the answer as a
+    completed turn's are (`_the_entry_says_it_spent`): a failure filing them
+    anywhere else would be a spend the incident's own total cannot see. That total
+    already has to agree with what the budget charged, and since a truncated turn
+    is now charged, a receipt without these counts puts the two paths back into
+    disagreement on exactly the calls that cost the most and explain the least.
     """
     def assertion(_result: Any) -> bool:
         response = recorded.only().response

@@ -110,6 +110,12 @@ THE_WRITE_SIDES = {
     "flag_provider.unleash": frozenset({"Unleash", "UnleashSettings"}),
     "code_host.github": frozenset({"GitHub", "GitHubSettings"})
 }
+# The write ports no tier holds, each by its package and its name, and why an
+# adapter's answer to one is on no list. Reported stale the day no adapter answers it.
+WRITTEN_BY_NO_TIER: Mapping[str, str] = {
+    "chat_platform.ChatPlatformWrites": "tells a person something, and changes nothing in "
+                                        "the environment being fixed: the relay posts"
+}
 # Who may name one besides its own adapter: the write tier's root, which builds
 # every one. An allow-list rather than the read tier's modules forbidden, so a
 # root added later, or a library, is held with no list to keep.

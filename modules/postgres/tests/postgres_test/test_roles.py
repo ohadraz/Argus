@@ -71,6 +71,10 @@ NEVER_MADE_BY_ITS_PROCESS = [
 READING_THE_INDEX = "SELECT count(*) FROM repository_index"
 NOTHING_INDEXED = 0
 
+# What every process asks as it starts, and the one row Alembic keeps of it.
+HOW_FAR_THE_SCHEMA_WAS_TAKEN = "SELECT count(*) FROM alembic_version"
+ONE_REVISION = 1
+
 SOME_PASSWORD = "a password configured for one process"
 SOME_OTHER_PASSWORD = "a password nobody configured"
 
@@ -100,6 +104,22 @@ def test_a_process_is_refused_what_its_code_never_does(postgres: None,
         ) \
         .then(
             an_error_was_raised(psycopg.errors.InsufficientPrivilege)
+        )
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize("role", list(ProcessRole))
+def test_every_process_may_ask_how_far_the_schema_was_taken(postgres: None,
+                                                            *,
+                                                            role: ProcessRole) -> None:
+    # Asked by each as it starts, on the connection it is given: one that may not
+    # read the answer never starts, however far the database was taken.
+    Scenario() \
+        .when(
+            lambda: _made_as(role, HOW_FAR_THE_SCHEMA_WAS_TAKEN)
+        ) \
+        .then(
+            the_answer_was(expected=ONE_REVISION)
         )
 
 

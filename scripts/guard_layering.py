@@ -60,7 +60,9 @@ the settings holding the credential that does - in one module, so import-linter
 can only allow both or forbid both. Outside each adapter and the write tier's
 root, nothing names a write side, imports everything from its module, or reaches
 it as an attribute: a read tier built with one would hold a rollback, whatever
-its port is typed as.
+its port is typed as. The write sides are named in a list, so a class that answers
+a write port and is not on it is refused too, and so is a name on it that is gone:
+the adapter that replaced Argo CD's would otherwise be held by nothing.
 
 And it asks who files a call to a tool server in the replay log. Each tier's
 client files every call it had answered, through `core.replay.Receipts`, so

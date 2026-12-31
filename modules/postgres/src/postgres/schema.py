@@ -45,10 +45,9 @@ def _upgrade_to_head() -> None:
     Alembic is imported here rather than at the top of the module, because it is
     an extra: `argus-postgres[migrations]`. Everything else in this file - and
     `require_schema` in particular, which every service reaches on the way up -
-    asks the database whether the tables are there, which needs no migration
-    tool. Imported at module level it would be every service declaring a
-    dependency on Alembic in order to check that somebody else had already run
-    it.
+    asks the database how far it was taken, which needs no migration tool.
+    Imported at module level it would be every service declaring a dependency on
+    Alembic in order to check that somebody else had already run it.
     """
     from alembic import command
     from alembic.config import Config
@@ -62,52 +61,77 @@ class SchemaNotApplied(Exception):
     """What a process raises rather than run against a database nobody prepared."""
 
 
-type SchemaPresent = Callable[[psycopg.Connection], bool]
+type RevisionApplied = Callable[[psycopg.Connection], str | None]
 
 
-def schema_is_present(conn: psycopg.Connection) -> bool:
-    """Whether this database has had the schema applied to it.
+def revision_applied(conn: psycopg.Connection) -> str | None:
+    """How far down the chain this database has been taken: the revision it was
+    left at, or `None` where the chain never ran.
 
-    One table is asked after, because the DDL is applied as a single statement
-    in a single transaction: there is no state in which half of it exists, so a
-    second question would have exactly one possible answer.
+    Alembic's own record of it, written in the transaction that applied the
+    revision, so a revision it names is one whose every table is there. Asked of
+    that and not of a table: a table says that some revision ran and never which,
+    and a release that needs the next one would start on the one before it.
 
-    `to_regclass` rather than a query against the table, because a name that
-    resolves to nothing is an answer here and an error there - and an error
-    would have to be caught by class and matched by message to be told apart
-    from the database being unreachable, which is not the same problem at all.
+    `to_regclass` before the record is read, because a name that resolves to
+    nothing is an answer here and an error there - and an error would have to be
+    caught by class and matched by message to be told apart from the database
+    being unreachable, which is not the same problem at all.
 
     Read as a tuple whatever rows the connection hands out: a pool asks on one
     of its own, and the checkpointer's hand out rows by column name.
     """
     with conn.cursor(row_factory=tuple_row) as cursor:
-        cursor.execute(f"SELECT to_regclass('{_THE_WITNESS_TABLE}') IS NOT NULL")
+        cursor.execute(f"SELECT to_regclass('{_THE_CHAINS_RECORD}') IS NOT NULL")
+        there = cursor.fetchone()
+
+        if there is None or not there[0]:
+            return None
+
+        cursor.execute(f"SELECT version_num FROM {_THE_CHAINS_RECORD}")
         row = cursor.fetchone()
 
-    return bool(row is not None and row[0])
+    return str(row[0]) if row is not None else None
 
 
 def require_schema(conn: psycopg.Connection,
-                   present: SchemaPresent = schema_is_present) -> None:
-    """Refuses to go on against a database with no schema, naming the fix.
+                   applied: RevisionApplied = revision_applied) -> None:
+    """Refuses to go on against a database without the schema this release needs,
+    naming the fix.
 
     What every service reaches before it serves or drains anything - through
     `open_pool`, which asks before it hands a pool back, or `require_schema_at`
     where there is no pool. Argus applies its schema from a job of its own, so a
-    process that finds none has been started out of order rather than found a
-    fault - and the useful thing to say is the command, not the condition. `no
-    such table: incident`, arriving on whatever route is hit first, sends a
-    reader to the schema instead of to the job.
+    process that finds none, or an older one, has been started out of order
+    rather than found a fault - and the useful thing to say is the command, not
+    the condition. `no such table: incident`, arriving on whatever route is hit
+    first, sends a reader to the schema instead of to the job.
 
-    The asking is injected because whether the tables are there is a question
-    for a database and whether an answer of "no" is fatal is not. Only the first
-    needs a container.
+    A database further on than this release needs is accepted: the job runs
+    before the new release's processes start, and one of the old release's that
+    is restarted in between has to come back.
+
+    The asking is injected because how far a database was taken is a question
+    for a database and whether the answer is fatal is not. Only the first needs a
+    container.
     """
-    if not present(conn):
+    found = applied(conn)
+
+    if found is None:
+        raise SchemaNotApplied(f"this database has no Argus schema - {_WHAT_APPLIES_IT}")
+
+    if not _reaches(found, THE_REVISION_NEEDED):
         raise SchemaNotApplied(
-            f"this database has no Argus schema - apply it with "
-            f"`uv run python -m {_THE_JOB}`"
+            f"this database's schema is at revision {found}, and this release needs "
+            f"{THE_REVISION_NEEDED} - {_WHAT_APPLIES_IT}"
         )
+
+
+def _reaches(found: str, needed: str) -> bool:
+    """Whether a chain left at `found` has run `needed`. Argus numbers its
+    revisions in the order they run, so a revision that is no number is none of
+    its own: the database is another application's."""
+    return found.isdecimal() and int(found) >= int(needed)
 
 
 def apply_schema(work: UnitOfWork) -> None:
@@ -177,11 +201,14 @@ def reset_schema(work: UnitOfWork) -> None:
 # suite blocked behind a live one reports it while somebody is still watching.
 _SECONDS_TO_WAIT_FOR_A_LOCK: Final = 10
 
-# The table a process asks after to learn whether the schema is there. The first
-# one `001` declares and the one every other table hangs off, so a database that
-# has it has all of them. Not `alembic_version`, which says a chain ran and not
-# what it left.
-_THE_WITNESS_TABLE: Final = "incident"
+# The revision this release's statements need: the last of the chain it ships.
+# Raised in the change that adds a revision, and a case holds it to the chain's
+# end. Spelled here rather than read from the chain, which needs Alembic to read
+# and which no service installs.
+THE_REVISION_NEEDED: Final = "001"
+
+# Where Alembic writes down how far a database was taken, by its own name for it.
+_THE_CHAINS_RECORD: Final = "alembic_version"
 
 # Where the chain lives, found from this package rather than from a checkout -
 # `alembic.ini` says the same thing for the command line's benefit, and is the
@@ -198,3 +225,4 @@ _THE_LATEST_REVISION: Final = "head"
 # nothing: the session of that name drops the schema first, and the database a
 # process is refused by may be somebody else's.
 _THE_JOB: Final = "apps.schema"
+_WHAT_APPLIES_IT: Final = f"apply it with `uv run python -m {_THE_JOB}`"

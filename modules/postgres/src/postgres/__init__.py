@@ -29,7 +29,6 @@ from postgres.roles import ProcessRole, set_logins
 from postgres.run_state import RunState
 from postgres.schema import (
     SchemaNotApplied,
-    SchemaPresent,
     apply_schema,
     require_schema,
     reset_schema,
@@ -47,7 +46,6 @@ __all__ = [
     "ProcessRole",
     "RunState",
     "SchemaNotApplied",
-    "SchemaPresent",
     "StoreError",
     "StoreUnavailable",
     "UnitOfWork",

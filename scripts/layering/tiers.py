@@ -1,11 +1,27 @@
 """Who may admit an action, and who may name an adapter's write side."""
 import ast
 import sys
-from collections.abc import Mapping
+from collections.abc import Collection, Mapping
 
-from scripts.layering.lists import ADMIT, AUTONOMY, THE_WRITE_SIDES, WHO_MAY_ADMIT, WHO_MAY_WRITE
-from scripts.layering.reading import the_dotted_name_of, the_module_imported_by
+from scripts.layering.lists import (
+    ADMIT,
+    AUTONOMY,
+    THE_WRITE_SIDES,
+    WHO_MAY_ADMIT,
+    WHO_MAY_WRITE,
+    WRITTEN_BY_NO_TIER,
+)
+from scripts.layering.reading import (
+    the_dotted_name_of,
+    the_module_imported_by,
+    the_name_referred_to,
+)
 from scripts.layering.workspace import REPOSITORY, is_within, the_shipped_modules
+
+# Where a package writes its port down, and how a port's write side is named.
+_A_PORT_S_MODULE = ".port"
+_A_WRITE_PORT = "Writes"
+_A_PORT_S_BASE = "Protocol"
 
 
 def the_admissions_made_outside_the_walk(sources: Mapping[str, str]) -> list[tuple[str, int]]:
@@ -114,6 +130,119 @@ def the_write_sides_named_outside_the_write_tier(
     )
 
 
+def the_write_sides_on_no_list(
+    sources: Mapping[str, str],
+    listed: Mapping[str, frozenset[str]] = THE_WRITE_SIDES,
+    held_by_no_tier: Collection[str] = frozenset(WRITTEN_BY_NO_TIER)
+) -> list[tuple[str, str, str]]:
+    """Every class that answers a write port and is not on the list the rule above
+    refuses names by, as its module, its name and the port.
+
+    A write port is a protocol named `...Writes` in a package's `port` module, and a
+    class answers one that has every method the port and what it is built on ask for -
+    told by its methods because nothing else tells it: an adapter names no port, and
+    one that answers a read side as well passes the types wherever only that is
+    asked. The ports of `held_by_no_tier` are left out.
+
+    The settings holding the credential cannot be told so, and are the list's alone.
+    Empty where every write side is on it.
+    """
+    return sorted(
+        (module, name, port)
+        for port, answering in _the_answers_to_each_write_port(sources).items()
+        if port not in held_by_no_tier
+        for module, name in answering
+        if not any(is_within(module, {home}) and name in names
+                   for home, names in listed.items())
+    )
+
+
+def the_stale_write_sides(
+    sources: Mapping[str, str],
+    listed: Mapping[str, frozenset[str]] = THE_WRITE_SIDES,
+    held_by_no_tier: Collection[str] = frozenset(WRITTEN_BY_NO_TIER)
+) -> list[str]:
+    """Every name on the list that its adapter no longer declares, by adapter and
+    name, and every port held by no tier that no adapter answers: renamed or gone,
+    with an entry left that refuses nothing, or allows whatever takes its name next."""
+    declared = {(module, name) for module, classes in _the_classes_in(sources).items()
+                for name in classes}
+    answered = {port for port, answering in _the_answers_to_each_write_port(sources).items()
+                if answering}
+
+    return sorted(
+        [f"{home}.{name}" for home, names in listed.items() for name in names
+         if not any(name == each and is_within(module, {home}) for module, each in declared)]
+        + [port for port in held_by_no_tier if port not in answered]
+    )
+
+
+def _the_answers_to_each_write_port(
+    sources: Mapping[str, str]
+) -> dict[str, list[tuple[str, str]]]:
+    """Every write port, by its package and name, and the classes that have every
+    method it asks for, by module and name."""
+    classes = _the_classes_in(sources)
+    named: dict[str, list[ast.ClassDef]] = {}
+
+    for declared in classes.values():
+        for name, node in declared.items():
+            named.setdefault(name, []).append(node)
+
+    asked_for = {
+        f"{module.removesuffix(_A_PORT_S_MODULE)}.{name}": _the_methods_of(node, named)
+        for module, declared in classes.items() if module.endswith(_A_PORT_S_MODULE)
+        for name, node in declared.items()
+        if name.endswith(_A_WRITE_PORT) and _is_a_port(node)
+    }
+
+    return {
+        port: [(module, name) for module, declared in classes.items()
+               for name, node in declared.items()
+               if not _is_a_port(node) and methods <= _the_methods_of(node, named)]
+        for port, methods in asked_for.items()
+    }
+
+
+def _the_classes_in(sources: Mapping[str, str]) -> dict[str, dict[str, ast.ClassDef]]:
+    """The classes each module declares, by name. A module that does not parse is
+    left to ruff and mypy, which both say so first."""
+    found: dict[str, dict[str, ast.ClassDef]] = {}
+
+    for module, source in sources.items():
+        try:
+            tree = ast.parse(source)
+        except SyntaxError:
+            continue
+
+        found[module] = {node.name: node for node in tree.body
+                         if isinstance(node, ast.ClassDef)}
+
+    return found
+
+
+def _is_a_port(node: ast.ClassDef) -> bool:
+    return any(the_name_referred_to(base) == _A_PORT_S_BASE for base in node.bases)
+
+
+def _the_methods_of(node: ast.ClassDef,
+                    named: Mapping[str, list[ast.ClassDef]],
+                    seen: frozenset[str] = frozenset()) -> set[str]:
+    """What a class can be asked: its own methods, and those of every class of the
+    workspace it is built on, found by name."""
+    methods = {each.name for each in node.body
+               if isinstance(each, ast.FunctionDef | ast.AsyncFunctionDef)}
+
+    for base in node.bases:
+        name = the_name_referred_to(base)
+
+        if name is not None and name not in seen:
+            for built_on in named.get(name, []):
+                methods |= _the_methods_of(built_on, named, seen | {node.name, name})
+
+    return methods
+
+
 def _the_names_reached_in(source: str, importer: str, home: str,
                           names: frozenset[str]) -> list[int]:
     """The line of every place this source reaches one of `names` of `home`,
@@ -198,11 +327,27 @@ def only_the_walk_admits() -> None:
 
 def only_the_write_tier_writes() -> None:
     """Refuses a module other than an adapter and the write tier's root that
-    names the adapter's write side."""
+    names the adapter's write side, a write side the list of them leaves out, and a
+    name left on it by one that is gone."""
     modules = the_shipped_modules()
-    reached = the_write_sides_named_outside_the_write_tier(
-        {module: path.read_text(encoding="utf-8") for module, path in modules.items()}
-    )
+    sources = {module: path.read_text(encoding="utf-8") for module, path in modules.items()}
+    unlisted = the_write_sides_on_no_list(sources)
+    stale = the_stale_write_sides(sources)
+
+    if unlisted or stale:
+        print(
+            "\n".join([
+                *(f"{module}.{name} answers {port} and is not in THE_WRITE_SIDES: add it "
+                  f"with the settings that hold its credential"
+                  for module, name, port in unlisted),
+                *(f"{name} is listed and is no longer there: take it off THE_WRITE_SIDES "
+                  f"or WRITTEN_BY_NO_TIER" for name in stale)
+            ]),
+            file=sys.stderr
+        )
+        sys.exit(1)
+
+    reached = the_write_sides_named_outside_the_write_tier(sources)
 
     if reached:
         print(

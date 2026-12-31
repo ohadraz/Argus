@@ -58,10 +58,12 @@ SETTLING_POLL_SECONDS = 0.5
 # statement a moment later.
 _TRIES_THROUGH_A_DEADLOCK = 3
 
-# The one table that is not emptied. The rates are fetched from outside and
-# cached here, and they do not change between incidents - emptying them would
-# send the next incident back out to the source for the same figures.
-_KEPT_TABLES = ("exchange_rate",)
+# The tables that are not emptied. The rates are fetched from outside and cached
+# here, and they do not change between incidents - emptying them would send the
+# next incident back out to the source for the same figures. And how far the schema
+# was taken, which every service asks as it starts: emptied, one started again in
+# the middle of a run would refuse a database with every table in it.
+_KEPT_TABLES = ("exchange_rate", "alembic_version")
 
 # More records than one case's walks ever file, which is one per incident. Only
 # whether any are waiting is asked, and which ones is what a failure names.

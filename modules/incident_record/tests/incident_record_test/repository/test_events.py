@@ -773,9 +773,7 @@ def test_a_recorded_event_leaves_no_column_of_its_row_empty() -> None:
 
         def it_is_said_within_a_step() -> None:
             with within_step(SOME_STEP):
-                events.record(conn, AgentInvoked(
-                    incident_id=incident_id, agent=Actor.INVESTIGATOR
-                ))
+                events.record(conn, _a_look_unanswered(incident_id))
 
         Scenario() \
             .when(
@@ -846,6 +844,27 @@ def test_an_event_of_a_kind_this_release_does_not_publish_comes_back_as_newer() 
             ) \
             .when(lambda: events.get_since(conn, the_start, A_GENEROUS_BATCH)) \
             .then(_the_batch_holds([first.kind, NEWER, last.kind]))
+
+
+@pytest.mark.integration
+def test_a_look_unanswered_is_kept_whatever_its_stored_line_calls_the_minute() -> None:
+    # The line is an older release's, which named the field otherwise, and the step
+    # is run again by this one: a look taken back is on no record at all.
+    some_step = 4
+
+    with connect_from_env() as conn:
+        incident_id = incidents.create(conn, Alert(service="io-shop", alert_name="HighErrorRate"),
+                                       at=utc_now())
+        a_look_unanswered = _a_look_unanswered(incident_id)
+
+        Scenario() \
+            .given(
+                calling(lambda: _said_within(conn, some_step, a_look_unanswered)),
+                calling(lambda: _rewritten(conn, a_look_unanswered,
+                                           "payload = payload - 'minute'"))
+            ) \
+            .when(lambda: events.delete_by_step(conn, incident_id, some_step)) \
+            .then(the_answer_was(expected=0))
 
 
 @pytest.mark.integration

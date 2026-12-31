@@ -78,7 +78,7 @@ from mitigation import (
     what_else_changed,
 )
 from mitigation.autonomy import admit
-from narration import ArgusAddressSettings
+from narration import ArgusAddressSettings, the_incident_page
 from orchestrator import (
     ClosingPorts,
     Collaborators,
@@ -797,8 +797,8 @@ def _the_closing(connections: Connections,
         money=sources.money,
         client_for=lambda replay: build_llm_client(models.agents, replay, synopsis_written_under),
         judge_for=judging,
-        address_of=lambda incident_id: _the_page_of(settings.address.argus_base_url,
-                                                    incident_id),
+        address_of=lambda incident_id: the_incident_page(settings.address.argus_base_url,
+                                                         incident_id),
         recorder=recorder,
         # As the postmortem's: on a run's last try only.
         last_try=holding.on_its_last_try
@@ -861,9 +861,3 @@ def the_sources_for(settings: Configuration,
         bands=bands_filed(money.pay_bands, lookups,
                           working_hours_a_year=settings.costs.working_hours_a_year)
     )
-
-
-def _the_page_of(argus_at: str, incident_id: str) -> str:
-    """Where an incident's page is, as somebody outside Argus reaches it - or,
-    where nobody configured that, as Argus's own pages address it."""
-    return f"{argus_at.rstrip('/')}/incidents/{incident_id}"

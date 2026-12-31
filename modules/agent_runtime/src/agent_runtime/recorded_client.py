@@ -114,10 +114,12 @@ class RecordedLLMClient:
         try:
             turn = self._client.converse(transcript, tools, within=within)
         except Exception as error:
-            self._record(conversation, request=asked, response=_what_went_wrong(error))
+            self._record(conversation, request=asked, response=_what_went_wrong(error),
+                         billed=error.billed if isinstance(error, ModelDidNotAnswer) else None)
             raise
 
-        self._record(conversation, request=asked, response=turn.model_dump(mode="json"))
+        self._record(conversation, request=asked, response=turn.model_dump(mode="json"),
+                     billed=turn)
 
         return turn
 
@@ -134,15 +136,19 @@ class RecordedLLMClient:
     def _record(self,
                 conversation: list[Any],
                 request: dict[str, Any],
-                response: dict[str, Any]) -> None:
+                response: dict[str, Any],
+                billed: Turn | None) -> None:
         """Writes one call down, as a call to the model this client records,
         and keeps it as the call the next may continue - or none, where the
-        recorder did not take it."""
+        recorder did not take it. `billed` is the turn that says what the call read
+        and wrote, or `None` where it failed before the model could say."""
         written = self._replay.record(
             call_type=CallType.LLM,
             target=self._policy.model,
             request=request,
-            response=response
+            response=response,
+            input_tokens=billed.input_tokens if billed is not None else None,
+            output_tokens=billed.output_tokens if billed is not None else None
         )
 
         self._last = (written, conversation) if written is not None else None

@@ -6,12 +6,12 @@ import psycopg
 from core.stored import Shapes, Unreadable
 from incident_events import (
     EVENT_SHAPES,
-    KIND_KEPT_WHERE_IT_NAMES_A_MINUTE,
     KINDS_A_STEP_RUN_AGAIN_KEEPS,
     IncidentEvent,
     RecordedEvent,
     UnreadableEvent,
     parse_stored_event,
+    the_minute_judged,
 )
 from psycopg.types.json import Jsonb
 
@@ -37,8 +37,9 @@ def record(conn: psycopg.Connection, event: IncidentEvent) -> None:
     single-writer rule intact as this table arrives: the incident's own state
     keeps the one writer it already had, and the account gets one of its own.
 
-    The event is stored whole in `payload`; `kind`, `at` and `incident_id` are
-    lifted out beside it because they are what the table is read by. Nothing
+    The event is stored whole in `payload`; `kind`, `at`, `incident_id` and the
+    minute a look was taken for are lifted out beside it because they are what the
+    table is read by. Nothing
     reconstructs an event from those columns - `payload` is the record, and
     they are its index. Beside it too, the shape its kind is written in now,
     which is what a later release reads it as.
@@ -56,8 +57,8 @@ def record(conn: psycopg.Connection, event: IncidentEvent) -> None:
     with conn.cursor() as cursor:
         cursor.execute(
             "INSERT INTO incident_event "
-            "       (id, incident_id, kind, at, shape, payload, walk_step) "
-            "VALUES (%s, %s, %s, %s, %s, %s, %s)",
+            "       (id, incident_id, kind, at, shape, payload, minute_judged, walk_step) "
+            "VALUES (%s, %s, %s, %s, %s, %s, %s, %s)",
             (
                 event.id,
                 event.incident_id,
@@ -65,6 +66,7 @@ def record(conn: psycopg.Connection, event: IncidentEvent) -> None:
                 event.at,
                 EVENT_SHAPES.current(event.kind),
                 Jsonb(event.model_dump(mode="json")),
+                the_minute_judged(event),
                 the_current_step()
             )
         )
@@ -87,7 +89,7 @@ def delete_by_step(conn: psycopg.Connection, incident_id: str, step: int) -> int
     answers how many there were.
 
     Everything after the last of `KINDS_A_STEP_RUN_AGAIN_KEEPS`, or of a look
-    that went unanswered (`KIND_KEPT_WHERE_IT_NAMES_A_MINUTE`), and everything
+    that went unanswered (`the_minute_judged`), and everything
     where the step said none of them. An attempt is picked up from its claim, so
     the change it made, the looks it took, answered or not, and the verdict it
     reached are never said again: taken back, they would be on no record at all.
@@ -108,11 +110,9 @@ def delete_by_step(conn: psycopg.Connection, incident_id: str, step: int) -> int
             "       (SELECT max(seq) FROM incident_event "
             "         WHERE incident_id = %(incident_id)s AND walk_step = %(step)s "
             "           AND (kind = ANY(%(kept)s) "
-            "                OR kind = %(kept_with_a_minute)s "
-            "                   AND payload ->> 'minute' IS NOT NULL)), 0)",
+            "                OR minute_judged IS NOT NULL)), 0)",
             {"incident_id": incident_id, "step": step,
-             "kept": list(KINDS_A_STEP_RUN_AGAIN_KEEPS),
-             "kept_with_a_minute": KIND_KEPT_WHERE_IT_NAMES_A_MINUTE}
+             "kept": list(KINDS_A_STEP_RUN_AGAIN_KEEPS)}
         )
 
         return cursor.rowcount

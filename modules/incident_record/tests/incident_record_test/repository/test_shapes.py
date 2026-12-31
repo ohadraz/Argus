@@ -20,6 +20,7 @@ from argus_testkit import (
     what_it_holds,
 )
 from core.models import Alert
+from core.replay import ReplayEntry
 from core.stored import FIRST_SHAPE, Stored, up_to_date
 from fix_contract import ClaimedFix
 from incident_record.repository.shapes import (
@@ -30,6 +31,7 @@ from incident_record.repository.shapes import (
     HELD_AT,
     POSTMORTEM,
     RECORD_SHAPES,
+    RECORDED_CALL,
     UNDO_DESCRIPTOR,
 )
 from investigation_contract import Evidence
@@ -46,7 +48,8 @@ EVERY_KIND: dict[str, Any] = {
     UNDO_DESCRIPTOR: UndoDescriptor,
     POSTMORTEM: PostmortemDocument,
     EXECUTIVE_SYNOPSIS: ExecutiveSynopsisDocument,
-    FIX_CLAIM: ClaimedFix
+    FIX_CLAIM: ClaimedFix,
+    RECORDED_CALL: ReplayEntry
 }
 
 

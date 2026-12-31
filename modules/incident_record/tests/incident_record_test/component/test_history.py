@@ -207,7 +207,9 @@ def _a_model_call_spending(tokens: int, incident_id: str) -> None:
             call_type=CallType.LLM,
             target=DONT_CARE_MODEL,
             request={},
-            response={"input_tokens": tokens, "output_tokens": 0}
+            response={},
+            input_tokens=tokens,
+            output_tokens=0
         ))
 
 

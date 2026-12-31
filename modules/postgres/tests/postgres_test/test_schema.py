@@ -11,8 +11,8 @@ fact, because the audience for this failure is somebody's first run against a
 fresh database, and "no such table: incident" sends them reading the schema
 instead of running the job.
 
-Whether the tables are there is a question for the database; whether an answer
-of "no" is fatal is not. The asking is injected so that the second is stated
+How far a database was taken is a question for the database; whether that is far
+enough is not. The asking is injected so that the second is stated
 without needing the first. The asking itself is put to a real database once,
 for what only a database can show: that the answer is read the same whatever
 rows the connection it is asked on hands out.
@@ -23,10 +23,14 @@ run from wherever the database is, with nothing dropped on the way.
 
 from __future__ import annotations
 
+from pathlib import Path
 from unittest.mock import create_autospec
 
+import postgres
 import psycopg
 import pytest
+from alembic.config import Config
+from alembic.script import ScriptDirectory
 from argus_testkit import (
     Assertion,
     Scenario,
@@ -40,18 +44,22 @@ from argus_testkit import (
 from postgres import (
     DatabaseSettings,
     SchemaNotApplied,
-    SchemaPresent,
     apply_schema,
     connect,
     connect_from_env,
     require_schema,
-    reset_schema,
 )
-from postgres.schema import schema_is_present
+from postgres.schema import THE_REVISION_NEEDED, RevisionApplied, revision_applied
 from psycopg.rows import dict_row
 
-A_PREPARED_DATABASE = True
-A_DATABASE_WITH_NO_SCHEMA = False
+A_DATABASE_WITH_NO_SCHEMA = None
+
+# A chain's revisions as Argus numbers them, one before and one after what this
+# release needs.
+THE_REVISION_BEFORE = f"{int(THE_REVISION_NEEDED) - 1:03}"
+THE_REVISION_AFTER = f"{int(THE_REVISION_NEEDED) + 1:03}"
+# How Alembic names one it is left to name, as another application's chain does.
+A_REVISION_OF_ANOTHER_APPLICATION = "ae1027a6acf0"
 
 # The job itself, and not the development session of its name, which drops the schema
 # first.
@@ -71,9 +79,53 @@ def test_a_prepared_database_is_accepted() -> None:
             dont_care_connection := _a_connection()
         ) \
         .when(attempting(lambda: require_schema(
-            dont_care_connection, present=_answering(present=A_PREPARED_DATABASE)
+            dont_care_connection, applied=_answering(THE_REVISION_NEEDED)
         ))) \
         .then(_nothing_was_raised())
+
+
+@pytest.mark.unit
+def test_a_database_taken_further_than_the_release_needs_is_accepted() -> None:
+    # The job runs before a new release's processes start, and a process of the
+    # old one that is restarted in between has to come back.
+    Scenario() \
+        .given(
+            dont_care_connection := _a_connection()
+        ) \
+        .when(attempting(lambda: require_schema(
+            dont_care_connection, applied=_answering(THE_REVISION_AFTER)
+        ))) \
+        .then(_nothing_was_raised())
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("found", [THE_REVISION_BEFORE, A_REVISION_OF_ANOTHER_APPLICATION])
+def test_a_database_short_of_what_the_release_needs_is_refused(found: str) -> None:
+    # It has tables, and one of them may be the first this release would look for.
+    # A worker let through would take an incident and fail in the middle of it.
+    Scenario() \
+        .given(
+            dont_care_connection := _a_connection()
+        ) \
+        .when(attempting(lambda: require_schema(
+            dont_care_connection, applied=_answering(found)
+        ))) \
+        .then(all_of(
+            an_error_was_raised(SchemaNotApplied),
+            _the_refusal_names(found),
+            _the_refusal_names(THE_REVISION_NEEDED),
+            _the_refusal_names(THE_JOB)
+        ))
+
+
+@pytest.mark.unit
+def test_the_revision_a_release_needs_is_the_last_of_the_chain_it_ships() -> None:
+    # Two statements of one thing: a service cannot read the chain, which takes
+    # the migration tool, so it holds the number. A revision added without it
+    # leaves every process starting on the schema before.
+    Scenario() \
+        .when(_the_end_of_the_chain) \
+        .then(the_answer_was(expected=THE_REVISION_NEEDED))
 
 
 @pytest.mark.unit
@@ -86,7 +138,7 @@ def test_a_database_with_no_schema_is_refused() -> None:
             dont_care_connection := _a_connection()
         ) \
         .when(attempting(lambda: require_schema(
-            dont_care_connection, present=_answering(present=A_DATABASE_WITH_NO_SCHEMA)
+            dont_care_connection, applied=_answering(A_DATABASE_WITH_NO_SCHEMA)
         ))) \
         .then(all_of(
             an_error_was_raised(SchemaNotApplied),
@@ -103,7 +155,7 @@ def test_a_database_with_no_schema_is_refused_without_naming_what_would_empty_it
             dont_care_connection := _a_connection()
         ) \
         .when(attempting(lambda: require_schema(
-            dont_care_connection, present=_answering(present=A_DATABASE_WITH_NO_SCHEMA)
+            dont_care_connection, applied=_answering(A_DATABASE_WITH_NO_SCHEMA)
         ))) \
         .then(the_error_left_out(THE_TASK_RUNNER))
 
@@ -118,7 +170,7 @@ def test_the_database_asked_about_is_the_one_the_process_holds() -> None:
             the_connection := _a_connection()
         ) \
         .when(lambda: require_schema(
-            the_connection, present=_recording(asked_about, present=A_PREPARED_DATABASE)
+            the_connection, applied=_recording(asked_about, found=THE_REVISION_NEEDED)
         )) \
         .then(lambda _: _it_was_asked_about(asked_about, the_connection))
 
@@ -133,7 +185,7 @@ def test_the_schema_is_found_on_a_connection_handing_out_rows_by_name(postgres: 
             lambda: _asked_on_a_connection_handing_out_rows_by_name()
         ) \
         .then(
-            the_answer_was(expected=True)
+            the_answer_was(expected=THE_REVISION_NEEDED)
         )
 
 
@@ -141,13 +193,8 @@ def test_the_schema_is_found_on_a_connection_handing_out_rows_by_name(postgres: 
 def test_applying_the_schema_keeps_what_the_database_holds(a_clean_database: None) -> None:
     # What a deployment that keeps its data runs, against a database already at
     # the chain's head: there is nothing to apply, and nothing is taken away.
-    #
-    # Put at the head here rather than assumed to be: emptying the tables after
-    # a test empties Alembic's record of the chain with them, and a database
-    # whose record says nothing has run is one the chain is applied to again.
     Scenario() \
         .given(
-            calling(_a_database_at_the_chains_head),
             calling(lambda: _a_place_kept_for(SOME_READER, SOME_PLACE))
         ) \
         .when(
@@ -186,18 +233,15 @@ def _a_database_with_no_schema() -> None:
 
 def _the_schema_is_there() -> bool:
     with connect_from_env() as conn:
-        if not schema_is_present(conn):
-            raise AssertionError(
-                "Expected the schema to be there once it was applied to an empty "
-                "database, and the database has none."
-            )
+        found = revision_applied(conn)
+
+    if found != THE_REVISION_NEEDED:
+        raise AssertionError(
+            f"Expected the schema to be at revision [{THE_REVISION_NEEDED}] once it was "
+            f"applied to an empty database, and the database was at [{found}]."
+        )
 
     return True
-
-
-def _a_database_at_the_chains_head() -> None:
-    with connect_from_env() as conn:
-        reset_schema(conn)
 
 
 def _a_place_kept_for(reader: str, place: int) -> None:
@@ -229,10 +273,18 @@ def _the_place_kept_for(reader: str, is_still: int) -> Assertion[object]:
     return assertion
 
 
-def _asked_on_a_connection_handing_out_rows_by_name() -> bool:
+def _the_end_of_the_chain() -> str | None:
+    config = Config()
+    config.set_main_option("script_location",
+                           str(Path(postgres.__file__).parent / "migrations"))
+
+    return ScriptDirectory.from_config(config).get_current_head()
+
+
+def _asked_on_a_connection_handing_out_rows_by_name() -> str | None:
     with connect(DatabaseSettings(),
                  connection={"row_factory": dict_row}) as conn:
-        return schema_is_present(conn)
+        return revision_applied(conn)
 
 
 def _a_connection() -> psycopg.Connection:
@@ -242,17 +294,18 @@ def _a_connection() -> psycopg.Connection:
     return connection
 
 
-def _answering(*, present: bool) -> SchemaPresent:
+def _answering(found: str | None) -> RevisionApplied:
     """The database's answer, stated rather than asked for."""
-    return lambda _: present
+    return lambda _: found
 
 
-def _recording(asked_about: list[psycopg.Connection], *, present: bool) -> SchemaPresent:
+def _recording(asked_about: list[psycopg.Connection], *,
+               found: str | None) -> RevisionApplied:
     """The same answer, and a note of what it was asked about."""
-    def answer(connection: psycopg.Connection) -> bool:
+    def answer(connection: psycopg.Connection) -> str | None:
         asked_about.append(connection)
 
-        return present
+        return found
 
     return answer
 

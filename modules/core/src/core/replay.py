@@ -91,8 +91,10 @@ class ReplayEntry(BaseModel):
     What a call *cost* is deliberately not here. No API returns a price, so any
     figure would come from a rate card copied into this repo - correct until
     the vendor changes it, wrong silently afterwards, and wrong in a column
-    someone would later sum with confidence. The token counts inside `response`
-    are the durable fact; a price is a rate applied to them by whoever is
+    someone would later sum with confidence. The token counts are the durable fact,
+    said beside `response` as well as in it, so that what sums them reads no field
+    of a payload; `None` for a call to anything but a model, and for one that failed
+    before the model could say. A price is a rate applied to them by whoever is
     asking, at whatever the rate is then.
 
     `at` is taken here rather than accepted, as an event's is: the moment
@@ -109,6 +111,8 @@ class ReplayEntry(BaseModel):
     target: str
     request: dict[str, JsonValue]
     response: dict[str, JsonValue]
+    input_tokens: int | None = None
+    output_tokens: int | None = None
     at: datetime = Field(default_factory=utc_now)
 
 
@@ -185,14 +189,18 @@ class Replay:
                call_type: CallType,
                target: str,
                request: dict[str, JsonValue],
-               response: dict[str, JsonValue]) -> str | None:
+               response: dict[str, JsonValue],
+               *,
+               input_tokens: int | None = None,
+               output_tokens: int | None = None) -> str | None:
         """Writes down one call this incident made, answering the entry's id -
         or `None` where the recorder did not take it.
 
         Keyword arguments by shape rather than convention: four values of which
         two are dictionaries is exactly the signature a positional call gets
         subtly wrong, and a request stored as a response is a row that reads
-        correctly and replays nothing.
+        correctly and replays nothing. The two token counts are a model call's
+        alone, and are left out for any other.
 
         A request or a response that is not JSON is unrecorded too, as a
         recorder's refusal is: the entry that cannot hold it is built inside the
@@ -204,7 +212,9 @@ class Replay:
                 call_type=call_type,
                 target=target,
                 request=request,
-                response=response
+                response=response,
+                input_tokens=input_tokens,
+                output_tokens=output_tokens
             )
         except ValidationError:
             _say_unrecorded(call_type, target, self._incident_id)

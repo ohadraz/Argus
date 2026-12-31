@@ -39,8 +39,10 @@ from narration import (
     ShownRevision,
     a_candidate_cause,
     shown,
+    the_postmortem_page,
     the_pull_requests,
     the_revisions,
+    the_synopsis_file,
 )
 from postgres import StoreError
 
@@ -157,7 +159,7 @@ def _the_postmortem_page(argus_at: str, incident_id: str) -> Link | None:
     if not argus_at:
         return None
 
-    return Link(url=f"{argus_at.rstrip('/')}/incidents/{incident_id}/postmortem",
+    return Link(url=the_postmortem_page(argus_at, incident_id),
                 label=_READ_THE_POSTMORTEM)
 
 
@@ -167,7 +169,7 @@ def _the_synopsis_pdf(argus_at: str, incident_id: str) -> Link | None:
     if not argus_at:
         return None
 
-    return Link(url=f"{argus_at.rstrip('/')}/incidents/{incident_id}/synopsis.pdf",
+    return Link(url=the_synopsis_file(argus_at, incident_id),
                 label=_READ_THE_SYNOPSIS)
 
 

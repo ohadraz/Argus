@@ -5,6 +5,11 @@ here because both processes that write such a link - the relay, which posts to
 a channel, and the worker, which writes the synopsis - install this package, and
 what is said about an incident points at the same page whichever of them says
 it.
+
+And the three addresses themselves, which the web process serves and which are
+spelled here alone: a link is followed long after it is sent, so one written from
+a second spelling is a dead one the day a route is renamed. A case in the web
+pages' suite holds each to its route.
 """
 
 from __future__ import annotations
@@ -22,3 +27,19 @@ class ArgusAddressSettings(DeclaredSettings):
     # anyway. Empty means a message carries no link, which is a demo without
     # one rather than a broken one in a channel.
     argus_base_url: str = Field(default="")
+
+
+def the_incident_page(argus_at: str, incident_id: str) -> str:
+    """Where one incident is told as it goes. Under `argus_at`, or - where that is
+    empty - as Argus's own pages address it, as the two below are."""
+    return f"{argus_at.rstrip('/')}/incidents/{incident_id}"
+
+
+def the_postmortem_page(argus_at: str, incident_id: str) -> str:
+    """Where one incident's postmortem is read."""
+    return f"{the_incident_page(argus_at, incident_id)}/postmortem"
+
+
+def the_synopsis_file(argus_at: str, incident_id: str) -> str:
+    """Where one incident's executive synopsis is downloaded."""
+    return f"{the_incident_page(argus_at, incident_id)}/synopsis.pdf"

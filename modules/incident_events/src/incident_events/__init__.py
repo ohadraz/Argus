@@ -67,7 +67,6 @@ from incident_events.memory import (
     SimilarIncidentsRecalled,
 )
 from incident_events.mitigation import (
-    KIND_KEPT_WHERE_IT_NAMES_A_MINUTE,
     KINDS_A_STEP_RUN_AGAIN_KEEPS,
     ActionRecommended,
     ActionRefused,
@@ -81,6 +80,7 @@ from incident_events.mitigation import (
     PlatformUnavailable,
     RecoveryChecked,
     VerdictReached,
+    the_minute_judged,
 )
 from incident_events.publishing import Narrator, Publisher, publish
 from incident_events.stream import (
@@ -102,7 +102,6 @@ __all__ = [
     "ASKING_THE_FLAG_PROVIDER",
     "EVENT_SHAPES",
     "KINDS_A_STEP_RUN_AGAIN_KEEPS",
-    "KIND_KEPT_WHERE_IT_NAMES_A_MINUTE",
     "THE_CLAIM_WAS_NOT_IN_THE_WINDOW",
     "ActionRecommended",
     "ActionRefused",
@@ -163,6 +162,7 @@ __all__ = [
     "parse_stored_event",
     "publish",
     "stored_kind_of",
+    "the_minute_judged",
     "the_escalations",
     "when_it_was_taken"
 ]

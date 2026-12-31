@@ -350,6 +350,10 @@ CREATE TABLE IF NOT EXISTS incident_event (
     -- No default, so every writer says which shape it wrote.
     shape SMALLINT NOT NULL,
     payload JSONB NOT NULL,
+    -- The minute of a verdict an unanswered look was taken for, in a column of
+    -- its own for the reason an incident's rule is: a step run again keeps such
+    -- a line, and finds it by this. NULL for every other.
+    minute_judged TEXT,
     -- The step of the walk that said it (`IncidentState.steps`). NULL for a
     -- line said outside any step - intake, a person's words and endings, the
     -- worker escalating a walk that stopped - which no step run again takes
@@ -392,8 +396,17 @@ CREATE TABLE IF NOT EXISTS replay_log (
     incident_id UUID NOT NULL REFERENCES incident(id),
     call_type TEXT NOT NULL,
     target TEXT NOT NULL,
+    -- The shape both payloads were written in (core.stored). No default, so
+    -- every writer says which shape it wrote.
+    shape SMALLINT NOT NULL,
     request JSONB NOT NULL,
     response JSONB NOT NULL,
+    -- What a model read and wrote for this call, in columns of their own for the
+    -- reason an incident's rule is: what an incident spent is summed over them.
+    -- NULL for a call to anything else, and for one that failed before the model
+    -- could say.
+    input_tokens BIGINT,
+    output_tokens BIGINT,
     at TIMESTAMPTZ NOT NULL
 );
 
@@ -1119,6 +1132,9 @@ BEGIN
 
         EXECUTE 'GRANT USAGE ON SCHEMA ' || quote_ident(current_schema())
                 || ' TO ' || quote_ident(role_name);
+
+        -- How far the chain has run, which every process asks as it starts.
+        EXECUTE 'GRANT SELECT ON alembic_version TO ' || quote_ident(role_name);
     END LOOP;
 END
 $roles$;

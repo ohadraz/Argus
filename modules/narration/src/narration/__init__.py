@@ -16,7 +16,12 @@ Argus's pages are reached from outside - what every destination links back to,
 handed to each by its process's root.
 """
 
-from narration.addresses import ArgusAddressSettings
+from narration.addresses import (
+    ArgusAddressSettings,
+    the_incident_page,
+    the_postmortem_page,
+    the_synopsis_file,
+)
 from narration.candidates import a_candidate_cause
 from narration.clauses import as_a_clause
 from narration.clock import a_minute, a_moment, a_window, is_a_moment
@@ -104,13 +109,16 @@ __all__ = [
     "shorter_than_the_rules_wait",
     "shown",
     "the_detection_lesson_said",
+    "the_incident_page",
     "the_instants_in",
     "the_links_in",
     "the_messages_not_read_yet",
     "the_minutes_logged",
+    "the_postmortem_page",
     "the_pull_requests",
     "the_revisions",
     "the_short_forms",
+    "the_synopsis_file",
     "what_narrowed_reads_leave_out",
     "where_a_report_came_from"
 ]

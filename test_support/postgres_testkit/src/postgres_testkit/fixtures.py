@@ -75,11 +75,15 @@ def a_clean_database(postgres: None) -> Iterator[None]:
     What to empty is asked of the database instead of listed here. A list would
     be a second statement of the schema, and the day a table is added the suite
     would keep passing while quietly leaking its rows into the next test.
+
+    All but the migration chain's own record of how far it has run: emptied, the
+    database would be one no process starts on, with every table still in it.
     """
     yield
 
     with connect_from_env() as conn, conn.cursor() as cursor:
-        cursor.execute("SELECT tablename FROM pg_tables WHERE schemaname = 'public'")
+        cursor.execute("SELECT tablename FROM pg_tables WHERE schemaname = 'public' "
+                       "AND tablename <> 'alembic_version'")
         tables = [name for (name,) in cursor.fetchall()]
 
         if tables:
