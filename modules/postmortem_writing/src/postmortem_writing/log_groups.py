@@ -145,7 +145,7 @@ def the_groups_of(entries: Sequence[DatedEntry],
     each minute of a set after its first, which is on the day of the one
     before it or, read earlier on the clock, the day after.
     """
-    groups: dict[str, list[tuple[datetime, list[str]]]] = {}
+    groups: dict[str, list[_Logged]] = {}
     for entry in entries:
         groups.setdefault(_key_of(entry.text), []).append((entry.at,
                                                            A_NUMBER_LOGGED.split(entry.text)))
@@ -206,11 +206,15 @@ def _label_for(key: str) -> str:
     return LOG_GROUP_PREFIX + hashlib.sha1(key.encode()).hexdigest()[:_DIGEST_LENGTH]
 
 
+# One line of a group: when it was logged, and its text cut at its numbers.
+type _Logged = tuple[datetime, list[str]]
+
+
 class _Part(NamedTuple):
     """Some of a group's lines, and the cuts either side of them as their
     label says them: the one they follow, and the one they come before -
     `None` for an end of the group."""
-    lines: list[tuple[datetime, list[str]]]
+    lines: list[_Logged]
     follows: str | None = None
     precedes: str | None = None
 
@@ -219,7 +223,16 @@ class _Part(NamedTuple):
         return ", ".join(cut for cut in (self.follows, self.precedes) if cut is not None)
 
 
-def _said(occurrences: list[tuple[datetime, list[str]]],
+class _Sides(NamedTuple):
+    """A group's lines by which side of the stretch without metrics they were logged
+    on."""
+
+    before: list[_Logged]
+    inside: list[_Logged]
+    after: list[_Logged]
+
+
+def _said(occurrences: list[_Logged],
           metrics_stopped_at: datetime | None,
           metrics_resumed_at: datetime | None,
           acted_at: datetime | None,
@@ -240,11 +253,11 @@ def _said(occurrences: list[tuple[datetime, list[str]]],
     parts = [_Part(occurrences)]
 
     if metrics_stopped_at is not None:
-        before, inside, after = _parted(occurrences, metrics_stopped_at, metrics_resumed_at)
-        cut = [part for part in (_Part(before, precedes=_BEFORE_THE_STOP),
-                                 _Part(inside, follows=_AFTER_THE_STOP,
-                                       precedes=_BEFORE_THEY_RESUMED if after else None),
-                                 _Part(after, follows=_AFTER_THEY_RESUMED))
+        logged = _parted(occurrences, metrics_stopped_at, metrics_resumed_at)
+        cut = [part for part in (_Part(logged.before, precedes=_BEFORE_THE_STOP),
+                                 _Part(logged.inside, follows=_AFTER_THE_STOP,
+                                       precedes=_BEFORE_THEY_RESUMED if logged.after else None),
+                                 _Part(logged.after, follows=_AFTER_THEY_RESUMED))
                if part.lines]
         if len(cut) > 1:
             parts = cut
@@ -259,31 +272,27 @@ def _said(occurrences: list[tuple[datetime, list[str]]],
     return f"{message} - {whole}{and_after}", (0, len(message))
 
 
-def _parted(occurrences: list[tuple[datetime, list[str]]],
+def _parted(occurrences: list[_Logged],
             since: datetime,
-            until: datetime | None) -> tuple[list[tuple[datetime, list[str]]],
-                                             list[tuple[datetime, list[str]]],
-                                             list[tuple[datetime, list[str]]]]:
+            until: datetime | None) -> _Sides:
     """The lines logged before the minute `since` falls in, those logged from
     it up to `until`, and those logged at `until` or after - by
     `the_minute_inside`, as how far a group reaches is. Nothing after where the
     stretch never ended."""
-    before: list[tuple[datetime, list[str]]] = []
-    inside: list[tuple[datetime, list[str]]] = []
-    after: list[tuple[datetime, list[str]]] = []
+    sides = _Sides([], [], [])
     for each in occurrences:
         logged_at, _ = each
         if until is not None and logged_at >= until:
-            after.append(each)
+            sides.after.append(each)
         elif the_minute_inside(logged_at, since, until) is not None:
-            inside.append(each)
+            sides.inside.append(each)
         else:
-            before.append(each)
+            sides.before.append(each)
 
-    return before, inside, after
+    return sides
 
 
-def _the_minutes_after(occurrences: list[tuple[datetime, list[str]]],
+def _the_minutes_after(occurrences: list[_Logged],
                        acted_at: datetime) -> list[datetime]:
     """The distinct minutes, in order, of the lines logged later than
     `acted_at`."""
@@ -329,7 +338,7 @@ def _one_set_of(minutes: list[datetime], day: date) -> str:
     return said if minutes[0].date() == day else f"{said_as_a_day(minutes[0])} {said}"
 
 
-def _the_message_of(occurrences: list[tuple[datetime, list[str]]]) -> tuple[str, list[bool]]:
+def _the_message_of(occurrences: list[_Logged]) -> tuple[str, list[bool]]:
     """The message with the numbers that held every time written in and a `#`
     where they varied, and which of its numbers held."""
     first = occurrences[0][1]
@@ -345,7 +354,7 @@ def _the_message_of(occurrences: list[tuple[datetime, list[str]]]) -> tuple[str,
     return message, held
 
 
-def _a_part(occurrences: list[tuple[datetime, list[str]]],
+def _a_part(occurrences: list[_Logged],
             message: str,
             held: list[bool],
             day: date) -> str:
@@ -411,7 +420,7 @@ def _how_many_names(said: str, names: list[list[str]]) -> str:
     return f"{said} took {len({tuple(name) for name in names})} different values"
 
 
-def _how_often(occurrences: list[tuple[datetime, list[str]]], day: date) -> str:
+def _how_often(occurrences: list[_Logged], day: date) -> str:
     """How many times, and over which minutes, counting the first and the last.
 
     Every line counted: two replicas logging one failure in the same minute are
