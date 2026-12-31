@@ -35,10 +35,10 @@ have made it so. So the mode chooses the family of answers - undo the change -
 and the candidate's subject, confirmed against the record, chooses which.
 
 Nothing rather than a guess where the candidate names no recorded change, because
-a recommendation is still read and acted on by a person. The histories are read
-over a window of the walk's own, so a change in them can be one the Investigator
-never saw, and a rollback recommended for it sends somebody to undo a week of
-somebody else's work for a fault it may not have caused.
+a recommendation is still read and acted on by a person. A change in the
+histories can be one the Investigator never weighed, and a rollback recommended
+for it sends somebody to undo a week of somebody else's work for a fault it may
+not have caused.
 
 #### Scenario: A flag change at the onset is answered by the flag revert
 - **GIVEN** a candidate naming silent data corruption, and a flag history holding

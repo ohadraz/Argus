@@ -283,153 +283,107 @@ def test_what_is_known_of_the_incident_s_minutes_is_carried_to_the_gate(
 
 
 @pytest.mark.unit
-def test_the_flag_history_is_asked_at_an_onset_the_alert_stated(
-    investigate: MagicMock, fetch_flag_changes: MagicMock
-) -> None:
-    # The history the gate's action is chosen from, asked about the minute the
-    # incident began rather than about the present. For an alert raised by a
-    # check that runs weekly those are a week apart, and a window ending now
-    # reaches no flag at all - so Mitigation would name no action, and an
-    # incident whose whole point is an action nobody may take would escalate
-    # with nothing to recommend.
-    a_stated_onset = datetime(2026, 9, 22, 14, 10, tzinfo=UTC)
-    an_incident_found_by_a_check = an_incident_state(
-        Alert(
-            service=SOME_SERVICE,
-            alert_name="SpendTotalsDoNotReconcile",
-            stated_onset=a_stated_onset
-        ),
-        IncidentStatus.INVESTIGATING
-    )
-
-    Scenario() \
-        .given(
-            calling(lambda: _the_investigation_returned(
-                investigate, a_determined_hypothesis(
-                    an_incident_found_by_a_check.incident_id
-                )
-            ))
-        ) \
-        .when(
-            lambda: investigator_node(an_incident_found_by_a_check, investigate=investigate,
-                                      **_run_with(fetch_flag_changes=fetch_flag_changes))
-        ) \
-        .then(
-            assert_that(fetch_flag_changes).was_called_with(service=SOME_SERVICE,
-                                                            onset=a_stated_onset)
-        )
-
-
-@pytest.mark.unit
-def test_an_alert_that_states_no_onset_asks_the_flag_history_for_the_present(
-    investigate: MagicMock, fetch_flag_changes: MagicMock
-) -> None:
-    # The branch every existing incident takes. An alert that measured its own
-    # onset says nothing here, and the history is asked the question it has
-    # always been asked - what somebody just changed.
-    an_ordinary_incident = _an_investigating_incident()
-
-    Scenario() \
-        .given(
-            calling(lambda: _the_investigation_returned(
-                investigate, a_determined_hypothesis(an_ordinary_incident.incident_id)
-            ))
-        ) \
-        .when(
-            lambda: investigator_node(an_ordinary_incident, investigate=investigate,
-                                      **_run_with(fetch_flag_changes=fetch_flag_changes))
-        ) \
-        .then(
-            assert_that(fetch_flag_changes).was_called_with(
-                service=an_ordinary_incident.alert.service, onset=None
-            )
-        )
-
-
-@pytest.mark.unit
-def test_an_incident_none_of_whose_minutes_were_published_asks_the_flag_history_for_the_present(
-    investigate: MagicMock, fetch_flag_changes: MagicMock
-) -> None:
-    # A stated onset is ordinarily the minute the incident began, and the history
-    # is asked about it. Where the service published none of the incident's minutes
-    # it is instead the last reading there was - and what ended the readings is the
-    # change, so the change lies at or after that minute and a window ending
-    # there holds none of it. Mitigation is then handed an empty history and
-    # proposes nothing, on the one incident whose only mitigation is reverting
-    # the flag that blinded it.
-    a_stated_onset = datetime(2026, 9, 22, 14, 10, tzinfo=UTC)
-    an_incident_nothing_saw = an_incident_state(
-        Alert(
-            service=SOME_SERVICE,
-            alert_name="NoMetricsReceived",
-            stated_onset=a_stated_onset
-        ),
-        IncidentStatus.INVESTIGATING
-    )
-
-    Scenario() \
-        .given(
-            calling(lambda: _the_investigation_said_of_the_minutes(
-                investigate, MinutesSinceTheOnset.NONE_PUBLISHED,
-                a_determined_hypothesis(
-                    an_incident_nothing_saw.incident_id
-                )
-            ))
-        ) \
-        .when(
-            lambda: investigator_node(an_incident_nothing_saw, investigate=investigate,
-                                      **_run_with(fetch_flag_changes=fetch_flag_changes))
-        ) \
-        .then(
-            assert_that(fetch_flag_changes).was_called_with(service=SOME_SERVICE, onset=None)
-        )
-
-
-@pytest.mark.unit
-@pytest.mark.parametrize(("minutes", "asked_up_to_the_onset"), [
-    (MinutesSinceTheOnset.NOT_READ, True),
-    (MinutesSinceTheOnset.NONE_PUBLISHED, False)
-], ids=["not-read", "none-published"])
-def test_both_histories_are_asked_at_the_stated_onset_unless_the_readings_are_known_to_stop(
-    *,
+@pytest.mark.parametrize("minutes", list(MinutesSinceTheOnset))
+def test_both_histories_are_asked_from_the_minute_the_incident_is_dated_from(
     minutes: MinutesSinceTheOnset,
-    asked_up_to_the_onset: bool,
     investigate: MagicMock,
     fetch_flag_changes: MagicMock
 ) -> None:
-    # Metrics nobody could read say nothing of where the readings stop, so the onset the
-    # alert states stands: for a weekly check, asking for the present reaches neither the
-    # flag nor the deploy of a week ago. Only a service known to have published nothing
-    # since has its change looked for after the onset.
-    a_stated_onset = datetime(2026, 9, 22, 14, 10, tzinfo=UTC)
+    # The change an incident began with lies before that minute however long ago it was,
+    # and a mode that names the damage is answered by undoing whichever of the two
+    # changes sits there. Whether the service was heard from since moves neither.
+    an_onset = datetime(2026, 9, 22, 14, 0, tzinfo=UTC)
     fetch_deployments = _a_platform_that_answers()
-    an_incident_found_by_a_check = an_incident_state(
-        Alert(
-            service=SOME_SERVICE,
-            alert_name="SpendTotalsDoNotReconcile",
-            stated_onset=a_stated_onset
-        ),
-        IncidentStatus.INVESTIGATING
-    )
-    asked_at = a_stated_onset if asked_up_to_the_onset else None
+    an_incident = _an_investigating_incident()
 
     Scenario() \
         .given(
-            calling(lambda: _the_investigation_said_of_the_minutes(
-                investigate, minutes,
-                a_determined_hypothesis(an_incident_found_by_a_check.incident_id)
+            calling(lambda: _the_investigation_dated_the_incident(
+                investigate,
+                EstablishedOnset(minute=an_onset, how_known=HowTheMinuteIsKnown.MEASURED),
+                a_determined_hypothesis(an_incident.incident_id),
+                minutes=minutes
             ))
         ) \
         .when(
-            lambda: investigator_node(an_incident_found_by_a_check, investigate=investigate,
+            lambda: investigator_node(an_incident, investigate=investigate,
                                       **_run_with(fetch_flag_changes=fetch_flag_changes,
                                                   fetch_deployments=fetch_deployments))
         ) \
         .then(all_of(
             assert_that(fetch_flag_changes).was_called_with(service=SOME_SERVICE,
-                                                            onset=asked_at),
+                                                            onset=an_onset),
             assert_that(fetch_deployments).was_called_with(service=SOME_SERVICE,
-                                                           onset=asked_at)
+                                                           onset=an_onset)
+        ))
+
+
+@pytest.mark.unit
+def test_a_later_round_asks_both_histories_from_the_first_round_s_onset(
+    investigate: MagicMock, fetch_flag_changes: MagicMock
+) -> None:
+    # What departs in a later round's window is what Argus's own action left behind.
+    the_first_round_s = datetime(2026, 9, 22, 14, 0, tzinfo=UTC)
+    fetch_deployments = _a_platform_that_answers()
+    an_incident = _an_investigating_incident().model_copy(update={"history": WhatWasLearnt(
+        onset=EstablishedOnset(minute=the_first_round_s, how_known=HowTheMinuteIsKnown.MEASURED)
+    )})
+
+    Scenario() \
+        .given(
+            calling(lambda: _the_investigation_dated_the_incident(
+                investigate,
+                EstablishedOnset(minute=the_first_round_s + timedelta(minutes=20),
+                                 how_known=HowTheMinuteIsKnown.MEASURED),
+                a_determined_hypothesis(an_incident.incident_id)
+            ))
+        ) \
+        .when(
+            lambda: investigator_node(an_incident, investigate=investigate,
+                                      **_run_with(fetch_flag_changes=fetch_flag_changes,
+                                                  fetch_deployments=fetch_deployments))
+        ) \
+        .then(all_of(
+            assert_that(fetch_flag_changes).was_called_with(service=SOME_SERVICE,
+                                                            onset=the_first_round_s),
+            assert_that(fetch_deployments).was_called_with(service=SOME_SERVICE,
+                                                           onset=the_first_round_s)
+        ))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("stated", [datetime(2026, 9, 22, 14, 10, tzinfo=UTC), None],
+                         ids=["the-alert-states-one", "nothing-dates-it"])
+def test_a_round_that_dated_nothing_asks_both_histories_from_the_onset_the_alert_states(
+    stated: datetime | None,
+    investigate: MagicMock,
+    fetch_flag_changes: MagicMock
+) -> None:
+    # A round stopped before it dated anything, as where the metrics could not be read.
+    # A weekly check's own word for when the fault began is then all there is, and from
+    # the present the histories reach nothing that old.
+    fetch_deployments = _a_platform_that_answers()
+    an_incident = an_incident_state(
+        Alert(service=SOME_SERVICE, alert_name="SpendTotalsDoNotReconcile",
+              stated_onset=stated),
+        IncidentStatus.INVESTIGATING
+    )
+
+    Scenario() \
+        .given(
+            calling(lambda: _the_investigation_said_of_the_minutes(
+                investigate, MinutesSinceTheOnset.NOT_READ,
+                a_determined_hypothesis(an_incident.incident_id)
+            ))
+        ) \
+        .when(
+            lambda: investigator_node(an_incident, investigate=investigate,
+                                      **_run_with(fetch_flag_changes=fetch_flag_changes,
+                                                  fetch_deployments=fetch_deployments))
+        ) \
+        .then(all_of(
+            assert_that(fetch_flag_changes).was_called_with(service=SOME_SERVICE, onset=stated),
+            assert_that(fetch_deployments).was_called_with(service=SOME_SERVICE, onset=stated)
         ))
 
 
@@ -1554,43 +1508,6 @@ def test_a_flag_history_that_could_not_be_read_is_said_to_have_gone_unanswered(
 
 
 @pytest.mark.unit
-def test_the_deploy_history_is_asked_at_an_onset_the_alert_stated(
-    investigate: MagicMock, fetch_deployments: MagicMock
-) -> None:
-    # The flag history's question, asked of the other change a service has. A
-    # mode that names the damage rather than the change is answered by undoing
-    # whichever of the two sits at the onset, so both are read there - and read
-    # about the service that was paged, since a deployment belongs to one.
-    a_stated_onset = datetime(2026, 9, 22, 14, 10, tzinfo=UTC)
-    an_incident_found_by_a_check = an_incident_state(
-        Alert(
-            service=SOME_SERVICE,
-            alert_name="SpendTotalsDoNotReconcile",
-            stated_onset=a_stated_onset
-        ),
-        IncidentStatus.INVESTIGATING
-    )
-
-    Scenario() \
-        .given(
-            calling(lambda: _the_investigation_returned(
-                investigate, a_determined_hypothesis(
-                    an_incident_found_by_a_check.incident_id
-                )
-            ))
-        ) \
-        .when(
-            lambda: investigator_node(an_incident_found_by_a_check, investigate=investigate,
-                                      **_run_with(fetch_deployments=fetch_deployments))
-        ) \
-        .then(
-            assert_that(fetch_deployments).was_called_with(
-                service=SOME_SERVICE, onset=a_stated_onset
-            )
-        )
-
-
-@pytest.mark.unit
 def test_the_round_carries_the_deploy_history_it_read(
     investigate: MagicMock, fetch_deployments: MagicMock
 ) -> None:
@@ -2621,11 +2538,12 @@ def _the_investigation_dated_the_incident(
         investigate: MagicMock,
         onset: EstablishedOnset,
         *candidates: Hypothesis,
+        minutes: MinutesSinceTheOnset = MinutesSinceTheOnset.READ,
         deployment_changes: dict[str, DeploymentChanges] | None = None) -> None:
     investigate.return_value = investigation_agent.Findings(
         candidates=list(candidates),
         already_read=[],
-        minutes_since_the_onset=MinutesSinceTheOnset.READ,
+        minutes_since_the_onset=minutes,
         onset=onset,
         deployment_changes=deployment_changes or {}
     )

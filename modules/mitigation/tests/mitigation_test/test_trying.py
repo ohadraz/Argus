@@ -2293,14 +2293,12 @@ def _some_mitigation_settings() -> MitigationSettings:
     """How Mitigation behaves, as this suite sets it.
 
     Every field is stated, so that nothing is read from the environment the
-    suite runs in, and nothing here reads one: no case runs the real watch or
-    asks for recent changes, so the lookback, the wait and the reporting lag
-    are never reached, and nothing taken here asks the gate for a second
-    attempt. The watch a case stands in is handed them, which is all they are
-    for.
+    suite runs in, and nothing here reads one: no case runs the real watch, so
+    the wait and the reporting lag are never reached, and nothing taken here
+    asks the gate for a second attempt. The watch a case stands in is handed
+    them, which is all they are for.
     """
     return as_handed(MitigationSettings)(
-        mitigation_change_lookback_minutes=60,
         mitigation_verification_timeout_seconds=A_SHORT_WAIT_IN_SECONDS,
         mitigation_attempts_per_subject=1
     )

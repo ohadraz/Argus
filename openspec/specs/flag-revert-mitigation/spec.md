@@ -55,8 +55,12 @@ incident.
 
 ### Requirement: The flag to revert is identified from the provider's change history
 The Mitigator SHALL revert the flag the hypothesis names, confirmed
-against the flag changes the provider recorded in the environment over a recent
-window. The hypothesis says *which* flag; the provider's history says whether it
+against the flag changes the provider recorded in the environment from the
+change lookback before the incident's onset up to now - the lookback the
+Investigator's own reads take, so a change the investigation could blame is one
+Mitigation reads. Where nothing dates the incident, the lookback SHALL be counted
+back from now. The deploy history SHALL be read over the same window. The
+hypothesis says *which* flag; the provider's history says whether it
 really changed and in which direction, and that history remains the only
 authority for the direction of the revert.
 
@@ -69,23 +73,28 @@ should guess at.
 
 Where the hypothesis names no flag, the agent SHALL take no action, however many
 flags the provider recorded as changing - even exactly one - and the gate SHALL
-refuse the candidate as having no mitigation proposed. The walk reads the
-history over a window of its own, and its one change can be a flag the
-Investigator never saw: reverting it would be acting on a cause nobody weighed.
+refuse the candidate as having no mitigation proposed. Its one change can be a
+flag the Investigator never weighed: reverting it would be acting on a cause
+nobody blamed.
 
 A refused candidate ends that attempt, not the incident: the walk SHALL move on
 to the next candidate.
 
-Where a flag changed more than once, the latest of its changes is the one
-undone. Where every change of it the provider recorded came after the incident
+Where a flag changed more than once, the change undone SHALL be the one the
+incident began with: the latest made by the end of the onset, and the latest of
+all where nothing dates the incident. Where the flag now stands the other way
+than that change left it, somebody has put it back, and the agent SHALL take no
+action: the gate SHALL refuse the candidate as naming a flag already put back,
+because undoing that would bring the fault back. Where every change of it the provider recorded came after the incident
 began, none of them is what the incident began with, and the agent SHALL take no
 action: the gate SHALL refuse the candidate as naming a flag that changed only
 since, and a person decides. A flag somebody switched off to stop an incident is
 one of these, and switching it back on would restore the fault. Where the
 service published none of the incident's minutes, the minute the incident is
 dated from is only the first that nothing was heard in, which a series read less
-often than every minute reaches before the change that ended it - so a change
-made since is undone as any other is. Current state alone SHALL NOT be used to identify the flag: a flag
+often than every minute reaches before the change that ended it - so where none
+of the flag's changes came by then, the earliest since is the one undone.
+Current state alone SHALL NOT be used to identify the flag: a flag
 switched off into an incident is indistinguishable by evaluation from one that
 has been off all along. The flag name SHALL NOT come from Argus's own
 configuration, which would hardcode one environment's answer into the agent.
@@ -117,12 +126,25 @@ configuration, which would hardcode one environment's answer into the agent.
 - **THEN** no flag is changed, the gate refuses the candidate as having no
   mitigation proposed, and the walk moves on to the next candidate
 
-#### Scenario: A flag toggled more than once is put back to its state before the latest change
-- **GIVEN** a flag was toggled twice in the window and a flag-toggle hypothesis
-  naming it
+#### Scenario: A flag toggled more than once is put back to its state before the change it began with
+- **GIVEN** a flag was toggled twice by the end of the onset and a flag-toggle
+  hypothesis naming it
 - **WHEN** mitigation runs
 - **THEN** the flag is set to the state it held before the later of the two
   changes
+
+#### Scenario: A change made hours before the onset is found
+- **GIVEN** a flag switched on at 09:00, a service failing from 14:00 as its load
+  rose, and a flag-toggle hypothesis naming that flag
+- **WHEN** mitigation runs at 14:10
+- **THEN** the flag is switched off
+
+#### Scenario: A flag somebody has put back is left as they put it
+- **GIVEN** a flag switched on at 09:00, a service failing from 14:00, and a
+  person who switched the flag off at 14:08
+- **WHEN** mitigation runs at 14:10 for a flag-toggle hypothesis naming it
+- **THEN** no flag is changed, the gate refuses the candidate as naming a flag
+  already put back, and the walk moves on to the next candidate
 
 #### Scenario: A flag that changed only since the incident began is left as it is
 - **GIVEN** a service failing from a known minute, and a flag-toggle hypothesis

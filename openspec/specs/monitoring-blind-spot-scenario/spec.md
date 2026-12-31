@@ -200,9 +200,9 @@ this mode undatable.
 - **WHEN** what changed is read
 - **THEN** the Investigator's default change window runs from
   `change_lookback_minutes` before the stated onset to the minute the alert
-  fired, and the walk reads the flag and deploy histories over the last
-  `mitigation_change_lookback_minutes`, ending at the present - neither in a
-  window ending at that onset
+  fired, and the walk reads the flag and deploy histories from
+  `change_lookback_minutes` before that onset up to the present - neither in a
+  window ending at it
 
 ### Requirement: A deployment stopped the collecting, and returning it restores the sight
 

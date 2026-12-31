@@ -96,16 +96,14 @@ class RecordOutcome(Protocol):
 class FetchFlagChanges(Protocol):
     """The provider's own history of who moved which of a service's flags, and when.
 
-    Takes the onset the alert stated, which is `None` for almost every incident
-    there is. The deployment's lookback settles how wide the window is; what
-    this decides is where it ends. Ending it at the present asks what somebody
-    just changed - right about an incident happening now, and wrong about one a
-    scheduled check found long afterwards, where the flag moved before anything
-    a window ending now can reach.
+    Takes the minute the incident is dated from, or `None` where nothing dates
+    it. The deployment's lookback is counted back from there, so the change an
+    incident began with is in what comes back however long afterwards the
+    incident was found, and the history always runs up to now: a change made
+    since says whether that one still stands.
 
-    Keyword-only, because the binding that supplies it is a `partial` over the
-    deployment's settings and the write tier's flag history: a positional
-    argument would land on the parameter after those two, which is the clock.
+    Keyword-only, because an onset and a service handed over in the wrong order
+    is a question about nothing.
     """
 
     def __call__(self, *, service: str, onset: datetime | None) -> FlagHistory: ...
@@ -115,10 +113,7 @@ class FetchDeployments(Protocol):
     """The platform's own history of what was deployed to a service, and when.
 
     The flag history's question asked of the other change a service has, over
-    the same window and ending at the same place.
-
-    Keyword-only for the flag history's reason: the binding is a `partial` over
-    Mitigation's settings and the read tier's deploy history.
+    the same window. Keyword-only as that one is.
     """
 
     def __call__(self, *, service: str, onset: datetime | None) -> list[ChangeEvent]: ...

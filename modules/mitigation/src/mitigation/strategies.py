@@ -107,10 +107,9 @@ class RevertFeatureFlagStrategy:
     def propose(self,
                 hypothesis: Hypothesis,
                 circumstances: Circumstances) -> Action | Refusal:
-        """The flag change to reverse, or why there is none: the flag was put back
-        since the incident began (`_has_been_put_back`), it changed only since then
-        (`_changed_only_since`), or the flags' history holds no change of what the
-        candidate named (`_why_no_flag_is_reverted`).
+        """The flag change to reverse, or why there is none: the flag changed only
+        since the incident began, it was put back since then, or the flags' history
+        holds no change of what the candidate named (`_why_no_flag_is_reverted`).
 
         Reading the Investigator's conclusion is not a second investigation.
         This stays a pure function of the hypothesis and the changes handed to
@@ -119,11 +118,12 @@ class RevertFeatureFlagStrategy:
         record, never from the hypothesis, so prose that described the toggle
         backwards cannot turn a flag the wrong way.
 
-        A flag toggled more than once counts once, and it is its *latest* change
-        that is reverted: the incident is happening now, so the state to revert
-        from is the one the service is in now, not whatever it was at the far edge
-        of the window. The changes arrive oldest first, so the last is the current
-        one.
+        A flag toggled more than once counts once, and what is undone is the change
+        the incident began with (`_what_it_began_with`). Where the flag now stands the
+        other way than that change left it, somebody has put it back: undoing that
+        would bring the fault back, as rolling back from a return would
+        (`deployment_platform.policy`). The changes arrive oldest first, so the last
+        says how it stands.
 
         Only a flag the hypothesis named. A window holding one change is not a
         candidate blaming it: the walk reads the history over a window of its own,
@@ -138,13 +138,13 @@ class RevertFeatureFlagStrategy:
         if not changes:
             return _why_no_flag_is_reverted(hypothesis, circumstances)
 
-        if _has_been_put_back(changes, circumstances.onset):
-            return Refusal.FLAG_ALREADY_PUT_BACK
+        change = _what_it_began_with(changes, circumstances)
 
-        if _changed_only_since(changes, circumstances):
+        if change is None:
             return Refusal.FLAG_CHANGED_ONLY_SINCE
 
-        change = changes[-1]
+        if changes[-1].enabled is not change.enabled:
+            return Refusal.FLAG_ALREADY_PUT_BACK
 
         return RevertFeatureFlag(
             flag=change.flag,
@@ -782,31 +782,22 @@ def _the_changes_of(flag: str | None, circumstances: Circumstances) -> list[Flag
     return [change for change in circumstances.flag_changes or () if change.flag == flag]
 
 
-def _has_been_put_back(changes: Sequence[FlagChange], onset: datetime | None) -> bool:
-    """Whether the flag `changes` are of, oldest first, stands the other way than
-    the incident began with it.
+def _what_it_began_with(changes: Sequence[FlagChange],
+                        circumstances: Circumstances) -> FlagChange | None:
+    """The one of a flag's `changes`, oldest first and at least one, that the incident
+    began with: the newest made by the end of its onset, and the newest of all where no
+    minute dates it.
 
-    Somebody has then put it back since, and undoing that would bring the fault
-    back, as rolling back from a return would (`deployment_platform.policy`).
-    `False` where no minute dates the incident or no change came by the end of
-    the onset: nothing then says which way the incident began with it."""
-    if onset is None:
-        return False
-
-    end = the_end_of_the_onset(onset)
-    by_the_onset = [change for change in changes if change.occurred_at <= end]
-
-    return bool(by_the_onset) and changes[-1].enabled is not by_the_onset[-1].enabled
-
-
-def _changed_only_since(changes: Sequence[FlagChange], circumstances: Circumstances) -> bool:
-    """Whether every one of `changes` came after the incident began, so that none of them
-    began it and the newest may be somebody's repair.
-
-    `False` where no minute dates the incident, and where the readings stop at the one
-    that does: what ended them may have come after it."""
+    `None` where every one of them came since, so that none of them began it and the
+    newest may be somebody's repair. Where the readings stop at the onset it is then the
+    oldest of them: what ended them may have come after that minute, and a change that
+    follows it is somebody's answer to it."""
     end = _the_end_of_its_onset(circumstances)
 
-    return (end is not None
-            and not circumstances.readings_stop_at_the_onset
-            and all(change.occurred_at > end for change in changes))
+    if end is None:
+        return changes[-1]
+
+    if by_the_onset := [change for change in changes if change.occurred_at <= end]:
+        return by_the_onset[-1]
+
+    return changes[0] if circumstances.readings_stop_at_the_onset else None

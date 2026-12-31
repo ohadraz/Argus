@@ -3632,14 +3632,12 @@ def _the_last_look_saw_the_rows_back_at(published: list[IncidentEvent],
 def _some_mitigation_settings() -> MitigationSettings:
     """How Mitigation behaves, as this suite sets it.
 
-    The lookback is named because the window tests turn on it; the wait is
-    named because the expiry tests do. The cap is named only so that it is not
-    read from the environment the suite runs in - how many attempts a subject
-    is allowed is the gate's question, and nothing taken here ever asks it
-    twice.
+    The wait is named because the expiry tests turn on it. The cap is named only
+    so that it is not read from the environment the suite runs in - how many
+    attempts a subject is allowed is the gate's question, and nothing taken here
+    ever asks it twice.
     """
     return as_handed(MitigationSettings)(
-        mitigation_change_lookback_minutes=60,
         mitigation_verification_timeout_seconds=A_SHORT_WAIT_IN_SECONDS,
         mitigation_attempts_per_subject=1
     )

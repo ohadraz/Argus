@@ -512,7 +512,6 @@ def _the_investigation(read: ReadTier,
                        models: Models) -> InvestigationPorts:
     """The Investigator over the channels it reads, and what the walk reads
     beside it."""
-    mitigation = settings.mitigation
     memory = settings.memory
     # One register, read by the model during the investigation and by the walk
     # on the gate's behalf. Bound once rather than at each of the two, because
@@ -568,16 +567,16 @@ def _the_investigation(read: ReadTier,
         # than for the model.
         fetch_dependencies=register,
         # What changed for the service, which the walk reads beside the
-        # Investigator, bound to the configuration this deployment holds: how
+        # Investigator, over the lookback the Investigator's own reads take: how
         # far back to look is read once, here, rather than every time the
         # question is asked.
         fetch_flag_changes=lambda *, service, onset: fetch_recent_flag_changes(
-            mitigation, write.get_recent_flag_changes, service, onset=onset
+            settings.windows, write.get_recent_flag_changes, service, onset=onset
         ),
         # The other change a service has, over the same lookback and read over
         # the read tier the Investigator's change channel uses.
         fetch_deployments=lambda *, service, onset: fetch_recent_deployments(
-            mitigation, read.get_change_events, service, onset=onset
+            settings.windows, read.get_change_events, service, onset=onset
         ),
         recall_similar=recalling_what_it_can(
             memory, store, the_embedder_for(memory.incident_memory_embedding_model)

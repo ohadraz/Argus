@@ -1056,9 +1056,33 @@ def test_a_flag_that_changed_only_since_the_incident_began_is_left_as_it_is(
 
 
 @pytest.mark.unit
+@pytest.mark.parametrize("moves", [
+    [an_enabling_of(DONT_CARE_FLAG, at=BEFORE_THE_ONSET),
+     a_disabling_of(DONT_CARE_FLAG, at=AFTER_THE_ONSET)],
+    [an_enabling_of(DONT_CARE_FLAG, at=AFTER_THE_ONSET),
+     a_disabling_of(DONT_CARE_FLAG, at=LATER_AFTER_THE_ONSET)]
+], ids=["switched-on-before-they-stopped", "switched-on-as-they-stopped"])
+def test_a_flag_put_back_after_the_readings_stopped_is_left_as_it_was_put(
+        moves: list[FlagChange]) -> None:
+    # The last of them is somebody's answer to the first, whichever side of the first
+    # silent minute that one fell on.
+    Scenario() \
+        .given(
+            naming_the_flag := a_hypothesis_blaming(FailureMode.FEATURE_FLAG_TOGGLE,
+                                                    subject=DONT_CARE_FLAG)
+        ) \
+        .when(lambda: propose_action(
+            naming_the_flag,
+            Circumstances(service=DONT_CARE_SERVICE, flag_changes=moves, onset=THE_ONSET,
+                          readings_stop_at_the_onset=True)
+        )) \
+        .then(_the_refusal_is(Refusal.FLAG_ALREADY_PUT_BACK))
+
+
+@pytest.mark.unit
 def test_a_flag_switched_on_as_the_readings_stopped_is_switched_off() -> None:
-    # The onset is then the last reading there was, and what ended the readings came
-    # after it: the change made since is the one to undo.
+    # The onset is then the first minute nothing was heard in, and a series read less
+    # often than every minute goes quiet before the change that ended it.
     some_alerting_service = "kukibuki-service"
 
     Scenario() \

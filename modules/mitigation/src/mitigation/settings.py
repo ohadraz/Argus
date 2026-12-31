@@ -18,25 +18,16 @@ VERIFICATION_TIMEOUT_SECONDS: Final = 180.0
 class MitigationSettings(DeclaredSettings):
     """How Mitigation behaves against the provider and the service.
 
-    How far back a window of recent changes reaches, how long it waits while
-    nothing has been measured, and how often it may act on one subject. Not how
-    long the service is watched for: that is measured off the window the service
-    answers with, and how late the metrics source reports a minute
-    (`evidence_contract.EvidenceWindows`), which the worker's root hands over.
+    How long it waits while nothing has been measured, and how often it may act
+    on one subject. Not how long the service is watched for: that is measured off
+    the window the service answers with, and how late the metrics source reports a
+    minute. Nor how far back a change is looked for, which is the investigation's
+    own lookback. Both of those are `evidence_contract.EvidenceWindows`, which the
+    worker's root hands over.
 
     Not whose a change was. The platform's and the provider's adapters say so on
     each change, since only they know the name Argus goes by there.
     """
-
-    # How far back Mitigation looks for the flag change or the deployment an
-    # incident is about - one span for both histories, so that which change is
-    # undone never depends on which of them reached further. Far shorter than
-    # `change_lookback_minutes`, and deliberately so: that one asks "how far back
-    # may a cause plausibly lie" for an investigation, where this asks "what did
-    # someone just change" about an incident happening now. Widening it makes an
-    # ambiguous environment - two flags changed, so no action - the common case
-    # rather than the exception.
-    mitigation_change_lookback_minutes: int = Field(default=60, gt=0)
 
     # How long Mitigation waits while nothing has been measured - a change still
     # arriving, a read tier that will not answer. It is not how long the service

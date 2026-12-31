@@ -20,14 +20,13 @@ from argus_testkit import (
     the_answer_was,
     the_same_error_reached_the_caller,
 )
-from evidence_contract import ChangeEvent, FlagChange, FlagHistory, Window
+from evidence_contract import ChangeEvent, EvidenceWindows, FlagChange, FlagHistory, Window
 from mitigation.recent_changes import (
     DeploymentsBetween,
     FlagChangesSince,
     fetch_recent_deployments,
     fetch_recent_flag_changes,
 )
-from mitigation.settings import MitigationSettings
 
 from mitigation_test.framework.builders import a_deployment
 
@@ -43,7 +42,7 @@ def test_the_service_s_history_is_asked_for_one_lookback_back_from_now() -> None
     # The window is decided here rather than by the caller, so that proposing
     # an action stays free of both configuration and I/O. The service is the
     # caller's: a flag of another's in the answer is one reverted for nothing.
-    some_lookback = timedelta(minutes=30)
+    some_lookback = timedelta(hours=4)
     some_moment = datetime(2026, 9, 4, 22, 15, tzinfo=UTC)
 
     Scenario() \
@@ -52,7 +51,7 @@ def test_the_service_s_history_is_asked_for_one_lookback_back_from_now() -> None
         ) \
         .when(
             lambda: fetch_recent_flag_changes(
-                _some_mitigation_settings(lookback=some_lookback),
+                _some_windows(lookback=some_lookback),
                 fetch=fetch,
                 service=SOME_SERVICE,
                 now=lambda: some_moment,
@@ -65,17 +64,11 @@ def test_the_service_s_history_is_asked_for_one_lookback_back_from_now() -> None
 
 
 @pytest.mark.unit
-def test_the_window_ends_at_an_onset_the_alert_stated() -> None:
-    # A lookback measured back from now asks what somebody *just* changed, which
-    # is the right question for an incident happening now and the wrong one for
-    # an incident found by a check that runs weekly. There the flag moved a week
-    # ago, a window ending now does not reach it, and Mitigation proposes
-    # nothing - so the incident escalates with no action to recommend, which is
-    # the one outcome this kind of incident must not produce.
-    #
-    # Anchored rather than widened. The sixty minutes is short on purpose: a
-    # wide window makes "two flags changed, so no action" the common case.
-    some_lookback = timedelta(minutes=30)
+def test_the_lookback_is_counted_back_from_the_onset() -> None:
+    # Counted back from now it reaches no change of an incident a weekly check found, or of
+    # one worked on hours after it began: the flag that began it moved before that. There
+    # Mitigation would propose nothing about a flag that is still on.
+    some_lookback = timedelta(hours=4)
     a_week_earlier = THE_MOMENT_IT_WAS_CLAIMED - timedelta(days=7)
 
     Scenario() \
@@ -84,7 +77,7 @@ def test_the_window_ends_at_an_onset_the_alert_stated() -> None:
         ) \
         .when(
             lambda: fetch_recent_flag_changes(
-                _some_mitigation_settings(lookback=some_lookback),
+                _some_windows(lookback=some_lookback),
                 fetch=fetch,
                 service=SOME_SERVICE,
                 now=lambda: THE_MOMENT_IT_WAS_CLAIMED,
@@ -97,24 +90,20 @@ def test_the_window_ends_at_an_onset_the_alert_stated() -> None:
 
 
 @pytest.mark.unit
-def test_a_change_made_after_the_onset_is_not_in_the_window() -> None:
-    # The provider is asked from a moment and answers to the present, so a
-    # window anchored a week back carries a week of changes unless something
-    # closes it. A change made after the incident began did not cause it -
-    # the rule the Investigator's own default window already applies.
-    an_onset = THE_MOMENT_IT_WAS_CLAIMED - timedelta(days=7)
-    the_one_that_moved_at_the_onset = _a_change_at(an_onset - timedelta(minutes=2))
+def test_a_change_made_since_the_onset_is_in_the_window() -> None:
+    # It did not begin the incident, and it says whether the change that did still
+    # stands: left out, a flag a person has put back is switched on again.
+    an_onset = THE_MOMENT_IT_WAS_CLAIMED - timedelta(minutes=10)
+    the_one_it_began_with = _a_change_at(an_onset - timedelta(hours=5))
+    the_one_made_since = _a_change_at(an_onset + timedelta(minutes=8))
 
     Scenario() \
         .given(
-            fetch := _a_provider_reporting(
-                the_one_that_moved_at_the_onset,
-                _a_change_at(an_onset + timedelta(days=3))
-            )
+            fetch := _a_provider_reporting(the_one_it_began_with, the_one_made_since)
         ) \
         .when(
             lambda: fetch_recent_flag_changes(
-                _some_mitigation_settings(),
+                _some_windows(),
                 fetch=fetch,
                 service=SOME_SERVICE,
                 now=lambda: THE_MOMENT_IT_WAS_CLAIMED,
@@ -122,41 +111,14 @@ def test_a_change_made_after_the_onset_is_not_in_the_window() -> None:
             ).changes
         ) \
         .then(
-            _it_returned_only(the_one_that_moved_at_the_onset)
-        )
-
-
-@pytest.mark.unit
-def test_a_change_inside_the_onset_s_minute_is_in_the_window() -> None:
-    # The onset is dated to its minute, and a flag switched on a few seconds
-    # into the minute it broke began it. Ended at the minute's start, the window
-    # would drop a flag the Investigator blames, leaving Mitigation nothing to revert.
-    an_onset = THE_MOMENT_IT_WAS_CLAIMED - timedelta(days=7)
-    the_one_that_moved_inside_its_minute = _a_change_at(an_onset + timedelta(seconds=5))
-
-    Scenario() \
-        .given(
-            fetch := _a_provider_reporting(the_one_that_moved_inside_its_minute)
-        ) \
-        .when(
-            lambda: fetch_recent_flag_changes(
-                _some_mitigation_settings(),
-                fetch=fetch,
-                service=SOME_SERVICE,
-                now=lambda: THE_MOMENT_IT_WAS_CLAIMED,
-                onset=an_onset
-            ).changes
-        ) \
-        .then(
-            _it_returned_only(the_one_that_moved_inside_its_minute)
+            _it_returned_only(the_one_it_began_with, the_one_made_since)
         )
 
 
 @pytest.mark.unit
 def test_changes_argus_made_itself_are_left_out() -> None:
     # Once Argus can act more than once on an incident its own revert lands in
-    # this window, and a window carrying it turns the unambiguous case - one
-    # flag changed, so that is the one to revert - into two, and refuses.
+    # this window, and read as somebody's it would say that the flag was put back.
     somebody_elses = _a_change(made_by_argus=False)
 
     Scenario() \
@@ -167,7 +129,7 @@ def test_changes_argus_made_itself_are_left_out() -> None:
         ) \
         .when(
             lambda: fetch_recent_flag_changes(
-                _some_mitigation_settings(),
+                _some_windows(),
                 fetch=fetch,
                 service=SOME_SERVICE,
                 now=lambda: THE_MOMENT_IT_WAS_CLAIMED,
@@ -192,7 +154,7 @@ def test_a_change_nobody_can_say_was_argus_own_is_kept() -> None:
         ) \
         .when(
             lambda: fetch_recent_flag_changes(
-                _some_mitigation_settings(),
+                _some_windows(),
                 fetch=fetch,
                 service=SOME_SERVICE,
                 now=lambda: THE_MOMENT_IT_WAS_CLAIMED,
@@ -205,24 +167,21 @@ def test_a_change_nobody_can_say_was_argus_own_is_kept() -> None:
 
 
 @pytest.mark.unit
-@pytest.mark.parametrize(("onset", "since", "until"), [
-    (None, THE_MOMENT_IT_WAS_CLAIMED - timedelta(minutes=30), THE_MOMENT_IT_WAS_CLAIMED),
-    (datetime(2026, 8, 28, 22, 15, tzinfo=UTC), datetime(2026, 8, 28, 21, 45, tzinfo=UTC),
-     datetime(2026, 8, 28, 22, 16, tzinfo=UTC))
-], ids=["ending-now", "ending-with-a-stated-onset-s-minute"])
+@pytest.mark.parametrize(("onset", "since"), [
+    (None, THE_MOMENT_IT_WAS_CLAIMED - timedelta(hours=4)),
+    (datetime(2026, 8, 28, 22, 15, tzinfo=UTC), datetime(2026, 8, 28, 18, 15, tzinfo=UTC))
+], ids=["no-minute-dates-the-incident", "counted-back-from-the-onset"])
 def test_the_history_says_the_window_it_was_read_over(onset: datetime | None,
-                                                      since: datetime,
-                                                      until: datetime) -> None:
+                                                      since: datetime) -> None:
     # What the walk says it read: none changed over these minutes, rather than
-    # "lately", which has no span. Ending where the filter ended it, so the
-    # window said is the one the changes were kept from.
+    # "lately", which has no span. The window said is the one the changes were kept from.
     Scenario() \
         .given(
             fetch := _a_provider_reporting()
         ) \
         .when(
             lambda: fetch_recent_flag_changes(
-                _some_mitigation_settings(lookback=timedelta(minutes=30)),
+                _some_windows(lookback=timedelta(hours=4)),
                 fetch=fetch,
                 service=SOME_SERVICE,
                 now=lambda: THE_MOMENT_IT_WAS_CLAIMED,
@@ -230,16 +189,16 @@ def test_the_history_says_the_window_it_was_read_over(onset: datetime | None,
             )
         ) \
         .then(
-            the_answer_was(FlagHistory(changes=[], since=since, until=until))
+            the_answer_was(FlagHistory(changes=[], since=since,
+                                       until=THE_MOMENT_IT_WAS_CLAIMED))
         )
 
 
 @pytest.mark.unit
-def test_the_deploy_history_is_asked_for_the_lookback_before_a_stated_onset() -> None:
-    # The window the flag history is asked for, and for the same reason: a
-    # change a weekly check dated landed a week before the alert, and a window
-    # ending now reaches nothing that old.
-    some_lookback = timedelta(minutes=30)
+def test_the_deploy_history_is_asked_from_the_lookback_before_the_onset_to_now() -> None:
+    # The window the flag history is asked for, and for the same reasons: which of the
+    # two is undone must not turn on which of them reached further.
+    some_lookback = timedelta(hours=4)
     a_week_earlier = THE_MOMENT_IT_WAS_CLAIMED - timedelta(days=7)
 
     Scenario() \
@@ -248,7 +207,7 @@ def test_the_deploy_history_is_asked_for_the_lookback_before_a_stated_onset() ->
         ) \
         .when(
             lambda: fetch_recent_deployments(
-                _some_mitigation_settings(lookback=some_lookback),
+                _some_windows(lookback=some_lookback),
                 fetch=fetch,
                 service=SOME_OTHER_SERVICE,
                 now=lambda: THE_MOMENT_IT_WAS_CLAIMED,
@@ -258,14 +217,14 @@ def test_the_deploy_history_is_asked_for_the_lookback_before_a_stated_onset() ->
         .then(
             _it_asked_for_the_window(
                 fetch, SOME_OTHER_SERVICE, a_week_earlier - some_lookback,
-                a_week_earlier + timedelta(minutes=1)
+                THE_MOMENT_IT_WAS_CLAIMED
             )
         )
 
 
 @pytest.mark.unit
-def test_the_deploy_history_window_ends_now_where_no_onset_was_stated() -> None:
-    some_lookback = timedelta(minutes=30)
+def test_the_deploy_history_is_asked_back_from_now_where_no_minute_dates_the_incident() -> None:
+    some_lookback = timedelta(hours=4)
 
     Scenario() \
         .given(
@@ -273,7 +232,7 @@ def test_the_deploy_history_window_ends_now_where_no_onset_was_stated() -> None:
         ) \
         .when(
             lambda: fetch_recent_deployments(
-                _some_mitigation_settings(lookback=some_lookback),
+                _some_windows(lookback=some_lookback),
                 fetch=fetch,
                 service=SOME_OTHER_SERVICE,
                 now=lambda: THE_MOMENT_IT_WAS_CLAIMED,
@@ -300,7 +259,7 @@ def test_the_deployments_the_history_reported_are_what_comes_back() -> None:
         ) \
         .when(
             lambda: fetch_recent_deployments(
-                _some_mitigation_settings(),
+                _some_windows(),
                 fetch=fetch,
                 service=SOME_OTHER_SERVICE,
                 now=lambda: THE_MOMENT_IT_WAS_CLAIMED,
@@ -314,10 +273,9 @@ def test_the_deployments_the_history_reported_are_what_comes_back() -> None:
 
 @pytest.mark.unit
 def test_the_deploy_history_is_asked_to_leave_out_argus_s_own_deployments() -> None:
-    # Argus's own flag reverts are left out, and for the same reason: where no
-    # onset was stated the window ends now, so a round after Argus rolled back
-    # would read its rollback as the newest deployment - and propose rolling
-    # that back. Which deployments are Argus's is the platform adapter's to say,
+    # Argus's own flag reverts are left out, and for the same reason: the window
+    # ends now, so a round after Argus rolled back would read its rollback as the
+    # newest deployment. Which deployments are Argus's is the platform adapter's to say,
     # so the history is asked to leave them out rather than told Argus's name.
     Scenario() \
         .given(
@@ -325,7 +283,7 @@ def test_the_deploy_history_is_asked_to_leave_out_argus_s_own_deployments() -> N
         ) \
         .when(
             lambda: fetch_recent_deployments(
-                _some_mitigation_settings(),
+                _some_windows(),
                 fetch=fetch,
                 service=SOME_OTHER_SERVICE,
                 now=lambda: THE_MOMENT_IT_WAS_CLAIMED,
@@ -350,7 +308,7 @@ def test_a_flag_history_that_could_not_be_read_is_never_an_empty_one() -> None:
         ) \
         .when(
             attempting(lambda: fetch_recent_flag_changes(
-                _some_mitigation_settings(),
+                _some_windows(),
                 fetch=fetch,
                 service=SOME_SERVICE,
                 now=lambda: THE_MOMENT_IT_WAS_CLAIMED,
@@ -373,7 +331,7 @@ def test_a_deploy_history_that_could_not_be_read_is_never_an_empty_one() -> None
         ) \
         .when(
             attempting(lambda: fetch_recent_deployments(
-                _some_mitigation_settings(),
+                _some_windows(),
                 fetch=fetch,
                 service=SOME_OTHER_SERVICE,
                 now=lambda: THE_MOMENT_IT_WAS_CLAIMED,
@@ -444,23 +402,12 @@ def _it_returned_only(*expected: FlagChange) -> Assertion[list[FlagChange]]:
     return assertion
 
 
-def _some_mitigation_settings(
-    lookback: timedelta = timedelta(minutes=30)
-) -> MitigationSettings:
-    """How Mitigation behaves, as this suite sets it.
-
-    The lookback is what these tests are about - how far back the window
-    reaches. Whose a change was is not here: the adapter that read it says so
-    on the change. The wait is never reached here, since nothing in this file
-    takes an action, and neither is the cap - nothing here proposes a second
-    attempt on anything.
-    """
-    a_wait_nothing_here_reaches = 180.0
-
-    return as_handed(MitigationSettings)(
-        mitigation_change_lookback_minutes=int(lookback.total_seconds() // 60),
-        mitigation_verification_timeout_seconds=a_wait_nothing_here_reaches,
-        mitigation_attempts_per_subject=1
+def _some_windows(lookback: timedelta = timedelta(hours=4)) -> EvidenceWindows:
+    """The windows evidence is read over, of which this file reads the lookback alone:
+    how far back a change is looked for, wider than the widest log window as every
+    deployment's is."""
+    return as_handed(EvidenceWindows)(
+        change_lookback_minutes=int(lookback.total_seconds() // 60)
     )
 
 

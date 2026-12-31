@@ -211,6 +211,34 @@ def test_the_walks_flag_history_is_the_one_of_the_service_it_asks_about() -> Non
 
 
 @pytest.mark.unit
+def test_the_walk_looks_as_far_back_for_a_change_as_the_investigation_does() -> None:
+    # One lookback to both. A walk handed a shorter one refuses, as a change nobody
+    # recorded, the very flag the Investigator read of and blamed.
+    some_lookback = timedelta(hours=30)
+    some_onset = datetime(2026, 9, 22, 14, 0, tzinfo=UTC)
+    settings = replace(a_configuration(), windows=as_handed(EvidenceWindows)(
+        change_lookback_minutes=int(some_lookback.total_seconds() // 60)
+    ))
+    read = _a_read_tier_answering_nothing_changed()
+    write = _a_write_tier_answering_nothing_changed()
+
+    Scenario() \
+        .given(
+            investigation := against(connections_that_must_not_be_opened(), read, write, None,
+                                     Holding(), settings=settings,
+                                     vendors=Vendors.read(as_handed),
+                                     models=_models_that_must_not_be_asked(),
+                                     money=money_that_must_not_be_asked()).investigation
+        ) \
+        .when(lambda: (
+            investigation.fetch_flag_changes(service=SOME_SERVICE, onset=some_onset).since,
+            investigation.fetch_deployments(service=SOME_SERVICE, onset=some_onset),
+            read.get_change_events.call_args.kwargs["window"].start
+        )) \
+        .then(the_answer_was((some_onset - some_lookback, [], some_onset - some_lookback)))
+
+
+@pytest.mark.unit
 def test_the_postmortem_is_written_by_a_model_given_its_brief() -> None:
     # The brief rides in the policy the postmortem's client is built with, and
     # nowhere else - so a binding that built the client from a policy of its own
