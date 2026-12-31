@@ -28,7 +28,7 @@ from datetime import UTC, datetime
 import pytest
 from argus_testkit import Scenario, the_answer_was
 from core import new_id, parse_iso
-from evidence_contract import ChangeEvent, ChangeKind, RevisionSource
+from evidence_contract import ChangeEvent, ChangeKind, RevisionPages, RevisionSource
 from fix_contract import FixOutcome, OpenedPullRequest
 from incident_events import ChangesRetrieved, FixAttempted
 from narration import CandidateLine, Finding, NarrationLine
@@ -64,6 +64,10 @@ SOME_RIVAL = "26f1d7e90000000000000000000000000000000a"
 SOME_PULL_REQUEST = "https://github.invalid/acme/shop/pull/7"
 # The pull requests an incident opened, as a shown line says each.
 SOME_PULL_REQUESTS: Mapping[str, str] = {SOME_PULL_REQUEST: "PR #7"}
+# What a deploy nobody can open was deployed from, either way it comes to be so.
+NOWHERE_TO_OPEN = pytest.mark.parametrize("deployed_from", [
+    RevisionSource(repository="acme/shop"), None
+], ids=["a-repository-with-no-pages", "no-repository-known"])
 
 
 @pytest.mark.unit
@@ -302,7 +306,10 @@ def test_words_of_the_walk_are_said_as_the_document_shows_them() -> None:
 
 
 @pytest.mark.unit
-def test_a_revision_is_said_short_only_where_its_change_can_be_opened() -> None:
+@NOWHERE_TO_OPEN
+def test_a_revision_is_said_short_only_where_its_change_can_be_opened(
+    deployed_from: RevisionSource | None
+) -> None:
     # A short form leads to its commit; a revision with nowhere to open stays
     # whole, which a reader can still look up by hand.
     some_short = SOME_REVISION[:7]
@@ -315,7 +322,8 @@ def test_a_revision_is_said_short_only_where_its_change_can_be_opened() -> None:
                                             short_reference=some_short),
             a_deploy_nowhere_to_open := CitedChange(
                 label=DONT_CARE_LABEL,
-                change=_a_deploy(SOME_RIVAL).model_copy(update={"revision_source": None}),
+                change=_a_deploy(SOME_RIVAL).model_copy(
+                    update={"revision_source": deployed_from}),
                 short_reference=some_short_rival)
         ) \
         .when(
@@ -563,6 +571,19 @@ def test_each_revision_the_incident_read_is_said_as_short_as_names_it_alone() ->
                                           address=_the_commit_of(SOME_RIVAL))}))
 
 
+@pytest.mark.unit
+@NOWHERE_TO_OPEN
+def test_a_revision_with_nowhere_to_open_is_none_a_line_leads_from(
+    deployed_from: RevisionSource | None
+) -> None:
+    some_deploy = _a_deploy(SOME_REVISION).model_copy(update={"revision_source": deployed_from})
+
+    Scenario() \
+        .given(some_events := [_changes_read(some_deploy)]) \
+        .when(lambda: the_revisions(some_events)) \
+        .then(the_answer_was({}))
+
+
 def _shown_by(short: str) -> ShownRevision:
     """SOME_REVISION as a line shows it: by `short`, opening at its commit."""
     return ShownRevision(short=short, address=_the_commit_of(SOME_REVISION))
@@ -583,8 +604,9 @@ def _a_deploy(revision: str) -> ChangeEvent:
                        reference=revision, summary="dont care",
                        revision_source=RevisionSource(
                            repository="acme/shop",
-                           repository_address="https://github.invalid/acme/shop",
-                           revision_address=_the_commit_of(revision)))
+                           pages=RevisionPages(
+                               repository_address="https://github.invalid/acme/shop",
+                               revision_address=_the_commit_of(revision))))
 
 
 def _a_fix_proposed_as(number: int, url: str) -> FixAttempted:

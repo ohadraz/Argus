@@ -15,7 +15,14 @@ import pytest
 from agent_runtime import RETRIEVED_TAG, ToolResult
 from argus_testkit import Assertion, Scenario, all_of, as_handed
 from core import parse_iso, to_iso
-from evidence_contract import ChangeEvent, ChangeKind, EvidenceWindows, RevisionSource, Window
+from evidence_contract import (
+    ChangeEvent,
+    ChangeKind,
+    EvidenceWindows,
+    RevisionPages,
+    RevisionSource,
+    Window,
+)
 from investigation_agent.retrieval import ChangeFetcher
 from investigation_agent.tools import CHANGES_TOOL
 from investigation_contract import MinutesSinceTheOnset
@@ -162,9 +169,10 @@ def test_a_change_is_shown_to_the_model_without_where_a_person_opens_it() -> Non
     some_deploy = ChangeEvent(
         kind=ChangeKind.DEPLOY, occurred_at=AN_ONSET, reference="7c3ca00",
         summary="dont care",
-        revision_source=RevisionSource(repository="acme/shop",
-                                       repository_address=some_repository,
-                                       revision_address=f"{some_repository}/commit/7c3ca00"))
+        revision_source=RevisionSource(
+            repository="acme/shop",
+            pages=RevisionPages(repository_address=some_repository,
+                                revision_address=f"{some_repository}/commit/7c3ca00")))
     some_fetch_changes = create_autospec(ChangeFetcher, instance=True,
                                          return_value=[some_deploy])
 

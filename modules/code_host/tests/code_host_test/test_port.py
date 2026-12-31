@@ -28,6 +28,7 @@ from typing import Any, Protocol
 import httpx2
 import pytest
 from argus_testkit import (
+    Assertion,
     Scenario,
     all_of,
     an_error_was_raised,
@@ -47,7 +48,12 @@ from code_host import (
     SourceDifference,
 )
 from code_host.github import GitHub, GitHubReads
-from code_host_double import HeldCommit, InMemoryCodeHost, RepositoryState
+from code_host_double import (
+    IN_MEMORY_ADDRESS,
+    HeldCommit,
+    InMemoryCodeHost,
+    RepositoryState,
+)
 
 from code_host_test.framework.github_in_process import THE_DOUBLES_ADDRESS, GitHubInProcess
 from code_host_test.framework.settings import some_repository_settings, some_settings
@@ -121,11 +127,13 @@ type _Read = tuple[str, str, str | None, str | None, tuple[str, ...], tuple[str,
 
 @dataclass(frozen=True)
 class _Host:
-    """A host as a case asks it: both ports, and what it was asked to propose -
-    each as head, base, title, body and whether a draft."""
+    """A host as a case asks it: both ports, an address a deployment platform would
+    clone its repository from, and what it was asked to propose - each as head, base,
+    title, body and whether a draft."""
 
     reads: CodeHostReads
     writes: CodeHostWrites
+    cloned_from: str
     proposed: Callable[[], list[tuple[str, str, str, str, bool]]]
 
 
@@ -137,9 +145,12 @@ class _StandsUp(Protocol):
 def _in_memory(state: RepositoryState, *, unreachable: bool = False) -> _Host:
     host = InMemoryCodeHost(state, unreachable=unreachable)
 
-    return _Host(reads=host, writes=host, proposed=lambda: [
-        (each.head, each.base, each.title, each.body, each.draft) for each in host.proposed
-    ])
+    return _Host(reads=host, writes=host,
+                 cloned_from=f"{IN_MEMORY_ADDRESS}/{SOME_REPOSITORY}.git",
+                 proposed=lambda: [
+                     (each.head, each.base, each.title, each.body, each.draft)
+                     for each in host.proposed
+                 ])
 
 
 def _github(state: RepositoryState, *, unreachable: bool = False) -> _Host:
@@ -150,6 +161,7 @@ def _github(state: RepositoryState, *, unreachable: bool = False) -> _Host:
         reads=GitHubReads(some_settings(api_url=THE_DOUBLES_ADDRESS), transport=transport),
         writes=GitHub(some_repository_settings(api_url=THE_DOUBLES_ADDRESS),
                       transport=transport, sleep=dont_care_sleep),
+        cloned_from=f"{THE_DOUBLES_ADDRESS}/{SOME_REPOSITORY}.git",
         proposed=github.proposed
     )
 
@@ -500,6 +512,29 @@ def test_a_repository_is_named_as_its_host_names_it(stand_up: _StandsUp) -> None
 
 @pytest.mark.integration
 @EVERY_ADAPTER
+def test_the_name_of_a_repository_the_host_serves_is_what_its_reads_take(
+    stand_up: _StandsUp
+) -> None:
+    Scenario() \
+        .given(host := stand_up(THE_SEED)) \
+        .when(lambda: host.reads.repository_at(host.cloned_from)) \
+        .then(all_of(
+            the_answer_was(SOME_REPOSITORY),
+            _a_difference_can_be_read_under_it(host)
+        ))
+
+
+@pytest.mark.integration
+@EVERY_ADAPTER
+def test_a_repository_on_a_host_this_one_is_not_has_no_name_here(stand_up: _StandsUp) -> None:
+    Scenario() \
+        .given(host := stand_up(THE_SEED)) \
+        .when(lambda: host.reads.repository_at(A_REPOSITORY_ON_AN_UNKNOWN_HOST)) \
+        .then(the_answer_was(None))
+
+
+@pytest.mark.integration
+@EVERY_ADAPTER
 def test_a_revision_on_a_host_whose_pages_are_not_known_has_none(stand_up: _StandsUp) -> None:
     Scenario() \
         .given(host := stand_up(THE_SEED)) \
@@ -563,6 +598,23 @@ def test_every_read_of_a_host_nothing_reaches_says_it_is_out_of_reach_for_now(
         .given(host := stand_up(THE_SEED, unreachable=True)) \
         .when(attempting(lambda: ask(host.reads))) \
         .then(an_error_was_raised(CodeHostUnavailable))
+
+
+def _a_difference_can_be_read_under_it(host: _Host) -> Assertion[str | None]:
+    """That the name answered is one the host's reads take: a difference asked for under
+    it comes back."""
+    def assertion(name: str | None) -> bool:
+        if name is None:
+            raise AssertionError("Expected a name to read a difference under, got none.")
+
+        read = host.reads.difference_between(THE_FIRST_COMMIT, A_COMMIT_ON_IT, repository=name)
+
+        if not read.files:
+            raise AssertionError(f"Expected a difference under [{name}], got [{read}].")
+
+        return True
+
+    return assertion
 
 
 def _as_read(

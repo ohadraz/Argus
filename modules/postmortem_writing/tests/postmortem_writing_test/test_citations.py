@@ -12,7 +12,13 @@ from __future__ import annotations
 import pytest
 from argus_testkit import Assertion, Scenario, the_answer_was
 from core import parse_iso, to_iso
-from evidence_contract import ChangeEvent, ChangeKind, DeploymentComparison, RevisionSource
+from evidence_contract import (
+    ChangeEvent,
+    ChangeKind,
+    DeploymentComparison,
+    RevisionPages,
+    RevisionSource,
+)
 from fix_contract import CodeUse, FileAsItRan
 from postmortem_contract import CitedChange, CitedEvidence
 from postmortem_writing import DeploymentChangesRecord
@@ -290,11 +296,15 @@ def test_a_file_as_it_ran_opens_at_its_path_where_the_deploy_that_ran_it_can_be_
     # a reader who wants the text needs somewhere to open it - at the revision
     # that ran, not on a branch that has moved on since.
     some_files_address = f"https://github.invalid/acme/shop/blob/{SOME_DEPLOYED_REVISION}"
+    some_pages = RevisionPages(
+        repository_address="https://github.invalid/acme/shop",
+        revision_address=f"https://github.invalid/acme/shop/commit/{SOME_DEPLOYED_REVISION}",
+        files_address=some_files_address)
 
     Scenario() \
         .given(
             evidence := an_evidence_bundle(fix_explanation="dont care").model_copy(
-                update={"changes": [_a_deploy_of(SOME_DEPLOYED_REVISION, some_files_address)],
+                update={"changes": [_a_deploy_of(SOME_DEPLOYED_REVISION, some_pages)],
                         "files_as_they_ran": [FileAsItRan(
                             path="deploy/scrape.yaml", revision=SOME_DEPLOYED_REVISION,
                             as_read=False, content="selector:\n  port: metrics\n")]})
@@ -309,14 +319,19 @@ def test_a_file_as_it_ran_opens_at_its_path_where_the_deploy_that_ran_it_can_be_
 
 
 @pytest.mark.unit
-def test_a_file_as_it_ran_whose_deploy_cannot_be_opened_opens_nowhere() -> None:
-    # A deploy read before its files' address was carried, like one from a host
-    # whose pages Argus does not know: an address made up for it would lead
-    # nowhere.
+@pytest.mark.parametrize("some_pages", [
+    RevisionPages(repository_address="https://github.invalid/acme/shop",
+                  revision_address="https://github.invalid/acme/shop/commit"),
+    None
+], ids=["before its files' address was carried", "a host with no pages known"])
+def test_a_file_as_it_ran_whose_deploy_cannot_be_opened_opens_nowhere(
+    some_pages: RevisionPages | None
+) -> None:
+    # An address made up for it would lead nowhere.
     Scenario() \
         .given(
             evidence := an_evidence_bundle(fix_explanation="dont care").model_copy(
-                update={"changes": [_a_deploy_of(SOME_DEPLOYED_REVISION, files_address=None)],
+                update={"changes": [_a_deploy_of(SOME_DEPLOYED_REVISION, some_pages)],
                         "files_as_they_ran": [FileAsItRan(
                             path="deploy/scrape.yaml", revision=SOME_DEPLOYED_REVISION,
                             as_read=False, content="selector:\n  port: metrics\n")]})
@@ -458,15 +473,10 @@ def _labelled_in_order(expected: list[tuple[str, str]]) -> Assertion[list[CitedE
     return assertion
 
 
-def _a_deploy_of(revision: str, files_address: str | None) -> ChangeEvent:
-    """A deploy of `revision`, whose files open at `files_address` - nowhere,
-    where it is `None`."""
+def _a_deploy_of(revision: str, pages: RevisionPages | None) -> ChangeEvent:
+    """A deploy of `revision`, which opens at `pages` - nowhere, where it is `None`."""
     return ChangeEvent(kind=ChangeKind.DEPLOY,
                        occurred_at=parse_iso("2026-09-02T11:58:00Z"),
                        reference=revision,
                        summary="dont care",
-                       revision_source=RevisionSource(
-                           repository="acme/shop",
-                           repository_address="https://github.invalid/acme/shop",
-                           revision_address=f"https://github.invalid/acme/shop/commit/{revision}",
-                           files_address=files_address))
+                       revision_source=RevisionSource(repository="acme/shop", pages=pages))

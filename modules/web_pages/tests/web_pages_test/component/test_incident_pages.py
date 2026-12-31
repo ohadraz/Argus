@@ -22,7 +22,14 @@ from argus_testkit import Assertion, Scenario, all_of, calling
 from conversation_contract import Report, ReportChannel, Standing, Weighing
 from core import new_id, parse_iso, to_iso, utc_now
 from core.models import AlarmClaim, Alert, IncidentStatus, Reference
-from evidence_contract import ChangeEvent, ChangeKind, DatedEntry, MetricBucket, RevisionSource
+from evidence_contract import (
+    ChangeEvent,
+    ChangeKind,
+    DatedEntry,
+    MetricBucket,
+    RevisionPages,
+    RevisionSource,
+)
 from fastapi.testclient import TestClient
 from fix_contract import OpenedPullRequest
 from incident_events import (
@@ -3241,10 +3248,10 @@ def test_a_change_read_links_out_to_its_commit_its_repository_and_its_directory(
                              f"{SOME_REPOSITORY_NAME} repository's {some_directory}/ directory"),
                     revision_source=RevisionSource(
                         repository=SOME_REPOSITORY_NAME,
-                        repository_address=SOME_REPOSITORY,
-                        revision_address=commit,
                         directory=some_directory,
-                        directory_address=directory)),
+                        pages=RevisionPages(repository_address=SOME_REPOSITORY,
+                                            revision_address=commit,
+                                            directory_address=directory))),
                 short_reference=SOME_REVISION[:7])]
         }),
         at=utc_now())
@@ -4008,8 +4015,9 @@ def _a_deploy_of(revision: str, repository: str, summary: str) -> ChangeEvent:
                        summary=summary,
                        revision_source=RevisionSource(
                            repository=SOME_REPOSITORY_NAME,
-                           repository_address=repository,
-                           revision_address=f"{repository}/commit/{revision}"))
+                           pages=RevisionPages(
+                               repository_address=repository,
+                               revision_address=f"{repository}/commit/{revision}")))
 
 
 def _logs_read_at(incident_id: str, minute: datetime) -> LogsRetrieved:

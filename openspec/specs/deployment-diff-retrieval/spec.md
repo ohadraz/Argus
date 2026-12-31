@@ -65,12 +65,31 @@ deployment of nothing, and SHALL NOT ask the code host. A chart's version is no
 commit, a platform may record none, and a service whose manifests moved was deployed
 from two repositories.
 
+Which repository a deployment came from SHALL be asked of the code host, by the address
+the platform recorded, and SHALL NOT be told from whether Argus knows a page a person
+could open it at. A company's own code host serves repositories Argus reads and pages it
+does not know. An address the code host does not serve names no repository it may be
+asked about, since one of its own may have the name.
+
 #### Scenario: Manifests are in a repository of their own
 - **GIVEN** a service whose source is in one repository and whose two latest
   deployments were synced from another
 - **WHEN** what the latest changed is requested
 - **THEN** the files that differ between the two in the repository they were synced
   from are returned
+
+#### Scenario: Manifests are on a company's own code host
+- **GIVEN** two deployments of a service synced from a repository of the code host
+  Argus is configured to ask, whose pages Argus does not know
+- **WHEN** what the latest changed is requested
+- **THEN** the files that differ between the two are returned
+- **AND** the deployment is said to come from that repository, with no link to it
+
+#### Scenario: The repository is on a host the code host does not serve
+- **GIVEN** a deployment synced from an address on another host
+- **WHEN** what it changed is requested
+- **THEN** the answer says that no two commits are known for it, and the code host is
+  not asked
 
 #### Scenario: What was deployed is a chart's version
 - **GIVEN** a deployment whose revision is the version of a chart

@@ -16,6 +16,7 @@ credential its writes need.
 from __future__ import annotations
 
 from typing import Final, Self
+from urllib.parse import urlsplit
 
 from core import AdapterSettings, AddressStr, refuse_two_credentials, without_a_password
 from pydantic import Field, model_validator
@@ -29,6 +30,13 @@ THE_REPOSITORIES_DECLARED_IN: Final = "TARGET_REPOSITORIES"
 
 # Where GitHub itself answers, for a deployment that names no other.
 GITHUB_S_OWN_ADDRESS: Final = "https://api.github.com"
+
+# Where GitHub's own repositories are cloned from: over HTTPS or SSH, and over SSH where
+# only port 443 is open.
+GITHUB_S_OWN_HOSTS: Final = frozenset({"github.com", "ssh.github.com"})
+
+# What the API's host has before the host it serves, where the two are not one.
+_API_AT: Final = "api."
 
 # The setting the API's address is read from, as whoever set it knows it.
 THE_ADDRESS_IS_CONFIGURED_IN: Final = "GITHUB_API_URL"
@@ -66,6 +74,24 @@ def the_address_of(repository: str, settings: GitHubApiSettings) -> str:
     """Where GitHub's API answers for `repository`, which every request about one is
     made under."""
     return f"{settings.github_api_url}/repos/{repository}"
+
+
+def the_hosts_served(settings: GitHubApiSettings) -> frozenset[str]:
+    """The hosts of a clone address that are asked of the API at `settings`: GitHub's own
+    two, and the API's own where it is a company's.
+
+    A company's server answers its API under a path of the host it serves
+    (`https://HOST/api/v3`). GitHub's cloud answers it at a host of its own, `api.`
+    before the one it serves, whether that is github.com or a company's own domain.
+
+    GitHub's own two count whatever the API, because a stack's API is at an address of
+    its own. So a deployment from github.com is asked of a company's API where that is
+    the one set, though a company's API does not answer for github.com.
+    """
+    api = urlsplit(settings.github_api_url)
+    host = api.hostname or ""
+
+    return GITHUB_S_OWN_HOSTS | {host if api.path.strip("/") else host.removeprefix(_API_AT)}
 
 
 class GitHubReadSettings(GitHubApiSettings):

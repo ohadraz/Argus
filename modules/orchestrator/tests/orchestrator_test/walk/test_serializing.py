@@ -28,6 +28,7 @@ from evidence_contract import (
     NoDiff,
     PodPlacement,
     RecordedPlacement,
+    RevisionPages,
     RevisionSource,
     ServiceDependency,
     Side,
@@ -152,6 +153,19 @@ EVIDENCE_SAVED_WITH_TWO_ANSWERS = (
     b"r\xa4kuki\xafrevision_source\xc0\xa9placement\xc0\xacdependencies\x90\xbbreadings_c"
     b"over_the_incident\xc3\xb3model_validate_json"
 )
+# A round's evidence as a release saved it while where a deployment opens was said beside
+# its repository.
+EVIDENCE_SAVED_WITH_ITS_PAGES_BESIDE_THE_REPOSITORY = (
+    b"\xc8\x02\x1c\x05\x94\xb7orchestrator.walk.state\xadRoundEvidence\x85\xacflag_changes"
+    b"\xc0\xabdeployments\x91\x86\xa4kind\xc72\x00\x93\xbeevidence_contract.change_event"
+    b"\xaaChangeKind\xa6deploy\xaboccurred_at\xb42026-12-14T16:23:41Z\xa9reference"
+    b"\xa89f4c1e7b\xa7summary\xb1deployed 9f4c1e7b\xa5actor\xa4kuki\xafrevision_source\x86"
+    b"\xaarepository\xa9kuki/shop\xb2repository_address\xbehttps://code.invalid/kuki/shop"
+    b"\xb0revision_address\xd9%https://code.invalid/kuki/shop/commit\xadfiles_address\xc0"
+    b"\xa9directory\xa6deploy\xb1directory_address\xc0\xa9placement\xc0\xacdependencies"
+    b"\x90\xb7minutes_since_the_onset\xc7:\x00\x93\xbeinvestigation_contract.minutes"
+    b"\xb4MinutesSinceTheOnset\xa4read\xb3model_validate_json"
+)
 # How msgpack writes a yes and a no.
 SAVED_YES = b"\xc3"
 SAVED_NO = b"\xc2"
@@ -249,6 +263,23 @@ def test_a_walk_saved_while_a_read_had_two_answers_is_read_with_the_one_it_went_
             _it_knows_of_the_minutes(known),
             _it_kept_the_moves_of([SOME_FLAG]),
             _it_kept_the_deploys_of(["9f4c1e7b"])
+        ))
+
+
+@pytest.mark.unit
+def test_a_walk_saved_with_its_pages_beside_the_repository_still_knows_the_repository(
+) -> None:
+    # What the walk goes by is where the code that ran is read. A page is opened from the
+    # record's own events, never from here.
+    serializer = the_walks_serializer()
+    saved = EVIDENCE_SAVED_WITH_ITS_PAGES_BESIDE_THE_REPOSITORY
+
+    Scenario() \
+        .given(saved) \
+        .when(lambda: _a_walk_resumed_with(serializer.loads_typed((A_SAVED_KIND, saved)))) \
+        .then(all_of(
+            _it_kept_the_deploys_of(["9f4c1e7b"]),
+            _it_reads_the_deploys_in(["kuki/shop"])
         ))
 
 
@@ -354,6 +385,21 @@ def _it_kept_the_deploys_of(revisions: Sequence[str]) -> Assertion[IncidentState
     return assertion
 
 
+def _it_reads_the_deploys_in(repositories: Sequence[str]) -> Assertion[IncidentState]:
+    def assertion(walk: IncidentState) -> bool:
+        known = [deploy.revision_source.repository if deploy.revision_source else None
+                 for deploy in walk.evidence.deployments or []]
+
+        if known != list(repositories):
+            raise AssertionError(
+                f"Expected the deploys to be read in {repositories}, got {known}."
+            )
+
+        return True
+
+    return assertion
+
+
 def _a_hypothesis(mode: FailureMode) -> Hypothesis:
     return Hypothesis(
         incident_id=SOME_INCIDENT_ID,
@@ -385,11 +431,13 @@ def _evidence_of_everything() -> RoundEvidence:
                 actor="some-person",
                 revision_source=RevisionSource(
                     repository="some/repository",
-                    repository_address="https://some.host/some/repository",
-                    revision_address="https://some.host/some/repository/some-revision",
-                    files_address="https://some.host/some/repository/files",
                     directory="some-directory",
-                    directory_address="https://some.host/some/repository/some-directory"
+                    pages=RevisionPages(
+                        repository_address="https://some.host/some/repository",
+                        revision_address="https://some.host/some/repository/some-revision",
+                        files_address="https://some.host/some/repository/files",
+                        directory_address="https://some.host/some/repository/some-directory"
+                    )
                 )
             ) for kind in ChangeKind
         ],

@@ -221,10 +221,9 @@ def the_files_as_they_ran_labelled(evidence: IncidentEvidence) -> list[CitedEvid
     # Short as every other revision the document names, so the one revision
     # is never written two ways.
     revisions = revisions_of(evidence)
-    files_open_at = {change.reference: change.revision_source.files_address
+    files_open_at = {change.reference: change.pages.files_address
                      for change in evidence.changes
-                     if change.revision_source is not None
-                     and change.revision_source.files_address is not None}
+                     if change.pages is not None and change.pages.files_address is not None}
 
     return [CitedEvidence(label=label_of(AS_IT_RAN_PREFIX, position),
                           text=(f"{ran.path} at {short_form(ran.revision, revisions)}\n"

@@ -144,6 +144,53 @@ def test_a_postmortem_whose_sentences_say_neither_fact_is_passed_on_as_it_stands
 
 
 @pytest.mark.unit
+def test_a_postmortem_whose_deploys_said_their_pages_beside_the_repository_has_them_apart(
+) -> None:
+    before_the_step = FIRST_SHAPE + 9
+    some_pages: Stored = {"repository_address": "https://code.invalid/kuki/shop",
+                          "revision_address": "https://code.invalid/kuki/shop/commit",
+                          "files_address": None,
+                          "directory_address": "https://code.invalid/kuki/shop/deploy"}
+    a_flag_s_change: Stored = {"label": "P1", "change": {"revision_source": None}}
+    from_before: Stored = {"changes_read": [a_flag_s_change, {
+        "label": "P2",
+        "change": {"reference": "7c3ca00",
+                   "revision_source": {
+                       "repository": "kuki/shop",
+                       "repository_address": "https://code.invalid/kuki/shop",
+                       "revision_address": "https://code.invalid/kuki/shop/commit",
+                       "files_address": None,
+                       "directory": "deploy",
+                       "directory_address": "https://code.invalid/kuki/shop/deploy"}}
+    }]}
+
+    Scenario() \
+        .given(from_before) \
+        .when(lambda: up_to_date(POSTMORTEM, before_the_step, from_before, RECORD_SHAPES)) \
+        .then(the_answer_was({"changes_read": [a_flag_s_change, {
+            "label": "P2",
+            "change": {"reference": "7c3ca00",
+                       "revision_source": {"repository": "kuki/shop", "directory": "deploy",
+                                           "pages": some_pages}}
+        }]}))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("from_before", [
+    {"changes_read": []}, {"changes_read": None}, {},
+    {"changes_read": ["no mapping", {"label": "P1"}, {"change": None}]}
+], ids=["no-changes", "none", "nothing-said-of-them", "nothing-a-change-is-read-in"])
+def test_a_postmortem_naming_no_deploy_s_pages_is_passed_on_as_it_stands(
+        from_before: Stored) -> None:
+    before_the_step = FIRST_SHAPE + 9
+
+    Scenario() \
+        .given(from_before) \
+        .when(lambda: up_to_date(POSTMORTEM, before_the_step, from_before, RECORD_SHAPES)) \
+        .then(the_answer_was(from_before))
+
+
+@pytest.mark.unit
 def test_what_puts_a_change_back_is_written_past_its_first_shape() -> None:
     # A flag's came to say whose the flag is. A release that does not know that would
     # pass over it, and put the flag back in the project every flag was in.

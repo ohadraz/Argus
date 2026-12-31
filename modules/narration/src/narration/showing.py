@@ -175,7 +175,7 @@ def the_short_forms(changes: Sequence[CitedChange]) -> dict[str, str]:
     agent that writes it say a row alike only where both take its forms from
     the one map."""
     return {cited.change.reference: cited.short_reference
-            for cited in changes if cited.change.revision_source is not None}
+            for cited in changes if cited.change.pages is not None}
 
 
 def said_as_the_document_shows(text: str, shorts: Mapping[str, str],
@@ -199,9 +199,9 @@ def the_revisions(events: Sequence[IncidentEvent]) -> dict[str, ShownRevision]:
 
     Built from the events read so far, so a line shown before a later read
     that starts alike keeps fewer characters than one shown after it."""
-    opened_at = {change.reference: change.revision_source.revision_address
+    opened_at = {change.reference: change.pages.revision_address
                  for event in events if isinstance(event, ChangesRetrieved)
-                 for change in event.changes if change.revision_source is not None}
+                 for change in event.changes if change.pages is not None}
     revisions = frozenset(opened_at)
 
     return {revision: ShownRevision(short=short_form(revision, revisions), address=address)

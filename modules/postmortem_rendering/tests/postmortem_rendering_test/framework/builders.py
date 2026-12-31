@@ -14,7 +14,7 @@ from typing import TypedDict, Unpack
 from conversation_contract import Report, ReportChannel, Standing, Weighing
 from core import new_id, parse_iso
 from core.models import AlarmClaim, Alert, IncidentStatus
-from evidence_contract import ChangeEvent, ChangeKind, RevisionSource
+from evidence_contract import ChangeEvent, ChangeKind, RevisionPages, RevisionSource
 from fix_contract import OpenedPullRequest
 from incident_events import StatusChanged
 from investigation_contract import ChannelReading
@@ -156,11 +156,13 @@ def a_change_read(label: str = "P1", summary: str = "dont care") -> CitedChange:
                        short_reference="dont-care")
 
 
-def a_deploy_read(label: str = "P1", revision: str = SOME_DEPLOYED_REVISION) -> CitedChange:
+def a_deploy_read(label: str = "P1", revision: str = SOME_DEPLOYED_REVISION, *,
+                  with_pages: bool = True) -> CitedChange:
     """`revision` - `SOME_DEPLOYED_REVISION` unless a test needs two deploys
     told apart - deployed by kuki from the `deploy/` directory of the
     repository at `SOME_REPOSITORY_ADDRESS`, read under `label` and said as
-    the read tier says a deploy."""
+    the read tier says a deploy. Without `with_pages`, from a host none of whose
+    pages Argus knows."""
     return CitedChange(
         label=label,
         change=ChangeEvent(
@@ -172,11 +174,12 @@ def a_deploy_read(label: str = "P1", revision: str = SOME_DEPLOYED_REVISION) -> 
             actor="kuki",
             revision_source=RevisionSource(
                 repository="acme/shop",
-                repository_address=SOME_REPOSITORY_ADDRESS,
-                revision_address=f"{SOME_REPOSITORY_ADDRESS}/commit/{revision}",
                 directory="deploy",
-                directory_address=(f"{SOME_REPOSITORY_ADDRESS}/tree/"
-                                   f"{revision}/deploy"))),
+                pages=RevisionPages(
+                    repository_address=SOME_REPOSITORY_ADDRESS,
+                    revision_address=f"{SOME_REPOSITORY_ADDRESS}/commit/{revision}",
+                    directory_address=f"{SOME_REPOSITORY_ADDRESS}/tree/{revision}/deploy"
+                ) if with_pages else None)),
         short_reference=revision[:7])
 
 

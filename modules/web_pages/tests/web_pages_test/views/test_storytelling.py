@@ -34,6 +34,7 @@ from evidence_contract import (
     DatedEntry,
     FlagChange,
     MetricBucket,
+    RevisionPages,
     RevisionSource,
     as_a_change,
 )
@@ -876,8 +877,9 @@ def _a_changes_read_showing_a_deploy_of(revision: str,
                              reference=revision, summary=summary,
                              revision_source=RevisionSource(
                                  repository=SOME_REPOSITORY_NAME,
-                                 repository_address=SOME_REPOSITORY,
-                                 revision_address=_the_commit_of(revision)))]
+                                 pages=RevisionPages(
+                                     repository_address=SOME_REPOSITORY,
+                                     revision_address=_the_commit_of(revision))))]
     )
 
 

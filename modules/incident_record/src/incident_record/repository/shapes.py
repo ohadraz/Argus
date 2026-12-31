@@ -12,6 +12,7 @@ from collections.abc import Mapping
 from typing import Final
 
 from core.stored import Shapes, Stored
+from incident_events import with_its_pages_apart
 
 # The alert an incident was opened for.
 ALERT: Final = "alert"
@@ -164,6 +165,19 @@ def from_before_a_blamed_deploy_was_compared(raw: Stored) -> Stored:
     return raw
 
 
+def with_each_deploy_s_pages_apart(raw: Stored) -> Stored:
+    """A postmortem stored while a deploy it lists was said to be from a repository only
+    where its pages were known, and said them beside it (`with_its_pages_apart`). What
+    lists no such deploy is passed on as it stands."""
+    if not isinstance(raw, dict) or not isinstance(cited := raw.get("changes_read"), list):
+        return raw
+
+    return {**raw, "changes_read": [
+        {**each, "change": with_its_pages_apart(each["change"])}
+        if isinstance(each, dict) and "change" in each else each for each in cited
+    ]}
+
+
 def of_no_said_urgency(raw: Stored) -> Stored:
     """An alert stored before an alert said how soon it is walked. It stands as it was
     written: an alert that says nothing of that is read as one whose sender said
@@ -181,7 +195,8 @@ RECORD_SHAPES: Final = Shapes(upcasters={
                  with_its_facts_as_fields, with_the_memory_read,
                  with_no_flag_changed_only_since, with_no_service_back_first,
                  from_before_a_newer_deploy_refused, with_no_action_tried_too_often,
-                 from_before_a_blamed_deploy_was_compared),
+                 from_before_a_blamed_deploy_was_compared,
+                 with_each_deploy_s_pages_apart),
     EXECUTIVE_SYNOPSIS: (),
     FIX_CLAIM: (),
     RECORDED_CALL: ()
@@ -194,7 +209,7 @@ HELD_AT: Final[Mapping[str, tuple[int, str]]] = {
     ALERT: (2, "0690ba39edc6"),
     EVIDENCE: (1, "28e32a4597a3"),
     UNDO_DESCRIPTOR: (3, "a26e5837ebdc"),
-    POSTMORTEM: (11, "dbf46a0a8596"),
+    POSTMORTEM: (12, "e61e93f9d4bb"),
     EXECUTIVE_SYNOPSIS: (1, "55d5a18a4419"),
     FIX_CLAIM: (1, "a63010f6f5a1"),
     RECORDED_CALL: (1, "0acf45e32b41")

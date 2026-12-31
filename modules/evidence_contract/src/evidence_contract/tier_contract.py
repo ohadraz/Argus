@@ -14,4 +14,4 @@ from typing import Final
 # Raised by any change to what is asked of it and what it hands over: a
 # tool, an argument, a field, and what one of them means. The read tier's own suite pins
 # the shapes beside it, so a changed shape is noticed there; a changed meaning is not.
-READ_TIER_CONTRACT: Final = 1
+READ_TIER_CONTRACT: Final = 2

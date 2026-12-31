@@ -32,7 +32,7 @@ from deployment_platform import (
     DeploymentPlatformUnavailable,
     DeploymentRecord,
 )
-from evidence_contract import ChangeEvent, ChangeKind, RevisionSource, Window
+from evidence_contract import ChangeEvent, ChangeKind, RevisionPages, RevisionSource, Window
 from read_mcp_server.change_source import ChangeSourceUnavailable
 from read_mcp_server.deploy_history import fetch_deploys, the_revisions_deployed
 
@@ -53,10 +53,9 @@ THE_SOURCE_EDITED = "production, kukibuki:1.4.1"
 
 # Where the code host says a revision can be read - its own pages, whatever
 # they are.
-SOME_PAGES = RevisionSource(repository="kuki/k8s-configs",
-                            repository_address="https://code.invalid/kuki/k8s-configs",
-                            revision_address="https://code.invalid/kuki/k8s-configs/9f4c1e7b",
-                            files_address="https://code.invalid/kuki/k8s-configs/9f4c1e7b/files")
+SOME_PAGES = RevisionPages(repository_address="https://code.invalid/kuki/k8s-configs",
+                           revision_address="https://code.invalid/kuki/k8s-configs/9f4c1e7b",
+                           files_address="https://code.invalid/kuki/k8s-configs/9f4c1e7b/files")
 
 
 @pytest.mark.unit
@@ -219,7 +218,7 @@ def test_a_deploy_carries_where_the_code_host_says_its_revision_can_be_opened() 
     some_repo_url = "https://github.com/kuki/k8s-configs"
     some_revision = "9f4c1e7b"
     some_path = "deploy"
-    code = a_code_host(where_to_read=SOME_PAGES)
+    code = a_code_host(serving=SOME_REPOSITORY_NAME, where_to_read=SOME_PAGES)
 
     Scenario() \
         .given(platform := _a_platform_that_recorded(
@@ -234,14 +233,63 @@ def test_a_deploy_carries_where_the_code_host_says_its_revision_can_be_opened() 
             excluding_argus_s_own=False
         )[0].revision_source) \
         .then(all_of(
-            the_answer_was(SOME_PAGES),
+            the_answer_was(RevisionSource(repository=SOME_REPOSITORY_NAME,
+                                          directory=some_path, pages=SOME_PAGES)),
             _the_pages_were_asked_for(code, some_repo_url, some_revision, some_path)
         ))
 
 
 @pytest.mark.unit
+@pytest.mark.parametrize(("path", "directory"), [
+    pytest.param("/apps/shop/", "apps/shop", id="a directory"),
+    pytest.param("/", None, id="the root"),
+    pytest.param(None, None, id="nowhere said")
+])
+def test_a_deploy_from_a_repository_with_no_pages_still_names_it_and_its_directory(
+    path: str | None, directory: str | None
+) -> None:
+    # What the code host can read and what a person can open are two facts. A company's
+    # own host serves the one, and Argus may know no page of it.
+    code = a_code_host(serving=SOME_REPOSITORY_NAME, where_to_read=None)
+
+    Scenario() \
+        .given(platform := _a_platform_that_recorded(
+            a_deployment_of("9f4c1e7b", at=A_DEPLOY_MINUTE, path=path)
+        )) \
+        .when(lambda: fetch_deploys(
+            SOME_SERVICE,
+            window=A_WINDOW_AROUND_THE_DEPLOY,
+            platform=platform,
+            code=code,
+            excluding_argus_s_own=False
+        )[0].revision_source) \
+        .then(the_answer_was(RevisionSource(repository=SOME_REPOSITORY_NAME,
+                                            directory=directory, pages=None)))
+
+
+@pytest.mark.unit
+def test_a_deploy_from_a_repository_the_code_host_does_not_serve_has_no_source() -> None:
+    # Whatever pages it has: named, the repository would be asked of a host that is
+    # not its own.
+    code = a_code_host(serving=None, where_to_read=SOME_PAGES)
+
+    Scenario() \
+        .given(platform := _a_platform_that_recorded(
+            a_deployment_of("9f4c1e7b", at=A_DEPLOY_MINUTE)
+        )) \
+        .when(lambda: fetch_deploys(
+            SOME_SERVICE,
+            window=A_WINDOW_AROUND_THE_DEPLOY,
+            platform=platform,
+            code=code,
+            excluding_argus_s_own=False
+        )[0].revision_source) \
+        .then(the_answer_was(None))
+
+
+@pytest.mark.unit
 def test_a_deploy_from_no_repository_said_has_no_revision_to_open() -> None:
-    code = a_code_host(where_to_read=SOME_PAGES)
+    code = a_code_host(serving=SOME_REPOSITORY_NAME, where_to_read=SOME_PAGES)
 
     Scenario() \
         .given(platform := _a_platform_that_recorded(
@@ -458,10 +506,12 @@ def a_deployment_of(revision: str,
     )
 
 
-def a_code_host(where_to_read: RevisionSource | None = None) -> Any:
-    """The code host's reads port, saying a revision is read at
-    `where_to_read` - nowhere, unless a test says otherwise."""
+def a_code_host(serving: str | None = None, where_to_read: RevisionPages | None = None) -> Any:
+    """The code host's reads port, serving whatever repository it is asked of under the
+    name `serving` and saying a revision is read at `where_to_read` - none served and
+    nowhere, unless a test says otherwise."""
     code = create_autospec(CodeHostReads, instance=True)
+    code.repository_at.return_value = serving
     code.where_to_read.return_value = where_to_read
     code.name_of.return_value = SOME_REPOSITORY_NAME
     return code

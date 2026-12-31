@@ -14,36 +14,31 @@ from __future__ import annotations
 
 from typing import Final
 
-from evidence_contract import RevisionSource
+from evidence_contract import RevisionPages
 
-from code_host.github.naming import owner_and_name, the_parts_of
+from code_host.github.naming import repository_at
+from code_host.github.settings import GITHUB_S_OWN_HOSTS
 
-# The one host whose pages are known, and where it serves them.
-_GITHUB_HOST: Final = "github.com"
+# Where GitHub serves its repositories' pages, whichever of its hosts one is cloned from.
 _GITHUB_PAGES: Final = "https://github.com"
 
 
-def where_to_read(repo_url: str, revision: str, path: str | None) -> RevisionSource | None:
+def where_to_read(repo_url: str, revision: str, path: str | None) -> RevisionPages | None:
     """The repository, the commit, its files and the directory at that commit
     as their pages - or `None` for a repository on a host whose pages are not
-    known."""
-    parts = the_parts_of(repo_url)
+    known, a company's own GitHub among them."""
+    repository = repository_at(repo_url, GITHUB_S_OWN_HOSTS)
 
-    # The host less any user an SSH address logs in as (`git@`), in whichever
-    # case it was written: a host name is not case-sensitive.
-    if len(parts) < 3 or parts[-3].rpartition("@")[2].lower() != _GITHUB_HOST:
+    if repository is None:
         return None
 
-    repository = owner_and_name(repo_url)
     repository_address = f"{_GITHUB_PAGES}/{repository}"
     directory = path.strip("/") if path else None
 
-    return RevisionSource(
-        repository=repository,
+    return RevisionPages(
         repository_address=repository_address,
         revision_address=f"{repository_address}/commit/{revision}",
         files_address=f"{repository_address}/blob/{revision}",
-        directory=directory or None,
         directory_address=(f"{repository_address}/tree/{revision}/{directory}"
                            if directory else None)
     )

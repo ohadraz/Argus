@@ -19,7 +19,7 @@ from deployment_platform import (
     DeploymentRecord,
     the_first_of_each_stretch,
 )
-from evidence_contract import ChangeEvent, ChangeKind, Window
+from evidence_contract import ChangeEvent, ChangeKind, RevisionSource, Window
 
 from read_mcp_server.change_source import ChangeSourceUnavailable
 
@@ -50,8 +50,8 @@ def the_revisions_deployed(service: str,
     A platform that did not answer becomes `ChangeSourceUnavailable`, whichever
     way it failed. Neither may become "no changes".
 
-    The code host says where each revision can be read, as pages a person
-    opens; it reads nothing to say so.
+    The code host says whether it serves the repository each came from, and where a
+    person opens the revision; it reads nothing to say either.
     """
     recorded = _the_history_of(service, platform=platform)
 
@@ -115,20 +115,45 @@ def _a_deploy_from(record: DeploymentRecord, code: CodeHostReads) -> ChangeEvent
     """`deployed_at` anchors the event: a deploy is "at" the moment it landed,
     which is the moment the symptoms could start. Said in UTC to the second, as
     every moment a model is sent is."""
+    directory = (record.path or "").strip("/") or None
+
     return ChangeEvent(
         kind=ChangeKind.DEPLOY,
         occurred_at=record.deployed_at,
         reference=record.revision,
         summary=_what_it_shipped(
             record.revision, code.name_of(record.repo_url) if record.repo_url else None,
-            record.path),
+            directory),
         actor=record.initiated_by,
-        revision_source=(code.where_to_read(record.repo_url, record.revision, record.path)
-                         if record.repo_url else None)
+        revision_source=_the_source_of(record, directory, code)
     )
 
 
-def _what_it_shipped(revision: str, repository: str | None, path: str | None) -> str:
+def _the_source_of(record: DeploymentRecord, directory: str | None,
+                   code: CodeHostReads) -> RevisionSource | None:
+    """What the deployment is a revision of, or `None` where the platform named no
+    repository or one this code host does not serve - which must not be asked about it,
+    since a repository of its own may have the name.
+
+    Decided by the repository and never by its pages: a company's own code host is one
+    Argus reads and knows no page of.
+    """
+    if not record.repo_url:
+        return None
+
+    repository = code.repository_at(record.repo_url)
+
+    if repository is None:
+        return None
+
+    return RevisionSource(
+        repository=repository,
+        directory=directory,
+        pages=code.where_to_read(record.repo_url, record.revision, record.path)
+    )
+
+
+def _what_it_shipped(revision: str, repository: str | None, directory: str | None) -> str:
     """A deployment said as the facts that locate it: its revision, and the
     repository and directory it was synced from.
 
@@ -140,23 +165,22 @@ def _what_it_shipped(revision: str, repository: str | None, path: str | None) ->
     named as its host names it, which is what tells two apart, rather than by the
     whole address, which says nothing more to a reader.
 
-    The path is not what the deployment changed, and nothing here should be read
+    The directory is not what the deployment changed, and nothing here should be read
     as saying so. An application syncs from one directory for the life of the
     application: every deployment of the shop reports `deploy`, the ones whose
-    commits rewrote source code included. So the path is constant across the one
+    commits rewrote source code included. So it is constant across the one
     distinction a reader of a deployment most needs - code or configuration - and
     a model asked to draw that distinction from it will draw it wrongly, which a
     paid walk duly did.
 
     Said rather than classified, for the reason it is said rather than
     interpreted. Which directories hold configuration is that repository's
-    business and changes between them, so a `path` mapped here to "code" or
+    business and changes between them, so a directory mapped here to "code" or
     "config" would be this channel deciding something it cannot know - and
     deciding it wrongly the first time somebody keeps their values beside their
     source.
     """
     deployed = f"deployed revision {revision}"
-    directory = path.strip("/") if path else None
 
     if repository is None and not directory:
         return deployed

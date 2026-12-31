@@ -11,6 +11,7 @@ from datetime import UTC, datetime
 
 import pytest
 from argus_testkit import Assertion, Scenario, the_answer_was
+from evidence_contract import RevisionPages, RevisionSource
 from fix_contract import OpenedPullRequest
 from investigation_contract import ChannelReading
 from postmortem_contract import CitedChange, CitedEvidence
@@ -35,6 +36,9 @@ SOME_INCIDENT_ADDRESS = "http://argus.example/incidents/0b1c"
 
 # When the builders' changes were made.
 THE_CHANGES_MOMENT = datetime(2026, 10, 11, 14, 0, tzinfo=UTC)
+
+# A revision deployed from somewhere else than `SOME_DEPLOYED_REVISION` was.
+SOME_OTHER_REVISION = "0d8e826225f0de73958a8a8dd3d867b2ae249e72"
 
 # A piece of evidence, for a case about the list it is in and not about its row.
 SOME_EVIDENCE = CitedEvidence(label="E1", text="dont care")
@@ -117,16 +121,67 @@ def test_a_deploy_read_is_a_row_naming_its_revision_short_each_time_a_link_to_it
 
 
 @pytest.mark.unit
+def test_a_deploy_from_a_repository_with_no_pages_says_where_it_came_from_and_leads_nowhere(
+) -> None:
+    # A company's own code host, whose repositories Argus reads and whose pages it does
+    # not know. The reader is told the repository and the directory all the same.
+    Scenario() \
+        .given(
+            some_postmortem := a_postmortem(changes_read=[a_deploy_read("P2", with_pages=False)])
+        ) \
+        .when(
+            lambda: _the_list_of(EvidenceKind.CHANGES, the_supporting_information(
+                some_postmortem, SOME_INCIDENT_ADDRESS)).rows
+        ) \
+        .then(
+            the_answer_was((EvidenceRow(label="P2", said=Line(runs=(
+                Run.a_moment(THE_CHANGES_MOMENT),
+                Run(text=" deploy "),
+                Run(text=SOME_DEPLOYED_REVISION[:7], role=Role.CODE),
+                Run(text=" by kuki: "),
+                Run(text="from the "),
+                Run(text="acme/shop"),
+                Run(text=" repository's "),
+                Run(text="deploy"),
+                Run(text="/ directory")))),)))
+
+
+@pytest.mark.unit
+def test_a_revision_of_a_repository_with_no_pages_is_said_whole_where_a_diff_names_it() -> None:
+    # Short, it would be a name nobody can follow or look up. Neither revision the diff
+    # names has anywhere to lead: the one before is opened where the deploy's own is.
+    some_earlier_revision = "f061a97b221b57258899d4b3d82998815008d7bf"
+    some_diff = CitedEvidence(label="D1",
+                              text=f"Deployment of revision {SOME_DEPLOYED_REVISION}, "
+                                   f"compared against {some_earlier_revision}.")
+
+    Scenario() \
+        .given(
+            some_postmortem := a_postmortem(changes_read=[a_deploy_read("P1", with_pages=False)],
+                                            deployment_changes_read=[some_diff])
+        ) \
+        .when(
+            lambda: _the_list_of(EvidenceKind.DEPLOYMENT_CHANGES, the_supporting_information(
+                some_postmortem, SOME_INCIDENT_ADDRESS)).rows[0].said
+        ) \
+        .then(
+            the_answer_was(Line(runs=(Run(text=some_diff.text),))))
+
+
+@pytest.mark.unit
 def test_each_revision_a_change_read_names_leads_where_it_opens_short_and_whole() -> None:
     # The prose names a deploy by its revision - short, as it is told to write
     # one, or whole - and a reader follows either to the commit. A flag toggle
-    # has nowhere to open, so nothing it names leads anywhere.
+    # has nowhere to open, nor has a deploy from a repository with no pages, so
+    # nothing either names leads anywhere.
     commit = f"{SOME_REPOSITORY_ADDRESS}/commit/{SOME_DEPLOYED_REVISION}"
 
     Scenario() \
         .given(
             some_postmortem := a_postmortem(changes_read=[a_deploy_read("P2"),
-                                                          a_change_read("P1")])
+                                                          a_change_read("P1"),
+                                                          a_deploy_read("P3", SOME_OTHER_REVISION,
+                                                                        with_pages=False)])
         ) \
         .when(
             lambda: the_supporting_information(
@@ -393,11 +448,11 @@ def test_a_compared_against_revision_whose_address_cannot_be_told_stays_whole() 
     # the other's name would lead somewhere else without saying so.
     some_earlier_revision = "f061a97b221b57258899d4b3d82998815008d7bf"
     some_deploy = a_deploy_read("P1")
-    assert some_deploy.change.revision_source is not None
     some_deploy_opened_by_number = some_deploy.model_copy(update={
         "change": some_deploy.change.model_copy(update={
-            "revision_source": some_deploy.change.revision_source.model_copy(update={
-                "revision_address": "https://git.example/changes/42"})})})
+            "revision_source": RevisionSource(repository="acme/shop", pages=RevisionPages(
+                repository_address=SOME_REPOSITORY_ADDRESS,
+                revision_address="https://git.example/changes/42"))})})
     some_diff = CitedEvidence(label="D1",
                               text=f"Deployment of revision {SOME_DEPLOYED_REVISION}, "
                                    f"compared against {some_earlier_revision}.")

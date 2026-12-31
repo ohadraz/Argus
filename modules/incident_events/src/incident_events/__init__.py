@@ -83,6 +83,7 @@ from incident_events.mitigation import (
     the_minute_judged,
 )
 from incident_events.publishing import Narrator, Publisher, publish
+from incident_events.shapes import with_its_pages_apart
 from incident_events.stream import (
     EVENT_SHAPES,
     IncidentEvent,
@@ -164,5 +165,6 @@ __all__ = [
     "stored_kind_of",
     "the_minute_judged",
     "the_escalations",
-    "when_it_was_taken"
+    "when_it_was_taken",
+    "with_its_pages_apart"
 ]

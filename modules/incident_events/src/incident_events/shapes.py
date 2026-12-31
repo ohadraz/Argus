@@ -15,6 +15,7 @@ from core.stored import Stored, Upcaster
 
 from incident_events.event import Event
 from incident_events.investigation import (
+    ChangesRetrieved,
     DeploymentChangesRead,
     LogsRetrieved,
     MetricsRetrieved,
@@ -27,6 +28,16 @@ from incident_events.mitigation import ActionRefused
 # What the read tier's own word about a read opened with, where it was stored among
 # the lines the service logged.
 _THE_READ_TIER_S_WORD: Final = "WARN argus-read-mcp: "
+
+# The page every deploy that said where it came from had, while its pages were said beside
+# its repository.
+_A_PAGE_IT_ALWAYS_HAD: Final = "revision_address"
+
+# Every page that was said beside it then. Named here rather than asked of the model they are
+# held in now, which may come to hold others while a stored row does not.
+_THE_PAGES_SAID_BESIDE_IT: Final = frozenset({
+    "repository_address", _A_PAGE_IT_ALWAYS_HAD, "files_address", "directory_address"
+})
 
 
 def read_whole(raw: Stored) -> Stored:
@@ -172,6 +183,46 @@ def with_every_figure_reported(raw: Stored) -> Stored:
     return raw
 
 
+def with_its_pages_apart(raw: Stored) -> Stored:
+    """A change stored while where it opens was said beside its repository, with its
+    pages as `RevisionSource` holds them: apart, as one value. Anything else - no change,
+    one with no source, one that has them apart already - is passed on as it stands.
+
+    Public because the record's postmortem lists the changes read, each as an event holds
+    it, and is brought up by the same step."""
+    if not isinstance(raw, dict) or not isinstance(source := raw.get("revision_source"), dict) \
+            or _A_PAGE_IT_ALWAYS_HAD not in source:
+        return raw
+
+    pages = {name: value for name, value in source.items() if name in _THE_PAGES_SAID_BESIDE_IT}
+    beside = {name: value for name, value in source.items() if name not in pages}
+
+    return {**raw, "revision_source": {**beside, "pages": pages}}
+
+
+def with_each_deploy_s_pages_apart(raw: Stored) -> Stored:
+    """The changes read, stored while a deploy was said to be from a repository only
+    where its pages were known, and said them beside it (`with_its_pages_apart`).
+    Anything but a list of changes is passed on as it stands, for the event to refuse."""
+    if not isinstance(raw, dict) or not isinstance(changes := raw.get("changes"), list):
+        return raw
+
+    return {**raw, "changes": [with_its_pages_apart(change) for change in changes]}
+
+
+def with_both_deploys_pages_apart(raw: Stored) -> Stored:
+    """A rollout read stored while a deploy's pages were said beside its repository, as
+    `with_each_deploy_s_pages_apart` has it of the changes read: of the deploy going out,
+    and of the one before it."""
+    if not isinstance(raw, dict) or not isinstance(account := raw.get("account"), dict):
+        return raw
+
+    between: dict[str, Stored] = {name: with_its_pages_apart(account[name])
+                                  for name in ("going_out", "before_it") if name in account}
+
+    return {**raw, "account": {**account, **between}}
+
+
 # By the event rather than by the name of its kind, so a step cannot be kept
 # under a name no event has.
 STEPS_TAKEN: Final[Mapping[type[Event], tuple[Upcaster, ...]]] = {
@@ -179,8 +230,10 @@ STEPS_TAKEN: Final[Mapping[type[Event], tuple[Upcaster, ...]]] = {
     RetrievalRequested: (read_whole,),
     LogsRetrieved: (read_whole, with_its_lines_dated),
     MetricsRetrieved: (with_every_figure_reported,),
+    ChangesRetrieved: (with_each_deploy_s_pages_apart,),
     DeploymentChangesRead: (with_nothing_deployed_from_no_commit,),
-    RolloutRead: (looked_at, with_none_unavailable, with_none_replaced_alike),
+    RolloutRead: (looked_at, with_none_unavailable, with_none_replaced_alike,
+                  with_both_deploys_pages_apart),
     ActionRefused: (with_no_record_unread, with_no_metrics_unread,
                     with_no_flag_changed_only_since, with_no_service_back_first,
                     from_before_a_newer_deploy_refused,
@@ -201,9 +254,9 @@ HELD_AT: Final[Mapping[str, tuple[int, str]]] = {
     "retrieval-requested": (2, "96fe716b993b"),
     "metrics-retrieved": (2, "69c4f392b80a"),
     "logs-retrieved": (3, "66a09ec2d455"),
-    "changes-retrieved": (1, "809c2d171942"),
+    "changes-retrieved": (2, "5cce97c8fb5a"),
     "deployment-changes-read": (2, "a4d47191d819"),
-    "rollout-read": (4, "8e0da19d6278"),
+    "rollout-read": (5, "82a05772b803"),
     "service-register-read": (1, "40a178ded5ec"),
     "channels-unread": (1, "35ede8a66c10"),
     "flag-changes-retrieved": (1, "a6b800117ca5"),

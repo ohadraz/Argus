@@ -64,6 +64,7 @@ from evidence_contract import (
     ChangeKind,
     DeploymentChanges,
     FileRead,
+    RevisionPages,
     RevisionSource,
     Side,
 )
@@ -1450,9 +1451,10 @@ def test_an_item_timed_by_a_row_says_the_row_as_the_timeline_shows_it() -> None:
                                          summary=dont_care_summary,
                                          revision_source=RevisionSource(
                                              repository=some_repository,
-                                             repository_address=its_address,
-                                             revision_address=f"{its_address}/commit/"
-                                                              f"{some_revision_read}"))],
+                                             pages=RevisionPages(
+                                                 repository_address=its_address,
+                                                 revision_address=f"{its_address}/commit/"
+                                                                  f"{some_revision_read}")))],
                     pull_request=some_pull_request,
                     timeline=[
                         a_timeline_entry(f"Read what the deployment of {some_revision_read} "

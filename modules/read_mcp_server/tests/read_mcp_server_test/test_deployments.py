@@ -45,7 +45,7 @@ from code_host import (
 )
 from core import parse_iso
 from deployment_platform import Applied, DeploymentPlatformReads, DeploymentRecord
-from evidence_contract import DeploymentChanges, DeploymentComparison, RevisionSource
+from evidence_contract import DeploymentChanges, DeploymentComparison
 from read_mcp_server.deployments import (
     MOST_FILES_NAMED,
     MOST_PATCH_LINES_ALL_TOLD,
@@ -1002,10 +1002,13 @@ def a_code_host_finding(*files: ChangedFile,
 
     A double rather than the real adapter: what belongs here is what this module
     does with a difference once it has one, and reading a repository is the
-    code host's subject and tested there.
+    code host's subject and tested there. It serves its repositories and no pages of
+    them, as a company's own does: whether a person can open a revision says nothing of
+    whether it can be read, so no comparison here may turn on it.
     """
     code = create_autospec(CodeHostReads, instance=True)
-    code.where_to_read.side_effect = _the_pages_on_the_code_host
+    code.repository_at.side_effect = _the_repository_on_the_code_host
+    code.where_to_read.return_value = None
     code.name_of.side_effect = _the_path_of_its_address
     code.difference_between.return_value = SourceDifference(
         base=THE_REVISION_DEPLOYED_BEFORE,
@@ -1091,17 +1094,13 @@ def _a_platform_recording(*deployed: DeploymentRecord) -> Any:
     return platform
 
 
-def _the_pages_on_the_code_host(repo_url: str,
-                                revision: str,
-                                dont_care_path: str | None) -> RevisionSource | None:
-    """Where a revision is read, for a repository the code host serves - and nowhere
-    for an address that is none of its."""
+def _the_repository_on_the_code_host(repo_url: str) -> str | None:
+    """The name of a repository the code host serves, and none for an address that is
+    none of its."""
     if not repo_url.startswith(THE_CODE_HOST):
         return None
 
-    return RevisionSource(repository=repo_url.removeprefix(THE_CODE_HOST),
-                          repository_address=repo_url,
-                          revision_address=f"{repo_url}/commit/{revision}")
+    return repo_url.removeprefix(THE_CODE_HOST)
 
 
 def _the_answer_mentions(wanted: str) -> Assertion[DeploymentChanges]:

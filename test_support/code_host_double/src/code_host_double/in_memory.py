@@ -35,7 +35,7 @@ from code_host import (
     RepositoryUnreadable,
     SourceDifference,
 )
-from evidence_contract import RevisionSource
+from evidence_contract import RevisionPages
 from fix_contract import OpenedPullRequest
 
 from code_host_double.state import RepositoryState
@@ -51,9 +51,10 @@ _MODIFIED: Final = "modified"
 _CONTEXT_LINES: Final = 3
 _FILE_HEADER_LINES: Final = 2
 
-# Where a proposal is said to be readable: a host that does not resolve, so no
-# address this double answers with leads anywhere.
-_UNREACHABLE_PAGES: Final = "https://code-host.invalid"
+# Where this host is: what a deployment platform clones its repositories from, and
+# where a proposal is said to be readable. It does not resolve, so no address this
+# double answers with leads anywhere.
+IN_MEMORY_ADDRESS: Final = "https://code-host.invalid"
 
 
 @dataclass(frozen=True)
@@ -178,11 +179,19 @@ class InMemoryCodeHost:
         than an owner."""
         return "/".join(repo_url.removesuffix(".git").replace(":", "/").split("/")[-2:])
 
+    def repository_at(self, repo_url: str, /) -> str | None:
+        """The name of a repository under this host's own address (`IN_MEMORY_ADDRESS`),
+        and `None` for one under any other."""
+        if not repo_url.startswith(f"{IN_MEMORY_ADDRESS}/"):
+            return None
+
+        return self.name_of(repo_url)
+
     def where_to_read(self,
                       repo_url: str,
                       revision: str,
                       path: str | None,
-                      /) -> RevisionSource | None:
+                      /) -> RevisionPages | None:
         """`None`: this host serves no pages, which is the port's answer for a
         host whose pages are not known."""
         return None
@@ -255,7 +264,7 @@ class InMemoryCodeHost:
 
         return OpenedPullRequest(
             number=opened.number,
-            url=f"{_UNREACHABLE_PAGES}/{repository}/pull/{opened.number}",
+            url=f"{IN_MEMORY_ADDRESS}/{repository}/pull/{opened.number}",
             branch=head
         )
 

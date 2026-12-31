@@ -32,26 +32,38 @@ class ChangeKind(StrEnum):
     FLAG_TOGGLE = "flag-toggle"
 
 
-class RevisionSource(BaseModel):
-    """Where a deployed revision can be opened: the repository by owner and name,
-    and the addresses a person reads it at - the repository, the commit, its
-    files, and the directory it was synced from at that commit.
+class RevisionPages(BaseModel):
+    """The addresses a person opens a deployed revision at: the repository, the
+    commit, its files, and the directory it was synced from at that commit.
 
     Addresses rather than the parts to build them from, because which page a
     commit is on is the repository host's to say, and whoever reads the change
     afterwards - a page, a PDF - would otherwise have to know whose host it is.
     `files_address` is where a file at that commit opens with its path after it,
-    `None` on a change read before it was carried. `directory` is the path as
-    the summary names it, and both directory fields are `None` where the deploy
-    came from the root or from nowhere said.
+    `None` on a change read before it was carried. `directory_address` is `None`
+    where the deploy came from the root or from nowhere said.
     """
 
-    repository: str
     repository_address: str
     revision_address: str
     files_address: str | None = None
-    directory: str | None = None
     directory_address: str | None = None
+
+
+class RevisionSource(BaseModel):
+    """What a deployed revision is a revision of: the repository, by the name the
+    code host Argus asks knows it by, and the directory it was synced from.
+
+    `directory` is the path as the summary names it, `None` where the deploy came
+    from the root or from nowhere said. `pages` is where a person opens it, `None`
+    where Argus knows no page of the repository's host. Whether the revision can be
+    read never turns on that: a company's own code host is read, and no page of it is
+    known.
+    """
+
+    repository: str
+    directory: str | None = None
+    pages: RevisionPages | None = None
 
 
 class ChangeEvent(BaseModel):
@@ -81,9 +93,16 @@ class ChangeEvent(BaseModel):
     # named for is still a real change; dropping it for want of a name would
     # lose the evidence.
     actor: str | None = None
-    # Where a deploy's revision can be opened. `None` for a flag toggle, and for
-    # a deploy from a repository whose host's pages Argus does not know.
+    # What a deploy's revision is a revision of. `None` for a flag toggle, and for a
+    # deploy from a repository the code host Argus asks does not serve.
     revision_source: RevisionSource | None = None
+
+    @property
+    def pages(self) -> RevisionPages | None:
+        """Where a person opens this change, or `None` where it has nowhere to open: a
+        flag's toggle, and a deploy from no repository known or from one with no pages
+        known."""
+        return self.revision_source.pages if self.revision_source is not None else None
 
 
 class ChangeIdentity(BaseModel, frozen=True):

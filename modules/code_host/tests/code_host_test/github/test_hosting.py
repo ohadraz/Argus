@@ -43,7 +43,7 @@ from code_host.github.pull_requests import (
     TITLE_FIELD,
 )
 from core import AUTHORIZATION_HEADER, BEARER_SCHEME
-from evidence_contract import RevisionSource
+from evidence_contract import RevisionPages
 from fix_contract import OpenedPullRequest
 
 from code_host_test.framework.assertions import github_was_asked
@@ -194,6 +194,17 @@ def test_a_deployed_revision_is_read_at_its_commit_and_its_directory() -> None:
         .when(lambda: GitHubReads(some_settings())
               .where_to_read(SOME_CLONE_ADDRESS, SOME_REVISION, SOME_DIRECTORY)) \
         .then(_pages_of(THE_REPOSITORY_IT_NAMES, SOME_REVISION, SOME_DIRECTORY))
+
+
+@pytest.mark.unit
+def test_a_repository_is_known_by_the_host_the_settings_api_answers_for() -> None:
+    a_company_s_api = "https://github.some-company.example/api/v3"
+    a_company_s_clone_address = "https://github.some-company.example/kuki/k8s-configs.git"
+
+    Scenario() \
+        .when(lambda: GitHubReads(some_settings(api_url=a_company_s_api))
+              .repository_at(a_company_s_clone_address)) \
+        .then(the_answer_was(THE_REPOSITORY_IT_NAMES))
 
 
 @pytest.mark.unit
@@ -576,12 +587,16 @@ def _a_difference_between(base: str, head: str) -> Assertion[SourceDifference]:
 
 def _pages_of(repository: str,
               revision: str,
-              directory: str) -> Assertion[RevisionSource | None]:
-    def assertion(pages: RevisionSource | None) -> bool:
-        said = ((pages.repository, pages.revision_address.rsplit("/", 1)[-1], pages.directory)
-                if pages is not None else None)
+              directory: str) -> Assertion[RevisionPages | None]:
+    """The repository's page, the commit's under it, and the directory's at that commit."""
+    def assertion(pages: RevisionPages | None) -> bool:
+        where_each_ends = [(pages.repository_address, f"/{repository}"),
+                           (pages.revision_address, f"/{repository}/commit/{revision}"),
+                           (pages.directory_address or "", f"/{revision}/{directory}")
+                           ] if pages is not None else []
 
-        if said != (repository, revision, directory):
+        if not where_each_ends or not all(said.endswith(ending)
+                                          for said, ending in where_each_ends):
             raise AssertionError(
                 f"Expected the pages of [{repository}] at [{revision}] in [{directory}], "
                 f"got [{pages}]."

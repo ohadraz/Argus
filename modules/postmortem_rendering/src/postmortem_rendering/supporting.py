@@ -272,18 +272,18 @@ def a_reference(change: ChangeEvent, short: str) -> Run:
     Public because the trigger names the deploy that carried it the same way,
     and so does the dashboard's table of the changes read: one revision named
     two ways reads as two."""
-    source = change.revision_source
+    pages = change.pages
 
-    return (Run(text=short, role=Role.LINK, address=source.revision_address)
-            if source is not None else Run(text=short, role=Role.CODE))
+    return (Run(text=short, role=Role.LINK, address=pages.revision_address)
+            if pages is not None else Run(text=short, role=Role.CODE))
 
 
 def what_a_change_did(change: ChangeEvent, short: str) -> tuple[Run, ...]:
     """What a change read did, as the model read it, but the revision those
     words name whole said by `short` - and the revision, the repository and the
-    directory each leading where they open.
+    directory each leading where they open, where they do.
 
-    A deploy that can be opened is said by where it came from alone: whatever
+    A deploy whose repository is known is said by where it came from alone: whatever
     shows this names its revision already, and the words the model read name
     it again. A row the model's prose cites may say what the model read in
     other words, or say less of it, and never say more - so the repository and
@@ -297,36 +297,42 @@ def what_a_change_did(change: ChangeEvent, short: str) -> tuple[Run, ...]:
     if change.kind is ChangeKind.DEPLOY and source is not None:
         return _where_it_came_from(source)
 
-    shorts = {change.reference: short} if source is not None else {}
+    shorts = {change.reference: short} if change.pages is not None else {}
 
     return _shortened(Run(text=change.summary).with_links(_the_addresses_of(change)), shorts)
 
 
 def _where_it_came_from(source: RevisionSource) -> tuple[Run, ...]:
     """A deploy's repository and the directory it was synced from, each leading
-    where it opens - the directory said where there was one."""
+    where it opens and said without a link where it opens nowhere - the directory said
+    where there was one."""
+    pages = source.pages
     repository = (Run(text="from the "),
-                  Run(text=source.repository, role=Role.LINK, address=source.repository_address))
+                  _leading_to(pages.repository_address if pages else None, source.repository))
 
     if source.directory is None:
         return (*repository, Run(text=" repository"))
 
-    directory = (Run(text=source.directory, role=Role.LINK, address=source.directory_address)
-                 if source.directory_address is not None else Run(text=source.directory))
+    return (*repository, Run(text=" repository's "),
+            _leading_to(pages.directory_address if pages else None, source.directory),
+            Run(text="/ directory"))
 
-    return (*repository, Run(text=" repository's "), directory, Run(text="/ directory"))
+
+def _leading_to(address: str | None, name: str) -> Run:
+    return (Run(text=name, role=Role.LINK, address=address) if address is not None
+            else Run(text=name))
 
 
 def _the_addresses_of(change: ChangeEvent) -> dict[str, str]:
     """Each name a change's summary may say that a reader can open, and where."""
     source = change.revision_source
-    if source is None:
+    if source is None or source.pages is None:
         return {}
 
-    addresses = {change.reference: source.revision_address,
-                 source.repository: source.repository_address}
-    if source.directory is not None and source.directory_address is not None:
-        addresses[source.directory] = source.directory_address
+    addresses = {change.reference: source.pages.revision_address,
+                 source.repository: source.pages.repository_address}
+    if source.directory is not None and source.pages.directory_address is not None:
+        addresses[source.directory] = source.pages.directory_address
 
     return addresses
 
@@ -408,8 +414,8 @@ def the_revision_addresses(changes: list[CitedChange]) -> dict[str, str]:
 
     Public because the timeline and the hypotheses lead a revision to its
     commit too, and by the same addresses."""
-    return {reference: cited.change.revision_source.revision_address
-            for cited in changes if cited.change.revision_source is not None
+    return {reference: cited.change.pages.revision_address
+            for cited in changes if cited.change.pages is not None
             for reference in (cited.short_reference, cited.change.reference)}
 
 

@@ -32,7 +32,7 @@ from dataclasses import dataclass
 from enum import StrEnum
 from typing import Protocol
 
-from evidence_contract import RevisionSource
+from evidence_contract import RevisionPages
 from fix_contract import OpenedPullRequest
 
 
@@ -184,19 +184,28 @@ class CodeHostReads(Protocol):
         """The repository a deployment platform names by `repo_url`, by the host's own
         name for it - what tells it from another, said to a reader who has no use for
         a whole address. How many parts of an address that is differs from host to
-        host. Reads nothing, as `where_to_read` does not."""
+        host. Says nothing of whether this host serves it, which is `repository_at`'s.
+        Reads nothing, as `where_to_read` does not."""
+        ...
+
+    def repository_at(self, repo_url: str, /) -> str | None:
+        """The name of the repository a deployment platform names by `repo_url`, where
+        this host serves it - what every other read takes as `repository` - or `None`
+        where it does not: another host's, or no repository at all, as a chart's address
+        is. Reads nothing, so it never says whether the repository is there."""
         ...
 
     def where_to_read(self,
                       repo_url: str,
                       revision: str,
                       path: str | None,
-                      /) -> RevisionSource | None:
+                      /) -> RevisionPages | None:
         """The pages a person opens a deployed revision at - the repository a
         deployment platform names by `repo_url`, the commit, its files, and the
         directory - or `None` for a repository on a host whose pages are not
-        known. Reads nothing: an address is worked out, not asked for. So it is
-        handed the platform's address for the repository and no name for it."""
+        known, which this host may serve all the same (`repository_at`). Reads
+        nothing: an address is worked out, not asked for. So it is handed the
+        platform's address for the repository and no name for it."""
         ...
 
 

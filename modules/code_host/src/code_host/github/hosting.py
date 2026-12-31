@@ -28,7 +28,7 @@ from collections.abc import Mapping
 
 import httpx2
 from core import Sleep, Stopwatch
-from evidence_contract import RevisionSource
+from evidence_contract import RevisionPages
 from fix_contract import OpenedPullRequest
 
 from code_host.github import (
@@ -43,8 +43,8 @@ from code_host.github import (
     reading,
 )
 from code_host.github.api import GitHubApi
-from code_host.github.naming import owner_and_name
-from code_host.github.settings import GitHubReadSettings, GitHubSettings
+from code_host.github.naming import owner_and_name, repository_at
+from code_host.github.settings import GitHubReadSettings, GitHubSettings, the_hosts_served
 from code_host.port import SourceDifference
 
 
@@ -113,14 +113,19 @@ class GitHubReads:
                                               repository=repository)
 
     def name_of(self, repo_url: str, /) -> str:
-        """`owner/name`, off either address GitHub clones from."""
+        """`owner/name`, off any address GitHub clones from."""
         return owner_and_name(repo_url)
+
+    def repository_at(self, repo_url: str, /) -> str | None:
+        """`owner/name`, on a host the API asked here answers for
+        (`naming.repository_at`)."""
+        return repository_at(repo_url, the_hosts_served(self._settings))
 
     def where_to_read(self,
                       repo_url: str,
                       revision: str,
                       path: str | None,
-                      /) -> RevisionSource | None:
+                      /) -> RevisionPages | None:
         """A deployed revision's pages, on github.com (`pages.where_to_read`)."""
         return pages.where_to_read(repo_url, revision, path)
 

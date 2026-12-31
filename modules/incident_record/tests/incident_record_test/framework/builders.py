@@ -12,7 +12,7 @@ import psycopg
 from conversation_contract import Meaning, Standing, ThreadMessage, Weighing
 from core import utc_now
 from core.models import NOTIFICATION_KEY, Alert, Reference, a_chat_message
-from evidence_contract import ChangeEvent, ChangeKind, RevisionSource
+from evidence_contract import ChangeEvent, ChangeKind, RevisionPages, RevisionSource
 from fix_contract import OpenedPullRequest
 from incident_events import MessageUnderstood
 from incident_record import ingest_a_message
@@ -230,10 +230,11 @@ def every_section_of_the_template() -> _WhatADocumentHolds:
             actor="dont care",
             revision_source=RevisionSource(
                 repository=repository,
-                repository_address=repository_address,
-                revision_address=f"{repository_address}/commit/{revision}",
                 directory="deploy",
-                directory_address=f"{repository_address}/tree/{revision}/deploy")),
+                pages=RevisionPages(
+                    repository_address=repository_address,
+                    revision_address=f"{repository_address}/commit/{revision}",
+                    directory_address=f"{repository_address}/tree/{revision}/deploy"))),
         short_reference=revision[:7])
     values_file = "deploy/values-production.yaml"
     log_message = CitedEvidence(label="G3fa2", text="ZeroDivisionError in monthly_average")

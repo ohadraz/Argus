@@ -42,7 +42,7 @@ from core.models import (
     a_chat_withdrawal_offer,
     the_place_of,
 )
-from evidence_contract import ChangeEvent, ChangeKind, RevisionSource
+from evidence_contract import ChangeEvent, ChangeKind, RevisionPages, RevisionSource
 from incident_events import (
     ChangesRetrieved,
     CommunicationFailed,
@@ -484,8 +484,9 @@ def _a_deploy_read_on(incident_id: str, revision: str) -> IncidentEvent:
                              reference=revision, summary=DONT_CARE_PROSE,
                              revision_source=RevisionSource(
                                  repository=SOME_REPOSITORY,
-                                 repository_address=SOME_REPOSITORY_ADDRESS,
-                                 revision_address=_the_commit_address(revision)))])
+                                 pages=RevisionPages(
+                                     repository_address=SOME_REPOSITORY_ADDRESS,
+                                     revision_address=_the_commit_address(revision))))])
 
 
 def _a_postmortem_naming_on(incident_id: str, revision: str) -> IncidentEvent:

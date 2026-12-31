@@ -2,7 +2,7 @@
 
 What a step writes is asked of the event it brings a row up to, where the row is
 read back (`test_stream`). Here is what every step does with a row it cannot
-write to.
+write to, and what the step a change takes wherever it is held does with one.
 """
 
 from __future__ import annotations
@@ -17,9 +17,11 @@ from argus_testkit import (
     the_number_says_what_it_holds,
     what_it_holds,
 )
+from core import parse_iso
 from core.stored import FIRST_SHAPE, Shapes, Stored, up_to_date
+from evidence_contract import ChangeEvent, ChangeKind, RevisionPages, RevisionSource
 from incident_events.event import Event
-from incident_events.shapes import HELD_AT, STEPS_TAKEN
+from incident_events.shapes import HELD_AT, STEPS_TAKEN, with_its_pages_apart
 from incident_events.stream import EVENT_SHAPES, IncidentEvent
 
 # A row holding no fields by name - nothing a step can write a field to.
@@ -57,6 +59,59 @@ def test_an_event_that_holds_something_new_has_taken_a_step(kind: str) -> None:
         .when(lambda: what_it_holds(event)) \
         .then(the_number_says_what_it_holds(kind, EVENT_SHAPES.current(kind),
                                             WrittenDown(*HELD_AT[kind])))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("where_its_files_open", [
+    {"files_address": "https://code.invalid/kuki/shop/files"}, {"files_address": None}, {}
+], ids=["said", "nowhere", "from before it was carried"])
+def test_a_deploy_stored_with_its_pages_beside_its_repository_comes_back_with_them_apart(
+    where_its_files_open: dict[str, Stored]
+) -> None:
+    some_repository = "kuki/shop"
+    some_directory = "deploy"
+    some_pages: dict[str, Stored] = {
+        "repository_address": "https://code.invalid/kuki/shop",
+        "revision_address": "https://code.invalid/kuki/shop/commit",
+        "directory_address": "https://code.invalid/kuki/shop/deploy",
+        **where_its_files_open
+    }
+    a_deploy = ChangeEvent(kind=ChangeKind.DEPLOY, reference="7c3ca00", summary="some summary",
+                           occurred_at=parse_iso("2026-08-30T09:58:00Z"))
+    as_stored: Stored = {
+        **a_deploy.model_dump(mode="json"),
+        "revision_source": {"repository": some_repository, "directory": some_directory,
+                            **some_pages}
+    }
+
+    Scenario() \
+        .given(as_stored) \
+        .when(lambda: ChangeEvent.model_validate(with_its_pages_apart(as_stored))) \
+        .then(the_answer_was(a_deploy.model_copy(update={"revision_source": RevisionSource(
+            repository=some_repository,
+            directory=some_directory,
+            pages=RevisionPages.model_validate(some_pages)
+        )})))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("stored", [
+    None,
+    "kuki/shop",
+    {"reference": "kuki-flag", "revision_source": None},
+    {"reference": "kuki-flag"},
+    {"revision_source": {"repository": "kuki/shop", "directory": "deploy", "pages": None}},
+    {"revision_source": {"repository": "kuki/shop", "directory": None,
+                         "pages": {"repository_address": "https://code.invalid/kuki/shop",
+                                   "revision_address": "https://code.invalid/kuki/shop/commit"}}}
+], ids=["none", "no mapping", "from nowhere", "saying nothing of where", "with no pages",
+        "with its pages apart"])
+def test_what_has_no_pages_beside_its_repository_is_passed_on_as_it_stands(
+    stored: Stored
+) -> None:
+    Scenario() \
+        .when(lambda: with_its_pages_apart(stored)) \
+        .then(the_answer_was(stored))
 
 
 @pytest.mark.unit

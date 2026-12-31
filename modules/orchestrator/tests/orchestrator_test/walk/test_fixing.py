@@ -1576,16 +1576,14 @@ def _an_incident_in(status: IncidentStatus,
 
 
 def _a_deploy(revision: str, at: str, *, deployed_from: str | None = None) -> ChangeEvent:
-    """One deployment, from the repository named - or from none the history knows."""
+    """One deployment, from the repository named - or from none the history knows. It has
+    no pages: what is read of a repository never turns on whether a person can open it."""
     return ChangeEvent(kind=ChangeKind.DEPLOY,
                        occurred_at=parse_iso(at),
                        reference=revision,
                        summary="dont-care-summary",
-                       revision_source=(RevisionSource(
-                           repository=deployed_from,
-                           repository_address="dont-care-address",
-                           revision_address="dont-care-address"
-                       ) if deployed_from is not None else None))
+                       revision_source=(RevisionSource(repository=deployed_from)
+                                        if deployed_from is not None else None))
 
 
 def _the_agent_was_asked_about_service(agent: _AnAgentRememberingWhatItWasAsked,
