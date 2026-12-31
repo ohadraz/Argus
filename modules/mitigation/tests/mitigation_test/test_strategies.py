@@ -1007,12 +1007,10 @@ def test_a_flag_somebody_has_put_back_since_the_onset_is_left_as_they_put_it(
       an_enabling_of(DONT_CARE_FLAG, at=IN_THE_ONSET_S_MINUTE)], THE_ONSET),
     ([an_enabling_of(DONT_CARE_FLAG, at=IN_THE_ONSET_S_MINUTE),
       a_disabling_of("another-flag", at=AFTER_THE_ONSET)], THE_ONSET),
-    ([an_enabling_of(DONT_CARE_FLAG, at=AFTER_THE_ONSET)], THE_ONSET),
     ([a_disabling_of(DONT_CARE_FLAG, at=IN_THE_ONSET_S_MINUTE),
       an_enabling_of(DONT_CARE_FLAG, at=AFTER_THE_ONSET)], None)
 ], ids=["put-back-and-switched-on-again", "both-moves-by-the-onset",
-        "another-flag-switched-off-since", "moved-only-since-the-onset",
-        "an-incident-dated-from-no-minute"])
+        "another-flag-switched-off-since", "an-incident-dated-from-no-minute"])
 def test_a_flag_still_as_the_incident_began_with_it_is_switched_off(
         moves: list[FlagChange], onset: datetime | None) -> None:
     # None of these holds a flag put back since the incident began: it is on
@@ -1027,6 +1025,52 @@ def test_a_flag_still_as_the_incident_began_with_it_is_switched_off(
         .when(lambda: propose_action(
             naming_the_flag,
             Circumstances(service=some_alerting_service, flag_changes=moves, onset=onset)
+        )) \
+        .then(_it_switches_off(DONT_CARE_FLAG, of=some_alerting_service))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("mode", [FailureMode.FEATURE_FLAG_TOGGLE,
+                                  FailureMode.SILENT_DATA_CORRUPTION],
+                         ids=["a-flag-toggle", "damage-a-change-left"])
+@pytest.mark.parametrize("since_the_onset", [
+    [a_disabling_of(DONT_CARE_FLAG, at=AFTER_THE_ONSET)],
+    [an_enabling_of(DONT_CARE_FLAG, at=AFTER_THE_ONSET)],
+    [an_enabling_of(DONT_CARE_FLAG, at=AFTER_THE_ONSET),
+     a_disabling_of(DONT_CARE_FLAG, at=LATER_AFTER_THE_ONSET)]
+], ids=["switched-off", "switched-on", "switched-on-and-off-again"])
+def test_a_flag_that_changed_only_since_the_incident_began_is_left_as_it_is(
+        since_the_onset: list[FlagChange], mode: FailureMode) -> None:
+    # None of these changes began the incident. Switched off, it is a person's repair of
+    # a change made further back than was read, and undoing it brings the fault back.
+    Scenario() \
+        .given(
+            naming_the_flag := a_hypothesis_blaming(mode, subject=DONT_CARE_FLAG)
+        ) \
+        .when(lambda: propose_action(
+            naming_the_flag,
+            Circumstances(service=DONT_CARE_SERVICE, flag_changes=since_the_onset,
+                          onset=THE_ONSET)
+        )) \
+        .then(_the_refusal_is(Refusal.FLAG_CHANGED_ONLY_SINCE))
+
+
+@pytest.mark.unit
+def test_a_flag_switched_on_as_the_readings_stopped_is_switched_off() -> None:
+    # The onset is then the last reading there was, and what ended the readings came
+    # after it: the change made since is the one to undo.
+    some_alerting_service = "kukibuki-service"
+
+    Scenario() \
+        .given(
+            naming_the_flag := a_hypothesis_blaming(FailureMode.FEATURE_FLAG_TOGGLE,
+                                                    subject=DONT_CARE_FLAG)
+        ) \
+        .when(lambda: propose_action(
+            naming_the_flag,
+            Circumstances(service=some_alerting_service,
+                          flag_changes=[an_enabling_of(DONT_CARE_FLAG, at=AFTER_THE_ONSET)],
+                          onset=THE_ONSET, readings_stop_at_the_onset=True)
         )) \
         .then(_it_switches_off(DONT_CARE_FLAG, of=some_alerting_service))
 

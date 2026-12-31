@@ -145,7 +145,8 @@ def review_of(document: PostmortemDocument,
 # several deploys carried is another, and choosing between them is a person's
 # too. So is one for a record nobody could read: the analysis named its cause,
 # and undoing it without the record is a person's as well. A flag somebody put
-# back first is one as well: Argus had nothing left to undo. Not
+# back first is one as well: Argus had nothing left to undo. So is a flag that
+# changed only since the incident began, whose earlier change is a person's to find. Not
 # `NO_MITIGATION_PROPOSED`, which is evidence missing - an analysis short of what
 # it needed - nor `ALREADY_TRIED_ENOUGH`, which follows a test rather than
 # standing in for one. One the metrics could not be read for is one: the action
@@ -159,6 +160,7 @@ _HELD_AT_A_BOUNDARY: Final = frozenset({
     Refusal.NEITHER_HISTORY_READ,
     Refusal.PLACEMENT_NOT_READ,
     Refusal.FLAG_ALREADY_PUT_BACK,
+    Refusal.FLAG_CHANGED_ONLY_SINCE,
     Refusal.WOULD_UNDO_A_MEANT_CHANGE,
     Refusal.NOT_A_GENERIC_MITIGATION,
     Refusal.OUTSIDE_WHAT_ARGUS_MAY_TOUCH,

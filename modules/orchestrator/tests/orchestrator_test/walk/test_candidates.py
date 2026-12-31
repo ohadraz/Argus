@@ -31,7 +31,7 @@ from collections.abc import Sequence
 from datetime import UTC, datetime
 
 import pytest
-from argus_testkit import Assertion, Scenario, all_of
+from argus_testkit import Assertion, Scenario, all_of, the_answer_was
 from core import parse_iso
 from core.models import Alert
 from evidence_contract import (
@@ -783,7 +783,8 @@ def test_the_circumstances_carry_the_alerts_addresses_beside_the_rounds_historie
         ) \
         .when(lambda: the_circumstances(
             an_alert_naming_entries, some_flag_changes, some_deployments, None,
-            deployment_changes={}, onset=None
+            deployment_changes={}, onset=None,
+            minutes_since_the_onset=MinutesSinceTheOnset.READ
         )) \
         .then(_the_circumstances_carry(
             service=SOME_SERVICE,
@@ -804,7 +805,8 @@ def test_a_flag_history_nobody_could_read_is_carried_as_none() -> None:
             an_alert := Alert(service=SOME_SERVICE, alert_name=DONT_CARE_ALERT_NAME)
         ) \
         .when(lambda: the_circumstances(
-            an_alert, None, some_deployments, None, deployment_changes={}, onset=None
+            an_alert, None, some_deployments, None, deployment_changes={}, onset=None,
+            minutes_since_the_onset=MinutesSinceTheOnset.READ
         )) \
         .then(_the_circumstances_carry(
             service=SOME_SERVICE,
@@ -825,7 +827,8 @@ def test_an_alert_naming_no_entries_carries_none_and_an_unread_platform_is_said_
                                                 alert_name=DONT_CARE_ALERT_NAME)
         ) \
         .when(lambda: the_circumstances(
-            an_alert_naming_no_entries, [], None, None, deployment_changes={}, onset=None
+            an_alert_naming_no_entries, [], None, None, deployment_changes={}, onset=None,
+            minutes_since_the_onset=MinutesSinceTheOnset.READ
         )) \
         .then(_the_circumstances_carry(
             service=SOME_SERVICE,
@@ -851,7 +854,8 @@ def test_the_circumstances_carry_the_placement_the_round_recorded() -> None:
             None,
             the_placement_recorded,
             deployment_changes={},
-            onset=None
+            onset=None,
+            minutes_since_the_onset=MinutesSinceTheOnset.READ
         )) \
         .then(_the_circumstances_hold_the_placement(the_placement_recorded))
 
@@ -874,7 +878,8 @@ def test_the_circumstances_carry_the_diffs_read_and_when_the_incident_began() ->
         ) \
         .when(lambda: the_circumstances(
             Alert(service=SOME_SERVICE, alert_name=DONT_CARE_ALERT_NAME), [], None, None,
-            deployment_changes=what_was_read, onset=the_onset
+            deployment_changes=what_was_read, onset=the_onset,
+            minutes_since_the_onset=MinutesSinceTheOnset.READ
         )) \
         .then(_the_circumstances_hold(what_was_read, datetime(2026, 9, 10, 9, 12, tzinfo=UTC)))
 
@@ -890,9 +895,32 @@ def test_a_placement_nobody_could_read_is_carried_as_none() -> None:
                                      alert_name=DONT_CARE_ALERT_NAME)
         ) \
         .when(lambda: the_circumstances(
-            dont_care_alert, [], None, None, deployment_changes={}, onset=None
+            dont_care_alert, [], None, None, deployment_changes={}, onset=None,
+            minutes_since_the_onset=MinutesSinceTheOnset.READ
         )) \
         .then(_the_circumstances_hold_the_placement(None))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("minutes", "they_stop"), [
+    (MinutesSinceTheOnset.NONE_PUBLISHED, True),
+    (MinutesSinceTheOnset.READ, False),
+    (MinutesSinceTheOnset.NOT_READ, False)
+], ids=["none-published", "read", "not-read"])
+def test_the_circumstances_say_whether_the_readings_stop_at_the_onset(
+        *, minutes: MinutesSinceTheOnset, they_stop: bool) -> None:
+    # What tells the incident's first minute from the last reading before it. Metrics
+    # nobody could read say nothing of where the readings stop.
+    Scenario() \
+        .given(
+            the_onset := EstablishedOnset(minute=datetime(2026, 9, 10, 9, 12, tzinfo=UTC),
+                                          how_known=HowTheMinuteIsKnown.STATED_BY_THE_ALERT)
+        ) \
+        .when(lambda: the_circumstances(
+            Alert(service=SOME_SERVICE, alert_name=DONT_CARE_ALERT_NAME), [], None, None,
+            deployment_changes={}, onset=the_onset, minutes_since_the_onset=minutes
+        ).readings_stop_at_the_onset) \
+        .then(the_answer_was(they_stop))
 
 
 def _the_circumstances_hold(deployment_changes: dict[str, DeploymentChanges],

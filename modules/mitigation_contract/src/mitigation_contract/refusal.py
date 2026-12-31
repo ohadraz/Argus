@@ -71,6 +71,12 @@ class Refusal(StrEnum):
     # undoing the newest change would bring the fault back. Said as the first
     # silence, a reader would go looking for evidence the incident already has.
     FLAG_ALREADY_PUT_BACK = "flag-already-put-back"
+    # The candidate named a flag the record does hold, and every change of it that was
+    # read came after the incident began, so none of them began it. The newest may be a
+    # person's repair, and undoing that would bring the fault back. Not
+    # `NAMED_CHANGE_NOT_RECORDED`: the record holds the flag, and a reader sent to look
+    # for a missing change would find one.
+    FLAG_CHANGED_ONLY_SINCE = "flag-changed-only-since"
     # The cause is known and the fault is in a service another company runs, which
     # nothing Argus may do reaches. Another silence that reaches the gate with
     # no action, and a different thing to say to whoever picks the incident up:
@@ -178,6 +184,11 @@ _WHY_IT_WAS_REFUSED = {
                                 "holding them to one card is left to a person",
     # What somebody else already did, so nobody goes to do it again.
     Refusal.FLAG_ALREADY_PUT_BACK: "the flag was already put back, so there is nothing to undo",
+    # What was read and when it came, so the person looks further back for the change
+    # that began the incident and leaves the later one alone until they have.
+    Refusal.FLAG_CHANGED_ONLY_SINCE: "the flag the candidate names was read as changing only "
+                                     "after the incident began, so undoing it is left to a "
+                                     "person",
     # Said as what it is rather than as an absence. These two are Argus having
     # understood the incident and taking nothing for it - a reader who took
     # either for a thin investigation would go looking for evidence instead of

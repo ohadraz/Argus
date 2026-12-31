@@ -64,3 +64,7 @@ class Circumstances:
     # (`the_end_of_the_onset`) did not begin it. `None` where the round had no
     # minute, and no change read is ruled out by when it came.
     onset: datetime | None = None
+    # Whether the service published none of the incident's minutes, so that `onset` is the
+    # first minute nothing was heard in. A series read less often than every minute goes
+    # quiet before what ended it, so a flag that changed only since may have begun this.
+    readings_stop_at_the_onset: bool = False

@@ -77,7 +77,15 @@ A refused candidate ends that attempt, not the incident: the walk SHALL move on
 to the next candidate.
 
 Where a flag changed more than once, the latest of its changes is the one
-undone. Current state alone SHALL NOT be used to identify the flag: a flag
+undone. Where every change of it the provider recorded came after the incident
+began, none of them is what the incident began with, and the agent SHALL take no
+action: the gate SHALL refuse the candidate as naming a flag that changed only
+since, and a person decides. A flag somebody switched off to stop an incident is
+one of these, and switching it back on would restore the fault. Where the
+service published none of the incident's minutes, the minute the incident is
+dated from is only the first that nothing was heard in, which a series read less
+often than every minute reaches before the change that ended it - so a change
+made since is undone as any other is. Current state alone SHALL NOT be used to identify the flag: a flag
 switched off into an incident is indistinguishable by evaluation from one that
 has been off all along. The flag name SHALL NOT come from Argus's own
 configuration, which would hardcode one environment's answer into the agent.
@@ -115,6 +123,21 @@ configuration, which would hardcode one environment's answer into the agent.
 - **WHEN** mitigation runs
 - **THEN** the flag is set to the state it held before the later of the two
   changes
+
+#### Scenario: A flag that changed only since the incident began is left as it is
+- **GIVEN** a service failing from a known minute, and a flag-toggle hypothesis
+  naming a flag whose every recorded change came after that minute
+- **WHEN** mitigation runs
+- **THEN** no flag is changed, the gate refuses the candidate as naming a flag
+  that changed only since the incident began, and the walk moves on to the next
+  candidate
+
+#### Scenario: A flag changed as the readings stopped is put back
+- **GIVEN** a service that published none of the incident's minutes, and a
+  flag-toggle hypothesis naming a flag whose only recorded change came just
+  after the first silent one
+- **WHEN** mitigation runs
+- **THEN** the flag is changed back
 
 #### Scenario: An ambiguous environment is refused rather than guessed at
 - **GIVEN** more than one flag changed in the window and a flag-toggle

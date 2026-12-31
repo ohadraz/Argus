@@ -175,7 +175,8 @@ def investigator_node(
     # the last round's until this step returns.
     circumstances = the_circumstances(
         state.alert, read.flag_changes, read.deployments, read.placement,
-        deployment_changes=deployment_changes, onset=onset
+        deployment_changes=deployment_changes, onset=onset,
+        minutes_since_the_onset=read.minutes_since_the_onset
     )
 
     in_order = _the_candidates_in_order(state, findings, circumstances, recalled, publisher)

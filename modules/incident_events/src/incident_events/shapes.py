@@ -111,6 +111,14 @@ def with_no_metrics_unread(raw: Stored) -> Stored:
     return raw
 
 
+def with_no_flag_changed_only_since(raw: Stored) -> Stored:
+    """A refusal stored before a step could be refused because a flag had changed only
+    since the incident began. It stands as it was written: every reason it could give
+    is one still. The step is for the reader of the release before, which cannot read
+    the new one."""
+    return raw
+
+
 def with_every_figure_reported(raw: Stored) -> Stored:
     """A read of the metrics stored before a minute could lack its memory or its
     process's start. It stands as it was written: every minute of it has both."""
@@ -124,7 +132,8 @@ STEPS_TAKEN: Final[Mapping[type[Event], tuple[Upcaster, ...]]] = {
     LogsRetrieved: (read_whole, with_its_lines_dated),
     MetricsRetrieved: (with_every_figure_reported,),
     RolloutRead: (looked_at, with_none_unavailable, with_none_replaced_alike),
-    ActionRefused: (with_no_record_unread, with_no_metrics_unread)
+    ActionRefused: (with_no_record_unread, with_no_metrics_unread,
+                    with_no_flag_changed_only_since)
 }
 
 # What each kind of event can hold, as one word that changes when that does
@@ -151,7 +160,7 @@ HELD_AT: Final[Mapping[str, tuple[int, str]]] = {
     "anchored-on-the-alarm": (1, "45ff7c27091a"),
     "hypothesis-formed": (1, "1e131eb28580"),
     "candidate-selected": (1, "92abd192bbba"),
-    "action-refused": (3, "aba9056fc04d"),
+    "action-refused": (4, "5dfbeda5b7fb"),
     "action-recommended": (1, "18d0f2bb30b1"),
     "alarm-disproven": (1, "ed9955cd5eff"),
     "platform-unavailable": (1, "8973ea529199"),

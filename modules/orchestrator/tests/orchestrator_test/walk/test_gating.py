@@ -1806,7 +1806,8 @@ def _the_circumstances_of(incident: IncidentState) -> Circumstances:
     return the_circumstances(incident.alert, incident.evidence.flag_changes,
                              incident.evidence.deployments, incident.evidence.placement,
                              deployment_changes=incident.history.deployment_changes,
-                             onset=incident.history.onset)
+                             onset=incident.history.onset,
+                             minutes_since_the_onset=incident.evidence.minutes_since_the_onset)
 
 
 def _the_trying_ended_there(*, expected: bool) -> Assertion[StateDelta]:

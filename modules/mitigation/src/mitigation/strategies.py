@@ -108,8 +108,9 @@ class RevertFeatureFlagStrategy:
                 hypothesis: Hypothesis,
                 circumstances: Circumstances) -> Action | Refusal:
         """The flag change to reverse, or why there is none: the flag was put back
-        since the incident began (`_has_been_put_back`), or the flags' history holds no
-        change of what the candidate named (`_why_no_flag_is_reverted`).
+        since the incident began (`_has_been_put_back`), it changed only since then
+        (`_changed_only_since`), or the flags' history holds no change of what the
+        candidate named (`_why_no_flag_is_reverted`).
 
         Reading the Investigator's conclusion is not a second investigation.
         This stays a pure function of the hypothesis and the changes handed to
@@ -139,6 +140,9 @@ class RevertFeatureFlagStrategy:
 
         if _has_been_put_back(changes, circumstances.onset):
             return Refusal.FLAG_ALREADY_PUT_BACK
+
+        if _changed_only_since(changes, circumstances):
+            return Refusal.FLAG_CHANGED_ONLY_SINCE
 
         change = changes[-1]
 
@@ -793,3 +797,16 @@ def _has_been_put_back(changes: Sequence[FlagChange], onset: datetime | None) ->
     by_the_onset = [change for change in changes if change.occurred_at <= end]
 
     return bool(by_the_onset) and changes[-1].enabled is not by_the_onset[-1].enabled
+
+
+def _changed_only_since(changes: Sequence[FlagChange], circumstances: Circumstances) -> bool:
+    """Whether every one of `changes` came after the incident began, so that none of them
+    began it and the newest may be somebody's repair.
+
+    `False` where no minute dates the incident, and where the readings stop at the one
+    that does: what ended them may have come after it."""
+    end = _the_end_of_its_onset(circumstances)
+
+    return (end is not None
+            and not circumstances.readings_stop_at_the_onset
+            and all(change.occurred_at > end for change in changes))

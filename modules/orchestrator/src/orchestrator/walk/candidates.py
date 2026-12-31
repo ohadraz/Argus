@@ -63,7 +63,8 @@ def the_circumstances(alert: Alert,
                       deployments: Sequence[ChangeEvent] | None,
                       placement: RecordedPlacement | None,
                       deployment_changes: Mapping[str, DeploymentChanges],
-                      onset: EstablishedOnset | None
+                      onset: EstablishedOnset | None,
+                      minutes_since_the_onset: MinutesSinceTheOnset
                       ) -> Circumstances:
     """What every candidate in a round is answered from.
 
@@ -90,6 +91,10 @@ def the_circumstances(alert: Alert,
     dated from, are what a deploy that carried a blamed file is found by: its
     diff names the file, and it came by the end of the onset. Neither looked
     into nor dated, and no deploy carried anything.
+
+    What is known of the minutes from there on says how that minute was dated: where
+    none was published it is the first silent one, and what began the incident may
+    have come after it.
     """
     return Circumstances(
         service=alert.service,
@@ -98,7 +103,10 @@ def the_circumstances(alert: Alert,
         deployments=deployments,
         placement=placement,
         deployment_changes=deployment_changes,
-        onset=onset.minute if onset is not None else None
+        onset=onset.minute if onset is not None else None,
+        readings_stop_at_the_onset=(
+            minutes_since_the_onset is MinutesSinceTheOnset.NONE_PUBLISHED
+        )
     )
 
 
