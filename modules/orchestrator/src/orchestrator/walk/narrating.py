@@ -223,7 +223,7 @@ def with_status(
         # separately they could disagree: a walk that stopped between them would
         # leave a status nothing accounts for, and the incident is read from the
         # account.
-        moved = transition_incident(
+        the_row_moved = transition_incident(
             state.incident_id,
             next_status,
             narrating=StatusChanged(
@@ -238,7 +238,7 @@ def with_status(
         # where that sends it, as it would have had the answer come in time.
         # A refusal with no ending behind it is a row that has gone, which the
         # question itself reads as withdrawn; the fallback says the same.
-        if not moved:
+        if not the_row_moved:
             ending = ended_by_a_person(state.incident_id) or IncidentStatus.WITHDRAWN
             logger.info("ended by a person while a step ran",
                         extra={"from_status": state.status, "to_status": next_status,

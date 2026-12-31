@@ -59,7 +59,7 @@ HOST_FIELD: Final = "host"
 OWNER_FIELD: Final = "owner"
 OWNERSHIP_FIELD: Final = "ownership"
 
-REQUEST_TIMEOUT_SECONDS = 10.0
+REQUEST_TIMEOUT_SECONDS: Final = 10.0
 
 
 class TargetServiceRegisterSettings(AdapterSettings):

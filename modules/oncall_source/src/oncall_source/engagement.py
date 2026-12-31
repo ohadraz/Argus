@@ -25,6 +25,7 @@ from __future__ import annotations
 import logging
 from collections.abc import Callable, Iterable
 from datetime import timedelta
+from typing import Final
 
 from pydantic import BaseModel
 
@@ -35,7 +36,7 @@ logger = logging.getLogger(__name__)
 # The unit the answer is stated in. Minutes rather than seconds because a
 # postmortem reporting a response to the second would be claiming an accuracy
 # an acknowledgement instant does not have.
-A_MINUTE = timedelta(minutes=1)
+A_MINUTE: Final = timedelta(minutes=1)
 
 
 class EngagedResponder(BaseModel):

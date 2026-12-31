@@ -191,7 +191,7 @@ def recalling_what_it_can(settings: IncidentMemorySettings,
     of them is a fact about the incident in front of the walk.
     """
     if store is None:
-        return lambda dont_care_description, dont_care_service: []
+        return lambda _described_as, _service: []
 
     recall = recalling_from(
         store,

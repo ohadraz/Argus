@@ -610,20 +610,12 @@ class _Investigating:
         self._spend.record(cut_short.billed)
         logger.warning("answer truncated")
 
-        return self._ended(
-            [_nothing_determined(self._alert, self._incident_id, self._earlier_candidates,
-                                 self._narrator, because=_CUT_SHORT)],
-            self._weighed
-        )
+        return self._ended_with_nothing(because=_CUT_SHORT)
 
     def declined(self, declined: ModelRefused, /) -> Findings:
         logger.warning("model declined to answer", extra={"category": declined.category})
 
-        return self._ended(
-            [_nothing_determined(self._alert, self._incident_id, self._earlier_candidates,
-                                 self._narrator, because=_DECLINED)],
-            self._weighed
-        )
+        return self._ended_with_nothing(because=_DECLINED)
 
     def unusable(self, unusable: ModelDidNotAnswer, /) -> Findings:
         # Charged as a turn cut short is, and ended rather than asked again:
@@ -634,11 +626,7 @@ class _Investigating:
         self._spend.record(unusable.billed)
         logger.error("model answer could not be used", extra={"failure": str(unusable)})
 
-        return self._ended(
-            [_nothing_determined(self._alert, self._incident_id, self._earlier_candidates,
-                                 self._narrator, because=_UNUSABLE)],
-            self._weighed
-        )
+        return self._ended_with_nothing(because=_UNUSABLE)
 
     def on_turn(self, turn: Turn, /) -> Ended[Findings] | list[Exchange]:
         """What one turn comes to: the findings, where it gave an answer that
@@ -671,7 +659,7 @@ class _Investigating:
 
         return self._told_next(turn, results, reads)
 
-    def _weighed_in(self, turn: Turn) -> tuple[list[ToolResult], set[object]]:
+    def _weighed_in(self, turn: Turn) -> tuple[list[ToolResult], set[str]]:
         """What each weighing in a turn is told, and the labels of the leads it
         weighed.
 
@@ -682,13 +670,13 @@ class _Investigating:
         calls = the_calls(turn, WEIGH_TOOL)
         weighings = [_weigh(call, self._shown, self._weighed) for call in calls]
 
-        return weighings, {call.arguments.get(LEAD_ARG)
+        return weighings, {call.arguments[LEAD_ARG]
                            for call, weighing in zip(calls, weighings, strict=True)
                            if not weighing.failed}
 
     def _answered_in(self,
                      turn: Turn,
-                     weighed_beside: set[object],
+                     weighed_beside: set[str],
                      *, on_the_last_turn: bool) -> list[Hypothesis] | ToolResult | None:
         """The candidates of the answer a turn gave, where it stands; what the
         model is told of it, where it does not; `None` where the turn gave none.
@@ -728,7 +716,7 @@ class _Investigating:
     def _held_to_the_checks(self,
                             answered: list[Hypothesis],
                             answering: ToolCall,
-                            weighed_beside: set[object]) -> list[Hypothesis] | ToolResult:
+                            weighed_beside: set[str]) -> list[Hypothesis] | ToolResult:
         """The candidates, where every check lets them through, or what the
         model is told by the first to refuse them - the only one it hears."""
         unweighed = [label for label, _lead in labelled(self._shown)
@@ -756,7 +744,7 @@ class _Investigating:
 
     def _ended_with(self,
                     answered: list[Hypothesis],
-                    weighed_beside: set[object]) -> Ended[Findings]:
+                    weighed_beside: set[str]) -> Ended[Findings]:
         """The end an answer that stands comes to, each candidate said as formed.
 
         With only the weighings made beside it. Past the last turn an answer is
@@ -830,6 +818,15 @@ class _Investigating:
         return self._ended(
             [_ran_out(self._alert, self._incident_id, self._earlier_candidates,
                       with_time, self._narrator)],
+            self._weighed
+        )
+
+    def _ended_with_nothing(self, *, because: str) -> Findings:
+        """The findings where the model gave no answer to read, the one candidate saying
+        why."""
+        return self._ended(
+            [_nothing_determined(self._alert, self._incident_id, self._earlier_candidates,
+                                 self._narrator, because=because)],
             self._weighed
         )
 

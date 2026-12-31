@@ -685,23 +685,23 @@ name = "argus-change-attribution"
 version = "0.1.0"
 source = { editable = "modules/change_attribution" }
 dependencies = [
-    { name = "argus-core" },
     { name = "argus-evidence-contract" },
 ]
 
 [package.dev-dependencies]
 dev = [
     { name = "argus-argus-testkit" },
+    { name = "argus-core" },
 ]
 
 [package.metadata]
-requires-dist = [
-    { name = "argus-core", editable = "modules/core" },
-    { name = "argus-evidence-contract", editable = "modules/evidence_contract" },
-]
+requires-dist = [{ name = "argus-evidence-contract", editable = "modules/evidence_contract" }]
 
 [package.metadata.requires-dev]
-dev = [{ name = "argus-argus-testkit", editable = "test_support/argus_testkit" }]
+dev = [
+    { name = "argus-argus-testkit", editable = "test_support/argus_testkit" },
+    { name = "argus-core", editable = "modules/core" },
+]
 
 [[package]]
 name = "argus-chat-platform"
