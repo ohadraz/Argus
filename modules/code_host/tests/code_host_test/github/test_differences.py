@@ -617,17 +617,19 @@ def test_a_side_taken_away_at_the_api_s_ceiling_says_there_were_more_than_it_lis
 
 
 @pytest.mark.unit
-@pytest.mark.parametrize(("answer", "field"), [
+@pytest.mark.parametrize(("answer", "place"), [
     ({"files": []}, "status"),
     ({"status": None, "files": []}, "status"),
-    ({"status": "ahead", "files": [{"status": "modified"}]}, "filename"),
-    ({"status": "ahead", "files": [{"filename": None, "status": "modified"}]}, "filename"),
-    ({"status": "ahead", "files": [{"filename": THE_SOURCE_FILE}]}, "status"),
-    ({"status": "ahead", "files": [{"filename": THE_SOURCE_FILE, "status": None}]}, "status")
+    ({"status": "ahead", "files": [{"status": "modified"}]}, "files.0.filename"),
+    ({"status": "ahead", "files": [{"filename": None, "status": "modified"}]},
+     "files.0.filename"),
+    ({"status": "ahead", "files": [{"filename": THE_SOURCE_FILE}]}, "files.0.status"),
+    ({"status": "ahead", "files": [{"filename": THE_SOURCE_FILE, "status": None}]},
+     "files.0.status")
 ], ids=["no-relation", "a-null-relation", "a-file-with-no-name", "a-file-with-a-null-name",
         "a-file-with-no-status", "a-file-with-a-null-status"])
 def test_a_comparison_missing_what_it_is_read_by_is_refused(answer: dict[str, Any],
-                                                            field: str) -> None:
+                                                            place: str) -> None:
     # A deploy back whose answer never says it went back reads as one that
     # changed nothing, and a null name as a file called `None`, which a model
     # could go and open.
@@ -648,7 +650,63 @@ def test_a_comparison_missing_what_it_is_read_by_is_refused(answer: dict[str, An
         ) \
         .then(all_of(
             an_error_was_raised(RepositoryUnreadable),
-            the_error_mentioned(f"GitHub's answer has no text for [{field}]")
+            the_error_mentioned(f"GitHub's answer is not in the shape it documents at {place}")
+        ))
+
+
+@pytest.mark.unit
+def test_a_merge_base_with_no_commit_id_is_refused() -> None:
+    # A merge base GitHub left out is not known. One it sent without its id is broken,
+    # and read as not known it would hide that.
+    compared = Mock()
+    compared.return_value = httpx2.Response(
+        status_code=200, json={"status": "ahead", "merge_base_commit": {}, "files": []})
+
+    Scenario() \
+        .when(
+            attempting(
+                lambda: the_difference_between(
+                    DONT_CARE_BASE,
+                    DONT_CARE_HEAD,
+                    some_settings(),
+                    github=an_api_over(compared),
+                    repository=DONT_CARE_REPOSITORY
+                )
+            )
+        ) \
+        .then(all_of(
+            an_error_was_raised(RepositoryUnreadable),
+            the_error_mentioned("GitHub's answer is not in the shape it documents at "
+                                "merge_base_commit.sha")
+        ))
+
+
+@pytest.mark.unit
+def test_a_patch_that_is_not_text_is_refused() -> None:
+    # GitHub draws no patch of some files, and leaves the field out for them.
+    # Read as one of those, a file whose change arrived broken is said to have
+    # changed in a way nobody can see.
+    compared = Mock()
+    compared.return_value = httpx2.Response(status_code=200, json={
+        "status": "ahead",
+        "files": [{"filename": THE_SOURCE_FILE, "status": "modified", "patch": [SOME_PATCH]}]})
+
+    Scenario() \
+        .when(
+            attempting(
+                lambda: the_difference_between(
+                    DONT_CARE_BASE,
+                    DONT_CARE_HEAD,
+                    some_settings(),
+                    github=an_api_over(compared),
+                    repository=DONT_CARE_REPOSITORY
+                )
+            )
+        ) \
+        .then(all_of(
+            an_error_was_raised(RepositoryUnreadable),
+            the_error_mentioned("GitHub's answer is not in the shape it documents at "
+                                "files.0.patch")
         ))
 
 
@@ -756,7 +814,7 @@ def test_a_comparison_whose_files_are_no_list_is_refused(first: dict[str, Any],
         ) \
         .then(all_of(
             an_error_was_raised(RepositoryUnreadable),
-            the_error_mentioned("GitHub's answer has no list for [files]")
+            the_error_mentioned("GitHub's answer is not in the shape it documents at files")
         ))
 
 

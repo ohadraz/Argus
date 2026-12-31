@@ -350,14 +350,15 @@ def test_a_push_ahead_of_the_last_one_is_one_comparison() -> None:
 
 
 @pytest.mark.unit
-@pytest.mark.parametrize(("answer", "field"), [
+@pytest.mark.parametrize(("answer", "place"), [
     ({"files": [{"filename": SOME_FILE_EDITED, "status": "modified"}]}, "status"),
     ({"status": None, "files": [{"filename": SOME_FILE_EDITED, "status": "modified"}]}, "status"),
-    ({"status": "ahead", "files": [{"status": "modified"}]}, "filename"),
-    ({"status": "ahead", "files": [{"filename": None, "status": "modified"}]}, "filename")
+    ({"status": "ahead", "files": [{"status": "modified"}]}, "files.0.filename"),
+    ({"status": "ahead", "files": [{"filename": None, "status": "modified"}]},
+     "files.0.filename")
 ], ids=["no-relation", "a-null-relation", "a-file-with-no-name", "a-file-with-a-null-name"])
 def test_a_comparison_missing_what_says_what_changed_is_refused(answer: dict[str, Any],
-                                                                field: str) -> None:
+                                                                place: str) -> None:
     # Read past, each leaves passages standing that the push changed: the other
     # side is never asked for, or a file that changed is never named - and the
     # index is recorded as current over them.
@@ -378,7 +379,32 @@ def test_a_comparison_missing_what_says_what_changed_is_refused(answer: dict[str
         ) \
         .then(all_of(
             an_error_was_raised(RepositoryUnreadable),
-            the_error_mentioned(f"GitHub's answer has no text for [{field}]")
+            the_error_mentioned(f"GitHub's answer is not in the shape it documents at {place}")
+        ))
+
+
+@pytest.mark.unit
+def test_a_file_listed_with_no_status_is_refused() -> None:
+    # GitHub documents a status on every file. Nothing here reads it, and an answer
+    # without one is still not the answer GitHub documents.
+    compared = a_comparison_of({"filename": SOME_FILE_EDITED})
+
+    Scenario() \
+        .when(
+            attempting(
+                lambda: paths_changed_between(
+                    DONT_CARE_BASE,
+                    DONT_CARE_HEAD,
+                    some_settings(),
+                    github=an_api_over(compared),
+                    repository=DONT_CARE_REPOSITORY
+                )
+            )
+        ) \
+        .then(all_of(
+            an_error_was_raised(RepositoryUnreadable),
+            the_error_mentioned("GitHub's answer is not in the shape it documents at "
+                                "files.0.status")
         ))
 
 
@@ -486,7 +512,7 @@ def test_a_comparison_whose_files_are_no_list_is_refused(first: dict[str, Any],
         ) \
         .then(all_of(
             an_error_was_raised(RepositoryUnreadable),
-            the_error_mentioned("GitHub's answer has no list for [files]")
+            the_error_mentioned("GitHub's answer is not in the shape it documents at files")
         ))
 
 

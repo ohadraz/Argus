@@ -59,8 +59,9 @@ class ChangedFile:
     say the file was touched and nothing happened to it, which is a different
     fact and one a reader counting changed source would count the wrong way.
 
-    `previous_path` is set only on a rename, and is the half of a rename a reader
-    otherwise never learns. Named only by where it went, a file that moved is
+    `previous_path` is set only on a rename, as where the file was, and on a copy,
+    as what it was copied from. It is the half of a rename a reader otherwise never
+    learns. Named only by where it went, a file that moved is
     indistinguishable from one that appeared - and the two say different things
     about what a deployment did.
 

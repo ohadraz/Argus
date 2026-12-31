@@ -31,33 +31,23 @@ know - wrongly, the first time somebody keeps their values beside their source.
 from __future__ import annotations
 
 import re
-from typing import Any, Final
+from typing import Final
 
 from code_host.failures import RepositoryUnreadable
-from code_host.github.answers import text_in
 from code_host.github.api import GitHubApi
 from code_host.github.comparing import (
     AHEAD,
     BEHIND,
     DIVERGED,
-    FILENAME_FIELD,
     IDENTICAL,
-    MERGE_BASE_FIELD,
     MOST_FILES_A_COMPARISON_LISTS,
-    PREVIOUS_FILENAME_FIELD,
-    RELATION_FIELD,
-    SHA_FIELD,
+    ComparedFile,
+    Comparison,
     comparison_of,
     files_listed_in,
 )
 from code_host.github.settings import GitHubReadSettings
 from code_host.port import ChangedFile, Relation, SourceDifference
-
-# The two fields of a comparison entry that `comparing.py` has no use for. The
-# status is how the API says whether the file arrived, left, moved or merely
-# changed; the patch is the change itself, and is the reason this module exists.
-STATUS_FIELD: Final = "status"
-PATCH_FIELD: Final = "patch"
 
 # The statuses a file is turned round between, read in the other direction: a
 # file one side added the other removed, one it renamed the other renamed back,
@@ -114,15 +104,14 @@ def the_difference_between(base: str,
     well. GitHub lists what the head changed since the two lines parted, and a
     deploy back to an ancestor changed nothing since then: listed alone, it read
     as a deploy that changed no file at all, which rules it out as a cause. So
-    does one whose answer never says how the two stand, or has a null where its
-    files go, which is refused. One that leaves its files out, as GitHub may, is
-    said to have a side it did not list.
+    would one whose answer never says how the two stand, or has a null where its
+    files go: an answer out of the shape GitHub documents is refused. One that
+    leaves its files out, as GitHub may, is said to have a side it did not list.
     """
     compared = _compared(base, head, settings, github, repository=repository)
     listed = files_listed_in(compared)
-    relation: str = compared[RELATION_FIELD]
     away = (files_listed_in(_compared(head, base, settings, github, repository=repository))
-            if relation in (BEHIND, DIVERGED) else [])
+            if compared.relation in (BEHIND, DIVERGED) else [])
 
     return SourceDifference(
         base=base,
@@ -131,8 +120,8 @@ def the_difference_between(base: str,
         more_files_than_listed=any(len(side or ()) >= MOST_FILES_A_COMPARISON_LISTS
                                    for side in (listed, away)),
         has_an_unlisted_side=listed is None or away is None,
-        relation=_RELATIONS.get(relation),
-        merge_base=_text_or_nothing((compared.get(MERGE_BASE_FIELD) or {}).get(SHA_FIELD)),
+        relation=_RELATIONS.get(compared.relation),
+        merge_base=compared.merge_base.sha if compared.merge_base is not None else None,
         taken_away=tuple(_as_the_deploy_did_it(_a_changed_file_from(entry))
                          for entry in away or ())
     )
@@ -143,7 +132,7 @@ def _compared(base: str,
               settings: GitHubReadSettings,
               github: GitHubApi,
               *,
-              repository: str) -> dict[str, Any]:
+              repository: str) -> Comparison:
     """GitHub's comparison of the two commits (`comparison_of`), which this reader
     cannot do without: a repository that holds no such commit is refused too, as a
     deployment whose change nobody can read."""
@@ -224,27 +213,7 @@ def _the_other_way_round(patch: str) -> str:
     return "\n".join(said)
 
 
-def _a_changed_file_from(entry: dict[str, Any]) -> ChangedFile:
-    """One entry of the comparison, as this module's own shape.
-
-    The path and the status are required: an entry the API sends without them, or
-    with a null for either, is malformed rather than incomplete, and reading it as
-    a file named `None` would put that in front of a model as something it could
-    go and open.
-    """
-    return ChangedFile(
-        path=text_in(entry, FILENAME_FIELD),
-        status=text_in(entry, STATUS_FIELD),
-        patch=_text_or_nothing(entry.get(PATCH_FIELD)),
-        previous_path=_text_or_nothing(entry.get(PREVIOUS_FILENAME_FIELD))
-    )
-
-
-def _text_or_nothing(value: Any) -> str | None:
-    """A field the API may omit, as text or as its absence.
-
-    Checked rather than cast, because the absence is the load-bearing case and
-    `str(None)` is the string `"None"` - which would reach a model as a patch
-    saying nothing, and as a previous path it could try to read.
-    """
-    return value if isinstance(value, str) else None
+def _a_changed_file_from(listed: ComparedFile) -> ChangedFile:
+    """One file GitHub's comparison lists, in the port's own shape."""
+    return ChangedFile(path=listed.path, status=listed.status, patch=listed.patch,
+                       previous_path=listed.previous_path)
