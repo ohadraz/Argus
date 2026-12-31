@@ -35,6 +35,18 @@ class Kuki(Buki):
 some_kuki = Kuki()
 '''
 
+# A key as the house style writes one: the string named, and typed `Final`.
+A_CONSTANT_NAMING_A_FIELD = '''
+from typing import Final
+
+ROUNDS_FIELD: Final = "rounds"
+'''
+A_CONSTANT_NAMING_NO_FIELD = '''
+from typing import Final
+
+KUKIS_FIELD: Final = "kukis"
+'''
+
 
 @pytest.mark.unit
 def test_a_key_the_model_has_no_field_for_fails_the_typecheck() -> None:
@@ -44,6 +56,35 @@ def test_a_key_the_model_has_no_field_for_fails_the_typecheck() -> None:
         .given(an_update := SOME_MODELS + 'some_kuki.model_copy(update={"kukis": 1})\n') \
         .when(lambda: _what_mypy_says_of(an_update)) \
         .then(_it_failed_saying('"Kuki" has no field "kukis"'))
+
+
+@pytest.mark.unit
+def test_a_key_named_by_a_constant_the_model_has_no_field_for_fails_the_typecheck() -> None:
+    # The house style names a string and types it `Final`: unread, that took the key out
+    # of the check.
+    Scenario() \
+        .given(an_update := SOME_MODELS + A_CONSTANT_NAMING_NO_FIELD
+               + 'some_kuki.model_copy(update={KUKIS_FIELD: 1})\n') \
+        .when(lambda: _what_mypy_says_of(an_update)) \
+        .then(_it_failed_saying('"Kuki" has no field "kukis"'))
+
+
+@pytest.mark.unit
+def test_a_key_named_by_a_constant_passes_the_typecheck_where_it_names_a_field() -> None:
+    Scenario() \
+        .given(an_update := SOME_MODELS + A_CONSTANT_NAMING_A_FIELD
+               + 'some_kuki.model_copy(update={ROUNDS_FIELD: 2})\n') \
+        .when(lambda: _what_mypy_says_of(an_update)) \
+        .then(_it_passed())
+
+
+@pytest.mark.unit
+def test_a_value_of_the_wrong_type_under_a_key_named_by_a_constant_fails_the_typecheck() -> None:
+    Scenario() \
+        .given(an_update := SOME_MODELS + A_CONSTANT_NAMING_A_FIELD
+               + 'some_kuki.model_copy(update={ROUNDS_FIELD: "one"})\n') \
+        .when(lambda: _what_mypy_says_of(an_update)) \
+        .then(_it_failed_saying('Field "rounds" of "Kuki" is "int"'))
 
 
 @pytest.mark.unit

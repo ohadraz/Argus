@@ -9,9 +9,10 @@ default. That is how a renamed flag once left two tests asserting against a
 state they never built.
 
 So this checks what mypy otherwise cannot see: where the update is a dict
-literal, each string key must name a field of the model being copied, and each
-value must be of that field's type. An update built some other way - a dict
-assembled elsewhere and passed in - is beyond a static check, and is left alone.
+literal, each key that is a string, or a `Final` constant holding one, must name a
+field of the model being copied, and each value must be of that field's type. An
+update built some other way - a dict assembled elsewhere and passed in - is beyond a
+static check, and is left alone.
 
 Enabled from `[tool.mypy] plugins` in the root `pyproject.toml`, so it runs
 wherever `nox -s typecheck` does.
@@ -21,7 +22,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 
-from mypy.nodes import DictExpr, StrExpr, Var
+from mypy.nodes import DictExpr, Expression, RefExpr, StrExpr, Var
 from mypy.plugin import MethodContext, Plugin
 from mypy.subtypes import is_subtype
 from mypy.types import Instance, Type, get_proper_type
@@ -59,8 +60,22 @@ def _the_field(receiver: Instance, name: str) -> Var | None:
     return None
 
 
+def _the_name_in(key: Expression | None) -> str | None:
+    """The field a key names: the string itself, or the one a `Final` constant holds.
+    `None` for a key that is neither."""
+    if isinstance(key, StrExpr):
+        return key.value
+
+    if isinstance(key, RefExpr) and isinstance(key.node, Var):
+        held = key.node.final_value
+
+        return held if isinstance(held, str) else None
+
+    return None
+
+
 def _check_the_update(ctx: MethodContext) -> Type:
-    """Fails each literal key the model has no field for, and each value of the
+    """Fails each named key the model has no field for, and each value of the
     wrong type for the field it names.
 
     The value is typed against the field rather than on its own, so a literal
@@ -78,19 +93,21 @@ def _check_the_update(ctx: MethodContext) -> Type:
                 continue
 
             for key, value in argument.items:
-                if not isinstance(key, StrExpr):
+                named = _the_name_in(key)
+
+                if key is None or named is None:
                     continue
 
-                field = _the_field(receiver, key.value)
+                field = _the_field(receiver, named)
 
                 if field is None:
-                    ctx.api.fail(f'"{receiver.type.name}" has no field "{key.value}"', key)
+                    ctx.api.fail(f'"{receiver.type.name}" has no field "{named}"', key)
                     continue
 
                 given = ctx.api.get_expression_type(value, type_context=field.type)
 
                 if field.type is not None and not is_subtype(given, field.type):
-                    ctx.api.fail(f'Field "{key.value}" of "{receiver.type.name}" is '
+                    ctx.api.fail(f'Field "{named}" of "{receiver.type.name}" is '
                                  f'"{field.type}", got "{given}"', value)
 
     return ctx.default_return_type
