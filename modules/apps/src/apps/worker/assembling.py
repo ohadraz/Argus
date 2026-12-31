@@ -38,7 +38,7 @@ from core import DeclaredSettings, Holding, Sleep
 from core.embedding import collection_for
 from core.replay import Recorder, Replay
 from core.vector_store import VectorSearch
-from evidence_contract import EvidenceWindows
+from evidence_contract import EvidenceWindows, MetricBucket
 from exchange_rate_source import ExchangeRateSource
 from exchange_rate_source.frankfurter import Frankfurter, FrankfurterSettings
 from executive_synopsis import SynopsisWriter, synopsis_policy
@@ -607,6 +607,13 @@ def _the_mitigation(connections: Connections,
     a_flag_takes = timedelta(seconds=mitigation.mitigation_flag_in_force_after_seconds)
     kinds_waited_for = kind_of_where_a_flag_takes(a_flag_takes)
     kinds_put_back = undoing_kind_where_a_flag_takes(a_flag_takes)
+
+    def the_minutes(*, service: str, rule: str | None) -> list[MetricBucket]:
+        """The minutes alone, for the same reason the Investigator is handed them
+        alone. Read one way for the watch of a change and for whether the service
+        came back before one, so that what came back looks like is one answer."""
+        return read.get_metrics_summary(service=service, rule=rule).buckets
+
     # One object for the live walk's taking and a resumed walk's reads, watch and
     # put-back alike: two copies of its bindings is how one came to be missing a
     # collaborator the other had.
@@ -614,10 +621,7 @@ def _the_mitigation(connections: Connections,
         settings=mitigation,
         metrics_reporting_lag_minutes=settings.windows.metrics_reporting_lag_minutes,
         thresholds=thresholds,
-        # The minutes alone, for the same reason the Investigator is handed them alone.
-        fetch_metrics=lambda *, service, rule: read.get_metrics_summary(
-            service=service, rule=rule
-        ).buckets,
+        fetch_metrics=the_minutes,
         # Where the alert rule that paged stands, which is what an action on a
         # series alert is judged by. Over the read tier, since it is a read.
         read_rule=read.get_alert_rule,
@@ -658,9 +662,7 @@ def _the_mitigation(connections: Connections,
         # service that came back looks like is one answer before the change and after it.
         has_come_back=lambda alert, onset, /: has_come_back(
             alert, onset,
-            fetch_metrics=lambda *, service, rule: read.get_metrics_summary(
-                service=service, rule=rule
-            ).buckets,
+            fetch_metrics=the_minutes,
             read_rule=read.get_alert_rule,
             thresholds=thresholds,
             reporting_lag_minutes=settings.windows.metrics_reporting_lag_minutes

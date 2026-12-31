@@ -1,9 +1,9 @@
-"""What other tools call an incident, given through the role built over
-connections.
+"""What other tools call an incident, given through the role.
 
-Built that way, the role opens nothing until asked, and a name it gives is its
-own unit of work: kept once it has answered, and there for a connection other
-than the one that gave it.
+Built over connections, the role opens nothing until asked, and a name it gives
+is its own unit of work: kept once it has answered, and there for a connection
+other than the one that gave it. Built on a connection, it leaves the commit to
+whoever holds it.
 """
 
 from __future__ import annotations
@@ -41,6 +41,24 @@ def test_a_name_given_over_connections_is_kept_once_it_is_given() -> None:
             incident_id, [a_key(SOME_MONITOR, SOME_KEY)]))) \
         .when(lambda: _the_keys_read_afresh(incident_id)) \
         .then(the_answer_was([SOME_KEY]))
+
+
+@pytest.mark.component
+def test_a_name_given_on_a_held_connection_is_its_holder_s_to_commit() -> None:
+    # The incident and its names can be one write of the caller's, so the role
+    # neither commits what it was handed nor closes it.
+    nothing_yet: list[str] = []
+
+    with connect_from_env() as conn:
+        incident_id = an_incident_created_for(conn, DONT_CARE_ALERT)
+
+    with connect_from_env() as held:
+        Scenario() \
+            .given(calling(lambda: incident_names_on(held).give(
+                incident_id, [a_key(SOME_MONITOR, SOME_KEY)]))) \
+            .when(lambda: (incident_names_on(held).values_for(incident_id, NOTIFICATION_KEY),
+                           _the_keys_read_afresh(incident_id))) \
+            .then(the_answer_was(([SOME_KEY], nothing_yet)))
 
 
 def _the_keys_read_afresh(incident_id: str) -> list[str]:

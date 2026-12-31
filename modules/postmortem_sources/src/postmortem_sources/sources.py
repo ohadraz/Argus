@@ -25,7 +25,7 @@ from core import DeclaredSettings
 from core.models import ON_CALL_INCIDENT, Lifespan
 from evidence_contract import AlertRuleStanding, MetricBucket, MetricsRead, Window
 from exchange_rate_source import ExchangeRateSource
-from incident_cost import MoneySources, PayBand, PublishedRates, RateTable
+from incident_cost import MoneySources, PayBand, RateTable
 from incident_record import (
     incident_names_on,
     incident_names_over,
@@ -224,11 +224,11 @@ def _todays_rates(connections: Connections,
     provider slow to answer would otherwise keep one out of the pool for as
     long as it took.
     """
-    def held_rates(currency: str) -> PublishedRates | None:
+    def held_rates(currency: str) -> RateTable | None:
         with connections() as work:
             return rates_cache_on(work).latest_for(currency)
 
-    def hold_rates(rates: PublishedRates) -> None:
+    def hold_rates(rates: RateTable) -> None:
         with connections() as work:
             rates_cache_on(work).keep(rates)
 

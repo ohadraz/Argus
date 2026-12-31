@@ -10,7 +10,7 @@ does not quote and for a source nothing reaches.
 from __future__ import annotations
 
 from exchange_rate_source import ExchangeRateSourceUnavailable
-from incident_cost import PublishedRates
+from incident_cost import RateTable
 
 from exchange_rate_source_double.state import HeldTable, RatesState
 
@@ -38,7 +38,7 @@ class InMemoryRates:
         self._tables = {table.base: table for table in state.tables}
         self._unreachable = unreachable
 
-    def __call__(self, base: str, /) -> PublishedRates:
+    def __call__(self, base: str, /) -> RateTable:
         if self._unreachable:
             raise ExchangeRateSourceUnavailable("the rate source is not reachable")
 
@@ -47,9 +47,9 @@ class InMemoryRates:
         if table is None:
             raise ExchangeRateSourceUnavailable(f"the rate source quotes nothing against [{base}]")
 
-        return PublishedRates(base=base.lower(),
-                              on=self._published_on,
-                              per_unit={rate.currency: rate.per_unit for rate in table.rates})
+        return RateTable(base=base.lower(),
+                         on=self._published_on,
+                         per_unit={rate.currency: rate.per_unit for rate in table.rates})
 
 
 def _refuse_what_no_source_publishes(table: HeldTable) -> None:

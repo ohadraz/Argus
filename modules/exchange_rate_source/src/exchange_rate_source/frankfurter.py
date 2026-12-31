@@ -24,7 +24,7 @@ from typing import Any, Final
 import httpx2
 from core import UNREADABLE, AdapterSettings, AddressStr, said_in_its_words, said_with_its_type
 from http_applying import REQUEST_FAILED, open_client, raise_for_status, the_status_said
-from incident_cost import PublishedRates
+from incident_cost import RateTable
 
 from exchange_rate_source.port import ExchangeRateSourceUnavailable
 
@@ -71,7 +71,7 @@ class Frankfurter:
         """Closes the client the provider is asked through."""
         self._client.close()
 
-    def __call__(self, base: str, /) -> PublishedRates:
+    def __call__(self, base: str, /) -> RateTable:
         """The most recent table the provider has, quoted against `base`.
 
         The whole table, because it is one request either way and a postmortem
@@ -105,7 +105,7 @@ class Frankfurter:
             ) from error
 
 
-def _the_table_in(answered: Any, asked_for: str) -> PublishedRates:
+def _the_table_in(answered: Any, asked_for: str) -> RateTable:
     """The provider's body, read as a table.
 
     The base comes back as it was asked for rather than as the provider spells
@@ -118,7 +118,7 @@ def _the_table_in(answered: Any, asked_for: str) -> PublishedRates:
     provider answering what this does not know, which is the same predicament
     as one that did not answer.
     """
-    return PublishedRates(
+    return RateTable(
         base=asked_for.lower(),
         on=date.fromisoformat(answered[PUBLISHED_ON]),
         per_unit={

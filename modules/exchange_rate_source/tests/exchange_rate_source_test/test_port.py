@@ -23,7 +23,7 @@ from argus_testkit import Scenario, an_error_was_raised, as_handed, attempting, 
 from exchange_rate_source import ExchangeRateSource, ExchangeRateSourceUnavailable
 from exchange_rate_source.frankfurter import Frankfurter, FrankfurterSettings
 from exchange_rate_source_double import HeldRate, HeldTable, InMemoryRates, RatesState
-from incident_cost import PublishedRates
+from incident_cost import RateTable
 
 from exchange_rate_source_test.framework.frankfurter_world import (
     frankfurter_holding,
@@ -82,7 +82,7 @@ def test_the_table_is_quoted_against_the_base_asked_on_the_day_it_was_published(
             HeldRate(currency=SOME_OTHER_CURRENCY, per_unit=SOME_OTHER_RATE)
         )))) \
         .when(lambda: answers(SOME_BASE)) \
-        .then(the_answer_was(PublishedRates(
+        .then(the_answer_was(RateTable(
             base=SOME_BASE,
             on=SOME_DAY,
             per_unit={SOME_CURRENCY: SOME_RATE, SOME_OTHER_CURRENCY: SOME_OTHER_RATE}

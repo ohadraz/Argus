@@ -25,7 +25,7 @@ import pytest
 from argus_testkit import Assertion, Scenario, all_of, one_record_was_logged
 from argus_testkit.collecting import Kept
 from exchange_rate_source import ExchangeRateSource, ExchangeRateSourceUnavailable
-from incident_cost import PublishedRates, RateTable
+from incident_cost import RateTable
 from postmortem_sources.rates import HeldRates, todays_rates
 
 SOME_BASE_CURRENCY = "usd"
@@ -42,7 +42,7 @@ def test_rates_held_from_today_answer_without_asking_anybody() -> None:
     some_day = date.today()
     some_rate_held = Decimal("0.85")
     asked: Kept[str] = Kept()
-    held: Kept[PublishedRates] = Kept()
+    held: Kept[RateTable] = Kept()
 
     Scenario() \
         .given(
@@ -70,7 +70,7 @@ def test_the_first_rates_of_the_day_are_fetched_and_kept() -> None:
     some_day = date.today()
     some_rate_published = Decimal("0.85")
     asked: Kept[str] = Kept()
-    held: Kept[PublishedRates] = Kept()
+    held: Kept[RateTable] = Kept()
 
     Scenario() \
         .given(
@@ -101,7 +101,7 @@ def test_rates_from_an_earlier_day_are_replaced_by_todays() -> None:
     some_earlier_day = some_day - timedelta(days=1)
     some_rate_today = Decimal("0.87")
     some_stale_rates = Decimal("0.83")
-    held: Kept[PublishedRates] = Kept()
+    held: Kept[RateTable] = Kept()
 
     Scenario() \
         .given(
@@ -131,7 +131,7 @@ def test_an_unreachable_provider_leaves_yesterdays_table_standing() -> None:
     some_day = date.today()
     some_earlier_day = some_day - timedelta(days=1)
     the_rate_that_day = Decimal("0.83")
-    held: Kept[PublishedRates] = Kept()
+    held: Kept[RateTable] = Kept()
 
     Scenario() \
         .given(
@@ -155,7 +155,7 @@ def test_an_unreachable_provider_with_nothing_held_answers_no_rates() -> None:
     # The honest end of this channel. A zero here would be a converted figure
     # resting on a rate nobody supplied, and the document is built to tell an
     # unanswered question from an answer of nothing.
-    held: Kept[PublishedRates] = Kept()
+    held: Kept[RateTable] = Kept()
 
     Scenario() \
         .given(nothing_was_ever_held := _nothing_is_held()) \
@@ -178,7 +178,7 @@ def test_an_unreachable_provider_is_logged_as_a_warning(
     # operator why that day is not today.
     some_day = date.today()
     the_day_held = some_day - timedelta(days=1)
-    held: Kept[PublishedRates] = Kept()
+    held: Kept[RateTable] = Kept()
 
     Scenario() \
         .given(
@@ -201,26 +201,26 @@ def test_an_unreachable_provider_is_logged_as_a_warning(
         )
 
 
-def _rates_on(day: date, per_unit: dict[str, Decimal]) -> PublishedRates:
-    return PublishedRates(base=SOME_BASE_CURRENCY, on=day, per_unit=per_unit)
+def _rates_on(day: date, per_unit: dict[str, Decimal]) -> RateTable:
+    return RateTable(base=SOME_BASE_CURRENCY, on=day, per_unit=per_unit)
 
 
-def _rates_already_held(rates: PublishedRates) -> HeldRates:
-    def held_rates(dont_care_base: str) -> PublishedRates | None:
+def _rates_already_held(rates: RateTable) -> HeldRates:
+    def held_rates(dont_care_base: str) -> RateTable | None:
         return rates
 
     return held_rates
 
 
 def _nothing_is_held() -> HeldRates:
-    def held_rates(dont_care_base: str) -> PublishedRates | None:
+    def held_rates(dont_care_base: str) -> RateTable | None:
         return None
 
     return held_rates
 
 
-def _a_provider_publishing(rates: PublishedRates, asked: Kept[str]) -> ExchangeRateSource:
-    def published(base: str) -> PublishedRates:
+def _a_provider_publishing(rates: RateTable, asked: Kept[str]) -> ExchangeRateSource:
+    def published(base: str) -> RateTable:
         asked.take(base)
 
         return rates
@@ -229,7 +229,7 @@ def _a_provider_publishing(rates: PublishedRates, asked: Kept[str]) -> ExchangeR
 
 
 def _a_provider_that_cannot_be_read() -> ExchangeRateSource:
-    def published(dont_care_base: str) -> PublishedRates:
+    def published(dont_care_base: str) -> RateTable:
         raise ExchangeRateSourceUnavailable("dont care")
 
     return published
@@ -304,7 +304,7 @@ def _the_provider_was_asked_about(base: str,
     return assertion
 
 
-def _nothing_was_kept(held: Kept[PublishedRates]) -> Assertion[RateTable | None]:
+def _nothing_was_kept(held: Kept[RateTable]) -> Assertion[RateTable | None]:
     def assertion(dont_care_table: RateTable | None) -> bool:
         if held.taken:
             raise AssertionError(
@@ -316,8 +316,8 @@ def _nothing_was_kept(held: Kept[PublishedRates]) -> Assertion[RateTable | None]
     return assertion
 
 
-def _the_rates_kept_were(expected: PublishedRates,
-                         held: Kept[PublishedRates]) -> Assertion[RateTable | None]:
+def _the_rates_kept_were(expected: RateTable,
+                         held: Kept[RateTable]) -> Assertion[RateTable | None]:
     def assertion(dont_care_table: RateTable | None) -> bool:
         if held.only() != expected:
             raise AssertionError(f"Expected {expected} to be kept, {held.only()} was.")

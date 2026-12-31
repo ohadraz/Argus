@@ -29,7 +29,7 @@ from argus_testkit import (
 from core.models import Lifespan
 from core.replay import CallType, Recorder, ReplayEntry
 from exchange_rate_source import ExchangeRateSource, ExchangeRateSourceUnavailable
-from incident_cost import PublishedRates
+from incident_cost import RateTable
 from oncall_source import (
     Acknowledgement,
     OnCallPlatform,
@@ -65,7 +65,7 @@ A_VENDOR_S_WORDS = "Invalid API Key provided: sk_test_****kuki"
 
 SOME_BAND = PayBand(minimum=Decimal(150_000), midpoint=Decimal("180000.50"),
                     maximum=Decimal(210_000), currency="usd")
-SOME_RATES = PublishedRates(base="usd", on=date(2026, 9, 3), per_unit={"eur": Decimal("0.85")})
+SOME_RATES = RateTable(base="usd", on=date(2026, 9, 3), per_unit={"eur": Decimal("0.85")})
 
 
 @pytest.mark.unit

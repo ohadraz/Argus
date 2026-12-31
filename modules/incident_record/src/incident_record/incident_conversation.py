@@ -18,6 +18,7 @@ work. Neither opens anything when it is built.
 
 from __future__ import annotations
 
+from contextlib import nullcontext
 from datetime import datetime
 from typing import Protocol, assert_never
 
@@ -136,11 +137,14 @@ class IncidentConversation(Protocol):
         ...
 
 
-class _OnAConnection:
-    """The conversation, on a connection somebody else holds and commits."""
+class _Conversation:
+    """The conversation, each read made on what `reading` opens and each write on
+    what `writing` does. Two, neither with a default: a write made on a
+    connection nobody commits would be lost with nothing said."""
 
-    def __init__(self, work: UnitOfWork) -> None:
-        self._conn = driver_of(work)
+    def __init__(self, *, reading: Connections, writing: Connections) -> None:
+        self._reading = reading
+        self._writing = writing
 
     def understood(self,
                    understood: MessageUnderstood,
@@ -148,36 +152,45 @@ class _OnAConnection:
                    *,
                    person_name: str | None,
                    offer: Offered | None) -> None:
-        if not conversation.understood(self._conn, understood.message, understood.meaning):
-            return
+        with self._writing() as work:
+            conn = driver_of(work)
 
-        if person_name is not None:
-            conversation.named(self._conn, understood.message, person_name)
+            if not conversation.understood(conn, understood.message, understood.meaning):
+                return
 
-        publish_beside(self._conn, understood, events_into_connection(self._conn))
+            if person_name is not None:
+                conversation.named(conn, understood.message, person_name)
 
-        if offer is not None:
-            conversation.offered(self._conn, offer.message, _the_ending_of(offer))
-            # Recorded rather than published beside it, as an answer is: the
-            # button is posted from this line alone, so an offer kept without
-            # it is one nobody was shown.
-            events.record(self._conn, offer)
+            publish_beside(conn, understood, events_into_connection(conn))
+
+            if offer is not None:
+                conversation.offered(conn, offer.message, _the_ending_of(offer))
+                # Recorded rather than published beside it, as an answer is: the
+                # button is posted from this line alone, so an offer kept without
+                # it is one nobody was shown.
+                events.record(conn, offer)
 
     def answered(self, question: Reference, answer: QuestionAnswered | None, /) -> None:
         # Recorded on the connection rather than published beside it: the
         # answer is the whole of what this write is for, so one that fails
         # takes the write with it and the question stays owed.
-        if conversation.answered(self._conn, question) and answer is not None:
-            events.record(self._conn, answer)
+        with self._writing() as work:
+            conn = driver_of(work)
+
+            if conversation.answered(conn, question) and answer is not None:
+                events.record(conn, answer)
 
     def message(self, message: Reference, /) -> ThreadMessage | None:
-        return conversation.get(self._conn, message)
+        with self._reading() as work:
+            return conversation.get(driver_of(work), message)
 
     def not_understood(self, now: datetime, limit: int, /) -> list[ThreadMessage]:
-        return conversation.get_not_understood(self._conn, now, limit)
+        with self._reading() as work:
+            return conversation.get_not_understood(driver_of(work), now, limit)
 
     def awaiting_an_answer(self, now: datetime, limit: int, /) -> list[ThreadMessage]:
-        return conversation.get_awaiting_an_answer(self._conn, now, limit)
+        with self._reading() as work:
+            return conversation.get_awaiting_an_answer(driver_of(work), now, limit)
 
     def understanding_put_off(self,
                               message: Reference,
@@ -185,7 +198,9 @@ class _OnAConnection:
                               *,
                               now: datetime,
                               until: datetime) -> int | None:
-        return conversation.understanding_put_off(self._conn, message, now=now, until=until)
+        with self._writing() as work:
+            return conversation.understanding_put_off(driver_of(work), message,
+                                                      now=now, until=until)
 
     def answer_put_off(self,
                        question: Reference,
@@ -193,7 +208,9 @@ class _OnAConnection:
                        *,
                        now: datetime,
                        until: datetime) -> int | None:
-        return conversation.answer_put_off(self._conn, question, now=now, until=until)
+        with self._writing() as work:
+            return conversation.answer_put_off(driver_of(work), question,
+                                               now=now, until=until)
 
     def not_understood_yet(self,
                            message: Reference,
@@ -202,8 +219,9 @@ class _OnAConnection:
                            counted: bool,
                            now: datetime,
                            retry_at: datetime) -> FailedSoFar | None:
-        return conversation.not_understood_yet(self._conn, message,
-                                               counted=counted, now=now, retry_at=retry_at)
+        with self._writing() as work:
+            return conversation.not_understood_yet(driver_of(work), message,
+                                                   counted=counted, now=now, retry_at=retry_at)
 
     def not_answered_yet(self,
                          question: Reference,
@@ -212,100 +230,22 @@ class _OnAConnection:
                          counted: bool,
                          now: datetime,
                          retry_at: datetime) -> FailedSoFar | None:
-        return conversation.not_answered_yet(self._conn, question,
-                                             counted=counted, now=now, retry_at=retry_at)
-
-
-class _OverConnections:
-    """The conversation, each call on a connection of its own from
-    `connections` - every write its own unit of work."""
-
-    def __init__(self, connections: Connections) -> None:
-        self._connections = connections
-
-    def understood(self,
-                   understood: MessageUnderstood,
-                   /,
-                   *,
-                   person_name: str | None,
-                   offer: Offered | None) -> None:
-        with unit_of_work(self._connections) as work:
-            incident_conversation_on(work).understood(
-                understood, person_name=person_name, offer=offer
-            )
-
-    def answered(self, question: Reference, answer: QuestionAnswered | None, /) -> None:
-        with unit_of_work(self._connections) as work:
-            incident_conversation_on(work).answered(question, answer)
-
-    def message(self, message: Reference, /) -> ThreadMessage | None:
-        with self._connections() as work:
-            return incident_conversation_on(work).message(message)
-
-    def not_understood(self, now: datetime, limit: int, /) -> list[ThreadMessage]:
-        with self._connections() as work:
-            return incident_conversation_on(work).not_understood(now, limit)
-
-    def awaiting_an_answer(self, now: datetime, limit: int, /) -> list[ThreadMessage]:
-        with self._connections() as work:
-            return incident_conversation_on(work).awaiting_an_answer(now, limit)
-
-    def understanding_put_off(self,
-                              message: Reference,
-                              /,
-                              *,
-                              now: datetime,
-                              until: datetime) -> int | None:
-        with unit_of_work(self._connections) as work:
-            return incident_conversation_on(work).understanding_put_off(message, now=now,
-                                                                        until=until)
-
-    def answer_put_off(self,
-                       question: Reference,
-                       /,
-                       *,
-                       now: datetime,
-                       until: datetime) -> int | None:
-        with unit_of_work(self._connections) as work:
-            return incident_conversation_on(work).answer_put_off(question, now=now,
-                                                                 until=until)
-
-    def not_understood_yet(self,
-                           message: Reference,
-                           /,
-                           *,
-                           counted: bool,
-                           now: datetime,
-                           retry_at: datetime) -> FailedSoFar | None:
-        with unit_of_work(self._connections) as work:
-            return incident_conversation_on(work).not_understood_yet(
-                message, counted=counted, now=now, retry_at=retry_at
-            )
-
-    def not_answered_yet(self,
-                         question: Reference,
-                         /,
-                         *,
-                         counted: bool,
-                         now: datetime,
-                         retry_at: datetime) -> FailedSoFar | None:
-        with unit_of_work(self._connections) as work:
-            return incident_conversation_on(work).not_answered_yet(
-                question, counted=counted, now=now, retry_at=retry_at
-            )
+        with self._writing() as work:
+            return conversation.not_answered_yet(driver_of(work), question,
+                                                 counted=counted, now=now, retry_at=retry_at)
 
 
 def incident_conversation_on(work: UnitOfWork) -> IncidentConversation:
     """The incident's conversation, on `work`, which the caller holds and
     commits."""
-    return _OnAConnection(work)
+    return _Conversation(reading=lambda: nullcontext(work), writing=lambda: nullcontext(work))
 
 
 def incident_conversation_over(connections: Connections) -> IncidentConversation:
     """The incident's conversation for a caller holding only where connections
     come from - each call on a connection of its own, none opened until
     asked."""
-    return _OverConnections(connections)
+    return _Conversation(reading=connections, writing=lambda: unit_of_work(connections))
 
 
 def _the_ending_of(offer: Offered) -> OfferedEnding:

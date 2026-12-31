@@ -22,7 +22,7 @@ from typing import Any, override
 import psycopg
 import pytest
 from argus_testkit import Assertion, Scenario, all_of, calling
-from incident_cost import PublishedRates
+from incident_cost import RateTable
 from postgres import connect_from_env
 from postgres_testkit.columns import no_column_is_empty
 from postgres_testkit.transactions import written_and_rolled_back
@@ -225,12 +225,12 @@ def _what_follows_the_first_read_of(conn: psycopg.Connection,
     conn.cursor_factory = ACursorOthersWriteBeside
 
 
-def _rates(base: str, on: date, per_unit: dict[str, Decimal]) -> PublishedRates:
-    return PublishedRates(base=base, on=on, per_unit=per_unit)
+def _rates(base: str, on: date, per_unit: dict[str, Decimal]) -> RateTable:
+    return RateTable(base=base, on=on, per_unit=per_unit)
 
 
-def _the_rates_held_are(expected: PublishedRates) -> Assertion[PublishedRates | None]:
-    def assertion(held: PublishedRates | None) -> bool:
+def _the_rates_held_are(expected: RateTable) -> Assertion[RateTable | None]:
+    def assertion(held: RateTable | None) -> bool:
         if held is None:
             raise AssertionError(f"Expected {expected}, nothing was held at all.")
 
@@ -250,8 +250,8 @@ def _the_rates_held_are(expected: PublishedRates) -> Assertion[PublishedRates | 
     return assertion
 
 
-def _no_rates_are_held() -> Assertion[PublishedRates | None]:
-    def assertion(held: PublishedRates | None) -> bool:
+def _no_rates_are_held() -> Assertion[RateTable | None]:
+    def assertion(held: RateTable | None) -> bool:
         if held is not None:
             raise AssertionError(f"Expected nothing to be held, got {held}")
 
@@ -260,11 +260,11 @@ def _no_rates_are_held() -> Assertion[PublishedRates | None]:
     return assertion
 
 
-def _no_rate_is_held_for(currency: str) -> Assertion[PublishedRates | None]:
+def _no_rate_is_held_for(currency: str) -> Assertion[RateTable | None]:
     """The half a whole-table comparison would already have caught, said out
     loud: a currency priced only on the older day must not survive into the
     newer day's answer."""
-    def assertion(held: PublishedRates | None) -> bool:
+    def assertion(held: RateTable | None) -> bool:
         if held is not None and currency in held.per_unit:
             raise AssertionError(
                 f"Expected no rate for [{currency}] from an earlier day, got "

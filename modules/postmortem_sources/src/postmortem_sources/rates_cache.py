@@ -11,7 +11,7 @@ from __future__ import annotations
 
 from typing import Protocol
 
-from incident_cost import PublishedRates
+from incident_cost import RateTable
 from postgres import UnitOfWork
 from postgres.driver import driver_of
 
@@ -21,11 +21,11 @@ from postmortem_sources.exchange_rates import get_latest_for, record
 class RatesCache(Protocol):
     """The exchange rates kept from their source's last publication."""
 
-    def latest_for(self, base: str, /) -> PublishedRates | None:
+    def latest_for(self, base: str, /) -> RateTable | None:
         """The newest rates kept for `base`, where any are."""
         ...
 
-    def keep(self, rates: PublishedRates, /) -> None:
+    def keep(self, rates: RateTable, /) -> None:
         """Keeps rates as their source published them."""
         ...
 
@@ -36,10 +36,10 @@ class _OnAConnection:
     def __init__(self, work: UnitOfWork) -> None:
         self._conn = driver_of(work)
 
-    def latest_for(self, base: str, /) -> PublishedRates | None:
+    def latest_for(self, base: str, /) -> RateTable | None:
         return get_latest_for(self._conn, base)
 
-    def keep(self, rates: PublishedRates, /) -> None:
+    def keep(self, rates: RateTable, /) -> None:
         record(self._conn, rates)
 
 

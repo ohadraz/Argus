@@ -16,10 +16,10 @@ from __future__ import annotations
 from decimal import Decimal
 
 import psycopg
-from incident_cost import PublishedRates
+from incident_cost import RateTable
 
 
-def record(conn: psycopg.Connection, rates: PublishedRates) -> None:
+def record(conn: psycopg.Connection, rates: RateTable) -> None:
     """Writes one day's table, leaving any row already held as it was.
 
     One statement rather than a row at a time: thirty currencies arrive
@@ -38,7 +38,7 @@ def record(conn: psycopg.Connection, rates: PublishedRates) -> None:
         )
 
 
-def get_latest_for(conn: psycopg.Connection, base: str) -> PublishedRates | None:
+def get_latest_for(conn: psycopg.Connection, base: str) -> RateTable | None:
     """The most recently published table held for `base`, whole.
 
     The newest day and only that day: rates from two days mixed into one table
@@ -65,7 +65,7 @@ def get_latest_for(conn: psycopg.Connection, base: str) -> PublishedRates | None
 
     _, _, published_on = held[0]
 
-    return PublishedRates(
+    return RateTable(
         base=base,
         on=published_on,
         per_unit={currency: Decimal(per_unit) for currency, per_unit, _ in held}

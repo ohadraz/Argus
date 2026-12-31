@@ -44,7 +44,7 @@ from exchange_rate_source.frankfurter import (
     Frankfurter,
     FrankfurterSettings,
 )
-from incident_cost import PublishedRates
+from incident_cost import RateTable
 
 from exchange_rate_source_test.framework.frankfurter_world import Answers, a_published_table
 
@@ -399,8 +399,8 @@ def _the_provider_recording_the_request_into(asked_for: Kept[dict[str, Any]],
     return answering
 
 
-def _the_base_was(expected: str) -> Assertion[PublishedRates]:
-    def assertion(published: PublishedRates) -> bool:
+def _the_base_was(expected: str) -> Assertion[RateTable]:
+    def assertion(published: RateTable) -> bool:
         if published.base != expected:
             raise AssertionError(
                 f"Expected rates against [{expected}], but they came back "
@@ -411,8 +411,8 @@ def _the_base_was(expected: str) -> Assertion[PublishedRates]:
     return assertion
 
 
-def _the_rates_were_published_on(expected: date) -> Assertion[PublishedRates]:
-    def assertion(published: PublishedRates) -> bool:
+def _the_rates_were_published_on(expected: date) -> Assertion[RateTable]:
+    def assertion(published: RateTable) -> bool:
         if published.on != expected:
             raise AssertionError(
                 f"Expected rates published on [{expected}], but they came back "
@@ -423,8 +423,8 @@ def _the_rates_were_published_on(expected: date) -> Assertion[PublishedRates]:
     return assertion
 
 
-def _the_rate_for(currency: str, was: Decimal) -> Assertion[PublishedRates]:
-    def assertion(published: PublishedRates) -> bool:
+def _the_rate_for(currency: str, was: Decimal) -> Assertion[RateTable]:
+    def assertion(published: RateTable) -> bool:
         if published.per_unit.get(currency) != was:
             raise AssertionError(
                 f"Expected [{was}] {currency} per {published.base}, but the "

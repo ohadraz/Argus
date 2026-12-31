@@ -6,7 +6,8 @@ they were offered are kept together: an offer that could not be told leaves the
 message not understood, while a missing line saying it was understood costs
 that line. One understood twice is told once. A question's answer is told in
 the write that says so - once, however often it is given, and not at all where
-that write fails. Built over connections, the role opens nothing until asked.
+that write fails. Built over connections, the role opens nothing until asked;
+built on one, it leaves the commit to whoever holds it.
 """
 
 from __future__ import annotations
@@ -23,8 +24,12 @@ from incident_events import (
     ResolutionOffered,
     WithdrawalOffered,
 )
-from incident_record import incident_conversation_over, incident_reads_over
-from postgres import StoreError, connect_from_env
+from incident_record import (
+    incident_conversation_on,
+    incident_conversation_over,
+    incident_reads_over,
+)
+from postgres import StoreError, UnitOfWork, connect_from_env
 from psycopg.errors import ForeignKeyViolation
 
 from incident_record_test.framework.assertions import (
@@ -210,6 +215,39 @@ def test_the_conversation_over_connections_opens_nothing_when_built() -> None:
     Scenario() \
         .when(lambda: incident_conversation_over(connections_never_opened())) \
         .then(it_was_built())
+
+
+@pytest.mark.component
+def test_a_message_understood_on_a_held_connection_is_its_holder_s_to_commit() -> None:
+    # Read on another connection while the first is still held: what the role
+    # wrote is not there yet, so it committed nothing its caller had not.
+    incident_id = an_incident_with_a_message()
+
+    with connect_from_env() as held:
+        Scenario() \
+            .when(lambda: incident_conversation_on(held).understood(
+                an_understanding_in(incident_id), person_name=SOME_NAME, offer=None)) \
+            .then(all_of(
+                _the_message_is_kept_as(None, None, None),
+                _what_was_made_of_it_is_told_as(incident_id, []),
+                _the_message_reads_on(held, SOME_MEANING)
+            ))
+
+
+def _the_message_reads_on(held: UnitOfWork, meaning: Meaning) -> Assertion[object]:
+    """That the connection is still open to its holder, and shows the write."""
+    def assertion(_: object) -> bool:
+        kept = incident_conversation_on(held).message(SOME_MESSAGE)
+        found = kept.meaning if kept is not None else None
+
+        if found is not meaning:
+            raise AssertionError(
+                f"Expected the held connection to read the message as [{meaning}], got [{found}]."
+            )
+
+        return True
+
+    return assertion
 
 
 def _an_offer_in(incident_id: str,

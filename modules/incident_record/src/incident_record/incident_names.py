@@ -15,6 +15,7 @@ anything when it is built.
 from __future__ import annotations
 
 from collections.abc import Iterable
+from contextlib import nullcontext
 from typing import Protocol
 
 from core.models import RecordedReference, Reference
@@ -47,54 +48,38 @@ class IncidentNames(Protocol):
         ...
 
 
-class _OnAConnection:
-    """The names, on a connection somebody else holds and commits."""
+class _Names:
+    """The names, each found on what `reading` opens and given on what `writing`
+    does. Two, neither with a default: a name given on a connection nobody
+    commits would be lost with nothing said."""
 
-    def __init__(self, work: UnitOfWork) -> None:
-        self._conn = driver_of(work)
-
-    def give(self, incident_id: str, names: Iterable[Reference], /) -> None:
-        references.add(self._conn, incident_id, names)
-
-    def values_for(self, incident_id: str, kind: str, /) -> list[str]:
-        return references.get_values_for(self._conn, incident_id, kind)
-
-    def first_of_kind(self, incident_id: str, kind: str, /) -> RecordedReference | None:
-        return references.get_first_by_kind(self._conn, incident_id, kind)
-
-    def incidents_known_as(self, kind: str, values: Iterable[str], /) -> list[IncidentStanding]:
-        return references.get_incidents_by_values(self._conn, kind, values)
-
-
-class _OverConnections:
-    """The names, each call on a connection of its own from `connections`."""
-
-    def __init__(self, connections: Connections) -> None:
-        self._connections = connections
+    def __init__(self, *, reading: Connections, writing: Connections) -> None:
+        self._reading = reading
+        self._writing = writing
 
     def give(self, incident_id: str, names: Iterable[Reference], /) -> None:
-        with unit_of_work(self._connections) as work:
-            incident_names_on(work).give(incident_id, names)
+        with self._writing() as work:
+            references.add(driver_of(work), incident_id, names)
 
     def values_for(self, incident_id: str, kind: str, /) -> list[str]:
-        with self._connections() as work:
-            return incident_names_on(work).values_for(incident_id, kind)
+        with self._reading() as work:
+            return references.get_values_for(driver_of(work), incident_id, kind)
 
     def first_of_kind(self, incident_id: str, kind: str, /) -> RecordedReference | None:
-        with self._connections() as work:
-            return incident_names_on(work).first_of_kind(incident_id, kind)
+        with self._reading() as work:
+            return references.get_first_by_kind(driver_of(work), incident_id, kind)
 
     def incidents_known_as(self, kind: str, values: Iterable[str], /) -> list[IncidentStanding]:
-        with self._connections() as work:
-            return incident_names_on(work).incidents_known_as(kind, values)
+        with self._reading() as work:
+            return references.get_incidents_by_values(driver_of(work), kind, values)
 
 
 def incident_names_on(work: UnitOfWork) -> IncidentNames:
     """The incident's names, on `work`, which the caller holds and commits."""
-    return _OnAConnection(work)
+    return _Names(reading=lambda: nullcontext(work), writing=lambda: nullcontext(work))
 
 
 def incident_names_over(connections: Connections) -> IncidentNames:
     """The incident's names for a caller holding only where connections come
     from - each call on a connection of its own, none opened until asked."""
-    return _OverConnections(connections)
+    return _Names(reading=connections, writing=lambda: unit_of_work(connections))

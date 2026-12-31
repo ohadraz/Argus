@@ -34,7 +34,7 @@ from argus_testkit import (
 )
 from exchange_rate_source import ExchangeRateSourceUnavailable
 from exchange_rate_source.frankfurter import Frankfurter, FrankfurterSettings
-from incident_cost import PublishedRates
+from incident_cost import RateTable
 
 # Where each half answers. The real one is the public service; the stand-in is
 # wherever Argus itself is configured to read rates from.
@@ -99,10 +99,10 @@ def _settings_for(base_url: str) -> FrankfurterSettings:
     return as_handed(FrankfurterSettings)(exchange_rate_base_url=base_url)
 
 
-def _it_was_published_by_today() -> Assertion[PublishedRates]:
+def _it_was_published_by_today() -> Assertion[RateTable]:
     """The day a table belongs to is the day it was published, which is never
     a day still to come."""
-    def assertion(rates: PublishedRates) -> bool:
+    def assertion(rates: RateTable) -> bool:
         today = datetime.now(UTC).date()
 
         if rates.on > today:
@@ -115,7 +115,7 @@ def _it_was_published_by_today() -> Assertion[PublishedRates]:
     return assertion
 
 
-def _it_reads_as(at_the_stand_in: PublishedRates) -> Assertion[PublishedRates]:
+def _it_reads_as(at_the_stand_in: RateTable) -> Assertion[RateTable]:
     """The two tables, as the adapter reads them.
 
     The same base, no row for it on either side, and no currency the stand-in
@@ -123,7 +123,7 @@ def _it_reads_as(at_the_stand_in: PublishedRates) -> Assertion[PublishedRates]:
     set: the stand-in quotes what the shop is paid in, and Frankfurter quotes
     everything the ECB publishes.
     """
-    def assertion(from_frankfurter: PublishedRates) -> bool:
+    def assertion(from_frankfurter: RateTable) -> bool:
         if from_frankfurter.base != at_the_stand_in.base:
             raise AssertionError(
                 f"Expected the stand-in's base read as Frankfurter's [{from_frankfurter.base}], "

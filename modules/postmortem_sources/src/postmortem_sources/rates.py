@@ -25,7 +25,7 @@ from collections.abc import Callable
 from datetime import date
 
 from exchange_rate_source import ExchangeRateSource, ExchangeRateSourceUnavailable
-from incident_cost import PublishedRates, RateTable
+from incident_cost import RateTable
 
 logger = logging.getLogger(__name__)
 
@@ -34,8 +34,8 @@ logger = logging.getLogger(__name__)
 # connection for each, so this module is left with the decision.
 # Neither has a default for that reason - there is no connection here to make
 # one out of, and a no-op default would silently stop holding anything.
-type HeldRates = Callable[[str], PublishedRates | None]
-type HoldRates = Callable[[PublishedRates], None]
+type HeldRates = Callable[[str], RateTable | None]
+type HoldRates = Callable[[RateTable], None]
 
 
 def todays_rates(base: str,
@@ -63,7 +63,7 @@ def todays_rates(base: str,
     held = held_rates(base)
 
     if held is not None and held.on == today():
-        return _a_table_of(held)
+        return held
 
     try:
         fetched = published(base)
@@ -72,17 +72,8 @@ def todays_rates(base: str,
             "base": base, "held_from": held.on if held is not None else None
         })
 
-        return _a_table_of(held) if held is not None else None
+        return held
 
     hold_rates(fetched)
 
-    return _a_table_of(fetched)
-
-
-def _a_table_of(rates: PublishedRates) -> RateTable:
-    """The same table in the vocabulary the document speaks.
-
-    Two types for one shape, deliberately: the agent states what it needs
-    without naming a provider, and this is the one place that knows both.
-    """
-    return RateTable(base=rates.base, on=rates.on, per_unit=rates.per_unit)
+    return fetched

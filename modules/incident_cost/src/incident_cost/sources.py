@@ -54,12 +54,16 @@ class RateTable(BaseModel):
 
     `on` is the day the rates were published, never the day the incident
     happened: rates move, an estimate is written afterwards, and a reader
-    checking the arithmetic needs to know which day's number was used.
+    checking the arithmetic needs to know which day's number was used. Nor is it
+    the day they were asked for: it is earlier wherever the answer came from a
+    weekend or from a table held since.
     """
 
     base: str
     on: date
-    # How many units of each currency one unit of `base` buys.
+    # How many units of each currency one unit of `base` buys. The base itself
+    # is absent: it is always one of itself, and a row saying so is a rate
+    # somebody could get wrong.
     per_unit: Mapping[str, Decimal]
 
 

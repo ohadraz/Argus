@@ -8,7 +8,7 @@ from decimal import Decimal
 
 import pytest
 from argus_testkit import Scenario, calling, the_answer_was
-from incident_cost import PublishedRates
+from incident_cost import RateTable
 from postgres import connect_from_env
 from postmortem_sources.rates_cache import rates_cache_on
 
@@ -19,8 +19,8 @@ pytestmark = pytest.mark.usefixtures("a_clean_database")
 SOME_BASE = "USD"
 A_BASE_NEVER_KEPT = "JPY"
 SOME_DAY = date(2026, 11, 20)
-SOME_RATES = PublishedRates(base=SOME_BASE, on=SOME_DAY,
-                            per_unit={"EUR": Decimal("0.92"), "GBP": Decimal("0.79")})
+SOME_RATES = RateTable(base=SOME_BASE, on=SOME_DAY,
+                       per_unit={"EUR": Decimal("0.92"), "GBP": Decimal("0.79")})
 
 
 @pytest.mark.integration

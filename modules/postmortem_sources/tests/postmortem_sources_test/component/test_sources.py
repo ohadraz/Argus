@@ -40,7 +40,7 @@ from core.models import (
     Reference,
 )
 from exchange_rate_source import ExchangeRateSource
-from incident_cost import PublishedRates
+from incident_cost import RateTable
 from incident_record.repository import incidents, references
 from oncall_source import (
     Acknowledgement,
@@ -65,7 +65,7 @@ SOME_BEGINNING = datetime(2026, 10, 9, 14, 0, tzinfo=UTC)
 SOME_ENDING = SOME_BEGINNING + timedelta(hours=1)
 
 # In the currency a deployment reports in where it names none.
-SOME_RATES = PublishedRates(base="usd", on=date(2026, 11, 20), per_unit={"eur": Decimal("0.92")})
+SOME_RATES = RateTable(base="usd", on=date(2026, 11, 20), per_unit={"eur": Decimal("0.92")})
 
 # How long the metrics source takes to report a minute: carried on `Sources`, and read
 # by no case here, which asks who responded.
@@ -258,7 +258,7 @@ def test_the_rate_provider_is_asked_with_no_connection_held(a_clean_database: No
     held: list[psycopg.Connection] = []
     held_while_asked: list[int] = []
 
-    def the_provider(dont_care_base: str, /) -> PublishedRates:
+    def the_provider(dont_care_base: str, /) -> RateTable:
         held_while_asked.append(len(held))
 
         return SOME_RATES
@@ -301,7 +301,7 @@ def _the_provider_was_asked_once_holding_none(held_while_asked: list[int]) -> As
     return assertion
 
 
-def _the_rates_kept_are(expected: PublishedRates) -> Assertion[Any]:
+def _the_rates_kept_are(expected: RateTable) -> Assertion[Any]:
     def assertion(_: Any) -> bool:
         with connect_from_env() as conn:
             kept = rates_cache_on(conn).latest_for(expected.base)
