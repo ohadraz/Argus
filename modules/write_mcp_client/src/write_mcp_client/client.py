@@ -15,6 +15,8 @@ from mcp_transport import (
     LostAfterSending,
     McpClient,
     McpToolError,
+    McpUnreachable,
+    NothingSent,
     WriteMcpEndpoint,
 )
 from mitigation_contract import (
@@ -35,6 +37,7 @@ from mitigation_contract import (
     PutBack,
     RestartedService,
     UndoDescriptor,
+    WriteTierUnreachable,
     parse_undo_descriptor,
     with_what_it_left,
 )
@@ -186,10 +189,11 @@ class WriteTier:
         A refusal is raised as the `ChangeRefused` the tool raised, whole; a
         tool that failed without one said nothing about the estate, and is a
         refusal saying the same - in its own words, and vouching for nothing.
-        A change sent and never answered is `OutcomeUnknown`. So whoever asked
-        for the change decides on what was refused, never on how the refusal
-        travelled. A lost run and a tier nobody could reach are raised as they
-        came: neither is the tier's answer.
+        A change sent and never answered is `OutcomeUnknown`, and a tier that was
+        not there to be asked `WriteTierUnreachable`. So whoever asked for the
+        change decides on what was refused, never on how the refusal travelled. A
+        lost run is raised as it came, not being the tier's answer; and so is a
+        client closed with a change in flight, which may have been sent.
         """
         try:
             return self._session.call(name, returns, asking=asking, **arguments)
@@ -199,6 +203,11 @@ class WriteTier:
             ) from refused
         except LostAfterSending as lost:
             raise OutcomeUnknown(str(lost)) from lost
+        except McpUnreachable as away:
+            if asking is Asking.READ or isinstance(away, NothingSent):
+                raise WriteTierUnreachable(str(away)) from away
+
+            raise
 
     def plan[Asked: BaseModel, Record: UndoDescriptor](
         self, its: ChangeKind[Asked, Record], asked: Asked, /

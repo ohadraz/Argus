@@ -33,6 +33,7 @@ from mitigation_contract import (
     Planned,
     RestartService,
     UndoDescriptor,
+    WriteTierUnreachable,
     changes_something_persistent,
     whose_sync_is_stopped_for,
 )
@@ -419,6 +420,10 @@ class Mitigator:
         spent, a platform not answering - come from the plan now, and the walk
         records the attempt with them exactly as it did. Whatever stopped a plan,
         it left nothing behind, so the outcome says what it left is known.
+
+        A write tier that was not there raises `WriteTierUnreachable`: nothing is
+        claimed yet and nothing was written, so a later try of the run loses nothing,
+        where an outcome would end the incident over some seconds' outage.
         """
         kind = kind_planning(action)
 
@@ -427,6 +432,8 @@ class Mitigator:
 
         try:
             return kind.plan(action, self.writes)
+        except WriteTierUnreachable:
+            raise
         except Exception as error:
             return _not_performed(error, self.kinds(action).intent(action),
                                   action.action_type, could_have_written=False)

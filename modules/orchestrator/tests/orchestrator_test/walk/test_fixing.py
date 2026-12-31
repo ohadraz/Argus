@@ -56,7 +56,13 @@ from fix_contract import (
 from incident_events import FixAttempted, IncidentEvent, Publisher
 from incident_record import IsStillWanted
 from investigation_contract import Hypothesis
-from mitigation_contract import REVERT_FEATURE_FLAG, ActionIdentity, Verdict, WhatArgusDid
+from mitigation_contract import (
+    REVERT_FEATURE_FLAG,
+    ActionIdentity,
+    Verdict,
+    WhatArgusDid,
+    WriteTierUnreachable,
+)
 from orchestrator.walk.deltas import Narration, StateDelta
 from orchestrator.walk.fixing import codefix_node, route_after_codefix
 from orchestrator.walk.ports import (
@@ -95,8 +101,10 @@ A_LATER_REVISION = "4c810f22894e612ced87f5ee3f3062dfeb785050"
 WHAT_A_LATER_TRY_MAY_PASS = pytest.mark.parametrize("stopped_by", [
     NewerShape("shape 2 of [fix-claim], and this reader knows up to 1"),
     ModelUnavailable("the model could not be reached for now"),
-    StoreUnavailable("the server closed the connection", sqlstate=None)
-], ids=["a-claim-a-newer-argus-wrote", "a-model-out-of-reach", "a-database-out-of-reach"])
+    StoreUnavailable("the server closed the connection", sqlstate=None),
+    WriteTierUnreachable("no session to the write tier")
+], ids=["a-claim-a-newer-argus-wrote", "a-model-out-of-reach", "a-database-out-of-reach",
+        "a-write-server-out-of-reach"])
 
 
 @pytest.mark.unit

@@ -12,7 +12,7 @@ from argus_testkit import Assertion, Scenario, all_of, one_record_was_logged
 from core import RunLost
 from mitigation.ports import StillArgusS
 from mitigation.still_standing import whether_it_still_stands, why_it_is_a_person_s
-from mitigation_contract import ChangeFound, FlagUndo, Planned
+from mitigation_contract import ChangeFound, FlagUndo, Planned, WriteTierUnreachable
 
 SOME_CHANGE = FlagUndo(flag="some-flag", was_enabled=True)
 SOME_FINDING = "some-account set it at 14:05"
@@ -59,10 +59,14 @@ def test_a_read_that_failed_is_nobody_can_say_in_its_own_words(
 
 
 @pytest.mark.unit
-def test_a_lost_run_is_not_an_answer() -> None:
-    with pytest.raises(RunLost):
-        whether_it_still_stands(_a_read_raising(RunLost("a newer claim holds the run")),
-                                None, SOME_CHANGE, logged_with={})
+@pytest.mark.parametrize("stopped_by", [RunLost("a newer claim holds the run"),
+                                        WriteTierUnreachable("no session to the write tier")],
+                         ids=["a lost run", "a write tier that was not there"])
+def test_what_stops_the_walk_or_a_later_try_may_pass_is_not_an_answer(
+    stopped_by: BaseException
+) -> None:
+    with pytest.raises(type(stopped_by)):
+        whether_it_still_stands(_a_read_raising(stopped_by), None, SOME_CHANGE, logged_with={})
 
 
 @pytest.mark.unit

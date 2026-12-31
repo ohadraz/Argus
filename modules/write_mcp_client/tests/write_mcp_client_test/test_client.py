@@ -35,6 +35,7 @@ from mcp_transport import (
     McpClient,
     McpToolError,
     McpUnreachable,
+    NothingSent,
     WriteMcpEndpoint,
 )
 from mitigation_contract import (
@@ -67,6 +68,7 @@ from mitigation_contract import (
     RollBackDeployment,
     ScaleOut,
     UndoDescriptor,
+    WriteTierUnreachable,
     a_change_made_since,
     with_what_it_left,
 )
@@ -426,14 +428,16 @@ SOMEBODY_S_CHANGE_SINCE = a_change_made_since("somebody scaled it since the plan
 # What the transport said of a tool that failed without a refusal, and of a
 # change sent and never answered.
 SOME_FAILURE = "[scale_out] failed: the platform's answer could not be read"
+SOME_OUTAGE = "no session to the write tier"
 SOME_LOSS = "[restart_service] was sent and no answer came back"
 
-# The two failures that are not the tier's answer, and reach the caller as they
-# came: a walk whose run is another claim's, and a tier nobody could reach.
+# The two failures that are not the tier's answer, and reach the caller of a change as
+# they came: a walk whose run is another claim's, and a client closed with the change in
+# flight, which may have been sent.
 EVERY_FAILURE_THAT_IS_NOT_THE_TIER_S_ANSWER = [
     pytest.param(lambda: RunLost("a newer claim holds the run"), id="lost-run"),
-    pytest.param(lambda: McpUnreachable("no session to the write tier could be had"),
-                 id="tier-unreachable")
+    pytest.param(lambda: McpUnreachable("the client closed while it was in flight"),
+                 id="closed-in-flight")
 ]
 
 
@@ -678,6 +682,17 @@ def test_a_call_sent_and_never_answered_reaches_the_caller_as_an_outcome_nobody_
         .then(
             _it_was_unknown_saying(SOME_LOSS)
         )
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("asking", EVERY_CALL_OF_THE_WRITE_TIER)
+def test_a_tier_that_was_not_there_is_said_to_be_that_whatever_was_asked(
+    asking: Callable[[WriteTier], object]
+) -> None:
+    # Argus's own server, replaced by a new version of it: nothing was asked, so what had
+    # yet to begin can be tried again.
+    with pytest.raises(WriteTierUnreachable, match=SOME_OUTAGE):
+        asking(WriteTier(_a_session_raising(NothingSent(SOME_OUTAGE))))
 
 
 @pytest.mark.unit

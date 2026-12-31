@@ -78,6 +78,13 @@ When the tier gate rejects the action proposed for a candidate - because no acti
 ### Requirement: An action that failed at its tier escalates the incident at once
 An outcome of `escalated` - the action failed at its tier, or the attempt otherwise settled nothing Argus can go on from - SHALL escalate the incident at once, without trying a further candidate. The state of the world is unknown, and a further experiment would be run against a world Argus cannot describe. Two actions not taken SHALL NOT escalate it: one the tier answered as having nowhere left to go (`not-attempted`, a bound already reached), and one whose platform did not answer (`platform-unreachable`), which passes over the candidates acting through that platform. Each leaves the walk to its next candidate.
 
+The write tier itself being out of reach before anything was asked of it SHALL be no outcome of the attempt: the run SHALL be tried again as it is where the model or the database is out of reach, on all but its last try. That holds of the plan, made before the action is claimed, and of the question whether a change Argus made still stands. A write that was sent and not answered SHALL be recorded as one nobody can say was made, whatever the reason.
+
+#### Scenario: The write server is away as an action is planned
+- **GIVEN** an incident mid-walk, and a write server being replaced
+- **WHEN** the next action is planned, and no session to the server can be had
+- **THEN** nothing is claimed, no outcome is recorded, and the run is tried again later, planning the same action
+
 #### Scenario: An action that fails at its tier escalates the incident
 - **GIVEN** an incident mid-walk whose next action fails at its tier
 - **WHEN** the action returns an escalated outcome

@@ -164,6 +164,16 @@ class OutcomeUnknown(Exception):
     """
 
 
+class WriteTierUnreachable(Exception):
+    """The write tier was not there to be asked, so nothing was asked of it.
+
+    Not a platform that did not answer, which leaves the actions on every other one:
+    Argus's own server is what every change goes through. And not `OutcomeUnknown`,
+    since nothing that changes anything was sent. A new version of the server is some
+    seconds of this, so what a caller had yet to begin is worth asking again later.
+    """
+
+
 def an_exhausted_action(said: str) -> ChangeRefusal:
     """A refusal that is an answer: the action is spent.
 

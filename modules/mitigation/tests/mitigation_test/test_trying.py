@@ -76,6 +76,7 @@ from mitigation_contract import (
     RollBackDeployment,
     ScaleOut,
     UndoDescriptor,
+    WriteTierUnreachable,
     a_change_made_since,
     a_refusal_saying_what_it_left,
     an_exhausted_action,
@@ -1781,6 +1782,18 @@ def test_a_plan_that_failed_otherwise_escalates_knowing_it_left_nothing(
             _there_is_nothing_to_put_back(),
             _the_detail_mentions(THE_ROLLBACK_WAS_REFUSED)
         ))
+
+
+@pytest.mark.unit
+def test_a_plan_that_finds_the_write_server_away_is_left_to_a_later_try() -> None:
+    # An outcome would end the incident over the seconds a new version of the server takes.
+    # Nothing is claimed yet and nothing was written, so asking later loses nothing.
+    the_server_is_away = a_call_raising(ROLLBACKS, WriteTierUnreachable("no session"))
+
+    with pytest.raises(WriteTierUnreachable):
+        _a_mitigator(writes=the_writes(plan=the_server_is_away)).plan(
+            _a_rollback_of(SOME_SERVICE)
+        )
 
 
 @pytest.mark.unit

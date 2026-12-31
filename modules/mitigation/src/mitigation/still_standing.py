@@ -8,7 +8,7 @@ from collections.abc import Callable, Mapping
 from typing import Any, Final
 
 from core import said_in_its_words
-from mitigation_contract import ChangeFound, Planned, UndoDescriptor
+from mitigation_contract import ChangeFound, Planned, UndoDescriptor, WriteTierUnreachable
 
 logger = logging.getLogger(__name__)
 
@@ -29,9 +29,12 @@ def whether_it_still_stands(
     """What `still_argus_s` answers of the change `descriptor` records, made from
     `planned` - or, where the read itself failed, that nobody can say, in the
     failure's own words, and logged with what the caller knows it by. A lost run
-    raises: the incident is another claim's walk."""
+    raises: the incident is another claim's walk. So does a write tier that was not
+    there: the change is on its row, and a later try of the run asks again."""
     try:
         return still_argus_s(planned, descriptor)
+    except WriteTierUnreachable:
+        raise
     except Exception as error:
         logger.warning("whether a change still stands could not be read", exc_info=True,
                        extra=dict(logged_with))

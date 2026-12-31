@@ -18,7 +18,13 @@ from mcp_transport.client import (
     every_tool_listed,
 )
 from mcp_transport.endpoints import ReadMcpEndpoint, WriteMcpEndpoint
-from mcp_transport.errors import REFUSAL_KEY, LostAfterSending, McpToolError, McpUnreachable
+from mcp_transport.errors import (
+    REFUSAL_KEY,
+    LostAfterSending,
+    McpToolError,
+    McpUnreachable,
+    NothingSent,
+)
 from mcp_transport.server import SESSION_IDLE_SECONDS, TracedMCPServer, serving_a_tool_call
 from mcp_transport.session import PING_SECONDS, an_http_client_waiting
 
@@ -35,6 +41,7 @@ __all__ = [
     "McpClient",
     "McpToolError",
     "McpUnreachable",
+    "NothingSent",
     "ReadMcpEndpoint",
     "TracedMCPServer",
     "WhichAsking",
