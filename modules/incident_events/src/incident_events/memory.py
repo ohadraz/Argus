@@ -8,7 +8,7 @@ package names.
 
 from __future__ import annotations
 
-from typing import ClassVar, Literal
+from typing import Literal
 
 from mitigation_contract import ActionIdentity, ActionType, WhatWasTried
 from pydantic import BaseModel, Field
@@ -62,8 +62,6 @@ class SimilarIncidentsRecalled(Event):
     """
 
     kind: Literal["similar-incidents-recalled"] = "similar-incidents-recalled"
-    # What earlier incidents tried, which may rule a candidate out.
-    MAY_RULE_OUT: ClassVar[bool] = True
     # Each incident with what it had tried when the walk read it. Not a copy of
     # the record to go stale when it is written to again: it is what this walk
     # was shown, which no later write changes. And it is the part a reader can
@@ -92,8 +90,6 @@ class CandidatesReordered(Event):
     """
 
     kind: Literal["candidates-reordered"] = "candidates-reordered"
-    # The order the candidates are tried in, which rules nothing out.
-    MAY_RULE_OUT: ClassVar[bool] = False
     # The action that was tried before, not the candidate that would take it
     # again. Both halves, because the subject alone does not say what was done
     # to it: "moved checkout down the list" is true of a service somebody
@@ -125,9 +121,6 @@ class IncidentRemembered(Event):
     """
 
     kind: Literal["incident-remembered"] = "incident-remembered"
-    # That the incident was filed for later ones, which rules nothing out -
-    # left "may" as before, since False would change which rule-outs are dropped.
-    MAY_RULE_OUT: ClassVar[bool] = True
     tried: list[ActionIdentity]
 
 
@@ -141,7 +134,4 @@ class RememberingFailed(Event):
     """
 
     kind: Literal["remembering-failed"] = "remembering-failed"
-    # That filing the incident failed, which rules nothing out -
-    # left "may" as before, since False would change which rule-outs are dropped.
-    MAY_RULE_OUT: ClassVar[bool] = True
     refusal: str

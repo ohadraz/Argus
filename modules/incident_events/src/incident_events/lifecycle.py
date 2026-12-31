@@ -32,8 +32,6 @@ class AlertAcknowledged(Event):
     """
 
     kind: Literal["alert-acknowledged"] = "alert-acknowledged"
-    # What the alert said, which every rule-out is weighed against.
-    MAY_RULE_OUT: ClassVar[bool] = True
     alert: Alert
 
 
@@ -47,8 +45,6 @@ class NobodyHasStarted(Event):
     # Its kind by name, for whoever asks the account whether it was told.
     KIND: ClassVar[Literal["nobody-has-started"]] = "nobody-has-started"
     kind: Literal["nobody-has-started"] = KIND
-    # That nothing has been looked at yet, which rules nothing out.
-    MAY_RULE_OUT: ClassVar[bool] = False
     since: Moment
 
 
@@ -56,9 +52,6 @@ class AgentInvoked(Event):
     """The Orchestrator handed the incident to one of its sub-agents."""
 
     kind: Literal["agent-invoked"] = "agent-invoked"
-    # Who was called in, which rules nothing out -
-    # left "may" as before, since False would change which rule-outs are dropped.
-    MAY_RULE_OUT: ClassVar[bool] = True
     agent: Actor
 
 
@@ -75,8 +68,6 @@ class StatusChanged(Event):
     """
 
     kind: Literal["status-changed"] = "status-changed"
-    # Where the incident went and on whose word, which may rule a cause out.
-    MAY_RULE_OUT: ClassVar[bool] = True
     to_status: IncidentStatus
     detail: str | None = None
     reported: Report | None = None
@@ -100,6 +91,4 @@ class StepRunAgain(Event):
     """
 
     kind: Literal["step-run-again"] = "step-run-again"
-    # That a step is being run again, which rules nothing out.
-    MAY_RULE_OUT: ClassVar[bool] = False
     step: str

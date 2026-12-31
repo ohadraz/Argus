@@ -115,7 +115,7 @@ def _a_timeline() -> list[NarrationLine]:
     """One line of an incident, as narration says it."""
     return [NarrationLine(at=SOME_MOMENT, kind="action-taken", who="Mitigator",
                           text="Reverted the checkout flag", outside_the_walk=False,
-                          may_rule_out=True, tells=["dont-care-event"])]
+                          tells=["dont-care-event"])]
 
 
 def _an_answer(**given: object) -> Turn:

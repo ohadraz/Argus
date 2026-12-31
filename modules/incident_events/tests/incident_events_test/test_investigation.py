@@ -10,7 +10,7 @@ from __future__ import annotations
 from datetime import UTC, datetime
 
 import pytest
-from argus_testkit import Assertion, Scenario, all_of, attempting, the_answer_was
+from argus_testkit import Assertion, Scenario, all_of, attempting
 from core import new_id
 from evidence_contract import DatedEntry, DeploymentComparison
 from incident_events import DeploymentChangesRead, LogsRetrieved, RetrievalRequested
@@ -76,24 +76,6 @@ def test_an_answer_with_no_comparison_behind_it_that_names_no_service_is_refused
             "comparison": comparison
         }))) \
         .then(it_was_refused())
-
-
-@pytest.mark.unit
-@pytest.mark.parametrize(("channel", "may_rule_out"), [
-    (RetrievalChannel.CHANGES, True),
-    (RetrievalChannel.LOGS, False),
-    (RetrievalChannel.METRICS, False)
-], ids=["changes", "logs", "metrics"])
-def test_a_request_may_support_a_rule_out_only_where_it_asked_for_changes(
-        channel: RetrievalChannel, *, may_rule_out: bool) -> None:
-    # A request for changes is half of a read that found none, and is said with
-    # it. A request for the logs or the metrics asks after what the service did,
-    # which rules nothing out whatever comes back.
-    Scenario() \
-        .given(dont_care_incident := new_id()) \
-        .when(lambda: RetrievalRequested(incident_id=dont_care_incident,
-                                         channel=channel).may_rule_out) \
-        .then(the_answer_was(may_rule_out))
 
 
 def _it_asked_about(channel: RetrievalChannel) -> Assertion[RetrievalRequested]:

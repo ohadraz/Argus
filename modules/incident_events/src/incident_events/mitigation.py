@@ -7,7 +7,7 @@ package names.
 
 from __future__ import annotations
 
-from typing import ClassVar, Final, Literal
+from typing import Final, Literal
 
 from core import UuidStr
 from evidence_contract import FlagChange, RecordedPlacement, ServiceDependency
@@ -42,8 +42,6 @@ class FlagChangesRetrieved(Event):
     """
 
     kind: Literal["flag-changes-retrieved"] = "flag-changes-retrieved"
-    # The flag provider's history: none by anyone but Argus rules one out.
-    MAY_RULE_OUT: ClassVar[bool] = True
     changes: list[FlagChange]
     window_start: str | None = None
     window_end: str | None = None
@@ -61,8 +59,6 @@ class PlacementRecorded(Event):
     """
 
     kind: Literal["placement-recorded"] = "placement-recorded"
-    # Where the replicas ran: none started after the onset rules out a restart.
-    MAY_RULE_OUT: ClassVar[bool] = True
     placement: RecordedPlacement
 
 
@@ -75,9 +71,6 @@ class ActionTaken(Event):
     """
 
     kind: Literal["action-taken"] = "action-taken"
-    # What Argus changed and when, which may rule its own change out as the
-    # cause of what came before it.
-    MAY_RULE_OUT: ClassVar[bool] = True
     hypothesis_id: UuidStr | None
     # The number of the candidate it was for (`Hypothesis.number`), so the line
     # says which: the move to mitigating cannot, and an action read against
@@ -138,9 +131,6 @@ class AwaitingRecovery(Event):
     """
 
     kind: Literal["awaiting-recovery"] = "awaiting-recovery"
-    # That a wait on the service began, which rules nothing out -
-    # left "may" as before, since False would change which rule-outs are dropped.
-    MAY_RULE_OUT: ClassVar[bool] = True
     from_minute: str
     # A float, because it is a span between two instants - how long the clear
     # minutes a recovery must hold run for, from the moment the change arrived.
@@ -191,9 +181,6 @@ class RecoveryChecked(Event):
     """
 
     kind: Literal["recovery-checked"] = "recovery-checked"
-    # A look at the service after an action, which may rule out a
-    # recovery that came before it.
-    MAY_RULE_OUT: ClassVar[bool] = True
     minute: str
     recovered: bool
     recovered_minute: str | None = None
@@ -218,8 +205,6 @@ class VerdictReached(Event):
     """
 
     kind: Literal["verdict-reached"] = "verdict-reached"
-    # What an action came to, which the write-up leaves the model to weigh.
-    MAY_RULE_OUT: ClassVar[bool] = True
     hypothesis_id: UuidStr | None
     # The number of the candidate the action was for, as `ActionTaken` carries
     # it: an attempt that ended before its write is said by this line alone.
@@ -258,8 +243,6 @@ class CandidateSelected(Event):
     """
 
     kind: Literal["candidate-selected"] = "candidate-selected"
-    # Which candidate is tried next, which rules nothing out.
-    MAY_RULE_OUT: ClassVar[bool] = False
     hypothesis_id: UuidStr
     # The number of the candidate (`Hypothesis.number`), so the line names it as
     # every line acting for it does. `None` on an event written before it was
@@ -279,9 +262,6 @@ class ActionRefused(Event):
     """
 
     kind: Literal["action-refused"] = "action-refused"
-    # Why the gate declined an action, which rules nothing out -
-    # left "may" as before, since False would change which rule-outs are dropped.
-    MAY_RULE_OUT: ClassVar[bool] = True
     # Absent where the walk reached the gate with no candidate at all: the
     # proposal answers a hypothesis it does not have with no action, and the
     # gate then refuses an action nobody proposed. Nullable for the reason
@@ -332,9 +312,6 @@ class ActionRecommended(Event):
     """
 
     kind: Literal["action-recommended"] = "action-recommended"
-    # A next step handed to a person, which rules nothing out -
-    # left "may" as before, since False would change which rule-outs are dropped.
-    MAY_RULE_OUT: ClassVar[bool] = True
     hypothesis_id: UuidStr | None
     # The number of the candidate the recommendation answers, for the reason
     # the refusal beside it carries one.
@@ -370,8 +347,6 @@ class PlatformUnavailable(Event):
     """
 
     kind: Literal["platform-unavailable"] = "platform-unavailable"
-    # A platform that did not answer, which a rule-out is weighed against.
-    MAY_RULE_OUT: ClassVar[bool] = True
     platform: Platform
     actions_unavailable: list[ActionType]
 
@@ -386,9 +361,6 @@ class MitigationResumed(Event):
     """
 
     kind: Literal["mitigation-resumed"] = "mitigation-resumed"
-    # A resumed walk catching up with its verdict, which rules nothing out -
-    # left "may" as before, since False would change which rule-outs are dropped.
-    MAY_RULE_OUT: ClassVar[bool] = True
     hypothesis_id: UuidStr
     outcome: Verdict
 
@@ -406,9 +378,6 @@ class ChangeUndone(Event):
     """
 
     kind: Literal["change-undone"] = "change-undone"
-    # What a put-back did, which may rule out Argus's change as still
-    # standing.
-    MAY_RULE_OUT: ClassVar[bool] = True
     # What was put back, whatever kind of thing it is. `subject` rather than
     # `flag` because it is the word the rest of the model already uses for
     # this - `ActionIdentity.subject`, `ActionKind.subject` - and a flag was only

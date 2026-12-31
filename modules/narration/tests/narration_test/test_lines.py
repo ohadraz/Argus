@@ -22,20 +22,17 @@ from pydantic import ValidationError
 from narration_test.framework.builders import a_person_writing
 
 WHETHER_IT_IS_OUTSIDE_THE_WALK = "outside_the_walk"
-WHETHER_IT_MAY_RULE_OUT = "may_rule_out"
 WHICH_EVENTS_IT_TELLS = "tells"
 THE_NOTE_IT_ENDS_IN = "note"
 
 
 @pytest.mark.unit
 @pytest.mark.parametrize("left_unsaid", [WHETHER_IT_IS_OUTSIDE_THE_WALK,
-                                         WHETHER_IT_MAY_RULE_OUT,
                                          WHICH_EVENTS_IT_TELLS])
 def test_a_line_that_leaves_unsaid_what_nobody_can_guess_is_refused(left_unsaid: str) -> None:
     # A person's line taken for the walk's renumbers every line of the walk
-    # after it, and one taken for what a rule-out may rest on supports a claim
-    # nothing supports. One that names no event is a line nothing can be joined
-    # to. Guessed, any of them is wrong with nothing said.
+    # after it. One that names no event is a line nothing can be joined to.
+    # Guessed, either is wrong with nothing said.
     some_event = a_person_writing()
     some_line = {**a_narration_line(some_event).model_dump(),
                  WHICH_EVENTS_IT_TELLS: [some_event.id]}

@@ -301,13 +301,12 @@ def _a_line(at: str, who: str, text: str) -> NarrationLine:
     # Each line said whole in its text, as `said_in_full` says a line with no
     # move and no candidates laid out beside it.
     dont_care_kind = "recorded"
-    dont_care_may_rule_out = False
     dont_care_outside_the_walk = False
     dont_care_events = [new_id()]
 
     return NarrationLine(at=parse_iso(at), kind=dont_care_kind, who=who, text=text,
                          outside_the_walk=dont_care_outside_the_walk,
-                         may_rule_out=dont_care_may_rule_out, tells=dont_care_events)
+                         tells=dont_care_events)
 
 
 def _the_real_model_answers_repeatedly(asked: Asked) -> list[Answered]:

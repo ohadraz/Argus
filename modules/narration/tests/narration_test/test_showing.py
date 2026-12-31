@@ -44,8 +44,6 @@ from narration.showing import (
 from postmortem_contract import CitedChange
 
 DONT_CARE_MOMENT = datetime(2026, 10, 11, 12, 18, tzinfo=UTC)
-# Whether a line may support a rule-out: read by none of these cases.
-DONT_CARE_MAY_RULE_OUT = True
 DONT_CARE_EVENTS = [new_id()]
 # The label a change read goes by, where which one it is matters to nothing.
 DONT_CARE_LABEL = "dont care"
@@ -134,7 +132,7 @@ def test_a_line_of_the_walk_is_shown_with_its_names_as_code_in_every_part_of_it(
                               before_emphasis="Rolled ", emphasis="[io-shop]",
                               after_emphasis=" back to [7c3ca00]",
                               outside_the_walk=False,
-                              may_rule_out=DONT_CARE_MAY_RULE_OUT, tells=DONT_CARE_EVENTS)
+                              tells=DONT_CARE_EVENTS)
 
     Scenario() \
         .given(
@@ -157,7 +155,7 @@ def test_a_revision_the_incident_read_is_shown_short_in_every_part_of_a_line() -
                               before_emphasis="Rolled ", emphasis="[io-shop]",
                               after_emphasis=f" back off revision [{SOME_REVISION}]",
                               outside_the_walk=False,
-                              may_rule_out=DONT_CARE_MAY_RULE_OUT, tells=DONT_CARE_EVENTS)
+                              tells=DONT_CARE_EVENTS)
 
     Scenario() \
         .given(
@@ -181,7 +179,7 @@ def test_a_revision_shown_short_leads_to_its_commit() -> None:
     some_line = NarrationLine(at=DONT_CARE_MOMENT, kind="action-taken", who="Mitigation",
                               text=f"Rolled [io-shop] back off revision [{SOME_REVISION}]",
                               outside_the_walk=False,
-                              may_rule_out=DONT_CARE_MAY_RULE_OUT, tells=DONT_CARE_EVENTS)
+                              tells=DONT_CARE_EVENTS)
 
     Scenario() \
         .given(
@@ -202,7 +200,7 @@ def test_a_revision_a_line_does_not_name_gives_it_no_link() -> None:
     some_line = NarrationLine(at=DONT_CARE_MOMENT, kind="action-taken", who="Mitigation",
                               text="Restarted [io-shop]",
                               outside_the_walk=False,
-                              may_rule_out=DONT_CARE_MAY_RULE_OUT, tells=DONT_CARE_EVENTS)
+                              tells=DONT_CARE_EVENTS)
 
     Scenario() \
         .given(
@@ -225,7 +223,7 @@ def test_a_revision_named_by_a_start_of_it_is_shown_short_and_leads_to_its_commi
                               who="Investigator",
                               text=f"[{SOME_REVISION[:8]}] made every page slow",
                               outside_the_walk=False,
-                              may_rule_out=DONT_CARE_MAY_RULE_OUT, tells=DONT_CARE_EVENTS)
+                              tells=DONT_CARE_EVENTS)
 
     Scenario() \
         .given(
@@ -249,7 +247,7 @@ def test_a_start_two_revisions_share_is_shown_as_code_leading_nowhere() -> None:
                               who="Investigator",
                               text=f"[{SOME_REVISION[:7]}] made every page slow",
                               outside_the_walk=False,
-                              may_rule_out=DONT_CARE_MAY_RULE_OUT, tells=DONT_CARE_EVENTS)
+                              tells=DONT_CARE_EVENTS)
 
     Scenario() \
         .given(
@@ -272,7 +270,7 @@ def test_a_line_shown_twice_reads_as_it_did_shown_once() -> None:
     some_line = NarrationLine(at=DONT_CARE_MOMENT, kind="action-taken", who="Mitigation",
                               text=f"Rolled [io-shop] back off revision [{SOME_REVISION}]",
                               outside_the_walk=False,
-                              may_rule_out=DONT_CARE_MAY_RULE_OUT, tells=DONT_CARE_EVENTS)
+                              tells=DONT_CARE_EVENTS)
     some_revisions = {SOME_REVISION: _shown_by(SOME_REVISION[:7])}
 
     Scenario() \
@@ -342,7 +340,7 @@ def test_a_pull_request_is_shown_by_its_name_leading_to_its_address() -> None:
                               before_emphasis="Proposed a fix as a draft pull request - ",
                               emphasis=SOME_PULL_REQUEST, names_url=SOME_PULL_REQUEST,
                               outside_the_walk=False,
-                              may_rule_out=DONT_CARE_MAY_RULE_OUT, tells=DONT_CARE_EVENTS)
+                              tells=DONT_CARE_EVENTS)
 
     Scenario() \
         .given(
@@ -369,7 +367,7 @@ def test_a_pull_request_a_line_about_something_else_names_is_shown_by_its_name()
                               after_emphasis=" - a draft pull request is open at "
                                              f"{SOME_PULL_REQUEST}",
                               outside_the_walk=False,
-                              may_rule_out=DONT_CARE_MAY_RULE_OUT, tells=DONT_CARE_EVENTS)
+                              tells=DONT_CARE_EVENTS)
 
     Scenario() \
         .given(
@@ -391,7 +389,7 @@ def test_an_address_that_only_starts_as_a_pull_request_s_does_is_shown_as_writte
     some_line = NarrationLine(at=DONT_CARE_MOMENT, kind="fix-attempted", who="Code-Fix",
                               text=f"Proposed a fix as a draft pull request - {SOME_PULL_REQUEST}0",
                               outside_the_walk=False,
-                              may_rule_out=DONT_CARE_MAY_RULE_OUT, tells=DONT_CARE_EVENTS)
+                              tells=DONT_CARE_EVENTS)
 
     Scenario() \
         .given(
@@ -411,7 +409,7 @@ def test_a_pull_request_shown_twice_still_leads_to_its_address() -> None:
     some_line = NarrationLine(at=DONT_CARE_MOMENT, kind="fix-attempted", who="Code-Fix",
                               text=f"Proposed a fix as a draft pull request - {SOME_PULL_REQUEST}",
                               outside_the_walk=False,
-                              may_rule_out=DONT_CARE_MAY_RULE_OUT, tells=DONT_CARE_EVENTS)
+                              tells=DONT_CARE_EVENTS)
 
     Scenario() \
         .given(
@@ -449,7 +447,7 @@ def test_a_revision_whose_short_form_is_all_digits_still_leads_to_its_commit() -
     some_line = NarrationLine(at=DONT_CARE_MOMENT, kind="action-taken", who="Mitigation",
                               text=f"Rolled [io-shop] back off revision [{some_digits_first}]",
                               outside_the_walk=False,
-                              may_rule_out=DONT_CARE_MAY_RULE_OUT, tells=DONT_CARE_EVENTS)
+                              tells=DONT_CARE_EVENTS)
 
     Scenario() \
         .given(
@@ -471,7 +469,7 @@ def test_a_line_a_person_wrote_is_shown_as_they_wrote_it() -> None:
     some_line = NarrationLine(at=DONT_CARE_MOMENT, kind="person-wrote", who="kuki",
                               text=f"the [checkout] flag again, or {SOME_REVISION}?",
                               outside_the_walk=True,
-                              may_rule_out=DONT_CARE_MAY_RULE_OUT, tells=DONT_CARE_EVENTS)
+                              tells=DONT_CARE_EVENTS)
 
     Scenario() \
         .given(
@@ -498,7 +496,7 @@ def test_a_revision_a_candidate_names_is_shown_short_in_its_claim_subject_and_fi
                                   subject=SOME_REVISION, confidence=None,
                                   evidence=[Finding(text=f"{SOME_REVISION} rewrote it")])],
         outside_the_walk=False,
-        may_rule_out=DONT_CARE_MAY_RULE_OUT, tells=DONT_CARE_EVENTS)
+        tells=DONT_CARE_EVENTS)
 
     Scenario() \
         .given(
@@ -529,7 +527,7 @@ def test_a_revision_a_candidate_moved_from_or_to_is_shown_short_and_leads_to_its
                                   subject=None, confidence=None,
                                   moved_from=SOME_RIVAL, moved_to=SOME_REVISION, evidence=[])],
         outside_the_walk=False,
-        may_rule_out=DONT_CARE_MAY_RULE_OUT, tells=DONT_CARE_EVENTS)
+        tells=DONT_CARE_EVENTS)
 
     Scenario() \
         .given(

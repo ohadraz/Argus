@@ -6,7 +6,7 @@ package names.
 
 from __future__ import annotations
 
-from typing import ClassVar, Literal
+from typing import Literal
 
 from fix_contract import CodeUse, FileAsItRan, FixOutcome, OpenedPullRequest
 
@@ -59,8 +59,6 @@ class FixAttempted(Event):
     """
 
     kind: Literal["fix-attempted"] = "fix-attempted"
-    # What Code-Fix found in the code, which may rule a change out.
-    MAY_RULE_OUT: ClassVar[bool] = True
     outcome: FixOutcome
     pull_request: OpenedPullRequest | None = None
     detail: str

@@ -72,7 +72,8 @@ class NarrationLine(BaseModel):
     # or each of those folded into it. What a destination joins a fact it holds
     # to its line by, rather than by the line's words or its place among others
     # of its kind. Kept out of every dump, because it is an address within Argus
-    # and nothing a reader is told. Required, for the reason `may_rule_out` is.
+    # and nothing a reader is told. Required, since nobody can guess it: a line
+    # that forgot to say is one nothing can be joined to.
     tells: list[UuidStr] = Field(exclude=True)
     # One word inside `text` that the page sets apart - the flag a line is
     # about, the status an incident moved to. Split here rather than marked up
@@ -129,8 +130,8 @@ class NarrationLine(BaseModel):
     # walk's - and whether it is there at all - is a matter of timing, so a
     # destination numbering the walk's lines numbers these apart: counted with
     # them, a message written a second earlier renumbers everything after it.
-    # Required, for the reason `may_rule_out` is: a line that forgot to say would
-    # be counted as the walk's.
+    # Required, since nobody can guess it: a line that forgot to say would be
+    # counted as the walk's.
     outside_the_walk: bool
     # Whether the marked part was written in Markdown - so far, a model's answer
     # to a question from the thread. Said rather than rendered here: each
@@ -159,10 +160,6 @@ class NarrationLine(BaseModel):
     # it out leads with. Left out of `text`: the line says what came back, and
     # this is what that rules out.
     rules_out: str = ""
-    # Whether a document may rest a rule-out on this line, as the event it was
-    # said from declares (`may_rule_out`). Required: every line is said from an
-    # event, and a default would hide a line that forgot to carry it.
-    may_rule_out: bool
     # What the undo of an action judged refuted did, in its own words, where the
     # line says one - "monthly-spend-feature was put back ON" - and nothing on
     # every other line. Said in `text` after the verdict as well: a document

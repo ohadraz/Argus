@@ -7,7 +7,7 @@ package names.
 
 from __future__ import annotations
 
-from typing import ClassVar, Literal
+from typing import Literal
 
 from incident_events.event import Event
 
@@ -34,9 +34,6 @@ class PostmortemWritten(Event):
     """
 
     kind: Literal["postmortem-written"] = "postmortem-written"
-    # That the write-up was written, which rules nothing out -
-    # left "may" as before, since False would change which rule-outs are dropped.
-    MAY_RULE_OUT: ClassVar[bool] = True
     cause_in_plain_words: str | None = None
     executive_summary: str | None = None
     engineer_minutes: int | None = None
@@ -51,9 +48,6 @@ class ExecutiveSynopsisWritten(Event):
     """
 
     kind: Literal["executive-synopsis-written"] = "executive-synopsis-written"
-    # That the synopsis was written, which rules nothing out -
-    # left "may" as before, since False would change which rule-outs are dropped.
-    MAY_RULE_OUT: ClassVar[bool] = True
 
 
 class ExecutiveSynopsisWithheld(Event):
@@ -62,7 +56,4 @@ class ExecutiveSynopsisWithheld(Event):
     is never given an amount of pay, so nothing it wrote quotes one."""
 
     kind: Literal["executive-synopsis-withheld"] = "executive-synopsis-withheld"
-    # That the synopsis was withheld, which rules nothing out -
-    # left "may" as before, since False would change which rule-outs are dropped.
-    MAY_RULE_OUT: ClassVar[bool] = True
     reason: str

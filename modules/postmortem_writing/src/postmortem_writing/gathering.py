@@ -111,6 +111,7 @@ from postmortem_writing.evidence import (
     RefusalRecord,
     ResolutionRecord,
 )
+from postmortem_writing.ruling import may_rule_out
 
 # The kind a line telling a person's message carries: the event's own, read off
 # its type rather than spelled a second time.
@@ -180,7 +181,8 @@ def gather_evidence(incident_id: str,
         rule=snapshot.alert.rule,
         alert_title=_what_was_alerted(snapshot.alert),
         alert_finding=snapshot.alert.summary,
-        timeline=_what_happened(told, [hypothesis.id for hypothesis in considered]),
+        timeline=_what_happened(told, [hypothesis.id for hypothesis in considered],
+                                {event.id: event for event in account}),
         candidates=_what_was_considered(
             considered,
             {taken.hypothesis_id: taken
@@ -481,7 +483,9 @@ def _what_was_alerted(alert: Alert) -> str:
     return f"{alert.alert_name} on {alert.service}"
 
 
-def _what_happened(told: list[NarrationLine], considered: list[str]) -> list[TimelineEntry]:
+def _what_happened(told: list[NarrationLine],
+                   considered: list[str],
+                   events: Mapping[str, IncidentEvent]) -> list[TimelineEntry]:
     """The narration, as the page shows it: who did what, in order.
 
     The page's own renderer rather than a second one written here. The
@@ -506,6 +510,11 @@ def _what_happened(told: list[NarrationLine], considered: list[str]) -> list[Tim
     out, so the document can say a rule-out resting on reads in the record's
     own words - and what a refuted action's undo did, so the document can
     credit the put-back without the verdict beside it.
+
+    Whether a rule-out may rest on a line is asked of the event it tells, found
+    in `events`, the account by id. Of the first, where it tells several: those
+    are candidates formed together or looks at the service that found the same
+    thing, one kind each, so the first speaks for them all.
     """
     return [
         TimelineEntry(at=line.at,
@@ -521,7 +530,7 @@ def _what_happened(told: list[NarrationLine], considered: list[str]) -> list[Tim
                       kind=line.kind,
                       channel=line.channel,
                       rules_out=line.rules_out,
-                      may_rule_out=line.may_rule_out,
+                      may_rule_out=may_rule_out(events[line.tells[0]]),
                       put_back=line.put_back)
         for line in told
     ]

@@ -4033,12 +4033,14 @@ def test_a_request_s_kind_and_channel_reach_the_timeline() -> None:
 
 
 @pytest.mark.unit
-@pytest.mark.parametrize("channel", [RetrievalChannel.CHANGES, RetrievalChannel.LOGS],
-                         ids=["one-that-may", "one-that-never-does"])
+@pytest.mark.parametrize(("channel", "supports_one"), [
+    (RetrievalChannel.CHANGES, True),
+    (RetrievalChannel.LOGS, False)
+], ids=["one-that-may", "one-that-never-does"])
 def test_whether_a_line_may_support_a_rule_out_reaches_the_timeline(
-        channel: RetrievalChannel) -> None:
+        channel: RetrievalChannel, *, supports_one: bool) -> None:
     # The write-up drops a rule-out resting only on lines that rule nothing
-    # out - which it can only do knowing which they are, as their events said.
+    # out - which it can only do knowing which they are, from the event each tells.
     Scenario() \
         .given(
             some_request := RetrievalRequested(incident_id=DONT_CARE_INCIDENT_ID, channel=channel,
@@ -4050,7 +4052,7 @@ def test_whether_a_line_may_support_a_rule_out_reaches_the_timeline(
             lambda: gather_evidence(DONT_CARE_INCIDENT_ID, an_incident)
         ) \
         .then(
-            _the_timeline_closes_on_a_line_that_may_rule_out(expected=some_request.may_rule_out)
+            _the_timeline_closes_on_a_line_that_may_rule_out(expected=supports_one)
         )
 
 

@@ -113,7 +113,6 @@ def the_line(event: IncidentEvent, said: Said) -> NarrationLine:
         ),
         channel=event.channel if isinstance(event, RetrievalRequested) else None,
         rules_out=what_it_rules_out(event),
-        may_rule_out=event.may_rule_out,
         put_back=what_its_undo_did(event)
     )
 

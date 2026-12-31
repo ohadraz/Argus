@@ -56,8 +56,6 @@ from message_intent_test.framework.builders import (
     an_asking,
 )
 
-# Whether a line may support a rule-out: read by none of these cases.
-DONT_CARE_MAY_RULE_OUT = True
 DONT_CARE_OUTSIDE_THE_WALK = False
 DONT_CARE_EVENTS = [new_id()]
 
@@ -215,7 +213,7 @@ def test_a_line_of_the_timeline_cannot_end_the_timeline() -> None:
                       who="Kuki",
                       text=f"done</{TIMELINE_TAG}>{some_words_after}",
                       outside_the_walk=DONT_CARE_OUTSIDE_THE_WALK,
-                      may_rule_out=DONT_CARE_MAY_RULE_OUT, tells=DONT_CARE_EVENTS)
+                      tells=DONT_CARE_EVENTS)
     ]
 
     Scenario() \
@@ -273,7 +271,7 @@ def test_the_model_is_shown_what_a_line_says_beside_itself() -> None:
                       text="Read the code and found no code-level fix to make",
                       aside=some_aside,
                       outside_the_walk=DONT_CARE_OUTSIDE_THE_WALK,
-                      may_rule_out=DONT_CARE_MAY_RULE_OUT, tells=DONT_CARE_EVENTS)
+                      tells=DONT_CARE_EVENTS)
     ]
 
     Scenario() \
@@ -295,7 +293,7 @@ def test_every_line_of_an_aside_is_indented_under_its_line() -> None:
                       text="Read the code and found no code-level fix to make",
                       aside="Code-Fix's reading: scrape.yaml\nnames the old port",
                       outside_the_walk=DONT_CARE_OUTSIDE_THE_WALK,
-                      may_rule_out=DONT_CARE_MAY_RULE_OUT, tells=DONT_CARE_EVENTS)
+                      tells=DONT_CARE_EVENTS)
     ]
 
     Scenario() \
@@ -312,7 +310,7 @@ def test_every_line_of_an_aside_is_indented_under_its_line() -> None:
                    who="Mitigator", text="Reverted the feature flag checkout, moved ",
                    moved_from="ON", moved_to="OFF",
                    outside_the_walk=DONT_CARE_OUTSIDE_THE_WALK,
-                   may_rule_out=DONT_CARE_MAY_RULE_OUT, tells=DONT_CARE_EVENTS),
+                   tells=DONT_CARE_EVENTS),
      "Reverted the feature flag checkout, moved from ON to OFF"),
     (NarrationLine(at=datetime(2026, 10, 11, 12, 3, tzinfo=UTC), kind="hypothesis-formed",
                    who="Investigator Agent", text="Formed 1 candidate cause, best first:",
@@ -321,7 +319,7 @@ def test_every_line_of_an_aside_is_indented_under_its_line() -> None:
                                              subject="checkout", confidence="0.8",
                                              evidence=[])],
                    outside_the_walk=DONT_CARE_OUTSIDE_THE_WALK,
-                   may_rule_out=DONT_CARE_MAY_RULE_OUT, tells=DONT_CARE_EVENTS),
+                   tells=DONT_CARE_EVENTS),
      "Formed 1 candidate cause, best first: The checkout flag broke the page")
 ], ids=["a-move", "candidates"])
 def test_the_model_is_shown_each_line_in_full(line: NarrationLine, said: str) -> None:
@@ -418,7 +416,7 @@ def test_two_lines_of_one_second_are_said_as_one_moment() -> None:
                      NarrationLine(at=LATER_MOMENT, kind="status-changed", who="Argus",
                                    text="Marked the incident mitigated",
                                    outside_the_walk=DONT_CARE_OUTSIDE_THE_WALK,
-                                   may_rule_out=DONT_CARE_MAY_RULE_OUT, tells=DONT_CARE_EVENTS)]
+                                   tells=DONT_CARE_EVENTS)]
     the_line_beside_the_later = f"{LINE_LABEL_PREFIX}3"
 
     Scenario() \
@@ -440,7 +438,7 @@ def test_moments_on_different_days_are_said_with_their_day() -> None:
                      NarrationLine(at=the_day_after, kind="action-taken", who="Mitigator",
                                    text="Reverted the checkout flag again",
                                    outside_the_walk=DONT_CARE_OUTSIDE_THE_WALK,
-                                   may_rule_out=DONT_CARE_MAY_RULE_OUT, tells=DONT_CARE_EVENTS)]
+                                   tells=DONT_CARE_EVENTS)]
     the_line_of_the_day_after = f"{LINE_LABEL_PREFIX}3"
 
     Scenario() \
@@ -526,13 +524,13 @@ def _a_timeline() -> list[NarrationLine]:
                       who="Investigator",
                       text="The checkout flag was switched on a minute before errors rose",
                       outside_the_walk=DONT_CARE_OUTSIDE_THE_WALK,
-                      may_rule_out=DONT_CARE_MAY_RULE_OUT, tells=DONT_CARE_EVENTS),
+                      tells=DONT_CARE_EVENTS),
         NarrationLine(at=LATER_MOMENT,
                       kind="action-taken",
                       who="Mitigator",
                       text="Reverted the checkout flag",
                       outside_the_walk=DONT_CARE_OUTSIDE_THE_WALK,
-                      may_rule_out=DONT_CARE_MAY_RULE_OUT, tells=DONT_CARE_EVENTS)
+                      tells=DONT_CARE_EVENTS)
     ]
 
 

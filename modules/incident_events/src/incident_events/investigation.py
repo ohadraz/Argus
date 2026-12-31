@@ -7,7 +7,7 @@ package names.
 
 from __future__ import annotations
 
-from typing import Any, ClassVar, Final, Literal, override
+from typing import Any, Final, Literal
 
 from conversation_contract import Standing
 from core import UuidStr
@@ -46,24 +46,12 @@ class RetrievalRequested(Event):
     """
 
     kind: Literal["retrieval-requested"] = "retrieval-requested"
-    # Without its line, a request is not known to support a rule-out: whether
-    # it does is what it asked for (`may_rule_out`).
-    MAY_RULE_OUT: ClassVar[bool] = False
     channel: RetrievalChannel
     window_start: str | None = None
     window_end: str | None = None
     # The text a log read was narrowed to, where it was - a read that asked
     # for the lines holding it, and nothing about the rest.
     containing: str | None = None
-
-    @property
-    @override
-    def may_rule_out(self) -> bool:
-        """Only a request for changes: it is said with the read that answered
-        it, and that read's class is what is ruled out. A request for the logs
-        or the metrics asks after what the service did, which rules nothing out
-        whatever comes back."""
-        return self.channel is RetrievalChannel.CHANGES
 
 
 class MetricsRetrieved(Event):
@@ -83,8 +71,6 @@ class MetricsRetrieved(Event):
     """
 
     kind: Literal["metrics-retrieved"] = "metrics-retrieved"
-    # What the service did, which rules nothing out whatever it shows.
-    MAY_RULE_OUT: ClassVar[bool] = False
     window_start: str | None = None
     window_end: str | None = None
     buckets: list[MetricBucket]
@@ -105,8 +91,6 @@ class LogsRetrieved(Event):
     """
 
     kind: Literal["logs-retrieved"] = "logs-retrieved"
-    # What the service said, which rules nothing out whatever it shows.
-    MAY_RULE_OUT: ClassVar[bool] = False
     window_start: str
     window_end: str
     entries: list[DatedEntry]
@@ -117,8 +101,6 @@ class ChangesRetrieved(Event):
     """What changed on the service over the window that was asked about."""
 
     kind: Literal["changes-retrieved"] = "changes-retrieved"
-    # A read of what changed: a class it found none of is ruled out.
-    MAY_RULE_OUT: ClassVar[bool] = True
     window_start: str
     window_end: str
     changes: list[ChangeEvent]
@@ -152,8 +134,6 @@ class DeploymentChangesRead(Event):
     """
 
     kind: Literal["deployment-changes-read"] = "deployment-changes-read"
-    # What a deployment changed, and so what it did not.
-    MAY_RULE_OUT: ClassVar[bool] = True
     revision: str
     said: list[str]
     lists_every_file: bool = False
@@ -209,8 +189,6 @@ class RolloutRead(Event):
     """
 
     kind: Literal["rollout-read"] = "rollout-read"
-    # How far a rollout got: one that converged rules out one under way.
-    MAY_RULE_OUT: ClassVar[bool] = True
     account: RolloutAccount
 
 
@@ -229,8 +207,6 @@ class ServiceRegisterRead(Event):
     """
 
     kind: Literal["service-register-read"] = "service-register-read"
-    # Who owns what, which may rule a service out.
-    MAY_RULE_OUT: ClassVar[bool] = True
     dependencies: list[ServiceDependency]
 
 
@@ -250,8 +226,6 @@ class ChannelsUnread(Event):
     """
 
     kind: Literal["channels-unread"] = "channels-unread"
-    # The reads that went unanswered, which a rule-out is weighed against.
-    MAY_RULE_OUT: ClassVar[bool] = True
     channels: list[RetrievalChannel]
 
 
@@ -291,8 +265,6 @@ class RetrievalUnanswered(Event):
     """
 
     kind: Literal["retrieval-unanswered"] = "retrieval-unanswered"
-    # A read that did not answer, which a rule-out is weighed against.
-    MAY_RULE_OUT: ClassVar[bool] = True
     what_was_asked: str
     because: str | None = None
     minute: str | None = None
@@ -315,8 +287,6 @@ class ResultWithheld(Event):
     """
 
     kind: Literal["result-withheld"] = "result-withheld"
-    # An answer nobody read, which a rule-out is weighed against.
-    MAY_RULE_OUT: ClassVar[bool] = True
     what_was_asked: str
 
 
@@ -325,8 +295,6 @@ class OnsetDetected(Event):
     it was found in."""
 
     kind: Literal["onset-detected"] = "onset-detected"
-    # When the incident began, which rules nothing out.
-    MAY_RULE_OUT: ClassVar[bool] = False
     onset: str
 
 
@@ -342,8 +310,6 @@ class AnchoredOnTheAlarm(Event):
     """
 
     kind: Literal["anchored-on-the-alarm"] = "anchored-on-the-alarm"
-    # When the incident began, as the alarm dated it, which rules nothing out.
-    MAY_RULE_OUT: ClassVar[bool] = False
     minute: str
 
 
@@ -355,8 +321,6 @@ class HypothesisFormed(Event):
     """
 
     kind: Literal["hypothesis-formed"] = "hypothesis-formed"
-    # What Argus made of the evidence, which rules nothing out by being formed.
-    MAY_RULE_OUT: ClassVar[bool] = False
     hypothesis_id: UuidStr
     summary: str
     failure_mode: FailureMode | None
@@ -404,8 +368,6 @@ class AlarmDisproven(Event):
     """
 
     kind: Literal["alarm-disproven"] = "alarm-disproven"
-    # An alarm found false, which rules its own claim out.
-    MAY_RULE_OUT: ClassVar[bool] = True
     condition: str
     signals_judged: tuple[str, ...]
     earliest_minute: str
@@ -425,8 +387,6 @@ class LeadWeighed(Event):
     """
 
     kind: Literal["lead-weighed"] = "lead-weighed"
-    # A lead from the thread, weighed, which a rule-out may rest on.
-    MAY_RULE_OUT: ClassVar[bool] = True
     message: Reference
     standing: Standing
     reason: str

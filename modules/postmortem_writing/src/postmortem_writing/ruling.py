@@ -28,9 +28,59 @@ from __future__ import annotations
 
 import re
 from collections.abc import Mapping
-from typing import Final
+from typing import Final, assert_never
 
-from incident_events import ChangesRetrieved, RetrievalRequested, stored_kind_of
+from incident_events import (
+    ActionRecommended,
+    ActionRefused,
+    ActionTaken,
+    AgentInvoked,
+    AlarmDisproven,
+    AlertAcknowledged,
+    AnchoredOnTheAlarm,
+    AwaitingRecovery,
+    CandidateSelected,
+    CandidatesReordered,
+    ChangesRetrieved,
+    ChangeUndone,
+    ChannelsUnread,
+    CommunicationFailed,
+    DeploymentChangesRead,
+    ExecutiveSynopsisWithheld,
+    ExecutiveSynopsisWritten,
+    FixAttempted,
+    FlagChangesRetrieved,
+    HypothesisFormed,
+    IncidentEvent,
+    IncidentRemembered,
+    LeadWeighed,
+    LogsRetrieved,
+    MessageUnderstood,
+    MetricsRetrieved,
+    MitigationResumed,
+    NobodyHasStarted,
+    OfferExpired,
+    OnsetDetected,
+    PersonWrote,
+    PlacementRecorded,
+    PlatformUnavailable,
+    PostmortemWritten,
+    QuestionAnswered,
+    RecoveryChecked,
+    RememberingFailed,
+    ResolutionOffered,
+    ResultWithheld,
+    RetrievalRequested,
+    RetrievalUnanswered,
+    RolloutRead,
+    ServiceRegisterRead,
+    SimilarIncidentsRecalled,
+    StatusChanged,
+    StepRunAgain,
+    VerdictReached,
+    WithdrawalOffered,
+    stored_kind_of,
+)
 from investigation_contract import RetrievalChannel
 from postmortem_contract import TimelineEntry
 
@@ -43,6 +93,67 @@ from postmortem_writing.sections import said_as_a_clause
 # The kinds of line the pairing reads, each read off its event's type.
 _REQUESTED: Final[str] = stored_kind_of(RetrievalRequested)
 _CHANGES_READ: Final[str] = stored_kind_of(ChangesRetrieved)
+
+
+def may_rule_out(event: IncidentEvent) -> bool:
+    """Whether a line said from this event may be what a rule-out rests on.
+
+    A write-up saying a cause was ruled out on lines that rule nothing out - the
+    metrics read, the onset - has said nothing, and is dropped (`_never_rules`).
+    Every kind is named, so one added later is a type error here until somebody
+    says which it is.
+    """
+    match event:
+        # A request for changes is said with the read that answered it, and that
+        # read's class is what is ruled out. One for the logs or the metrics asks
+        # after what the service did, which rules nothing out whatever comes back.
+        case RetrievalRequested():
+            return event.channel is RetrievalChannel.CHANGES
+        case (
+            # What the service did and what it said, whatever they show.
+            MetricsRetrieved() | LogsRetrieved()
+            # When the incident began.
+            | OnsetDetected() | AnchoredOnTheAlarm()
+            # What Argus made of the evidence, and what it tries next.
+            | HypothesisFormed() | CandidateSelected() | CandidatesReordered()
+            # That a step is being run again, and that nobody has started.
+            | StepRunAgain() | NobodyHasStarted()
+        ):
+            return False
+        # These rule nothing out either. They are said to because `False` would
+        # change which rule-outs are dropped, and so what the grounding judge is
+        # sent on an incident already recorded.
+        case (CommunicationFailed() | ResolutionOffered() | WithdrawalOffered() | OfferExpired()
+              | QuestionAnswered() | AgentInvoked() | IncidentRemembered() | RememberingFailed()
+              | AwaitingRecovery() | ActionRefused() | ActionRecommended() | MitigationResumed()
+              | PostmortemWritten() | ExecutiveSynopsisWritten() | ExecutiveSynopsisWithheld()):
+            return True
+        case (
+            # What the alert said, which every rule-out is weighed against, and an
+            # alarm found false, which rules its own claim out.
+            AlertAcknowledged() | AlarmDisproven()
+            # Where the incident went, and on whose word.
+            | StatusChanged()
+            # A person's word, what Argus made of it, and a lead weighed.
+            | PersonWrote() | MessageUnderstood() | LeadWeighed()
+            # Reads of what changed: a class they found none of is ruled out.
+            | ChangesRetrieved() | FlagChangesRetrieved() | DeploymentChangesRead()
+            # How far a rollout got, where the replicas ran, and who owns what.
+            | RolloutRead() | PlacementRecorded() | ServiceRegisterRead()
+            # What was never read or never answered, which a rule-out is weighed
+            # against.
+            | ChannelsUnread() | RetrievalUnanswered() | ResultWithheld()
+            | PlatformUnavailable()
+            # What earlier incidents tried.
+            | SimilarIncidentsRecalled()
+            # What Argus changed, when, and what came of it.
+            | ActionTaken() | RecoveryChecked() | VerdictReached() | ChangeUndone()
+            # What Code-Fix found in the code.
+            | FixAttempted()
+        ):
+            return True
+        case _:
+            assert_never(event)
 
 
 def with_what_the_record_rules_out(answer: SubmittedPostmortem,
@@ -272,7 +383,7 @@ def _asked_for_changes(row: TimelineEntry) -> bool:
 
 
 def _never_rules(row: TimelineEntry) -> bool:
-    """Whether a line rules nothing out whatever it says, as the event it was
-    said from declared - a request for anything but changes among them. A line
-    of a document written before lines said is not known never to."""
+    """Whether a line rules nothing out whatever it says, as `may_rule_out` says
+    of the event it was said from - a request for anything but changes among
+    them. A line of a document written before lines said is not known never to."""
     return not row.may_rule_out

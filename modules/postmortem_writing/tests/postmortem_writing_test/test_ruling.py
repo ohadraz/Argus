@@ -16,9 +16,12 @@ as one, so no read and no class is said twice.
 from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
+from typing import get_args
 
 import pytest
 from argus_testkit import Assertion, Scenario, the_answer_was
+from core import new_id
+from incident_events import IncidentEvent, RetrievalRequested, stored_kind_of
 from investigation_contract import RetrievalChannel
 from postmortem_contract import TimelineEntry
 from postmortem_writing.answer import (
@@ -26,7 +29,11 @@ from postmortem_writing.answer import (
     SubmittedRuledOut,
     SubmittedStep,
 )
-from postmortem_writing.ruling import is_said_by_code, with_what_the_record_rules_out
+from postmortem_writing.ruling import (
+    is_said_by_code,
+    may_rule_out,
+    with_what_the_record_rules_out,
+)
 
 from postmortem_writing_test.framework.telling import lowered
 
@@ -41,9 +48,18 @@ ONSET_DETECTED = "onset-detected"
 ACTION_TAKEN = "action-taken"
 VERDICT_REACHED = "verdict-reached"
 
-# Whether a line may support a rule-out, as its event's kind says.
+# Whether a line may support a rule-out.
 MAY_RULE_OUT = True
 RULES_NOTHING_OUT = False
+
+# The kinds whose line supports no rule-out - what the service did, when the
+# incident began, what Argus made of it, a step run again or not begun, and a
+# request for the logs - mirroring the events' own `kind`s. Every other may.
+THE_KINDS_THAT_RULE_NOTHING_OUT = frozenset({
+    METRICS_RETRIEVED, "logs-retrieved", ONSET_DETECTED, "anchored-on-the-alarm",
+    "hypothesis-formed", "candidate-selected", "candidates-reordered", RETRIEVAL_REQUESTED,
+    "step-run-again", "nobody-has-started"
+})
 
 INVESTIGATOR = "Investigator Agent"
 MITIGATION = "Mitigator"
@@ -611,9 +627,9 @@ def test_a_rule_out_on_rows_that_rule_nothing_out_naming_nothing_outside_is_drop
 ], ids=["a-kind-once-listed-saying-it-may", "a-kind-never-listed-saying-it-never-does"])
 def test_whether_a_rule_out_on_a_line_is_dropped_is_what_the_line_says_not_its_kind(
         kind: str, *, may_rule_out: bool, kept: bool) -> None:
-    # The line says whether a rule-out may rest on it, as its event's kind said
-    # when it was narrated. Read off the line rather than matched against a list
-    # of kinds here, a list a new kind of event would never have been added to.
+    # The line says whether a rule-out may rest on it, as `may_rule_out` said of
+    # its event when the evidence was gathered. Read off the line rather than
+    # worked out again from its kind, which a stored line alone cannot settle.
     some_rows = _in_order({THE_METRICS_READ: _a_row(INVESTIGATOR, READ_THE_METRICS, kind,
                                                     may_rule_out=may_rule_out)})
 
@@ -671,6 +687,65 @@ def test_a_rule_out_resting_on_an_action_is_the_model_s_own() -> None:
         .then(
             the_answer_was(expected=False)
         )
+
+
+@pytest.mark.unit
+def test_every_kind_says_whether_its_line_may_support_a_rule_out() -> None:
+    # A document saying a cause was ruled out may rest that on a line only where
+    # the line's event can support it. Asserted as the set of kinds that cannot,
+    # over every kind there is, so a kind added later is asked the question here.
+    # A request says it by what it asked for: this one asked for the logs.
+    every_kind: tuple[type[IncidentEvent], ...] = get_args(get_args(IncidentEvent.__value__)[0])
+
+    Scenario() \
+        .given(
+            an_event_of_every_kind := [kind.model_construct(channel=RetrievalChannel.LOGS)
+                                       for kind in every_kind]
+        ) \
+        .when(
+            lambda: {stored_kind_of(type(event)) for event in an_event_of_every_kind
+                     if not may_rule_out(event)}
+        ) \
+        .then(
+            _they_are(THE_KINDS_THAT_RULE_NOTHING_OUT)
+        )
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("channel", "supports_one"), [
+    (RetrievalChannel.CHANGES, True),
+    (RetrievalChannel.LOGS, False),
+    (RetrievalChannel.METRICS, False)
+], ids=["changes", "logs", "metrics"])
+def test_a_request_may_support_a_rule_out_only_where_it_asked_for_changes(
+        channel: RetrievalChannel, *, supports_one: bool) -> None:
+    # A request for changes is half of a read that found none, and is said with
+    # it. A request for the logs or the metrics asks after what the service did,
+    # which rules nothing out whatever comes back.
+    Scenario() \
+        .given(
+            a_request := RetrievalRequested(incident_id=new_id(), channel=channel)
+        ) \
+        .when(
+            lambda: may_rule_out(a_request)
+        ) \
+        .then(
+            the_answer_was(supports_one)
+        )
+
+
+def _they_are(expected: frozenset[str]) -> Assertion[set[str]]:
+    def assertion(kinds: set[str]) -> bool:
+        if kinds != expected:
+            raise AssertionError(
+                f"Expected exactly these kinds to rule nothing out: {sorted(expected)}, got "
+                f"{sorted(kinds)} - missing {sorted(expected - kinds)}, unexpected "
+                f"{sorted(kinds - expected)}."
+            )
+
+        return True
+
+    return assertion
 
 
 def _an_answer_ruling_out(rule_outs: list[SubmittedRuledOut]) -> SubmittedPostmortem:

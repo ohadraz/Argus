@@ -8,7 +8,7 @@ package names.
 
 from __future__ import annotations
 
-from typing import ClassVar, Literal
+from typing import Literal
 
 from conversation_contract import Meaning
 from core import SaidOutside
@@ -35,9 +35,6 @@ class CommunicationFailed(Event):
     """
 
     kind: Literal["communication-failed"] = "communication-failed"
-    # That a message did not reach its channel, which rules nothing out -
-    # left "may" as before, since False would change which rule-outs are dropped.
-    MAY_RULE_OUT: ClassVar[bool] = True
     channel: str
     refusal: str
     about_kind: str
@@ -58,8 +55,6 @@ class PersonWrote(Event):
     """
 
     kind: Literal["person-wrote"] = "person-wrote"
-    # A person's word, which a rule-out may rest on.
-    MAY_RULE_OUT: ClassVar[bool] = True
     message: Reference
     person_id: str
     text: SaidOutside
@@ -80,8 +75,6 @@ class MessageUnderstood(Event):
     """
 
     kind: Literal["message-understood"] = "message-understood"
-    # What Argus made of a person's word, cited beside it.
-    MAY_RULE_OUT: ClassVar[bool] = True
     message: Reference
     meaning: Meaning
     unclassified: bool = False
@@ -99,9 +92,6 @@ class ResolutionOffered(Event):
     """
 
     kind: Literal["resolution-offered"] = "resolution-offered"
-    # An offer to end the incident as resolved, which rules nothing out -
-    # left "may" as before, since False would change which rule-outs are dropped.
-    MAY_RULE_OUT: ClassVar[bool] = True
     message: Reference
     person_id: str
     person_name: SaidOutside | None
@@ -120,9 +110,6 @@ class WithdrawalOffered(Event):
     """
 
     kind: Literal["withdrawal-offered"] = "withdrawal-offered"
-    # An offer to end the incident as withdrawn, which rules nothing out -
-    # left "may" as before, since False would change which rule-outs are dropped.
-    MAY_RULE_OUT: ClassVar[bool] = True
     message: Reference
     person_id: str
     person_name: SaidOutside | None
@@ -144,9 +131,6 @@ class OfferExpired(Event):
     """
 
     kind: Literal["offer-expired"] = "offer-expired"
-    # An offer nobody confirmed in time, which rules nothing out -
-    # left "may" as before, since False would change which rule-outs are dropped.
-    MAY_RULE_OUT: ClassVar[bool] = True
     message: Reference
 
 
@@ -160,8 +144,5 @@ class QuestionAnswered(Event):
     """
 
     kind: Literal["question-answered"] = "question-answered"
-    # The record said again, in answer to a question, which rules nothing out -
-    # left "may" as before, since False would change which rule-outs are dropped.
-    MAY_RULE_OUT: ClassVar[bool] = True
     message: Reference
     answer: str
