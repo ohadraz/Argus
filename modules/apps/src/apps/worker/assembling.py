@@ -75,6 +75,7 @@ from mitigation import (
     put_back_arrival_of,
     undo_change,
     undoing_kind_where_a_flag_takes,
+    what_else_changed,
 )
 from mitigation.autonomy import admit
 from narration import ArgusAddressSettings
@@ -630,6 +631,11 @@ def _the_mitigation(connections: Connections,
         # kind of change is put back through it, on paths a green suite does not
         # exercise. A lambda, whose call mypy checks whole.
         undo=lambda descriptor, /: undo_change(descriptor, putting_back=write),
+        # The two histories the investigation's ports read, over the wait.
+        what_else_changed=lambda service, /, *, since: what_else_changed(
+            service, since=since, flag_changes=write.get_recent_flag_changes,
+            deployments=read.get_change_events
+        ),
         publisher=publisher
     )
 

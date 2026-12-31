@@ -47,6 +47,12 @@ from mitigation.actions import (
 )
 from mitigation.arriving import ArrivalFor, HasArrived
 from mitigation.autonomy import Admitted
+from mitigation.changed_beside import (
+    ReadWhatElseChanged,
+    WhatElseChanged,
+    in_words,
+    what_else_changed_beside,
+)
 from mitigation.kinds import (
     KindOf,
     Performed,
@@ -232,6 +238,9 @@ class Mitigator:
     the put-backs and the check that guards a flag's are on `PuttingBack`, which
     whoever builds this hands to `undo_change`.
 
+    `what_else_changed` is what somebody other than Argus changed on a service since a
+    moment, asked before a recovery is put down to Argus's change.
+
     `publisher` is where the wait is narrated: the process's, one for every
     incident.
 
@@ -253,6 +262,7 @@ class Mitigator:
     arrivals: ArrivalFor
     writes: PerformingWrites
     undo: UndoChange
+    what_else_changed: ReadWhatElseChanged
     publisher: Publisher
     now: Now = utc_now
     sleep: Sleep = sleep_on_the_clock
@@ -465,6 +475,12 @@ class Mitigator:
         not that change's alone. An action that left nothing to ask after is
         judged on what the watch found.
 
+        A recovery is put down to the change only where nobody else changed anything on
+        the service during the wait. Where somebody did, either may have ended the
+        incident: both are named to a person, and the attempt is not judged. A history
+        that could not be read is said beside the verdict, which stands. A refutation asks
+        nothing of the kind, since a service that did not come back credits nobody.
+
         A refutation that left something to put back is told to `put_back_owed`
         with what the watch found, *before* anything else is done about it, so a
         worker that dies putting it back leaves a record saying the change is
@@ -517,6 +533,13 @@ class Mitigator:
         # rather than a change put back on whatever it means.
         match verdict:
             case Verdict.CONFIRMED:
+                beside = what_else_changed_beside(action, self.what_else_changed,
+                                                  watched=waiting_on.service,
+                                                  since=acted_from)
+
+                if beside.changes:
+                    return _the_cause_is_not_established(performed, settled.because, beside)
+
                 return Outcome(
                     verdict=Verdict.CONFIRMED,
                     left_behind_known=True,
@@ -532,7 +555,7 @@ class Mitigator:
                     # also the whole of the record of *which* rule settled it: the
                     # sentence lands in `detail`, where every reader of the incident
                     # meets it.
-                    detail=f"{performed.said} and {settled.because}",
+                    detail=f"{performed.said} and {settled.because}{_what_went_unread(beside)}",
                     undo_descriptor=performed.undo_descriptor
                 )
 
@@ -745,6 +768,40 @@ def _no_longer_argus_s_alone(performed: Performed,
         undone=Undone.LEFT_AS_FOUND if left_as_found else None,
         undone_detail=why if left_as_found else None
     )
+
+
+def _the_cause_is_not_established(performed: Performed,
+                                  because: str,
+                                  beside: WhatElseChanged) -> Outcome:
+    """What a recovery comes to where somebody else changed something on the service
+    during the wait: escalated without a verdict, both changes named.
+
+    Argus's change is left in place with its way back, and which of the two to keep is a
+    person's to decide. Unjudged, so no fix is asked for the candidate and no later
+    incident is told that the change worked.
+    """
+    logger.warning("a recovery is not put down to a change, another was made beside it")
+
+    return Outcome(
+        verdict=Verdict.ESCALATED,
+        left_behind_known=True,
+        detail=f"{performed.said} and {because}, but what brought the service back is not "
+               f"established: during the wait somebody else made another change - "
+               f"{in_words(beside.changes)}{_what_went_unread(beside)}",
+        undo_descriptor=performed.undo_descriptor,
+        judged=False,
+        performed=True
+    )
+
+
+def _what_went_unread(beside: WhatElseChanged) -> str:
+    """What a sentence about a recovery ends with where a history went unread, and
+    nothing where both were read."""
+    if not beside.unread:
+        return ""
+
+    return (f" - whether anything else was changed during the wait is not known: "
+            f"{'; '.join(beside.unread)}")
 
 
 def _overtaken(error: Exception) -> TypeIs[ChangeRefused]:

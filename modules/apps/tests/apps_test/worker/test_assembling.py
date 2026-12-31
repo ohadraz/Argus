@@ -749,6 +749,31 @@ def test_a_flag_the_walk_reverts_is_waited_for_as_long_as_the_deployment_says() 
 
 
 @pytest.mark.unit
+def test_what_else_was_changed_during_a_wait_is_asked_of_the_tier_that_keeps_each_history(
+) -> None:
+    # Two reads bound as one at the root, so a history left out would type-check, and a
+    # person's change in it would never be set beside Argus's.
+    Scenario() \
+        .given(
+            read := _a_read_tier_answering_nothing_changed(),
+            write := _a_write_tier_answering_nothing_changed(),
+            collaborators := against(connections_that_must_not_be_opened(), read, write,
+                                     None, Holding(), settings=a_configuration(),
+                                     vendors=Vendors.read(as_handed),
+                                     models=_models_that_must_not_be_asked(),
+                                     money=money_that_must_not_be_asked())
+        ) \
+        .when(
+            lambda: _what_the_mitigator_finds_changed(collaborators)
+        ) \
+        .then(all_of(
+            _the_tier_was_asked_only(read, "get_change_events"),
+            _the_tier_was_asked_only(write, "get_recent_flag_changes"),
+            _the_flags_were_asked_for_of(write, SOME_SERVICE)
+        ))
+
+
+@pytest.mark.unit
 def test_the_gate_asks_the_read_tier_whether_the_service_came_back() -> None:
     # Bound at the root to the reads a change is judged by afterwards. Answered from
     # nothing, every incident would read as going on and an over one be acted on.
@@ -995,6 +1020,12 @@ def _the_attempts_of(collaborators: Collaborators) -> Attempts:
     """The Mitigator's attempts the walk was assembled with, as the root built
     them - the walk names only the port."""
     return cast(Attempts, collaborators.mitigation.attempts)
+
+
+def _what_the_mitigator_finds_changed(collaborators: Collaborators) -> None:
+    """What the Mitigator, as assembled, reads of what somebody else changed."""
+    mitigator = _the_mitigator_asked_by(_the_attempts_of(collaborators).take)
+    mitigator.what_else_changed(SOME_SERVICE, since=SOME_WINDOW.start)
 
 
 def _a_flag_reverted() -> RevertFeatureFlag:

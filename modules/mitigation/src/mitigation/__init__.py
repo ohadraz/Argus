@@ -45,7 +45,8 @@ adapter that read it was able to tell.
 
 What a caller running the Mitigator has to supply is behind the same door, each in the
 module named for it: the settings it behaves by (`settings.py`), what was changed just
-before the incident (`recent_changes.py`) and what it asks of the two tiers
+before the incident (`recent_changes.py`), what else was changed while a change was
+watched (`changed_beside.py`) and what it asks of the two tiers
 (`tier_ports.py`). Whether the walk is still wanted is the kernel's to name
 (`core.still_wanted`).
 
@@ -75,6 +76,7 @@ from mitigation.arriving import Arrival
 from mitigation.attempt_ledger import AttemptLedger
 from mitigation.attempt_steps import AttemptAnswer, AttemptFor, Course, HandedOver, Reached
 from mitigation.attempting import Attempts
+from mitigation.changed_beside import what_else_changed
 from mitigation.coming_back import has_come_back
 from mitigation.kinds import (
     Performed,
@@ -177,5 +179,6 @@ __all__ = [
     "undo_change",
     "undo_unaccounted_change",
     "undoing_kind_where_a_flag_takes",
+    "what_else_changed",
     "why_no_mitigation_answers"
 ]

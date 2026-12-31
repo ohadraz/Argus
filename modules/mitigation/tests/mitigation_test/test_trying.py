@@ -40,6 +40,7 @@ from mitigation import (
     Verdict,
 )
 from mitigation.arriving import ArrivalFor, HasArrived
+from mitigation.changed_beside import ReadWhatElseChanged, WhatElseChanged, in_words
 from mitigation.kinds import (
     ActionKind,
     KindOf,
@@ -93,6 +94,7 @@ from mitigation_test.framework.builders import (
     a_call_answering,
     a_call_raising,
     a_clock_frozen_at,
+    a_deployment,
     a_discard_removing,
     a_plan_of,
     a_still_failing_window,
@@ -265,6 +267,7 @@ class _Ports(TypedDict, total=False):
     arrivals: ArrivalFor
     writes: PerformingWrites
     undo: UndoChange
+    what_else_changed: ReadWhatElseChanged
     publisher: Publisher
     now: Now
     sleep: Sleep
@@ -285,6 +288,7 @@ def _a_mitigator(**instead: Unpack[_Ports]) -> Mitigator:
                       read_rule=create_autospec(RuleReader, instance=True),
                       arrivals=create_autospec(ArrivalFor, instance=True),
                       writes=the_writes(), undo=an_undo_nobody_calls(),
+                      what_else_changed=_histories_saying(WhatElseChanged([], [])),
                       publisher=create_autospec(Publisher, instance=True),
                       now=a_clock_frozen_at(ACTION_TIME), sleep=dont_care_sleep,
                       watch_the_service=create_autospec(WatchTheService, instance=True))
@@ -1845,6 +1849,43 @@ def test_a_resumed_watch_does_not_take_rows_restored_before_the_write_answered_a
         )
 
 
+def _histories_saying(answer: WhatElseChanged) -> MagicMock:
+    """What somebody else changed, as both histories say it of any service."""
+    histories: MagicMock = create_autospec(ReadWhatElseChanged, return_value=answer)
+
+    return histories
+
+
+def _the_histories_were_asked(histories: MagicMock,
+                              service: str,
+                              *,
+                              since: datetime) -> Assertion[Outcome]:
+    def assertion(_outcome: Outcome) -> bool:
+        asked = [(call.args, call.kwargs) for call in histories.call_args_list]
+
+        if asked != [((service,), {"since": since})]:
+            raise AssertionError(
+                f"Expected what else changed to be asked once, of [{service}] since "
+                f"[{since}], got {asked}."
+            )
+
+        return True
+
+    return assertion
+
+
+def _the_histories_were_never_asked(histories: MagicMock) -> Assertion[Outcome]:
+    def assertion(_outcome: Outcome) -> bool:
+        if histories.call_args_list:
+            raise AssertionError(
+                f"Expected nobody to ask what else changed, got {histories.call_args_list}."
+            )
+
+        return True
+
+    return assertion
+
+
 def _a_flag_s_check_answering(found: ChangeFound) -> MagicMock:
     """The write tier's read of whether a flag is still as Argus left it."""
     check: MagicMock = create_autospec(PerformingWrites, instance=True).flag_still_argus_s
@@ -3321,6 +3362,91 @@ def test_a_change_not_known_to_have_stood_through_the_wait_is_a_person_s_and_not
                            f"the wait ended, {WHAT_THE_WATCH_FOUND}"),
             _it_became(became)
         ))
+
+
+@pytest.mark.unit
+def test_a_recovery_beside_somebody_s_own_change_is_not_put_down_to_argus_s() -> None:
+    # A person rolls the bad deployment back a minute into the wait, and the service comes
+    # back. Argus's flag had nothing to do with it, and credited it stays off, a fix is
+    # asked for the wrong cause and the next incident like it is told that it worked.
+    a_person_s_rollback = a_deployment()
+
+    Scenario() \
+        .given(
+            the_change_made := an_undo_descriptor_for(DONT_CARE_FLAG),
+            the_histories := _histories_saying(WhatElseChanged([a_person_s_rollback], [])),
+            undo := an_undo_nobody_calls()
+        ) \
+        .when(lambda: _a_mitigator(
+            undo=undo,
+            what_else_changed=the_histories,
+            kinds=_every_action_is(_a_kind_that_did(SOME_THING_IT_DID, the_change_made)),
+            watch_the_service=_a_watch_settling(Verdict.CONFIRMED, because=WHAT_THE_WATCH_FOUND)
+        ).take(
+            an_admission_of(an_action_setting(DONT_CARE_FLAG, enabled=True)),
+            **_asked_with(waiting_on=_an_incident_waited_on(service=SOME_SERVICE))
+        )) \
+        .then(all_of(
+            _the_histories_were_asked(the_histories, SOME_SERVICE, since=_CLAIMED_AT),
+            the_verdict_is(Verdict.ESCALATED),
+            _it_says_nothing_was_judged(),
+            _it_says_it_was_performed(expected=True),
+            _the_undo_carried_is(the_change_made),
+            _nothing_was_put_back_through(undo),
+            _the_reason_is(None),
+            _the_detail_is(
+                f"{SOME_THING_IT_DID} and {WHAT_THE_WATCH_FOUND}, but what brought the service "
+                f"back is not established: during the wait somebody else made another change - "
+                f"{in_words([a_person_s_rollback])}"
+            )
+        ))
+
+
+@pytest.mark.unit
+def test_a_history_nobody_could_read_is_said_beside_a_confirmation_and_does_not_change_it(
+) -> None:
+    some_reason = "the deployments of [io-shop] could not be read: the platform is away"
+
+    Scenario() \
+        .given(
+            the_histories := _histories_saying(WhatElseChanged([], [some_reason]))
+        ) \
+        .when(lambda: _a_mitigator(
+            what_else_changed=the_histories,
+            kinds=_every_action_is(_a_kind_that_did(SOME_THING_IT_DID, None)),
+            watch_the_service=_a_watch_settling(Verdict.CONFIRMED, because=WHAT_THE_WATCH_FOUND)
+        ).take(
+            an_admission_of(an_action_restarting(SOME_SERVICE)),
+            **_asked_with(plan=None,
+                          waiting_on=_an_incident_waited_on(service=SOME_SERVICE))
+        )) \
+        .then(all_of(
+            the_verdict_is(Verdict.CONFIRMED),
+            _the_reason_is(WHAT_THE_WATCH_FOUND),
+            _the_detail_is(f"{SOME_THING_IT_DID} and {WHAT_THE_WATCH_FOUND} - whether anything "
+                           f"else was changed during the wait is not known: {some_reason}")
+        ))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("verdict", [Verdict.REFUTED, Verdict.ESCALATED, Verdict.STOPPED])
+def test_what_else_was_changed_is_asked_of_a_recovery_alone(verdict: _Settles) -> None:
+    # A service that did not come back credits nobody.
+    Scenario() \
+        .given(
+            the_histories := _histories_saying(WhatElseChanged([], []))
+        ) \
+        .when(lambda: _a_mitigator(
+            what_else_changed=the_histories,
+            kinds=_every_action_is(_a_kind_that_did(DONT_CARE_WHAT_IT_DID, None)),
+            watch_the_service=_a_watch_settling(verdict)
+        ).take(
+            an_admission_of(an_action_restarting(SOME_SERVICE)),
+            **_asked_with(plan=None)
+        )) \
+        .then(
+            _the_histories_were_never_asked(the_histories)
+        )
 
 
 @pytest.mark.unit

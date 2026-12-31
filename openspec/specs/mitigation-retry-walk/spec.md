@@ -52,6 +52,24 @@ Before an attempt is confirmed or refuted, the system SHALL ask the write tier w
 - **WHEN** another worker resumes the attempt, or finishes watching it
 - **THEN** the incident escalates on the same terms
 
+### Requirement: A recovery is put down to an action only where nobody else changed anything during the wait
+Where the wait finds that the service came back, the system SHALL read, before the attempt is confirmed, the flag changes and the deployments recorded since the action's claim, of the service that was watched and of the one the action was taken on where that is another. Argus's own changes SHALL be left out, and so SHALL a change to the action's own subject, which was asked after already. Where another change is there, the service recovered and the cause is not established: the attempt SHALL be left without a verdict, Argus's change SHALL be left in place with its way back, no fix SHALL be asked for the candidate, long-term memory SHALL NOT hold the action as one that worked, and the incident SHALL escalate at once, naming both changes. A history that cannot be read SHALL be said beside the verdict and SHALL NOT change it. Where the service did not come back, nothing is asked.
+
+#### Scenario: A person's rollback a minute into the wait
+- **GIVEN** a flag Argus switched off, and a deployment that a person rolled back a minute later
+- **WHEN** the service recovers inside the wait
+- **THEN** the attempt is not confirmed, the flag is left as Argus set it, and the incident escalates naming the flag's change and the person's rollback, with when it was made and by whom
+
+#### Scenario: The deploy history cannot be read
+- **GIVEN** a service that recovered inside the wait, and a deployment platform that does not answer
+- **WHEN** the attempt is judged
+- **THEN** it is confirmed, and its account says that whether anything else was changed is not known, and why
+
+#### Scenario: A dependency was restarted
+- **GIVEN** an action on a dependency of the service that was paged
+- **WHEN** the paged service recovers
+- **THEN** the changes of both services are read
+
 ### Requirement: A rejected candidate is skipped, not fatal
 When the tier gate rejects the action proposed for a candidate - because no action was proposed, because its kind is not one of the generic mitigations or it is addressed to a service outside the estate Argus may touch, or because this incident has already applied it to its subject as often as configured - the system SHALL record the rejection, post it for a human, and continue to the next candidate. Where no candidate remains, the walk SHALL escalate, with no further round and no Code-Fix, if a platform an action needed did not answer; it SHALL otherwise investigate again if an attempt was refuted since the latest round began and rounds remain; it SHALL otherwise escalate, with no Code-Fix, if nothing was tried and every candidate that names a cause was refused for a record nobody could read; and SHALL otherwise go on to Code-Fix, the incident escalating once Code-Fix has run. Five refusals SHALL end the mitigation phase whatever candidates remain: the two that say no mitigation answers the candidate's mode, below, and the three that leave a recommendation and go on to Code-Fix - the one that says nothing could confirm any action on the incident, the one that says the metrics could not be read, so nothing says whether anything could, and the one that says the service came back before the action was taken.
 

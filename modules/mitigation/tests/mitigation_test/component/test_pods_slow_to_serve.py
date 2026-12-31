@@ -16,6 +16,7 @@ from core import new_id, the_minute
 from evidence_contract import MetricBucket, RolloutProgress
 from incident_events import Publisher
 from mitigation import Action, IncidentWaitedOn, Mitigator, Verdict, arrival_of
+from mitigation.changed_beside import ReadWhatElseChanged, WhatElseChanged
 from mitigation.settings import MitigationSettings
 from mitigation.tier_ports import RuleReader
 from mitigation_contract import (
@@ -159,6 +160,8 @@ def test_an_action_that_works_is_confirmed_however_long_the_new_pods_take_to_ser
                 arrivals=lambda action, /: arrival_of(action, rollouts=service.rollout),
                 writes=the_writes(restart_service=service.restart, make=service.make),
                 undo=an_undo_nobody_calls(),
+                what_else_changed=create_autospec(ReadWhatElseChanged,
+                                                  return_value=WhatElseChanged([], [])),
                 publisher=create_autospec(Publisher, instance=True),
                 now=clock.now,
                 sleep=clock.sleep
