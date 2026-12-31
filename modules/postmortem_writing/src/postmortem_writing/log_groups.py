@@ -147,8 +147,7 @@ def the_groups_of(entries: Sequence[DatedEntry],
     """
     groups: dict[str, list[_Logged]] = {}
     for entry in entries:
-        groups.setdefault(_key_of(entry.text), []).append((entry.at,
-                                                           A_NUMBER_LOGGED.split(entry.text)))
+        groups.setdefault(_key_of(entry.text), []).append((entry.at, _Cut.of(entry.text)))
 
     acted = _in_utc(acted_at) if acted_at is not None else None
 
@@ -197,17 +196,38 @@ def _key_of(message: str) -> str:
     the numbers can be: taken for a number, it put two messages with different
     counts of them in one group. The key alone - the message is said as logged.
     """
-    between = A_NUMBER_LOGGED.split(message)[0::2]
-
-    return WHERE_IT_VARIED.join(part.replace(WHERE_IT_VARIED, _ITS_OWN) for part in between)
+    return WHERE_IT_VARIED.join(text.replace(WHERE_IT_VARIED, _ITS_OWN)
+                                for text in _Cut.of(message).between)
 
 
 def _label_for(key: str) -> str:
     return LOG_GROUP_PREFIX + hashlib.sha1(key.encode()).hexdigest()[:_DIGEST_LENGTH]
 
 
+class _Cut(NamedTuple):
+    """A message cut at its numbers: the numbers, and the text between them -
+    what stands before each, and last what stands after them all, so always one
+    more than the numbers, and empty where nothing stands there."""
+    between: list[str]
+    numbers: list[str]
+
+    @classmethod
+    def of(cls, message: str) -> _Cut:
+        # The split leaves each number at an odd place.
+        parts = A_NUMBER_LOGGED.split(message)
+
+        return cls(between=parts[0::2], numbers=parts[1::2])
+
+    def with_numbers(self, numbers: Sequence[str]) -> str:
+        """The message, with each of `numbers` where its own stood."""
+        before, *after = self.between
+
+        return before + "".join(number + text
+                                for number, text in zip(numbers, after, strict=True))
+
+
 # One line of a group: when it was logged, and its text cut at its numbers.
-type _Logged = tuple[datetime, list[str]]
+type _Logged = tuple[datetime, _Cut]
 
 
 class _Part(NamedTuple):
@@ -342,16 +362,11 @@ def _the_message_of(occurrences: list[_Logged]) -> tuple[str, list[bool]]:
     """The message with the numbers that held every time written in and a `#`
     where they varied, and which of its numbers held."""
     first = occurrences[0][1]
-    numbers = [parts[1::2] for _, parts in occurrences]
-    held = [all(each[position] == numbers[0][position] for each in numbers)
-            for position in range(len(numbers[0]))]
+    held = [all(cut.numbers[position] == number for _, cut in occurrences)
+            for position, number in enumerate(first.numbers)]
 
-    message = "".join(
-        part if index % 2 == 0 else (part if held[index // 2] else WHERE_IT_VARIED)
-        for index, part in enumerate(first)
-    )
-
-    return message, held
+    return first.with_numbers([number if kept else WHERE_IT_VARIED
+                               for number, kept in zip(first.numbers, held, strict=True)]), held
 
 
 def _a_part(occurrences: list[_Logged],
@@ -361,9 +376,9 @@ def _a_part(occurrences: list[_Logged],
     """How often these lines were logged, and how far each number that varied
     across the whole group ranged among them."""
     first = occurrences[0][1]
-    numbers = [parts[1::2] for _, parts in occurrences]
+    numbers = [cut.numbers for _, cut in occurrences]
     in_word = _the_word_each_number_is_in(first)
-    first_words, said_words = "".join(first).split(), message.split()
+    first_words, said_words = first.with_numbers(first.numbers).split(), message.split()
     varied: list[str] = []
     names_said: set[int] = set()
 
@@ -397,18 +412,18 @@ def _a_part(occurrences: list[_Logged],
     return "; ".join([_how_often(occurrences, day), *varied])
 
 
-def _the_word_each_number_is_in(parts: list[str]) -> list[int]:
-    """For each number in a message split around its numbers, which of the
-    message's words - counted from 0, split on whitespace - it sits in."""
+def _the_word_each_number_is_in(cut: _Cut) -> list[int]:
+    """For each number of a message, which of the message's words - counted
+    from 0, split on whitespace - it sits in."""
     indexes = []
     before = ""
 
-    for index, part in enumerate(parts):
-        if index % 2:
-            words = before.split()
-            indexes.append(len(words) if not before or before[-1].isspace() else len(words) - 1)
-
-        before += part
+    # The last text has no number after it.
+    for text, number in zip(cut.between, cut.numbers, strict=False):
+        before += text
+        words = before.split()
+        indexes.append(len(words) if not before or before[-1].isspace() else len(words) - 1)
+        before += number
 
     return indexes
 
@@ -455,17 +470,17 @@ def _a_stretch(first: datetime, last: datetime, day: date) -> str:
     return f"{_clock(first, day)}{SPAN_DASH}{last:%H:%M}"
 
 
-def _its_unit(parts: list[str], position: int) -> str:
-    """What a message split around its numbers writes right after one of them,
-    to the end of its word: the `%` of `36.50%`, the `ms` of `2300ms`.
+def _its_unit(cut: _Cut, position: int) -> str:
+    """What a message writes right after one of its numbers, to the end of its
+    word: the `%` of `36.50%`, the `ms` of `2300ms`.
 
     A number another follows inside its word - the first of `1.5-2.0` - has
     none of its own, and the punctuation closing the word is no part of one.
     """
-    after = parts[2 * position + 2]
+    after = cut.between[position + 1]
     attached = after.split()[0] if after and not after[0].isspace() else ""
 
-    if attached == after and 2 * position + 3 < len(parts):
+    if attached == after and position + 1 < len(cut.numbers):
         return ""
 
     return attached.rstrip(AROUND_A_WORD)
