@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from enum import StrEnum
+from typing import assert_never
 
 
 class IncidentStatus(StrEnum):
@@ -98,15 +99,23 @@ class IncidentStatus(StrEnum):
         `disproven` is the plainest terminal of the set, and the only one with
         nothing owed at all. Every other ending is as far as Argus could take
         something; this is as far as there was anything to take.
+
+        Every status is named, here and in the two questions below, so that one
+        added later is a type error until somebody says which it is. Left unnamed
+        it would be one Argus is still working in, which a page offers to withdraw.
         """
-        return self in (
-            IncidentStatus.MITIGATED,
-            IncidentStatus.RESOLVED,
-            IncidentStatus.ESCALATED,
-            IncidentStatus.RECOMMENDED,
-            IncidentStatus.DISPROVEN,
-            IncidentStatus.WITHDRAWN
-        )
+        match self:
+            case (IncidentStatus.MITIGATED | IncidentStatus.RESOLVED
+                  | IncidentStatus.ESCALATED | IncidentStatus.RECOMMENDED
+                  | IncidentStatus.DISPROVEN | IncidentStatus.WITHDRAWN):
+                return True
+
+            case (IncidentStatus.ACKNOWLEDGED | IncidentStatus.INVESTIGATING
+                  | IncidentStatus.MITIGATING | IncidentStatus.FIXING):
+                return False
+
+            case _:
+                assert_never(self)
 
     def is_a_persons_ending(self) -> bool:
         """Whether a person writes this status, from outside the walk.
@@ -119,7 +128,18 @@ class IncidentStatus(StrEnum):
         Argus's own endings are not among them. A mitigated incident read as
         ended by a person would have the walk skip the Code-Fix it goes on to.
         """
-        return self in (IncidentStatus.WITHDRAWN, IncidentStatus.RESOLVED)
+        match self:
+            case IncidentStatus.WITHDRAWN | IncidentStatus.RESOLVED:
+                return True
+
+            case (IncidentStatus.ACKNOWLEDGED | IncidentStatus.INVESTIGATING
+                  | IncidentStatus.MITIGATING | IncidentStatus.FIXING
+                  | IncidentStatus.MITIGATED | IncidentStatus.ESCALATED
+                  | IncidentStatus.RECOMMENDED | IncidentStatus.DISPROVEN):
+                return False
+
+            case _:
+                assert_never(self)
 
     def accepts_resolution(self) -> bool:
         """Whether a person may report the incident resolved from here.
@@ -140,11 +160,19 @@ class IncidentStatus(StrEnum):
         the write and the page that hides the control both ask, and two copies
         of the rule are two that can disagree.
         """
-        return self not in (
-            IncidentStatus.RESOLVED,
-            IncidentStatus.WITHDRAWN,
-            IncidentStatus.DISPROVEN
-        )
+        match self:
+            case (IncidentStatus.RESOLVED | IncidentStatus.WITHDRAWN
+                  | IncidentStatus.DISPROVEN):
+                return False
+
+            case (IncidentStatus.ACKNOWLEDGED | IncidentStatus.INVESTIGATING
+                  | IncidentStatus.MITIGATING | IncidentStatus.FIXING
+                  | IncidentStatus.MITIGATED | IncidentStatus.ESCALATED
+                  | IncidentStatus.RECOMMENDED):
+                return True
+
+            case _:
+                assert_never(self)
 
     def accepts_withdrawal(self) -> bool:
         """Whether a person may withdraw the incident from here.

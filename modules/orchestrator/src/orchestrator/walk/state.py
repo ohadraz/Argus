@@ -12,7 +12,7 @@ boundary.
 from __future__ import annotations
 
 from datetime import datetime
-from typing import Annotated, Any, Final, Literal
+from typing import Annotated, Any, Final, Literal, assert_never
 
 from core.models import Alert, IncidentStatus
 from core.stored import FIRST_SHAPE
@@ -403,8 +403,12 @@ def status_after(state: IncidentState, max_rounds: int) -> IncidentStatus:
     asked before `fix_found` because an incident that was mitigated and then had
     a fix proposed for it carries both at once.
 
-    Only then does the walk's own arithmetic decide, and `fixing` is what is
-    left when every question above it has been answered no.
+    Only where the walk reached no ending does its own arithmetic decide
+    (`_where_the_search_stands`).
+
+    Every ending is named, and one added later is a type error here rather than a
+    walk read as still looking: what the arithmetic answers is mostly the next
+    candidate, so an ending it was left to would have Argus change production again.
 
     **Nothing here returns `resolved`.** A mitigation stops a symptom and a
     draft pull request proposes a change nobody has made; neither ends the
@@ -415,60 +419,62 @@ def status_after(state: IncidentState, max_rounds: int) -> IncidentStatus:
     node that set the previous one back in the business this function takes it
     out of.
     """
-    ending = state.ending
+    match state.ending:
+        # First because this is the one question here that is not about how far
+        # Argus got: every other ending is what an incident Argus was working on has
+        # reached, and this one says there was no incident.
+        case Disproven():
+            return IncidentStatus.DISPROVEN
 
-    # Asked first because this is the one question here that is not about how
-    # far Argus got: every rule below decides what an incident Argus was working
-    # on has reached, and this one says there was no incident. A rule about
-    # whether the subject exists belongs above every rule about the subject's
-    # state.
-    #
-    # Placed above the escalation rules rather than merely before them, because
-    # a disproven walk leaves the fields those rules read exactly as an
-    # untouched incident leaves them - no candidate, no action, no fix - and the
-    # last of them sends anything that reaches it onwards rather than to an
-    # ending. A rule that sits below them answers a question they have already
-    # answered differently.
-    if isinstance(ending, Disproven):
-        return IncidentStatus.DISPROVEN
+        case Confirmed():
+            return IncidentStatus.MITIGATED
 
-    if isinstance(ending, Confirmed):
-        return IncidentStatus.MITIGATED
+        # Whatever fix was found, for the reason `mitigated` is: this walk goes on
+        # to Code-Fix, so both facts are set by the time the status is derived, and
+        # the fix asked after would report the incident escalated and lose the one
+        # thing it exists to say. Escalated would also be untrue - Argus did not run
+        # out of moves, it declined the move it had.
+        case Recommended():
+            return IncidentStatus.RECOMMENDED
 
-    # Asked before `fix_found` for the reason `mitigated` is: this walk goes on
-    # to Code-Fix, so both facts are set by the time the status is derived, and
-    # asking the fix first would report the incident escalated and lose the one
-    # thing it exists to say. Escalated would also be untrue - Argus did not run
-    # out of moves, it declined the move it had.
-    if isinstance(ending, Recommended):
-        return IncidentStatus.RECOMMENDED
+        # The gate ended the mitigation phase with its candidate still in hand, so
+        # the index would read as a candidate under test. Nothing is: no mitigation
+        # answers the mode, and the walk is on its way to Code-Fix - or back from it,
+        # with a fix that stops nothing by being proposed.
+        case NoMitigationForTheMode():
+            return (IncidentStatus.FIXING if state.fix_found is None
+                    else IncidentStatus.ESCALATED)
 
+        # Not a third opinion on the hypothesis: nothing was measured, or nothing
+        # can be - a change that may or may not stand, or one nobody can account
+        # for - so a further experiment would run against a world Argus cannot
+        # describe.
+        #
+        # Nor is the investigation's own answer the place for another round. One
+        # that named nothing worth trying has already widened its window as far as
+        # it can, so the rounds that remain would buy a re-read of the same evidence
+        # - unlike a refuted attempt, which is evidence no amount of reading
+        # produces.
+        case Escalated() | NothingWorthTrying():
+            return IncidentStatus.ESCALATED
+
+        case None:
+            return _where_the_search_stands(state, max_rounds)
+
+        case _:
+            assert_never(state.ending)
+
+
+def _where_the_search_stands(state: IncidentState, max_rounds: int) -> IncidentStatus:
+    """What a walk that has reached no ending is doing, by what it has left to try.
+
+    `fixing` is what is left when every question above it has been answered no.
+    """
     # A fix reached without a confirmed mitigation is one Argus arrived at
     # having stopped nothing: the symptom is still happening, and a proposal
     # does not stop it. Whether one was found decides what the incident carries,
     # not what state it is in.
     if state.fix_found is not None:
-        return IncidentStatus.ESCALATED
-
-    # The gate ended the mitigation phase with its candidate still in hand, so
-    # the index below would read as a candidate under test. Nothing is: no
-    # mitigation answers the mode, and the walk is on its way to Code-Fix.
-    if isinstance(ending, NoMitigationForTheMode):
-        return IncidentStatus.FIXING
-
-    # Not a third opinion on the hypothesis: nothing was measured, or nothing
-    # can be - a change that may or may not stand, or one nobody can account
-    # for - so a further experiment would run against a world Argus cannot
-    # describe.
-    if isinstance(ending, Escalated):
-        return IncidentStatus.ESCALATED
-
-    # The investigation's own answer, and the one place it differs from the
-    # walk's. A round that named nothing worth trying has already widened its
-    # window as far as it can, so the rounds that remain would buy a re-read of
-    # the same evidence - unlike a refuted attempt, which is evidence no amount
-    # of reading produces.
-    if isinstance(ending, NothingWorthTrying):
         return IncidentStatus.ESCALATED
 
     # Every node that sets the index sets it to something worth trying, or past

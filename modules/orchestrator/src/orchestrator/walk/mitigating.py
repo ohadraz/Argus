@@ -4,7 +4,7 @@ on with what it answers."""
 from __future__ import annotations
 
 from functools import partial
-from typing import Final
+from typing import Final, assert_never
 
 from core.models import IncidentStatus
 from incident_record import IsStillWanted
@@ -134,15 +134,23 @@ def _the_ending_reached(verdict: Verdict) -> Ending | None:
 
     Two of them do: a change the service recovered after, and one that settled
     nothing Argus can go on from. Every other verdict leaves the walk to its next
-    candidate, or to a person who ended the incident.
+    candidate, or to a person who ended the incident. Each is named: a verdict
+    added later is a type error here, where left unnamed it would mean *make the
+    next change*.
     """
-    if verdict is Verdict.CONFIRMED:
-        return Confirmed()
+    match verdict:
+        case Verdict.CONFIRMED:
+            return Confirmed()
 
-    if verdict is Verdict.ESCALATED:
-        return Escalated()
+        case Verdict.ESCALATED:
+            return Escalated()
 
-    return None
+        case (Verdict.REFUTED | Verdict.STOPPED | Verdict.NOT_ATTEMPTED
+              | Verdict.PLATFORM_UNREACHABLE):
+            return None
+
+        case _:
+            assert_never(verdict)
 
 
 def _nothing_to_act_on() -> StateDelta:
