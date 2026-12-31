@@ -87,15 +87,21 @@ def _the_pairs(markdown: str, stars: Sequence[re.Match[str]]) -> tuple[set[int],
                     and "\n" in markdown[opened.end():mark.start()]):
                 opened = None
 
-            if opened is not None and _is_a_word_s(markdown[mark.start() - 1]):
+            before, after = markdown[:mark.start()][-1:], markdown[mark.end():mark.end() + 1]
+            if opened is not None and _sits_against(before, beyond=after):
                 opening.add(opened.start())
                 closing.add(mark.start())
                 opened = None
-            elif opened is None and _is_a_word_s(markdown[mark.end():mark.end() + 1]):
+            elif _sits_against(after, beyond=before):
+                # The nearest before a close is what it closes: one left open, as the
+                # `**` of `**kwargs` is, is text.
                 opened = mark
 
     return opening, closing
 
 
-def _is_a_word_s(character: str) -> bool:
-    return character != "" and not character.isspace()
+def _sits_against(character: str, *, beyond: str) -> bool:
+    """Whether an asterisk sets off the words on the side `character` is on, with
+    `beyond` on its other: never against a space, and against a bracket or a stop only
+    where no word is beyond it. So the asterisks of `g(**kwargs)` close nothing."""
+    return bool(character.strip()) and (character.isalnum() or not beyond.isalnum())

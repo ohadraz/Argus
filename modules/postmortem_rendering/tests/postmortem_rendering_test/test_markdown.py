@@ -23,9 +23,14 @@ from postmortem_rendering.markdown import runs_of_markdown, the_item_in
      (Run(text="so ", role=Role.EMPHASIS), Run(text="very", role=Role.STRONG),
       Run(text=" slow", role=Role.EMPHASIS))),
     ("***both***", (Run(text="both", role=Role.STRONG),)),
-    ("**one\nstress**", (Run(text="one\nstress", role=Role.STRONG),))
+    ("**one\nstress**", (Run(text="one\nstress", role=Role.STRONG),)),
+    ("(**kuki**)", (Run(text="("), Run(text="kuki", role=Role.STRONG), Run(text=")"))),
+    ("**kuki**.", (Run(text="kuki", role=Role.STRONG), Run(text="."))),
+    ("**kuki()** returned", (Run(text="kuki()", role=Role.STRONG), Run(text=" returned"))),
+    ("f(**kwargs) is **slow**", (Run(text="f(**kwargs) is "), Run(text="slow", role=Role.STRONG)))
 ], ids=["each-of-them", "code-inside-bold", "bold-inside-italics", "bold-and-italic-at-once",
-        "bold-over-two-lines"])
+        "bold-over-two-lines", "bold-in-brackets", "bold-before-a-stop", "bold-up-to-a-bracket",
+        "bold-after-code"])
 def test_what_is_marked_is_a_run_of_its_own_without_its_marks(
         markdown: str, runs: tuple[Run, ...]) -> None:
     Scenario() \
@@ -39,8 +44,11 @@ def test_what_is_marked_is_a_run_of_its_own_without_its_marks(
     "It costs 2 * 3 * 4",
     "It costs 2 ** 3 ** 4",
     "**never closed",
-    "*never closed\non its line*"
-], ids=["a-sum", "a-power", "nothing-closes-it", "italics-over-two-lines"])
+    "*never closed\non its line*",
+    "f(**kwargs) and g(**kwargs)",
+    "f(*args) and g(*args)"
+], ids=["a-sum", "a-power", "nothing-closes-it", "italics-over-two-lines", "keywords-in-two-calls",
+        "arguments-in-two-calls"])
 def test_an_asterisk_that_sets_nothing_apart_stays_in_the_words(words: str) -> None:
     Scenario() \
         .given(words) \
