@@ -1299,50 +1299,48 @@ class _ByTheWindow:
                 "what was wrong"
             )
 
+        # An incident whose sight was absent is asked nothing below: its rows returning
+        # are what answer it, and until they do there is no level to compare. A blind spot
+        # holds no departure for the same reason it holds no readings, and refuting it on
+        # that would refute the one incident whose window is legitimately empty, one pass
+        # before the rows return and confirm it.
+        if self.the_sight_was_absent:
+            return None
+
         # Whether the window can say anything, asked at every look and not only the
         # first: it slides while the wait goes on, and the calm is what leaves it.
-        # An incident whose sight was absent is not asked - its rows returning are
-        # what answer it, and until they do there is no level to compare.
-        if (not self.the_sight_was_absent and self.wait.began is not None
+        if (self.wait.began is not None
                 and has_too_little_calm_before(buckets, self.wait.began,
                                                self.wait.acted_in)):
             return _NOTHING_LEFT_TO_COMPARE_WITH
 
-        if (not self.the_sight_was_absent and departed_by_the_onsets_rule
+        if (departed_by_the_onsets_rule
                 and not rises_above_its_calm(buckets, self.wait.thresholds, self.wait.began)):
             return (_AS_UNSETTLED_BEFORE_THE_INCIDENT
                     if its_calm_was_read(buckets, self.wait.thresholds, self.wait.began)
                     else _NOTHING_LEFT_TO_COMPARE_WITH)
 
-        if not self.the_sight_was_absent and not departed and self.the_metrics_dated_it:
+        if departed:
+            return None
+
+        if self.the_metrics_dated_it:
             return _THE_INCIDENT_IS_LOST_FROM_THE_WINDOW
 
-        # Refused to an incident whose sight was absent. A departure is a fact
-        # about levels, and a window nobody could read has no baseline to depart
-        # from - so a blind spot holds no departure for the same reason it holds
-        # no readings, and refuting it here would refute the one incident whose
-        # window is legitimately empty, one pass before the rows return and
-        # confirm it. Readings existing again is what answers that incident, and
-        # `judged_by_the_window` asks for them ahead of this.
-        #
-        # So what reaches this point is an incident whose minutes were published,
+        # What reaches this point is an incident whose minutes were published,
         # never moved, and whose action does not answer for itself. For that one
         # there is no evidence left to wait for: no level departed, so none can
         # come back, and nothing the action did says otherwise. Unless the error rate
         # moves so far by itself that a fault need not have departed from it, which is
         # a person's to judge rather than a reason to undo the change.
-        if not self.the_sight_was_absent and not departed:
-            if could_hide_an_incident(buckets, self.wait.thresholds):
-                return _AN_INCIDENT_COULD_BE_HIDDEN
+        if could_hide_an_incident(buckets, self.wait.thresholds):
+            return _AN_INCIDENT_COULD_BE_HIDDEN
 
-            return Settled(
-                Verdict.REFUTED,
-                "nothing in this window ever departed, so there was no "
-                "improvement for it to show"
-                + ("" if memory_was_read_throughout(buckets) else f" - {THE_MEMORY_WENT_UNREAD}")
-            )
-
-        return None
+        return Settled(
+            Verdict.REFUTED,
+            "nothing in this window ever departed, so there was no "
+            "improvement for it to show"
+            + ("" if memory_was_read_throughout(buckets) else f" - {THE_MEMORY_WENT_UNREAD}")
+        )
 
     def judged_by_the_level(self,
                             asked_at: datetime,
