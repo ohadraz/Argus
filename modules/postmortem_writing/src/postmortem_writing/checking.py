@@ -797,9 +797,8 @@ def _factors_nothing_answers(answer: SubmittedPostmortem, given: Given) -> _Plac
                                   f"[{placed}] - label the factors CF-1, CF-2 and so on, in "
                                   f"the order you give them"))
 
-        # Blank as well as absent: a strict tool guarantees a string arrives,
-        # not that it says anything.
-        if not (factor.had_it_been_otherwise or "").strip():
+        # A strict tool guarantees a string arrives, not that it says anything.
+        if not factor.had_it_been_otherwise.strip():
             faults.append((place, f"the contributing factor [{factor.factor}] does not say "
                                   f"what would have gone differently had it been otherwise - "
                                   f"say it in {HAD_IT_BEEN_OTHERWISE_FIELD}, with what "

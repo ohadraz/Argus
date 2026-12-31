@@ -150,9 +150,9 @@ class SubmittedFactor(BaseModel):
     under, what it would have changed had it been otherwise, and the record's
     items it named. Its tool requires all four."""
 
-    label: str | None = None
+    label: str
     factor: str
-    had_it_been_otherwise: str | None = None
+    had_it_been_otherwise: str
     addressed_by: list[str]
 
 
@@ -288,9 +288,8 @@ class SubmittedPostmortem(BaseModel):
                         for ruled_at, ruled in enumerate(step.ruled_out, start=1))
         for position, factor in enumerate(self.contributing_factors or [], start=1):
             yield f"{CONTRIBUTING_FACTORS_FIELD} {position}", factor.factor
-            if factor.had_it_been_otherwise is not None:
-                yield (f"{CONTRIBUTING_FACTORS_FIELD} {position} {HAD_IT_BEEN_OTHERWISE_FIELD}",
-                       factor.had_it_been_otherwise)
+            yield (f"{CONTRIBUTING_FACTORS_FIELD} {position} {HAD_IT_BEEN_OTHERWISE_FIELD}",
+                   factor.had_it_been_otherwise)
         yield from ((f"{ACTION_ITEMS_FIELD} {position}", item.item)
                     for position, item in enumerate(self.action_items or [], start=1))
 
@@ -327,7 +326,7 @@ class SubmittedPostmortem(BaseModel):
             CONTRIBUTING_FACTORS_FIELD: (None if self.contributing_factors is None else
                                          [factor.model_copy(update={
                                              FACTOR_FIELD: rewrite(factor.factor),
-                                             HAD_IT_BEEN_OTHERWISE_FIELD: rewritten(
+                                             HAD_IT_BEEN_OTHERWISE_FIELD: rewrite(
                                                  factor.had_it_been_otherwise)})
                                           for factor in self.contributing_factors]),
             ACTION_ITEMS_FIELD: (None if self.action_items is None else

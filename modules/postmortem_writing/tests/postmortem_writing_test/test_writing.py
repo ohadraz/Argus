@@ -1383,6 +1383,7 @@ def test_the_factors_and_lessons_the_model_wrote_are_the_ones_published() -> Non
                            went_wrong=["no test exercised an empty month"],
                            got_lucky=["the fault was behind a flag"])
     a_factor = SubmittedFactor(
+        label="CF-1",
         factor="the canary started at full traffic",
         had_it_been_otherwise="a smaller canary would have failed fewer",
         addressed_by=[_item_number(1)])

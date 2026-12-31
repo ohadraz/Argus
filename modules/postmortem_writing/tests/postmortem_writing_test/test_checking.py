@@ -2086,35 +2086,13 @@ def test_a_contributing_factor_nothing_answers_is_named() -> None:
 
 
 @pytest.mark.unit
-def test_a_factor_not_saying_what_it_would_have_changed_is_named() -> None:
-    # A factor that only says the root cause again cannot say what it would
-    # have changed with the root cause still true - and one left unsaid is the
-    # question skipped.
-    Scenario() \
-        .given(
-            an_answer_with_an_unweighed_factor := _an_answer(contributing_factors=[
-                SubmittedFactor(label="CF-1", factor="the canary started large",
-                                addressed_by=["AI-1"])
-            ])
-        ) \
-        .when(
-            lambda: faults_in(an_answer_with_an_unweighed_factor, given=SOME_GIVEN)
-        ) \
-        .then(
-            all_of(
-                _named("the canary started large"),
-                _named(HAD_IT_BEEN_OTHERWISE_FIELD),
-                _found(1)
-            )
-        )
-
-
-@pytest.mark.unit
 @pytest.mark.parametrize("blank", ["", "   "], ids=["empty", "spaces"])
 def test_a_factor_answering_what_it_would_have_changed_with_nothing_is_named(
         blank: str) -> None:
-    # A strict tool guarantees the field arrives, as a string - not that it
-    # says anything. Blank is the question skipped as surely as absent is.
+    # A factor that only says the root cause again cannot say what it would have
+    # changed with the root cause still true. A strict tool guarantees the field
+    # arrives, as a string - not that it says anything: blank is the question
+    # skipped.
     Scenario() \
         .given(
             an_answer_with_a_blank_otherwise := _an_answer(contributing_factors=[
@@ -2230,8 +2208,8 @@ def test_a_factor_naming_an_item_the_answer_proposes_is_named() -> None:
 
 
 @pytest.mark.unit
-@pytest.mark.parametrize("second_label", ["CF-3", None], ids=["skipped", "missing"])
-def test_a_factor_labelled_out_of_order_is_named(second_label: str | None) -> None:
+@pytest.mark.parametrize("second_label", ["CF-3", ""], ids=["skipped", "blank"])
+def test_a_factor_labelled_out_of_order_is_named(second_label: str) -> None:
     # The labels run CF-1, CF-2 and so on, as the factors are given: a label
     # that is not where its place says is one an item could name wrongly.
     Scenario() \

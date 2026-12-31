@@ -143,7 +143,9 @@ def _an_answer_naming_everywhere(pull_request: str) -> SubmittedPostmortem:
         assumptions=[said],
         lead_effects={DONT_CARE_LEAD: said},
         causal_chain=[SubmittedStep(step=said, cites=[DONT_CARE_LINE])],
-        contributing_factors=[SubmittedFactor(factor=said, addressed_by=[DONT_CARE_ITEM])],
+        contributing_factors=[SubmittedFactor(label="CF-1", factor=said,
+                                              had_it_been_otherwise=said,
+                                              addressed_by=[DONT_CARE_ITEM])],
         action_items=[SubmittedItem(item=said, type=ActionItemType.PREVENT)],
         lessons=Lessons(went_well=[said], went_wrong=[said], got_lucky=[said])
     )

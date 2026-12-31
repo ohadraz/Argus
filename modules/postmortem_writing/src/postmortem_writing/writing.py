@@ -304,8 +304,7 @@ def _the_factors_with_what_answers_them(evidence: IncidentEvidence,
                 addressed_by=[*factor.addressed_by,
                               *(action_item_number(on_record + position)
                                 for position, proposed in enumerate(proposals, start=1)
-                                if factor.label is not None
-                                and factor.label in proposed.answers)])
+                                if factor.label in proposed.answers)])
             for factor in answer.contributing_factors or []]
 
 

@@ -441,8 +441,13 @@ def _what_was_given(evidence: IncidentEvidence,
     flag its words name: the walk turns back only a flag a candidate named, so a
     causing flag switched just past the Investigator's own window is one the
     Investigator did name, and a sentence crediting it with that flag is true."""
+    the_evidence = the_evidence_labelled(evidence, measured)
+    changes = the_changes_labelled(evidence)
+    short_forms = the_short_forms(changes)
+    rows = dict(zip(labels_of_the_narration(evidence.timeline), evidence.timeline, strict=True))
+
     return Given(
-        labels=frozenset(label for cited in the_evidence_labelled(evidence, measured)
+        labels=frozenset(label for cited in the_evidence
                          for label in (cited.label, *cited.also)),
         hypotheses=frozenset(label for cited in the_candidates_labelled(evidence)
                              for label in (cited.label, *cited.also)),
@@ -457,25 +462,19 @@ def _what_was_given(evidence: IncidentEvidence,
                                     strict=True)},
         read_by_the_walk_alone={
             cited.label: cited.change.reference
-            for cited in the_changes_labelled(evidence)
+            for cited in changes
             if cited.change in evidence.changes_the_walk_alone_read
             and not any(candidate.subject == cited.change.reference
                         or names_the_flag(candidate.summary, cited.change.reference)
                         for candidate in evidence.candidates)},
-        rates_the_logs_name=rates_named_in([cited.text for cited in
-                                            the_evidence_labelled(evidence, measured)
+        rates_the_logs_name=rates_named_in([cited.text for cited in the_evidence
                                             if cited.label.startswith(LOG_GROUP_PREFIX)]),
         speakers=frozenset(entry.who.split(" ", 1)[0] for entry in evidence.timeline
                            if entry.who),
-        timeline_rows=frozenset(labels_of_the_narration(evidence.timeline)),
-        rows=dict(zip(labels_of_the_narration(evidence.timeline), evidence.timeline,
-                      strict=True)),
-        rows_as_shown={label: as_the_timeline_shows_it(entry,
-                                                       the_short_forms(
-                                                           the_changes_labelled(evidence)),
-                                                       evidence.pull_request)
-                       for label, entry in zip(labels_of_the_narration(evidence.timeline),
-                                               evidence.timeline, strict=True)},
+        timeline_rows=frozenset(rows),
+        rows=rows,
+        rows_as_shown={label: as_the_timeline_shows_it(entry, short_forms, evidence.pull_request)
+                       for label, entry in rows.items()},
         headings=the_headings_of(evidence, measured),
         # What the brief names as a figure is one of `figures`: any other name it has
         # in braces is the incident's own text.

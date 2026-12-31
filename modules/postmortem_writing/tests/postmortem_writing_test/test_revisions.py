@@ -256,7 +256,9 @@ def _an_answer_naming_everywhere(revision: str) -> SubmittedPostmortem:
         assumptions=[said],
         lead_effects={"L1": said},
         causal_chain=[SubmittedStep(step=said, cites=["T1"])],
-        contributing_factors=[SubmittedFactor(factor=said, addressed_by=["AI-1"])],
+        contributing_factors=[SubmittedFactor(label="CF-1", factor=said,
+                                              had_it_been_otherwise=said,
+                                              addressed_by=["AI-1"])],
         action_items=[SubmittedItem(item=said, type=ActionItemType.PREVENT)],
         lessons=Lessons(went_well=[said], went_wrong=[said], got_lucky=[said])
     )
