@@ -39,6 +39,15 @@ _INCIDENT_COLUMNS: Final = (
 # What where an incident stands is read from, and nothing a lookup that
 # decides by it does not read.
 _STANDING_COLUMNS: Final = "id, status, created_at, ended_at"
+# An incident with anywhere left to go, as SQL. One at a status that only a newer Argus
+# knows is among them: it is not known to be over. In the words of the index
+# `incident_unfinished_idx`, and as text rather than a parameter: Postgres uses that index
+# only for a question it can see asks for no more than the index holds, and it does not
+# see into a parameter.
+_STATUSES_THAT_END_ONE: Final = ", ".join(
+    f"'{status}'" for status in IncidentStatus if status.is_terminal()
+)
+_UNFINISHED: Final = f"status NOT IN ({_STATUSES_THAT_END_ONE})"
 # The incidents the history lists after one of them. Its moment is asked for apart
 # from the comparison, which is what lets the index answer it.
 _AFTER_THAT_ONE: Final = (
@@ -354,26 +363,34 @@ def get_current(conn: psycopg.Connection, shapes: Shapes = RECORD_SHAPES) -> Inc
     the front page the moment it resolved would leave the screen exactly when
     everybody in the room is looking at it.
 
-    Ordering on the statuses rather than filtering by them, so the whole rule is
-    one query: `false` sorts before `true`, which puts every unfinished incident
-    above every finished one, and those a worker has taken above those still
-    acknowledged, newest first within each.
+    The unfinished are asked for first, and all of them only where there is none: a
+    page that polls would otherwise sort every incident there has ever been, each
+    time. `false` sorts before `true`, which puts those a worker has taken above those
+    still acknowledged, newest first within each.
 
     Raises `CurrentIncidentUnreadable`, from what stopped it, where that
     incident's row cannot be read. The next one is not answered in its place: a
     live view showing another would hide that this one is there.
     """
-    terminal = [status for status in IncidentStatus if status.is_terminal()]
-
     with conn.cursor(row_factory=dict_row) as cursor:
         cursor.execute(
             f"SELECT {_INCIDENT_COLUMNS} "
             "  FROM incident "
-            "ORDER BY status = ANY(%s), status = %s, created_at DESC "
+            f" WHERE {_UNFINISHED} "
+            "ORDER BY status = %s, created_at DESC "
             " LIMIT 1",
-            (terminal, IncidentStatus.ACKNOWLEDGED)
+            (IncidentStatus.ACKNOWLEDGED,)
         )
         row = cursor.fetchone()
+
+        if row is None:
+            cursor.execute(
+                f"SELECT {_INCIDENT_COLUMNS} "
+                "  FROM incident "
+                "ORDER BY created_at DESC "
+                " LIMIT 1"
+            )
+            row = cursor.fetchone()
 
     if row is None:
         return None
@@ -397,16 +414,14 @@ def get_open_besides(conn: psycopg.Connection,
     does. One at a status that only a newer Argus knows is among them: it is not
     known to be over.
     """
-    terminal = [status for status in IncidentStatus if status.is_terminal()]
-
     with conn.cursor(row_factory=dict_row) as cursor:
         cursor.execute(
             f"SELECT {_INCIDENT_COLUMNS} "
             "  FROM incident "
-            " WHERE NOT status = ANY(%s) "
+            f" WHERE {_UNFINISHED} "
             "   AND id <> %s "
             "ORDER BY created_at DESC",
-            (terminal, incident_id)
+            (incident_id,)
         )
         rows = cursor.fetchall()
 
@@ -459,6 +474,10 @@ def get_open_by_rule_and_service(conn: psycopg.Connection,
 
     Where it stands, not the whole incident: the alert it holds is not read,
     so one whose alert cannot be read is still the incident a firing joins.
+
+    Asked by the statuses this release knows to be unfinished: what is at another is
+    a newer Argus's, and is not joined. That none has ended is said beside them for the
+    index, and leaves out nothing they do not.
     """
     still_going = [status for status in IncidentStatus if not status.is_terminal()]
 
@@ -469,6 +488,7 @@ def get_open_by_rule_and_service(conn: psycopg.Connection,
             " WHERE alert_rule = %s "
             "   AND alert_service = %s "
             "   AND status = ANY(%s) "
+            f"   AND {_UNFINISHED} "
             "ORDER BY created_at DESC "
             " LIMIT 1",
             (rule, service, still_going)

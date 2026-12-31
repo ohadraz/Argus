@@ -10,7 +10,7 @@ the two cannot disagree. Pure functions, naming no source.
 
 from __future__ import annotations
 
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Collection, Mapping
 from dataclasses import dataclass
 from datetime import datetime
 from enum import Enum, auto
@@ -134,12 +134,12 @@ class NeverThere:
         return Missing.A_FIGURE_OF_ITS_OWN
 
 
-# Whether a source had anything for a figure in the day before a moment.
-type WasThere = Callable[[str, datetime], bool]
+# Which of some figures a source had anything for in the day before a moment.
+type WereThere = Callable[[Collection[str], datetime], frozenset[str]]
 
 
 def the_figures_never_there(readings: Mapping[datetime, Mapping[str, float]],
-                            was_there: WasThere,
+                            were_there: WereThere,
                             *,
                             until: datetime,
                             today: datetime) -> NeverThere:
@@ -159,10 +159,9 @@ def the_figures_never_there(readings: Mapping[datetime, Mapping[str, float]],
     """
     absent = [figure for figure in EVERY_SERVICE_HAS_HAD
               if not any(figure in reading for reading in readings.values())]
-    never_there = frozenset(figure for figure in absent if not was_there(figure, until))
+    never_there = frozenset(absent) - were_there(absent, until)
 
     if never_there != frozenset(EVERY_SERVICE_HAS_HAD) or until >= today:
         return NeverThere(never_there, (until,))
 
-    return NeverThere(frozenset(figure for figure in absent if not was_there(figure, today)),
-                      (until, today))
+    return NeverThere(frozenset(absent) - were_there(absent, today), (until, today))

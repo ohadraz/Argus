@@ -8,10 +8,11 @@ the shape of the question and the reading of the answer.
 
 from __future__ import annotations
 
-import itertools
 import json
 import logging
-from collections.abc import Iterable, Mapping, Sequence
+import threading
+from collections.abc import Callable, Iterable, Mapping, Sequence
+from contextvars import ContextVar, copy_context
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
@@ -155,6 +156,13 @@ EVERY_SERVICE_HAS_HAD = [
     field for field in QUERY_FOR
     if field not in ("error_rate", "memory_limit_bytes", "cpu_limit_cores", "cache_hit_ratio")
 ]
+
+# How long a question waits for those asked beside it before the test is said to have
+# failed: only where they are asked one after another is it ever waited out.
+LONG_ENOUGH_TO_FAIL = 5.0
+
+# What a caller's context holds, for a question asked on another thread to be told by.
+WHOSE_LOOK: ContextVar[str] = ContextVar("whose_look", default="nobody's")
 
 # What is logged of a service no figure is answered for.
 NO_METRICS_OF_THE_SERVICE = (
@@ -532,13 +540,158 @@ def test_a_minute_nothing_says_failed_nothing_is_not_reported(
 
 
 @pytest.mark.unit
-@pytest.mark.parametrize("questions_before_it", range(1, len(QUERY_FOR)))
+def test_where_the_requests_cannot_be_read_nothing_else_is_asked() -> None:
+    # A minute that has requests and no error rate failed nothing, which holds only
+    # where its requests were read first. Asked beside them, a minute that ended between
+    # the two answers would be read as one that failed nothing.
+    some_minute = datetime(2026, 10, 4, 12, 0, tzinfo=UTC)
+    asked: Kept[httpx2.Request] = Kept()
+
+    Scenario() \
+        .given(
+            prometheus := _a_prometheus_answering(
+                _every_fixed_query_answering_for(some_minute), asked=asked,
+                refusing=QUERY_FOR["request_volume"]
+            )
+        ) \
+        .when(attempting(
+            lambda: Prometheus(
+                WATCHING_ONE_SERVICE,
+                transport=httpx2.MockTransport(prometheus),
+                reported_by=SOME_SERVICE
+            )(SOME_SERVICE, some_minute, some_minute, rule_series=None)
+        )) \
+        .then(all_of(
+            an_error_was_raised(MetricsSourceUnavailable),
+            _the_queries_asked_were([QUERY_FOR["request_volume"]], asked)
+        ))
+
+
+@pytest.mark.unit
+def test_every_other_figure_and_the_rules_series_are_asked_for_at_once() -> None:
+    # One after another, a Prometheus that is slow is waited for once for each.
+    some_minute = datetime(2026, 10, 4, 12, 0, tzinfo=UTC)
+    some_rule_query = SeriesQuery("avg(categoriser_confident_ratio)")
+    everything_but_the_requests = {*QUERY_FOR.values(), some_rule_query} - {
+        QUERY_FOR["request_volume"]
+    }
+
+    Scenario() \
+        .given(
+            prometheus := _a_prometheus_answering_none_before_all_are_asked(
+                {
+                    **_every_fixed_query_answering_for(some_minute),
+                    some_rule_query: [(_the_end_of(some_minute), "0.4")]
+                },
+                waiting_for=len(everything_but_the_requests),
+                these=lambda request: request.url.params[QUERY] in everything_but_the_requests
+            )
+        ) \
+        .when(
+            lambda: Prometheus(
+                WATCHING_ONE_SERVICE,
+                transport=httpx2.MockTransport(prometheus),
+                reported_by=SOME_SERVICE
+            )(SOME_SERVICE, some_minute, some_minute, rule_series=RuleSeries(
+                query=some_rule_query, worse_when="below"
+            ))
+        ) \
+        .then(all_of(
+            _the_buckets_were_for([to_iso(some_minute)]),
+            _every_bucket_carried(RuleReading(value=0.4, worse_when="below"))
+        ))
+
+
+@pytest.mark.unit
+def test_the_figures_a_window_lacks_are_looked_for_at_once() -> None:
+    some_minute = datetime(2026, 10, 4, 12, 0, tzinfo=UTC)
+    the_windows_first_end = _the_end_of(some_minute)
+
+    Scenario() \
+        .given(
+            prometheus := _a_prometheus_answering_none_before_all_are_asked(
+                {QUERY_FOR[field]: [(_the_end_of(some_minute - timedelta(hours=1)), "1")]
+                 for field in EVERY_SERVICE_HAS_HAD},
+                waiting_for=len(EVERY_SERVICE_HAS_HAD),
+                these=lambda request: float(request.url.params[START]) < the_windows_first_end
+            )
+        ) \
+        .when(
+            lambda: Prometheus(
+                WATCHING_ONE_SERVICE,
+                transport=httpx2.MockTransport(prometheus),
+                reported_by=SOME_SERVICE
+            )(SOME_SERVICE, some_minute, some_minute, rule_series=None)
+        ) \
+        .then(the_answer_was([]))
+
+
+@pytest.mark.unit
+def test_of_several_figures_that_cannot_be_read_it_is_the_first_that_is_said() -> None:
+    # Said by the order the answers came in, one outage would be told differently at
+    # every look.
+    some_minute = datetime(2026, 10, 4, 12, 0, tzinfo=UTC)
+
+    Scenario() \
+        .given(
+            prometheus := _a_prometheus_refusing(
+                QUERY_FOR["p50_ms"], only_after=QUERY_FOR["p95_ms"],
+                answering=_every_fixed_query_answering_for(some_minute)
+            )
+        ) \
+        .when(attempting(
+            lambda: Prometheus(
+                WATCHING_ONE_SERVICE,
+                transport=httpx2.MockTransport(prometheus),
+                reported_by=SOME_SERVICE
+            )(SOME_SERVICE, some_minute, some_minute, rule_series=None)
+        )) \
+        .then(all_of(
+            an_error_was_raised(MetricsSourceUnavailable),
+            the_error_mentioned(QUERY_FOR["p50_ms"]),
+            _the_error_never_mentioned(QUERY_FOR["p95_ms"])
+        ))
+
+
+@pytest.mark.unit
+def test_every_question_is_asked_within_its_callers_context() -> None:
+    # What is traced or logged of one belongs to the look that asked it.
+    some_minute = datetime(2026, 10, 4, 12, 0, tzinfo=UTC)
+    some_look = "kuki's"
+    asked_within: Kept[str] = Kept()
+    answering = _a_prometheus_answering(_every_fixed_query_answering_for(some_minute))
+
+    def prometheus(request: httpx2.Request) -> httpx2.Response:
+        asked_within.take(WHOSE_LOOK.get())
+
+        return answering(request)
+
+    def a_look() -> list[MetricBucket]:
+        WHOSE_LOOK.set(some_look)
+
+        return Prometheus(
+            WATCHING_ONE_SERVICE,
+            transport=httpx2.MockTransport(prometheus),
+            reported_by=SOME_SERVICE
+        )(SOME_SERVICE, some_minute, some_minute, rule_series=None)
+
+    Scenario() \
+        .given(prometheus) \
+        .when(lambda: copy_context().run(a_look)) \
+        .then(_every_question_was_asked_within(some_look, asked_within))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("others_before_it", range(len(QUERY_FOR) - 1))
 def test_a_minute_that_can_be_read_only_partway_through_is_not_said_to_have_failed_nothing(
-    questions_before_it: int
+    others_before_it: int
 ) -> None:
     # A field is a question of its own, so a minute Prometheus can first answer
-    # for between two of them has the later fields and not the earlier ones. Its
-    # error rate missing for that reason says nothing about its failures.
+    # for between two of them has some fields and not others. Its error rate missing
+    # for that reason says nothing about its failures. The requests are answered
+    # before any other, and so are always among those that lack it.
+    the_requests = QUERY_FOR["request_volume"]
+    the_others = [query for query in QUERY_FOR.values() if query != the_requests]
     a_minute = datetime(2026, 10, 4, 12, 0, tzinfo=UTC)
     a_failing_minute = a_minute + timedelta(minutes=1)
     dont_care_reading = "1"
@@ -547,7 +700,7 @@ def test_a_minute_that_can_be_read_only_partway_through_is_not_said_to_have_fail
         .given(
             prometheus := _a_prometheus_that_can_read(
                 a_failing_minute,
-                after=questions_before_it,
+                but_not_by={the_requests, *the_others[:others_before_it]},
                 samples={query: [(_the_end_of(minute), dont_care_reading)
                                  for minute in (a_minute, a_failing_minute)]
                          for query in (*QUERY_FOR.values(), WHAT_WAS_ANSWERED_WITHOUT_FAILING)}
@@ -891,10 +1044,10 @@ def test_a_figure_the_window_lacks_is_looked_for_over_the_day_the_window_ends() 
             )(SOME_SERVICE, a_minute, the_window_ends_in, rule_series=None)
         ) \
         .then(
-            _the_last_question_was(QUERY_FOR["p95_ms"],
-                                   start=_the_end_of(the_window_ends_in - A_DAY),
-                                   end=_the_end_of(the_window_ends_in),
-                                   of=asked)
+            _one_question_was(QUERY_FOR["p95_ms"],
+                              start=_the_end_of(the_window_ends_in - A_DAY),
+                              end=_the_end_of(the_window_ends_in),
+                              of=asked)
         )
 
 
@@ -951,10 +1104,10 @@ def test_figures_no_day_near_the_window_has_are_looked_for_over_the_day_up_to_no
             )(SOME_SERVICE, a_minute, a_minute, rule_series=None)
         ) \
         .then(
-            _the_last_question_was(QUERY_FOR["cpu_used_cores"],
-                                   start=(months_later - A_DAY).timestamp(),
-                                   end=months_later.timestamp(),
-                                   of=asked)
+            _one_question_was(QUERY_FOR["cpu_used_cores"],
+                              start=(months_later - A_DAY).timestamp(),
+                              end=months_later.timestamp(),
+                              of=asked)
         )
 
 
@@ -2401,19 +2554,19 @@ def _the_queries_asked_were(expected: Iterable[str],
     return assertion
 
 
-def _the_last_question_was(query: str,
-                           *,
-                           start: float,
-                           end: float,
-                           of: Kept[httpx2.Request]) -> Assertion[Any]:
+def _one_question_was(query: str,
+                      *,
+                      start: float,
+                      end: float,
+                      of: Kept[httpx2.Request]) -> Assertion[Any]:
     def assertion(dont_care_buckets: Any) -> bool:
-        last = of.taken[-1].url.params
-        asked = (last[QUERY], float(last[START]), float(last[END]))
+        ranges = [(float(request.url.params[START]), float(request.url.params[END]))
+                  for request in of.taken if request.url.params[QUERY] == query]
 
-        if asked != (query, start, end):
+        if (start, end) not in ranges:
             raise AssertionError(
-                f"Expected the last question to be [{query}] from [{start}] to [{end}], "
-                f"and it was {asked}."
+                f"Expected [{query}] to be asked from [{start}] to [{end}], got it asked "
+                f"over {ranges}."
             )
 
         return True
@@ -2428,6 +2581,19 @@ def _one_of_the_queries_asked_was(expected: str,
 
         if expected not in queries:
             raise AssertionError(f"Expected [{expected}] asked, got {queries}.")
+
+        return True
+
+    return assertion
+
+
+def _every_question_was_asked_within(look: str, asked_within: Kept[str]) -> Assertion[Any]:
+    def assertion(dont_care_buckets: Any) -> bool:
+        if set(asked_within.taken) != {look}:
+            raise AssertionError(
+                f"Expected every question to be asked within [{look}] look, got "
+                f"{asked_within.taken}."
+            )
 
         return True
 
@@ -2639,25 +2805,62 @@ def _a_prometheus_answering_whatever_it_is_asked(in_the_minute: datetime,
     return answer
 
 
-def _a_prometheus_that_can_read(the_late_minute: datetime,
-                                *,
-                                after: int,
-                                samples: Mapping[str, Sequence[tuple[float, str]]]) -> Answers:
-    """A Prometheus answering each query with its samples, those of
-    `the_late_minute` left out of the first `after` answers."""
-    at_first = _a_prometheus_answering({
-        query: [sample for sample in answered if sample[0] != _the_end_of(the_late_minute)]
-        for query, answered in samples.items()
-    })
-    from_then_on = _a_prometheus_answering(samples)
-    turns = itertools.count()
+def _a_prometheus_answering_none_before_all_are_asked(
+    samples: Mapping[str, Sequence[tuple[float, str]]],
+    *,
+    waiting_for: int,
+    these: Callable[[httpx2.Request], bool]
+) -> Answers:
+    """A Prometheus answering each query with its samples, and none of `these` before
+    `waiting_for` of them have been sent."""
+    answering = _a_prometheus_answering(samples)
+    all_of_them_sent = threading.Barrier(waiting_for, timeout=LONG_ENOUGH_TO_FAIL)
 
     def answer(request: httpx2.Request) -> httpx2.Response:
-        answering = at_first if next(turns) < after else from_then_on
+        if these(request):
+            all_of_them_sent.wait()
 
         return answering(request)
 
     return answer
+
+
+def _a_prometheus_refusing(query: str,
+                           *,
+                           only_after: str,
+                           answering: Mapping[str, Sequence[tuple[float, str]]]) -> Answers:
+    """A Prometheus refusing `query` and `only_after`, each in words that quote it, the
+    second of them first."""
+    answering_the_rest = _a_prometheus_answering(answering)
+    the_other_was_refused = threading.Event()
+
+    def answer(request: httpx2.Request) -> httpx2.Response:
+        asked = request.url.params[QUERY]
+
+        if asked not in (query, only_after):
+            return answering_the_rest(request)
+
+        if asked == only_after:
+            the_other_was_refused.set()
+        else:
+            the_other_was_refused.wait(LONG_ENOUGH_TO_FAIL)
+
+        return httpx2.Response(400, json={STATUS: AN_ERROR, ERROR_TYPE: BAD_DATA, ERROR: asked})
+
+    return answer
+
+
+def _a_prometheus_that_can_read(the_late_minute: datetime,
+                                *,
+                                but_not_by: set[str],
+                                samples: Mapping[str, Sequence[tuple[float, str]]]) -> Answers:
+    """A Prometheus answering each query with its samples, those of `the_late_minute`
+    left out of the queries of `but_not_by`, which were asked before it could be read."""
+    return _a_prometheus_answering({
+        query: [sample for sample in answered
+                if query not in but_not_by or sample[0] != _the_end_of(the_late_minute)]
+        for query, answered in samples.items()
+    })
 
 
 def _every_request_went_to(expected: str, asked: Kept[httpx2.Request]) -> Assertion[Any]:

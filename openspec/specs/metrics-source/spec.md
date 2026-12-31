@@ -43,12 +43,27 @@ and SHALL translate the `matrix` results into `MetricBucket`s.
 `prometheus_base_url` SHALL be a setting, so that the path after it is always
 Prometheus's own.
 
+The service's requests SHALL be asked for first, and every other query of a window,
+an additional one among them, together once those are answered. A minute whose
+requests were read and whose error rate was not has therefore not failed, rather
+than ended between the two questions.
+
 #### Scenario: The request is Prometheus's
 - **GIVEN** `prometheus_base_url` is `http://host:8080/prometheus`
 - **WHEN** the adapter is asked for a window
 - **THEN** every request it sends is `GET` to
   `http://host:8080/prometheus/api/v1/query_range` with `query`, `start`,
   `end` and `step=60s`
+
+#### Scenario: The other figures are asked for together, after the requests
+- **GIVEN** a Prometheus that answers no other query until all of them were sent
+- **WHEN** the adapter is asked for a window
+- **THEN** it returns the window
+
+#### Scenario: Nothing is asked where the requests cannot be read
+- **GIVEN** a Prometheus that refuses the query for the requests
+- **WHEN** the adapter is asked for a window
+- **THEN** it raises `MetricsSourceUnavailable` and sends no other query
 
 #### Scenario: The unfinished minute is asked for
 - **GIVEN** a window whose end falls inside a minute

@@ -3,6 +3,7 @@ what a figure that was never there says."""
 
 from __future__ import annotations
 
+from collections.abc import Collection
 from datetime import UTC, datetime, timedelta
 
 import pytest
@@ -11,7 +12,7 @@ from evidence_contract import Measure, MetricBucket, RuleReading
 from metrics_source.figures import (
     Missing,
     NeverThere,
-    WasThere,
+    WereThere,
     the_figures_never_there,
     the_measure_of,
     the_minutes_read,
@@ -119,21 +120,21 @@ def test_what_is_missing_is_said_by_which_figures_were_never_there(never_there: 
 @pytest.mark.unit
 def test_only_what_the_window_lacks_and_every_service_has_had_is_asked_after() -> None:
     # A limit, a cache or a failure is what a service may never have had.
-    asked_after: Kept[tuple[str, datetime]] = Kept()
+    # All in one question: a source that is slow is waited for once.
+    asked_after: Kept[tuple[frozenset[str], datetime]] = Kept()
 
     Scenario() \
         .when(lambda: the_figures_never_there({SOME_MINUTE: _all_but("p95_ms")},
                                               _had_everything(asked_after),
                                               until=THE_WINDOWS_END, today=MONTHS_LATER)) \
-        .then(_these_were_asked_after({("p95_ms", THE_WINDOWS_END),
-                                       *((figure, THE_WINDOWS_END)
-                                         for figure in WHAT_NOBODY_MAY_REPORT)}, asked_after))
+        .then(_these_were_asked_after({"p95_ms", *WHAT_NOBODY_MAY_REPORT}, THE_WINDOWS_END,
+                                      asked_after))
 
 
 @pytest.mark.unit
 def test_where_the_windows_day_has_none_of_them_they_are_looked_for_today() -> None:
-    def had_all_but_one_today(figure: str, until: datetime) -> bool:
-        return until == MONTHS_LATER and figure != "p95_ms"
+    def had_all_but_one_today(figures: Collection[str], until: datetime) -> frozenset[str]:
+        return frozenset(figures) - {"p95_ms"} if until == MONTHS_LATER else frozenset()
 
     Scenario() \
         .when(lambda: the_figures_never_there({}, had_all_but_one_today,
@@ -145,8 +146,9 @@ def test_where_the_windows_day_has_none_of_them_they_are_looked_for_today() -> N
 
 @pytest.mark.unit
 def test_where_the_windows_day_has_some_of_them_today_is_not_asked() -> None:
-    def had_only_the_requests_that_day(figure: str, until: datetime) -> bool:
-        return until == MONTHS_LATER or figure == "request_volume"
+    def had_only_the_requests_that_day(figures: Collection[str],
+                                       until: datetime) -> frozenset[str]:
+        return frozenset(figures) if until == MONTHS_LATER else frozenset({"request_volume"})
 
     Scenario() \
         .when(lambda: the_figures_never_there({}, had_only_the_requests_that_day,
@@ -156,17 +158,17 @@ def test_where_the_windows_day_has_some_of_them_today_is_not_asked() -> None:
         )))
 
 
-def _had_all_but(figures: set[str]) -> WasThere:
-    return lambda figure, until: figure not in figures
+def _had_all_but(never_there: set[str]) -> WereThere:
+    return lambda figures, until: frozenset(figures) - never_there
 
 
-def _had_everything(asked_after: Kept[tuple[str, datetime]]) -> WasThere:
-    def was_there(figure: str, until: datetime) -> bool:
-        asked_after.take((figure, until))
+def _had_everything(asked_after: Kept[tuple[frozenset[str], datetime]]) -> WereThere:
+    def were_there(figures: Collection[str], until: datetime) -> frozenset[str]:
+        asked_after.take((frozenset(figures), until))
 
-        return True
+        return frozenset(figures)
 
-    return was_there
+    return were_there
 
 
 def _all_but(figure: str) -> dict[str, float]:
@@ -185,12 +187,15 @@ def _it_says(expected: Missing) -> Assertion[NeverThere]:
     return assertion
 
 
-def _these_were_asked_after(expected: set[tuple[str, datetime]],
-                            asked_after: Kept[tuple[str, datetime]]) -> Assertion[object]:
+def _these_were_asked_after(figures: set[str],
+                            until: datetime,
+                            asked_after: Kept[tuple[frozenset[str], datetime]]
+                            ) -> Assertion[object]:
     def assertion(_: object) -> bool:
-        if set(asked_after.taken) != expected:
-            raise AssertionError(f"Expected {expected} to be asked after, but "
-                                 f"{set(asked_after.taken)} were.")
+        expected = [(frozenset(figures), until)]
+
+        if asked_after.taken != expected:
+            raise AssertionError(f"Expected one question, {expected}, got {asked_after.taken}.")
 
         return True
 

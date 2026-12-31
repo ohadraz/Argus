@@ -15,7 +15,7 @@ somewhere it cannot be dropped is how a history stops describing any real
 database.
 
 The words the code also spells - how far an action got, what putting it back
-did, which names an incident shares, which run state a write needs, what a
+did, which names an incident shares, which statuses end one, which run state a write needs, what a
 worker's connection is called and where its fence is said, the code a lost run
 is refused with - are spliced in from the code's own constants rather than
 written out again, so the two cannot drift apart while this file is the whole
@@ -33,7 +33,13 @@ from collections.abc import Mapping, Sequence
 from typing import Final
 
 from alembic import op
-from core.models import ALERT_FIRING, CHAT_THREAD, NOTIFICATION_KEY, ON_CALL_INCIDENT
+from core.models import (
+    ALERT_FIRING,
+    CHAT_THREAD,
+    NOTIFICATION_KEY,
+    ON_CALL_INCIDENT,
+    IncidentStatus,
+)
 from postgres.fencing import A_WORKER, THE_FENCE
 from postgres.roles import ProcessRole
 from postgres.run_state import RunState
@@ -90,6 +96,11 @@ CREATE TABLE IF NOT EXISTS incident (
 -- What the history asks for, every two seconds a screen shows it: the newest
 -- page. By id where two opened in one moment, as the pages are cut.
 CREATE INDEX IF NOT EXISTS incident_newest_first_idx ON incident (created_at DESC, id DESC);
+
+-- The few incidents that are not over, among all there have been: what a live page asks
+-- for every two seconds, and what an alert that arrives looks for to join.
+CREATE INDEX IF NOT EXISTS incident_unfinished_idx ON incident (alert_service, created_at DESC)
+    WHERE status NOT IN (@@STATUSES_THAT_END_AN_INCIDENT@@);
 
 -- `id` keeps its default for hand-written rows, but the application supplies
 -- one: identity belongs to the entity, not to the table (core.ids).
@@ -1269,6 +1280,13 @@ _NOT_PERFORMED: Final = "not-performed"
 _PUTTING_BACK: Final = "putting-back"
 # The kinds of name several incidents may hold at once.
 _NAMES_SHARED_BY_INCIDENTS: Final = (NOTIFICATION_KEY, ON_CALL_INCIDENT, ALERT_FIRING)
+# Where an incident has nowhere left to go. The incident record's questions leave out these
+# (`_UNFINISHED`), which is what lets Postgres answer them from the index. One that leaves
+# out others besides still uses it, and one that leaves out fewer does not.
+_STATUSES_THAT_END_AN_INCIDENT: Final = (
+    IncidentStatus.MITIGATED, IncidentStatus.RESOLVED, IncidentStatus.ESCALATED,
+    IncidentStatus.RECOMMENDED, IncidentStatus.DISPROVEN, IncidentStatus.WITHDRAWN
+)
 
 # What is applied: the DDL as written, with the code's words in it.
 _DDL: Final = _spliced(_DDL_AS_WRITTEN, {
@@ -1277,6 +1295,7 @@ _DDL: Final = _spliced(_DDL_AS_WRITTEN, {
     "@@NOT_PERFORMED@@": _as_sql_literal(_NOT_PERFORMED),
     "@@PUTTING_BACK@@": _as_sql_literal(_PUTTING_BACK),
     "@@NAMES_SHARED_BY_INCIDENTS@@": _as_sql_list(_NAMES_SHARED_BY_INCIDENTS),
+    "@@STATUSES_THAT_END_AN_INCIDENT@@": _as_sql_list(_STATUSES_THAT_END_AN_INCIDENT),
     "@@CHAT_THREAD@@": _as_sql_literal(CHAT_THREAD)
 })
 _FENCING_DDL: Final = _spliced(_FENCING_DDL_AS_WRITTEN, {

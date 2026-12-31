@@ -13,10 +13,13 @@ import logging
 import math
 import re
 from collections import defaultdict
-from collections.abc import Iterator, Mapping
+from collections.abc import Callable, Collection, Iterable, Iterator, Mapping
+from concurrent.futures import Future, ThreadPoolExecutor
 from contextlib import contextmanager
+from contextvars import copy_context
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
+from functools import partial
 from typing import Any, Final
 
 import httpx2
@@ -108,7 +111,7 @@ class _Queries:
     """What Prometheus is asked for one service's window.
 
     `by_field` is the expression each field of a bucket is read by, in the order
-    they are asked. `answered_without_failing` is the requests the service answered
+    their answers are read. `answered_without_failing` is the requests the service answered
     without failing, where it counts them by the `code` the error rate is read by,
     asked only for a window with a minute that served requests and has no error rate
     (`_the_minutes_nothing_failed_in`).
@@ -118,6 +121,9 @@ class _Queries:
     answered_without_failing: str
 
 
+# The field asked for before every other.
+_THE_REQUESTS: Final = "request_volume"
+
 # The key of the one query below that fills no field of a bucket.
 _ANSWERED_WITHOUT_FAILING: Final = "answered_without_failing"
 
@@ -126,12 +132,13 @@ _ANSWERED_WITHOUT_FAILING: Final = "answered_without_failing"
 # service conventionally exposes; each answers one value per minute, labelled with the
 # end of the minute it describes.
 #
-# In the order they are asked, a declared one in its figure's own place. The requests
-# come before the error rate: a minute whose requests were read by then can be read for
-# its error rate too, so one that comes back without it has not failed. The other way
-# round, a minute that ended between the two would be read as one that failed nothing.
+# In the order their answers are read, a declared one in its figure's own place. The
+# requests are asked for first, and the others once those were answered: a minute whose
+# requests were read by then can be read for its error rate too, so one that comes back
+# without it has not failed. Asked beside them, a minute that ended between the two would
+# be read as one that failed nothing.
 _BY_DEFAULT: Final[Mapping[str, str]] = {
-    "request_volume": "sum(increase(http_requests_total{<service>}[1m]))",
+    _THE_REQUESTS: "sum(increase(http_requests_total{<service>}[1m]))",
     "error_rate": (
         'sum(rate(http_requests_total{code=~"5..",<service>}[1m]))'
         " / sum(rate(http_requests_total{<service>}[1m]))"
@@ -290,7 +297,9 @@ class Prometheus:
         nothing: the minutes would come back in the shape of a right answer and be
         another service's.
 
-        One query per field, and the answers joined by minute: a sample at `t`
+        One query per field: the requests, and once those were answered all the others
+        at the same time, `rule_series`'s among them. Prometheus is waited for twice, and
+        not once for each. The answers are joined by minute: a sample at `t`
         describes the minute that ended at `t`, so it fills the bucket that began a
         minute earlier. The window is asked for by the ends of its minutes, up to
         the end of the minute it ends in, finished or not - asking is what lets a
@@ -347,8 +356,17 @@ class Prometheus:
                            first=first, until=last + _A_MINUTE)
         readings: dict[datetime, dict[str, float]] = defaultdict(dict)
 
+        answers = read.the_answers(
+            besides=[rule_series.query]
+            if rule_series is not None
+            and _the_field_read_by(rule_series.query, read.queries) is None
+            else []
+        )
+
+        # In the figures' order, whichever answer came first: of several that failed, it
+        # is the first of them that is said.
         for field, query in read.queries.by_field.items():
-            for minute, value in _samples_in(read.answer_to(query)):
+            for minute, value in _samples_in(answers[query].result()):
                 if value or field != _NOUGHT_WHERE_NONE_IS_SET:
                     readings[minute][field] = value
 
@@ -360,7 +378,7 @@ class Prometheus:
             readings[minute]["error_rate"] = 0.0
 
         rule_readings = (
-            _the_rules_readings(read, readings, rule_series)
+            _the_rules_readings(read, readings, rule_series, answers)
             if rule_series is not None
             else {}
         )
@@ -381,14 +399,39 @@ class _WindowRead:
     first: datetime
     until: datetime
 
+    def the_answers(self, *, besides: Collection[str]) -> Mapping[str, Future[Any]]:
+        """What came of asking each figure's query, and each of `besides`: the answer to
+        it for the window, or what asking it raised, which reading its result raises.
+
+        The requests before the rest, which `_BY_DEFAULT` says the reason of. Where they
+        were not answered this raises `MetricsSourceUnavailable`, and nothing else is
+        asked.
+        """
+        requests = self.queries.by_field[_THE_REQUESTS]
+        of_the_requests = _asked_at_once(self.answer_to, [requests])
+        of_the_requests[requests].result()
+
+        return of_the_requests | _asked_at_once(
+            self.answer_to,
+            [query for query in (*self.queries.by_field.values(), *besides)
+             if query != requests]
+        )
+
     def answer_to(self, query: str) -> Any:
         """Prometheus's answer to `query` for each minute of the window, asked for by the
         minutes' ends."""
         return self._answer_between(self.first + _A_MINUTE, self.until, query)
 
-    def was_there(self, query: str, until: datetime) -> bool:
-        """Whether `query` was answered with anything in the day before `until`, a value
-        that is no number among it: a series says `NaN` only where there is a series."""
+    def were_there(self, queries: Iterable[str], until: datetime) -> frozenset[str]:
+        """Which of `queries` are answered with anything in the day before `until`, all
+        of them asked at once."""
+        found = _asked_at_once(partial(self._was_there, until=until), queries)
+
+        return frozenset(query for query, there in found.items() if there.result())
+
+    def _was_there(self, query: str, until: datetime) -> bool:
+        """Whether `query` is answered with anything in that day, a value that is no
+        number among it: a series says `NaN` only where there is a series."""
         answer = self._answer_between(until - _A_DAY, until, query)
 
         with _in_a_shape_this_reads():
@@ -403,6 +446,23 @@ class _WindowRead:
         })
 
 
+def _asked_at_once[T](ask: Callable[[str], T], queries: Iterable[str]) -> dict[str, Future[T]]:
+    """`ask` of each of `queries`, all at the same time, and what came of each once the
+    last of them is done. A failure is raised where that query's own result is read, so
+    that one costs the others nothing. A query named twice is asked once.
+
+    Each on a thread of its own, in a copy of the caller's context: what is logged or
+    traced of a question belongs to the look that asked it.
+    """
+    each = dict.fromkeys(queries)
+
+    if not each:
+        return {}
+
+    with ThreadPoolExecutor(max_workers=len(each)) as threads:
+        return {query: threads.submit(copy_context().run, ask, query) for query in each}
+
+
 def _refuse_figures_that_never_were(read: _WindowRead,
                                     fields: Mapping[datetime, Mapping[str, float]],
                                     now: Now) -> None:
@@ -415,9 +475,14 @@ def _refuse_figures_that_never_were(read: _WindowRead,
     latency is therefore looked for at its quantile, which a histogram has none of.
     """
     by_field = read.queries.by_field
+
+    def were_there(figures: Collection[str], until: datetime) -> frozenset[str]:
+        found = read.were_there([by_field[figure] for figure in figures], until)
+
+        return frozenset(figure for figure in figures if by_field[figure] in found)
+
     never_there = the_figures_never_there(
-        fields, lambda figure, until: read.was_there(by_field[figure], until),
-        until=read.until, today=_the_minute_of(now())
+        fields, were_there, until=read.until, today=_the_minute_of(now())
     )
     asked_by = {figure: query for figure, query in by_field.items()
                 if figure in never_there.figures}
@@ -513,7 +578,7 @@ def _the_minutes_nothing_failed_in(read: _WindowRead,
         both = {"error_rate": read.queries.by_field["error_rate"],
                 _ANSWERED_WITHOUT_FAILING: read.queries.answered_without_failing}
 
-        if not any(read.was_there(query, read.until) for query in both.values()):
+        if not any(read.were_there([query], read.until) for query in both.values()):
             raise _nothing_under(both, read.service, read.until)
 
     return [minute for minute, requests in answered if minute in unread and requests > 0]
@@ -521,9 +586,11 @@ def _the_minutes_nothing_failed_in(read: _WindowRead,
 
 def _the_rules_readings(read: _WindowRead,
                         fields: Mapping[datetime, Mapping[str, float]],
-                        rule_series: RuleSeries) -> dict[datetime, RuleReading]:
+                        rule_series: RuleSeries,
+                        answers: Mapping[str, Future[Any]]) -> dict[datetime, RuleReading]:
     """The rule's series by minute, or nothing where Prometheus would not
-    answer it, or answered in a shape this cannot read.
+    answer it, or answered in a shape this cannot read. `answers` has what came of
+    asking it, where no field is read by it.
 
     Taken from `fields`, the readings the window's own fields were just given,
     where the rule's query is one of theirs. Asked again, a minute still moving
@@ -546,7 +613,7 @@ def _the_rules_readings(read: _WindowRead,
         }
 
     try:
-        answer = read.answer_to(rule_series.query)
+        answer = answers[rule_series.query].result()
 
         with _in_a_shape_this_reads():
             series = len(answer[DATA][RESULT])
