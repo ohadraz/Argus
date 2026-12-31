@@ -900,22 +900,26 @@ def test_a_test_with_nothing_left_to_undo_is_left_to_a_person() -> None:
 
 
 @pytest.mark.unit
-def test_a_test_held_back_for_a_flag_that_changed_only_since_is_left_to_a_person() -> None:
-    # The analysis named the flag, and the change that began the incident is a person's
-    # to find further back.
+@pytest.mark.parametrize("a_later_change", [Refusal.FLAG_CHANGED_ONLY_SINCE,
+                                            Refusal.DEPLOYED_AGAIN_SINCE])
+def test_a_test_held_back_for_a_change_made_since_is_left_to_a_person(
+    a_later_change: Refusal
+) -> None:
+    # The analysis named the change, and what to do beside a later one is a person's to
+    # decide.
     Scenario() \
         .given(
-            a_document_whose_flag_changed_only_since := _a_document(
+            a_document_whose_test_was_held_back := _a_document(
                 hypotheses=[_a_row(WhatBecame(no_verdict=NoVerdict.NEVER_TRIED))],
-                resolution=[_a_refusal(Refusal.FLAG_CHANGED_ONLY_SINCE)])
+                resolution=[_a_refusal(a_later_change)])
         ) \
         .when(
-            lambda: review_of(a_document_whose_flag_changed_only_since, faults=[],
+            lambda: review_of(a_document_whose_test_was_held_back, faults=[],
                               reaches_a_cause=True)
         ) \
         .then(
             _says_because(ANALYSIS_COMPLETE, met=None,
-                          because=why_it_was_refused(Refusal.FLAG_CHANGED_ONLY_SINCE))
+                          because=why_it_was_refused(a_later_change))
         )
 
 

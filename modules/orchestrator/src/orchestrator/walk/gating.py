@@ -14,7 +14,7 @@ from incident_events import (
     publish,
 )
 from investigation_contract import Hypothesis, MinutesSinceTheOnset
-from mitigation import propose_action
+from mitigation import deployed_again_since, propose_action
 from mitigation_contract import (
     RECOMMENDED_RATHER_THAN_TAKEN,
     Action,
@@ -171,6 +171,9 @@ def tier_gate_node(
                        result=why_it_was_refused(refusal))
 
     somebody_elses = refusal is Refusal.SOMEBODY_ELSES_SERVICE
+    deployed_again = (deployed_again_since(candidate, the_circumstances_of(state))
+                      if candidate is not None and refusal is Refusal.DEPLOYED_AGAIN_SINCE
+                      else None)
     publish(
         ActionRefused(
             incident_id=state.incident_id,
@@ -178,7 +181,8 @@ def tier_gate_node(
             candidate_number=candidate_number,
             refusal=refusal,
             dependency=(_the_entry_blamed(candidate, state.evidence.dependencies)
-                        if somebody_elses else None)
+                        if somebody_elses else None),
+            deployed_again=deployed_again
         ),
         publisher
     )

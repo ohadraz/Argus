@@ -11,7 +11,14 @@ from typing import ClassVar, Final, Literal
 
 from core import UuidStr
 from evidence_contract import FlagChange, RecordedPlacement, ServiceDependency
-from mitigation_contract import ActionType, Platform, Refusal, Undone, Verdict
+from mitigation_contract import (
+    ActionType,
+    DeployedAgain,
+    Platform,
+    Refusal,
+    Undone,
+    Verdict,
+)
 
 from incident_events.event import Event, stored_kind_of
 from incident_events.investigation import RetrievalUnanswered
@@ -298,6 +305,10 @@ class ActionRefused(Event):
     # incident's own included. Absent for every other refusal. The page links
     # it, which is where a reader sees when the subject frees.
     open_in: UuidStr | None = None
+    # The revision the candidate blames and the one that runs, where the refusal is that
+    # another was deployed since the incident began: whether to go back twice or forward
+    # is a person's to choose between the two. Absent for every other refusal.
+    deployed_again: DeployedAgain | None = None
 
 
 class ActionRecommended(Event):

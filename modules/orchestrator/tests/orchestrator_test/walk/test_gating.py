@@ -23,7 +23,7 @@ follows is decided one node further on, in one place.
 from __future__ import annotations
 
 import logging
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import TypedDict, Unpack
 from unittest.mock import MagicMock, create_autospec
 
@@ -32,6 +32,7 @@ from argus_testkit import Assertion, Scenario, all_of, calling, one_record_was_l
 from core import parse_iso
 from core.models import Alert, IncidentStatus
 from evidence_contract import (
+    ChangeEvent,
     DeploymentChanges,
     FileRead,
     FlagChange,
@@ -57,6 +58,7 @@ from mitigation_contract import (
     ActionType,
     Attempt,
     Circumstances,
+    DeployedAgain,
     DiscardCacheEntries,
     FlagUndo,
     Refusal,
@@ -631,6 +633,54 @@ def test_a_candidate_naming_a_flag_somebody_has_put_back_is_said_to_be_that(
                 some_candidate, why_it_was_refused(Refusal.FLAG_ALREADY_PUT_BACK),
                 record_outcome)
         ))
+
+
+@pytest.mark.unit
+def test_a_rollback_refused_for_a_later_deploy_names_the_blamed_revision_and_the_running_one(
+    record_outcome: MagicMock
+) -> None:
+    # A person chooses between going back twice and going forward, and cannot from a line
+    # that says only that something else was deployed.
+    published: list[IncidentEvent] = []
+    the_onset = datetime(2026, 9, 22, 9, 15, tzinfo=UTC)
+    the_blamed, the_running = "a" * 40, "b" * 40
+    some_candidate = a_determined_hypothesis(a_new_id()).model_copy(
+        update={"failure_mode": FailureMode.BAD_DEPLOYMENT, "subject": the_blamed})
+
+    Scenario() \
+        .given(
+            a_gated_incident := _a_mitigating_incident(
+                about=some_candidate,
+                whose_onset_was=the_onset,
+                whose_deploys_were=[
+                    a_deployment().model_copy(update={"reference": revision, "occurred_at": at})
+                    for revision, at in ((the_blamed, the_onset),
+                                         (the_running, the_onset + timedelta(minutes=8)))
+                ]
+            )
+        ) \
+        .when(lambda: tier_gate_node(a_gated_incident,
+                                     record_outcome=record_outcome,
+                                     admit=_a_kind_argus_may_take(),
+                                     **_gated_with(publisher=published.append))) \
+        .then(all_of(
+            _the_refusal_was_published(Refusal.DEPLOYED_AGAIN_SINCE, published),
+            _the_revisions_published_are(
+                DeployedAgain(began_with=the_blamed, running=the_running), published)
+        ))
+
+
+def _the_revisions_published_are(expected: DeployedAgain,
+                                 published: list[IncidentEvent]) -> Assertion[StateDelta]:
+    def assertion(dont_care_updates: StateDelta) -> bool:
+        told = [event.deployed_again for event in published if isinstance(event, ActionRefused)]
+
+        if told != [expected]:
+            raise AssertionError(f"Expected the refusal to name [{expected}], got {told}.")
+
+        return True
+
+    return assertion
 
 
 @pytest.mark.unit
@@ -1358,6 +1408,7 @@ def _a_mitigating_incident(proposing: Action | None = None,
                            *, minutes: MinutesSinceTheOnset = MinutesSinceTheOnset.READ,
                            whose_mode_has_no_mitigation: bool = False,
                            whose_flag_record_reads: list[FlagChange] | None = None,
+                           whose_deploys_were: list[ChangeEvent] | None = None,
                            whose_onset_was: datetime | None = None
                            ) -> IncidentState:
     some_incident_id = a_new_id()
@@ -1374,7 +1425,8 @@ def _a_mitigating_incident(proposing: Action | None = None,
         cursor=CandidateCursor(hypothesis=about or a_determined_hypothesis(some_incident_id)),
         evidence=RoundEvidence(dependencies=listing or [],
                                minutes_since_the_onset=minutes,
-                               flag_changes=whose_flag_record_reads),
+                               flag_changes=whose_flag_record_reads,
+                               deployments=whose_deploys_were),
         history=WhatWasLearnt(
             attempts=already_tried or [],
             onset=(EstablishedOnset(minute=whose_onset_was,

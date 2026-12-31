@@ -37,6 +37,7 @@ from mitigation_contract import (
     REVERT_FEATURE_FLAG,
     ROLL_BACK_DEPLOYMENT,
     SCALE_OUT,
+    DeployedAgain,
     Refusal,
     Undone,
     Verdict,
@@ -627,6 +628,32 @@ def test_a_claim_refused_for_an_open_subject_says_whose_the_other_change_is(
                                 f"{appended}"),
             the_only_line_names_the_incident(names),
             the_lines_are_credited_to([ARGUS])
+        ))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("deployed_again", "appended"), [
+    pytest.param(DeployedAgain(began_with="2222222", running="3333333"),
+                 " - [2222222] is blamed, and [3333333] is running", id="both-named"),
+    pytest.param(None, "", id="neither-kept")
+])
+def test_a_rollback_refused_for_a_later_deploy_says_which_two_revisions(
+    deployed_again: DeployedAgain | None, appended: str
+) -> None:
+    some_refusal = ActionRefused(
+        incident_id=THE_REFUSING_INCIDENT,
+        hypothesis_id=new_id(),
+        candidate_number=SOME_CANDIDATE_NUMBER,
+        refusal=Refusal.DEPLOYED_AGAIN_SINCE,
+        deployed_again=deployed_again
+    )
+
+    Scenario() \
+        .given(some_refusal) \
+        .when(lambda: build_narration([some_refusal])) \
+        .then(the_only_line_says(
+            f"Refused to act on {SOME_CANDIDATE_SAID_AS} - "
+            f"{why_it_was_refused(Refusal.DEPLOYED_AGAIN_SINCE)}{appended}"
         ))
 
 

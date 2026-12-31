@@ -34,12 +34,14 @@ from mitigation import (
     RestartServiceStrategy,
     ScaleOutStrategy,
     Strategies,
+    deployed_again_since,
     propose_action,
     why_no_mitigation_answers,
 )
 from mitigation.strategies import DEFAULT_STRATEGIES, NO_MITIGATION_BECAUSE
 from mitigation_contract import (
     Circumstances,
+    DeployedAgain,
     DiscardCacheEntries,
     FlagUndo,
     PinAutoscaler,
@@ -1890,6 +1892,74 @@ class _StandInStrategy:
                 dont_care_hypothesis: Hypothesis,
                 dont_care_circumstances: Circumstances) -> Action | Refusal:
         return self._answering
+
+
+THE_BLAMED = "2222222"
+THE_ONE_RUNNING = "3333333"
+_EVERY_MODE_A_ROLLBACK_ANSWERS = pytest.mark.parametrize("mode", [
+    FailureMode.BAD_DEPLOYMENT, FailureMode.CONFIG_INDUCED_FAILURE,
+    FailureMode.IN_FLIGHT_COMPATIBILITY_BREAK, FailureMode.OUTPUT_QUALITY_DEGRADATION
+])
+
+
+@pytest.mark.unit
+@_EVERY_MODE_A_ROLLBACK_ANSWERS
+@pytest.mark.parametrize("subject", [THE_BLAMED, "the build that went out before it failed"],
+                         ids=["the candidate names it", "only its minute says it"])
+def test_nothing_is_rolled_back_where_another_revision_was_deployed_since_the_incident_began(
+    subject: str, mode: FailureMode
+) -> None:
+    # The platform goes back from the newest, so what a person deployed as a repair would
+    # be taken away for the very revision that is blamed.
+    Scenario() \
+        .given(
+            blaming_the_first := a_hypothesis_blaming(mode, subject=subject),
+            deployed_twice := Circumstances(
+                service=SOME_SERVICE_THE_ALERT_NAMES, flag_changes=NO_FLAGS_CHANGED,
+                deployments=[_a_deploy_of(THE_BLAMED, BEFORE_THE_ONSET),
+                             _a_deploy_of(THE_ONE_RUNNING, AFTER_THE_ONSET)],
+                onset=THE_ONSET
+            )
+        ) \
+        .when(lambda: (propose_action(blaming_the_first, deployed_twice),
+                       deployed_again_since(blaming_the_first, deployed_twice))) \
+        .then(the_answer_was((
+            Refusal.DEPLOYED_AGAIN_SINCE,
+            DeployedAgain(began_with=THE_BLAMED, running=THE_ONE_RUNNING)
+        )))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("deployed", "subject", "onset", "readings_stop"), [
+    pytest.param([(THE_BLAMED, BEFORE_THE_ONSET)], "", THE_ONSET, False,
+                 id="the blamed is the newest"),
+    pytest.param([(THE_BLAMED, BEFORE_THE_ONSET), (THE_BLAMED, AFTER_THE_ONSET)], "",
+                 THE_ONSET, False, id="the same revision again"),
+    pytest.param([(THE_ONE_RUNNING, BEFORE_THE_ONSET), (THE_BLAMED, AFTER_THE_ONSET)],
+                 THE_BLAMED, THE_ONSET, False, id="the blamed landed after the first bad minute"),
+    pytest.param([(THE_BLAMED, AFTER_THE_ONSET)], "", THE_ONSET, False,
+                 id="nothing by the onset was read"),
+    pytest.param([(THE_ONE_RUNNING, BEFORE_THE_ONSET), (THE_BLAMED, AFTER_THE_ONSET)], "",
+                 THE_ONSET, True, id="the readings stop at the onset"),
+    pytest.param([(THE_BLAMED, BEFORE_THE_ONSET), (THE_ONE_RUNNING, AFTER_THE_ONSET)], "",
+                 None, False, id="nothing dates the incident"),
+    pytest.param([], "", THE_ONSET, False, id="no deploy was read")
+])
+def test_a_rollback_stands_where_nothing_says_a_later_revision_runs(
+    deployed: list[tuple[str, str]], subject: str, onset: datetime | None,
+    *, readings_stop: bool
+) -> None:
+    Scenario() \
+        .given(
+            blaming_a_deploy := a_hypothesis_blaming(FailureMode.BAD_DEPLOYMENT,
+                                                     subject=subject or "a build")
+        ) \
+        .when(lambda: propose_action(blaming_a_deploy, Circumstances(
+            service=SOME_SERVICE_THE_ALERT_NAMES, flag_changes=NO_FLAGS_CHANGED,
+            deployments=[_a_deploy_of(revision, at) for revision, at in deployed],
+            onset=onset, readings_stop_at_the_onset=readings_stop
+        ))) \
+        .then(_it_rolls_back(SOME_SERVICE_THE_ALERT_NAMES))
 
 
 def _a_deploy_of(revision: str, at: str) -> ChangeEvent:

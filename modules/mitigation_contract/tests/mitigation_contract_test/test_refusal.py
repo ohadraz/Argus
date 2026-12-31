@@ -28,6 +28,9 @@ from mitigation_contract import Refusal, why_it_was_refused
     (Refusal.FLAG_CHANGED_ONLY_SINCE,
      "the flag the candidate names was read as changing only after the incident began, "
      "so undoing it is left to a person"),
+    (Refusal.DEPLOYED_AGAIN_SINCE,
+     "another revision was deployed after the incident began, so a rollback would return "
+     "the service to the one the candidate blames"),
     (Refusal.FLAG_HISTORY_NOT_READ,
      "the history of the flags could not be read, so undoing the change the candidate "
      "names is left to a person"),
@@ -69,7 +72,7 @@ from mitigation_contract import Refusal, why_it_was_refused
      "place, so it was left alone")
 ], ids=["no-mitigation-proposed", "named-change-not-recorded",
         "carried-by-several-deploys", "flag-already-put-back",
-        "flag-changed-only-since",
+        "flag-changed-only-since", "deployed-again-since",
         "flag-history-not-read", "deploy-history-not-read", "neither-history-read",
         "placement-not-read",
         "somebody-elses-service", "would-undo-a-meant-change", "not-a-generic-mitigation",

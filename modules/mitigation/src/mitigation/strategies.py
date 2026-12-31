@@ -40,6 +40,7 @@ from investigation_contract import FailureMode, Hypothesis
 from mitigation_contract import (
     Action,
     Circumstances,
+    DeployedAgain,
     DiscardCacheEntries,
     FlagUndo,
     PinAutoscaler,
@@ -67,6 +68,7 @@ __all__ = [
     "ScaleOutStrategy",
     "Strategies",
     "UndoTheRecordedChangeStrategy",
+    "deployed_again_since",
     "Reasons",
     "why_no_mitigation_answers"
 ]
@@ -220,23 +222,29 @@ class RollBackDeploymentStrategy:
     Which revision to return to is named nowhere here, because nothing at this
     layer could name it honestly: a deployment history lives with the platform,
     behind the write tier, and a strategy inventing an entry would be
-    inventing a state to ship.
+    inventing a state to ship. The platform goes back from the newest, so where
+    that is not the one blamed there is nothing to propose.
     """
 
     def propose(self,
                 hypothesis: Hypothesis,
-                circumstances: Circumstances) -> Action:
-        """The deployment to roll back - the one the incident is about.
+                circumstances: Circumstances) -> Action | Refusal:
+        """The deployment to roll back - the one the incident is about - or
+        `DEPLOYED_AGAIN_SINCE` where another was deployed since it began
+        (`deployed_again_since`).
 
-        Neither the hypothesis nor the recorded flag changes are read. What was
-        deployed is not something a flag did, and a flag that happened to move
-        while the broken revision was running is a coincidence this must not
-        act on.
+        The recorded flag changes are not read. What was deployed is not something a
+        flag did, and a flag that happened to move while the broken revision was
+        running is a coincidence this must not act on.
 
-        Always an action. A fault in what was deployed that the model found no
-        words for is still a fault in a deployment the alert names, and there is
-        nothing left for this to fail to identify.
+        An action wherever nothing says otherwise. A fault in what was deployed that
+        the model found no words for is still a fault in a deployment the alert names,
+        and one whose deploys could not be read is still the newest as far as anybody
+        knows.
         """
+        if deployed_again_since(hypothesis, circumstances) is not None:
+            return Refusal.DEPLOYED_AGAIN_SINCE
+
         return RollBackDeployment(service=circumstances.service)
 
 
@@ -723,8 +731,37 @@ def _another_record_holds_it(hypothesis: Hypothesis,
             or bool(the_diffs_that_carry(hypothesis, _the_files_changed(circumstances))))
 
 
+def deployed_again_since(hypothesis: Hypothesis,
+                         circumstances: Circumstances) -> DeployedAgain | None:
+    """The revision the incident is put down to and the one that runs, where they differ
+    and the one that runs was deployed once the incident had begun - or `None`.
+
+    What it is put down to is the newest recorded deploy the candidate names, and
+    where it names none the newest made by the end of the onset. `None` where nothing
+    says which that is, nothing dates the incident, or its own is the one deployed since:
+    a deploy is dated as it lands, which can be after the first minute it broke. Where
+    the readings stop at the onset only a candidate's own word says it, since what ended
+    them may have come after that minute.
+    """
+    deploys = _the_deploys_read(circumstances)
+    end = _the_end_of_its_onset(circumstances)
+
+    if not deploys or end is None or deploys[-1].occurred_at <= end:
+        return None
+
+    named = [deploy for deploy in deploys if names_the_change(hypothesis, deploy.reference)]
+    by_the_onset = ([] if circumstances.readings_stop_at_the_onset else
+                    [deploy for deploy in deploys if deploy.occurred_at <= end])
+    blamed = named or by_the_onset
+
+    if not blamed or blamed[-1].reference == deploys[-1].reference:
+        return None
+
+    return DeployedAgain(began_with=blamed[-1].reference, running=deploys[-1].reference)
+
+
 def _the_deploys_read(circumstances: Circumstances) -> Sequence[ChangeEvent]:
-    """The recorded deploys, none where their history could not be read: what follows
+    """The recorded deploys, oldest first, none where their history could not be read: what follows
     from its going unread is said once, in `_why_no_change_is_undone`."""
     return circumstances.deployments or ()
 

@@ -81,6 +81,27 @@ would make the sentence a human reads about a rolled-back code deploy false.
 - **THEN** it is refused before anything is changed, and no mitigation is
   recorded as taken
 
+### Requirement: Nothing is rolled back where another revision was deployed since
+The platform returns to the deployment before the newest. Where the newest was deployed
+after the incident began and is not the revision the incident is put down to, a rollback
+would take away what may be somebody's repair and return the service to the one that is
+blamed. The system SHALL then propose no action, and SHALL record a refusal of its own
+naming both revisions, so that a person chooses between going back twice and going forward.
+The revision an incident is put down to SHALL be the newest recorded deployment the candidate
+names, and where it names none the newest made by the end of the onset. Where the deployments
+could not be read, nothing dates the incident, or nothing says which revision it is put down
+to, the rollback SHALL be proposed as it otherwise is.
+
+#### Scenario: Somebody deployed again in the middle of the incident
+- **GIVEN** a revision R2 deployed before the onset and blamed, and R3 deployed after it
+- **WHEN** a rollback would answer the candidate
+- **THEN** nothing is rolled back, and the refusal says that R2 is blamed and R3 is running
+
+#### Scenario: The blamed revision was deployed again
+- **GIVEN** a revision deployed before the onset, and the same revision again after it
+- **WHEN** a rollback answers the candidate
+- **THEN** it is proposed
+
 ### Requirement: The revision to return to is the platform's to resolve
 The system SHALL name only the service when proposing a rollback, and the
 tier performing it SHALL resolve which revision to return to - the deployment
@@ -88,9 +109,9 @@ before the running one, a run of history entries of one revision being one
 deployment. Where the running revision appears earlier in the history, the
 rollback SHALL be refused as having nothing earlier to return to, since the
 newest run is itself a return. The walk does carry the deploy history, as
-vendor-neutral change events, and the corruption strategy reads it - but only to
-ask whether the candidate names a recorded deployment, never which entry to
-return to (`corruption-mitigation-choice`). The platform's history entries, and
+vendor-neutral change events, and both the rollback and the corruption strategy read
+it - but only to ask whether the candidate names a recorded deployment and whether
+another was deployed since, never which entry to return to (`corruption-mitigation-choice`). The platform's history entries, and
 which of them precedes the running one, are read only in the tier, so an action
 naming a revision would be naming one nothing above the tier could resolve. A
 commit found in a diff is not necessarily a revision this application ever ran,

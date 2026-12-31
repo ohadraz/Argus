@@ -118,8 +118,10 @@ from mitigation_contract.planned import (
 )
 from mitigation_contract.refusal import (
     RECOMMENDED_RATHER_THAN_TAKEN,
+    DeployedAgain,
     Refusal,
     an_incident_said_short,
+    which_revisions,
     whose_open_change,
     why_it_was_refused,
 )
@@ -225,6 +227,7 @@ __all__ = [
     "DeploymentRef",
     "DeploymentRestored",
     "DeploymentRollbackUndo",
+    "DeployedAgain",
     "DiscardCacheEntries",
     "FlagState",
     "FlagUndo",
@@ -295,6 +298,7 @@ __all__ = [
     "what_was_not_done",
     "what_was_tried",
     "whether_it_can_be_put_back",
+    "which_revisions",
     "whose_open_change",
     "whose_sync_is_stopped_for",
     "why_it_was_refused",

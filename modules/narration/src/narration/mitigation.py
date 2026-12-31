@@ -32,6 +32,7 @@ from mitigation_contract import (
     an_action_said,
     to_the_card,
     what_the_action_does,
+    which_revisions,
     whose_open_change,
     why_it_was_refused,
 )
@@ -236,6 +237,9 @@ def _said_of_action_refused(event: ActionRefused) -> Said:
     # the sentence before this has no event to name an incident from.
     if event.refusal is Refusal.SUBJECT_ALREADY_OPEN:
         text += whose_open_change(event.open_in, event.incident_id)
+
+    if event.refusal is Refusal.DEPLOYED_AGAIN_SINCE:
+        text += which_revisions(event.deployed_again)
 
     return Said(who=who, text=text, emphasis=emphasis)
 

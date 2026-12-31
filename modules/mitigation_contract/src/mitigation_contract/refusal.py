@@ -28,6 +28,8 @@ from __future__ import annotations
 from enum import StrEnum
 from typing import Final
 
+from pydantic import BaseModel, ConfigDict
+
 
 class Refusal(StrEnum):
     """What stopped Argus taking a proposed action - at the gate, or at the
@@ -77,6 +79,10 @@ class Refusal(StrEnum):
     # `NAMED_CHANGE_NOT_RECORDED`: the record holds the flag, and a reader sent to look
     # for a missing change would find one.
     FLAG_CHANGED_ONLY_SINCE = "flag-changed-only-since"
+    # A rollback answers the candidate, and what runs is a revision deployed since the
+    # incident began: the platform goes back from the newest, so it would take that one
+    # away, which may hold a repair, and return the service to the one that is blamed.
+    DEPLOYED_AGAIN_SINCE = "deployed-again-since"
     # The cause is known and the fault is in a service another company runs, which
     # nothing Argus may do reaches. Another silence that reaches the gate with
     # no action, and a different thing to say to whoever picks the incident up:
@@ -196,6 +202,11 @@ _WHY_IT_WAS_REFUSED = {
     Refusal.FLAG_CHANGED_ONLY_SINCE: "the flag the candidate names was read as changing only "
                                      "after the incident began, so undoing it is left to a "
                                      "person",
+    # Which two revisions differs per event, and narration says it after this
+    # (`which_revisions`): a person chooses between going back twice and going forward.
+    Refusal.DEPLOYED_AGAIN_SINCE: "another revision was deployed after the incident began, so "
+                                  "a rollback would return the service to the one the "
+                                  "candidate blames",
     # Said as what it is rather than as an absence. These two are Argus having
     # understood the incident and taking nothing for it - a reader who took
     # either for a thin investigation would go looking for evidence instead of
@@ -254,6 +265,16 @@ _WHY_IT_WAS_REFUSED = {
 _SHORT_INCIDENT_ID: Final = 8
 
 
+class DeployedAgain(BaseModel):
+    """Two revisions of a service: the one an incident is put down to, and the one
+    deployed since that runs now."""
+
+    model_config = ConfigDict(frozen=True)
+
+    began_with: str
+    running: str
+
+
 def why_it_was_refused(refusal: Refusal) -> str:
     """The sentence every reader says one refusal in.
 
@@ -280,6 +301,13 @@ def whose_open_change(open_in: str | None, refused_in: str) -> str:
         return " - this incident's own, from earlier"
 
     return f" - incident {an_incident_said_short(open_in)}'s"
+
+
+def which_revisions(deployed: DeployedAgain | None) -> str:
+    """What is said after a `DEPLOYED_AGAIN_SINCE` refusal's sentence: the revision the
+    incident began with and the one that runs, or nothing where neither was kept."""
+    return ("" if deployed is None else
+            f" - [{deployed.began_with}] is blamed, and [{deployed.running}] is running")
 
 
 def an_incident_said_short(incident_id: str) -> str:
