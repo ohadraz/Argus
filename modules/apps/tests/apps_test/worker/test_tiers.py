@@ -36,17 +36,18 @@ SOME_SERVICE = "payments"
 @pytest.mark.parametrize(("asked_through", "the_tool_asked"), [
     # Swapped, a deployment searching by name alone asks for the index on every
     # search and is refused every time.
-    pytest.param(lambda code_fix: code_fix.search(SOME_QUERY, SOME_REF, service=SOME_SERVICE),
+    pytest.param(lambda code_fix: code_fix.readers.search(SOME_QUERY, SOME_REF,
+                                                          service=SOME_SERVICE),
                  call.search_repository(SOME_QUERY, SOME_REF, service=SOME_SERVICE),
                  id="searching-by-name"),
-    pytest.param(lambda code_fix: code_fix.search_by_meaning(SOME_DESCRIPTION, SOME_REF,
-                                                             service=SOME_SERVICE),
+    pytest.param(lambda code_fix: code_fix.readers.search_by_meaning(SOME_DESCRIPTION, SOME_REF,
+                                                                     service=SOME_SERVICE),
                  call.search_repository_by_meaning(SOME_DESCRIPTION, SOME_REF,
                                                    service=SOME_SERVICE),
                  id="searching-by-meaning"),
     # Swapped, every file is read at a sentence about the index, and the model is
     # told a commit's hash as what has to be said of the index.
-    pytest.param(lambda code_fix: code_fix.index_notice(SOME_REF, service=SOME_SERVICE),
+    pytest.param(lambda code_fix: code_fix.readers.index_notice(SOME_REF, service=SOME_SERVICE),
                  call.get_repository_index_freshness(SOME_REF, service=SOME_SERVICE),
                  id="what-is-said-of-the-index"),
     pytest.param(lambda code_fix: code_fix.branch_head(SOME_BRANCH, service=SOME_SERVICE),

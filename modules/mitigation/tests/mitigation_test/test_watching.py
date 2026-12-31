@@ -2,10 +2,10 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta
 from typing import NamedTuple, Protocol, TypedDict, Unpack, cast
-from unittest.mock import MagicMock, create_autospec
+from unittest.mock import MagicMock, call, create_autospec
 
 import pytest
 from anomaly import AnomalyThresholds
@@ -26,27 +26,22 @@ from evidence_contract import AlertRuleStanding, MetricBucket, RuleReading, Serv
 from incident_events import (
     AwaitingRecovery,
     IncidentEvent,
-    Narrator,
     Publisher,
     RecoveryChecked,
     RetrievalUnanswered,
 )
 from investigation_contract import EstablishedOnset, HowTheMinuteIsKnown
-from mitigation import Verdict
+from mitigation import Action, IncidentWaitedOn, Verdict
 from mitigation.arriving import Arrival, HasArrived, an_action_in_force_at_once
 from mitigation.settings import MitigationSettings
+from mitigation.tier_ports import MetricsFetcher, RuleReader
+from mitigation.waiting import Watched, WatchingWith
 from mitigation.watching import (
     LONGEST_WATCHED_BY_A_RULE,
     Settled,
     what_watching_the_service_settled,
 )
-from mitigation_contract import (
-    DISCARD_CACHE_ENTRIES,
-    RESTART_SERVICE,
-    REVERT_FEATURE_FLAG,
-    ROLL_BACK_DEPLOYMENT,
-    ActionType,
-)
+from mitigation_contract import DiscardCacheEntries, RollBackDeployment
 
 from mitigation_test.framework.builders import (
     ACTION_TIME,
@@ -75,6 +70,8 @@ from mitigation_test.framework.builders import (
     a_window_where_memory_never_fell,
     a_window_where_memory_was_reclaimed,
     a_window_whose_readings_return_at,
+    an_action_restarting,
+    an_action_setting,
     an_arrival_answering,
     wanted_all_along,
 )
@@ -167,59 +164,273 @@ class _AReadThatFailed(Exception):
 _NOT_LATE = 0
 
 
-class _WatchedWith(TypedDict):
-    """What the watch is handed in every case beside its readings, the action's
-    arrival and the clock it reads by."""
-
-    sleep: Sleep
-    still_wanted: StillWanted
-    settings: MitigationSettings
-    reporting_lag_minutes: int
-    thresholds: AnomalyThresholds
-    action_type: ActionType
-    a_dependency_was_restarted: bool
-    acted_from: datetime
-    narrator: Narrator
-    onset: datetime | None
-    read_the_rule: Callable[[], AlertRuleStanding] | None
-    incident_began: EstablishedOnset | None
+# The service the incident is on, and what was done for it: one action of each kind that a
+# case here is about, and the same restart made of another service than that one.
+_SOME_SERVICE = "some-service"
+_A_FLAG_REVERT = an_action_setting("some-flag", enabled=False)
+_A_ROLLBACK = RollBackDeployment(service=_SOME_SERVICE)
+_A_RESTART = an_action_restarting(_SOME_SERVICE)
+_A_DEPENDENCY_RESTARTED = an_action_restarting("a-dependency-of-it")
+_A_DISCARD = DiscardCacheEntries(service=_SOME_SERVICE, keys=("some-key",))
 
 
 class _Instead(TypedDict, total=False):
-    """Any of `_WatchedWith`, named by a case that watches with it instead."""
+    """Any of what a case watches with, beside its readings, the action's arrival and
+    the clock it reads by, named by a case that watches with it instead."""
 
     sleep: Sleep
     still_wanted: StillWanted
     settings: MitigationSettings
     reporting_lag_minutes: int
     thresholds: AnomalyThresholds
-    action_type: ActionType
-    a_dependency_was_restarted: bool
+    action: Action
     acted_from: datetime
-    narrator: Narrator
+    publisher: Publisher
     onset: datetime | None
-    read_the_rule: Callable[[], AlertRuleStanding] | None
+    read_the_rule: _ReadTheRule | None
     incident_began: EstablishedOnset | None
 
 
-def _watched_with(**instead: Unpack[_Instead]) -> _WatchedWith:
+# What the watch is handed: what it watches, and what it watches it with.
+type _Handed = tuple[Watched, WatchingWith]
+
+
+def _watched_with(fetch_metrics: _ReadTheService,
+                  has_arrived: HasArrived,
+                  *,
+                  now: Now,
+                  sleep: Sleep = dont_care_sleep,
+                  still_wanted: StillWanted | None = None,
+                  settings: MitigationSettings | None = None,
+                  reporting_lag_minutes: int = _NOT_LATE,
+                  thresholds: AnomalyThresholds | None = None,
+                  action: Action = _A_FLAG_REVERT,
+                  acted_from: datetime = _CLAIMED_AT,
+                  publisher: Publisher | None = None,
+                  onset: datetime | None = None,
+                  read_the_rule: _ReadTheRule | None = None,
+                  incident_began: EstablishedOnset | None = None) -> _Handed:
     """What the watch is handed, as a case about something else needs it: a
     sleeper that takes no time, an incident wanted throughout, this suite's
     settings and thresholds, a flag revert, the claim's moment `_CLAIMED_AT`,
-    a narrator nobody listens to, and an incident whose alert stated no onset
+    a publisher nobody listens to, and an incident whose alert stated no onset
     and named no rule and which nothing dated. A case names what it watches
-    with instead."""
-    built = _WatchedWith(sleep=dont_care_sleep, still_wanted=wanted_all_along(),
-                         settings=_some_mitigation_settings(),
-                         reporting_lag_minutes=_NOT_LATE, thresholds=_some_thresholds(),
-                         action_type=REVERT_FEATURE_FLAG, a_dependency_was_restarted=False,
-                         acted_from=_CLAIMED_AT,
-                         narrator=Narrator(_SOME_INCIDENT_ID,
-                                           create_autospec(Publisher, instance=True)),
-                         onset=None, read_the_rule=None, incident_began=None)
-    built.update(instead)
+    with instead.
 
-    return built
+    `fetch_metrics` and `read_the_rule` answer whichever service and rule they are
+    asked for; the alert names a rule where one is given to read."""
+    return (
+        Watched(
+            action=action,
+            acted_from=acted_from,
+            waiting_on=IncidentWaitedOn(
+                incident_id=_SOME_INCIDENT_ID,
+                service=_SOME_SERVICE,
+                still_wanted=still_wanted or wanted_all_along(),
+                onset=onset,
+                incident_began=incident_began,
+                rule=SOME_RULE if read_the_rule is not None else None
+            )
+        ),
+        WatchingWith(
+            fetch_metrics=lambda *, service, rule: fetch_metrics(),
+            read_rule=_the_rule_read_by(read_the_rule),
+            has_arrived=has_arrived,
+            publisher=publisher or create_autospec(Publisher, instance=True),
+            settings=settings or _some_mitigation_settings(),
+            reporting_lag_minutes=reporting_lag_minutes,
+            thresholds=thresholds or _some_thresholds(),
+            now=now,
+            sleep=sleep
+        )
+    )
+
+
+def _the_rule_read_by(read_the_rule: _ReadTheRule | None) -> RuleReader:
+    """A read of whichever rule it is asked for, answered by `read_the_rule` - or, with
+    none, one that fails the case that asks it."""
+    if read_the_rule is None:
+        return cast(RuleReader, create_autospec(
+            RuleReader, instance=True,
+            side_effect=AssertionError("Expected no rule to be read, and one was.")
+        ))
+
+    return lambda rule, /, *, service: read_the_rule()
+
+
+@pytest.mark.unit
+def test_the_service_the_incident_is_on_is_read_for_the_rule_that_paged() -> None:
+    # On the rule's path the window dates the recovery, and the minute it should
+    # date is the one the rule's own series came back in. Read without the rule,
+    # the window carries the five fixed series alone, and on an incident only
+    # that series departed in the minute recorded is one nothing was wrong in -
+    # so the read is for the rule. And of the service the alert is about, which is
+    # not always the one acted on: a dependency restarted for this incident is
+    # judged by whether this service came back.
+    fetch_metrics: MagicMock = create_autospec(
+        MetricsFetcher, instance=True, return_value=a_recovered_window()
+    )
+
+    Scenario() \
+        .given(
+            handed := _handed_reading_through(fetch_metrics, _reading_the_rule_stopped(),
+                                              rule=SOME_RULE)
+        ) \
+        .when(
+            lambda: what_watching_the_service_settled(*handed)
+        ) \
+        .then(
+            _the_service_was_read_for(fetch_metrics, _SOME_SERVICE, SOME_RULE)
+        )
+
+
+@pytest.mark.unit
+def test_the_rule_that_paged_is_read_by_its_name() -> None:
+    # The process holds one way to read rules for every incident, and which rule
+    # this one is about is the alert's.
+    read_rule = _reading_the_rule_stopped()
+
+    Scenario() \
+        .given(
+            handed := _handed_reading_through(_metrics_of_a_service_that_recovered(), read_rule,
+                                              rule=SOME_RULE)
+        ) \
+        .when(
+            lambda: what_watching_the_service_settled(*handed)
+        ) \
+        .then(
+            _the_rule_read_was(read_rule, SOME_RULE, _SOME_SERVICE)
+        )
+
+
+@pytest.mark.unit
+def test_an_alert_naming_no_rule_has_no_rule_read() -> None:
+    # The process holds a way to read rules for every incident; an alert that named
+    # none is judged without one.
+    read_rule = _reading_the_rule_stopped()
+
+    Scenario() \
+        .given(
+            handed := _handed_reading_through(_metrics_of_a_service_that_recovered(), read_rule,
+                                              rule=None)
+        ) \
+        .when(
+            lambda: what_watching_the_service_settled(*handed)
+        ) \
+        .then(
+            _the_rule_was_never_read(read_rule)
+        )
+
+
+@pytest.mark.unit
+def test_what_the_watch_says_is_published_for_the_incident_it_waits_on() -> None:
+    published = _a_page_listening()
+
+    Scenario() \
+        .when(
+            lambda: what_watching_the_service_settled(*_watched_with(
+                _metrics_reading(a_recovered_window()),
+                an_action_in_force_at_once,
+                publisher=published.append,
+                now=a_clock_frozen_at(ACTION_TIME)
+            ))
+        ) \
+        .then(
+            _every_line_was_of(published, _SOME_INCIDENT_ID)
+        )
+
+
+def _handed_reading_through(fetch_metrics: MagicMock,
+                            read_rule: MagicMock,
+                            *,
+                            rule: str | None) -> _Handed:
+    """What the watch is handed for an alert that named `rule`, reading the service and
+    its rule through these two, so a case can say what each was asked for."""
+    watched, using = _watched_with(_metrics_nobody_reads, an_action_in_force_at_once,
+                                   now=a_clock_frozen_at(ACTION_TIME))
+
+    return (replace(watched, waiting_on=replace(watched.waiting_on, rule=rule)),
+            replace(using, fetch_metrics=fetch_metrics, read_rule=read_rule))
+
+
+def _metrics_of_a_service_that_recovered() -> MagicMock:
+    fetch_metrics: MagicMock = create_autospec(MetricsFetcher, instance=True,
+                                               return_value=a_recovered_window())
+
+    return fetch_metrics
+
+
+def _reading_the_rule_stopped() -> MagicMock:
+    """A read of a rule that stopped firing over the time since the change."""
+    read_rule: MagicMock = create_autospec(
+        RuleReader, instance=True,
+        return_value=_a_rule_standing(service_is=ServiceUnderRule.NORMAL,
+                                      evaluated_at=_AN_EVALUATION_SINCE_THE_CHANGE)
+    )
+
+    return read_rule
+
+
+def _the_service_was_read_for(fetch_metrics: MagicMock,
+                              service: str,
+                              rule: str) -> Assertion[Settled]:
+    """That every read of the metrics was of this service, for this rule."""
+    def assertion(dont_care_answer: Settled) -> bool:
+        expected = {"service": service, "rule": rule}
+        asked = [read.kwargs for read in fetch_metrics.call_args_list]
+        if not asked or any(keywords != expected for keywords in asked):
+            raise AssertionError(
+                f"Expected every read of the metrics to be made as {expected}, got {asked}."
+            )
+
+        return True
+
+    return assertion
+
+
+def _the_rule_read_was(read_rule: MagicMock, expected: str,
+                       service: str) -> Assertion[Settled]:
+    """The rule's standing read once, by the rule's name and for the service the
+    incident is on - `call_args_list` compared directly, since a mock's own
+    `assert_*` says less of what it got."""
+    def assertion(dont_care_answer: Settled) -> bool:
+        if read_rule.call_args_list != [call(expected, service=service)]:
+            raise AssertionError(
+                f"Expected the standing of rule [{expected}] read once for [{service}], got "
+                f"{read_rule.call_args_list}."
+            )
+
+        return True
+
+    return assertion
+
+
+def _the_rule_was_never_read(read_rule: MagicMock) -> Assertion[Settled]:
+    def assertion(dont_care_answer: Settled) -> bool:
+        if read_rule.call_count:
+            raise AssertionError(
+                f"Expected no rule to be read for an alert that named none, and "
+                f"one was read {read_rule.call_count} times."
+            )
+
+        return True
+
+    return assertion
+
+
+def _every_line_was_of(published: list[IncidentEvent], incident_id: str) -> Assertion[Settled]:
+    def assertion(dont_care_answer: Settled) -> bool:
+        told_of = {event.incident_id for event in published}
+
+        if told_of != {incident_id}:
+            raise AssertionError(
+                f"Expected what the watch says published for the incident [{incident_id}] "
+                f"alone, got it published for {told_of or 'nobody'}."
+            )
+
+        return True
+
+    return assertion
 
 
 @pytest.mark.unit
@@ -229,12 +440,11 @@ def test_a_service_that_returns_to_baseline_confirms_the_hypothesis() -> None:
             the_service_recovers := a_recovered_window()
         ) \
         .when(
-            lambda: what_watching_the_service_settled(
+            lambda: what_watching_the_service_settled(*_watched_with(
                 _metrics_reading(the_service_recovers),
                 an_action_in_force_at_once,
-                **_watched_with(),
                 now=a_clock_frozen_at(ACTION_TIME)
-            )
+            ))
         ) \
         .then(
             _the_verdict_is(Verdict.CONFIRMED)
@@ -254,12 +464,11 @@ def test_a_service_still_departing_when_the_time_allowed_runs_out_is_refuted() -
             the_service_never_recovers := a_still_failing_window()
         ) \
         .when(
-            lambda: what_watching_the_service_settled(
+            lambda: what_watching_the_service_settled(*_watched_with(
                 _metrics_reading(the_service_never_recovers),
                 an_action_in_force_at_once,
-                **_watched_with(),
                 now=a_clock_that_runs_out_after_one_look(ACTION_TIME)
-            )
+            ))
         ) \
         .then(all_of(
             _the_verdict_is(Verdict.REFUTED),
@@ -276,12 +485,12 @@ def test_an_action_withdrawn_mid_wait_reaches_no_verdict() -> None:
     # evidence against a hypothesis that was never tested.
     Scenario() \
         .when(
-            lambda: what_watching_the_service_settled(
+            lambda: what_watching_the_service_settled(*_watched_with(
                 _metrics_reading(a_still_failing_window()),
                 an_action_in_force_at_once,
-                **_watched_with(still_wanted=_ended_before_the_first_look()),
+                still_wanted=_ended_before_the_first_look(),
                 now=a_clock_frozen_at(ACTION_TIME)
-            )
+            ))
         ) \
         .then(all_of(
             _the_verdict_is(Verdict.STOPPED),
@@ -301,12 +510,12 @@ def test_a_withdrawn_wait_ends_at_its_next_look_rather_than_at_the_deadline() ->
             fetch_metrics := _metrics_that_never_recover()
         ) \
         .when(
-            lambda: what_watching_the_service_settled(
+            lambda: what_watching_the_service_settled(*_watched_with(
                 fetch_metrics,
                 an_action_in_force_at_once,
-                **_watched_with(still_wanted=_ended_during_the_first_look()),
+                still_wanted=_ended_during_the_first_look(),
                 now=a_clock_frozen_at(ACTION_TIME)
-            )
+            ))
         ) \
         .then(
             _the_service_was_looked_at(fetch_metrics, times=1)
@@ -323,13 +532,13 @@ def test_a_wait_withdrawn_before_its_first_look_announces_nothing_and_looks_at_n
             published := _a_page_listening()
         ) \
         .when(
-            lambda: what_watching_the_service_settled(
+            lambda: what_watching_the_service_settled(*_watched_with(
                 fetch_metrics,
                 an_action_in_force_at_once,
-                **_watched_with(still_wanted=_ended_before_the_first_look(),
-                                narrator=Narrator(_SOME_INCIDENT_ID, published.append)),
+                still_wanted=_ended_before_the_first_look(),
+                publisher=published.append,
                 now=a_clock_frozen_at(ACTION_TIME)
-            )
+            ))
         ) \
         .then(all_of(
             _the_verdict_is(Verdict.STOPPED),
@@ -349,13 +558,13 @@ def test_a_wait_withdrawn_while_the_service_is_being_read_says_nothing_about_the
             published := _a_page_listening()
         ) \
         .when(
-            lambda: what_watching_the_service_settled(
+            lambda: what_watching_the_service_settled(*_watched_with(
                 the_stop.while_reading_the_service(a_still_failing_window()),
                 an_action_in_force_at_once,
-                **_watched_with(still_wanted=the_stop.still_wanted,
-                                narrator=Narrator(_SOME_INCIDENT_ID, published.append)),
+                still_wanted=the_stop.still_wanted,
+                publisher=published.append,
                 now=a_clock_frozen_at(ACTION_TIME)
-            )
+            ))
         ) \
         .then(all_of(
             _the_verdict_is(Verdict.STOPPED),
@@ -373,17 +582,17 @@ def test_a_wait_withdrawn_while_the_rule_is_being_read_says_nothing_about_the_wa
             published := _a_page_listening()
         ) \
         .when(
-            lambda: what_watching_the_service_settled(
+            lambda: what_watching_the_service_settled(*_watched_with(
                 _metrics_reading(a_still_failing_window()),
                 an_action_in_force_at_once,
-                **_watched_with(still_wanted=the_stop.still_wanted,
-                                narrator=Narrator(_SOME_INCIDENT_ID, published.append),
-                                read_the_rule=the_stop.while_reading_the_rule(_a_rule_standing(
-                                    service_is=ServiceUnderRule.NOT_NORMAL,
-                                    evaluated_at=ACTION_TIME + _A_MINUTE
-                                ))),
+                still_wanted=the_stop.still_wanted,
+                publisher=published.append,
+                read_the_rule=the_stop.while_reading_the_rule(_a_rule_standing(
+                    service_is=ServiceUnderRule.NOT_NORMAL,
+                    evaluated_at=ACTION_TIME + _A_MINUTE
+                )),
                 now=a_clock_frozen_at(ACTION_TIME)
-            )
+            ))
         ) \
         .then(all_of(
             _the_verdict_is(Verdict.STOPPED),
@@ -401,16 +610,16 @@ def test_a_wait_withdrawn_while_a_rule_that_measured_nothing_is_read_says_no_mor
             published := _a_page_listening()
         ) \
         .when(
-            lambda: what_watching_the_service_settled(
+            lambda: what_watching_the_service_settled(*_watched_with(
                 _metrics_reading(a_still_failing_window()),
                 an_action_in_force_at_once,
-                **_watched_with(still_wanted=the_stop.still_wanted,
-                                narrator=Narrator(_SOME_INCIDENT_ID, published.append),
-                                read_the_rule=the_stop.while_reading_the_rule(
-                                    _a_rule_that_measured_nothing()
-                                )),
+                still_wanted=the_stop.still_wanted,
+                publisher=published.append,
+                read_the_rule=the_stop.while_reading_the_rule(
+                    _a_rule_that_measured_nothing()
+                ),
                 now=a_clock_frozen_at(ACTION_TIME)
-            )
+            ))
         ) \
         .then(all_of(
             _the_verdict_is(Verdict.STOPPED),
@@ -426,11 +635,11 @@ def test_a_change_still_arriving_when_a_person_ends_the_incident_is_stopped() ->
 
     Scenario() \
         .given(has_arrived := an_arrival_answering([Arrival.STILL_ARRIVING])) \
-        .when(lambda: what_watching_the_service_settled(
+        .when(lambda: what_watching_the_service_settled(*_watched_with(
             _metrics_nobody_reads, has_arrived, now=clock.now,
-            **_watched_with(sleep=clock.sleep, still_wanted=lambda: False,
-                            action_type=ROLL_BACK_DEPLOYMENT, acted_from=ACTION_TIME)
-        )) \
+            sleep=clock.sleep, still_wanted=lambda: False,
+            action=_A_ROLLBACK, acted_from=ACTION_TIME
+        ))) \
         .then(the_answer_was(Settled(
             Verdict.STOPPED,
             "a person ended the incident before the verification wait reached a verdict"
@@ -447,12 +656,11 @@ def test_the_verdict_waits_for_a_minute_that_began_after_the_action() -> None:
             fetch_metrics := _metrics_recovering_only_after_the_action()
         ) \
         .when(
-            lambda: what_watching_the_service_settled(
+            lambda: what_watching_the_service_settled(*_watched_with(
                 fetch_metrics,
                 an_action_in_force_at_once,
-                **_watched_with(),
                 now=a_clock_frozen_at(ACTION_TIME)
-            )
+            ))
         ) \
         .then(all_of(
             _the_service_was_looked_at(fetch_metrics, times=2),
@@ -469,12 +677,12 @@ def test_a_look_with_no_minute_since_the_action_says_it_saw_none() -> None:
             published := _a_page_listening()
         ) \
         .when(
-            lambda: what_watching_the_service_settled(
+            lambda: what_watching_the_service_settled(*_watched_with(
                 _metrics_recovering_only_after_the_action(),
                 an_action_in_force_at_once,
-                **_watched_with(narrator=Narrator(_SOME_INCIDENT_ID, published.append)),
+                publisher=published.append,
                 now=a_clock_frozen_at(ACTION_TIME)
-            )
+            ))
         ) \
         .then(
             _the_looks_saw_no_minute(published, expected=(True, False))
@@ -494,12 +702,12 @@ def test_the_wait_is_announced_before_a_verdict_is_reached() -> None:
             published := _a_page_listening()
         ) \
         .when(
-            lambda: what_watching_the_service_settled(
+            lambda: what_watching_the_service_settled(*_watched_with(
                 _metrics_reading(a_recovered_window()),
                 an_action_in_force_at_once,
-                **_watched_with(narrator=Narrator(_SOME_INCIDENT_ID, published.append)),
+                publisher=published.append,
                 now=a_clock_frozen_at(ACTION_TIME)
-            )
+            ))
         ) \
         .then(
             _the_wait_was_announced(published, times=1)
@@ -516,12 +724,12 @@ def test_the_wait_says_which_minute_it_will_judge_from() -> None:
             published := _a_page_listening()
         ) \
         .when(
-            lambda: what_watching_the_service_settled(
+            lambda: what_watching_the_service_settled(*_watched_with(
                 _metrics_reading(a_recovered_window()),
                 an_action_in_force_at_once,
-                **_watched_with(narrator=Narrator(_SOME_INCIDENT_ID, published.append)),
+                publisher=published.append,
                 now=a_clock_frozen_at(ACTION_TIME)
-            )
+            ))
         ) \
         .then(
             _the_wait_will_judge_from(published, _THE_FIRST_WHOLE_MINUTE_AFTER)
@@ -538,12 +746,12 @@ def test_each_look_at_the_service_is_published_with_what_it_saw() -> None:
             published := _a_page_listening()
         ) \
         .when(
-            lambda: what_watching_the_service_settled(
+            lambda: what_watching_the_service_settled(*_watched_with(
                 _metrics_reading(a_recovered_window()),
                 an_action_in_force_at_once,
-                **_watched_with(narrator=Narrator(_SOME_INCIDENT_ID, published.append)),
+                publisher=published.append,
                 now=a_clock_frozen_at(ACTION_TIME)
-            )
+            ))
         ) \
         .then(
             _each_look_reported(published, recoveries=(True,))
@@ -586,16 +794,16 @@ def _a_flag_reverted(publish: _Publish,
     """One flag revert on the incident, watched on a clock that never runs
     out - so the looks the metrics and the rule allow are the looks taken -
     and judged by the rule that paged where `read_the_rule` is given."""
-    return what_watching_the_service_settled(
+    return what_watching_the_service_settled(*_watched_with(
         fetch_metrics,
         an_action_in_force_at_once,
-        **_watched_with(action_type=REVERT_FEATURE_FLAG,
-                        acted_from=_CLAIMED_AT,
-                        narrator=Narrator(_SOME_INCIDENT_ID, publish),
-                        onset=onset,
-                        read_the_rule=read_the_rule),
+        action=_A_FLAG_REVERT,
+        acted_from=_CLAIMED_AT,
+        publisher=publish,
+        onset=onset,
+        read_the_rule=read_the_rule,
         now=a_clock_frozen_at(ACTION_TIME)
-    )
+    ))
 
 
 def _judged_on_its_levels(publish: _Publish) -> Settled:
@@ -621,24 +829,24 @@ def _judged_on_its_sight_at_the_first_look(publish: _Publish) -> Settled:
 def _judged_on_its_receipt(publish: _Publish) -> Settled:
     """A discard on a service that publishes nothing, settled by what the
     store says it removed."""
-    return what_watching_the_service_settled(
+    return what_watching_the_service_settled(*_watched_with(
         _metrics_reading([]),
         an_action_in_force_at_once,
-        **_watched_with(action_type=DISCARD_CACHE_ENTRIES,
-                        narrator=Narrator(_SOME_INCIDENT_ID, publish),
-                        onset=THE_ONSET),
+        action=_A_DISCARD,
+        publisher=publish,
+        onset=THE_ONSET,
         now=a_clock_that_runs_out_after_one_look(ACTION_TIME)
-    )
+    ))
 
 
 def _refuted_for_never_departing(publish: _Publish) -> Settled:
     """A restart on a service whose window never departed."""
-    return what_watching_the_service_settled(
+    return what_watching_the_service_settled(*_watched_with(
         _metrics_reading(a_window_that_never_departed()),
         an_action_in_force_at_once,
-        **_watched_with(action_type=RESTART_SERVICE, narrator=Narrator(_SOME_INCIDENT_ID, publish)),
+        action=_A_RESTART, publisher=publish,
         now=a_clock_that_runs_out_after_one_look(ACTION_TIME)
-    )
+    ))
 
 
 def _the_rule_stopped_firing() -> _ReadTheRule:
@@ -734,14 +942,14 @@ def test_a_read_that_could_not_be_answered_costs_one_pass_and_not_the_incident()
             published := _a_page_listening()
         ) \
         .when(
-            lambda: what_watching_the_service_settled(
+            lambda: what_watching_the_service_settled(*_watched_with(
                 _a_read_that_fails_once_then_answers(
                     a_recovered_window()
                 ),
                 an_action_in_force_at_once,
-                **_watched_with(narrator=Narrator(_SOME_INCIDENT_ID, published.append)),
+                publisher=published.append,
                 now=a_clock_frozen_at(ACTION_TIME)
-            )
+            ))
         ) \
         .then(all_of(
             _the_verdict_is(Verdict.CONFIRMED),
@@ -770,12 +978,11 @@ def test_a_wait_that_never_read_the_service_reaches_no_verdict() -> None:
     # and what to do about a service nobody could read is a person's decision.
     Scenario() \
         .when(
-            lambda: what_watching_the_service_settled(
+            lambda: what_watching_the_service_settled(*_watched_with(
                 _a_read_that_never_answers(),
                 an_action_in_force_at_once,
-                **_watched_with(),
                 now=a_clock_that_runs_out_after_one_look(ACTION_TIME)
-            )
+            ))
         ) \
         .then(
             _the_verdict_is(Verdict.ESCALATED)
@@ -802,12 +1009,11 @@ def test_a_change_the_platform_stopped_applying_reaches_no_verdict() -> None:
     # look already said.
     Scenario() \
         .when(
-            lambda: what_watching_the_service_settled(
+            lambda: what_watching_the_service_settled(*_watched_with(
                 _metrics_reading(a_still_failing_window()),
                 _a_platform_that_has_stopped_applying_it(),
-                **_watched_with(),
                 now=a_clock_frozen_at(ACTION_TIME)
-            )
+            ))
         ) \
         .then(all_of(
             _the_verdict_is(Verdict.ESCALATED),
@@ -824,12 +1030,11 @@ def test_a_change_taken_back_before_it_was_in_force_is_handed_to_a_person(
     # nothing, so the reason is not the one above. The first look says it.
     Scenario() \
         .when(
-            lambda: what_watching_the_service_settled(
+            lambda: what_watching_the_service_settled(*_watched_with(
                 _metrics_reading(a_still_failing_window()),
                 lambda: Arrival.TAKEN_BACK,
-                **_watched_with(),
                 now=a_clock_frozen_at(ACTION_TIME)
-            )
+            ))
         ) \
         .then(all_of(
             _the_verdict_is(Verdict.ESCALATED),
@@ -861,12 +1066,12 @@ def test_a_change_still_arriving_is_not_judged_until_it_has() -> None:
             published := _a_page_listening()
         ) \
         .when(
-            lambda: what_watching_the_service_settled(
+            lambda: what_watching_the_service_settled(*_watched_with(
                 _metrics_reading(a_recovered_window()),
                 _a_platform_that_takes_two_passes_to_apply_it(),
-                **_watched_with(narrator=Narrator(_SOME_INCIDENT_ID, published.append)),
+                publisher=published.append,
                 now=a_clock_frozen_at(ACTION_TIME)
-            )
+            ))
         ) \
         .then(all_of(
             _the_verdict_is(Verdict.CONFIRMED),
@@ -882,12 +1087,12 @@ def test_a_change_still_arriving_is_asked_about_again_only_after_a_wait() -> Non
 
     Scenario() \
         .when(
-            lambda: what_watching_the_service_settled(
+            lambda: what_watching_the_service_settled(*_watched_with(
                 _metrics_reading(a_recovered_window()),
                 _a_platform_that_takes_two_passes_to_apply_it(),
-                **_watched_with(sleep=waits.take),
+                sleep=waits.take,
                 now=a_clock_frozen_at(ACTION_TIME)
-            )
+            ))
         ) \
         .then(it_waited(waits, times=2))
 
@@ -900,12 +1105,12 @@ def test_a_service_not_settled_at_one_look_is_looked_at_again_only_after_a_wait(
 
     Scenario() \
         .when(
-            lambda: what_watching_the_service_settled(
+            lambda: what_watching_the_service_settled(*_watched_with(
                 _metrics_whose_readings_return_on_the_second_look(),
                 an_action_in_force_at_once,
-                **_watched_with(sleep=waits.take, action_type=REVERT_FEATURE_FLAG, onset=THE_ONSET),
+                sleep=waits.take, action=_A_FLAG_REVERT, onset=THE_ONSET,
                 now=a_clock_frozen_at(ACTION_TIME)
-            )
+            ))
         ) \
         .then(it_waited(waits, times=1))
 
@@ -940,17 +1145,17 @@ def test_the_wait_lasts_as_long_as_the_recovery_it_waits_for_must_hold() -> None
             the_wait_the_flap_earns := 30 + 5 * 60
         ) \
         .when(
-            lambda: what_watching_the_service_settled(
+            lambda: what_watching_the_service_settled(*_watched_with(
                 _metrics_reading(the_service_keeps_flapping),
                 an_action_in_force_at_once,
-                **_watched_with(settings=_some_mitigation_settings(),
-                                narrator=Narrator(_SOME_INCIDENT_ID, published.append)),
+                settings=_some_mitigation_settings(),
+                publisher=published.append,
                 now=a_clock_reading_at(
                     ACTION_TIME,
                     past_the_configured_wait,
                     past_the_wait_its_rhythm_asks_for
                 )
-            )
+            ))
         ) \
         .then(all_of(
             _the_verdict_is(Verdict.REFUTED),
@@ -980,13 +1185,13 @@ def test_an_incident_with_no_rhythm_is_given_the_one_clear_minute_it_needs() -> 
             the_wait_a_step_incident_earns := 30 + 60
         ) \
         .when(
-            lambda: what_watching_the_service_settled(
+            lambda: what_watching_the_service_settled(*_watched_with(
                 _metrics_reading(the_service_never_recovers),
                 an_action_in_force_at_once,
-                **_watched_with(settings=_some_mitigation_settings(),
-                                narrator=Narrator(_SOME_INCIDENT_ID, published.append)),
+                settings=_some_mitigation_settings(),
+                publisher=published.append,
                 now=a_clock_that_runs_out_after_one_look(ACTION_TIME)
-            )
+            ))
         ) \
         .then(all_of(
             _the_verdict_is(Verdict.REFUTED),
@@ -1012,15 +1217,13 @@ def test_a_source_that_reports_a_minute_late_is_waited_for_a_minute_longer() -> 
             the_wait_a_late_reading_earns := 30 + 60 + 60
         ) \
         .when(
-            lambda: what_watching_the_service_settled(
+            lambda: what_watching_the_service_settled(*_watched_with(
                 _metrics_reading(the_service_never_recovers),
                 an_action_in_force_at_once,
-                **_watched_with(
-                    reporting_lag_minutes=a_source_a_minute_late,
-                    narrator=Narrator(_SOME_INCIDENT_ID, published.append)
-                ),
+                reporting_lag_minutes=a_source_a_minute_late,
+                publisher=published.append,
                 now=a_clock_that_runs_out_after_one_look(ACTION_TIME)
-            )
+            ))
         ) \
         .then(all_of(
             _the_verdict_is(Verdict.REFUTED),
@@ -1046,14 +1249,14 @@ def test_the_minute_a_verdict_is_read_from_follows_the_change_arriving() -> None
             the_change_lands_in_the_minute_after := 40
         ) \
         .when(
-            lambda: what_watching_the_service_settled(
+            lambda: what_watching_the_service_settled(*_watched_with(
                 _metrics_reading(a_recovered_window()),
                 _a_platform_that_takes_two_passes_to_apply_it(),
-                **_watched_with(narrator=Narrator(_SOME_INCIDENT_ID, published.append)),
+                publisher=published.append,
                 now=a_clock_reading_at(
                     ACTION_TIME, the_change_lands_in_the_minute_after
                 )
-            )
+            ))
         ) \
         .then(all_of(
             _the_verdict_is(Verdict.CONFIRMED),
@@ -1080,12 +1283,12 @@ def test_the_wait_is_announced_once_the_service_has_been_read() -> None:
             published := _a_page_listening()
         ) \
         .when(
-            lambda: what_watching_the_service_settled(
+            lambda: what_watching_the_service_settled(*_watched_with(
                 _a_read_that_never_answers(),
                 an_action_in_force_at_once,
-                **_watched_with(narrator=Narrator(_SOME_INCIDENT_ID, published.append)),
+                publisher=published.append,
                 now=a_clock_that_runs_out_after_one_look(ACTION_TIME)
-            )
+            ))
         ) \
         .then(all_of(
             _the_verdict_is(Verdict.ESCALATED),
@@ -1103,12 +1306,12 @@ def test_a_service_that_has_not_recovered_yet_is_published_as_not_recovered() ->
             published := _a_page_listening()
         ) \
         .when(
-            lambda: what_watching_the_service_settled(
+            lambda: what_watching_the_service_settled(*_watched_with(
                 _metrics_reading(a_still_failing_window()),
                 an_action_in_force_at_once,
-                **_watched_with(narrator=Narrator(_SOME_INCIDENT_ID, published.append)),
+                publisher=published.append,
                 now=a_clock_that_runs_out_after_one_look(ACTION_TIME)
-            )
+            ))
         ) \
         .then(
             _each_look_reported(published, recoveries=(False,))
@@ -1131,12 +1334,12 @@ def test_a_service_that_came_back_before_the_action_is_recorded_at_that_minute()
             published := _a_page_listening()
         ) \
         .when(
-            lambda: what_watching_the_service_settled(
+            lambda: what_watching_the_service_settled(*_watched_with(
                 _metrics_reading(a_window_recovered_before_the_action()),
                 an_action_in_force_at_once,
-                **_watched_with(narrator=Narrator(_SOME_INCIDENT_ID, published.append)),
+                publisher=published.append,
                 now=a_clock_frozen_at(ACTION_TIME)
-            )
+            ))
         ) \
         .then(all_of(
             _the_verdict_is(Verdict.CONFIRMED),
@@ -1162,13 +1365,13 @@ def test_a_recovery_is_recorded_after_the_minute_the_incident_began() -> None:
             published := _a_page_listening()
         ) \
         .when(
-            lambda: what_watching_the_service_settled(
+            lambda: what_watching_the_service_settled(*_watched_with(
                 _metrics_reading(window),
                 an_action_in_force_at_once,
-                **_watched_with(narrator=Narrator(_SOME_INCIDENT_ID, published.append),
-                                incident_began=the_incident_began),
+                publisher=published.append,
+                incident_began=the_incident_began,
                 now=a_clock_frozen_at(_ACTED_IN_THE_INCIDENTS_LAST_MINUTE)
-            )
+            ))
         ) \
         .then(all_of(
             _the_verdict_is(Verdict.CONFIRMED),
@@ -1194,19 +1397,17 @@ def test_a_recovery_the_rule_confirmed_is_recorded_after_the_minute_the_incident
             published := _a_page_listening()
         ) \
         .when(
-            lambda: what_watching_the_service_settled(
+            lambda: what_watching_the_service_settled(*_watched_with(
                 _metrics_reading(window),
                 an_action_in_force_at_once,
-                **_watched_with(
-                    narrator=Narrator(_SOME_INCIDENT_ID, published.append),
-                    read_the_rule=_a_rule_reading(
-                        _a_rule_standing(service_is=ServiceUnderRule.NORMAL,
-                                         evaluated_at=the_rule_was_normal_at)
-                    ),
-                    incident_began=the_incident_began
+                publisher=published.append,
+                read_the_rule=_a_rule_reading(
+                    _a_rule_standing(service_is=ServiceUnderRule.NORMAL,
+                                     evaluated_at=the_rule_was_normal_at)
                 ),
+                incident_began=the_incident_began,
                 now=a_clock_frozen_at(_ACTED_IN_THE_INCIDENTS_LAST_MINUTE)
-            )
+            ))
         ) \
         .then(all_of(
             _the_verdict_is(Verdict.CONFIRMED),
@@ -1251,20 +1452,19 @@ def test_the_verdict_is_the_same_whether_or_not_anybody_is_listening() -> None:
     # The account is never part of the work, here as everywhere else.
     Scenario() \
         .given(
-            unheard := what_watching_the_service_settled(
+            unheard := what_watching_the_service_settled(*_watched_with(
                 _metrics_reading(a_recovered_window()),
                 an_action_in_force_at_once,
-                **_watched_with(),
                 now=a_clock_frozen_at(ACTION_TIME)
-            )
+            ))
         ) \
         .when(
-            lambda: what_watching_the_service_settled(
+            lambda: what_watching_the_service_settled(*_watched_with(
                 _metrics_reading(a_recovered_window()),
                 an_action_in_force_at_once,
-                **_watched_with(narrator=Narrator(_SOME_INCIDENT_ID, _a_page_listening().append)),
+                publisher=_a_page_listening().append,
                 now=a_clock_frozen_at(ACTION_TIME)
-            )
+            ))
         ) \
         .then(all_of(
             _the_verdict_is(Verdict.CONFIRMED),
@@ -1282,12 +1482,12 @@ def test_a_service_whose_memory_was_reclaimed_confirms_the_restart() -> None:
             the_heap_came_back_down := a_window_where_memory_was_reclaimed()
         ) \
         .when(
-            lambda: what_watching_the_service_settled(
+            lambda: what_watching_the_service_settled(*_watched_with(
                 _metrics_reading(the_heap_came_back_down),
                 an_action_in_force_at_once,
-                **_watched_with(action_type=RESTART_SERVICE),
+                action=_A_RESTART,
                 now=a_clock_frozen_at(ACTION_TIME)
-            )
+            ))
         ) \
         .then(
             _the_verdict_is(Verdict.CONFIRMED)
@@ -1305,12 +1505,12 @@ def test_a_restart_whose_memory_never_fell_is_refuted_though_the_symptoms_eased(
             the_heap_stayed_up := a_window_where_memory_never_fell()
         ) \
         .when(
-            lambda: what_watching_the_service_settled(
+            lambda: what_watching_the_service_settled(*_watched_with(
                 _metrics_reading(the_heap_stayed_up),
                 an_action_in_force_at_once,
-                **_watched_with(action_type=RESTART_SERVICE),
+                action=_A_RESTART,
                 now=a_clock_that_runs_out_after_one_look(ACTION_TIME)
-            )
+            ))
         ) \
         .then(
             _the_verdict_is(Verdict.REFUTED)
@@ -1321,12 +1521,12 @@ def test_a_restart_whose_memory_never_fell_is_refuted_though_the_symptoms_eased(
 def test_a_deployment_that_recovered_after_a_rollback_confirms_it() -> None:
     Scenario() \
         .when(
-            lambda: what_watching_the_service_settled(
+            lambda: what_watching_the_service_settled(*_watched_with(
                 _metrics_reading(a_recovered_window()),
                 an_action_in_force_at_once,
-                **_watched_with(action_type=ROLL_BACK_DEPLOYMENT),
+                action=_A_ROLLBACK,
                 now=a_clock_that_runs_out_after_one_look(ACTION_TIME)
-            )
+            ))
         ) \
         .then(
             _the_verdict_is(Verdict.CONFIRMED)
@@ -1344,12 +1544,12 @@ def test_a_service_nobody_could_see_is_refuted_when_the_readings_never_return() 
             the_readings_never_come_back := a_window_that_stops_at_the_onset()
         ) \
         .when(
-            lambda: what_watching_the_service_settled(
+            lambda: what_watching_the_service_settled(*_watched_with(
                 _metrics_reading(the_readings_never_come_back),
                 an_action_in_force_at_once,
-                **_watched_with(action_type=REVERT_FEATURE_FLAG, onset=THE_ONSET),
+                action=_A_FLAG_REVERT, onset=THE_ONSET,
                 now=a_clock_that_runs_out_after_one_look(ACTION_TIME)
-            )
+            ))
         ) \
         .then(
             _the_verdict_is(Verdict.REFUTED)
@@ -1381,12 +1581,12 @@ def test_a_blind_spot_is_not_refuted_before_the_readings_have_had_a_chance() -> 
             )
         ) \
         .when(
-            lambda: what_watching_the_service_settled(
+            lambda: what_watching_the_service_settled(*_watched_with(
                 the_readings_come_back_late,
                 an_action_in_force_at_once,
-                **_watched_with(action_type=REVERT_FEATURE_FLAG, onset=THE_ONSET),
+                action=_A_FLAG_REVERT, onset=THE_ONSET,
                 now=a_clock_frozen_at(ACTION_TIME)
-            )
+            ))
         ) \
         .then(all_of(
             _the_verdict_is(Verdict.CONFIRMED),
@@ -1413,12 +1613,12 @@ def test_a_look_answering_after_the_deadline_it_was_asked_before_is_not_the_last
             )
         ) \
         .when(
-            lambda: what_watching_the_service_settled(
+            lambda: what_watching_the_service_settled(*_watched_with(
                 the_readings_come_back_slowly,
                 an_action_in_force_at_once,
-                **_watched_with(action_type=ROLL_BACK_DEPLOYMENT, onset=THE_ONSET),
+                action=_A_ROLLBACK, onset=THE_ONSET,
                 now=the_reads.now
-            )
+            ))
         ) \
         .then(all_of(
             _the_verdict_is(Verdict.CONFIRMED),
@@ -1443,12 +1643,11 @@ def test_a_read_failing_after_the_deadline_it_was_asked_before_is_not_the_last_l
             )
         ) \
         .when(
-            lambda: what_watching_the_service_settled(
+            lambda: what_watching_the_service_settled(*_watched_with(
                 the_first_read_fails_slowly,
                 an_action_in_force_at_once,
-                **_watched_with(),
                 now=the_reads.now
-            )
+            ))
         ) \
         .then(all_of(
             _the_verdict_is(Verdict.CONFIRMED),
@@ -1476,13 +1675,13 @@ def test_a_look_failing_at_the_deadline_is_taken_again_and_the_one_that_lands_de
             )
         ) \
         .when(
-            lambda: what_watching_the_service_settled(
+            lambda: what_watching_the_service_settled(*_watched_with(
                 the_reads,
                 an_action_in_force_at_once,
-                **_watched_with(settings=_some_mitigation_settings()),
+                settings=_some_mitigation_settings(),
                 now=a_clock_reading_at(ACTION_TIME, some_seconds_in, the_deadline,
                                        the_deadline + some_seconds_in)
-            )
+            ))
         ) \
         .then(all_of(
             _the_verdict_is(Verdict.CONFIRMED),
@@ -1503,16 +1702,16 @@ def test_a_service_unread_from_its_deadline_as_long_as_a_read_may_wait_is_not_re
 
     Scenario() \
         .when(
-            lambda: what_watching_the_service_settled(
+            lambda: what_watching_the_service_settled(*_watched_with(
                 _the_service_read_in_turn(
                     a_still_failing_window(),
                     _AReadThatFailed(DONT_CARE_READ_FAILURE)
                 ),
                 an_action_in_force_at_once,
-                **_watched_with(settings=_some_mitigation_settings()),
+                settings=_some_mitigation_settings(),
                 now=a_clock_reading_at(ACTION_TIME, some_seconds_in, the_deadline,
                                        the_deadline + A_SHORT_WAIT_IN_SECONDS)
-            )
+            ))
         ) \
         .then(all_of(
             _the_verdict_is(Verdict.ESCALATED),
@@ -1529,12 +1728,11 @@ def test_a_change_whose_arrival_cannot_be_read_is_asked_about_again() -> None:
     # service does.
     Scenario() \
         .when(
-            lambda: what_watching_the_service_settled(
+            lambda: what_watching_the_service_settled(*_watched_with(
                 _metrics_reading(a_recovered_window()),
                 _a_platform_unreadable_once_then_applying_it(),
-                **_watched_with(),
                 now=a_clock_frozen_at(ACTION_TIME)
-            )
+            ))
         ) \
         .then(
             _the_verdict_is(Verdict.CONFIRMED)
@@ -1547,12 +1745,11 @@ def test_a_change_whose_arrival_could_not_be_read_by_the_deadline_reaches_no_ver
     # verdict either way.
     Scenario() \
         .when(
-            lambda: what_watching_the_service_settled(
+            lambda: what_watching_the_service_settled(*_watched_with(
                 _metrics_reading(a_recovered_window()),
                 _a_platform_nobody_can_read(),
-                **_watched_with(),
                 now=a_clock_that_runs_out_after_one_look(ACTION_TIME)
-            )
+            ))
         ) \
         .then(all_of(
             _the_verdict_is(Verdict.ESCALATED),
@@ -1582,14 +1779,14 @@ def test_the_minute_the_action_fell_inside_is_not_evidence_the_sight_was_there()
             )
         ) \
         .when(
-            lambda: what_watching_the_service_settled(
+            lambda: what_watching_the_service_settled(*_watched_with(
                 the_rows_return_as_the_action_lands,
                 an_action_in_force_at_once,
-                **_watched_with(action_type=ROLL_BACK_DEPLOYMENT,
-                                acted_from=_CLAIMED_AT,
-                                onset=THE_ONSET),
+                action=_A_ROLLBACK,
+                acted_from=_CLAIMED_AT,
+                onset=THE_ONSET,
                 now=a_clock_frozen_at(ACTION_TIME)
-            )
+            ))
         ) \
         .then(all_of(
             _the_verdict_is(Verdict.CONFIRMED),
@@ -1616,14 +1813,14 @@ def test_rows_restored_in_the_minute_before_the_write_answered_are_not_evidence_
             the_rows_return_from_the_claim_s_minute
         ) \
         .when(
-            lambda: what_watching_the_service_settled(
+            lambda: what_watching_the_service_settled(*_watched_with(
                 the_rows_return_from_the_claim_s_minute,
                 an_action_in_force_at_once,
-                **_watched_with(action_type=ROLL_BACK_DEPLOYMENT,
-                                acted_from=_CLAIMED_LATE_IN_A_MINUTE,
-                                onset=THE_ONSET),
+                action=_A_ROLLBACK,
+                acted_from=_CLAIMED_LATE_IN_A_MINUTE,
+                onset=THE_ONSET,
                 now=a_clock_frozen_at(_EARLY_IN_THE_MINUTE_AFTER_THE_CLAIM_S)
-            )
+            ))
         ) \
         .then(all_of(
             _the_verdict_is(Verdict.CONFIRMED),
@@ -1647,16 +1844,16 @@ def test_rows_between_the_onset_and_the_minute_the_action_is_dated_from_are_the_
             the_sight_was_there
         ) \
         .when(
-            lambda: what_watching_the_service_settled(
+            lambda: what_watching_the_service_settled(*_watched_with(
                 the_sight_was_there,
                 an_action_in_force_at_once,
-                **_watched_with(action_type=REVERT_FEATURE_FLAG,
-                                acted_from=_CLAIMED_LATE_IN_A_MINUTE,
-                                onset=THE_ONSET),
+                action=_A_FLAG_REVERT,
+                acted_from=_CLAIMED_LATE_IN_A_MINUTE,
+                onset=THE_ONSET,
                 # One look and no more: a wait that took this window for a blind
                 # spot would otherwise wait on it for ever.
                 now=a_clock_that_runs_out_after_one_look(_EARLY_IN_THE_MINUTE_AFTER_THE_CLAIM_S)
-            )
+            ))
         ) \
         .then(all_of(
             _the_verdict_is(Verdict.REFUTED),
@@ -1680,15 +1877,15 @@ def test_the_look_that_sees_a_blind_spot_read_again_is_said_with_when_its_rows_r
             published := _a_page_listening()
         ) \
         .when(
-            lambda: what_watching_the_service_settled(
+            lambda: what_watching_the_service_settled(*_watched_with(
                 _metrics_whose_rows_return_in_the_actions_own_minute(),
                 an_action_in_force_at_once,
-                **_watched_with(action_type=ROLL_BACK_DEPLOYMENT,
-                                acted_from=_CLAIMED_AT,
-                                narrator=Narrator(_SOME_INCIDENT_ID, published.append),
-                                onset=THE_ONSET),
+                action=_A_ROLLBACK,
+                acted_from=_CLAIMED_AT,
+                publisher=published.append,
+                onset=THE_ONSET,
                 now=a_clock_frozen_at(ACTION_TIME)
-            )
+            ))
         ) \
         .then(all_of(
             _the_verdict_is(Verdict.CONFIRMED),
@@ -1707,15 +1904,15 @@ def test_the_wait_on_a_blind_spot_waits_for_its_metrics_to_be_read_again() -> No
             published := _a_page_listening()
         ) \
         .when(
-            lambda: what_watching_the_service_settled(
+            lambda: what_watching_the_service_settled(*_watched_with(
                 _metrics_whose_rows_return_in_the_actions_own_minute(),
                 an_action_in_force_at_once,
-                **_watched_with(action_type=REVERT_FEATURE_FLAG,
-                                acted_from=_CLAIMED_AT,
-                                narrator=Narrator(_SOME_INCIDENT_ID, published.append),
-                                onset=THE_ONSET),
+                action=_A_FLAG_REVERT,
+                acted_from=_CLAIMED_AT,
+                publisher=published.append,
+                onset=THE_ONSET,
                 now=a_clock_frozen_at(ACTION_TIME)
-            )
+            ))
         ) \
         .then(
             _the_wait_waits_for_its_metrics_to_be_read_again(published, expected=True)
@@ -1729,12 +1926,12 @@ def test_the_wait_on_a_service_that_was_watched_waits_for_a_level() -> None:
             published := _a_page_listening()
         ) \
         .when(
-            lambda: what_watching_the_service_settled(
+            lambda: what_watching_the_service_settled(*_watched_with(
                 _metrics_reading(a_recovered_window()),
                 an_action_in_force_at_once,
-                **_watched_with(narrator=Narrator(_SOME_INCIDENT_ID, published.append)),
+                publisher=published.append,
                 now=a_clock_frozen_at(ACTION_TIME)
-            )
+            ))
         ) \
         .then(
             _the_wait_waits_for_its_metrics_to_be_read_again(published, expected=False)
@@ -1754,12 +1951,12 @@ def test_readings_returning_confirms_the_action_that_restored_them() -> None:
             the_readings_come_back := a_window_whose_readings_return_at(CALM_RATE)
         ) \
         .when(
-            lambda: what_watching_the_service_settled(
+            lambda: what_watching_the_service_settled(*_watched_with(
                 _metrics_reading(the_readings_come_back),
                 an_action_in_force_at_once,
-                **_watched_with(acted_from=_CLAIMED_AT, onset=THE_ONSET),
+                acted_from=_CLAIMED_AT, onset=THE_ONSET,
                 now=a_clock_frozen_at(ACTION_TIME)
-            )
+            ))
         ) \
         .then(all_of(
             _the_verdict_is(Verdict.CONFIRMED),
@@ -1787,12 +1984,12 @@ def test_readings_that_return_unwell_still_confirm_the_sight_was_restored() -> N
             )
         ) \
         .when(
-            lambda: what_watching_the_service_settled(
+            lambda: what_watching_the_service_settled(*_watched_with(
                 _metrics_reading(the_readings_come_back_bad),
                 an_action_in_force_at_once,
-                **_watched_with(acted_from=_CLAIMED_AT, onset=THE_ONSET),
+                acted_from=_CLAIMED_AT, onset=THE_ONSET,
                 now=a_clock_frozen_at(ACTION_TIME)
-            )
+            ))
         ) \
         .then(all_of(
             _the_verdict_is(Verdict.CONFIRMED),
@@ -1823,14 +2020,14 @@ def test_a_departure_from_before_the_blind_spot_is_not_reported_as_what_the_sigh
             )
         ) \
         .when(
-            lambda: what_watching_the_service_settled(
+            lambda: what_watching_the_service_settled(*_watched_with(
                 _metrics_reading(the_readings_come_back_calm),
                 an_action_in_force_at_once,
-                **_watched_with(thresholds=_some_thresholds(),
-                                acted_from=_CLAIMED_AT,
-                                onset=THE_ONSET),
+                thresholds=_some_thresholds(),
+                acted_from=_CLAIMED_AT,
+                onset=THE_ONSET,
                 now=a_clock_frozen_at(ACTION_TIME)
-            )
+            ))
         ) \
         .then(all_of(
             _the_verdict_is(Verdict.CONFIRMED),
@@ -1850,12 +2047,12 @@ def test_an_onset_whose_minutes_were_all_read_is_judged_on_the_levels_as_before(
             the_service_never_recovers := a_still_failing_window()
         ) \
         .when(
-            lambda: what_watching_the_service_settled(
+            lambda: what_watching_the_service_settled(*_watched_with(
                 _metrics_reading(the_service_never_recovers),
                 an_action_in_force_at_once,
-                **_watched_with(acted_from=_CLAIMED_AT, onset=THE_ONSET),
+                acted_from=_CLAIMED_AT, onset=THE_ONSET,
                 now=a_clock_that_runs_out_after_one_look(ACTION_TIME)
-            )
+            ))
         ) \
         .then(
             _the_verdict_is(Verdict.REFUTED)
@@ -2089,12 +2286,12 @@ def test_a_discard_is_confirmed_by_its_receipt_where_no_series_ever_moved() -> N
     # window that can never answer.
     Scenario() \
         .when(
-            lambda: what_watching_the_service_settled(
+            lambda: what_watching_the_service_settled(*_watched_with(
                 _metrics_reading(a_window_that_never_departed()),
                 an_action_in_force_at_once,
-                **_watched_with(action_type=DISCARD_CACHE_ENTRIES),
+                action=_A_DISCARD,
                 now=a_clock_frozen_at(ACTION_TIME)
-            )
+            ))
         ) \
         .then(all_of(
             _the_verdict_is(Verdict.CONFIRMED),
@@ -2119,12 +2316,12 @@ def test_a_discard_is_confirmed_by_its_receipt_where_nothing_is_published() -> N
     # suite never saw this.
     Scenario() \
         .when(
-            lambda: what_watching_the_service_settled(
+            lambda: what_watching_the_service_settled(*_watched_with(
                 _metrics_reading([]),
                 an_action_in_force_at_once,
-                **_watched_with(action_type=DISCARD_CACHE_ENTRIES, onset=THE_ONSET),
+                action=_A_DISCARD, onset=THE_ONSET,
                 now=a_clock_that_runs_out_after_one_look(ACTION_TIME)
-            )
+            ))
         ) \
         .then(all_of(
             _the_verdict_is(Verdict.CONFIRMED),
@@ -2152,12 +2349,12 @@ def test_a_restart_is_not_confirmed_by_a_window_nobody_published() -> None:
     # fail when that question is answered.
     Scenario() \
         .when(
-            lambda: what_watching_the_service_settled(
+            lambda: what_watching_the_service_settled(*_watched_with(
                 _metrics_reading([]),
                 an_action_in_force_at_once,
-                **_watched_with(action_type=RESTART_SERVICE, onset=THE_ONSET),
+                action=_A_RESTART, onset=THE_ONSET,
                 now=a_clock_that_runs_out_after_one_look(ACTION_TIME)
-            )
+            ))
         ) \
         .then(all_of(
             _the_verdict_is_not(Verdict.CONFIRMED),
@@ -2176,12 +2373,12 @@ def test_a_restart_is_not_confirmed_by_a_window_that_never_departed() -> None:
     # confirms anything.
     Scenario() \
         .when(
-            lambda: what_watching_the_service_settled(
+            lambda: what_watching_the_service_settled(*_watched_with(
                 _metrics_reading(a_window_that_never_departed()),
                 an_action_in_force_at_once,
-                **_watched_with(action_type=RESTART_SERVICE),
+                action=_A_RESTART,
                 now=a_clock_that_runs_out_after_one_look(ACTION_TIME)
-            )
+            ))
         ) \
         .then(all_of(
             _the_verdict_is_not(Verdict.CONFIRMED),
@@ -2200,11 +2397,11 @@ def test_nothing_having_departed_is_not_said_of_a_memory_nobody_read() -> None:
     Scenario() \
         .given(a_window) \
         .when(
-            lambda: what_watching_the_service_settled(
+            lambda: what_watching_the_service_settled(*_watched_with(
                 _metrics_reading(a_window), an_action_in_force_at_once,
-                **_watched_with(action_type=RESTART_SERVICE),
+                action=_A_RESTART,
                 now=a_clock_that_runs_out_after_one_look(ACTION_TIME)
-            )
+            ))
         ) \
         .then(all_of(
             _the_verdict_is(Verdict.REFUTED),
@@ -2224,14 +2421,14 @@ def test_a_verdict_reached_on_the_actions_own_receipt_announces_no_wait() -> Non
             published := _a_page_listening()
         ) \
         .when(
-            lambda: what_watching_the_service_settled(
+            lambda: what_watching_the_service_settled(*_watched_with(
                 _metrics_reading([]),
                 an_action_in_force_at_once,
-                **_watched_with(action_type=DISCARD_CACHE_ENTRIES,
-                                narrator=Narrator(_SOME_INCIDENT_ID, published.append),
-                                onset=THE_ONSET),
+                action=_A_DISCARD,
+                publisher=published.append,
+                onset=THE_ONSET,
                 now=a_clock_that_runs_out_after_one_look(ACTION_TIME)
-            )
+            ))
         ) \
         .then(all_of(
             _the_verdict_is(Verdict.CONFIRMED),
@@ -2248,13 +2445,13 @@ def test_a_verdict_on_a_window_that_never_departed_announces_no_wait() -> None:
             published := _a_page_listening()
         ) \
         .when(
-            lambda: what_watching_the_service_settled(
+            lambda: what_watching_the_service_settled(*_watched_with(
                 _metrics_reading(a_window_that_never_departed()),
                 an_action_in_force_at_once,
-                **_watched_with(action_type=RESTART_SERVICE,
-                                narrator=Narrator(_SOME_INCIDENT_ID, published.append)),
+                action=_A_RESTART,
+                publisher=published.append,
                 now=a_clock_that_runs_out_after_one_look(ACTION_TIME)
-            )
+            ))
         ) \
         .then(all_of(
             _the_verdict_is(Verdict.REFUTED),
@@ -2270,12 +2467,12 @@ def test_a_measured_onset_is_still_judged_on_the_levels_it_always_was() -> None:
     # baseline, came back, and the verdict is read off that as it always was.
     Scenario() \
         .when(
-            lambda: what_watching_the_service_settled(
+            lambda: what_watching_the_service_settled(*_watched_with(
                 _metrics_reading(a_recovered_window()),
                 an_action_in_force_at_once,
-                **_watched_with(action_type=RESTART_SERVICE),
+                action=_A_RESTART,
                 now=a_clock_frozen_at(ACTION_TIME)
-            )
+            ))
         ) \
         .then(all_of(
             _the_verdict_is(Verdict.CONFIRMED),
@@ -2359,32 +2556,21 @@ def _an_older_episode(ended_ago: int) -> tuple[_Stretch, ...]:
     return (an_hour, _FAILING), (ended_ago, _CALM)
 
 
-class _AWatchOf(_WatchedWith):
-    """Everything the watch is handed, its readings, the action's arrival and the
-    clock it reads by among them."""
-
-    fetch_metrics: _ReadTheService
-    has_arrived: HasArrived
-    now: Now
-
-
 def _a_watch_of(incident: _ALongIncident,
                 *,
                 reading: list[MetricBucket] | None = None,
-                **instead: Unpack[_Instead]) -> _AWatchOf:
+                **instead: Unpack[_Instead]) -> _Handed:
     """What the watch is handed to judge `incident` at the look its deadline is
     owed, for an incident its metrics dated unless a case says otherwise. `reading` is what
     was read of its minutes, left out where all of them were."""
     window = reading if reading is not None else incident.minutes()
     acted_at = incident.the_action_was_at()
-    watched_with = _watched_with(acted_from=acted_at,
-                                 incident_began=_dated_from(window[incident.its_first_minute()]))
-    watched_with.update(instead)
+    known = _Instead(acted_from=acted_at,
+                     incident_began=_dated_from(window[incident.its_first_minute()]))
+    known.update(instead)
 
-    return _AWatchOf(fetch_metrics=_metrics_reading(window),
-                     has_arrived=an_action_in_force_at_once,
-                     now=a_clock_that_runs_out_after_one_look(acted_at),
-                     **watched_with)
+    return _watched_with(_metrics_reading(window), an_action_in_force_at_once,
+                         now=a_clock_that_runs_out_after_one_look(acted_at), **known)
 
 
 @pytest.mark.unit
@@ -2411,7 +2597,7 @@ def test_an_action_that_did_nothing_is_refuted_however_long_the_incident(
     # minute read as recovered, and an action that did nothing was confirmed.
     Scenario() \
         .given(incident) \
-        .when(lambda: what_watching_the_service_settled(**_a_watch_of(incident))) \
+        .when(lambda: what_watching_the_service_settled(*_a_watch_of(incident))) \
         .then(all_of(
             _the_verdict_is(Verdict.REFUTED),
             _the_reason_mentions("still at the incident's level")
@@ -2438,7 +2624,7 @@ def test_an_action_that_worked_is_confirmed_however_long_the_incident(
     # incident was refuted for a service that "never departed" and put back.
     Scenario() \
         .given(incident) \
-        .when(lambda: what_watching_the_service_settled(**_a_watch_of(incident))) \
+        .when(lambda: what_watching_the_service_settled(*_a_watch_of(incident))) \
         .then(_the_verdict_is(Verdict.CONFIRMED))
 
 
@@ -2485,7 +2671,7 @@ def test_a_window_that_cannot_say_whether_the_action_helped_is_handed_to_a_perso
     # person it goes to is told what could not be told.
     Scenario() \
         .given(incident) \
-        .when(lambda: what_watching_the_service_settled(**_a_watch_of(incident))) \
+        .when(lambda: what_watching_the_service_settled(*_a_watch_of(incident))) \
         .then(all_of(
             _the_verdict_is(Verdict.ESCALATED),
             _the_reason_mentions(because),
@@ -2517,7 +2703,7 @@ def test_an_incident_in_a_figure_seldom_read_before_it_is_not_said_to_be_as_it_w
 
     Scenario() \
         .given(a_window) \
-        .when(lambda: what_watching_the_service_settled(**_a_watch_of(
+        .when(lambda: what_watching_the_service_settled(*_a_watch_of(
             incident, reading=a_window
         ))) \
         .then(all_of(
@@ -2539,7 +2725,7 @@ def test_errors_unsettled_before_are_said_to_be_however_little_of_the_memory_was
 
     Scenario() \
         .given(a_window) \
-        .when(lambda: what_watching_the_service_settled(**_a_watch_of(
+        .when(lambda: what_watching_the_service_settled(*_a_watch_of(
             incident, reading=a_window
         ))) \
         .then(all_of(
@@ -2676,16 +2862,13 @@ class _AServiceAsItRuns:
         })
 
 
-def _a_watch_as_it_runs(service: _AServiceAsItRuns, **instead: Unpack[_Instead]) -> _AWatchOf:
+def _a_watch_as_it_runs(service: _AServiceAsItRuns, **instead: Unpack[_Instead]) -> _Handed:
     """What the watch is handed to judge `service` for as long as it takes."""
-    watched_with = _watched_with(
-        sleep=service.sleep, acted_from=service.acted_at, incident_began=service.began,
-        reporting_lag_minutes=_A_MINUTE_LATE
-    )
-    watched_with.update(instead)
+    known = _Instead(sleep=service.sleep, acted_from=service.acted_at,
+                     incident_began=service.began, reporting_lag_minutes=_A_MINUTE_LATE)
+    known.update(instead)
 
-    return _AWatchOf(fetch_metrics=service.metrics, has_arrived=service.has_arrived,
-                     now=service.now, **watched_with)
+    return _watched_with(service.metrics, service.has_arrived, now=service.now, **known)
 
 
 _BY_ITS_RULE_AND_BY_THE_LEVELS = pytest.mark.parametrize("by_its_rule", [
@@ -2711,7 +2894,7 @@ def test_a_change_that_ended_one_problem_and_began_another_is_refuted(
 
     Scenario() \
         .given(service) \
-        .when(lambda: what_watching_the_service_settled(**_a_watch_as_it_runs(
+        .when(lambda: what_watching_the_service_settled(*_a_watch_as_it_runs(
             service, read_the_rule=service.its_rule if by_its_rule else None
         ))) \
         .then(all_of(
@@ -2737,8 +2920,8 @@ def test_a_change_after_which_more_failed_only_briefly_is_confirmed(
             service,
             published := _a_page_listening()
         ) \
-        .when(lambda: what_watching_the_service_settled(**_a_watch_as_it_runs(
-            service, narrator=Narrator(_SOME_INCIDENT_ID, published.append),
+        .when(lambda: what_watching_the_service_settled(*_a_watch_as_it_runs(
+            service, publisher=published.append,
             read_the_rule=service.its_rule if by_its_rule else None
         ))) \
         .then(all_of(
@@ -2771,7 +2954,7 @@ def test_a_change_that_did_not_help_is_put_back_long_before_a_rule_over_days_say
 
     Scenario() \
         .given(service) \
-        .when(lambda: what_watching_the_service_settled(**_a_watch_as_it_runs(
+        .when(lambda: what_watching_the_service_settled(*_a_watch_as_it_runs(
             service, read_the_rule=service.its_rule
         ))) \
         .then(all_of(
@@ -2788,7 +2971,7 @@ def test_a_change_that_helped_is_confirmed_by_the_levels_where_its_rule_needs_lo
 
     Scenario() \
         .given(service) \
-        .when(lambda: what_watching_the_service_settled(**_a_watch_as_it_runs(
+        .when(lambda: what_watching_the_service_settled(*_a_watch_as_it_runs(
             service, read_the_rule=service.its_rule
         ))) \
         .then(all_of(
@@ -2804,7 +2987,7 @@ def test_a_rule_that_would_have_its_time_is_the_only_judge() -> None:
 
     Scenario() \
         .given(service) \
-        .when(lambda: what_watching_the_service_settled(**_a_watch_as_it_runs(
+        .when(lambda: what_watching_the_service_settled(*_a_watch_as_it_runs(
             service, read_the_rule=service.its_rule
         ))) \
         .then(all_of(
@@ -2821,7 +3004,7 @@ def test_a_rule_that_needs_longer_is_still_taken_at_its_word_where_it_stops_firi
 
     Scenario() \
         .given(service) \
-        .when(lambda: what_watching_the_service_settled(**_a_watch_as_it_runs(
+        .when(lambda: what_watching_the_service_settled(*_a_watch_as_it_runs(
             service, read_the_rule=service.its_rule
         ))) \
         .then(all_of(
@@ -2840,7 +3023,7 @@ def test_a_service_unread_as_the_levels_take_over_is_not_refuted_on_a_rule_still
 
     Scenario() \
         .given(service) \
-        .when(lambda: what_watching_the_service_settled(**_a_watch_as_it_runs(
+        .when(lambda: what_watching_the_service_settled(*_a_watch_as_it_runs(
             service, read_the_rule=service.its_rule
         ))) \
         .then(all_of(
@@ -2859,7 +3042,7 @@ def test_one_bad_minute_late_in_a_long_wait_does_not_put_the_change_back() -> No
 
     Scenario() \
         .given(service) \
-        .when(lambda: what_watching_the_service_settled(**_a_watch_as_it_runs(
+        .when(lambda: what_watching_the_service_settled(*_a_watch_as_it_runs(
             service, read_the_rule=service.its_rule
         ))) \
         .then(_the_verdict_is(Verdict.CONFIRMED))
@@ -2873,7 +3056,7 @@ def test_a_change_after_which_most_requests_fail_is_refuted_though_its_rule_cann
 
     Scenario() \
         .given(service) \
-        .when(lambda: what_watching_the_service_settled(**_a_watch_as_it_runs(
+        .when(lambda: what_watching_the_service_settled(*_a_watch_as_it_runs(
             service, read_the_rule=_a_rule_nobody_can_read()
         ))) \
         .then(all_of(
@@ -2892,7 +3075,7 @@ def test_a_change_after_which_most_requests_fail_is_refuted_though_the_calm_has_
 
     Scenario() \
         .given(service) \
-        .when(lambda: what_watching_the_service_settled(**_a_watch_as_it_runs(service))) \
+        .when(lambda: what_watching_the_service_settled(*_a_watch_as_it_runs(service))) \
         .then(all_of(
             _the_verdict_is(Verdict.REFUTED),
             _the_reason_mentions("more of the service's requests have been failing since")
@@ -2910,7 +3093,7 @@ def test_how_a_new_process_started_takes_nothing_off_the_wait_for_a_recovery() -
 
     Scenario() \
         .given(service) \
-        .when(lambda: what_watching_the_service_settled(**_a_watch_as_it_runs(service))) \
+        .when(lambda: what_watching_the_service_settled(*_a_watch_as_it_runs(service))) \
         .then(_the_verdict_is(Verdict.CONFIRMED))
 
 
@@ -2925,7 +3108,7 @@ def test_a_new_process_that_goes_on_failing_on_and_off_is_judged_once_its_start_
 
     Scenario() \
         .given(service) \
-        .when(lambda: what_watching_the_service_settled(**_a_watch_as_it_runs(service))) \
+        .when(lambda: what_watching_the_service_settled(*_a_watch_as_it_runs(service))) \
         .then(all_of(
             _the_verdict_is(Verdict.CONFIRMED),
             _it_was_watched_for_less_than(service, timedelta(minutes=10))
@@ -2943,8 +3126,8 @@ def test_a_look_that_finds_more_requests_failing_says_so(*, by_its_rule: bool) -
             service,
             published := _a_page_listening()
         ) \
-        .when(lambda: what_watching_the_service_settled(**_a_watch_as_it_runs(
-            service, narrator=Narrator(_SOME_INCIDENT_ID, published.append),
+        .when(lambda: what_watching_the_service_settled(*_a_watch_as_it_runs(
+            service, publisher=published.append,
             read_the_rule=service.its_rule if by_its_rule else None
         ))) \
         .then(_the_last_look_found_more_failing(published))
@@ -2962,8 +3145,8 @@ def test_the_wait_is_announced_though_its_first_answered_look_finds_more_failing
             service,
             published := _a_page_listening()
         ) \
-        .when(lambda: what_watching_the_service_settled(**_a_watch_as_it_runs(
-            service, narrator=Narrator(_SOME_INCIDENT_ID, published.append)
+        .when(lambda: what_watching_the_service_settled(*_a_watch_as_it_runs(
+            service, publisher=published.append
         ))) \
         .then(_the_wait_was_announced(published, times=1))
 
@@ -2983,8 +3166,8 @@ def test_a_change_a_person_stopped_the_wait_on_is_not_refuted_by_what_fails_sinc
                 service, not_before=service.first_whole_minute + (2 + _A_MINUTE_LATE) * _A_MINUTE
             )
         ) \
-        .when(lambda: what_watching_the_service_settled(**_a_watch_as_it_runs(
-            service, narrator=Narrator(_SOME_INCIDENT_ID, the_person.reads),
+        .when(lambda: what_watching_the_service_settled(*_a_watch_as_it_runs(
+            service, publisher=the_person.reads,
             still_wanted=the_person.still_wants_it,
             read_the_rule=service.its_rule if by_its_rule else None
         ))) \
@@ -3020,8 +3203,8 @@ def test_a_change_a_person_stopped_the_wait_on_is_not_confirmed_by_that_same_loo
         .given(
             the_person := _APersonWhoStopsOnReadingThatItRecovered()
         ) \
-        .when(lambda: what_watching_the_service_settled(**_a_watch_as_it_runs(
-            service, narrator=Narrator(_SOME_INCIDENT_ID, the_person.reads),
+        .when(lambda: what_watching_the_service_settled(*_a_watch_as_it_runs(
+            service, publisher=the_person.reads,
             still_wanted=the_person.still_wants_it,
             read_the_rule=service.its_rule if by_its_rule else None
         ))) \
@@ -3053,26 +3236,26 @@ def test_a_look_that_finds_the_rule_still_firing_names_no_minute_of_recovery() -
         .given(
             published := _a_page_listening()
         ) \
-        .when(lambda: what_watching_the_service_settled(**_a_watch_as_it_runs(
-            service, narrator=Narrator(_SOME_INCIDENT_ID, published.append),
+        .when(lambda: what_watching_the_service_settled(*_a_watch_as_it_runs(
+            service, publisher=published.append,
             read_the_rule=service.its_rule
         ))) \
         .then(_only_the_look_that_found_it_recovered_says_since_when(published))
 
 
 @pytest.mark.unit
-@pytest.mark.parametrize(("action_type", "a_new_process", "verdict", "because"), [
-    pytest.param(RESTART_SERVICE, False, Verdict.REFUTED, "still at the incident's level",
+@pytest.mark.parametrize(("action", "a_new_process", "verdict", "because"), [
+    pytest.param(_A_RESTART, False, Verdict.REFUTED, "still at the incident's level",
                  id="a restart that restarted nothing"),
-    pytest.param(RESTART_SERVICE, True, Verdict.ESCALATED, "part of what was wrong cleared",
+    pytest.param(_A_RESTART, True, Verdict.ESCALATED, "part of what was wrong cleared",
                  id="a restart"),
-    pytest.param(RESTART_SERVICE, None, Verdict.ESCALATED, "part of what was wrong cleared",
+    pytest.param(_A_RESTART, None, Verdict.ESCALATED, "part of what was wrong cleared",
                  id="a restart of a service that reports no start"),
-    pytest.param(REVERT_FEATURE_FLAG, False, Verdict.ESCALATED, "part of what was wrong cleared",
+    pytest.param(_A_FLAG_REVERT, False, Verdict.ESCALATED, "part of what was wrong cleared",
                  id="a flag, which starts no process")
 ])
 def test_what_came_back_is_not_put_down_to_a_restart_that_never_happened(
-    action_type: ActionType, verdict: Verdict, because: str, *, a_new_process: bool | None
+    action: Action, verdict: Verdict, because: str, *, a_new_process: bool | None
 ) -> None:
     # The errors ended and the memory is as high as it was. Of a restart after which the
     # same process serves, they ended by themselves.
@@ -3081,8 +3264,8 @@ def test_what_came_back_is_not_put_down_to_a_restart_that_never_happened(
 
     Scenario() \
         .given(service) \
-        .when(lambda: what_watching_the_service_settled(**_a_watch_as_it_runs(
-            service, action_type=action_type
+        .when(lambda: what_watching_the_service_settled(*_a_watch_as_it_runs(
+            service, action=action
         ))) \
         .then(all_of(
             _the_verdict_is(verdict),
@@ -3113,10 +3296,10 @@ def test_the_same_minutes_say_the_same_of_a_restart_whichever_of_the_two_was_res
     Scenario() \
         .given(its_own, its_dependency_s) \
         .when(lambda: [
-            what_watching_the_service_settled(**_a_watch_as_it_runs(
-                its_own, action_type=RESTART_SERVICE)),
-            what_watching_the_service_settled(**_a_watch_as_it_runs(
-                its_dependency_s, action_type=RESTART_SERVICE, a_dependency_was_restarted=True))
+            what_watching_the_service_settled(*_a_watch_as_it_runs(
+                its_own, action=_A_RESTART)),
+            what_watching_the_service_settled(*_a_watch_as_it_runs(
+                its_dependency_s, action=_A_DEPENDENCY_RESTARTED))
         ]) \
         .then(_both_settled_as(verdict, because))
 
@@ -3148,7 +3331,7 @@ def test_errors_that_ended_as_the_change_came_into_force_are_still_part_of_what_
 ) -> None:
     Scenario() \
         .given(service) \
-        .when(lambda: what_watching_the_service_settled(**_a_watch_as_it_runs(service))) \
+        .when(lambda: what_watching_the_service_settled(*_a_watch_as_it_runs(service))) \
         .then(all_of(
             _the_verdict_is(Verdict.ESCALATED),
             _the_reason_mentions("part of what was wrong cleared")
@@ -3212,7 +3395,7 @@ def test_a_service_clear_for_too_few_minutes_to_rule_out_luck_is_handed_to_a_per
 
     Scenario() \
         .given(incident) \
-        .when(lambda: what_watching_the_service_settled(**_a_watch_of(incident))) \
+        .when(lambda: what_watching_the_service_settled(*_a_watch_of(incident))) \
         .then(all_of(
             _the_verdict_is(verdict),
             _the_reason_mentions(because)
@@ -3236,7 +3419,7 @@ def test_the_wait_to_tell_a_recovery_from_luck_is_never_longer_than_ten_minutes(
                                        since=failing, before=((_THE_LONGEST_WINDOW, clear),))
         ) \
         .when(lambda: what_watching_the_service_settled(
-            **_a_watch_of(incident, narrator=Narrator(_SOME_INCIDENT_ID, published.append))
+            *_a_watch_of(incident, publisher=published.append)
         )) \
         .then(_the_wait_allowed(published, ten_minutes_of_evidence))
 
@@ -3256,7 +3439,7 @@ def test_how_a_new_process_started_is_not_held_against_too_few_clear_minutes() -
 
     Scenario() \
         .given(service) \
-        .when(lambda: what_watching_the_service_settled(**_a_watch_as_it_runs(service))) \
+        .when(lambda: what_watching_the_service_settled(*_a_watch_as_it_runs(service))) \
         .then(all_of(
             _the_verdict_is(Verdict.ESCALATED),
             _the_reason_mentions("too few of them to tell a recovery from luck")
@@ -3278,7 +3461,7 @@ def test_an_action_on_a_service_too_thin_to_show_an_incident_is_handed_to_a_pers
     Scenario() \
         .given(a_window) \
         .when(lambda: what_watching_the_service_settled(
-            **_a_watch_of(a_window, incident_began=the_alarms_minute)
+            *_a_watch_of(a_window, incident_began=the_alarms_minute)
         )) \
         .then(all_of(
             _the_verdict_is(Verdict.ESCALATED),
@@ -3324,8 +3507,8 @@ def test_an_action_on_a_small_slowdown_is_judged_by_whether_the_service_is_back(
 
     Scenario() \
         .given(service, published := _a_page_listening()) \
-        .when(lambda: what_watching_the_service_settled(**_a_watch_as_it_runs(
-            service, narrator=Narrator(_SOME_INCIDENT_ID, published.append)
+        .when(lambda: what_watching_the_service_settled(*_a_watch_as_it_runs(
+            service, publisher=published.append
         ))) \
         .then(all_of(
             _the_verdict_is(verdict),
@@ -3349,15 +3532,13 @@ def test_the_calm_leaving_the_window_while_the_wait_goes_on_ends_it() -> None:
             fetch_metrics := _the_service_read_in_turn(window, window[1:])
         ) \
         .when(
-            lambda: what_watching_the_service_settled(
+            lambda: what_watching_the_service_settled(*_watched_with(
                 fetch_metrics,
                 an_action_in_force_at_once,
-                **_watched_with(
-                    acted_from=incident.the_action_was_at(),
-                    incident_began=_dated_from(window[incident.its_first_minute()])
-                ),
+                acted_from=incident.the_action_was_at(),
+                incident_began=_dated_from(window[incident.its_first_minute()]),
                 now=a_clock_reading_at(incident.the_action_was_at(), 0, a_look_before_the_deadline)
-            )
+            ))
         ) \
         .then(all_of(
             _the_verdict_is(Verdict.ESCALATED),
@@ -3382,7 +3563,7 @@ def test_the_wait_on_a_long_flap_lasts_as_long_as_its_rhythm_asks() -> None:
             incident := _ALongIncident(four_broken_and_one_clear * 60, since=_FAILING)
         ) \
         .when(lambda: what_watching_the_service_settled(
-            **_a_watch_of(incident, narrator=Narrator(_SOME_INCIDENT_ID, published.append))
+            *_a_watch_of(incident, publisher=published.append)
         )) \
         .then(_the_wait_allowed(published, the_wait_its_rhythm_earns))
 
@@ -3413,7 +3594,7 @@ def test_a_receipt_settles_only_an_incident_whose_metrics_never_moved(
                                      how_known)
         ) \
         .when(lambda: what_watching_the_service_settled(
-            **_a_watch_of(a_flat_window, action_type=DISCARD_CACHE_ENTRIES,
+            *_a_watch_of(a_flat_window, action=_A_DISCARD,
                           incident_began=the_onset)
         )) \
         .then(_the_verdict_is(verdict))
@@ -3432,7 +3613,7 @@ def test_a_receipt_does_not_settle_an_incident_still_above_its_calm() -> None:
                                      HowTheMinuteIsKnown.STATED_BY_THE_ALERT)
         ) \
         .when(lambda: what_watching_the_service_settled(
-            **_a_watch_of(incident, action_type=DISCARD_CACHE_ENTRIES, incident_began=the_onset)
+            *_a_watch_of(incident, action=_A_DISCARD, incident_began=the_onset)
         )) \
         .then(_the_verdict_is(Verdict.REFUTED))
 
@@ -3453,12 +3634,12 @@ def test_a_blind_spot_is_waited_on_though_its_window_holds_no_calm() -> None:
             )
         ) \
         .when(
-            lambda: what_watching_the_service_settled(
+            lambda: what_watching_the_service_settled(*_watched_with(
                 fetch_metrics,
                 an_action_in_force_at_once,
-                **_watched_with(onset=THE_ONSET, incident_began=an_onset_the_alert_stated),
+                onset=THE_ONSET, incident_began=an_onset_the_alert_stated,
                 now=a_clock_frozen_at(ACTION_TIME)
-            )
+            ))
         ) \
         .then(all_of(
             _the_verdict_is(Verdict.CONFIRMED),
@@ -3962,12 +4143,12 @@ def test_a_rule_that_stopped_firing_after_the_action_confirms_it() -> None:
             ))
         ) \
         .when(
-            lambda: what_watching_the_service_settled(
+            lambda: what_watching_the_service_settled(*_watched_with(
                 _metrics_reading(a_still_failing_window()),
                 an_action_in_force_at_once,
-                **_watched_with(read_the_rule=the_rule_resolved),
+                read_the_rule=the_rule_resolved,
                 now=a_clock_frozen_at(ACTION_TIME)
-            )
+            ))
         ) \
         .then(
             all_of(
@@ -3990,12 +4171,12 @@ def test_a_rule_still_firing_when_the_time_runs_out_refutes_the_action() -> None
             ))
         ) \
         .when(
-            lambda: what_watching_the_service_settled(
+            lambda: what_watching_the_service_settled(*_watched_with(
                 _metrics_reading(a_recovered_window()),
                 an_action_in_force_at_once,
-                **_watched_with(read_the_rule=the_rule_still_fires),
+                read_the_rule=the_rule_still_fires,
                 now=a_clock_that_runs_out_after_one_look(ACTION_TIME)
-            )
+            ))
         ) \
         .then(all_of(
             _the_verdict_is(Verdict.REFUTED),
@@ -4022,12 +4203,12 @@ def test_a_rule_evaluated_only_over_minutes_before_the_action_reaches_no_verdict
             ))
         ) \
         .when(
-            lambda: what_watching_the_service_settled(
+            lambda: what_watching_the_service_settled(*_watched_with(
                 _metrics_reading(a_recovered_window()),
                 an_action_in_force_at_once,
-                **_watched_with(read_the_rule=the_rule_judged_nothing_since),
+                read_the_rule=the_rule_judged_nothing_since,
                 now=a_clock_that_runs_out_after_one_look(ACTION_TIME)
-            )
+            ))
         ) \
         .then(all_of(
             _the_verdict_is(Verdict.ESCALATED),
@@ -4068,16 +4249,14 @@ def test_the_wait_is_read_off_the_rule() -> None:
             ))
         ) \
         .when(
-            lambda: what_watching_the_service_settled(
+            lambda: what_watching_the_service_settled(*_watched_with(
                 _metrics_reading(a_still_failing_window()),
                 an_action_in_force_at_once,
-                **_watched_with(
-                    reporting_lag_minutes=some_lag_minutes,
-                    narrator=Narrator(_SOME_INCIDENT_ID, published.append),
-                    read_the_rule=the_rule_still_fires
-                ),
+                reporting_lag_minutes=some_lag_minutes,
+                publisher=published.append,
+                read_the_rule=the_rule_still_fires,
                 now=a_clock_reading_at(ACTION_TIME, _A_LOOK_PAST_THE_CONFIGURED_WAIT, the_wait)
-            )
+            ))
         ) \
         .then(all_of(
             _the_verdict_is(Verdict.REFUTED),
@@ -4109,14 +4288,14 @@ def test_the_wait_ends_at_the_rules_next_evaluation_after_it() -> None:
             ))
         ) \
         .when(
-            lambda: what_watching_the_service_settled(
+            lambda: what_watching_the_service_settled(*_watched_with(
                 _metrics_reading(a_still_failing_window()),
                 an_action_in_force_at_once,
-                **_watched_with(settings=_some_mitigation_settings(),
-                                narrator=Narrator(_SOME_INCIDENT_ID, published.append),
-                                read_the_rule=the_rule_still_fires),
+                settings=_some_mitigation_settings(),
+                publisher=published.append,
+                read_the_rule=the_rule_still_fires,
                 now=a_clock_reading_at(ACTION_TIME, _A_LOOK_PAST_THE_CONFIGURED_WAIT, the_wait)
-            )
+            ))
         ) \
         .then(all_of(
             _the_verdict_is(Verdict.REFUTED),
@@ -4150,14 +4329,14 @@ def test_a_rule_with_no_interval_is_waited_on_without_being_carried_to_an_evalua
             ))
         ) \
         .when(
-            lambda: what_watching_the_service_settled(
+            lambda: what_watching_the_service_settled(*_watched_with(
                 _metrics_reading(a_still_failing_window()),
                 an_action_in_force_at_once,
-                **_watched_with(settings=_some_mitigation_settings(),
-                                narrator=Narrator(_SOME_INCIDENT_ID, published.append),
-                                read_the_rule=the_rule_still_fires),
+                settings=_some_mitigation_settings(),
+                publisher=published.append,
+                read_the_rule=the_rule_still_fires,
                 now=a_clock_reading_at(ACTION_TIME, the_wait)
-            )
+            ))
         ) \
         .then(all_of(
             _the_verdict_is(Verdict.REFUTED),
@@ -4188,13 +4367,13 @@ def test_a_rule_that_keeps_firing_part_way_to_an_evaluation_is_waited_on_to_that
             ))
         ) \
         .when(
-            lambda: what_watching_the_service_settled(
+            lambda: what_watching_the_service_settled(*_watched_with(
                 _metrics_reading(a_still_failing_window()),
                 an_action_in_force_at_once,
-                **_watched_with(narrator=Narrator(_SOME_INCIDENT_ID, published.append),
-                                read_the_rule=the_rule_still_fires),
+                publisher=published.append,
+                read_the_rule=the_rule_still_fires,
                 now=a_clock_reading_at(ACTION_TIME, an_evaluation_early, the_wait)
-            )
+            ))
         ) \
         .then(all_of(
             _the_verdict_is(Verdict.REFUTED),
@@ -4228,13 +4407,13 @@ def test_a_rule_still_firing_refutes_once_it_would_have_dropped_a_service_gone(
             ))
         ) \
         .when(
-            lambda: what_watching_the_service_settled(
+            lambda: what_watching_the_service_settled(*_watched_with(
                 _metrics_reading(a_still_failing_window()),
                 an_action_in_force_at_once,
-                **_watched_with(narrator=Narrator(_SOME_INCIDENT_ID, published.append),
-                                read_the_rule=the_rule_still_fires),
+                publisher=published.append,
+                read_the_rule=the_rule_still_fires,
                 now=a_clock_reading_at(ACTION_TIME, the_wait - some_seconds_short, the_wait)
-            )
+            ))
         ) \
         .then(all_of(
             _the_verdict_is(Verdict.REFUTED),
@@ -4269,12 +4448,12 @@ def test_a_rule_that_stops_firing_as_it_drops_the_service_confirms_the_change() 
             )
         ) \
         .when(
-            lambda: what_watching_the_service_settled(
+            lambda: what_watching_the_service_settled(*_watched_with(
                 _metrics_reading(_a_window_of_a_service_back_since_the_change()),
                 an_action_in_force_at_once,
-                **_watched_with(read_the_rule=the_rule_drops_the_service),
+                read_the_rule=the_rule_drops_the_service,
                 now=a_clock_reading_at(ACTION_TIME, after_one_evaluation, once_it_is_dropped)
-            )
+            ))
         ) \
         .then(
             _the_verdict_is(Verdict.CONFIRMED)
@@ -4312,14 +4491,14 @@ def test_a_rule_whose_deadline_s_evaluation_is_not_read_yet_is_read_again() -> N
             )
         ) \
         .when(
-            lambda: what_watching_the_service_settled(
+            lambda: what_watching_the_service_settled(*_watched_with(
                 _metrics_reading(_a_window_of_a_service_back_since_the_change()),
                 an_action_in_force_at_once,
-                **_watched_with(narrator=Narrator(_SOME_INCIDENT_ID, published.append),
-                                read_the_rule=the_rule_is_read_before_it_drops_the_service),
+                publisher=published.append,
+                read_the_rule=the_rule_is_read_before_it_drops_the_service,
                 now=a_clock_reading_at(ACTION_TIME, the_deadline - some_seconds_between_looks,
                                        the_deadline, the_deadline + some_seconds_between_looks)
-            )
+            ))
         ) \
         .then(all_of(
             _the_verdict_is(Verdict.CONFIRMED),
@@ -4354,14 +4533,14 @@ def test_a_rule_whose_first_evaluation_since_the_change_is_read_past_its_deadlin
             ))
         ) \
         .when(
-            lambda: what_watching_the_service_settled(
+            lambda: what_watching_the_service_settled(*_watched_with(
                 _metrics_reading(a_recovered_window()),
                 an_action_in_force_at_once,
-                **_watched_with(narrator=Narrator(_SOME_INCIDENT_ID, published.append),
-                                read_the_rule=the_rule_is_read_late),
+                publisher=published.append,
+                read_the_rule=the_rule_is_read_late,
                 now=a_clock_reading_at(ACTION_TIME, the_deadline,
                                        the_deadline + some_interval_seconds)
-            )
+            ))
         ) \
         .then(all_of(
             _the_verdict_is(Verdict.CONFIRMED),
@@ -4386,14 +4565,14 @@ def test_a_rule_never_evaluated_again_by_its_deadline_reaches_no_verdict() -> No
             ))
         ) \
         .when(
-            lambda: what_watching_the_service_settled(
+            lambda: what_watching_the_service_settled(*_watched_with(
                 _metrics_reading(a_still_failing_window()),
                 an_action_in_force_at_once,
-                **_watched_with(narrator=Narrator(_SOME_INCIDENT_ID, published.append),
-                                read_the_rule=the_rule_is_evaluated_no_more),
+                publisher=published.append,
+                read_the_rule=the_rule_is_evaluated_no_more,
                 now=a_clock_reading_at(ACTION_TIME, the_deadline,
                                        the_grace_ends - some_seconds_short, the_grace_ends)
-            )
+            ))
         ) \
         .then(all_of(
             _the_verdict_is(Verdict.ESCALATED),
@@ -4418,13 +4597,13 @@ def test_a_rule_confirming_the_action_still_records_the_minute_the_metrics_date(
             ))
         ) \
         .when(
-            lambda: what_watching_the_service_settled(
+            lambda: what_watching_the_service_settled(*_watched_with(
                 _metrics_reading(a_window_recovered_before_the_action()),
                 an_action_in_force_at_once,
-                **_watched_with(narrator=Narrator(_SOME_INCIDENT_ID, published.append),
-                                read_the_rule=the_rule_resolved),
+                publisher=published.append,
+                read_the_rule=the_rule_resolved,
                 now=a_clock_frozen_at(ACTION_TIME)
-            )
+            ))
         ) \
         .then(all_of(
             _the_verdict_is(Verdict.CONFIRMED),
@@ -4441,12 +4620,12 @@ def test_a_rule_that_could_never_be_read_reaches_no_verdict() -> None:
             nobody_can_read_the_rule := _a_rule_nobody_can_read()
         ) \
         .when(
-            lambda: what_watching_the_service_settled(
+            lambda: what_watching_the_service_settled(*_watched_with(
                 _metrics_reading(a_recovered_window()),
                 an_action_in_force_at_once,
-                **_watched_with(read_the_rule=nobody_can_read_the_rule),
+                read_the_rule=nobody_can_read_the_rule,
                 now=a_clock_that_runs_out_after_one_look(ACTION_TIME)
-            )
+            ))
         ) \
         .then(
             all_of(
@@ -4468,12 +4647,12 @@ def test_a_window_that_never_departed_does_not_refute_an_action_the_rule_judges(
             ))
         ) \
         .when(
-            lambda: what_watching_the_service_settled(
+            lambda: what_watching_the_service_settled(*_watched_with(
                 _metrics_reading(a_window_that_never_departed()),
                 an_action_in_force_at_once,
-                **_watched_with(read_the_rule=the_rule_resolved),
+                read_the_rule=the_rule_resolved,
                 now=a_clock_frozen_at(ACTION_TIME)
-            )
+            ))
         ) \
         .then(
             _the_verdict_is(Verdict.CONFIRMED)
@@ -4492,12 +4671,12 @@ def test_metrics_that_cannot_be_read_do_not_keep_the_rule_from_judging() -> None
             ))
         ) \
         .when(
-            lambda: what_watching_the_service_settled(
+            lambda: what_watching_the_service_settled(*_watched_with(
                 _a_read_that_never_answers(),
                 an_action_in_force_at_once,
-                **_watched_with(read_the_rule=the_rule_resolved),
+                read_the_rule=the_rule_resolved,
                 now=a_clock_that_runs_out_after_one_look(ACTION_TIME)
-            )
+            ))
         ) \
         .then(
             _the_verdict_is(Verdict.CONFIRMED)
@@ -4516,13 +4695,13 @@ def test_a_rule_that_measured_the_service_normal_confirms_with_no_minute_reporte
             ))
         ) \
         .when(
-            lambda: what_watching_the_service_settled(
+            lambda: what_watching_the_service_settled(*_watched_with(
                 _metrics_reading(_a_window_ending_before_the_change()),
                 an_action_in_force_at_once,
-                **_watched_with(narrator=Narrator(_SOME_INCIDENT_ID, published.append),
-                                read_the_rule=the_rule_resolved),
+                publisher=published.append,
+                read_the_rule=the_rule_resolved,
                 now=a_clock_that_runs_out_after_one_look(ACTION_TIME)
-            )
+            ))
         ) \
         .then(all_of(
             _the_verdict_is(Verdict.CONFIRMED),
@@ -4581,13 +4760,13 @@ def test_a_rule_normal_on_what_may_be_from_before_the_change_is_read_again(
             )
         ) \
         .when(
-            lambda: what_watching_the_service_settled(
+            lambda: what_watching_the_service_settled(*_watched_with(
                 the_service_unread(),
                 an_action_in_force_at_once,
-                **_watched_with(narrator=Narrator(_SOME_INCIDENT_ID, published.append),
-                                read_the_rule=the_rule_stays_normal),
+                publisher=published.append,
+                read_the_rule=the_rule_stays_normal,
                 now=a_clock_frozen_at(ACTION_TIME)
-            )
+            ))
         ) \
         .then(all_of(
             _the_verdict_is(Verdict.CONFIRMED),
@@ -4622,12 +4801,12 @@ def test_a_normal_that_could_not_have_been_measured_before_the_change_needs_no_m
             ))
         ) \
         .when(
-            lambda: what_watching_the_service_settled(
+            lambda: what_watching_the_service_settled(*_watched_with(
                 _metrics_reading(_a_window_ending_before_the_change()),
                 an_action_in_force_at_once,
-                **_watched_with(read_the_rule=the_rule_is_normal),
+                read_the_rule=the_rule_is_normal,
                 now=a_clock_that_runs_out_after_one_look(ACTION_TIME)
-            )
+            ))
         ) \
         .then(all_of(
             _the_verdict_is(verdict),
@@ -4651,14 +4830,14 @@ def test_a_normal_no_minute_confirmed_keeps_a_rule_firing_again_from_refuting_th
             )
         ) \
         .when(
-            lambda: what_watching_the_service_settled(
+            lambda: what_watching_the_service_settled(*_watched_with(
                 _metrics_reading(_a_window_ending_before_the_change()),
                 an_action_in_force_at_once,
-                **_watched_with(read_the_rule=the_rule_fires_again),
+                read_the_rule=the_rule_fires_again,
                 now=a_clock_reading_at(ACTION_TIME,
                                        _seconds_to(_AN_EVALUATION_SINCE_THE_CHANGE),
                                        _THE_RULES_DEADLINE_IN_SECONDS)
-            )
+            ))
         ) \
         .then(all_of(
             _the_verdict_is(Verdict.ESCALATED),
@@ -4693,13 +4872,13 @@ def test_a_normal_not_measured_since_the_change_keeps_no_firing_rule_from_refuti
             )
         ) \
         .when(
-            lambda: what_watching_the_service_settled(
+            lambda: what_watching_the_service_settled(*_watched_with(
                 _metrics_reading(_a_window_ending_before_the_change()),
                 an_action_in_force_at_once,
-                **_watched_with(read_the_rule=the_rule_fires_again),
+                read_the_rule=the_rule_fires_again,
                 now=a_clock_reading_at(ACTION_TIME, _seconds_to(evaluated_at),
                                        _THE_RULES_DEADLINE_IN_SECONDS)
-            )
+            ))
         ) \
         .then(
             _the_verdict_is(Verdict.REFUTED)
@@ -4722,12 +4901,12 @@ def test_a_service_that_died_with_the_change_is_not_confirmed_on_what_the_rule_s
             )
         ) \
         .when(
-            lambda: what_watching_the_service_settled(
+            lambda: what_watching_the_service_settled(*_watched_with(
                 _metrics_reading(_a_window_ending_before_the_change()),
                 an_action_in_force_at_once,
-                **_watched_with(read_the_rule=the_rule_drops_the_service),
+                read_the_rule=the_rule_drops_the_service,
                 now=a_clock_reading_at(ACTION_TIME, some_seconds_in, _AN_HOUR_IN_SECONDS)
-            )
+            ))
         ) \
         .then(all_of(
             _the_verdict_is(Verdict.ESCALATED),
@@ -4749,13 +4928,13 @@ def test_a_normal_that_may_be_from_before_the_change_confirms_beside_a_minute_si
             ))
         ) \
         .when(
-            lambda: what_watching_the_service_settled(
+            lambda: what_watching_the_service_settled(*_watched_with(
                 _metrics_reading(a_recovered_window()),
                 an_action_in_force_at_once,
-                **_watched_with(narrator=Narrator(_SOME_INCIDENT_ID, published.append),
-                                read_the_rule=the_rule_is_normal),
+                publisher=published.append,
+                read_the_rule=the_rule_is_normal,
                 now=a_clock_that_runs_out_after_one_look(ACTION_TIME)
-            )
+            ))
         ) \
         .then(all_of(
             _the_verdict_is(Verdict.CONFIRMED),
@@ -4780,13 +4959,13 @@ def test_a_rule_gone_quiet_over_a_service_that_reports_nothing_reaches_no_verdic
             ))
         ) \
         .when(
-            lambda: what_watching_the_service_settled(
+            lambda: what_watching_the_service_settled(*_watched_with(
                 the_service_unread(),
                 an_action_in_force_at_once,
-                **_watched_with(narrator=Narrator(_SOME_INCIDENT_ID, published.append),
-                                read_the_rule=the_rule_resolved),
+                publisher=published.append,
+                read_the_rule=the_rule_resolved,
                 now=a_clock_that_runs_out_after_one_look(ACTION_TIME)
-            )
+            ))
         ) \
         .then(all_of(
             _the_verdict_is(Verdict.ESCALATED),
@@ -4812,13 +4991,13 @@ def test_a_rule_that_found_no_data_confirms_beside_a_minute_it_could_have_read(
             ))
         ) \
         .when(
-            lambda: what_watching_the_service_settled(
+            lambda: what_watching_the_service_settled(*_watched_with(
                 _metrics_reading(a_recovered_window()),
                 an_action_in_force_at_once,
-                **_watched_with(reporting_lag_minutes=reporting_lag_minutes,
-                                read_the_rule=the_rule_found_no_data),
+                reporting_lag_minutes=reporting_lag_minutes,
+                read_the_rule=the_rule_found_no_data,
                 now=a_clock_that_runs_out_after_one_look(ACTION_TIME)
-            )
+            ))
         ) \
         .then(
             _the_verdict_is(Verdict.CONFIRMED)
@@ -4845,14 +5024,14 @@ def test_a_rule_that_found_no_data_confirms_nothing_beside_a_minute_it_could_not
             ))
         ) \
         .when(
-            lambda: what_watching_the_service_settled(
+            lambda: what_watching_the_service_settled(*_watched_with(
                 _metrics_reading(a_still_failing_window()),
                 an_action_in_force_at_once,
-                **_watched_with(reporting_lag_minutes=reporting_lag_minutes,
-                                narrator=Narrator(_SOME_INCIDENT_ID, published.append),
-                                read_the_rule=the_rule_found_no_data),
+                reporting_lag_minutes=reporting_lag_minutes,
+                publisher=published.append,
+                read_the_rule=the_rule_found_no_data,
                 now=a_clock_that_runs_out_after_one_look(ACTION_TIME)
-            )
+            ))
         ) \
         .then(all_of(
             _the_verdict_is(Verdict.ESCALATED),
@@ -4886,12 +5065,12 @@ def test_a_rule_that_found_no_data_confirms_nothing_over_a_service_that_stopped_
             ))
         ) \
         .when(
-            lambda: what_watching_the_service_settled(
+            lambda: what_watching_the_service_settled(*_watched_with(
                 the_service_goes,
                 an_action_in_force_at_once,
-                **_watched_with(read_the_rule=the_rule_found_no_data),
+                read_the_rule=the_rule_found_no_data,
                 now=a_clock_that_runs_out_after_one_look(ACTION_TIME)
-            )
+            ))
         ) \
         .then(all_of(
             _the_verdict_is(Verdict.ESCALATED),
@@ -4914,16 +5093,16 @@ def test_no_data_beside_a_minute_not_over_keeps_a_rule_firing_again_from_refutin
             )
         ) \
         .when(
-            lambda: what_watching_the_service_settled(
+            lambda: what_watching_the_service_settled(*_watched_with(
                 _metrics_reading(a_still_failing_window()),
                 an_action_in_force_at_once,
-                **_watched_with(read_the_rule=the_rule_fires_again),
+                read_the_rule=the_rule_fires_again,
                 now=a_clock_reading_at(
                     ACTION_TIME,
                     _seconds_to(_AN_EVALUATION_BEFORE_A_MINUTE_IS_OVER),
                     _seconds_to(_AN_EVALUATION_BEFORE_A_MINUTE_IS_OVER + _A_MINUTE)
                 )
-            )
+            ))
         ) \
         .then(all_of(
             _the_verdict_is(Verdict.ESCALATED),
@@ -4945,14 +5124,14 @@ def test_no_data_over_minutes_from_before_the_change_keeps_no_firing_rule_from_r
             )
         ) \
         .when(
-            lambda: what_watching_the_service_settled(
+            lambda: what_watching_the_service_settled(*_watched_with(
                 _metrics_reading(a_still_failing_window()),
                 an_action_in_force_at_once,
-                **_watched_with(read_the_rule=the_rule_fires_again),
+                read_the_rule=the_rule_fires_again,
                 now=a_clock_reading_at(ACTION_TIME,
                                        _seconds_to(_AN_EVALUATION_OVER_THE_ACTIONS_MINUTE),
                                        _THE_RULES_DEADLINE_IN_SECONDS)
-            )
+            ))
         ) \
         .then(
             _the_verdict_is(Verdict.REFUTED)
@@ -4985,14 +5164,14 @@ def test_a_rule_quiet_both_ways_and_firing_again_is_not_said_to_have_had_no_minu
             )
         ) \
         .when(
-            lambda: what_watching_the_service_settled(
+            lambda: what_watching_the_service_settled(*_watched_with(
                 its_minute_comes_late,
                 an_action_in_force_at_once,
-                **_watched_with(reporting_lag_minutes=some_reporting_lag_minutes,
-                                read_the_rule=the_rule_fires_again),
+                reporting_lag_minutes=some_reporting_lag_minutes,
+                read_the_rule=the_rule_fires_again,
                 now=a_clock_reading_at(ACTION_TIME, _seconds_to(normal_at),
                                        _seconds_to(found_no_data_at), _seconds_to(the_deadline))
-            )
+            ))
         ) \
         .then(all_of(
             _the_verdict_is(Verdict.ESCALATED),
@@ -5029,14 +5208,14 @@ def test_a_rule_quiet_then_firing_and_never_evaluated_again_is_said_to_be_that(
             ))
         ) \
         .when(
-            lambda: what_watching_the_service_settled(
+            lambda: what_watching_the_service_settled(*_watched_with(
                 _metrics_reading(the_service()),
                 an_action_in_force_at_once,
-                **_watched_with(read_the_rule=the_rule_is_evaluated_no_more),
+                read_the_rule=the_rule_is_evaluated_no_more,
                 now=a_clock_reading_at(ACTION_TIME,
                                        _seconds_to(_AN_EVALUATION_BEFORE_A_MINUTE_IS_OVER),
                                        the_deadline, the_deadline + A_SHORT_WAIT_IN_SECONDS)
-            )
+            ))
         ) \
         .then(all_of(
             _the_verdict_is(Verdict.ESCALATED),
@@ -5060,13 +5239,13 @@ def test_a_rule_gone_quiet_confirms_at_the_look_that_finds_the_service_reporting
             ))
         ) \
         .when(
-            lambda: what_watching_the_service_settled(
+            lambda: what_watching_the_service_settled(*_watched_with(
                 its_minute_comes_late,
                 an_action_in_force_at_once,
-                **_watched_with(narrator=Narrator(_SOME_INCIDENT_ID, published.append),
-                                read_the_rule=the_rule_resolved),
+                publisher=published.append,
+                read_the_rule=the_rule_resolved,
                 now=a_clock_frozen_at(ACTION_TIME)
-            )
+            ))
         ) \
         .then(all_of(
             _the_verdict_is(Verdict.CONFIRMED),
@@ -5093,14 +5272,14 @@ def test_a_service_first_seen_reporting_just_past_the_rules_deadline_still_confi
             ))
         ) \
         .when(
-            lambda: what_watching_the_service_settled(
+            lambda: what_watching_the_service_settled(*_watched_with(
                 its_minute_comes_late,
                 an_action_in_force_at_once,
-                **_watched_with(settings=_some_mitigation_settings(),
-                                read_the_rule=the_rule_resolved),
+                settings=_some_mitigation_settings(),
+                read_the_rule=the_rule_resolved,
                 now=a_clock_reading_at(ACTION_TIME, some_seconds_in, the_deadline,
                                        the_deadline + some_seconds_in)
-            )
+            ))
         ) \
         .then(
             _the_verdict_is(Verdict.CONFIRMED)
@@ -5128,13 +5307,13 @@ def test_a_minute_read_at_an_earlier_look_is_the_service_reporting_all_the_same(
             )
         ) \
         .when(
-            lambda: what_watching_the_service_settled(
+            lambda: what_watching_the_service_settled(*_watched_with(
                 its_metrics_go_quiet,
                 an_action_in_force_at_once,
-                **_watched_with(read_the_rule=the_rule_stops_firing),
+                read_the_rule=the_rule_stops_firing,
                 now=a_clock_reading_at(ACTION_TIME, some_seconds_between_looks,
                                        2 * some_seconds_between_looks, _AN_HOUR_IN_SECONDS)
-            )
+            ))
         ) \
         .then(
             _the_verdict_is(Verdict.CONFIRMED)
@@ -5151,12 +5330,12 @@ def test_a_rule_still_firing_refutes_though_the_service_reported_no_minute() -> 
             ))
         ) \
         .when(
-            lambda: what_watching_the_service_settled(
+            lambda: what_watching_the_service_settled(*_watched_with(
                 _metrics_reading(_a_window_ending_before_the_change()),
                 an_action_in_force_at_once,
-                **_watched_with(read_the_rule=the_rule_still_fires),
+                read_the_rule=the_rule_still_fires,
                 now=a_clock_that_runs_out_after_one_look(ACTION_TIME)
-            )
+            ))
         ) \
         .then(
             _the_verdict_is(Verdict.REFUTED)
@@ -5180,14 +5359,14 @@ def test_a_rule_still_firing_is_read_again_until_it_stops() -> None:
             )
         ) \
         .when(
-            lambda: what_watching_the_service_settled(
+            lambda: what_watching_the_service_settled(*_watched_with(
                 _metrics_reading(a_still_failing_window()),
                 an_action_in_force_at_once,
-                **_watched_with(narrator=Narrator(_SOME_INCIDENT_ID, published.append),
-                                read_the_rule=the_rule_stops_firing),
+                publisher=published.append,
+                read_the_rule=the_rule_stops_firing,
                 now=a_clock_reading_at(ACTION_TIME, _A_MINUTE_IN_SECONDS,
                                        2 * _A_MINUTE_IN_SECONDS)
-            )
+            ))
         ) \
         .then(all_of(
             _the_verdict_is(Verdict.CONFIRMED),
@@ -5217,14 +5396,14 @@ def test_a_rule_evaluated_over_minutes_before_the_change_is_said_to_have_read_no
             )
         ) \
         .when(
-            lambda: what_watching_the_service_settled(
+            lambda: what_watching_the_service_settled(*_watched_with(
                 _metrics_reading(a_still_failing_window()),
                 an_action_in_force_at_once,
-                **_watched_with(narrator=Narrator(_SOME_INCIDENT_ID, published.append),
-                                read_the_rule=the_rule_stops_firing),
+                publisher=published.append,
+                read_the_rule=the_rule_stops_firing,
                 now=a_clock_reading_at(ACTION_TIME, _A_MINUTE_IN_SECONDS,
                                        2 * _A_MINUTE_IN_SECONDS)
-            )
+            ))
         ) \
         .then(
             _the_looks_saw_no_minute(published, expected=(True, False))
@@ -5246,12 +5425,12 @@ def test_an_evaluation_whose_range_begins_as_the_change_arrived_confirms_it() ->
             ))
         ) \
         .when(
-            lambda: what_watching_the_service_settled(
+            lambda: what_watching_the_service_settled(*_watched_with(
                 _metrics_reading(a_still_failing_window()),
                 an_action_in_force_at_once,
-                **_watched_with(read_the_rule=the_rule_resolved),
+                read_the_rule=the_rule_resolved,
                 now=a_clock_frozen_at(ACTION_TIME)
-            )
+            ))
         ) \
         .then(
             _the_verdict_is(Verdict.CONFIRMED)
@@ -5296,14 +5475,14 @@ def test_a_change_arriving_as_a_minute_turns_is_watched_past_the_first_evaluatio
             )
         ) \
         .when(
-            lambda: what_watching_the_service_settled(
+            lambda: what_watching_the_service_settled(*_watched_with(
                 _metrics_reading(a_still_failing_window()),
                 an_action_in_force_at_once,
-                **_watched_with(settings=_some_mitigation_settings(),
-                                read_the_rule=the_rule_judges_it_late),
+                settings=_some_mitigation_settings(),
+                read_the_rule=the_rule_judges_it_late,
                 now=a_clock_reading_at(just_after_a_minute, a_look_just_after_the_old_deadline,
                                        _A_LOOK_PAST_THE_CONFIGURED_WAIT)
-            )
+            ))
         ) \
         .then(
             _the_verdict_is(Verdict.CONFIRMED)
@@ -5327,14 +5506,14 @@ def test_a_rule_unreadable_at_first_is_judged_once_it_can_be_read(
             )
         ) \
         .when(
-            lambda: what_watching_the_service_settled(
+            lambda: what_watching_the_service_settled(*_watched_with(
                 _metrics_reading(a_still_failing_window()),
                 an_action_in_force_at_once,
-                **_watched_with(read_the_rule=the_rule_answers_late),
+                read_the_rule=the_rule_answers_late,
                 now=a_clock_reading_at(
                     ACTION_TIME, some_seconds_between_looks, 2 * some_seconds_between_looks
                 )
-            )
+            ))
         ) \
         .then(
             _the_verdict_is(Verdict.CONFIRMED)
@@ -5364,14 +5543,14 @@ def test_a_rule_read_firing_and_unreadable_at_its_deadline_is_read_again(
             )
         ) \
         .when(
-            lambda: what_watching_the_service_settled(
+            lambda: what_watching_the_service_settled(*_watched_with(
                 _metrics_reading(a_still_failing_window()),
                 an_action_in_force_at_once,
-                **_watched_with(settings=_some_mitigation_settings(),
-                                read_the_rule=the_rule_stops_after_a_failed_read),
+                settings=_some_mitigation_settings(),
+                read_the_rule=the_rule_stops_after_a_failed_read,
                 now=a_clock_reading_at(ACTION_TIME, some_seconds_in, the_deadline,
                                        the_deadline + some_seconds_in)
-            )
+            ))
         ) \
         .then(
             _the_verdict_is(Verdict.CONFIRMED)
@@ -5396,12 +5575,12 @@ def test_a_rule_read_firing_and_unreadable_past_its_deadline_reaches_no_verdict(
             )
         ) \
         .when(
-            lambda: what_watching_the_service_settled(
+            lambda: what_watching_the_service_settled(*_watched_with(
                 _metrics_reading(a_still_failing_window()),
                 an_action_in_force_at_once,
-                **_watched_with(read_the_rule=the_rule_goes_quiet_firing),
+                read_the_rule=the_rule_goes_quiet_firing,
                 now=a_clock_reading_at(ACTION_TIME, some_seconds_in, _AN_HOUR_IN_SECONDS)
-            )
+            ))
         ) \
         .then(all_of(
             _the_verdict_is(Verdict.ESCALATED),
@@ -5426,12 +5605,12 @@ def test_a_rule_unreadable_at_its_deadline_and_never_read_since_the_change_escal
             )
         ) \
         .when(
-            lambda: what_watching_the_service_settled(
+            lambda: what_watching_the_service_settled(*_watched_with(
                 _metrics_reading(a_still_failing_window()),
                 an_action_in_force_at_once,
-                **_watched_with(read_the_rule=the_rule_goes_quiet_unjudged),
+                read_the_rule=the_rule_goes_quiet_unjudged,
                 now=a_clock_reading_at(ACTION_TIME, some_seconds_in, _AN_HOUR_IN_SECONDS)
-            )
+            ))
         ) \
         .then(all_of(
             _the_verdict_is(Verdict.ESCALATED),
@@ -5457,12 +5636,12 @@ def test_a_rule_read_answering_after_the_deadline_it_was_asked_before_is_read_ag
             )
         ) \
         .when(
-            lambda: what_watching_the_service_settled(
+            lambda: what_watching_the_service_settled(*_watched_with(
                 _metrics_reading(a_still_failing_window()),
                 an_action_in_force_at_once,
-                **_watched_with(read_the_rule=the_rule_answers_slowly),
+                read_the_rule=the_rule_answers_slowly,
                 now=the_reads.now
-            )
+            ))
         ) \
         .then(
             _the_verdict_is(Verdict.CONFIRMED)
@@ -5481,12 +5660,12 @@ def test_a_rule_read_failing_after_the_deadline_it_was_asked_before_is_not_the_l
             )
         ) \
         .when(
-            lambda: what_watching_the_service_settled(
+            lambda: what_watching_the_service_settled(*_watched_with(
                 _metrics_reading(a_still_failing_window()),
                 an_action_in_force_at_once,
-                **_watched_with(read_the_rule=the_rule_fails_slowly),
+                read_the_rule=the_rule_fails_slowly,
                 now=the_reads.now
-            )
+            ))
         ) \
         .then(
             _the_verdict_is(Verdict.CONFIRMED)
@@ -5501,13 +5680,13 @@ def test_a_rule_that_cannot_be_read_is_said_to_have_gone_unanswered() -> None:
             nobody_can_read_the_rule := _a_rule_nobody_can_read()
         ) \
         .when(
-            lambda: what_watching_the_service_settled(
+            lambda: what_watching_the_service_settled(*_watched_with(
                 _metrics_reading(a_recovered_window()),
                 an_action_in_force_at_once,
-                **_watched_with(narrator=Narrator(_SOME_INCIDENT_ID, published.append),
-                                read_the_rule=nobody_can_read_the_rule),
+                publisher=published.append,
+                read_the_rule=nobody_can_read_the_rule,
                 now=a_clock_that_runs_out_after_one_look(ACTION_TIME)
-            )
+            ))
         ) \
         .then(
             _the_rule_read_was_said_unanswered(published)
@@ -5524,13 +5703,13 @@ def test_a_rule_that_measured_nothing_is_said_to_have_gone_unanswered_and_why() 
             the_rule_measured_nothing := _a_rule_reading(_a_rule_that_measured_nothing())
         ) \
         .when(
-            lambda: what_watching_the_service_settled(
+            lambda: what_watching_the_service_settled(*_watched_with(
                 _metrics_reading(a_recovered_window()),
                 an_action_in_force_at_once,
-                **_watched_with(narrator=Narrator(_SOME_INCIDENT_ID, published.append),
-                                read_the_rule=the_rule_measured_nothing),
+                publisher=published.append,
+                read_the_rule=the_rule_measured_nothing,
                 now=a_clock_that_runs_out_after_one_look(ACTION_TIME)
-            )
+            ))
         ) \
         .then(all_of(
             _the_rule_read_was_said_unanswered(
@@ -5559,12 +5738,12 @@ def test_a_rule_that_only_ever_measured_nothing_reaches_no_verdict_and_is_said_t
             the_rule_tells_nothing := _a_rule_reading_in_turn(*answers)
         ) \
         .when(
-            lambda: what_watching_the_service_settled(
+            lambda: what_watching_the_service_settled(*_watched_with(
                 _metrics_reading(a_recovered_window()),
                 an_action_in_force_at_once,
-                **_watched_with(read_the_rule=the_rule_tells_nothing),
+                read_the_rule=the_rule_tells_nothing,
                 now=a_clock_reading_at(ACTION_TIME, some_seconds_in, _AN_HOUR_IN_SECONDS)
-            )
+            ))
         ) \
         .then(all_of(
             _the_verdict_is(Verdict.ESCALATED),
@@ -5597,14 +5776,14 @@ def test_a_rule_that_measured_the_service_only_before_the_change_is_said_to_have
             )
         ) \
         .when(
-            lambda: what_watching_the_service_settled(
+            lambda: what_watching_the_service_settled(*_watched_with(
                 _metrics_reading(a_still_failing_window()),
                 an_action_in_force_at_once,
-                **_watched_with(read_the_rule=the_rule_fired_and_then_found_nothing),
+                read_the_rule=the_rule_fired_and_then_found_nothing,
                 now=a_clock_reading_at(ACTION_TIME, some_seconds_in, *(
                     2 * some_seconds_in for _ in then[1:]
                 ), _AN_HOUR_IN_SECONDS)
-            )
+            ))
         ) \
         .then(all_of(
             _the_verdict_is(Verdict.ESCALATED),
@@ -5635,14 +5814,14 @@ def test_a_rule_that_told_nothing_since_its_deadline_says_whether_it_was_read_th
             )
         ) \
         .when(
-            lambda: what_watching_the_service_settled(
+            lambda: what_watching_the_service_settled(*_watched_with(
                 _metrics_reading(a_still_failing_window()),
                 an_action_in_force_at_once,
-                **_watched_with(read_the_rule=the_rule_goes_quiet_firing),
+                read_the_rule=the_rule_goes_quiet_firing,
                 now=a_clock_reading_at(ACTION_TIME, some_seconds_in, *(
                     2 * some_seconds_in for _ in since[1:]
                 ), _AN_HOUR_IN_SECONDS)
-            )
+            ))
         ) \
         .then(all_of(
             _the_verdict_is(Verdict.ESCALATED),
@@ -5663,12 +5842,12 @@ def test_a_rule_not_evaluated_since_it_was_changed_reaches_no_verdict() -> None:
             )
         ) \
         .when(
-            lambda: what_watching_the_service_settled(
+            lambda: what_watching_the_service_settled(*_watched_with(
                 _metrics_reading(a_recovered_window()),
                 an_action_in_force_at_once,
-                **_watched_with(read_the_rule=the_rule_was_never_evaluated),
+                read_the_rule=the_rule_was_never_evaluated,
                 now=a_clock_that_runs_out_after_one_look(ACTION_TIME)
-            )
+            ))
         ) \
         .then(
             _the_verdict_is(Verdict.ESCALATED)
@@ -5702,13 +5881,13 @@ def test_a_service_gone_is_what_was_missing_though_the_rules_last_read_failed(
             )
         ) \
         .when(
-            lambda: what_watching_the_service_settled(
+            lambda: what_watching_the_service_settled(*_watched_with(
                 the_service_goes,
                 an_action_in_force_at_once,
-                **_watched_with(read_the_rule=its_last_read_fails),
+                read_the_rule=its_last_read_fails,
                 now=a_clock_reading_at(ACTION_TIME, a_look_since_the_deadline,
                                        a_look_since_the_deadline + A_SHORT_WAIT_IN_SECONDS)
-            )
+            ))
         ) \
         .then(all_of(
             _the_verdict_is(Verdict.ESCALATED),
@@ -5738,14 +5917,14 @@ def test_a_rule_quiet_after_measuring_nothing_is_said_by_its_last_answer(
             )
         ) \
         .when(
-            lambda: what_watching_the_service_settled(
+            lambda: what_watching_the_service_settled(*_watched_with(
                 _metrics_reading(_a_window_ending_before_the_change()),
                 an_action_in_force_at_once,
-                **_watched_with(read_the_rule=its_last_read_fails),
+                read_the_rule=its_last_read_fails,
                 now=a_clock_reading_at(ACTION_TIME, _seconds_to(_AN_EVALUATION_SINCE_THE_CHANGE),
                                        the_deadline, the_deadline + some_seconds_past,
                                        the_deadline + A_SHORT_WAIT_IN_SECONDS)
-            )
+            ))
         ) \
         .then(all_of(
             _the_verdict_is(Verdict.ESCALATED),
@@ -5794,13 +5973,13 @@ def test_a_rule_whose_last_read_failed_is_said_unread_where_its_last_answer_sett
             )
         ) \
         .when(
-            lambda: what_watching_the_service_settled(
+            lambda: what_watching_the_service_settled(*_watched_with(
                 the_service(),
                 an_action_in_force_at_once,
-                **_watched_with(read_the_rule=its_last_read_fails),
+                read_the_rule=its_last_read_fails,
                 now=a_clock_reading_at(ACTION_TIME, _seconds_to(read_at),
                                        _THE_RULES_DEADLINE_IN_SECONDS + A_SHORT_WAIT_IN_SECONDS)
-            )
+            ))
         ) \
         .then(all_of(
             _the_verdict_is(Verdict.ESCALATED),
@@ -5835,13 +6014,13 @@ def test_a_rule_evaluated_no_more_is_said_to_be_that_though_its_last_read_failed
             )
         ) \
         .when(
-            lambda: what_watching_the_service_settled(
+            lambda: what_watching_the_service_settled(*_watched_with(
                 _metrics_reading(a_still_failing_window()),
                 an_action_in_force_at_once,
-                **_watched_with(read_the_rule=its_last_read_fails),
+                read_the_rule=its_last_read_fails,
                 now=a_clock_reading_at(ACTION_TIME, the_deadline,
                                        the_deadline + A_SHORT_WAIT_IN_SECONDS)
-            )
+            ))
         ) \
         .then(all_of(
             _the_verdict_is(Verdict.ESCALATED),
@@ -5867,13 +6046,13 @@ def test_a_rule_not_evaluated_since_the_change_is_said_to_be_that_though_its_las
             )
         ) \
         .when(
-            lambda: what_watching_the_service_settled(
+            lambda: what_watching_the_service_settled(*_watched_with(
                 _metrics_reading(a_still_failing_window()),
                 an_action_in_force_at_once,
-                **_watched_with(read_the_rule=its_last_read_fails),
+                read_the_rule=its_last_read_fails,
                 now=a_clock_reading_at(ACTION_TIME, the_deadline,
                                        the_deadline + A_SHORT_WAIT_IN_SECONDS)
-            )
+            ))
         ) \
         .then(all_of(
             _the_verdict_is(Verdict.ESCALATED),
@@ -5901,13 +6080,13 @@ def test_a_rule_that_measured_nothing_after_going_quiet_is_said_by_its_last_answ
             )
         ) \
         .when(
-            lambda: what_watching_the_service_settled(
+            lambda: what_watching_the_service_settled(*_watched_with(
                 _metrics_reading(_a_window_ending_before_the_change()),
                 an_action_in_force_at_once,
-                **_watched_with(read_the_rule=its_last_read_fails),
+                read_the_rule=its_last_read_fails,
                 now=a_clock_reading_at(ACTION_TIME, the_deadline, the_deadline + some_seconds_past,
                                        the_deadline + A_SHORT_WAIT_IN_SECONDS)
-            )
+            ))
         ) \
         .then(all_of(
             _the_verdict_is(Verdict.ESCALATED),
@@ -5956,13 +6135,13 @@ def test_an_incident_withdrawn_while_its_rule_is_watched_is_withdrawn() -> None:
             ))
         ) \
         .when(
-            lambda: what_watching_the_service_settled(
+            lambda: what_watching_the_service_settled(*_watched_with(
                 _metrics_reading(a_still_failing_window()),
                 an_action_in_force_at_once,
-                **_watched_with(still_wanted=_ended_before_the_first_look(),
-                                read_the_rule=the_rule_still_fires),
+                still_wanted=_ended_before_the_first_look(),
+                read_the_rule=the_rule_still_fires,
                 now=a_clock_frozen_at(ACTION_TIME)
-            )
+            ))
         ) \
         .then(
             _the_verdict_is(Verdict.STOPPED)
@@ -5996,16 +6175,16 @@ def test_the_rules_deadline_is_read_off_its_first_reading() -> None:
             )
         ) \
         .when(
-            lambda: what_watching_the_service_settled(
+            lambda: what_watching_the_service_settled(*_watched_with(
                 _metrics_reading(a_still_failing_window()),
                 an_action_in_force_at_once,
-                **_watched_with(settings=_some_mitigation_settings(),
-                                narrator=Narrator(_SOME_INCIDENT_ID, published.append),
-                                read_the_rule=the_rule_widens),
+                settings=_some_mitigation_settings(),
+                publisher=published.append,
+                read_the_rule=the_rule_widens,
                 now=a_clock_reading_at(ACTION_TIME, some_seconds_in,
                                        a_look_past_the_first_readings_deadline,
                                        long_after_either_deadline)
-            )
+            ))
         ) \
         .then(all_of(
             _the_verdict_is(Verdict.REFUTED),
@@ -6135,12 +6314,11 @@ def test_a_read_that_could_not_be_answered_is_logged_as_a_warning(
             reads := _a_read_that_fails_once_then_answers(a_recovered_window())
         ) \
         .when(
-            lambda: what_watching_the_service_settled(
+            lambda: what_watching_the_service_settled(*_watched_with(
                 reads,
                 an_action_in_force_at_once,
-                **_watched_with(),
                 now=a_clock_frozen_at(ACTION_TIME)
-            )
+            ))
         ) \
         .then(
             one_record_was_logged(caplog, THE_WATCHING, logging.WARNING,
@@ -6160,12 +6338,11 @@ def test_a_wait_that_never_read_the_service_is_logged_as_a_warning(
             reads := _a_read_that_never_answers()
         ) \
         .when(
-            lambda: what_watching_the_service_settled(
+            lambda: what_watching_the_service_settled(*_watched_with(
                 reads,
                 an_action_in_force_at_once,
-                **_watched_with(),
                 now=a_clock_that_runs_out_after_one_look(ACTION_TIME)
-            )
+            ))
         ) \
         .then(
             one_record_was_logged(caplog, THE_WATCHING, logging.WARNING,
@@ -6190,13 +6367,13 @@ def test_a_service_unread_from_its_deadline_is_logged_as_a_warning(
                                                _AReadThatFailed(DONT_CARE_READ_FAILURE))
         ) \
         .when(
-            lambda: what_watching_the_service_settled(
+            lambda: what_watching_the_service_settled(*_watched_with(
                 reads,
                 an_action_in_force_at_once,
-                **_watched_with(settings=_some_mitigation_settings()),
+                settings=_some_mitigation_settings(),
                 now=a_clock_reading_at(ACTION_TIME, some_seconds_in, the_deadline,
                                        the_deadline + A_SHORT_WAIT_IN_SECONDS)
-            )
+            ))
         ) \
         .then(
             one_record_was_logged(caplog, THE_WATCHING, logging.WARNING,
@@ -6219,12 +6396,12 @@ def test_a_rule_gone_quiet_with_no_minute_read_is_logged_as_missing_the_metrics(
             ))
         ) \
         .when(
-            lambda: what_watching_the_service_settled(
+            lambda: what_watching_the_service_settled(*_watched_with(
                 _metrics_reading(_a_window_ending_before_the_change()),
                 an_action_in_force_at_once,
-                **_watched_with(read_the_rule=the_rule_resolved),
+                read_the_rule=the_rule_resolved,
                 now=a_clock_that_runs_out_after_one_look(ACTION_TIME)
-            )
+            ))
         ) \
         .then(
             one_record_was_logged(caplog, THE_WATCHING, logging.WARNING,
@@ -6249,13 +6426,13 @@ def test_a_rule_that_found_no_data_and_is_evaluated_no_more_is_logged_as_missing
             ))
         ) \
         .when(
-            lambda: what_watching_the_service_settled(
+            lambda: what_watching_the_service_settled(*_watched_with(
                 _metrics_reading(a_still_failing_window()),
                 an_action_in_force_at_once,
-                **_watched_with(read_the_rule=the_rule_is_evaluated_no_more),
+                read_the_rule=the_rule_is_evaluated_no_more,
                 now=a_clock_reading_at(ACTION_TIME, the_deadline,
                                        the_deadline + A_SHORT_WAIT_IN_SECONDS)
-            )
+            ))
         ) \
         .then(
             one_record_was_logged(caplog, THE_WATCHING, logging.WARNING,
@@ -6281,12 +6458,12 @@ def test_a_service_gone_when_its_rule_was_last_evaluated_is_logged_as_missing_th
             ))
         ) \
         .when(
-            lambda: what_watching_the_service_settled(
+            lambda: what_watching_the_service_settled(*_watched_with(
                 the_service_goes,
                 an_action_in_force_at_once,
-                **_watched_with(read_the_rule=the_rule_found_no_data),
+                read_the_rule=the_rule_found_no_data,
                 now=a_clock_that_runs_out_after_one_look(ACTION_TIME)
-            )
+            ))
         ) \
         .then(
             one_record_was_logged(caplog, THE_WATCHING, logging.WARNING,
@@ -6307,12 +6484,12 @@ def test_a_rule_not_evaluated_since_the_change_is_logged_as_missing_the_rule(
             ))
         ) \
         .when(
-            lambda: what_watching_the_service_settled(
+            lambda: what_watching_the_service_settled(*_watched_with(
                 _metrics_reading(a_still_failing_window()),
                 an_action_in_force_at_once,
-                **_watched_with(read_the_rule=the_rule_is_evaluated_no_more),
+                read_the_rule=the_rule_is_evaluated_no_more,
                 now=a_clock_that_runs_out_after_one_look(ACTION_TIME)
-            )
+            ))
         ) \
         .then(
             one_record_was_logged(caplog, THE_WATCHING, logging.WARNING,
@@ -6333,12 +6510,12 @@ def test_a_rule_still_firing_and_not_evaluated_by_its_deadline_is_logged_as_miss
             ))
         ) \
         .when(
-            lambda: what_watching_the_service_settled(
+            lambda: what_watching_the_service_settled(*_watched_with(
                 _metrics_reading(a_still_failing_window()),
                 an_action_in_force_at_once,
-                **_watched_with(read_the_rule=the_rule_is_evaluated_no_more),
+                read_the_rule=the_rule_is_evaluated_no_more,
                 now=a_clock_that_runs_out_after_one_look(ACTION_TIME)
-            )
+            ))
         ) \
         .then(
             one_record_was_logged(caplog, THE_WATCHING, logging.WARNING,
@@ -6364,13 +6541,13 @@ def test_a_rule_unread_from_its_deadline_is_logged_as_missing_the_rule(
             )
         ) \
         .when(
-            lambda: what_watching_the_service_settled(
+            lambda: what_watching_the_service_settled(*_watched_with(
                 _metrics_reading(a_still_failing_window()),
                 an_action_in_force_at_once,
-                **_watched_with(read_the_rule=the_rule_goes_unread),
+                read_the_rule=the_rule_goes_unread,
                 now=a_clock_reading_at(ACTION_TIME, some_seconds_in, the_deadline,
                                        the_deadline + A_SHORT_WAIT_IN_SECONDS)
-            )
+            ))
         ) \
         .then(
             one_record_was_logged(caplog, THE_WATCHING, logging.WARNING,
@@ -6388,12 +6565,12 @@ def test_a_rule_that_could_not_be_read_is_logged_as_a_warning(
             nobody_can_read_the_rule := _a_rule_nobody_can_read()
         ) \
         .when(
-            lambda: what_watching_the_service_settled(
+            lambda: what_watching_the_service_settled(*_watched_with(
                 _metrics_reading(a_recovered_window()),
                 an_action_in_force_at_once,
-                **_watched_with(read_the_rule=nobody_can_read_the_rule),
+                read_the_rule=nobody_can_read_the_rule,
                 now=a_clock_that_runs_out_after_one_look(ACTION_TIME)
-            )
+            ))
         ) \
         .then(
             one_record_was_logged(caplog, THE_WATCHING, logging.WARNING,
@@ -6410,12 +6587,12 @@ def test_a_rule_that_measured_nothing_of_the_service_is_logged_as_a_warning(
             the_rule_measured_nothing := _a_rule_reading(_a_rule_that_measured_nothing())
         ) \
         .when(
-            lambda: what_watching_the_service_settled(
+            lambda: what_watching_the_service_settled(*_watched_with(
                 _metrics_reading(a_recovered_window()),
                 an_action_in_force_at_once,
-                **_watched_with(read_the_rule=the_rule_measured_nothing),
+                read_the_rule=the_rule_measured_nothing,
                 now=a_clock_that_runs_out_after_one_look(ACTION_TIME)
-            )
+            ))
         ) \
         .then(
             one_record_was_logged(caplog, THE_WATCHING, logging.WARNING,
@@ -6435,12 +6612,12 @@ def test_a_rule_that_could_never_be_read_is_logged_as_nothing_measured(
             nobody_can_read_the_rule := _a_rule_nobody_can_read()
         ) \
         .when(
-            lambda: what_watching_the_service_settled(
+            lambda: what_watching_the_service_settled(*_watched_with(
                 _metrics_reading(a_recovered_window()),
                 an_action_in_force_at_once,
-                **_watched_with(read_the_rule=nobody_can_read_the_rule),
+                read_the_rule=nobody_can_read_the_rule,
                 now=a_clock_that_runs_out_after_one_look(ACTION_TIME)
-            )
+            ))
         ) \
         .then(
             one_record_was_logged(caplog, THE_WATCHING, logging.WARNING,
@@ -6457,12 +6634,11 @@ def test_an_arrival_that_could_never_be_read_is_logged_as_missing(
     # whether the change had reached it, which is the platform's to say.
     Scenario() \
         .when(
-            lambda: what_watching_the_service_settled(
+            lambda: what_watching_the_service_settled(*_watched_with(
                 _metrics_reading(a_recovered_window()),
                 _a_platform_nobody_can_read(),
-                **_watched_with(),
                 now=a_clock_that_runs_out_after_one_look(ACTION_TIME)
-            )
+            ))
         ) \
         .then(
             one_record_was_logged(caplog, THE_WATCHING, logging.WARNING,
@@ -6479,12 +6655,11 @@ def test_a_change_the_platform_stopped_applying_is_logged_as_a_warning(
     # rollout, and it will not pick it up again by itself.
     Scenario() \
         .when(
-            lambda: what_watching_the_service_settled(
+            lambda: what_watching_the_service_settled(*_watched_with(
                 _metrics_reading(a_still_failing_window()),
                 _a_platform_that_has_stopped_applying_it(),
-                **_watched_with(),
                 now=a_clock_frozen_at(ACTION_TIME)
-            )
+            ))
         ) \
         .then(
             one_record_was_logged(caplog, THE_WATCHING, logging.WARNING,
@@ -6500,12 +6675,11 @@ def test_a_change_that_had_not_arrived_by_the_deadline_is_logged_as_a_warning(
     # own line rather than that one's.
     Scenario() \
         .when(
-            lambda: what_watching_the_service_settled(
+            lambda: what_watching_the_service_settled(*_watched_with(
                 _metrics_reading(a_recovered_window()),
                 lambda: Arrival.STILL_ARRIVING,
-                **_watched_with(),
                 now=a_clock_that_runs_out_after_one_look(ACTION_TIME)
-            )
+            ))
         ) \
         .then(
             one_record_was_logged(caplog, THE_WATCHING, logging.WARNING,
@@ -6519,12 +6693,11 @@ def test_an_arrival_that_could_not_be_read_is_logged_as_a_warning(
 ) -> None:
     Scenario() \
         .when(
-            lambda: what_watching_the_service_settled(
+            lambda: what_watching_the_service_settled(*_watched_with(
                 _metrics_reading(a_recovered_window()),
                 _a_platform_unreadable_once_then_applying_it(),
-                **_watched_with(),
                 now=a_clock_frozen_at(ACTION_TIME)
-            )
+            ))
         ) \
         .then(
             one_record_was_logged(caplog, "mitigation.arriving", logging.WARNING,
@@ -6550,8 +6723,8 @@ def _ended_during_the_first_look() -> StillWanted:
 
 
 class _ReadTheRule(Protocol):
-    """A read of the rule that paged as the watch is handed one: bound already
-    to the rule, so it is asked for nothing."""
+    """What a case has the rule that paged answer, whichever it is asked for by
+    (`_watched_with`)."""
 
     def __call__(self) -> AlertRuleStanding: ...
 
@@ -6647,7 +6820,7 @@ def _the_verdict_is(expected: Verdict) -> Assertion[Settled]:
 
 
 class _ReadTheService(Protocol):
-    """A read of the service as the watch is handed one: bound already to the
-    rule it reads for, if any, so it is asked for nothing."""
+    """What a case has the service's metrics answer, whichever service and rule they are
+    asked for by (`_watched_with`)."""
 
     def __call__(self) -> list[MetricBucket]: ...

@@ -11,7 +11,7 @@ can call.
 from __future__ import annotations
 
 from agent_runtime import Conversations
-from codefix_agent import CodeFix, ExplanationJudgeFor, FixSettings
+from codefix_agent import CodeFix, ExplanationJudgeFor, FixSettings, RepositoryReaders
 from core.replay import Recorder
 from read_mcp_client import ReadTier
 from target_repository import CodeSearch, RepositoryOf
@@ -60,13 +60,15 @@ def fixes_over(read: ReadTier,
         model=model,
         conversations=conversations,
         read_tier_tools=read.offered,
-        search=read.search_repository,
-        search_by_meaning=read.search_repository_by_meaning,
-        index_notice=read.get_repository_index_freshness,
-        list_files=read.list_repository_files,
-        contains=read.branch_contains_revision,
-        read_file=read.read_repository_file,
-        code_outside=read.get_code_outside_the_patch,
+        readers=RepositoryReaders(
+            search=read.search_repository,
+            search_by_meaning=read.search_repository_by_meaning,
+            index_notice=read.get_repository_index_freshness,
+            list_files=read.list_repository_files,
+            contains=read.branch_contains_revision,
+            read_file=read.read_repository_file,
+            code_outside=read.get_code_outside_the_patch
+        ),
         branch_head=read.get_branch_head,
         write_branch=write.commit_to_new_branch,
         open_pull_request=write.open_pull_request,

@@ -40,7 +40,7 @@ from mitigation.attempt_ledger import AttemptLedger
 from mitigation.autonomy import Admitted
 from mitigation.coming_back import the_rule_that_judges
 from mitigation.ports import ActingFor, Resuming, TakeAction
-from mitigation.trying import IncidentWaitedOn
+from mitigation.waiting import IncidentWaitedOn
 
 logger = logging.getLogger(__name__)
 

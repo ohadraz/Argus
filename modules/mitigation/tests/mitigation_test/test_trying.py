@@ -22,10 +22,10 @@ from argus_testkit import (
     one_record_was_logged,
     the_answer_was,
 )
-from core import Now, RunLost, Sleep, new_id, the_minute, to_iso
+from core import Now, RunLost, Sleep, new_id
 from core.still_wanted import StillWanted
-from evidence_contract import AlertRuleStanding, MetricBucket, ServiceUnderRule
-from incident_events import IncidentEvent, Narrator, Publisher, RecoveryChecked
+from evidence_contract import MetricBucket
+from incident_events import Publisher
 from investigation_contract import EstablishedOnset
 from mitigation import (
     Action,
@@ -52,6 +52,7 @@ from mitigation.kinds import (
 from mitigation.settings import MitigationSettings
 from mitigation.tier_ports import MetricsFetcher, PerformingWrites, RuleReader
 from mitigation.trying import UndoChange, WatchTheService
+from mitigation.waiting import Watched, WatchingWith
 from mitigation.watching import Settled
 from mitigation_contract import (
     AUTOSCALER_PINS,
@@ -98,7 +99,6 @@ from mitigation_test.framework.builders import (
     a_deployment,
     a_discard_removing,
     a_plan_of,
-    a_still_failing_window,
     an_action_restarting,
     an_action_setting,
     an_admission_of,
@@ -123,8 +123,6 @@ _SOME_SERVICE = "kukibuki-service"
 DONT_CARE_WHAT_THE_TRANSPORT_SAID = "the call was sent and its answer never came back"
 # What a write refused for a lost run says.
 A_NEWER_CLAIM_HOLDS_THE_RUN = "a newer claim holds this run"
-_A_MINUTE = timedelta(minutes=1)
-_A_MINUTE_IN_SECONDS = int(_A_MINUTE.total_seconds())
 
 # Words nothing reads: what a kind said it did, why a tier refused, why the
 # service, a rule or a rollout could not be read, how a kind usually puts a
@@ -438,7 +436,7 @@ def test_the_change_is_told_as_made_before_the_service_is_first_looked_at() -> N
                         DONT_CARE_FLAG, was_enabled=some_old_state
                     )
                 ),
-                watch_the_service=_a_watch_reading_what_it_was_handed(Verdict.CONFIRMED)
+                watch_the_service=_a_watch_looking_once(Verdict.CONFIRMED)
             ).take(
                 an_admission_of(an_action_setting(DONT_CARE_FLAG, enabled=(not some_old_state))),
                 **_asked_with(change_made=_each_change_kept_in(happened))
@@ -1896,21 +1894,25 @@ def test_a_resumed_watch_does_not_take_rows_restored_before_the_write_answered_a
     # began watching - which, on a resumed walk, is minutes after the write. So a
     # change an earlier worker made is watched from when its claim was written,
     # and against the onset the alert stated, as the one a live walk made is.
+    some_action = an_action_setting(DONT_CARE_FLAG, enabled=True)
+    some_incident = _an_incident_waited_on(onset=THE_ONSET)
+
     Scenario() \
         .given(
             watch := _a_watch_settling(Verdict.CONFIRMED)
         ) \
         .when(lambda: _a_mitigator(watch_the_service=watch).watch(
-            an_action_setting(DONT_CARE_FLAG, enabled=True),
+            some_action,
             a_plan_of(an_undo_descriptor_for(DONT_CARE_FLAG)),
             Performed(said=DONT_CARE_WHAT_IT_DID,
                       undo_descriptor=an_undo_descriptor_for(DONT_CARE_FLAG)),
             acted_from=_CLAIMED_AT,
-            waiting_on=_an_incident_waited_on(onset=THE_ONSET),
+            waiting_on=some_incident,
             put_back_owed=_dont_care_put_back_owed
         )) \
         .then(
-            _the_watch_was_handed(watch, acted_from=_CLAIMED_AT, onset=THE_ONSET)
+            _the_watch_was_of(watch, Watched(action=some_action, acted_from=_CLAIMED_AT,
+                                             waiting_on=some_incident))
         )
 
 
@@ -2546,23 +2548,6 @@ def _the_write_was_handed(write: MagicMock, *expected: object) -> Assertion[obje
     return assertion
 
 
-def _the_rule_read_was(read_rule: MagicMock, expected: str,
-                       service: str) -> Assertion[object]:
-    """The rule's standing read once, by the rule's name and for the service the
-    incident is on - `call_args_list` compared directly for the reason
-    `_the_write_was_handed` gives."""
-    def assertion(dont_care_answer: object) -> bool:
-        if read_rule.call_args_list != [call(expected, service=service)]:
-            raise AssertionError(
-                f"Expected the standing of rule [{expected}] read once for [{service}], got "
-                f"{read_rule.call_args_list}."
-            )
-
-        return True
-
-    return assertion
-
-
 def _the_plan_is(expected: Planned[Any] | None) -> Assertion[Planned[Any] | Outcome | None]:
     def assertion(planned: Planned[Any] | Outcome | None) -> bool:
         if planned != expected:
@@ -2815,177 +2800,52 @@ def _a_discard_of(service: str, keys: tuple[str, ...]) -> DiscardCacheEntries:
 
 
 @pytest.mark.unit
-def test_the_incidents_service_is_re_read_for_the_rule_that_paged() -> None:
-    # On the rule's path the window dates the recovery, and the minute it should
-    # date is the one the rule's own series came back in. Read without the rule,
-    # the window carries the five fixed series alone, and on an incident only
-    # that series departed in the minute recorded is one nothing was wrong in -
-    # so the read the watch is handed is bound to the rule. And to the service the
-    # alert is about, which is not always the one acted on: a dependency restarted
-    # for this incident is judged by whether this service came back.
-    some_incidents_service = "shuki-service"
-    fetch_metrics: MagicMock = create_autospec(
-        MetricsFetcher, instance=True, return_value=a_still_failing_window()
-    )
-
-    Scenario() \
-        .when(
-            lambda: _a_mitigator(
-                fetch_metrics=fetch_metrics,
-                writes=the_writes(
-                    make=_a_flag_setter_changing_from(DONT_CARE_FLAG, was_enabled=True)
-                ),
-                read_rule=_a_rule_reader_answering(DONT_CARE_STANDING),
-                watch_the_service=_a_watch_reading_what_it_was_handed(Verdict.CONFIRMED)
-            ).take(
-                an_admission_of(an_action_setting(DONT_CARE_FLAG, enabled=False)),
-                **_asked_with(waiting_on=_an_incident_waited_on(service=some_incidents_service,
-                                                                rule=SOME_RULE))
-            )
-        ) \
-        .then(
-            _the_service_was_read_for(fetch_metrics, some_incidents_service, SOME_RULE)
-        )
-
-
-@pytest.mark.unit
-def test_the_watch_reads_the_rule_that_paged_by_its_name() -> None:
-    # The walk binds one way to read rules for every incident, and which rule
-    # this one is about is the alert's - so the read the watch is handed is
-    # bound to it.
-    some_incidents_service = "shuki-service"
-    read_rule: MagicMock = create_autospec(RuleReader, instance=True,
-                                           return_value=DONT_CARE_STANDING)
-
-    Scenario() \
-        .when(
-            lambda: _a_mitigator(
-                writes=the_writes(
-                    make=_a_flag_setter_changing_from(DONT_CARE_FLAG, was_enabled=True)
-                ),
-                read_rule=read_rule,
-                watch_the_service=_a_watch_reading_what_it_was_handed(Verdict.CONFIRMED)
-            ).take(
-                an_admission_of(an_action_setting(DONT_CARE_FLAG, enabled=False)),
-                **_asked_with(waiting_on=_an_incident_waited_on(service=some_incidents_service,
-                                                                rule=SOME_RULE))
-            )
-        ) \
-        .then(
-            _the_rule_read_was(read_rule, SOME_RULE, some_incidents_service)
-        )
-
-
-@pytest.mark.unit
-def test_an_action_on_an_alert_naming_no_rule_reads_no_rule() -> None:
-    # The walk binds a way to read rules for every incident; an alert that named
-    # none is judged without one, so the watch is handed none to read.
-    Scenario() \
-        .given(
-            dont_care_rules := create_autospec(RuleReader),
-            watch := _a_watch_reading_what_it_was_handed(Verdict.CONFIRMED)
-        ) \
-        .when(
-            lambda: _a_mitigator(
-                writes=the_writes(
-                    make=_a_flag_setter_changing_from(DONT_CARE_FLAG, was_enabled=True)
-                ),
-                read_rule=dont_care_rules,
-                watch_the_service=watch
-            ).take(
-                an_admission_of(an_action_setting(DONT_CARE_FLAG, enabled=False)),
-                **_asked_with(waiting_on=_an_incident_waited_on(rule=None))
-            )
-        ) \
-        .then(all_of(
-            _the_watch_was_handed(watch, read_the_rule=None),
-            _the_rule_was_never_read(dont_care_rules)
-        ))
-
-
-@pytest.mark.unit
 def test_the_watch_is_handed_what_the_action_was_taken_with() -> None:
-    # The watch decides the verdict, and from what it is handed alone: the
-    # clock, the sleeper and the question asked before each look; how the
-    # Mitigator is configured and where recovery is judged from; which kind of
-    # action it waits on and when that action is dated from; and the incident
-    # it narrates to, the onset its alert stated and the minute it began.
-    # Handed anything else, it judges an action nobody took.
-    published: list[IncidentEvent] = []
-    some_now = a_clock_frozen_at(ACTION_TIME)
-    some_sleep = dont_care_sleep
-    some_settings = _some_mitigation_settings()
-    some_reporting_lag = 7
-    some_thresholds = _some_thresholds()
+    # The watch decides the verdict, and from what it is handed alone: the action
+    # and when it is dated from, the incident waited on, and what the Mitigator
+    # reads, says and waits by. Handed anything else, it judges an action nobody
+    # took.
+    some_ports = _a_mitigator(metrics_reporting_lag_minutes=7)
+    the_arrival: MagicMock = create_autospec(HasArrived, instance=True)
     some_action = an_action_setting(DONT_CARE_FLAG, enabled=False)
-    some_minute_it_began = a_measured_onset(THE_ONSET)
-    some_question = wanted_all_along()
+    some_incident = _an_incident_waited_on(service="shuki-service", rule=SOME_RULE,
+                                           onset=THE_ONSET,
+                                           incident_began=a_measured_onset(THE_ONSET))
 
     Scenario() \
         .given(
             watch := _a_watch_settling(Verdict.CONFIRMED)
         ) \
         .when(
-            lambda: _a_mitigator(
-                settings=some_settings,
-                metrics_reporting_lag_minutes=some_reporting_lag,
-                thresholds=some_thresholds,
-                now=some_now,
-                sleep=some_sleep,
-                publisher=published.append,
+            lambda: replace(
+                some_ports,
+                arrivals=create_autospec(ArrivalFor, instance=True, return_value=the_arrival),
                 writes=the_writes(
                     make=_a_flag_setter_changing_from(DONT_CARE_FLAG, was_enabled=True)
                 ),
                 watch_the_service=watch
             ).take(
                 an_admission_of(some_action),
-                **_asked_with(
-                    acted_from=_CLAIMED_AT,
-                    waiting_on=_an_incident_waited_on(incident_id=_SOME_INCIDENT_ID,
-                                                      still_wanted=some_question,
-                                                      onset=THE_ONSET,
-                                                      incident_began=some_minute_it_began)
-                )
+                **_asked_with(acted_from=_CLAIMED_AT, waiting_on=some_incident)
             )
         ) \
-        .then(all_of(
-            _the_watch_was_handed(watch,
-                                  now=some_now,
-                                  sleep=some_sleep,
-                                  still_wanted=some_question,
-                                  settings=some_settings,
-                                  reporting_lag_minutes=some_reporting_lag,
-                                  thresholds=some_thresholds,
-                                  action_type=some_action.action_type,
-                                  acted_from=_CLAIMED_AT,
-                                  onset=THE_ONSET,
-                                  incident_began=some_minute_it_began),
-            _what_the_watch_says_is_published_for(watch, _SOME_INCIDENT_ID, published)
-        ))
-
-
-@pytest.mark.unit
-@pytest.mark.parametrize(("restarted", "a_dependency"), [
-    pytest.param(_SOME_SERVICE, False, id="the service paged"),
-    pytest.param("some-dependency-of-it", True, id="a dependency")
-])
-def test_the_watch_is_told_a_restart_was_of_a_dependency(
-    restarted: str, *, a_dependency: bool
-) -> None:
-    # It reads the paged service's minutes, and asks its process only about a restart of
-    # its own.
-    Scenario() \
-        .given(
-            watch := _a_watch_settling(Verdict.CONFIRMED)
-        ) \
-        .when(lambda: _a_mitigator(
-            writes=the_writes(restart_service=_a_restarter_bringing_up(restarted)),
-            watch_the_service=watch
-        ).take(
-            an_admission_of(an_action_restarting(restarted)),
-            **_asked_with(plan=None, waiting_on=_an_incident_waited_on(service=_SOME_SERVICE))
-        )) \
-        .then(_the_watch_was_handed(watch, a_dependency_was_restarted=a_dependency))
+        .then(
+            _the_watch_was_handed(
+                watch,
+                Watched(action=some_action, acted_from=_CLAIMED_AT, waiting_on=some_incident),
+                WatchingWith(
+                    fetch_metrics=some_ports.fetch_metrics,
+                    read_rule=some_ports.read_rule,
+                    has_arrived=the_arrival,
+                    publisher=some_ports.publisher,
+                    settings=some_ports.settings,
+                    reporting_lag_minutes=some_ports.metrics_reporting_lag_minutes,
+                    thresholds=some_ports.thresholds,
+                    now=some_ports.now,
+                    sleep=some_ports.sleep
+                )
+            )
+        )
 
 
 @pytest.mark.unit
@@ -3019,60 +2879,6 @@ def test_the_watch_waits_on_the_arrival_chosen_for_the_action() -> None:
             _the_arrival_was_chosen_for(arrivals, some_action, what_the_write_left),
             _the_watch_waited_on(watch, the_arrival)
         ))
-
-
-def _the_service_was_read_for(fetch_metrics: MagicMock,
-                              service: str,
-                              rule: str) -> Assertion[Outcome]:
-    """That every read of the metrics was of this service, for this rule."""
-    def assertion(dont_care_outcome: Outcome) -> bool:
-        expected = {"service": service, "rule": rule}
-        asked = [read.kwargs for read in fetch_metrics.call_args_list]
-        if not asked or any(keywords != expected for keywords in asked):
-            raise AssertionError(
-                f"Expected every read of the metrics to be made as {expected}, got {asked}."
-            )
-
-        return True
-
-    return assertion
-
-
-def _a_rule_standing(*, service_is: ServiceUnderRule,
-                     evaluated_at: datetime,
-                     range_seconds: int = _A_MINUTE_IN_SECONDS,
-                     interval_seconds: int = _A_MINUTE_IN_SECONDS,
-                     keep_firing_for_seconds: int = 0) -> AlertRuleStanding:
-    return AlertRuleStanding(
-        rule=SOME_RULE,
-        service_is=service_is,
-        evaluated_at=evaluated_at,
-        range_seconds=range_seconds,
-        interval_seconds=interval_seconds,
-        keep_firing_for_seconds=keep_firing_for_seconds,
-        pending_seconds=0
-    )
-
-
-# What the rule that paged answers where the watch is stood in: nothing reads
-# it.
-DONT_CARE_STANDING = _a_rule_standing(service_is=ServiceUnderRule.NORMAL,
-                                      evaluated_at=ACTION_TIME)
-
-
-def _the_rule_was_never_read(read_rule: RuleReader) -> Assertion[Outcome]:
-    def assertion(_outcome: Outcome) -> bool:
-        asked = cast(MagicMock, read_rule).call_count
-
-        if asked:
-            raise AssertionError(
-                f"Expected no rule to be read for an alert that named none, and "
-                f"one was read {asked} times."
-            )
-
-        return True
-
-    return assertion
 
 
 # ---- what it logs ----
@@ -4264,66 +4070,27 @@ def _nothing_was_written_by(writes: PerformingWrites) -> Assertion[object]:
     return assertion
 
 
-def _a_watch_reading_what_it_was_handed(verdict: _Settles) -> MagicMock:
-    """The verification wait, stood in: it asks once whether the change has
-    arrived, reads the service once and the rule that paged once where it was
-    handed one - each through what it was handed - and settles on `verdict`."""
-    def watch(fetch_metrics: Callable[[], list[MetricBucket]],
-              has_arrived: HasArrived,
-              /,
-              *,
-              read_the_rule: Callable[[], AlertRuleStanding] | None,
-              **dont_care: object) -> Settled:
-        has_arrived()
-        fetch_metrics()
-
-        if read_the_rule is not None:
-            read_the_rule()
+def _a_watch_looking_once(verdict: _Settles) -> MagicMock:
+    """The verification wait, stood in: it reads the service once, through what it was
+    handed, and settles on `verdict`."""
+    def watch(watched: Watched, using: WatchingWith, /) -> Settled:
+        using.fetch_metrics(service=watched.waiting_on.service, rule=watched.waiting_on.rule)
 
         return Settled(verdict, DONT_CARE_WHY_IT_SETTLED)
 
-    reading: MagicMock = create_autospec(WatchTheService, instance=True, side_effect=watch)
+    looking: MagicMock = create_autospec(WatchTheService, instance=True, side_effect=watch)
 
-    return reading
+    return looking
 
 
-def _the_watch_was_handed(watch: MagicMock, **expected: object) -> Assertion[object]:
-    """That the watch was asked once, and handed each of these under its name -
-    what else it was handed is other cases' to say. `call_args` read directly,
-    for the reason `_the_write_was_handed` gives."""
+def _the_watch_was_handed(watch: MagicMock, *expected: object) -> Assertion[object]:
+    """That the watch was asked once, and handed these. `call_args_list` read
+    directly, for the reason `_the_write_was_handed` gives."""
     def assertion(dont_care_answer: object) -> bool:
-        if watch.call_count != 1:
+        if watch.call_args_list != [call(*expected)]:
             raise AssertionError(
-                f"Expected the service watched once, got {watch.call_args_list}."
-            )
-
-        handed = {name: watch.call_args.kwargs.get(name) for name in expected}
-
-        if handed != expected:
-            raise AssertionError(f"Expected the watch handed {expected}, got {handed}.")
-
-        return True
-
-    return assertion
-
-
-def _what_the_watch_says_is_published_for(
-    watch: MagicMock,
-    incident_id: str,
-    published: list[IncidentEvent]
-) -> Assertion[object]:
-    """That the narrator the watch was handed tells of this incident, and through
-    the publisher the Mitigator was built with - asked by having it say a line."""
-    def assertion(dont_care_answer: object) -> bool:
-        narrator: Narrator = watch.call_args.kwargs["narrator"]
-        narrator.say(RecoveryChecked, incident_id=narrator.incident_id,
-                     minute=to_iso(the_minute(ACTION_TIME)), recovered=True)
-        told_of = [event.incident_id for event in published]
-
-        if told_of != [incident_id]:
-            raise AssertionError(
-                f"Expected what the watch says published once, for the incident "
-                f"[{incident_id}], got it published for {told_of}."
+                f"Expected the service watched once, with {expected}, got "
+                f"{watch.call_args_list}."
             )
 
         return True
@@ -4331,12 +4098,17 @@ def _what_the_watch_says_is_published_for(
     return assertion
 
 
-def _a_rule_reader_answering(standing: AlertRuleStanding) -> RuleReader:
-    """A read of whichever rule it is asked for, answering `standing`."""
-    read = create_autospec(RuleReader)
-    read.return_value = standing
+def _the_watch_was_of(watch: MagicMock, expected: Watched) -> Assertion[object]:
+    """That the watch was asked once, and of this action on this incident."""
+    def assertion(dont_care_answer: object) -> bool:
+        watched = [asked.args[0] for asked in watch.call_args_list]
 
-    return cast(RuleReader, read)
+        if watched != [expected]:
+            raise AssertionError(f"Expected one watch, of [{expected}], got {watched}.")
+
+        return True
+
+    return assertion
 
 
 def _a_watch_settling(verdict: _Settles, because: str = DONT_CARE_WHY_IT_SETTLED) -> MagicMock:
@@ -4372,7 +4144,7 @@ def _the_watch_was_never_asked(watch: MagicMock) -> Assertion[Outcome]:
 
 def _the_watch_waited_on(watch: MagicMock, arrival: object) -> Assertion[object]:
     def assertion(dont_care_answer: object) -> bool:
-        waited_on = watch.call_args.args[1]
+        waited_on = watch.call_args.args[1].has_arrived
 
         if waited_on is not arrival:
             raise AssertionError(

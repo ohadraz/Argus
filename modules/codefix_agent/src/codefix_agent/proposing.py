@@ -125,15 +125,8 @@ from codefix_agent.prompting import (
 from codefix_agent.repository_at import RepositoryAt, RepositoryReaders
 from codefix_agent.retrieval import (
     BranchHead,
-    BranchMembership,
-    CodeOutsideReader,
-    FileLister,
     FileNotice,
-    FileReader,
-    IndexNotice,
-    MeaningSearcher,
     ReadTierTools,
-    SourceSearcher,
 )
 from codefix_agent.tools import (
     DESCRIPTION_ARGUMENT,
@@ -283,9 +276,10 @@ class CodeFix:
     whose every file was read before it. A head that cannot be read is raised as
     the repository raised it, before the model is asked anything.
 
-    `contains` is asked once whether the commit read has the revision that was
-    running (`deployed`): the opening says so only where it does not, and the
-    answer comes back on whatever is proposed, for the write-up.
+    `readers` is how the repository is read at a commit. Its `contains` is asked
+    once whether the commit read has the revision that was running (`deployed`):
+    the opening says so only where it does not, and the answer comes back on
+    whatever is proposed, for the write-up.
 
     `now` is the clock the time bound is kept on, a seam so a test of it need
     not wait the bound out.
@@ -301,13 +295,7 @@ class CodeFix:
     recorder: Recorder
     judge: ExplanationJudgeFor
     read_tier_tools: ReadTierTools
-    search: SourceSearcher
-    search_by_meaning: MeaningSearcher
-    index_notice: IndexNotice
-    list_files: FileLister
-    contains: BranchMembership
-    read_file: FileReader
-    code_outside: CodeOutsideReader
+    readers: RepositoryReaders
     branch_head: BranchHead
     write_branch: BranchWriter
     open_pull_request: PullRequestOpener
@@ -414,28 +402,15 @@ class CodeFix:
         read = RepositoryAt(
             service,
             self.branch_head(repository.deployed_branch, service=service),
-            RepositoryReaders(
-                search=self.search,
-                search_by_meaning=self.search_by_meaning,
-                list_files=self.list_files,
-                read_file=self.read_file,
-                code_outside=self.code_outside,
-                contains=self.contains,
-                index_notice=self.index_notice
-            )
+            self.readers
         )
         ran = (read.at(deployed.revision)
                if deployed is not None and deployed.is_a_commit_of(repository.name) else None)
         holds_what_ran = whether_it_holds_what_ran(read=read, ran=ran)
         ending = _what_the_model_submitted(
-            hypothesis,
-            settings=self.settings,
-            repository=repository,
-            code_search=self.code_search,
-            read_tier_tools=self.read_tier_tools,
-            read=read,
-            ran=ran,
-            holds_what_ran=holds_what_ran,
+            self,
+            _WhatIsAsked(hypothesis=hypothesis, still_wanted=still_wanted, leads=leads, done=done),
+            _WhatIsRead(repository=repository, read=read, ran=ran, holds_what_ran=holds_what_ran),
             converse=self.conversations(
                 incident_id,
                 self.recorder,
@@ -446,12 +421,7 @@ class CodeFix:
                     brief=STANDING_BRIEF
                 )
             ),
-            still_wanted=still_wanted,
-            leads=leads,
-            done=done,
-            now=self.now,
-            judge=self.judge(incident_id, self.recorder),
-            rejected=self.rejected
+            judge=self.judge(incident_id, self.recorder)
         )
 
         if not isinstance(ending, _Ending):
@@ -567,23 +537,36 @@ def _the_claim_proposed(fix: ClaimedFix,
     )})
 
 
-def _what_the_model_submitted(hypothesis: Hypothesis | None,
+@dataclass(frozen=True, kw_only=True)
+class _WhatIsAsked:
+    """What a fix is asked for with, of one incident: the cause it was traced to, what
+    people and Argus have said and done about it, and whether a fix is wanted still - each
+    said on `CodeFix.propose_fix`."""
+
+    hypothesis: Hypothesis | None
+    still_wanted: StillWanted
+    leads: Leads
+    done: Sequence[WhatArgusDid]
+
+
+@dataclass(frozen=True, kw_only=True)
+class _WhatIsRead:
+    """The repository a fix is worked out over: at the commit it is `read` at, and at the
+    revision that `ran`, where one is known - and whether the first has the second
+    (`whether_it_holds_what_ran`)."""
+
+    repository: TargetRepository
+    read: RepositoryAt
+    ran: RepositoryAt | None
+    holds_what_ran: bool | None
+
+
+def _what_the_model_submitted(code_fix: CodeFix,
+                              asked: _WhatIsAsked,
+                              over: _WhatIsRead,
                               *,
-                              settings: FixSettings,
-                              repository: TargetRepository,
-                              code_search: CodeSearch,
-                              read_tier_tools: ReadTierTools,
-                              read: RepositoryAt,
-                              ran: RepositoryAt | None,
-                              holds_what_ran: bool | None,
                               converse: Conversation,
-                              still_wanted: StillWanted,
-                              leads: Leads,
-                              done: Sequence[WhatArgusDid],
-                              now: Stopwatch,
-                              judge: ExplanationJudge,
-                              rejected: CountsRejections
-                              ) -> _HowItEnded:
+                              judge: ExplanationJudge) -> _HowItEnded:
     """The conversation, until the model submits and answers for its patch, or
     runs out of budget - with how the code outside that patch uses what it
     changes, and why its judge never read its explanation, where it did not.
@@ -625,25 +608,29 @@ def _what_the_model_submitted(hypothesis: Hypothesis | None,
     `NotAnswered` says what stopped it where the budget runs out, or the answer
     could not be used: that is the whole of what a reader can act on, and only
     here is it known.
+
+    `converse` and `judge` are built for the incident, so they are handed beside
+    what holds for every one.
     """
-    tools = tools_for(read_tier_tools(READ_TIER_HELD[code_search]))
+    tools = tools_for(code_fix.read_tier_tools(READ_TIER_HELD[code_fix.code_search]))
     # Every lead the model has been shown, in the order it was shown them.
-    shown = leads()
+    shown = asked.leads()
     opening = the_opening_message(
-        hypothesis, code_search, shown, done,
-        repository=repository, read=read, ran=ran, holds_what_ran=holds_what_ran
+        asked.hypothesis, code_fix.code_search, shown, asked.done,
+        repository=over.repository, read=over.read, ran=over.ran,
+        holds_what_ran=over.holds_what_ran
     )
     transcript: list[Exchange] = [Ask(text=opening)]
-    spend = a_budget_for(settings, now=now)
+    spend = a_budget_for(code_fix.settings, now=code_fix.now)
 
     writing: TurnPolicy[_HowItEnded] = _Writing(
-        tools, shown, spend, suite_naming=repository.suite_naming, read=read,
+        tools, shown, spend, suite_naming=over.repository.suite_naming, read=over.read,
         notice=how_files_changed_since(
-            read=read, ran=ran, branch=repository.deployed_branch,
-            holds_what_ran=holds_what_ran
+            read=over.read, ran=over.ran, branch=over.repository.deployed_branch,
+            holds_what_ran=over.holds_what_ran
         ),
-        leads=leads, opening=opening, judge=judge, still_wanted=still_wanted,
-        rejected=rejected
+        leads=asked.leads, opening=opening, judge=judge, still_wanted=asked.still_wanted,
+        rejected=code_fix.rejected
     )
 
     return converse_until(
@@ -651,7 +638,7 @@ def _what_the_model_submitted(hypothesis: Hypothesis | None,
         converse=converse,
         transcript=transcript,
         record=spend.record,
-        still_wanted=still_wanted
+        still_wanted=asked.still_wanted
     )
 
 

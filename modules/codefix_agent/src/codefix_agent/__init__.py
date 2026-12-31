@@ -30,6 +30,7 @@ read the way the agent is handed it only with the offer it was answering.
 `explanation_judge_over` and `explanation_judge_policy` are doors for the
 worker's root, which binds the explanation judge over the agents' provider, and
 `ExplanationJudgeFor` is what it binds: the root names it where it takes one.
+`RepositoryReaders` is a door for the root too, which binds each read to the read tier.
 
 What the model is offered is a door as well: `tools_for`, the read tier's tools it
 holds under each way of searching (`READ_TIER_HELD`), and the names of those tools
@@ -53,6 +54,7 @@ from codefix_agent.prompting import (
     changes_only_configuration,
 )
 from codefix_agent.proposing import CodeFix
+from codefix_agent.repository_at import RepositoryReaders
 from codefix_agent.tools import (
     DESCRIPTION_ARGUMENT,
     LIST_FILES_TOOL,
@@ -79,6 +81,7 @@ __all__ = [
     "CodeFix",
     "ExplanationJudgeFor",
     "FixSettings",
+    "RepositoryReaders",
     "SubmittedFix",
     "changes_only_configuration",
     "explanation_judge_over",

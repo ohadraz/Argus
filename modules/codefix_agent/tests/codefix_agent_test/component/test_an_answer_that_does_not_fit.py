@@ -26,7 +26,7 @@ from agent_runtime import (
     conversations_through,
 )
 from argus_testkit import Assertion, Scenario, all_of, as_handed
-from codefix_agent import CodeFix, FixSettings
+from codefix_agent import CodeFix, FixSettings, RepositoryReaders
 from codefix_agent.judging import ExplanationJudge, ExplanationJudgeFor
 from codefix_agent.prompting import (
     ANSWER_FIELD,
@@ -185,17 +185,19 @@ def _a_code_fix(provider: _AProvider, write_branch: Mock) -> CodeFix:
         recorder=create_autospec(Recorder, instance=True),
         judge=create_autospec(ExplanationJudgeFor, instance=True, return_value=judge),
         read_tier_tools=create_autospec(ReadTierTools, instance=True, return_value=[]),
-        list_files=create_autospec(FileLister, instance=True, return_value=[SOME_PATH]),
-        search=create_autospec(SourceSearcher, instance=True,
-                               return_value=SourceSearched(found=[])),
-        search_by_meaning=create_autospec(MeaningSearcher, instance=True,
-                                          return_value=SourceSearched(found=[])),
-        index_notice=create_autospec(IndexNotice, instance=True, return_value=""),
-        code_outside=create_autospec(
-            CodeOutsideReader, instance=True,
-            return_value=CodeOutsideThePatch(uses=[], defined={}, gone={}, unread=[])),
-        contains=create_autospec(BranchMembership, instance=True, return_value=True),
-        read_file=create_autospec(FileReader, instance=True, return_value="dont care"),
+        readers=RepositoryReaders(
+            list_files=create_autospec(FileLister, instance=True, return_value=[SOME_PATH]),
+            search=create_autospec(SourceSearcher, instance=True,
+                                   return_value=SourceSearched(found=[])),
+            search_by_meaning=create_autospec(MeaningSearcher, instance=True,
+                                              return_value=SourceSearched(found=[])),
+            index_notice=create_autospec(IndexNotice, instance=True, return_value=""),
+            code_outside=create_autospec(
+                CodeOutsideReader, instance=True,
+                return_value=CodeOutsideThePatch(uses=[], defined={}, gone={}, unread=[])),
+            contains=create_autospec(BranchMembership, instance=True, return_value=True),
+            read_file=create_autospec(FileReader, instance=True, return_value="dont care")
+        ),
         branch_head=create_autospec(BranchHead, instance=True,
                                     return_value=SOME_HEAD_OF_THE_BRANCH),
         write_branch=write_branch,

@@ -13,15 +13,12 @@ import logging
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime
-from functools import partial
 from typing import Any, Final, Protocol, TypeIs, assert_never
 
 from anomaly import AnomalyThresholds
 from core import Now, Sleep, said_in_its_words, sleep_on_the_clock, utc_now
 from core.still_wanted import StillWanted
-from evidence_contract import AlertRuleStanding, MetricBucket
-from incident_events import Narrator, Publisher
-from investigation_contract import EstablishedOnset
+from incident_events import Publisher
 from mitigation_contract import (
     ActionType,
     ChangeFound,
@@ -31,7 +28,6 @@ from mitigation_contract import (
     NotMade,
     OutcomeUnknown,
     Planned,
-    RestartService,
     UndoDescriptor,
     WriteTierUnreachable,
     changes_something_persistent,
@@ -45,7 +41,7 @@ from mitigation.actions import (
     Undone,
     Verdict,
 )
-from mitigation.arriving import ArrivalFor, HasArrived
+from mitigation.arriving import ArrivalFor
 from mitigation.autonomy import Admitted
 from mitigation.changed_beside import (
     ReadWhatElseChanged,
@@ -65,10 +61,11 @@ from mitigation.kinds import (
 from mitigation.settings import MitigationSettings
 from mitigation.still_standing import whether_it_still_stands, why_it_is_a_person_s
 from mitigation.tier_ports import MetricsFetcher, PerformingWrites, RuleReader
+from mitigation.waiting import IncidentWaitedOn, Watched, WatchingWith
 from mitigation.watching import Settled, what_watching_the_service_settled
 
-__all__ = ["ChangeMade", "IncidentWaitedOn", "Mitigator", "NobodyCanSay", "PutBackOwed",
-           "UndoChange", "WatchTheService", "stopped_before_it_was_taken"]
+__all__ = ["ChangeMade", "Mitigator", "NobodyCanSay", "PutBackOwed", "UndoChange",
+           "WatchTheService", "stopped_before_it_was_taken"]
 
 # Told that the action's change was made, with what the tier said would put it
 # back - `None` for a change that leaves nothing to restore. Called once, the
@@ -124,72 +121,13 @@ class WatchTheService(Protocol):
     and why - `what_watching_the_service_settled`, which is the one there is.
 
     Declared here for `UndoChange`'s reason: it is what taking an action needs,
-    and a test supplying its own says so in a type. Every argument is required,
+    and a test supplying its own says so in a type. Neither value defaults a field,
     because the Mitigator always has an answer for each and a seam that let one
     be left out would let it be lost.
     """
 
-    def __call__(self,
-                 fetch_metrics: Callable[[], list[MetricBucket]],
-                 has_arrived: HasArrived,
-                 /,
-                 *,
-                 now: Now,
-                 sleep: Sleep,
-                 still_wanted: StillWanted,
-                 settings: MitigationSettings,
-                 reporting_lag_minutes: int,
-                 thresholds: AnomalyThresholds,
-                 action_type: ActionType,
-                 a_dependency_was_restarted: bool,
-                 acted_from: datetime,
-                 narrator: Narrator,
-                 onset: datetime | None,
-                 read_the_rule: Callable[[], AlertRuleStanding] | None,
-                 incident_began: EstablishedOnset | None) -> Settled:
+    def __call__(self, watched: Watched, using: WatchingWith, /) -> Settled:
         ...
-
-
-@dataclass(frozen=True, kw_only=True)
-class IncidentWaitedOn:
-    """What the verification wait knows of the incident whose change it waits
-    on, whoever made the change.
-
-    Nothing here is defaulted: `None` is an answer about the incident, so it is
-    said by whoever knows the incident and never by leaving a field out.
-
-    `service` is the one the incident is on, whose metrics the change is judged by.
-    Never read off the action: a dependency restarted for this incident is judged by
-    whether this service came back.
-
-    `still_wanted` is the walk's question already bound to the incident, and is
-    how the wait hears that somebody stopped the walk.
-
-    `onset` is the minute the *alert* stated, and is `None` for every incident
-    whose onset was measured. It answers whether the incident's own minutes were
-    ever published: one whose minutes were not is judged by whether readings
-    come back rather than by whether a level does.
-
-    `incident_began` is the minute the investigation dated the incident from and
-    how that minute is known - not to be confused with `onset`. The recovery is
-    measured from the calm before it and dated after it, and how it is known says
-    whether a level moved in this incident at all.
-    A recovery found by re-reading where the incident began from the window
-    being polled can be the end of an earlier episode of a service that flaps,
-    which would date this incident's end before its start.
-
-    `rule` is the alert rule that paged, for an alert about a series: the action
-    is judged by whether it stops firing. `None` leaves it to the judgement it
-    has without a rule - the levels, the readings returning, or the action's own
-    receipt - which is what a finding and an alert naming no rule get.
-    """
-
-    incident_id: str
-    service: str
-    still_wanted: StillWanted
-    onset: datetime | None
-    incident_began: EstablishedOnset | None
-    rule: str | None
 
 
 @dataclass(frozen=True)
@@ -510,30 +448,20 @@ class Mitigator:
         A change taken back before it was in force is judged by nobody and ends with a
         person, and what is left of it is put back first
         (`_what_is_left_of_it_put_back`).
-
-        The wait is handed a narrator rather than the incident and the publisher,
-        since it is told the incident only to say what it saw.
         """
-        rule = waiting_on.rule
-
         settled = self.watch_the_service(
-            # Read for the rule that paged, so the recovery is dated on its series.
-            partial(self.fetch_metrics, service=waiting_on.service, rule=rule),
-            self.arrivals(action, performed.undo_descriptor),
-            now=self.now, sleep=self.sleep, still_wanted=waiting_on.still_wanted,
-            settings=self.settings,
-            reporting_lag_minutes=self.metrics_reporting_lag_minutes,
-            thresholds=self.thresholds,
-            action_type=action.action_type,
-            # The metrics are the paged service's, and the process they name is its own.
-            a_dependency_was_restarted=(isinstance(action, RestartService)
-                                        and action.service != waiting_on.service),
-            acted_from=acted_from,
-            narrator=Narrator(waiting_on.incident_id, self.publisher),
-            onset=waiting_on.onset,
-            read_the_rule=(partial(self.read_rule, rule, service=waiting_on.service)
-                           if rule is not None else None),
-            incident_began=waiting_on.incident_began
+            Watched(action=action, acted_from=acted_from, waiting_on=waiting_on),
+            WatchingWith(
+                fetch_metrics=self.fetch_metrics,
+                read_rule=self.read_rule,
+                has_arrived=self.arrivals(action, performed.undo_descriptor),
+                publisher=self.publisher,
+                settings=self.settings,
+                reporting_lag_minutes=self.metrics_reporting_lag_minutes,
+                thresholds=self.thresholds,
+                now=self.now,
+                sleep=self.sleep
+            )
         )
 
         verdict = settled.verdict

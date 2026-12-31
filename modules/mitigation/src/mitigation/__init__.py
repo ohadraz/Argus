@@ -119,13 +119,13 @@ from mitigation.strategies import (
 from mitigation.tier_ports import PerformingWrites, PuttingBack, RuleReader
 from mitigation.trying import (
     ChangeMade,
-    IncidentWaitedOn,
     Mitigator,
     NobodyCanSay,
     PutBackOwed,
     UndoChange,
 )
 from mitigation.unaccounted import undo_unaccounted_change
+from mitigation.waiting import IncidentWaitedOn
 from mitigation.watching import LONGEST_WATCHED_BY_A_RULE
 
 __all__ = [

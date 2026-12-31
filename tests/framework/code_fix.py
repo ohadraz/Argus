@@ -13,7 +13,7 @@ from typing import Any
 from unittest.mock import create_autospec
 
 from agent_runtime import ToolDefinition, conversations_through
-from codefix_agent import CodeFix, FixSettings
+from codefix_agent import CodeFix, FixSettings, RepositoryReaders
 from core.replay import Recorder
 from fix_contract import CodeOutsideThePatch, SourceSearched
 from llm_anthropic import AnthropicSettings
@@ -35,13 +35,15 @@ def a_code_fix_through(write: WriteTier) -> CodeFix:
         code_search=RepositorySettings().code_search,
         model=AnthropicSettings().codefix_model,
         read_tier_tools=_nothing_served,
-        search=_nothing_found,
-        search_by_meaning=_nothing_found,
-        index_notice=_nothing_to_say,
-        list_files=_one_file_of_the_shop,
-        contains=_contained,
-        read_file=_an_empty_file,
-        code_outside=_nothing_outside,
+        readers=RepositoryReaders(
+            search=_nothing_found,
+            search_by_meaning=_nothing_found,
+            index_notice=_nothing_to_say,
+            list_files=_one_file_of_the_shop,
+            contains=_contained,
+            read_file=_an_empty_file,
+            code_outside=_nothing_outside
+        ),
         branch_head=the_head_of,
         write_branch=write.commit_to_new_branch,
         open_pull_request=write.open_pull_request,

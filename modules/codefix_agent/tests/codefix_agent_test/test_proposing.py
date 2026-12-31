@@ -17,7 +17,7 @@ from __future__ import annotations
 import logging
 import re
 from collections.abc import Callable, Collection, Mapping, Sequence
-from dataclasses import replace
+from dataclasses import fields, replace
 from typing import Any, Final, TypedDict, Unpack
 from unittest.mock import Mock, call, create_autospec
 
@@ -72,6 +72,7 @@ from codefix_agent.proposing import (
     CodeFix,
     PullRequestOpener,
 )
+from codefix_agent.repository_at import RepositoryReaders
 from codefix_agent.retrieval import (
     BranchHead,
     BranchMembership,
@@ -4333,9 +4334,10 @@ def _the_model_was_never_asked(model: _Model) -> Assertion[Any]:
 
 def _the_repository_was_not_read(repository: _Repository) -> Assertion[Any]:
     def assertion(_: Any) -> bool:
-        read = {name: getattr(repository, name).call_args_list for name in repository.ports()
-                if name not in ("write_branch", "open_pull_request")
-                and getattr(repository, name).call_args_list}
+        reads = ("read_tier_tools", "branch_head",
+                 *(reader.name for reader in fields(RepositoryReaders)))
+        read = {name: getattr(repository, name).call_args_list for name in reads
+                if getattr(repository, name).call_args_list}
 
         if read:
             raise AssertionError(f"Expected nothing read, got {read}.")
@@ -5592,13 +5594,7 @@ class _RepositoryPorts(TypedDict):
     `CodeFix` is built from."""
 
     read_tier_tools: ReadTierTools
-    list_files: FileLister
-    search: SourceSearcher
-    search_by_meaning: MeaningSearcher
-    index_notice: IndexNotice
-    code_outside: CodeOutsideReader
-    contains: BranchMembership
-    read_file: FileReader
+    readers: RepositoryReaders
     branch_head: BranchHead
     write_branch: BranchWriter
     open_pull_request: PullRequestOpener
@@ -5671,13 +5667,15 @@ class _Repository:
         """
         return _RepositoryPorts(
             read_tier_tools=self.read_tier_tools,
-            list_files=self.list_files,
-            search=self.search,
-            search_by_meaning=self.search_by_meaning,
-            index_notice=self.index_notice,
-            code_outside=self.code_outside,
-            contains=self.contains,
-            read_file=self.read_file,
+            readers=RepositoryReaders(
+                list_files=self.list_files,
+                search=self.search,
+                search_by_meaning=self.search_by_meaning,
+                index_notice=self.index_notice,
+                code_outside=self.code_outside,
+                contains=self.contains,
+                read_file=self.read_file
+            ),
             branch_head=self.branch_head,
             write_branch=self.write_branch,
             open_pull_request=self.open_pull_request
@@ -5812,13 +5810,7 @@ class _Ports(TypedDict, total=False):
     recorder: Recorder
     judge: ExplanationJudgeFor
     read_tier_tools: ReadTierTools
-    search: SourceSearcher
-    search_by_meaning: MeaningSearcher
-    index_notice: IndexNotice
-    list_files: FileLister
-    contains: BranchMembership
-    read_file: FileReader
-    code_outside: CodeOutsideReader
+    readers: RepositoryReaders
     branch_head: BranchHead
     write_branch: BranchWriter
     open_pull_request: PullRequestOpener

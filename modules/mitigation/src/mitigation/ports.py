@@ -30,7 +30,8 @@ from mitigation_contract import (
 
 from mitigation.autonomy import Admitted
 from mitigation.kinds import Performed
-from mitigation.trying import ChangeMade, IncidentWaitedOn, NobodyCanSay, PutBackOwed
+from mitigation.trying import ChangeMade, NobodyCanSay, PutBackOwed
+from mitigation.waiting import IncidentWaitedOn
 
 
 class TakeAction(Protocol):
