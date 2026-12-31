@@ -21,7 +21,9 @@ from collections.abc import Callable
 from datetime import UTC, datetime
 from logging.handlers import QueueHandler
 from pathlib import Path
+from threading import Event
 from typing import Any
+from unittest.mock import create_autospec
 
 import pytest
 from argus_testkit import (
@@ -36,6 +38,9 @@ from argus_testkit import (
 from core import TelemetrySettings
 from core.telemetry import ARGUS_INCIDENT_ID
 from opentelemetry import baggage, context
+from opentelemetry.sdk._logs import LoggerProvider
+from opentelemetry.sdk.metrics import MeterProvider
+from opentelemetry.sdk.trace import TracerProvider
 from telemetry import Telemetry, telemetry_for
 
 SOME_SERVICE = "argus-worker"
@@ -46,6 +51,9 @@ SOME_TOKEN = "some-token-nobody-may-read"
 
 # What uvicorn exits with where its server could not start.
 A_FAILED_START = 3
+
+# How long the signal held up waits for the two others: reached only where they wait for it.
+LONG_ENOUGH_SECONDS = 2.0
 
 DONT_CARE_SERVICE = "argus-dont-care"
 DONT_CARE_PID = 1
@@ -301,6 +309,36 @@ def test_leaving_a_process_telemetry_writes_out_what_it_held(
 
 
 @pytest.mark.unit
+@pytest.mark.parametrize("held_up", ["traces", "metrics", "logs"])
+def test_a_signal_held_up_by_its_backend_keeps_no_other_from_being_written(held_up: str) -> None:
+    # Each writes to disk as well as to a backend, and waits for one that does not
+    # answer. One after another, the process is killed before the last has written
+    # anything - and the last is the logs.
+    providers = {
+        "traces": create_autospec(TracerProvider, instance=True),
+        "metrics": create_autospec(MeterProvider, instance=True),
+        "logs": create_autospec(LoggerProvider, instance=True)
+    }
+    the_others_written = {signal: Event() for signal in providers if signal != held_up}
+    written_meanwhile: list[bool] = []
+
+    for signal, written in the_others_written.items():
+        providers[signal].shutdown.side_effect = written.set
+
+    providers[held_up].shutdown.side_effect = lambda: written_meanwhile.append(
+        all(written.wait(LONG_ENOUGH_SECONDS) for written in the_others_written.values())
+    )
+
+    Scenario() \
+        .given(a_telemetry := Telemetry(
+            DONT_CARE_SERVICE, providers["traces"], providers["metrics"], providers["logs"],
+            run_directory=None, console=io.StringIO()
+        )) \
+        .when(a_telemetry.close) \
+        .then(lambda _: _the_others_were_written_meanwhile(written_meanwhile))
+
+
+@pytest.mark.unit
 def test_the_sdks_own_records_are_not_exported(tmp_path: Path) -> None:
     # An exporter reports its own failures through `logging`. Exported in turn,
     # a failing log export would be a log record about a failed log export,
@@ -351,6 +389,16 @@ def test_a_directory_that_cannot_be_written_leaves_the_process_working(
                 failure=OSError
             )
         )
+
+
+def _the_others_were_written_meanwhile(written_meanwhile: list[bool]) -> bool:
+    if written_meanwhile != [True]:
+        raise AssertionError(
+            f"Expected the two other signals to be written while the one held up waited, "
+            f"got {written_meanwhile}."
+        )
+
+    return True
 
 
 def _settings_writing_under(directory: Path) -> TelemetrySettings:

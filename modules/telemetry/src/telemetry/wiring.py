@@ -30,6 +30,7 @@ from datetime import UTC, datetime
 from logging.handlers import QueueHandler, QueueListener
 from pathlib import Path
 from queue import SimpleQueue
+from threading import Thread
 from types import FrameType, TracebackType
 from typing import Final, TextIO
 
@@ -169,9 +170,17 @@ class Telemetry:
         disk and on the console rather than in a queue that died with it.
         """
         self._console_writer.stop()
-        self.tracer_provider.shutdown()
-        self.meter_provider.shutdown()
-        self.logger_provider.shutdown()
+        # Side by side: each writes to disk as well as to a backend, and one that waits
+        # for a backend which does not answer would keep the others' from being written.
+        closing = [Thread(target=provider.shutdown)
+                   for provider in (self.tracer_provider, self.meter_provider,
+                                    self.logger_provider)]
+
+        for one in closing:
+            one.start()
+
+        for one in closing:
+            one.join()
 
 
 def telemetry_for(settings: TelemetrySettings,
