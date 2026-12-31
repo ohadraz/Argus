@@ -163,8 +163,8 @@ def get_change_events(service: str,
     the caller's judgement about how far a cause may precede its symptoms, and
     the lag between the two is unbounded.
 
-    `source` is the change-source seam: Argo CD's deploy history today, a flag
-    provider's audit log when that exists. A source that cannot be reached
+    `source` is the change-source seam: Argo CD's deploy history, or a flag
+    provider's audit log. A source that cannot be reached
     raises `ChangeSourceUnavailable` and that propagates - "could not ask" must
     never arrive at a caller as "nothing changed".
 

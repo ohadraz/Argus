@@ -8,8 +8,8 @@ Resolved where the answer is accepted rather than in whichever view happens to
 show it. One claim reaches a web page, a postmortem and a message to a human,
 and a repair living in one of those is missing from the other two.
 
-Deliberately *not* applied at the seam `escapes` runs at, which is every tool
-argument of every agent. A line break is only meaningless in a value that is
+Deliberately *not* applied at the seam `escapes` runs at, which is every
+argument a tool declares prose. A line break is only meaningless in a value that is
 one sentence by definition: Code-Fix proposes source code, and the Postmortem
 writes an executive summary whose paragraph breaks are the document. Flattening
 either would edit what the model meant, so the caller applies this to the

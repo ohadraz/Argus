@@ -68,7 +68,7 @@ def receive_delivery(body: bytes,
     Raises `OnCallDeliveryUnverified` for a delivery the platform did not sign,
     `OnCallDeliveryUnreadable` for one it signed in none of its shapes, and
     `OnCallPlatformUnavailable` when the platform cannot be read while matching - the
-    second deliberately, so the delivery is answered as a failure and sent
+    last deliberately, so the delivery is answered as a failure and sent
     again rather than lost. Every other outcome returns: a delivery about
     something Argus does not act on was still received.
     """

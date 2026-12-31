@@ -528,8 +528,7 @@ class AnthropicSettings(AdapterSettings):
     anthropic_api_key: str = Field(default="")
     # Where the SDK sends its requests. Empty means the real API. Pointing this
     # at the test double is the *only* thing that selects it: the seam sits
-    # below the SDK, so the real adapter, the real `messages.parse` and the real
-    # schema transform still run.
+    # below the SDK, so the real adapter and the SDK's own client still run.
     anthropic_base_url: AddressStr = Field(default="")
     # Where the grounding judge's requests go, which is a stand-in of its own
     # wherever every agent's is one: a replay serves each stand-in's calls in

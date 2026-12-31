@@ -127,8 +127,8 @@ class FetchDeployments(Protocol):
 class FetchDependencies(Protocol):
     """The register, asked what one service calls and whose each one is.
 
-    Takes the service, where `FetchFlagChanges` takes nothing: a flag history is
-    a stretch of time the deployment's own lookback settles, and a register is
+    Takes the service alone, where `FetchFlagChanges` takes an onset beside it: a
+    flag history is a stretch of time that has to end somewhere, and a register is
     asked about a particular service - here, the one that was paged.
 
     The same channel the Investigator is handed, bound once by the process that

@@ -2,7 +2,7 @@
 
 The three records Argus keeps are not the same record. The incident tables say
 what it *concluded* - which candidate was blamed, what was done, where the
-incident ended. The event stream (`events.py`) says what it *did*, in order,
+incident ended. The event stream (`incident_events`) says what it *did*, in order,
 for a human to read. This says what it *spent*: one row per call that left the
 process, carrying the request that was sent and the answer that came back.
 
@@ -15,9 +15,9 @@ it, which is why the payloads are never summarised: stored whole, or - for a
 model call continuing the one before it - as the entry it continues and what it
 added (`the_transcript_of`). A lookup's answer alone may be summed (`CallType`).
 
-Shaped after `events.py` throughout, because the two solve the same problem:
+Shaped after `incident_events` throughout, because the two solve the same problem:
 something must be written down about work that must not depend on the writing
-succeeding. `Recorder` is that file's `Publisher`, `record` is its `publish`,
+succeeding. `Recorder` is that package's `Publisher`, `record` is its `publish`,
 and `Replay` is its `Narrator` - an incident bound once so that nothing below
 has to carry an id it has no other use for.
 """

@@ -301,20 +301,20 @@ class Prometheus:
         Prometheus refuses, and the refusal would read as a source nobody could
         reach.
 
-        A minute with no reading of the CPU in use is served without it: the platform
-        reports that figure and not the service, and one that reports none leaves
+        A minute with no reading of a figure that may go unreported
+        (`MAY_GO_UNREPORTED`) is served without it: one that nobody reports leaves
         everything else the minute says to be read.
 
         A figure every service has had and the window has no reading of is asked for
-        once more, over the day the window ends (`_refuse_figures_that_never_were`). The
-        CPU in use, where it alone is not there either, is warned of. Any other that is
-        not, beside some that are, is `MetricsSourceUnavailable`, naming its query: each
-        of the window's minutes lacks it, and dropped for that they would say that
-        nobody heard from a service that is up. Where that day has none of them, they
-        are looked for in the day up to `now`, and those missing there beside others
-        that are not are named in the same way. Where neither day has any, nobody heard
-        from the service: the window is empty, and a warning says where its names are
-        set, since one whose names are all wrong looks the same.
+        once more, over the day the window ends (`_refuse_figures_that_never_were`).
+        Those that may go unreported, where they alone are not there either, are warned
+        of. Any other that is not, beside some that are, is `MetricsSourceUnavailable`,
+        naming its query: each of the window's minutes lacks it, and dropped for that
+        they would say that nobody heard from a service that is up. Where that day has
+        none of them, they are looked for in the day up to `now`, and those missing
+        there beside others that are not are named in the same way. Where neither day
+        has any, nobody heard from the service: the window is empty, and a warning says
+        where its names are set, since one whose names are all wrong looks the same.
 
         `rule_series` is one more query, the paging rule's own, asked the same way
         and set on each minute it answers for - or, where it is a query a field was

@@ -306,9 +306,8 @@ def _what_was_proposed(account: list[IncidentEvent]) -> OpenedPullRequest | None
     An incident with a `FixAttempted` and no pull request has to come back with
     none, or the document offers a reader a link to nowhere.
 
-    The last one, for the same reason the walk loops at all: an incident that
-    went back to investigate can reach the code twice, and what a reader wants
-    is the proposal that stands rather than the one that was superseded.
+    The last one: a run resumed after a crash may repeat the step, and what a
+    reader wants is the proposal that stands rather than the one before it.
     """
     proposed = [event.pull_request
                 for event in account
@@ -321,11 +320,11 @@ def _the_reading_that_stands(account: list[IncidentEvent]) -> FixAttempted | Non
     """The attempt whose account of the code stands - the last that said
     anything of it - or `None` where none did.
 
-    The last, for the reason the proposal is: an incident that went back to
-    investigate can reach the code twice, and what stands is what was said of
-    it last. One attempt for what was said and for the branch it was said of,
-    because the branch is a fact about that reading and an earlier attempt's
-    would describe a reading the document no longer shows.
+    The last, for the reason the proposal is: a run resumed after a crash may
+    repeat the step, and what stands is what was said of it last. One attempt for
+    what was said and for the branch it was said of, because the branch is a fact
+    about that reading and an earlier attempt's would describe a reading the
+    document no longer shows.
     """
     said = [event for event in account
             if isinstance(event, FixAttempted) and event.explanation]

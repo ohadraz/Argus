@@ -100,10 +100,9 @@ class Hypothesis(BaseModel):
     def _a_cause_and_a_confidence_come_together(self) -> Hypothesis:
         """Rejects a confident verdict that names nothing.
 
-        "I found no cause, and I am 90% sure" is a contradiction, and it is
-        the exact shape of the bug that `STUB_CONFIDENCE` used to produce: an
-        answer that read confident while identifying nothing, which a human
-        picking up the incident could not tell from a real diagnosis.
+        "I found no cause, and I am 90% sure" is a contradiction: an answer that
+        reads confident while identifying nothing, which a human picking up the
+        incident could not tell from a real diagnosis.
 
         Enforced here rather than corrected at the point of construction,
         because a correction is a rule every future code path has to remember,

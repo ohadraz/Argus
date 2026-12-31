@@ -176,7 +176,7 @@ class PostmortemDocument(BaseModel):
     # where nobody wrote, which is an answer: the question of what people said
     # was asked of the record, and the record held nothing.
     leads: list[PostmortemLead] = []
-    # The template's sections (`postmortem_sections`). Each absent or empty
+    # The template's sections. Each absent or empty
     # where nothing wrote it, as every field above is: `None` for a section
     # that is one value, an empty list for one that is many.
     impact: Impact | None = None

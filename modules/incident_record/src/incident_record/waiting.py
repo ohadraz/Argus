@@ -1,5 +1,5 @@
 """A walk waiting on a person who said the incident was over, or told Argus to
-stand down (spec D11).
+stand down.
 
 Argus asked them to confirm it. Until they answer, or until they have had long
 enough to, a step started is work they may be about to make pointless - so the

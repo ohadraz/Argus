@@ -62,9 +62,9 @@ def the_timeline(postmortem: PostmortemDocument,
 
     A line of the walk naming the fix the document carries by its address
     names it "PR #N", as the rest of the document does, and leads there - the
-    address is written out once, under the supporting information. A fix the
-    walk proposed and then superseded keeps its address: the name is defined
-    only by that row, and the superseded one has none.
+    address is written out once, under the supporting information. Any
+    other pull request keeps its address: the name is defined only by that row,
+    which holds the document's alone.
 
     A line about another incident - an earlier one memory found - names it by
     a whole id, and leads to its page (`address_of`), as the dashboard's line

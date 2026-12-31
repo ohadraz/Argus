@@ -75,7 +75,7 @@ def fit_to_start_on(settings: Configuration, vendors: Vendors) -> tuple[Configur
 
 
 def main() -> None:
-    """The process itself: a pool, three sessions, then take runs until told to stop.
+    """The process itself: two pools, two sessions, then take runs until told to stop.
 
     Where everything this process needs is built, and the only place that knows
     a pool exists, that either MCP server has an address, or that the vector

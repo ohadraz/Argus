@@ -582,8 +582,9 @@ class _OneServer[S: ArgoCdServerSettings]:
     def _the_deployment_of(self, service: str) -> dict[str, str]:
         """The application's own Deployment, as the resource route selects it.
 
-        The namespace the service declares, or the scale-out's, because it is the
-        same Deployment a resize is written to.
+        The namespace the service declares, or the one configured
+        (`argocd_namespace`), because it is the same Deployment a resize is written
+        to.
         """
         deployed = self._deployed_as(service)
 

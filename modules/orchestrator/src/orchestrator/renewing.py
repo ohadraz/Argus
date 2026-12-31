@@ -2,9 +2,9 @@
 
 A lease bounds how long a *dead* worker's run waits before somebody takes it
 back. It is not a budget for the walk, and must not be read as one: the
-investigation is allowed 1,800 seconds and Code-Fix 1,100, either of which
-outlasts the 720 the lease is set to. So the claim is renewed for as long as
-the walk runs, and this is what renews it.
+investigation is allowed 300 seconds and Code-Fix 1,100, and the second outlasts
+the 720 the lease is set to. So the claim is renewed for as long as the walk
+runs, and this is what renews it.
 """
 
 from __future__ import annotations

@@ -151,7 +151,7 @@ class WalkPorts:
     # built with the same question.
     last_try: Callable[[], bool]
     # Holds the walk off its next step while a person Argus asked to confirm
-    # the incident is over has yet to answer (D11). Asked before every node.
+    # the incident is over has yet to answer. Asked after each step.
     wait_for_people: WaitForPeople
     publisher: Publisher
     # What people told the incident in its thread, as leads. The one input to an
@@ -161,7 +161,7 @@ class WalkPorts:
     # How many times one incident may be investigated. On the record
     # rather than read by the graph, because it is a fact about the
     # deployment and `build_graph` is where a walk is assembled, not
-    # where configuration is discovered (V7b).
+    # where configuration is discovered.
     max_rounds: int
 
 

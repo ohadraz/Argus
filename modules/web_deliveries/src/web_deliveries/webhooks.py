@@ -168,7 +168,7 @@ type UsingChatPlatforms = Annotated[Mapping[str, ChatPlatformReads],
 
 
 class Recorded(BaseModel):
-    """What a push is answered with: the repository whose move was recorded, if one was."""
+    """What a push is answered with: the commit that was recorded, if one was."""
 
     model_config = ConfigDict(frozen=True)
 
