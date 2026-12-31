@@ -369,13 +369,14 @@ def _register_repository(mcp: TracedMCPServer,
         that is the repository's business. The answer is bounded and says so
         where it was.
 
-        Four answers are facts rather than failures: a revision no deployment
+        Five answers are facts rather than failures: a revision no deployment
         has, a deployment with nothing before it, a service Argus was given no
-        repository for, and a deployment that changed nothing. A repository that
-        could not be compared raises instead, because that last answer rules a
-        deployment out. What a model is told of it is
-        `descriptions.WHAT_A_DEPLOYMENT_CHANGED`. The behavior lives in
-        `deployments.what_a_deployment_changed`; this is registration only."""
+        repository for, two revisions not known as commits of one repository, and
+        a deployment that changed nothing. A repository that could not be compared
+        raises instead, because that last answer rules a deployment out. What a
+        model is told of it is `descriptions.WHAT_A_DEPLOYMENT_CHANGED`. The
+        behavior lives in `deployments.what_a_deployment_changed`; this is
+        registration only."""
         return deployments.what_a_deployment_changed(
             service, revision, platform=platform, code=code,
             repository=repository_of(service)

@@ -114,7 +114,7 @@ def tier_gate_node(
 
     Whether this incident has already taken the action is not asked here: a candidate
     whose action was taken is passed over before anything is proposed for it
-    (`candidates.next_candidate`).
+    (`candidates.the_next_worth_trying`).
 
     Silently passing an ungated action would be the failure this node exists to
     make impossible; silently dropping it would leave an incident that simply

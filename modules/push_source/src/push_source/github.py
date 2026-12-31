@@ -54,7 +54,7 @@ class GitHubPushSettings(AdapterSettings):
     """What the webhook process is told about the pushes it hears: who signs them.
 
     No credential that reads or writes a repository - nothing here fetches
-    anything. Which repository a push must be news of is the code host's
+    anything. Which repository a push must be news of is the target repository's
     settings' to name, and the webhook process's root reads it there.
     """
 

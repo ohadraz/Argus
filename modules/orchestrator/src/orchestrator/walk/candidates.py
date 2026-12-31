@@ -191,10 +191,10 @@ def _the_gate_would_end_it_at(answered: Action | Refusal,
     action where nothing could confirm it, or nobody could read whether anything
     would.
 
-    Whether the action is admitted, and how often it was taken already, are the
-    gate's alone and not asked here. An action it would turn away for either
-    does not end the trying, but is answered here as though it did, where nothing
-    could confirm it. That errs towards leaving an order alone: it can keep a
+    Whether the action is admitted is the gate's alone, and whether it was taken
+    already is `the_next_worth_trying`'s: neither is asked here. An action either
+    would turn away does not end the trying, but is answered here as though it did,
+    where nothing could confirm it. That errs towards leaving an order alone: it can keep a
     candidate in its place, and never put one out of reach.
     """
     if isinstance(answered, Refusal):

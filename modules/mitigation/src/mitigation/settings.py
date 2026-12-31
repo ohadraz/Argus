@@ -18,8 +18,8 @@ VERIFICATION_TIMEOUT_SECONDS: Final = 180.0
 class MitigationSettings(DeclaredSettings):
     """How Mitigation behaves against the provider and the service.
 
-    How long it waits while nothing has been measured, and how often it may act
-    on one subject. Not how long the service is watched for: that is measured off
+    How long it waits while nothing has been measured, and how long after its write
+    a flag is in force on the service. Not how long the service is watched for: that is measured off
     the window the service answers with, and how late the metrics source reports a
     minute. Nor how far back a change is looked for, which is the investigation's
     own lookback. Both of those are `evidence_contract.EvidenceWindows`, which the

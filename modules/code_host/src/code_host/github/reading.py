@@ -12,7 +12,7 @@ works because the Target Service is small, which is the assumption the substring
 channel already rests on - and the one the index exists to lift.
 
 A pure rule about which paths are the service's own is a line and belongs in
-`core`; this is tarfile handling and a vendor's API, which is this adapter's.
+`target_repository`; this is tarfile handling and a vendor's API, which is this adapter's.
 """
 
 from __future__ import annotations

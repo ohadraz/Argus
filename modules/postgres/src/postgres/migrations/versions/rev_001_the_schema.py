@@ -153,8 +153,8 @@ CREATE TABLE IF NOT EXISTS action (
     -- exists: an action taken on a hypothesis and not naming it leaves a reader
     -- to guess which candidate it belonged to by matching the flag the two
     -- happen to mention - which is only ever right because the walk refuses to
-    -- act on one subject twice, a rule about retrying rather than about
-    -- identity.
+    -- take one action on one subject twice, a rule about retrying rather than
+    -- about identity.
     hypothesis_id UUID REFERENCES hypothesis(id),
     -- Required for the same reason: the claim is written by a caller
     -- holding an action it is about to take, so the kind is never in

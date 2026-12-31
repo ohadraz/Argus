@@ -252,7 +252,7 @@ def withdraw(incident_id: TheIncidentAskedFor, ending: EndingAtAPersonsWord) -> 
     Argus's: this one stops the response and puts back what the response changed.
     Everything else here renders what was recorded.
 
-    It decides nothing all the same. The incident is named and the Orchestrator
+    It decides nothing all the same. The incident is named and the incident record
     answers; whether a withdrawal is permitted is a fact about the incident, and
     the incident does not live in this process.
 
