@@ -31,6 +31,7 @@ from mitigation_contract import (
     NotMade,
     OutcomeUnknown,
     Planned,
+    RestartService,
     UndoDescriptor,
     changes_something_persistent,
     whose_sync_is_stopped_for,
@@ -133,6 +134,7 @@ class WatchTheService(Protocol):
                  reporting_lag_minutes: int,
                  thresholds: AnomalyThresholds,
                  action_type: ActionType,
+                 a_dependency_was_restarted: bool,
                  acted_from: datetime,
                  narrator: Narrator,
                  onset: datetime | None,
@@ -476,7 +478,11 @@ class Mitigator:
             settings=self.settings,
             reporting_lag_minutes=self.metrics_reporting_lag_minutes,
             thresholds=self.thresholds,
-            action_type=action.action_type, acted_from=acted_from,
+            action_type=action.action_type,
+            # The metrics are the paged service's, and the process they name is its own.
+            a_dependency_was_restarted=(isinstance(action, RestartService)
+                                        and action.service != waiting_on.service),
+            acted_from=acted_from,
             narrator=Narrator(waiting_on.incident_id, self.publisher),
             onset=waiting_on.onset,
             read_the_rule=(partial(self.read_rule, rule, service=waiting_on.service)

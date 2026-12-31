@@ -177,6 +177,7 @@ class _WatchedWith(TypedDict):
     reporting_lag_minutes: int
     thresholds: AnomalyThresholds
     action_type: ActionType
+    a_dependency_was_restarted: bool
     acted_from: datetime
     narrator: Narrator
     onset: datetime | None
@@ -193,6 +194,7 @@ class _Instead(TypedDict, total=False):
     reporting_lag_minutes: int
     thresholds: AnomalyThresholds
     action_type: ActionType
+    a_dependency_was_restarted: bool
     acted_from: datetime
     narrator: Narrator
     onset: datetime | None
@@ -210,7 +212,8 @@ def _watched_with(**instead: Unpack[_Instead]) -> _WatchedWith:
     built = _WatchedWith(sleep=dont_care_sleep, still_wanted=wanted_all_along(),
                          settings=_some_mitigation_settings(),
                          reporting_lag_minutes=_NOT_LATE, thresholds=_some_thresholds(),
-                         action_type=REVERT_FEATURE_FLAG, acted_from=_CLAIMED_AT,
+                         action_type=REVERT_FEATURE_FLAG, a_dependency_was_restarted=False,
+                         acted_from=_CLAIMED_AT,
                          narrator=Narrator(_SOME_INCIDENT_ID,
                                            create_autospec(Publisher, instance=True)),
                          onset=None, read_the_rule=None, incident_began=None)
@@ -2732,7 +2735,7 @@ _THE_LEVELS_JUDGED = "judged by the service's own metrics"
     pytest.param(_AN_HOUR, 0, id="a rule over an hour"),
     pytest.param(5, 24 * _AN_HOUR, id="a rule that keeps firing for a day once it clears")
 ])
-def test_a_change_that_did_not_help_is_put_back_long_before_a_rule_that_looks_back_for_days_says_so(
+def test_a_change_that_did_not_help_is_put_back_long_before_a_rule_over_days_says_so(
     looks_back: int, keeps_firing: int
 ) -> None:
     # It stays in production until something refutes it, with nothing else tried and no
@@ -3060,6 +3063,49 @@ def test_what_came_back_is_not_put_down_to_a_restart_that_never_happened(
             _the_verdict_is(verdict),
             _the_reason_mentions(because)
         ))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("since", "verdict", "because"), [
+    pytest.param([_SLOW], Verdict.ESCALATED, "part of what was wrong cleared",
+                 id="the errors ended and it is as slow as it was"),
+    pytest.param([_MOST_REQUESTS_FAIL] * 3 + [_CALM], Verdict.CONFIRMED,
+                 "no longer at the incident's level",
+                 id="most requests failed for three minutes as it started"),
+    pytest.param([_MOST_REQUESTS_FAIL], Verdict.REFUTED, "more of the service's requests",
+                 id="most requests fail and go on failing")
+])
+def test_the_same_minutes_say_the_same_of_a_restart_whichever_of_the_two_was_restarted(
+    since: list[_Reads], verdict: Verdict, because: str
+) -> None:
+    # The process these minutes name is the paged service's own. A dependency restarted
+    # leaves it as it was, which was taken for a restart that restarted nothing.
+    its_own = _AServiceAsItRuns([(45, _SLOW), (15, _SLOW_AND_FAILING)], since=since,
+                                a_new_process=True)
+    its_dependency_s = _AServiceAsItRuns([(45, _SLOW), (15, _SLOW_AND_FAILING)], since=since,
+                                         a_new_process=False)
+
+    Scenario() \
+        .given(its_own, its_dependency_s) \
+        .when(lambda: [
+            what_watching_the_service_settled(**_a_watch_as_it_runs(
+                its_own, action_type=RESTART_SERVICE)),
+            what_watching_the_service_settled(**_a_watch_as_it_runs(
+                its_dependency_s, action_type=RESTART_SERVICE, a_dependency_was_restarted=True))
+        ]) \
+        .then(_both_settled_as(verdict, because))
+
+
+def _both_settled_as(verdict: Verdict, because: str) -> Assertion[list[Settled]]:
+    def assertion(both: list[Settled]) -> bool:
+        if any(each.verdict != verdict or because not in each.because for each in both):
+            raise AssertionError(
+                f"Expected both restarts [{verdict}] for [{because}], got {both}."
+            )
+
+        return True
+
+    return assertion
 
 
 @pytest.mark.unit

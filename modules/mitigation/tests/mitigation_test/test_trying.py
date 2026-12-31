@@ -2840,6 +2840,30 @@ def test_the_watch_is_handed_what_the_action_was_taken_with() -> None:
 
 
 @pytest.mark.unit
+@pytest.mark.parametrize(("restarted", "a_dependency"), [
+    pytest.param(_SOME_SERVICE, False, id="the service paged"),
+    pytest.param("some-dependency-of-it", True, id="a dependency")
+])
+def test_the_watch_is_told_a_restart_was_of_a_dependency(
+    restarted: str, *, a_dependency: bool
+) -> None:
+    # It reads the paged service's minutes, and asks its process only about a restart of
+    # its own.
+    Scenario() \
+        .given(
+            watch := _a_watch_settling(Verdict.CONFIRMED)
+        ) \
+        .when(lambda: _a_mitigator(
+            writes=the_writes(restart_service=_a_restarter_bringing_up(restarted)),
+            watch_the_service=watch
+        ).take(
+            an_admission_of(an_action_restarting(restarted)),
+            **_asked_with(plan=None, waiting_on=_an_incident_waited_on(service=_SOME_SERVICE))
+        )) \
+        .then(_the_watch_was_handed(watch, a_dependency_was_restarted=a_dependency))
+
+
+@pytest.mark.unit
 def test_the_watch_waits_on_the_arrival_chosen_for_the_action() -> None:
     # Which arrival a change has to wait for depends on the action, and is
     # chosen once the action is known - so the watch waits on the one chosen

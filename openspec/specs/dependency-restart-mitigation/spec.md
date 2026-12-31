@@ -77,7 +77,16 @@ The system SHALL confirm the restart landed by reading the restarted service's
 own process start time, and SHALL judge whether it helped by whether the
 alerting service's symptoms eased. The incident belongs to the service that was
 paged, so recovery is measured there; the restart belongs to the dependency, so
-it is confirmed there.
+it is confirmed there. The process start time of the alerting service SHALL NOT
+be read as saying whether a dependency was restarted, and the alerting service
+SHALL be given as long to stop failing while its dependency starts as it is
+given while a new process of its own does.
+
+#### Scenario: The same minutes judge both restarts alike
+- **GIVEN** minutes of the alerting service in which its errors ended and its
+  latency did not
+- **WHEN** they follow a restart of its dependency, or a restart of itself
+- **THEN** the verdict is the same
 
 #### Scenario: A restart that landed and eased the incident is confirmed
 - **GIVEN** a restart of a dependency after which its process start time changed

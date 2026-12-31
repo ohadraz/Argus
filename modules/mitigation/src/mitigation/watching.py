@@ -296,6 +296,7 @@ def what_watching_the_service_settled(fetch_metrics: Callable[[], list[MetricBuc
                                       reporting_lag_minutes: int,
                                       thresholds: AnomalyThresholds,
                                       action_type: ActionType,
+                                      a_dependency_was_restarted: bool,
                                       acted_from: datetime,
                                       narrator: Narrator,
                                       onset: datetime | None,
@@ -455,7 +456,8 @@ def what_watching_the_service_settled(fetch_metrics: Callable[[], list[MetricBuc
         a_read_may_go_unanswered_for=a_read_may_go_unanswered_for,
         reporting_lag_minutes=reporting_lag_minutes,
         watch_until=nothing_measured_by,
-        judged_from=first_minute_begins
+        judged_from=first_minute_begins,
+        a_dependency_was_restarted=a_dependency_was_restarted
     )
     # An incident paged by a rule watching a series is judged by that rule. It
     # defines what is acceptable for the service, and it sees what one window of
@@ -579,6 +581,9 @@ class _Wait:
     # change, or the one after the last a new process failed more in as it started, which
     # is over in `_A_NEW_PROCESS_MAY_FAIL_FOR`.
     judged_from: datetime
+    # Whether the change was a restart of another service than the one watched, whose
+    # own process it leaves as it was - and which its minutes say nothing about.
+    a_dependency_was_restarted: bool
 
     @property
     def began(self) -> datetime | None:
@@ -621,10 +626,12 @@ class _Wait:
         Lasted is as long as a state does. Counted from the change and from where these
         minutes began as well: one noisy minute late in a long wait is no state. From the
         change a new process has longer (`_A_NEW_PROCESS_MAY_FAIL_FOR`), as has one nobody
-        can say is not new. How it started is not how it runs, so a recovery is looked for
-        after the last minute of its start it failed more in, and is waited for as long
-        from there. A minute it fails more in once that is over is how it runs, and moves
-        no deadline: a service failing on and off would be waited for without an end.
+        can say is not new, and as has a restarted dependency's: it is as new, and the
+        service watched fails while it starts. How it started is not how it runs, so a
+        recovery is looked for after the last minute of its start it failed more in, and
+        is waited for as long from there. A minute it fails more in once that is over is
+        how it runs, and moves no deadline: a service failing on and off would be waited
+        for without an end.
         """
         self.narrator.say(
             RecoveryChecked,
@@ -641,7 +648,9 @@ class _Wait:
         may_fail_for = a_state
         the_next_minute = buckets[-1].bucket_id + timedelta(minutes=1)
 
-        if a_new_process_serves_since(buckets, self.first_minute_begins, self.acted_in):
+        if self.a_dependency_was_restarted or a_new_process_serves_since(
+            buckets, self.first_minute_begins, self.acted_in
+        ):
             may_fail_for = _A_NEW_PROCESS_MAY_FAIL_FOR
             its_start_is_over = self.first_minute_begins + timedelta(minutes=may_fail_for)
             self.judged_from = min(the_next_minute, its_start_is_over)
@@ -1487,9 +1496,12 @@ class _ByTheWindow:
         )
 
     def nothing_was_restarted(self, buckets: list[MetricBucket]) -> bool:
-        """Whether the change was a restart and the process from before it is known to
-        serve still: what came back since came back by itself."""
+        """Whether the change was a restart of this service and the process from before it
+        is known to serve still: what came back since came back by itself. Never of a
+        dependency restarted, whose process is not the one these minutes name: that it
+        was replaced was seen where it was restarted."""
         return (self.action_type == RESTART_SERVICE
+                and not self.wait.a_dependency_was_restarted
                 and not a_new_process_serves_since(
                     buckets, self.wait.first_minute_begins, self.wait.acted_in
                 ))
