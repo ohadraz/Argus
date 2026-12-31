@@ -646,6 +646,31 @@ def test_a_tier_that_was_not_there_is_said_to_be_that_whatever_was_asked(
 
 
 @pytest.mark.unit
+def test_a_tier_no_session_can_be_had_with_is_said_not_to_be_there() -> None:
+    session = create_autospec(McpClient, instance=True)
+    session.what_it_was_told.side_effect = McpUnreachable(SOME_OUTAGE)
+
+    with pytest.raises(WriteTierUnreachable, match=SOME_OUTAGE):
+        WriteTier(session).is_there()
+
+
+@pytest.mark.unit
+def test_a_tier_that_answers_is_there_and_is_asked_nothing_of_the_estate() -> None:
+    # A tool called to find out would be a change made, or a read of a platform that may
+    # itself be away.
+    session = create_autospec(McpClient, instance=True)
+    session.what_it_was_told.return_value = {}
+
+    Scenario() \
+        .given(session) \
+        .when(attempting(lambda: WriteTier(session).is_there())) \
+        .then(all_of(
+            the_answer_was(None),
+            _no_tool_was_called(session)
+        ))
+
+
+@pytest.mark.unit
 @pytest.mark.parametrize("a_failure", EVERY_FAILURE_THAT_IS_NOT_THE_TIER_S_ANSWER)
 def test_a_failure_that_is_not_the_tier_s_answer_reaches_the_caller_as_it_came(
     a_failure: Callable[[], BaseException]
@@ -862,6 +887,18 @@ def _its_arguments(written: _Written, question: str) -> dict[str, object]:
             return {"planned": _handed(written, question).model_dump(mode="json")}
         case _:
             return {"descriptor": written.undo.model_dump(mode="json")}
+
+
+def _no_tool_was_called(session: Any) -> Assertion[object]:
+    def assertion(dont_care_answer: object) -> bool:
+        if session.call.call_args_list:
+            raise AssertionError(
+                f"Expected no tool to be called, got {session.call.call_args_list}."
+            )
+
+        return True
+
+    return assertion
 
 
 def _a_session_raising(failure: BaseException) -> Any:

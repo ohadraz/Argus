@@ -30,6 +30,7 @@ from mitigation_contract import (
     ReplicaUndo,
     UndoDescriptor,
     Undone,
+    WriteTierUnreachable,
     said_of_its_sync,
 )
 
@@ -73,8 +74,9 @@ def undo_unaccounted_change(planned: Planned[UndoDescriptor],
     left is put back - what this answer carried before what the row keeps, since
     it is the newer - and with neither, nothing is, and that is what is said.
 
-    Nothing raises but a lost run, for `undo_change`'s reason: one change nobody
-    can read must not stop the others being put back.
+    A failure is an answer, for `undo_change`'s reason: one change nobody can read
+    must not stop the others being put back. A lost run raises, and so does a write
+    tier that was not there, which could put back none of them.
     """
     subject = _what_was_to_be_changed(planned.descriptor)
 
@@ -82,6 +84,8 @@ def undo_unaccounted_change(planned: Planned[UndoDescriptor],
         answer: Made[Any] | NotMade[Any] = kind_undoing(
             planned.descriptor
         ).whether_it_was_made(planned, writes)
+    except WriteTierUnreachable:
+        raise
     except Exception as error:
         carried = error.undo_descriptor if isinstance(error, ChangeRefused) else None
 

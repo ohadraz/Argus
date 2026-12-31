@@ -96,12 +96,27 @@ When the tier gate rejects the action proposed for a candidate - because no acti
 ### Requirement: An action that failed at its tier escalates the incident at once
 An outcome of `escalated` - the action failed at its tier, or the attempt otherwise settled nothing Argus can go on from - SHALL escalate the incident at once, without trying a further candidate. The state of the world is unknown, and a further experiment would be run against a world Argus cannot describe. Two actions not taken SHALL NOT escalate it: one the tier answered as having nowhere left to go (`not-attempted`, a bound already reached), and one whose platform did not answer (`platform-unreachable`), which passes over the candidates acting through that platform. Each leaves the walk to its next candidate.
 
-The write tier itself being out of reach before anything was asked of it SHALL be no outcome of the attempt: the run SHALL be tried again as it is where the model or the database is out of reach, on all but its last try. That holds of the plan, made before the action is claimed, and of the question whether a change Argus made still stands. A write that was sent and not answered SHALL be recorded as one nobody can say was made, whatever the reason.
+The write tier itself being out of reach before anything was asked of it SHALL be no outcome of the attempt: the run SHALL be tried again as it is where the model or the database is out of reach, on all but its last try. That holds of the plan, made before the action is claimed; of the write of a planned action, whose claim holds the plan a later try asks with; of the question whether a change Argus made still stands, or was made at all; and of putting a change back, on a withdrawn incident too. An action with nothing to plan - a restart or a cache discard - SHALL be claimed only once the write tier has answered. Where the write tier goes between that answer and the write, the attempt SHALL escalate, recorded as having left nothing behind. On a run's last try, a put-back that finds the write tier away SHALL leave the run claimed, for the claim after it to put its changes back. A write that was sent and not answered SHALL be recorded as one nobody can say was made, whatever the reason.
 
 #### Scenario: The write server is away as an action is planned
 - **GIVEN** an incident mid-walk, and a write server being replaced
 - **WHEN** the next action is planned, and no session to the server can be had
 - **THEN** nothing is claimed, no outcome is recorded, and the run is tried again later, planning the same action
+
+#### Scenario: The write server is away as an action with nothing to plan is to be taken
+- **GIVEN** an incident mid-walk whose next action is a restart, and a write server being replaced
+- **WHEN** the action is about to be claimed, and no session to the server can be had
+- **THEN** nothing is claimed, no outcome is recorded, and the run is tried again later, taking the restart
+
+#### Scenario: The write server is away as a planned action is written
+- **GIVEN** an incident mid-walk whose next action is planned and claimed, and a write server being replaced
+- **WHEN** the action is written, and no session to the server can be had
+- **THEN** no outcome is recorded, the run is tried again later, and the later try asks whether the change was made and takes the action where it was not
+
+#### Scenario: The write server is away as a withdrawn incident's changes are put back
+- **GIVEN** a withdrawn incident with a change to put back, and a write server being replaced
+- **WHEN** the change is put back, and no session to the server can be had
+- **THEN** no outcome of the put-back is recorded, the run waits to be tried again though the incident is withdrawn, and the next claim puts the change back
 
 #### Scenario: An action that fails at its tier escalates the incident
 - **GIVEN** an incident mid-walk whose next action fails at its tier

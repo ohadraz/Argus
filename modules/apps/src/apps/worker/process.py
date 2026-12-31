@@ -21,6 +21,7 @@ from incident_record import calls_into, ended_by_a_person_via
 from langgraph.checkpoint.postgres import PostgresSaver
 from mcp_transport import McpUnreachable, ReadMcpEndpoint, WriteMcpEndpoint
 from mitigation import undo_change, undo_unaccounted_change
+from mitigation_contract import WriteTierUnreachable
 from orchestrator import (
     RunSettings,
     Worker,
@@ -254,8 +255,9 @@ def keep_taking_runs(pass_once: Callable[[], bool],
                      pause: float,
                      sleep: Sleep = time.sleep) -> NoReturn:
     """Takes runs for as long as the process lives. The database out of reach is
-    waited out, and so is a row a newer Argus wrote, whose run is left to a worker of
-    that release. Nothing else is: whatever a walk fails with is its run's, and is
-    settled with it."""
+    waited out, and so are a row a newer Argus wrote, whose run is left to a worker of
+    that release, and Argus's own write server away as a run's last try puts its
+    changes back, which is left to the run's next claim. Nothing else is: whatever a
+    walk fails with is its run's, and is settled with it."""
     pass_forever(pass_once, called="taking runs", pause=pause,
-                 transient=(StoreUnavailable, NewerShape), sleep=sleep)
+                 transient=(StoreUnavailable, NewerShape, WriteTierUnreachable), sleep=sleep)

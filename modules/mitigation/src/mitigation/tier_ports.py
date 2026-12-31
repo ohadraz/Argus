@@ -125,6 +125,12 @@ class PerformingWrites(PlansAndMakes, Protocol):
     "made" rule, asked without the write.
     """
 
+    def is_there(self) -> None:
+        """Raises `WriteTierUnreachable` where the tier is not there to be asked,
+        and asks nothing of the estate: what an action with nothing to plan asks
+        before it is claimed."""
+        ...
+
     def was_made[Asked: BaseModel, Record: UndoDescriptor](
         self, its: ChangeKind[Asked, Record], planned: Planned[Record], /
     ) -> Made[Record] | NotMade[Record]:

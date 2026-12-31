@@ -51,6 +51,7 @@ from mitigation_contract import (
     NotMade,
     ReplicaUndo,
     UndoDescriptor,
+    WriteTierUnreachable,
     a_change_made_since,
     with_what_it_left,
 )
@@ -490,6 +491,33 @@ def test_a_question_refused_because_the_run_was_lost_is_raised_rather_than_answe
         )) \
         .then(all_of(
             an_error_was_raised(RunLost),
+            _nothing_was_put_back(way_back)
+        ))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("its", "a_change", "dont_care_subject", "dont_care_its_sync"),
+                         A_CHANGE_OF_EACH_SORT)
+def test_a_question_that_finds_the_write_server_away_is_left_to_a_later_try(
+    its: ChangeKind[Any, Any], a_change: Callable[[], UndoDescriptor],
+    dont_care_subject: str, *, dont_care_its_sync: bool | None
+) -> None:
+    # Said as nobody can say, the run would be settled with the change perhaps still
+    # standing. The row keeps what was left behind, and that is not put back either: it
+    # goes through the same server.
+    Scenario() \
+        .given(
+            the_server_is_away := a_call_raising(its, WriteTierUnreachable("no session")),
+            way_back := the_way_back()
+        ) \
+        .when(attempting(
+            lambda: undo_unaccounted_change(
+                a_plan_of(a_change()), a_change(),
+                writes=the_writes(was_made=the_server_is_away), putting_back=way_back
+            )
+        )) \
+        .then(all_of(
+            an_error_was_raised(WriteTierUnreachable),
             _nothing_was_put_back(way_back)
         ))
 

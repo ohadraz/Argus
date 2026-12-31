@@ -41,6 +41,8 @@ worker = [
     "argus-vector_store_qdrant",
     "argus-investigation_agent",
     "argus-mitigation",
+    # The write server's own outage, which the loop that takes runs waits out.
+    "argus-mitigation_contract",
     "argus-codefix_agent",
     "argus-postmortem_writing",
     # What the write-up asks of the world, over the providers built here.
@@ -183,6 +185,7 @@ argus-embedding_fastembed = { workspace = true }
 argus-llm_anthropic = { workspace = true }
 argus-investigation_agent = { workspace = true }
 argus-mitigation = { workspace = true }
+argus-mitigation_contract = { workspace = true }
 argus-codefix_agent = { workspace = true }
 argus-postmortem_writing = { workspace = true }
 argus-postmortem_sources = { workspace = true }

@@ -1801,6 +1801,70 @@ def test_a_plan_that_finds_the_write_server_away_is_left_to_a_later_try() -> Non
 
 
 @pytest.mark.unit
+@pytest.mark.parametrize("an_action", [
+    pytest.param(lambda: an_action_restarting(SOME_SERVICE), id="restart"),
+    pytest.param(lambda: _a_discard_of(SOME_SERVICE, (SOME_CACHE_KEY,)), id="discard")
+])
+def test_an_action_with_nothing_to_plan_that_finds_the_write_server_away_is_left_to_a_later_try(
+    an_action: Callable[[], Action]
+) -> None:
+    # Asked before it is claimed: met at the write, the outage would leave a claim with no
+    # plan on it, and nobody could say whether the action was taken.
+    the_server_is_away: MagicMock = create_autospec(PerformingWrites, instance=True).is_there
+    the_server_is_away.side_effect = WriteTierUnreachable("no session")
+
+    with pytest.raises(WriteTierUnreachable):
+        _a_mitigator(writes=the_writes(is_there=the_server_is_away)).plan(an_action())
+
+
+@pytest.mark.unit
+def test_a_planned_write_that_was_never_sent_is_left_to_a_later_try() -> None:
+    # The claim holds the plan, so the later try asks whether the change was made, and
+    # takes it.
+    happened: list[tuple[str, UndoDescriptor | None]] = []
+
+    Scenario() \
+        .given(
+            the_server_is_away := a_call_raising(ROLLBACKS, WriteTierUnreachable("no session"))
+        ) \
+        .when(attempting(
+            lambda: _a_mitigator(writes=the_writes(make=the_server_is_away)).take(
+                an_admission_of(_a_rollback_of(SOME_SERVICE)),
+                **_asked_with(plan=a_plan_of(_a_rollback_descriptor_for(SOME_SERVICE)),
+                              change_made=_each_change_kept_in(happened))
+            )
+        )) \
+        .then(all_of(
+            an_error_was_raised(WriteTierUnreachable),
+            _no_change_was_told(happened)
+        ))
+
+
+@pytest.mark.unit
+def test_a_restart_that_was_never_sent_escalates_knowing_it_left_nothing() -> None:
+    # The server answered before the claim and was gone by the write. The claim holds no
+    # plan for a later try to ask with, so the attempt ends - and nothing was sent, so
+    # what it left is known.
+    Scenario() \
+        .given(
+            restart := _a_restarter_whose_server_is_away()
+        ) \
+        .when(
+            lambda: _a_mitigator(writes=the_writes(restart_service=restart)).take(
+                an_admission_of(an_action_restarting(SOME_SERVICE)),
+                **_asked_with(plan=None)
+            )
+        ) \
+        .then(all_of(
+            the_verdict_is(Verdict.ESCALATED),
+            _it_says_nothing_was_judged(),
+            _it_says_it_was_performed(expected=False),
+            _what_it_left_is_known(expected=True),
+            _there_is_nothing_to_put_back()
+        ))
+
+
+@pytest.mark.unit
 def test_whether_a_change_is_still_argus_s_is_answered_as_the_write_tier_found_it() -> None:
     # What a walk resumed after the worker that made the change died asks before it
     # watches it. Asked about a flag, the one kind whose answer needs the plan as well as
@@ -1927,6 +1991,14 @@ def _a_restarter_whose_answer_was_lost() -> MagicMock:
     would not ask a second time."""
     restart: MagicMock = create_autospec(PerformingWrites, instance=True).restart_service
     restart.side_effect = OutcomeUnknown(DONT_CARE_WHAT_THE_TRANSPORT_SAID)
+
+    return restart
+
+
+def _a_restarter_whose_server_is_away() -> MagicMock:
+    """The tier was not there to be asked, so no restart was sent."""
+    restart: MagicMock = create_autospec(PerformingWrites, instance=True).restart_service
+    restart.side_effect = WriteTierUnreachable("no session")
 
     return restart
 
@@ -3184,6 +3256,32 @@ def test_a_refuted_change_is_told_as_owed_back_with_what_the_watch_found_before_
 
 
 @pytest.mark.unit
+def test_a_refuted_change_whose_put_back_finds_the_write_server_away_is_told_as_owed_back() -> None:
+    # Raised, so a later try puts it back - and told first, because that try knows by
+    # what was told that the change was refuted, and does not watch it again.
+    happened: list[tuple[str, str | None]] = []
+
+    Scenario() \
+        .given(
+            undo := _an_undo_finding_the_write_server_away()
+        ) \
+        .when(attempting(lambda: _a_mitigator(
+            undo=undo,
+            watch_the_service=_a_watch_settling(Verdict.REFUTED, THE_SERVICE_WAS_STILL_FAILING),
+            kinds=_every_action_is(
+                _a_kind_that_did(DONT_CARE_WHAT_IT_DID, an_undo_descriptor_for(DONT_CARE_FLAG))
+            )
+        ).take(
+            an_admission_of(an_action_setting(DONT_CARE_FLAG, enabled=True)),
+            **_asked_with(put_back_owed=_each_put_back_owed_kept_in(happened))
+        ))) \
+        .then(all_of(
+            an_error_was_raised(WriteTierUnreachable),
+            _it_happened_in_order(happened, [(_OWED, THE_SERVICE_WAS_STILL_FAILING)])
+        ))
+
+
+@pytest.mark.unit
 def test_a_refuted_change_the_incident_ended_before_it_was_put_back_stays_owed_and_is_said_so(
 ) -> None:
     # A person ended the incident between the refutation and the put-back.
@@ -3569,6 +3667,13 @@ def _an_undo_noting_in(happened: list[tuple[str, str | None]]) -> MagicMock:
     return undo
 
 
+def _an_undo_finding_the_write_server_away() -> MagicMock:
+    undo: MagicMock = create_autospec(UndoChange, instance=True)
+    undo.side_effect = WriteTierUnreachable("no session")
+
+    return undo
+
+
 def _wanted_until_a_put_back_is_owed(happened: list[tuple[str, str | None]]) -> StillWanted:
     """A walk somebody ended once its change was told as owed back - wanted
     through the write and the watch."""
@@ -3913,6 +4018,28 @@ def test_a_read_refused_because_the_run_was_lost_is_raised_rather_than_said() ->
         )) \
         .then(
             an_error_was_raised(RunLost)
+        )
+
+
+@pytest.mark.unit
+def test_a_read_that_finds_the_write_server_away_is_left_to_a_later_try() -> None:
+    # Said as nobody can say, the claim would be given up and the incident handed over
+    # for some seconds' outage. The claim keeps its plan, so a later try asks again.
+    Scenario() \
+        .given(
+            reading := _a_made_read_raising(WriteTierUnreachable("no session"))
+        ) \
+        .when(attempting(
+            lambda: _a_mitigator(
+                writes=the_writes(was_made=reading)
+            ).whether_it_was_made(
+                _a_scale_out_of(SOME_SERVICE),
+                a_plan_of(_a_resize_descriptor_for(SOME_SERVICE)),
+                change_made=_dont_care_change_made
+            )
+        )) \
+        .then(
+            an_error_was_raised(WriteTierUnreachable)
         )
 
 

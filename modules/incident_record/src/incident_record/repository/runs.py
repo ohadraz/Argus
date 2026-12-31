@@ -277,10 +277,10 @@ def try_again_later(conn: psycopg.Connection,
     """Requeues a run to be taken again once `wait` is over, counted as one
     more try, and answers whether this claim still held it to requeue.
 
-    For a walk that could not get an answer from the model or the database for
-    now, or met a row a newer Argus wrote. The next claim resumes it from its
-    checkpoint, where it stopped, so nothing the walk did is undone or done
-    again - its claims on actions included, which the resumed walk answers as it
+    For a walk that could not get an answer from the model, the database or
+    Argus's own write server for now, or met a row a newer Argus wrote. The next
+    claim resumes it from its checkpoint, where it stopped, so nothing the walk did
+    is undone or done again - its claims on actions included, which the resumed walk answers as it
     would a dead worker's.
 
     The wait ends where the incident is withdrawn, unless `though_withdrawn`,

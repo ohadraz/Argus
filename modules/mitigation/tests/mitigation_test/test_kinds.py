@@ -107,6 +107,7 @@ from mitigation_contract import (
     RollBackDeployment,
     ScaleOut,
     UndoDescriptor,
+    WriteTierUnreachable,
     a_change_made_since,
     a_refusal_saying_what_it_left,
     an_exhausted_action,
@@ -2875,6 +2876,28 @@ def test_a_restore_refused_because_the_run_was_lost_is_raised_rather_than_answer
 
 
 @pytest.mark.unit
+@pytest.mark.parametrize(("kind", "a_descriptor", "write", "its", "dont_care_subject"),
+                         EVERY_KIND_OF_RESTORE)
+def test_a_restore_that_finds_the_write_server_away_is_left_to_a_later_try(
+    kind: UndoableKind[Any], a_descriptor: Callable[[], UndoDescriptor], write: str,
+    its: ChangeKind[Any, Any],
+    dont_care_subject: str
+) -> None:
+    # Argus's own server, some seconds away for a new version of it. Answered as not
+    # established, the run would be settled and the change left in production for good.
+    Scenario() \
+        .given(
+            the_server_is_away := a_call_raising(its, WriteTierUnreachable("no session"))
+        ) \
+        .when(attempting(
+            lambda: kind.undo(a_descriptor(), the_way_back(**{write: the_server_is_away}))
+        )) \
+        .then(
+            an_error_was_raised(WriteTierUnreachable)
+        )
+
+
+@pytest.mark.unit
 @pytest.mark.parametrize(("kind", "a_descriptor", "half_a_restore"), EVERY_HALF_RESTORE)
 def test_a_change_only_partly_put_back_is_logged_as_a_warning(
     kind: UndoableKind[Any], a_descriptor: Callable[[], UndoDescriptor],
@@ -4140,6 +4163,36 @@ def test_a_flag_whose_history_could_not_be_read_is_not_put_back() -> None:
 
 
 @pytest.mark.unit
+@pytest.mark.parametrize("what_finds_it_away", [
+    pytest.param(lambda: {"plan": a_call_raising(FLAG_CHANGES,
+                                                 WriteTierUnreachable("no session"))},
+                 id="its-plan"),
+    pytest.param(lambda: {"was_flag_changed_by_others_since":
+                          _a_flag_history_asked_of_a_server_that_is_away()},
+                 id="its-history")
+])
+def test_a_flag_s_put_back_that_finds_the_write_server_away_is_left_to_a_later_try(
+    what_finds_it_away: Callable[[], dict[str, Callable[..., Any]]]
+) -> None:
+    # The server can go between any two of the questions a flag's put-back asks, and
+    # none of them is an answer about the flag.
+    set_state = _a_flag_setter()
+
+    Scenario() \
+        .given(
+            descriptor := an_undo_descriptor_for(SOME_FLAG, was_enabled=True)
+        ) \
+        .when(attempting(
+            lambda: RevertFeatureFlagKind().undo(descriptor, the_way_back(
+                make=set_state, **what_finds_it_away()))
+        )) \
+        .then(all_of(
+            an_error_was_raised(WriteTierUnreachable),
+            _nothing_was_written(set_state)
+        ))
+
+
+@pytest.mark.unit
 def test_a_flag_history_that_could_not_be_read_is_logged(
     caplog: pytest.LogCaptureFixture
 ) -> None:
@@ -4201,6 +4254,16 @@ class _AFlagChangedWhileItIsPlanned:
                              dont_care_flag: str,
                              dont_care_since: datetime, /) -> bool:
         return self._changed
+
+
+def _a_flag_history_asked_of_a_server_that_is_away() -> WhetherOthersChangedIt:
+    """Argus's own write server gone by the time the event log is asked for."""
+    def changed_from_outside(dont_care_service: str | None,
+                             dont_care_flag: str,
+                             dont_care_since: datetime) -> bool | None:
+        raise WriteTierUnreachable("no session")
+
+    return changed_from_outside
 
 
 def _a_flag_history_nobody_can_read() -> WhetherOthersChangedIt:

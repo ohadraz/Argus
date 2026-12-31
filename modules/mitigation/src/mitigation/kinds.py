@@ -66,6 +66,7 @@ from mitigation_contract import (
     RollBackDeployment,
     ScaleOut,
     UndoDescriptor,
+    WriteTierUnreachable,
     as_the_platform_calls_it,
     said_of_its_sync,
 )
@@ -385,6 +386,8 @@ class _PutBackByOneTool[Act, Asked: BaseModel, Record: PlatformUndo, Answer: Put
 
         try:
             answer = putting_back.put_back(self.its, descriptor)
+        except WriteTierUnreachable:
+            raise
         except Exception as error:
             logger.warning("restore failed", exc_info=True, extra={"subject": service})
 
@@ -537,6 +540,8 @@ class RevertFeatureFlagKind(_LeavesAChange[RevertFeatureFlag, OnAFlag, FlagUndo]
         except ChangeRefused as refused:
             # Spent is already back, which is as asked if nobody else did it.
             planned = None if refused.kind is ChangeRefusalKind.EXHAUSTED else refused
+        except WriteTierUnreachable:
+            raise
         except Exception as failed:
             planned = failed
 
@@ -544,6 +549,8 @@ class RevertFeatureFlagKind(_LeavesAChange[RevertFeatureFlag, OnAFlag, FlagUndo]
             changed = putting_back.was_flag_changed_by_others_since(
                 descriptor.service, flag, written_at
             )
+        except WriteTierUnreachable:
+            raise
         except Exception:
             logger.warning("flag history could not be read", exc_info=True,
                            extra={"flag": flag})
@@ -579,6 +586,8 @@ class RevertFeatureFlagKind(_LeavesAChange[RevertFeatureFlag, OnAFlag, FlagUndo]
 
             if planned is not None:
                 putting_back.make(self.its, planned)
+        except WriteTierUnreachable:
+            raise
         except Exception as error:
             logger.warning("restore failed", exc_info=True, extra={"subject": flag})
 
@@ -1140,8 +1149,11 @@ def undo_change(undo_descriptor: UndoDescriptor, putting_back: PuttingBack) -> U
     actually changed, and re-deriving it from a live reading would restore
     whatever happens to be true at the moment of the read.
 
-    Nothing raises. An unwind runs over every change an incident made, and one
-    flag nobody can read must not stop the others being put back.
+    A failure is an answer and is not raised. An unwind runs over every change an
+    incident made, and one flag nobody can read must not stop the others being put
+    back. A write tier that was not there raises `WriteTierUnreachable`: it is
+    Argus's own, no other change could be put back either, and a later try of the
+    run puts back what is still owed. A lost run raises too.
 
     Which kind of change this is decides everything the kind then does, and the
     tag is what decides it - see `kind_undoing`. Every kind is handed the same

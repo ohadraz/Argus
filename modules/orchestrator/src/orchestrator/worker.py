@@ -229,12 +229,12 @@ def take_one_run(claimed_by: str,
     waiting is the caller's to decide - a loop that sleeps, a test that does
     not.
 
-    A walk that raises because the model or the database could not be reached
-    for now is requeued to be tried again, as `trying_again` says. Nothing about
-    the incident is wrong, and the same question a minute later gets an answer:
-    the run is resumed from its checkpoint by whichever claim takes it next, so
-    the incident stays where the walk had taken it and nothing it changed is put
-    back. A requeue the database is still too far away to take is raised, and the
+    A walk that raises because the model, the database or Argus's own write server
+    could not be reached for now is requeued to be tried again, as `trying_again`
+    says. Nothing about the incident is wrong, and the same question a minute later
+    gets an answer: the run is resumed from its checkpoint by whichever claim takes
+    it next, so the incident stays where the walk had taken it and nothing it
+    changed is put back. A requeue the database is still too far away to take is raised, and the
     run is taken back once its lease ends, as undisturbed. Its last try fails as
     any other failure does - and the walk is told it is the last
     (`Holding.on_its_last_try`), so that a write-up the model cannot be reached
@@ -244,8 +244,9 @@ def take_one_run(claimed_by: str,
     the same way. During an upgrade workers of both releases claim runs, and
     the newer one reads what this one cannot. Its tries are counted too: where
     no such worker comes - the upgrade was undone - the incident has to reach a
-    person rather than wait for ever. A put-back that meets such a row is
-    requeued so too, and waits though its incident is withdrawn.
+    person rather than wait for ever. A put-back that meets such a row, or finds
+    Argus's own write server away, is requeued so too, and waits though its incident
+    is withdrawn.
 
     A run whose claims keep ending with nothing settled is not taken up without
     end: the walk may be what ends the worker, or its end may be what cannot be
@@ -261,12 +262,11 @@ def take_one_run(claimed_by: str,
     A walk that failed is over from the moment the failure is on its run, which is
     before anything it changed is put back: walked again after that, the walk would
     go on from a change that is no longer there, and judge the service without it.
-    So a run claimed with a failure on it - its worker died, lost the database or
-    met a row of a newer Argus while putting back or settling - is put back and
-    settled from there,
-    as its incident stands by then, and never walked. Where the failure cannot be
-    written, nothing is put back: the run is taken back once its lease ends, and
-    walked with its changes still in place.
+    So a run claimed with a failure on it - its worker died, lost the database or the
+    write server, or met a row of a newer Argus while putting back or settling - is
+    put back and settled from there, as its incident stands by then, and never
+    walked. Where the failure cannot be written, nothing is put back: the run is
+    taken back once its lease ends, and walked with its changes still in place.
 
     Any other walk that raises settles the run as failed and does not re-raise:
     one incident Argus could not finish must not stop it working on the next,
@@ -560,9 +560,10 @@ def _settle_the_failure(held: Run,
     settled: the reason is on the run, so the claim that takes it back finishes
     this. What was put back by then is passed over there where its row says so, and
     asked after again where it does not. That is what a later try may get past
-    (`A_LATER_TRY_MAY_PASS`) - a database out of reach, a row a newer release wrote -
-    until so many claims have ended that this one puts nothing back: then the
-    database alone, since a worker of that release has had its turns.
+    (`A_LATER_TRY_MAY_PASS`) - a database or Argus's own write server out of reach, a
+    row a newer release wrote - until so many claims have ended that this one puts
+    nothing back: then the database alone, since a worker of that release has had its
+    turns, and the write server is asked nothing.
 
     The claim is kept alive while putting back, which may be as long as the change
     was, and not while settling: a renewal just after it would find a run nobody

@@ -394,7 +394,8 @@ class McpClient:
         by the name it is configured under (`TracedMCPServer`).
 
         Raises `McpUnreachable` where no session could be had. Neither a tool's call
-        nor filed as one: a process asks as it starts, for no incident.
+        nor filed as one: a process asks as it starts, for no incident, and a walk to
+        learn whether the server is there at all.
         """
         # The loop first, as in `list_tools`.
         loop = self._session.running_loop()

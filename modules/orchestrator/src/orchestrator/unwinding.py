@@ -328,7 +328,9 @@ def unwind_incident(incident_id: str,
 
     One flag that cannot be read does not stop the rest. This is the last thing
     that happens to an incident, and a failure that took the remaining changes
-    with it would leave more behind rather than less.
+    with it would leave more behind rather than less. Argus's own write server away
+    does stop it, since none of the rest could be put back either: it is raised, the
+    run is tried again, and what this pass settled the next passes over.
 
     Nor does one change whose row cannot be read. It is said as not
     established, once however many passes meet it, since nothing else would

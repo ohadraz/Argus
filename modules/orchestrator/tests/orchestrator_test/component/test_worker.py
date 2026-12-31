@@ -39,6 +39,7 @@ from mitigation_contract import (
     FlagUndo,
     SubjectOpen,
     Undone,
+    WriteTierUnreachable,
 )
 from opentelemetry import baggage
 from orchestrator import worker
@@ -3033,6 +3034,37 @@ def test_a_row_a_newer_release_wrote_met_while_putting_back_leaves_the_run_unset
 
 
 @pytest.mark.component
+def test_a_failed_run_whose_put_back_finds_the_write_server_away_is_left_unsettled(
+    a_clean_database: None
+) -> None:
+    # Its changes can be put back once the server is there again. Settled, they would
+    # stand with nobody coming to put them back.
+    some_worker = "a-worker"
+
+    with connect_from_env() as conn:
+        incident_id = _a_queued_incident(conn)
+
+        Scenario() \
+            .given(
+                incident_id
+            ) \
+            .when(
+                attempting(lambda: worker.take_one_run(
+                    some_worker,
+                    A_GENEROUS_LEASE,
+                    walk=_a_walk_failing_with(RuntimeError(DONT_CARE_WHAT_WENT_WRONG)),
+                    unwind=_an_unwind_failing_with(WriteTierUnreachable("no session")),
+                    **_taken_with()
+                ))
+            ) \
+            .then(all_of(
+                an_error_was_raised(WriteTierUnreachable),
+                _the_run_is_held_by(conn, incident_id, some_worker),
+                _the_incident_was_not_escalated(conn, incident_id)
+            ))
+
+
+@pytest.mark.component
 def test_a_failed_run_taken_back_three_times_reaches_a_person_whatever_status_it_stands_at(
     a_clean_database: None
 ) -> None:
@@ -4238,12 +4270,18 @@ def _the_run_is_done(conn: psycopg.Connection, incident_id: str) -> Assertion[bo
 
 
 @pytest.mark.component
-def test_a_put_back_that_met_a_newer_change_waits_though_its_incident_is_withdrawn(
-    a_clean_database: None
+@pytest.mark.parametrize("met", [
+    # A change a newer Argus wrote, which a worker of that release can put back.
+    pytest.param(NewerShape("shape 2 of [undo-descriptor], and this reader knows up to 1"),
+                 id="a-newer-change"),
+    # A new version of the write server is some seconds of this.
+    pytest.param(WriteTierUnreachable("no session"), id="the-write-server-away")
+])
+def test_a_put_back_a_later_try_may_finish_waits_though_its_incident_is_withdrawn(
+    met: Exception, a_clean_database: None
 ) -> None:
-    # A change a newer Argus wrote, which a worker of that release can put
-    # back. A withdrawal ends any other wait, but this one is its own work's:
-    # taken again at once, its tries would be gone before such a worker came.
+    # A withdrawal ends any other wait, but this one is its own work's: taken again at
+    # once, its tries would be gone before what it waits for came.
     dont_care_worker = "a-worker"
 
     with connect_from_env() as conn:
@@ -4253,7 +4291,7 @@ def test_a_put_back_that_met_a_newer_change_waits_though_its_incident_is_withdra
         Scenario() \
             .given(
                 calling(lambda: _withdrawn_by_a_person(incident_id)),
-                calling(_taken_by_a_worker_whose_unwind_meets_a_newer_change)
+                calling(lambda: _taken_by_a_worker_whose_unwind_fails_with(met))
             ) \
             .when(
                 lambda: worker.take_one_run(
@@ -4267,6 +4305,77 @@ def test_a_put_back_that_met_a_newer_change_waits_though_its_incident_is_withdra
             .then(all_of(
                 _the_worker_reports_it_found_nothing(),
                 _the_run_waits_to_be_tried_again(conn, incident_id, retries=1)
+            ))
+
+
+@pytest.mark.component
+def test_a_last_try_that_finds_the_write_server_away_leaves_its_run_claimed(
+    a_clean_database: None
+) -> None:
+    # Waiting in line, it would be a try more than the run has.
+    some_worker = "a-worker"
+
+    with connect_from_env() as conn:
+        incident_id = _an_incident_mid_walk(conn)
+        _requeued_before(conn, incident_id, SOME_TRYING_AGAIN.attempts - 1)
+        conn.commit()  # the worker claims it on a connection of its own
+
+        Scenario() \
+            .given(
+                calling(lambda: _withdrawn_by_a_person(incident_id))
+            ) \
+            .when(attempting(lambda: worker.take_one_run(
+                some_worker,
+                A_GENEROUS_LEASE,
+                walk=_a_walk_that_must_not_be_called(),
+                unwind=_an_unwind_failing_with(WriteTierUnreachable("no session")),
+                **_taken_with(trying_again=SOME_TRYING_AGAIN)
+            ))) \
+            .then(all_of(
+                an_error_was_raised(WriteTierUnreachable),
+                _the_run_is_held_by(conn, incident_id, some_worker)
+            ))
+
+
+@pytest.mark.component
+def test_changes_a_last_try_could_not_put_back_are_put_back_by_the_next_claim(
+    a_clean_database: None
+) -> None:
+    # Settled there, the withdrawn incident's changes would stand with nobody coming to
+    # put them back.
+    dont_care_worker = "a-worker"
+    put_back: list[str] = []
+
+    with connect_from_env() as conn:
+        incident_id = _an_incident_mid_walk(conn)
+        _requeued_before(conn, incident_id, SOME_TRYING_AGAIN.attempts - 1)
+        conn.commit()  # the worker claims it on a connection of its own
+
+        Scenario() \
+            .given(
+                calling(lambda: _withdrawn_by_a_person(incident_id)),
+                calling(attempting(lambda: worker.take_one_run(
+                    "a-worker-whose-write-server-is-away",
+                    A_GENEROUS_LEASE,
+                    walk=_a_walk_that_must_not_be_called(),
+                    unwind=_an_unwind_failing_with(WriteTierUnreachable("no session")),
+                    **_taken_with(trying_again=SOME_TRYING_AGAIN)
+                ))),
+                calling(lambda: _its_lease_ran_out(incident_id))
+            ) \
+            .when(
+                lambda: worker.take_one_run(
+                    dont_care_worker,
+                    A_GENEROUS_LEASE,
+                    walk=_a_walk_that_must_not_be_called(),
+                    unwind=_an_unwind_recording_what_it_was_given(put_back),
+                    **_taken_with(trying_again=SOME_TRYING_AGAIN)
+                )
+            ) \
+            .then(all_of(
+                _the_worker_reports_it_took_work(),
+                _the_incident_unwound_was(put_back, incident_id),
+                _the_run_is_failed(conn, incident_id, "WriteTierUnreachable")
             ))
 
 
@@ -4307,17 +4416,13 @@ def test_a_withdrawal_ends_the_wait_of_a_walk_that_failed(a_clean_database: None
             ))
 
 
-def _taken_by_a_worker_whose_unwind_meets_a_newer_change() -> None:
-    """The run taken once, by a worker that could not read what there was to
-    put back."""
-    def unwind(incident_id: str) -> None:
-        raise NewerShape("shape 2 of [undo-descriptor], and this reader knows up to 1")
-
+def _taken_by_a_worker_whose_unwind_fails_with(met: Exception) -> None:
+    """The run taken once, by a worker that could not put back what there was."""
     worker.take_one_run(
-        "a-worker-of-this-release",
+        "a-worker-that-could-not-put-it-back",
         A_GENEROUS_LEASE,
         walk=_a_walk_that_must_not_be_called(),
-        unwind=unwind,
+        unwind=_an_unwind_failing_with(met),
         **_taken_with(trying_again=SOME_TRYING_AGAIN)
     )
 

@@ -89,7 +89,9 @@ because it was changed from outside; left standing, changed from outside with
 the reconciliation Argus suspended still in place; not established; or no undo
 was owed, for an action that owes none. An undo SHALL NOT report success where
 nothing was written, save for a subject already back where Argus found it and a
-replica count left to its autoscaler.
+replica count left to its autoscaler. An undo that finds Argus's own write tier
+out of reach SHALL yield none of the five: it is tried again, as
+`mitigation-retry-walk` says.
 
 #### Scenario: A run of actions each report their own outcome
 

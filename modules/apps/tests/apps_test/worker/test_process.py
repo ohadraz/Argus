@@ -46,6 +46,7 @@ from incident_memory import IncidentMemorySettings
 from incident_record.repository import incidents, runs
 from llm_anthropic import context_window_of
 from mcp_transport import McpUnreachable
+from mitigation_contract import WriteTierUnreachable
 from postgres import RunState, StoreError, connect_from_env
 from revenue_source.stripe_settings import StripeSettings
 
@@ -277,7 +278,10 @@ def test_the_worker_waits_for_a_tier_that_is_not_up_and_then_starts() -> None:
     pytest.param(THE_DATABASE_OUT_OF_REACH, id="a-database-out-of-reach"),
     # During an upgrade the older worker meets rows of the newer one's, and nobody
     # is at fault: a worker of that release takes those runs, and this one the others.
-    pytest.param(NewerShape("a row a newer Argus wrote"), id="a-row-a-newer-release-wrote")
+    pytest.param(NewerShape("a row a newer Argus wrote"), id="a-row-a-newer-release-wrote"),
+    # A new version of the write server is some seconds of this. Met on a run's last try,
+    # it leaves the pass: the run's next claim puts its changes back.
+    pytest.param(WriteTierUnreachable("no session"), id="the-write-server-away")
 ])
 def test_the_worker_waits_out_what_is_nobodys_fault(met: Exception) -> None:
     some_pause = 2.5

@@ -188,6 +188,14 @@ class WriteTier:
         fact by the name it is configured under. Raises `McpUnreachable`."""
         return self._session.what_it_was_told()
 
+    def is_there(self) -> None:
+        """Raises `WriteTierUnreachable` where the tier is not there to be asked. Asks
+        nothing of the estate."""
+        try:
+            self._session.what_it_was_told()
+        except McpUnreachable as away:
+            raise WriteTierUnreachable(str(away)) from away
+
     def _call[T](self, name: str, returns: Callable[[Any], T], *, asking: Asking,
                  **arguments: object) -> T:
         """Asks the tier's tool `name`, and says how it failed in the domain's

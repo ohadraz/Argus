@@ -316,9 +316,14 @@ class Mitigator:
         whether the walk goes on. A tier that answered that the action has nowhere
         left to go is `NOT_ATTEMPTED`, and one whose platform did not answer is
         `PLATFORM_UNREACHABLE`: after either, the walk moves to its next candidate,
-        since neither is a reason to wake somebody. Any other failure - a tier that
-        could not be reached, or one that refused after it had changed something - is
-        `ESCALATED`: nobody can say what state production is in.
+        since neither is a reason to wake somebody. Any other failure, such as a tier
+        that refused after it had changed something, is `ESCALATED`: nobody can say
+        what state production is in.
+
+        A write tier that was not there raises `WriteTierUnreachable` where there is a
+        plan: nothing was sent, and a later try of the run asks after the claim and
+        takes the action. With no plan it is `ESCALATED` too, known to have left
+        nothing.
 
         A write sent and never answered, which the transport would not ask again
         (`OutcomeUnknown`), is none of these: nothing can say whether the change
@@ -389,6 +394,15 @@ class Mitigator:
             # and every verdict says something about it: the walk is told, and
             # records the claim as nobody can say.
             raise
+        except WriteTierUnreachable as away:
+            # Nothing was sent. The claim holds the plan, so a later try asks whether
+            # the change was made, and takes it. A claim with no plan has nothing to
+            # ask with, so there the attempt ends.
+            if plan is not None:
+                raise
+
+            return _not_performed(away, kind.intent(action), action.action_type,
+                                  could_have_written=False)
         except Exception as error:
             if _overtaken(error):
                 # Before the reading below, for the reason the exhausted action is
@@ -433,14 +447,18 @@ class Mitigator:
 
         A write tier that was not there raises `WriteTierUnreachable`: nothing is
         claimed yet and nothing was written, so a later try of the run loses nothing,
-        where an outcome would end the incident over some seconds' outage.
+        where an outcome would end the incident over some seconds' outage. An action
+        with nothing to plan asks only that, since its claim would hold no plan for a
+        later try to ask after.
         """
         kind = kind_planning(action)
 
-        if kind is None:
-            return None
-
         try:
+            if kind is None:
+                self.writes.is_there()
+
+                return None
+
             return kind.plan(action, self.writes)
         except WriteTierUnreachable:
             raise
@@ -684,11 +702,15 @@ class Mitigator:
         say, in the tier's own words, carrying what the refusal said it left - a
         suspension of the claim's a refusal found standing - and whether that is
         the whole of it is not read: a read that could not tell whether the change
-        was made has not said it was not. A lost run raises. Writes nothing.
+        was made has not said it was not. A lost run raises, and so does a write tier
+        that was not there: the claim keeps its plan, and a later try of the run asks
+        again. Writes nothing.
         """
         try:
             return self.undoing_kinds(planned.descriptor).whether_it_was_made(planned,
                                                                               self.writes)
+        except WriteTierUnreachable:
+            raise
         except Exception as error:
             if _overtaken(error):
                 if error.performed:
@@ -696,8 +718,8 @@ class Mitigator:
 
                 return _changed_since(error, self.kinds(action).intent(action))
 
-            # Every way the read can fail to answer means the same thing to the
-            # walk: nobody can say. Narrowing this to the transport's own exception
+            # Every other way the read can fail to answer means the same thing to the
+            # walk: nobody can say. Narrowing this to the transport's own exceptions
             # would let a change in the client's vocabulary turn "could not ask" into
             # a crash inside a resumed walk.
             logger.warning("whether a claim's change was made could not be read",

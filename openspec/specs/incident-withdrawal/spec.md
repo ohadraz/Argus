@@ -132,8 +132,9 @@ this sense and SHALL complete.
 A worker that claims a run whose incident has been withdrawn SHALL NOT walk it:
 it SHALL put back what Argus changed and settle the run. A run waiting out its
 time before a retry SHALL be claimable at once once its incident is withdrawn,
-so that Argus's changes do not stand until the wait is over. An incident
-withdrawn before anything picked it up SHALL never be investigated.
+so that Argus's changes do not stand until the wait is over - except a run whose
+own putting back is what waits, which keeps its wait (`mitigation-retry-walk`). An
+incident withdrawn before anything picked it up SHALL never be investigated.
 
 #### Scenario: A queued run for a withdrawn incident is never walked
 
