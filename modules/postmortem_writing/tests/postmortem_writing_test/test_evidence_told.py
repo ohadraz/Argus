@@ -604,7 +604,7 @@ def test_a_confirmed_demand_saturation_is_told_the_load_against_its_cpu_is_the_r
                                         tested=True, result="confirmed")]),
             measured := a_measured_incident(demand=DemandLevels(
                 requests=LoadLevels(before=1200, while_broken=4200, at_its_highest=5400),
-                cpu_share=None))
+                cpu_share=LoadLevels(before=0.25, while_broken=0.8, at_its_highest=1.0)))
         ) \
         .when(
             lambda: the_evidence_told(evidence, measured)
@@ -615,6 +615,38 @@ def test_a_confirmed_demand_saturation_is_told_the_load_against_its_cpu_is_the_r
                  "adding capacity ended it. What changed before it began was the load, not "
                  "the service, so the load against that CPU is the root cause; a reading that "
                  "would make requests cheaper is at most a contributing factor.")
+        ))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("cpu_share", [
+    LoadLevels(before=0.2, while_broken=0.3, at_its_highest=0.35),
+    None
+], ids=["never-at-its-limit", "never-read"])
+def test_a_saturation_whose_cpu_never_reached_its_limit_is_not_told_it_was_the_cpu(
+        cpu_share: LoadLevels | None) -> None:
+    # Adding capacity ends a saturation of any kind, so a recovery does not say
+    # which capacity ran out. Told it was the CPU, a write-up would name a root
+    # cause the row above the sentence says otherwise of, or one nobody read.
+    Scenario() \
+        .given(
+            evidence := an_evidence_bundle(
+                candidates=[a_candidate("dont care", failure_mode="demand-saturation",
+                                        tested=True, result="confirmed")]),
+            measured := a_measured_incident(demand=DemandLevels(
+                requests=LoadLevels(before=1200, while_broken=4200, at_its_highest=5400),
+                cpu_share=cpu_share))
+        ) \
+        .when(
+            lambda: the_evidence_told(evidence, measured)
+        ) \
+        .then(all_of(
+            says("The record confirmed [C1]: the load outgrew the capacity the service had, and "
+                 "adding capacity ended it. What changed before it began was the load, not "
+                 "the service, so the load against that capacity is the root cause; a reading "
+                 "that would make requests cheaper is at most a contributing factor."),
+            does_not_say("the CPU the service had"),
+            does_not_say("against that CPU")
         ))
 
 
@@ -638,7 +670,7 @@ def test_a_demand_saturation_confirmed_after_another_cause_is_named_by_its_own_l
         ) \
         .then(all_of(
             says("What the metrics show of the confirmed cause [C2], measured by Argus:"),
-            says("The record confirmed [C2]: the load outgrew the CPU the service had")
+            says("The record confirmed [C2]: the load outgrew the capacity the service had")
         ))
 
 
@@ -669,7 +701,7 @@ def test_the_load_is_measured_only_for_a_confirmed_demand_saturation_it_was_read
         ) \
         .then(all_of(
             does_not_say("What the metrics show of the confirmed cause"),
-            does_not_say("the load against that CPU is the root cause")
+            does_not_say("is the root cause; a reading that would make requests cheaper")
         ))
 
 

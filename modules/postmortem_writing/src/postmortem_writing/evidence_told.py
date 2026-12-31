@@ -22,6 +22,7 @@ from postmortem_writing.citations import (
     the_evidence_by_kind,
     the_load_confirmed,
 )
+from postmortem_writing.estimate import DemandLevels
 from postmortem_writing.evidence import IncidentEvidence
 from postmortem_writing.figures import the_evidence_named
 from postmortem_writing.labels import CODE_READING_PREFIX, label_of
@@ -144,7 +145,8 @@ def _the_evidence_under_its_headings(
     of the other: a toggle alone says nothing of the deploys, and is read as
     though it did.
     """
-    return [(_the_heading_of(kind, evidence), cited, _what_is_said_beneath(kind, cited, evidence))
+    return [(_the_heading_of(kind, evidence), cited,
+             _what_is_said_beneath(kind, cited, evidence, measured))
             for kind, cited in the_evidence_by_kind(evidence, measured)]
 
 
@@ -195,7 +197,8 @@ def _the_heading_of(kind: EvidenceKind, evidence: IncidentEvidence) -> _Heading:
 
 def _what_is_said_beneath(kind: EvidenceKind,
                           cited: list[CitedEvidence],
-                          evidence: IncidentEvidence) -> str | None:
+                          evidence: IncidentEvidence,
+                          measured: Measurements) -> str | None:
     """What is said beneath a kind's rows - `None` where nothing is."""
     match kind:
         case EvidenceKind.NARRATION | EvidenceKind.ACTIONS_TAKEN:
@@ -211,7 +214,8 @@ def _what_is_said_beneath(kind: EvidenceKind,
         case EvidenceKind.CAUSE_MEASURED:
             # Listed only where a candidate was confirmed as the load.
             confirmed = the_load_confirmed(evidence)
-            return None if confirmed is None else _the_load_is_the_root_cause(confirmed)
+            return (None if confirmed is None
+                    else _the_load_is_the_root_cause(confirmed, demand=measured.demand))
         case EvidenceKind.DEPLOYMENT_CHANGES:
             return _what_each_whole_diff_leaves_as_it_was(evidence, cited)
         case EvidenceKind.CODE_READING:
@@ -380,15 +384,23 @@ def _what_the_uses_say_of_what_ran(evidence: IncidentEvidence) -> str | None:
     return f"{said}; what they say of {said_as_a_list(not_holding)} is not known to."
 
 
-def _the_load_is_the_root_cause(confirmed: str) -> str:
-    """Beneath the load's rows: that the load against the CPU is the root
-    cause, and a reading that makes requests cheaper at most contributes.
+def _the_load_is_the_root_cause(confirmed: str, *, demand: DemandLevels | None) -> str:
+    """Beneath the load's rows: that the load against what the service had is
+    the root cause, and a reading that makes requests cheaper at most
+    contributes.
 
-    Why the load used up the CPU has two answers - the capacity it met, and
-    the cost of each request - and a write-up told to follow the one that
-    leads to the fault followed Code-Fix's reading, which calls itself the
-    fault. What changed was the load, and adding capacity ended it."""
-    return (f"The record confirmed [{confirmed}]: the load outgrew the CPU the service had, and "
-            f"adding capacity ended it. What changed before it began was the load, not the "
-            f"service, so the load against that CPU is the root cause; a reading that would "
-            f"make requests cheaper is at most a contributing factor.")
+    What it had is the CPU only where the `demand` measured shows the CPU at
+    its limit, and its capacity otherwise: adding capacity ends a saturation
+    of any kind, a pool of connections as well as a CPU, so the recovery alone
+    does not say which ran out.
+
+    Why the load used it up has two answers - the capacity it met, and the
+    cost of each request - and a write-up told to follow the one that leads to
+    the fault followed Code-Fix's reading, which calls itself the fault. What
+    changed was the load, and adding capacity ended it."""
+    outgrown = "CPU" if demand is not None and demand.reached_the_cpu_limit else "capacity"
+
+    return (f"The record confirmed [{confirmed}]: the load outgrew the {outgrown} the service "
+            f"had, and adding capacity ended it. What changed before it began was the load, not "
+            f"the service, so the load against that {outgrown} is the root cause; a reading that "
+            f"would make requests cheaper is at most a contributing factor.")

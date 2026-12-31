@@ -522,6 +522,18 @@ class DemandLevels(BaseModel):
     requests: LoadLevels
     cpu_share: LoadLevels | None
 
+    @property
+    def reached_the_cpu_limit(self) -> bool:
+        """Whether the CPU in use reached its limit in the stretch's highest
+        minute, to the tenth of a percent its row says it to. False where no
+        share was read: nothing says it did.
+
+        As its row says it, since a use is a rate worked out over a minute: a
+        CPU at its limit throughout can read 0.9998, which the row says as
+        100.0%, and what is said beneath the row has to agree with it.
+        """
+        return self.cpu_share is not None and round(self.cpu_share.at_its_highest, 3) >= 1
+
 
 def demand_over(buckets: list[MetricBucket],
                 began: datetime,

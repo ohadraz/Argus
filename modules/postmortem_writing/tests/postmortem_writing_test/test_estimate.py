@@ -1489,6 +1489,35 @@ def test_cpu_read_without_its_use_or_its_limit_is_no_share_of_one(used: float | 
 
 
 @pytest.mark.unit
+@pytest.mark.parametrize(("cpu_share", "reached"), [
+    (LoadLevels(before=0.25, while_broken=0.8, at_its_highest=1.0), True),
+    (LoadLevels(before=0.25, while_broken=0.8, at_its_highest=0.9996), True),
+    (LoadLevels(before=0.25, while_broken=0.8, at_its_highest=1.004), True),
+    (LoadLevels(before=0.25, while_broken=0.8, at_its_highest=0.9994), False),
+    (LoadLevels(before=0.2, while_broken=0.3, at_its_highest=0.35), False),
+    (None, False)
+], ids=["at-it", "said-as-100.0%", "a-little-past-it", "said-as-99.9%", "far-below-it",
+        "never-read"])
+def test_the_cpu_reached_its_limit_where_its_highest_minute_says_so(
+        cpu_share: LoadLevels | None, *, reached: bool) -> None:
+    # As its row says it: a use is a rate worked out over a minute, so a CPU at
+    # its limit throughout can read a hair below it or past it, and the row
+    # says 100.0%. A share nobody read reached nothing anybody can say.
+    Scenario() \
+        .given(
+            some_demand := DemandLevels(
+                requests=LoadLevels(before=1200, while_broken=4200, at_its_highest=5400),
+                cpu_share=cpu_share)
+        ) \
+        .when(
+            lambda: some_demand.reached_the_cpu_limit
+        ) \
+        .then(
+            the_answer_was(reached)
+        )
+
+
+@pytest.mark.unit
 def test_no_demand_is_measured_with_no_minute_before_it_began() -> None:
     # A level against nothing is an unanswered question, as the error rate's is.
     Scenario() \
