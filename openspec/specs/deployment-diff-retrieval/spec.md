@@ -40,6 +40,11 @@ A deployment is a change between two deployed states, and several commits can la
 between two synchronisations. The commit's parent would then describe a fraction
 of what the deployment shipped, while looking like the whole of it.
 
+Where the deployment immediately before is of the same revision, the settings of the
+application changed and the revision did not, and what is answered is said in the
+requirement on that. A synchronisation made again with nothing changed is no
+deployment, and is not looked at here.
+
 #### Scenario: Several commits between two deployments are all reported
 - **GIVEN** a deployment whose revision is several commits ahead of the revision
   deployed before it
@@ -51,6 +56,55 @@ of what the deployment shipped, while looking like the whole of it.
 - **WHEN** what it changed is requested
 - **THEN** the answer states that there is no earlier deployment to compare it
   against, and it is not reported as a deployment that changed nothing
+
+### Requirement: A deployment of the platform's settings alone is said to be one
+
+The system SHALL say of a deployment that replaced another of its own revision that
+what it changed is the application's own settings on the deployment platform, and
+SHALL say it before anything else. Where another revision ran before the two, it
+SHALL then give what the deployment that put the revision in its place changed, said
+to be of that deployment and not of the latest one, or why the two revisions were not
+compared.
+
+An image or a parameter set on the application is in no file. Given the comparison
+alone, a reader takes the files in it for what the latest deployment changed, and
+given a comparison of the revision with itself, for a deployment that changed nothing
+and can be ruled out. For the same reason the answer SHALL NOT claim to list every
+file the deployment changed.
+
+The answer to any deployment SHALL say when that deployment landed. The platform
+records every synchronisation, so a revision can be among the changes read more than
+once, and this is what tells which of them the answer is about.
+
+#### Scenario: The settings changed and the revision did not
+- **GIVEN** a revision that replaced another, and was then deployed again with another
+  image set on the application
+- **WHEN** what it changed is requested
+- **THEN** the answer first says that both deployments are of the same revision and
+  that the application's settings changed
+- **AND** then gives the files that differ from the revision before it, said to be of
+  the earlier of the two deployments
+- **AND** does not claim to list every file
+
+#### Scenario: No other revision was ever deployed
+- **GIVEN** a history that holds one revision, deployed twice with other settings
+- **WHEN** what it changed is requested
+- **THEN** the answer says that the settings changed and that there is no change of
+  revision to compare, and does not call it the earliest deployment
+
+#### Scenario: The same settings are synchronised again
+- **GIVEN** a revision synchronised again with nothing changed
+- **WHEN** what it changed is requested
+- **THEN** the answer is that of the deployment that put the revision out, and is dated
+  by it
+
+#### Scenario: The write-up names the settings as what set the incident off
+- **GIVEN** a cause that names a revision, whose latest deployment changed the settings
+  alone and came before the incident began
+- **WHEN** the postmortem is written
+- **THEN** its trigger is the deployment that changed the settings, said as the
+  revision deployed again with other settings, with the time and the person of that
+  deployment and not of a later synchronisation
 
 ### Requirement: The two revisions are compared where they were deployed from
 
@@ -184,8 +238,8 @@ support no such conclusion, and must not arrive looking like one that does.
 - **THEN** the answer says the comparison could not be made, and does not say
   that nothing changed
 
-#### Scenario: A deployment of an identical revision reports that nothing changed
-- **GIVEN** a deployment whose revision matches the revision deployed before it
+#### Scenario: Two revisions that differ in no file report that nothing changed
+- **GIVEN** a deployment of another revision whose files are those of the one before it
 - **WHEN** what it changed is requested
 - **THEN** the answer says the deployment changed nothing
 

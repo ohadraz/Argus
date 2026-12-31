@@ -35,6 +35,7 @@ from typing import Final
 from code_host import ChangedFile, CodeHostReads, Relation, SourceDifference
 from deployment_platform import DeploymentPlatformReads
 from evidence_contract import (
+    ONE_REVISION_TWICE,
     ChangeEvent,
     DeploymentChanges,
     DeploymentComparison,
@@ -82,15 +83,19 @@ def what_a_deployment_changed(service: str,
     was given none for it. The two are compared in the one they were deployed from,
     which the history says and which is another where the manifests have their own.
 
-    Five answers come back as prose rather than as a failure, because each is a
+    Six answers come back as prose rather than as a failure, because each is a
     fact rather than a failure to read one, and each
     leaves the caller with a different next move: a revision no deployment has, a
+    deployment of the settings alone, a
     deployment with nothing before it, a service Argus has no repository for, two
     revisions not known as commits of one repository, and a deployment that changed
-    nothing. The third and the fourth are said only of a deployment there is
-    something to compare with, since the first two are true whoever asks. That a
+    nothing. The two before the last are said only of a deployment there is
+    something to compare with, since the ones before them are true whoever asks. That a
     deployment changed nothing is a conclusion something acts on - it rules the
     deployment out - which is exactly why a repository that could not be compared raises instead.
+
+    The deployment answered about is the latest of the revision, and the answer says
+    when it landed.
     """
     deployed = the_revisions_deployed(service, platform=platform, code=code)
 
@@ -105,7 +110,23 @@ def what_a_deployment_changed(service: str,
             f"and no diff to read."
         ], lists_every_file=False, comparison=DeploymentComparison.NOT_DEPLOYED)
 
-    before = _the_revision_before(revision, deployed)
+    latest = _the_latest_of(revision, deployed)
+    before, put_there = _the_change_of_revision_to(revision, deployed)
+    answer = _what_the_change_of_revision_brought if put_there is latest else _of_the_settings_alone
+
+    return answer(service, before, put_there, code=code, repository=repository) \
+        .model_copy(update={"deployed_at": latest.occurred_at})
+
+
+def _what_the_change_of_revision_brought(service: str,
+                                         before: ChangeEvent | None,
+                                         put_there: ChangeEvent,
+                                         *,
+                                         code: CodeHostReads,
+                                         repository: TargetRepository | None) -> DeploymentChanges:
+    """What `put_there` changed, compared against `before`, which it replaced - or why the
+    two were not compared, `before` being `None` where nothing ran before it."""
+    revision = put_there.reference
 
     if before is None:
         return DeploymentChanges(opening=[
@@ -122,7 +143,7 @@ def what_a_deployment_changed(service: str,
             f"read. That says nothing for or against this deployment as the cause."
         ], lists_every_file=False, comparison=DeploymentComparison.NO_REPOSITORY)
 
-    deployed_from = _the_one_repository_of(before, _the_latest_of(revision, deployed))
+    deployed_from = _the_one_repository_of(before, put_there)
 
     if deployed_from is None:
         return DeploymentChanges(opening=[
@@ -135,6 +156,52 @@ def what_a_deployment_changed(service: str,
     difference = code.difference_between(before.reference, revision, repository=deployed_from)
 
     return _said(service, difference)
+
+
+def _of_the_settings_alone(service: str,
+                           before: ChangeEvent | None,
+                           put_there: ChangeEvent,
+                           *,
+                           code: CodeHostReads,
+                           repository: TargetRepository | None) -> DeploymentChanges:
+    """What a deployment that replaced another of its own revision changed, which is no
+    file - and then what `put_there`, the deployment that brought the revision, changed
+    against `before`, or why that was not compared.
+
+    In that order, and with each said to be of its own deployment. Given the diff
+    alone, a reader takes the files in it for what the latest deployment changed.
+
+    No answer of it claims to list every file: a reader told so says that a setting no
+    file names is as it was, and this one is on the platform. With no advice and no
+    brackets, since the write-up shows the lines as they are.
+    """
+    revision = put_there.reference
+    opening = [f"Deployment of revision {revision} to {service}, which replaced another "
+               f"deployment there. {ONE_REVISION_TWICE}"]
+    sides: list[Side] = []
+    notices: list[str] = []
+
+    if before is None:
+        opening.append("The history holds no deployment of another revision before them, so "
+                       "there is no change of revision to compare.")
+    elif (repository is None
+          or (deployed_from := _the_one_repository_of(before, put_there)) is None):
+        why = (f"Argus was given no repository for {service}." if repository is None
+               else "the two are not known as two commits of one repository Argus can read.")
+        opening.append(f"The change of revision before it, from {before.reference} to "
+                       f"{revision}, was not compared: {why}")
+    else:
+        brought = _said(service, code.difference_between(before.reference, revision,
+                                                         repository=deployed_from))
+        opening += [f"What follows is of the deployment that put {revision} in the place of "
+                    f"another revision, and not of the latest one.", *brought.opening]
+        sides, notices = brought.sides, brought.notices
+
+    return DeploymentChanges(opening=opening,
+                             sides=sides,
+                             notices=notices,
+                             lists_every_file=False,
+                             comparison=DeploymentComparison.SAME_REVISION)
 
 
 def _the_latest_of(revision: str, deployed: list[ChangeEvent]) -> ChangeEvent:
@@ -157,18 +224,22 @@ def _the_one_repository_of(before: ChangeEvent, after: ChangeEvent) -> str | Non
     return deployed_from
 
 
-def _the_revision_before(revision: str, deployed: list[ChangeEvent]) -> ChangeEvent | None:
-    """The deployment `revision` replaced the latest time it went out, or `None`
-    where nothing ran before it. `deployed` is oldest first and holds it.
+def _the_change_of_revision_to(revision: str, deployed: list[ChangeEvent]
+                               ) -> tuple[ChangeEvent | None, ChangeEvent]:
+    """The deployment that put `revision` in the place of another the latest time it
+    went out, after the one it replaced - `None` where nothing else ran before it.
+    `deployed` is oldest first and holds it.
 
-    The nearest *other* revision, and not the deployment before: a source edited
-    at one revision is a deployment of its own, and the one before it is that very
-    revision - which compared with itself changed nothing, and would be ruled out.
+    Not always the latest deployment of it: a source edited at one revision is a
+    deployment of its own, and the one before it is of that very revision - which
+    compared with itself changed nothing, and would be ruled out.
     """
-    newest_first = list(reversed(deployed))
-    earlier = newest_first[newest_first.index(_the_latest_of(revision, deployed)):]
+    first = max(position for position, deploy in enumerate(deployed)
+                if deploy.reference == revision)
+    while first and deployed[first - 1].reference == revision:
+        first -= 1
 
-    return next((other for other in earlier if other.reference != revision), None)
+    return deployed[first - 1] if first else None, deployed[first]
 
 
 def _said(service: str, difference: SourceDifference) -> DeploymentChanges:

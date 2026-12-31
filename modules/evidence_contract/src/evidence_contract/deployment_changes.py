@@ -16,6 +16,7 @@ from __future__ import annotations
 from enum import StrEnum
 from typing import Final
 
+from core import Moment
 from pydantic import BaseModel, ConfigDict, model_validator
 
 # How `DeploymentChanges.said` sets out a diff: every line under the one naming
@@ -25,6 +26,17 @@ from pydantic import BaseModel, ConfigDict, model_validator
 # what a patch line quotes, and which revision the first line names.
 PATCH_LINE_INDENT: Final = "  "
 HUNK_HEADER: Final = "@@"
+
+
+# What is said of two deployments of one revision. Only what the history shows: that the
+# source applied differs and the revision does not. Not who changed it, nor that anything
+# came of it. One spelling, because the read tier says it of a deployment's changes and
+# the Investigator of a rollout, and both are of the same two deployments.
+ONE_REVISION_TWICE: Final = (
+    "Both deployments are of the same revision: what changed between them is the "
+    "application's own settings on the deployment platform, which no comparison of "
+    "revisions can show."
+)
 
 
 def a_changed_file_line(status: str, path: str) -> str:
@@ -39,13 +51,18 @@ class DeploymentComparison(StrEnum):
     and, where it was not, why: no deployment has the revision asked about, none
     came before it in the history, Argus was given no repository for the service, or
     the two are not known as commits of one repository Argus can read - a chart's
-    version is none, and manifests moved to another repository are in two."""
+    version is none, and manifests moved to another repository are in two.
+
+    Or the one before it was of the same revision, and what it changed is the
+    application's own settings on the deployment platform, which are in no file. A
+    comparison that comes with that one is of the change of revision before it."""
 
     COMPARED = "compared"
     NOT_DEPLOYED = "not-deployed"
     NOTHING_BEFORE_IT = "nothing-before-it"
     NO_REPOSITORY = "no-repository"
     NO_COMMIT = "no-commit"
+    SAME_REVISION = "same-revision"
 
 
 class NoDiff(StrEnum):
@@ -145,6 +162,11 @@ class DeploymentChanges(BaseModel):
     and every reader but the model says the others in its own words. Compared
     by default, as every answer carried before it was claimed to be.
 
+    `deployed_at` is when the deployment it answers about landed - the latest of the
+    revision, a sync made again with nothing changed being none. What ties the answer
+    to one of the changes read, where a revision was deployed more than once. `None`
+    where no deployment has the revision, or the answer was given before it was said.
+
     Every part defaulted, so a walk's checkpoint written before they were
     carried revives as an answer naming no file, which credits no deploy.
     """
@@ -154,6 +176,7 @@ class DeploymentChanges(BaseModel):
     notices: list[str] = []
     lists_every_file: bool = False
     comparison: DeploymentComparison = DeploymentComparison.COMPARED
+    deployed_at: Moment | None = None
 
     @property
     def said(self) -> list[str]:

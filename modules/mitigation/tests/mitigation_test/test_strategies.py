@@ -19,6 +19,7 @@ from evidence_contract import (
     ChangeEvent,
     ChangeKind,
     DeploymentChanges,
+    DeploymentComparison,
     FileRead,
     FlagChange,
     PodPlacement,
@@ -2009,30 +2010,47 @@ def test_nothing_is_rolled_back_where_the_deployment_blamed_is_not_the_newest(
 
 
 @pytest.mark.unit
-@pytest.mark.parametrize(("deployed", "refusal"), [
+@pytest.mark.parametrize(("deployed", "the_newest_read_as", "refusal"), [
     pytest.param([(THE_SECOND, BEFORE_THE_ONSET), (THE_THIRD, BEFORE_THE_ONSET),
-                  (THE_NEWEST, AFTER_THE_ONSET)],
+                  (THE_NEWEST, AFTER_THE_ONSET)], None,
                  Refusal.NEWEST_DEPLOY_NOT_BLAMED, id="another between the two"),
-    pytest.param([(THE_SECOND, BEFORE_THE_ONSET), (THE_NEWEST, AFTER_THE_ONSET)],
+    pytest.param([(THE_SECOND, BEFORE_THE_ONSET), (THE_NEWEST, AFTER_THE_ONSET)], None,
                  Refusal.DEPLOYED_AGAIN_SINCE, id="the next one after it"),
     pytest.param([(THE_SECOND, BEFORE_THE_ONSET), (THE_NEWEST, AFTER_THE_ONSET),
-                  (THE_NEWEST, LATER_AFTER_THE_ONSET)],
+                  (THE_NEWEST, LATER_AFTER_THE_ONSET)], DeploymentComparison.COMPARED,
                  Refusal.DEPLOYED_AGAIN_SINCE, id="the next one after it, synced again"),
+    pytest.param([(THE_SECOND, BEFORE_THE_ONSET), (THE_NEWEST, AFTER_THE_ONSET),
+                  (THE_NEWEST, LATER_AFTER_THE_ONSET)], DeploymentComparison.SAME_REVISION,
+                 Refusal.NEWEST_DEPLOY_NOT_BLAMED,
+                 id="the next one after it, then its settings changed"),
+    pytest.param([(THE_SECOND, BEFORE_THE_ONSET), (THE_NEWEST, AFTER_THE_ONSET),
+                  (THE_NEWEST, LATER_AFTER_THE_ONSET)], None,
+                 Refusal.NEWEST_DEPLOY_NOT_BLAMED,
+                 id="the next one after it, deployed again with nothing saying what changed"),
     pytest.param([(THE_SECOND, BEFORE_THE_ONSET), (THE_NEWEST, BEFORE_THE_ONSET),
-                  (THE_NEWEST, AFTER_THE_ONSET)],
+                  (THE_NEWEST, AFTER_THE_ONSET)], DeploymentComparison.COMPARED,
                  Refusal.NEWEST_DEPLOY_NOT_BLAMED, id="only synced again since the onset")
 ])
 def test_a_rollback_is_said_to_return_to_the_blamed_only_where_it_would(
-    deployed: list[tuple[str, str]], refusal: Refusal
+    deployed: list[tuple[str, str]], the_newest_read_as: DeploymentComparison | None,
+    refusal: Refusal
 ) -> None:
-    # The history keeps every sync, so the entry before the newest can be the newest again.
+    # The history keeps every sync, and a change of the platform's settings is one: the
+    # platform then goes back to the newest revision itself, under its older settings.
     Scenario() \
         .given(
             blaming_the_second := a_hypothesis_blaming(FailureMode.BAD_DEPLOYMENT,
-                                                       subject=THE_SECOND)
+                                                       subject=THE_SECOND),
+            a_round := replace(
+                _a_round_of({}, deployed),
+                deployment_changes={} if the_newest_read_as is None
+                else {THE_NEWEST: DeploymentChanges(comparison=the_newest_read_as)})
         ) \
-        .when(lambda: propose_action(blaming_the_second, _a_round_of({}, deployed))) \
-        .then(_the_refusal_is(refusal))
+        .when(lambda: (propose_action(blaming_the_second, a_round),
+                       deployed_after_the_blamed(blaming_the_second, a_round))) \
+        .then(the_answer_was((
+            refusal, DeployedAgain(began_with=THE_SECOND, running=THE_NEWEST)
+        )))
 
 
 @pytest.mark.unit
@@ -2132,6 +2150,58 @@ def test_the_newest_is_rolled_back_where_nothing_says_an_older_one_is_blamed(
         .when(lambda: propose_action(a_candidate, _a_round_whose_deploys_each_moved_the_port(
             [(revision, BEFORE_THE_ONSET) for revision in deployed]))) \
         .then(_it_rolls_back(SOME_SERVICE_THE_ALERT_NAMES))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("mode", [FailureMode.CONFIG_INDUCED_FAILURE,
+                                  FailureMode.SILENT_DATA_CORRUPTION])
+@pytest.mark.parametrize(("subject", "from_state", "to_state"), [
+    ("cache.port", "6379", "6380"),
+    (SOME_VALUES_FILE, None, None)
+], ids=["by-the-setting-it-moved", "by-the-file-it-changed"])
+def test_nothing_is_rolled_back_where_only_the_blamed_revision_s_settings_would_go_back(
+    subject: str, from_state: str | None, to_state: str | None, mode: FailureMode
+) -> None:
+    # The platform returns to the same revision under its older settings, so the settings
+    # are taken away and what is blamed stays. No pair: the two would be one revision.
+    Scenario() \
+        .given(
+            blaming_the_change := a_hypothesis_blaming(mode, subject=subject,
+                                                       from_state=from_state, to_state=to_state),
+            deployed_again := _a_round_whose_newest_changed_the_settings_alone()
+        ) \
+        .when(lambda: (propose_action(blaming_the_change, deployed_again),
+                       deployed_after_the_blamed(blaming_the_change, deployed_again))) \
+        .then(the_answer_was((Refusal.NEWEST_DEPLOY_NOT_BLAMED, None)))
+
+
+@pytest.mark.unit
+def test_a_revision_named_as_blamed_is_rolled_back_though_its_newest_changed_the_settings_alone(
+) -> None:
+    # Deploying it again is then as much what is blamed as deploying it was.
+    Scenario() \
+        .given(
+            naming_the_revision := a_hypothesis_blaming(FailureMode.BAD_DEPLOYMENT,
+                                                        subject=THE_SECOND),
+            deployed_again := _a_round_whose_newest_changed_the_settings_alone()
+        ) \
+        .when(lambda: propose_action(naming_the_revision, deployed_again)) \
+        .then(_it_rolls_back(SOME_SERVICE_THE_ALERT_NAMES))
+
+
+def _a_round_whose_newest_changed_the_settings_alone() -> Circumstances:
+    """The alerting service's round, where the second deployment moved the port and the
+    newest deployed the same revision again, under other settings of the platform's."""
+    return replace(
+        _a_round_of({THE_SECOND: THE_PORT_MOVED},
+                    [(THE_FIRST, A_DAY_BEFORE), (THE_SECOND, BEFORE_THE_ONSET),
+                     (THE_SECOND, IN_THE_ONSET_S_MINUTE)]),
+        deployment_changes={THE_SECOND: DeploymentChanges(
+            comparison=DeploymentComparison.SAME_REVISION,
+            sides=[Side(files=[FileRead(path=SOME_VALUES_FILE, status=SOME_STATUS,
+                                        patch=THE_PORT_MOVED)])]
+        )}
+    )
 
 
 def _a_round_the_second_of_four_broke() -> Circumstances:

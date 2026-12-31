@@ -37,7 +37,13 @@ from change_attribution import (
     the_diffs_that_carry,
     the_first_of_each_run,
 )
-from evidence_contract import ChangeEvent, FileRead, FlagChange, the_changed_file_it_names
+from evidence_contract import (
+    ChangeEvent,
+    DeploymentComparison,
+    FileRead,
+    FlagChange,
+    the_changed_file_it_names,
+)
 from investigation_contract import FailureMode, Hypothesis
 from mitigation_contract import (
     Action,
@@ -751,7 +757,12 @@ def _why_the_newest_stays(hypothesis: Hypothesis, circumstances: Circumstances) 
 
     That it was deployed since the incident began, and that a rollback returns to the one
     blamed, is said only where both are true: a revision merely synced again since then
-    was running before, and one between the two is what a rollback would return to."""
+    was running before, one between the two is what a rollback would return to, and one
+    whose own settings may have changed since is what the platform goes back to itself
+    (`_a_rollback_leaves_the_newest_revision`)."""
+    if _only_its_settings_would_go_back(hypothesis, circumstances):
+        return Refusal.NEWEST_DEPLOY_NOT_BLAMED
+
     blamed = _the_blamed_that_a_rollback_would_leave(hypothesis, circumstances)
 
     if not blamed:
@@ -760,13 +771,53 @@ def _why_the_newest_stays(hypothesis: Hypothesis, circumstances: Circumstances) 
     if len(blamed) > 1:
         return Refusal.CARRIED_BY_SEVERAL_DEPLOYS
 
-    *before, newest = the_first_of_each_run(_the_deploys_read(circumstances))
+    deploys = _the_deploys_read(circumstances)
+    *before, newest = the_first_of_each_run(deploys)
     end = _the_end_of_its_onset(circumstances)
 
     return (Refusal.DEPLOYED_AGAIN_SINCE
             if end is not None and newest.occurred_at > end
             and before[-1].reference == blamed[0].reference
+            and _a_rollback_leaves_the_newest_revision(deploys, circumstances)
             else Refusal.NEWEST_DEPLOY_NOT_BLAMED)
+
+
+def _a_rollback_leaves_the_newest_revision(deploys: Sequence[ChangeEvent],
+                                           circumstances: Circumstances) -> bool:
+    """Whether what the platform goes back to from the newest of `deploys` is known to be
+    another revision: the newest is the one that put its revision out, or what it changed
+    was read and is not the platform's settings alone. Deployed again with its changes
+    unread, it may have changed those, and the revision would stay."""
+    newest = deploys[-1]
+
+    if the_first_of_each_run(deploys)[-1] is newest:
+        return True
+
+    changes = circumstances.deployment_changes.get(newest.reference)
+
+    return changes is not None and changes.comparison is not DeploymentComparison.SAME_REVISION
+
+
+def _only_its_settings_would_go_back(hypothesis: Hypothesis,
+                                     circumstances: Circumstances) -> bool:
+    """Whether the newest deployment changed the platform's settings alone, under a
+    revision whose own diff carried what the candidate blames: a rollback returns to
+    that revision with its older settings, and what is blamed stays.
+
+    Not where the candidate names a deployment. Deploying the revision again is then as
+    much what it blames as deploying it was."""
+    deploys = _the_deploys_read(circumstances)
+
+    if not deploys or the_changes_named(hypothesis, deploys):
+        return False
+
+    newest = deploys[-1].reference
+    changes = circumstances.deployment_changes.get(newest)
+
+    return (changes is not None
+            and changes.comparison is DeploymentComparison.SAME_REVISION
+            and any(deploy.reference == newest for deploy in
+                    _the_deploys_that_carried_it(hypothesis, circumstances)))
 
 
 def _the_blamed_that_a_rollback_would_leave(hypothesis: Hypothesis,

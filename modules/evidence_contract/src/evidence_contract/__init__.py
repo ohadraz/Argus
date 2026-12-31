@@ -35,6 +35,7 @@ from evidence_contract.change_event import (
 )
 from evidence_contract.deployment_changes import (
     HUNK_HEADER,
+    ONE_REVISION_TWICE,
     PATCH_LINE_INDENT,
     WHAT_ENDS_A_FILE,
     DeploymentChanges,
@@ -103,6 +104,7 @@ __all__ = [
     "HUNK_HEADER",
     "LATENCIES",
     "MAY_GO_UNREPORTED",
+    "ONE_REVISION_TWICE",
     "PATCH_LINE_INDENT",
     "READ_TIER_CONTRACT",
     "RULE_READING_FIELD",

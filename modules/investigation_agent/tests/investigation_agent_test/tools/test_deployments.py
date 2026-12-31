@@ -26,13 +26,14 @@ model read is not something it holds.
 
 from __future__ import annotations
 
+from datetime import datetime
 from typing import Any
 from unittest.mock import create_autospec
 
 import pytest
 from agent_runtime import RETRIEVED_TAG, ToolCall, fenced
 from argus_testkit import Assertion, Scenario, all_of, the_answer_was
-from core import new_id
+from core import new_id, parse_iso
 from evidence_contract import DeploymentChanges, DeploymentComparison, FileRead, Side
 from incident_events import DeploymentChangesRead, IncidentEvent, Narrator, Publisher
 from investigation_agent.retrieval import DeploymentDiffFetcher
@@ -324,6 +325,26 @@ def test_what_the_deployment_changed_is_published_with_whether_it_was_compared(
 
 
 @pytest.mark.unit
+def test_what_the_deployment_changed_is_published_with_when_that_deployment_landed() -> None:
+    # The write-up ties the answer to one of the changes it read by this: a revision
+    # synced more than once is there more than once.
+    published: list[IncidentEvent] = []
+    some_moment = parse_iso("2026-10-15T19:51:00Z")
+    the_read_tier = a_deployment_that_changed(
+        WHAT_THE_READ_TIER_READ.model_copy(update={"deployed_at": some_moment}))
+
+    Scenario() \
+        .given(the_read_tier) \
+        .when(
+            lambda: read_what_a_deployment_changed(
+                a_call_about(THE_REVISION_DEPLOYED), SOME_SERVICE, the_read_tier,
+                Narrator(new_id(), published.append)
+            )
+        ) \
+        .then(_published_as_landed_at(published, some_moment))
+
+
+@pytest.mark.unit
 def test_a_call_naming_no_revision_publishes_nothing_read() -> None:
     # What is published is what was read about a deployment, and a refusal is
     # nothing read about any.
@@ -513,6 +534,23 @@ def _nothing_was_asked_of(the_read_tier: Any) -> Assertion[Any]:
             raise AssertionError(
                 f"Expected a call with no revision to cost no retrieval, and "
                 f"{the_read_tier.call_args_list} was asked for."
+            )
+
+        return True
+
+    return assertion
+
+
+def _published_as_landed_at(published: list[IncidentEvent],
+                            moment: datetime) -> Assertion[Any]:
+    def assertion(dont_care_answer: Any) -> bool:
+        read = [event.deployed_at for event in published
+                if isinstance(event, DeploymentChangesRead)]
+
+        if read != [moment]:
+            raise AssertionError(
+                f"Expected one read published of a deployment that landed at [{moment}], got "
+                f"{read}."
             )
 
         return True

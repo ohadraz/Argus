@@ -1372,6 +1372,29 @@ def test_the_evidence_carries_whether_each_deployment_read_was_compared() -> Non
 
 
 @pytest.mark.unit
+def test_the_evidence_carries_when_each_deployment_read_landed() -> None:
+    # What ties the answer to one of the changes read, where a revision was synced more
+    # than once.
+    some_moment = parse_iso("2026-10-15T19:51:00Z")
+
+    Scenario() \
+        .given(
+            an_incident := an_ended_incident(followed_by=[
+                DeploymentChangesRead(
+                    incident_id=DONT_CARE_INCIDENT_ID, revision="dont-care", said=["dont care"],
+                    deployed_at=some_moment)
+            ])
+        ) \
+        .when(
+            lambda: [read.deployed_at for read in
+                     gather_evidence(DONT_CARE_INCIDENT_ID, an_incident).deployment_changes]
+        ) \
+        .then(
+            the_answer_was([some_moment])
+        )
+
+
+@pytest.mark.unit
 def test_the_evidence_carries_the_timeline_in_the_order_it_happened() -> None:
     # The narration the document is written from - the same lines, from the same
     # renderer, as the page shows. Out of order it is a different incident: a

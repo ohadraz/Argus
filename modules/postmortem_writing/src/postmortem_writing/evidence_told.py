@@ -23,7 +23,7 @@ from postmortem_writing.citations import (
     the_load_confirmed,
 )
 from postmortem_writing.estimate import DemandLevels
-from postmortem_writing.evidence import IncidentEvidence
+from postmortem_writing.evidence import DeploymentChangesRecord, IncidentEvidence
 from postmortem_writing.figures import the_evidence_named
 from postmortem_writing.labels import CODE_READING_PREFIX, label_of
 from postmortem_writing.measuring import Measurements
@@ -281,8 +281,10 @@ def _the_diffs_of_what_it_names(evidence: IncidentEvidence,
     Code-Fix reads a branch, and says when the deployed revision is not one it
     read. A write-up then asked somebody to check what that revision holds,
     beside the diff showing it: the reading and the diff were both in front of
-    it, and nothing between them said they were about one revision. Only a
-    deployment that was compared has a diff to say.
+    it, and nothing between them said they were about one revision. Only where a
+    comparison was made is there a diff to say: of that deployment, or, where it
+    changed the settings alone, of the change of revision before it, whose files the
+    answer then names.
 
     Once per diff, by the spelling the reading uses first: a reading that names
     a revision whole and again by its short form is naming one revision, and a
@@ -295,7 +297,7 @@ def _the_diffs_of_what_it_names(evidence: IncidentEvidence,
     named = A_REVISION.findall(evidence.fix_explanation)
     tied: dict[str, str] = {}
     for record, diff in zip(evidence.deployment_changes, looked_into, strict=True):
-        if record.comparison is not DeploymentComparison.COMPARED:
+        if not _shows_its_revision_s_diff(record):
             continue
         for short in named:
             if the_revision_named(short, frozenset({record.revision})) == record.revision:
@@ -305,6 +307,11 @@ def _the_diffs_of_what_it_names(evidence: IncidentEvidence,
                                             f"checked.")
 
     return " ".join(tied.values()) or None
+
+
+def _shows_its_revision_s_diff(record: DeploymentChangesRecord) -> bool:
+    return (record.comparison is DeploymentComparison.COMPARED
+            or (record.comparison is DeploymentComparison.SAME_REVISION and bool(record.files)))
 
 
 def _what_it_read_as_it_ran(evidence: IncidentEvidence) -> str | None:

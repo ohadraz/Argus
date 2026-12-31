@@ -96,6 +96,15 @@ THE_PORT_THAT_MOVED = (
 
 SOME_IMAGE = "src/target_app/assets/logo.png"
 
+# What is said first of a deployment that replaced one of its own revision. Its second
+# sentence is what the rollout channel says of the same two deployments.
+THE_SETTINGS_ALONE = (
+    f"Deployment of revision {THE_REVISION_DEPLOYED} to {SOME_SERVICE}, which replaced "
+    f"another deployment there. Both deployments are of the same revision: what changed "
+    f"between them is the application's own settings on the deployment platform, which no "
+    f"comparison of revisions can show."
+)
+
 # What a feature flag's change is identified by. Not a revision, and no
 # deployment has it - which is how the confusion arrives here.
 A_FLAG_NAME = "monthly-spend-feature"
@@ -333,16 +342,68 @@ def test_a_revision_synced_again_is_compared_with_the_revision_before_it() -> No
 
 
 @pytest.mark.unit
-def test_a_revision_whose_source_was_edited_is_compared_with_the_revision_before_it() -> None:
+def test_a_deployment_of_the_settings_alone_is_said_first_and_then_the_change_of_revision()\
+        -> None:
     # An image set on the application is a deployment of its own at the same
-    # revision. The one before it is that very revision, and a revision compared
-    # with itself changed nothing - which rules a deployment out.
+    # revision. Given the diff alone, a reader takes the files in it for what the
+    # latest deployment changed, and it changed none of them.
+    code = a_code_host_finding(
+        a_changed_file(THE_CONFIGURATION_FILE, patch=THE_PORT_THAT_MOVED)
+    )
+
+    Scenario() \
+        .when(
+            lambda: what_a_deployment_changed(
+                SOME_SERVICE,
+                THE_REVISION_DEPLOYED,
+                platform=an_application_whose_settings_were_edited(),
+                code=code,
+                repository=a_repository()
+            )
+        ) \
+        .then(all_of(
+            _the_answer_opens_with(
+                THE_SETTINGS_ALONE,
+                f"What follows is of the deployment that put {THE_REVISION_DEPLOYED} in the "
+                f"place of another revision, and not of the latest one.",
+                f"Deployment of revision {THE_REVISION_DEPLOYED} to {SOME_SERVICE}, compared "
+                f"against {THE_REVISION_DEPLOYED_BEFORE} - the revision deployed before it."
+            ),
+            _the_answer_mentions("port: 6380"),
+            _the_comparison_made_was(
+                code, base=THE_REVISION_DEPLOYED_BEFORE, head=THE_REVISION_DEPLOYED
+            )
+        ))
+
+
+@pytest.mark.unit
+def test_a_change_of_revision_that_changed_no_file_is_said_of_it_and_not_of_the_settings()\
+        -> None:
+    # "It changed no file at all" rules a deployment out, so which deployment it is
+    # said of has to come before it.
+    Scenario() \
+        .when(
+            lambda: what_a_deployment_changed(
+                SOME_SERVICE,
+                THE_REVISION_DEPLOYED,
+                platform=an_application_whose_settings_were_edited(),
+                code=a_code_host_finding(),
+                repository=a_repository()
+            )
+        ) \
+        .then(_the_answer_says_in_order(
+            THE_SETTINGS_ALONE, "and not of the latest one", "changed no file"
+        ))
+
+
+@pytest.mark.unit
+def test_the_settings_of_the_only_revision_there_is_are_not_said_to_be_the_earliest() -> None:
+    # The latest deployment of it is the second, so "the earliest" would be false.
     code = a_code_host_finding()
 
     Scenario() \
         .given(
-            its_source_edited := _a_history_from(
-                (THE_REVISION_DEPLOYED_BEFORE, AN_EARLIER_DEPLOY_MINUTE, THE_SOURCE),
+            one_revision_twice := _a_history_from(
                 (THE_REVISION_DEPLOYED, A_DEPLOY_MINUTE, THE_SOURCE),
                 (THE_REVISION_DEPLOYED, A_LATER_DEPLOY_MINUTE, THE_SOURCE_EDITED)
             )
@@ -351,16 +412,194 @@ def test_a_revision_whose_source_was_edited_is_compared_with_the_revision_before
             lambda: what_a_deployment_changed(
                 SOME_SERVICE,
                 THE_REVISION_DEPLOYED,
-                platform=its_source_edited,
+                platform=one_revision_twice,
                 code=code,
                 repository=a_repository()
             )
         ) \
-        .then(_the_comparison_made_was(
-            code,
-            base=THE_REVISION_DEPLOYED_BEFORE,
-            head=THE_REVISION_DEPLOYED
+        .then(all_of(
+            _the_answer_is(
+                THE_SETTINGS_ALONE,
+                "The history holds no deployment of another revision before them, so there "
+                "is no change of revision to compare."
+            ),
+            _no_comparison_was_made(code)
         ))
+
+
+@pytest.mark.unit
+def test_the_settings_of_a_service_with_no_repository_say_nobody_can_compare_the_revisions()\
+        -> None:
+    # The change of revision before it is still named, by both its ends, since a
+    # rollback is addressed to one of them.
+    code = a_code_host_finding()
+
+    Scenario() \
+        .when(
+            lambda: what_a_deployment_changed(
+                SOME_SERVICE,
+                THE_REVISION_DEPLOYED,
+                platform=an_application_whose_settings_were_edited(),
+                code=code,
+                repository=None
+            )
+        ) \
+        .then(all_of(
+            _the_answer_is(
+                THE_SETTINGS_ALONE,
+                f"The change of revision before it, from {THE_REVISION_DEPLOYED_BEFORE} to "
+                f"{THE_REVISION_DEPLOYED}, was not compared: Argus was given no repository "
+                f"for {SOME_SERVICE}."
+            ),
+            _no_comparison_was_made(code)
+        ))
+
+
+@pytest.mark.unit
+def test_the_settings_of_a_revision_that_is_no_commit_say_the_two_are_not_known_as_two() -> None:
+    code = a_code_host_finding()
+
+    Scenario() \
+        .given(
+            a_chart_set_again := _a_platform_recording(
+                _a_deployment(THE_CHART_VERSION_BEFORE, AN_EARLIER_DEPLOY_MINUTE,
+                              repo_url=A_CHART_REPOSITORY),
+                _a_deployment(A_CHART_VERSION, A_DEPLOY_MINUTE, repo_url=A_CHART_REPOSITORY),
+                _a_deployment(A_CHART_VERSION, A_LATER_DEPLOY_MINUTE,
+                              source=THE_SOURCE_EDITED, repo_url=A_CHART_REPOSITORY)
+            )
+        ) \
+        .when(
+            lambda: what_a_deployment_changed(
+                SOME_SERVICE,
+                A_CHART_VERSION,
+                platform=a_chart_set_again,
+                code=code,
+                repository=a_repository()
+            )
+        ) \
+        .then(all_of(
+            _the_answer_mentions(
+                f"The change of revision before it, from {THE_CHART_VERSION_BEFORE} to "
+                f"{A_CHART_VERSION}, was not compared: the two are not known as two commits "
+                f"of one repository Argus can read."
+            ),
+            _no_comparison_was_made(code)
+        ))
+
+
+@pytest.mark.unit
+def test_the_change_of_revision_is_compared_where_it_was_deployed_from_before_the_settings_moved()\
+        -> None:
+    # Where the application is synced from is a setting too. Pointed at another
+    # repository at the same revision, the two revisions were still deployed from the
+    # first one.
+    code = a_code_host_finding()
+
+    Scenario() \
+        .given(
+            pointed_elsewhere := _a_platform_recording(
+                _a_deployment(THE_REVISION_DEPLOYED_BEFORE, AN_EARLIER_DEPLOY_MINUTE),
+                _a_deployment(THE_REVISION_DEPLOYED, A_DEPLOY_MINUTE),
+                _a_deployment(THE_REVISION_DEPLOYED, A_LATER_DEPLOY_MINUTE,
+                              source=THE_SOURCE_EDITED,
+                              repo_url=THE_CODE_HOST + THE_MANIFESTS_REPOSITORY)
+            )
+        ) \
+        .when(
+            lambda: what_a_deployment_changed(
+                SOME_SERVICE,
+                THE_REVISION_DEPLOYED,
+                platform=pointed_elsewhere,
+                code=code,
+                repository=a_repository()
+            )
+        ) \
+        .then(_the_comparison_was_made_in(code, SOME_REPOSITORY))
+
+
+@pytest.mark.unit
+def test_an_answer_about_the_settings_never_claims_to_list_every_file() -> None:
+    # A reader told every file is listed says a setting no file names was left as it
+    # was. The one changed here is on the platform, and in no file.
+    Scenario() \
+        .when(
+            lambda: what_a_deployment_changed(
+                SOME_SERVICE,
+                THE_REVISION_DEPLOYED,
+                platform=an_application_whose_settings_were_edited(),
+                code=a_code_host_finding(
+                    a_changed_file(THE_CONFIGURATION_FILE, patch=THE_PORT_THAT_MOVED)
+                ),
+                repository=a_repository()
+            )
+        ) \
+        .then(_not_every_file_is_listed())
+
+
+@pytest.mark.unit
+def test_a_repository_that_cannot_be_read_is_a_failure_though_the_settings_alone_changed()\
+        -> None:
+    # Said without the comparison, the settings would hide that a read failed.
+    code = a_code_host_finding()
+    code.difference_between.side_effect = RepositoryUnreadable("dont care")
+
+    Scenario() \
+        .when(
+            attempting(lambda: what_a_deployment_changed(
+                SOME_SERVICE,
+                THE_REVISION_DEPLOYED,
+                platform=an_application_whose_settings_were_edited(),
+                code=code,
+                repository=a_repository()
+            ))
+        ) \
+        .then(an_error_was_raised(RepositoryUnreadable))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("deployed", "landed_at"), [
+    ([(THE_REVISION_DEPLOYED_BEFORE, AN_EARLIER_DEPLOY_MINUTE, THE_SOURCE),
+      (THE_REVISION_DEPLOYED, A_DEPLOY_MINUTE, THE_SOURCE)], A_DEPLOY_MINUTE),
+    ([(THE_REVISION_DEPLOYED, A_DEPLOY_MINUTE, THE_SOURCE)], A_DEPLOY_MINUTE),
+    ([(THE_REVISION_DEPLOYED_BEFORE, AN_EARLIER_DEPLOY_MINUTE, THE_SOURCE),
+      (THE_REVISION_DEPLOYED, A_DEPLOY_MINUTE, THE_SOURCE),
+      (THE_REVISION_DEPLOYED, A_LATER_DEPLOY_MINUTE, THE_SOURCE)], A_DEPLOY_MINUTE),
+    ([(THE_REVISION_DEPLOYED, AN_EARLIER_DEPLOY_MINUTE, THE_SOURCE),
+      (THE_REVISION_DEPLOYED, A_DEPLOY_MINUTE, THE_SOURCE_EDITED),
+      (THE_REVISION_DEPLOYED, A_LATER_DEPLOY_MINUTE, THE_SOURCE_EDITED)], A_DEPLOY_MINUTE)
+], ids=["compared", "nothing-before-it", "synced-again", "settings-then-synced-again"])
+def test_the_answer_says_when_the_deployment_it_is_about_landed(
+        deployed: list[tuple[str, str, str]], landed_at: str) -> None:
+    # The platform records every sync, and one made again with nothing changed is
+    # none of the deployments answered about: a reader matching the answer to the
+    # changes it read needs the moment that deployment landed.
+    Scenario() \
+        .when(
+            lambda: what_a_deployment_changed(
+                SOME_SERVICE,
+                THE_REVISION_DEPLOYED,
+                platform=_a_history_from(*deployed),
+                code=a_code_host_finding(),
+                repository=a_repository()
+            ).deployed_at
+        ) \
+        .then(the_answer_was(parse_iso(landed_at)))
+
+
+@pytest.mark.unit
+def test_an_answer_about_no_deployment_says_no_moment_of_one() -> None:
+    Scenario() \
+        .when(
+            lambda: what_a_deployment_changed(
+                SOME_SERVICE,
+                A_FLAG_NAME,
+                platform=an_application_deployed_twice(),
+                code=a_code_host_finding(),
+                repository=a_repository()
+            ).deployed_at
+        ) \
+        .then(the_answer_was(None))
 
 
 @pytest.mark.unit
@@ -882,13 +1121,15 @@ def test_a_deployment_with_nothing_before_it_lists_no_file() -> None:
      DeploymentComparison.NOTHING_BEFORE_IT),
     (A_FLAG_NAME, lambda: an_application_deployed_twice(),
      DeploymentComparison.NOT_DEPLOYED),
+    (THE_REVISION_DEPLOYED, lambda: an_application_whose_settings_were_edited(),
+     DeploymentComparison.SAME_REVISION),
     (A_CHART_VERSION, lambda: an_application_synced_from(
         (THE_CHART_VERSION_BEFORE, A_CHART_REPOSITORY), (A_CHART_VERSION, A_CHART_REPOSITORY)
     ), DeploymentComparison.NO_COMMIT)
-], ids=["compared", "nothing-before-it", "not-deployed", "no-commit"])
+], ids=["compared", "nothing-before-it", "not-deployed", "same-revision", "no-commit"])
 def test_the_answer_says_whether_a_comparison_was_made_and_why_not_where_none_was(
         revision: str, platform: Callable[[], Any], comparison: DeploymentComparison) -> None:
-    # Only a comparison is a diff. The other three answers are facts about the
+    # Only a comparison is a diff. The others are facts about the
     # history, said to a model in its words - and every other reader says them
     # in its own, which it can do only knowing which answer this is.
     Scenario() \
@@ -939,11 +1180,13 @@ def test_a_deployment_of_a_service_with_no_repository_says_nobody_can_compare_it
     (THE_REVISION_DEPLOYED_BEFORE, lambda: an_application_deployed_once(),
      DeploymentComparison.NOTHING_BEFORE_IT),
     (A_FLAG_NAME, lambda: an_application_deployed_twice(),
-     DeploymentComparison.NOT_DEPLOYED)
-], ids=["deployed", "nothing-before-it", "not-deployed"])
+     DeploymentComparison.NOT_DEPLOYED),
+    (THE_REVISION_DEPLOYED, lambda: an_application_whose_settings_were_edited(),
+     DeploymentComparison.SAME_REVISION)
+], ids=["deployed", "nothing-before-it", "not-deployed", "same-revision"])
 def test_that_there_is_no_repository_is_said_only_where_one_would_have_been_compared(
         revision: str, platform: Callable[[], Any], comparison: DeploymentComparison) -> None:
-    # The other two are true whoever asks. Said in their place, a flag's name taken
+    # The others are true whoever asks. Said in their place, a flag's name taken
     # for a revision would send somebody to declare a repository.
     Scenario() \
         .when(
@@ -1045,6 +1288,16 @@ def an_application_deployed_three_times() -> Any:
         (A_REVISION_DEPLOYED_LONG_AGO, THE_EARLIEST_DEPLOY_MINUTE),
         (THE_REVISION_DEPLOYED_BEFORE, AN_EARLIER_DEPLOY_MINUTE),
         (THE_REVISION_DEPLOYED, A_DEPLOY_MINUTE)
+    )
+
+
+def an_application_whose_settings_were_edited() -> Any:
+    """One revision, the one that replaced it, and then that one again with another image
+    set on the application."""
+    return _a_history_from(
+        (THE_REVISION_DEPLOYED_BEFORE, AN_EARLIER_DEPLOY_MINUTE, THE_SOURCE),
+        (THE_REVISION_DEPLOYED, A_DEPLOY_MINUTE, THE_SOURCE),
+        (THE_REVISION_DEPLOYED, A_LATER_DEPLOY_MINUTE, THE_SOURCE_EDITED)
     )
 
 
@@ -1157,6 +1410,32 @@ def _at_most_this_many_files_were_named(ceiling: int) -> Assertion[DeploymentCha
             raise AssertionError(
                 f"Expected at most [{ceiling}] files to be named, and "
                 f"[{len(named)}] were."
+            )
+
+        return True
+
+    return assertion
+
+
+def _the_answer_is(*wanted: str) -> Assertion[DeploymentChanges]:
+    """These lines, and no other."""
+    def assertion(answered: DeploymentChanges) -> bool:
+        if answered.said != [*wanted]:
+            raise AssertionError(
+                f"Expected the answer to be {[*wanted]}, and it says {answered.said}."
+            )
+
+        return True
+
+    return assertion
+
+
+def _the_answer_opens_with(*wanted: str) -> Assertion[DeploymentChanges]:
+    """These lines first, whatever follows them."""
+    def assertion(answered: DeploymentChanges) -> bool:
+        if answered.said[:len(wanted)] != [*wanted]:
+            raise AssertionError(
+                f"Expected the answer to open with {[*wanted]}, and it says {answered.said}."
             )
 
         return True

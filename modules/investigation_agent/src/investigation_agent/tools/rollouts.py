@@ -27,7 +27,13 @@ from typing import Final, assert_never
 
 from agent_runtime import ToolCall
 from core import to_iso
-from evidence_contract import ChangeEvent, RolloutAccount, RolloutProgress, RolloutStanding
+from evidence_contract import (
+    ONE_REVISION_TWICE,
+    ChangeEvent,
+    RolloutAccount,
+    RolloutProgress,
+    RolloutStanding,
+)
 from incident_events import Narrator, RolloutRead
 
 from investigation_agent.retrieval import RolloutFetcher
@@ -37,14 +43,6 @@ ROLLOUT_TOOL: Final = "get_rollout_state"
 
 _PAUSED: Final = (
     "Its rolling update is paused, so the platform is not converging it on its own."
-)
-
-# Only what the history shows: that the source applied differs and the revision
-# does not. Not who changed it, nor that it is why the replicas differ.
-_ONE_REVISION_TWICE: Final = (
-    "Both deployments are of the same revision: what changed between them is the "
-    "application's own settings on the deployment platform, which no comparison of "
-    "revisions can show."
 )
 
 # What sets a replica apart from the one replacing it, where the deployment declares
@@ -250,7 +248,7 @@ def _still_converging(service: str, account: RolloutAccount) -> list[str]:
     ]
 
     if account.is_between_deployments_of_one_revision:
-        said.append(_ONE_REVISION_TWICE)
+        said.append(ONE_REVISION_TWICE)
 
     alike = account.replicas_replaced_alike
     if alike:

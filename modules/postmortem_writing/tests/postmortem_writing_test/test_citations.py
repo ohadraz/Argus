@@ -240,6 +240,25 @@ def test_a_deployment_with_no_comparison_behind_it_is_said_in_the_write_up_s_own
 
 
 @pytest.mark.unit
+def test_a_deployment_of_the_settings_alone_is_shown_as_it_was_read() -> None:
+    # What was read says which deployment changed the settings, and shows the change of
+    # revision before it: both are the write-up's to cite.
+    Scenario() \
+        .given(
+            evidence := an_evidence_bundle(deployment_changes=[
+                DeploymentChangesRecord(revision="4c810f2",
+                                        said=["some line", "another line"],
+                                        comparison=DeploymentComparison.SAME_REVISION,
+                                        service="io-shop")])
+        ) \
+        .when(
+            lambda: the_deployment_changes_labelled(evidence)
+        ) \
+        .then(
+            the_answer_was([CitedEvidence(label="D1", text="some line\nanother line")]))
+
+
+@pytest.mark.unit
 def test_a_file_as_it_ran_is_evidence_listed_directly_beneath_what_code_fix_read() -> None:
     # Six of six write-ups called the scrape config "Code-Fix's reading,
     # nothing ran" - right about where the text came from, since nothing in the

@@ -143,6 +143,10 @@ class DeploymentChangesRecord(BaseModel):
     `comparison` is whether they are a diff at all: where nothing was
     compared, the write-up says what the history held in its own words, of
     `service`, the one whose history was read.
+
+    `deployed_at` is when the deployment they are about landed, which says which of
+    the changes read it is - `None` where no deployment has the revision, or the
+    read did not say.
     """
 
     revision: str
@@ -150,6 +154,7 @@ class DeploymentChangesRecord(BaseModel):
     lists_every_file: bool = False
     comparison: DeploymentComparison = DeploymentComparison.COMPARED
     service: str | None = None
+    deployed_at: datetime | None = None
     # Every file the comparison named, both sides, in order, as the value the
     # lines were rendered from: what the write-up asks which files the deploy
     # changed and what changed inside them. Empty where the event it came from

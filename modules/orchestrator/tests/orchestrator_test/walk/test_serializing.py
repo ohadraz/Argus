@@ -475,7 +475,8 @@ def _everything_learnt() -> WhatWasLearnt:
                 ])],
                 notices=["some notice"],
                 lists_every_file=False,
-                comparison=comparison
+                comparison=comparison,
+                deployed_at=SOME_MOMENT
             ) for comparison in DeploymentComparison
         },
         onset=EstablishedOnset(minute=SOME_MOMENT,

@@ -284,9 +284,10 @@ def the_deployment_changes_labelled(evidence: IncidentEvidence) -> list[CitedEvi
 
 def _what_a_deployment_read_found(looked_into: DeploymentChangesRecord) -> str:
     """A deployment's diff, every line as it was read - or, where nothing was
-    compared, what the history held instead."""
+    compared, what the history held instead. A deployment of the settings alone is as
+    it was read too: those lines say so first, and give no advice."""
     match looked_into.comparison:
-        case DeploymentComparison.COMPARED:
+        case DeploymentComparison.COMPARED | DeploymentComparison.SAME_REVISION:
             return "\n".join(looked_into.said)
         case DeploymentComparison.NOTHING_BEFORE_IT:
             return (f"{looked_into.revision} is the earliest deployment of "

@@ -99,11 +99,19 @@ The revision an incident is put down to SHALL be, in this order:
 
 A run of deployments of one revision SHALL count once, by its first.
 
+Where the newest deployment changed the platform's settings alone, the platform returns to
+the same revision under its older settings. The system SHALL then propose no rollback for a
+candidate that blames a setting or a file that revision's own diff carried, and SHALL name
+no pair of revisions, since both would be the same one. A candidate that names the revision
+SHALL be answered as it otherwise is.
+
 The refusal SHALL name both revisions, so that a person chooses between going back past
 both and going forward. It SHALL say that a rollback would return the service to the one
-blamed only where the newest was deployed after the onset and the revision before it is the
-one blamed, and otherwise that a rollback would take another change away and leave the
-blamed one in place. Where several deployments carried what is blamed and the newest is none
+blamed only where the newest was deployed after the onset, the revision before it is the
+one blamed, and the platform is known to go back to that one: the newest was deployed once,
+or what its last deployment changed was read and is not the platform's settings alone.
+Otherwise it SHALL say that a rollback would take another change away and leave the blamed
+one in place. Where several deployments carried what is blamed and the newest is none
 of them, it SHALL say that several did, and name neither as the one blamed.
 
 Where the deployments could not be read, or nothing says which revision the incident is put
@@ -138,11 +146,18 @@ down to, the rollback SHALL be proposed as it otherwise is.
 - **WHEN** a rollback answers the candidate
 - **THEN** it is proposed
 
+#### Scenario: Only the platform's settings changed since
+- **GIVEN** R2 whose diff moved the setting blamed, and R2 deployed again with other
+  settings of the platform's
+- **WHEN** a rollback would answer the candidate
+- **THEN** nothing is rolled back, and the refusal says that a rollback would take another
+  change away and leave the one blamed in place, and names no revision
+
 ### Requirement: The revision to return to is the platform's to resolve
 The system SHALL name only the service when proposing a rollback, and the
 tier performing it SHALL resolve which revision to return to - the deployment
-before the running one, a run of history entries of one revision being one
-deployment. Where the running revision appears earlier in the history, the
+before the running one, a run of history entries of one revision under one source being
+one deployment. Where the running revision appears earlier in the history, the
 rollback SHALL be refused as having nothing earlier to return to, since the
 newest run is itself a return. The walk does carry the deploy history, as
 vendor-neutral change events, and both the rollback and the corruption strategy read

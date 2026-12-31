@@ -10,7 +10,7 @@ from __future__ import annotations
 from typing import Any, Final, Literal
 
 from conversation_contract import Standing
-from core import UuidStr
+from core import Moment, UuidStr
 from core.models import Reference
 from evidence_contract import (
     ChangeEvent,
@@ -131,6 +131,11 @@ class DeploymentChangesRead(Event):
     `service`, the one whose history was read. Compared, and of no service
     named, on an event written before they were carried, as every one of
     those claimed to be a diff.
+
+    `deployed_at` is when the deployment it is about landed, which says which of
+    the changes read it is where a revision was deployed more than once. `None`
+    where no deployment has the revision, and on an event written before it was
+    carried.
     """
 
     kind: Literal["deployment-changes-read"] = "deployment-changes-read"
@@ -145,6 +150,7 @@ class DeploymentChangesRead(Event):
     # and so claims to list none (`_claims_no_file_without_its_sides`). The lines
     # stay stored beside it: they are what the model read.
     sides: list[Side] | None = None
+    deployed_at: Moment | None = None
 
     @model_validator(mode="before")
     @classmethod

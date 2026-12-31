@@ -23,7 +23,13 @@ from change_attribution import (
     the_file_and_key,
     the_first_of_each_run,
 )
-from evidence_contract import ChangeEvent, ChangeKind, FileRead, ServiceDependency
+from evidence_contract import (
+    ChangeEvent,
+    ChangeKind,
+    DeploymentComparison,
+    FileRead,
+    ServiceDependency,
+)
 from fix_contract import OpenedPullRequest
 from investigation_contract import ChannelReading
 from mitigation_contract import ActionProgress, Verdict
@@ -297,8 +303,9 @@ def trigger_of(evidence: IncidentEvidence) -> Trigger | None:
     about it, and the revision it blames is the state, not the subject - which
     can name the revision moved *from* as well (`the_changes_named`). A revision synced
     again while it ran changed nothing, and is dated by the deploy that put it
-    out (`the_first_of_each_run`). `None` where no candidate
-    was confirmed, or the one confirmed named no subject: a refuted candidate
+    out (`the_first_of_each_run`), or by the one that changed its settings alone.
+    `None` where no candidate was confirmed, or the one confirmed named no
+    subject: a refuted candidate
     is not a weaker trigger, and the document says none was established rather
     than offering the best of the rest. `None` too where the one confirmed
     names no change - no state it moved between, and no change read to it or
@@ -316,7 +323,8 @@ def trigger_of(evidence: IncidentEvidence) -> Trigger | None:
     point at.
 
     A candidate naming a deployed revision as its subject, with no states, is
-    given the deploy's: the revision it put out, and the one it replaced. Left
+    given the deploy's: the revision it put out, and the one it replaced - itself,
+    where that deployment changed the settings alone. Left
     without them, the trigger says a deploy happened and not what it deployed.
     """
     confirmed = _the_confirmed(evidence.candidates)
@@ -330,7 +338,8 @@ def trigger_of(evidence: IncidentEvidence) -> Trigger | None:
     to_the_subject = [(position, change)
                       for position, change in enumerate(evidence.changes, start=1)
                       if change in named
-                      and (change.kind is not ChangeKind.DEPLOY or change in put_out)]
+                      and (change.kind is not ChangeKind.DEPLOY or change in put_out
+                           or _changed_the_settings_alone(change, evidence))]
     found = max(_by_the_onset(to_the_subject, evidence) or to_the_subject,
                 key=lambda each: each[1].occurred_at, default=None)
     latest = found[1] if found is not None else None
@@ -458,12 +467,26 @@ def _the_labels_of(changes: list[tuple[int, ChangeEvent]]) -> list[str]:
     return [label_of(PRODUCTION_CHANGE_PREFIX, position) for position, _ in changes]
 
 
+def _changed_the_settings_alone(change: ChangeEvent, evidence: IncidentEvidence) -> bool:
+    """Whether `change` is the deployment that was read to have replaced another of its
+    own revision. By when it landed, since the changes hold every deployment of that
+    revision, and the answer read is about one of them."""
+    return change.kind is ChangeKind.DEPLOY and any(
+        read.revision == change.reference
+        and read.comparison is DeploymentComparison.SAME_REVISION
+        and read.deployed_at == change.occurred_at
+        for read in evidence.deployment_changes)
+
+
 def _the_revision_deployed_before(deploy: ChangeEvent, evidence: IncidentEvidence) -> str | None:
     """The revision `deploy` replaced: the one the deploy just before it put
     out, which is what its own diff is compared against - or `None` where no
     deploy before it was read, since a revision nobody read is not guessed.
-    Never itself: deployed again with nothing changed, it replaced what came
-    before that."""
+    Itself only where it changed the settings alone: deployed again with nothing
+    changed, it replaced what came before that."""
+    if _changed_the_settings_alone(deploy, evidence):
+        return deploy.reference
+
     at = deploy.occurred_at
     before = [change for change in evidence.changes
               if change.kind is ChangeKind.DEPLOY and change.occurred_at < at

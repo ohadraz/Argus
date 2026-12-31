@@ -18,6 +18,7 @@ from evidence_contract import (
     ChangeEvent,
     ChangeKind,
     DeploymentChanges,
+    DeploymentComparison,
     FileRead,
     Ownership,
     ServiceDependency,
@@ -642,6 +643,85 @@ def test_a_revision_blamed_by_name_did_not_replace_itself() -> None:
                 changes=[_a_deploy_of(SOME_EARLIER_REVISION, at="2026-10-15T15:41:00Z"),
                          _a_deploy_of(SOME_REVISION, at="2026-10-15T19:41:00Z"),
                          _a_deploy_of(SOME_REVISION, at="2026-10-15T19:51:00Z")])
+        ) \
+        .when(
+            lambda: _the_move(trigger_of(evidence))
+        ) \
+        .then(
+            the_answer_was((SOME_EARLIER_REVISION, SOME_REVISION))
+        )
+
+
+@pytest.mark.unit
+def test_settings_changed_at_one_revision_moved_from_that_revision_to_itself() -> None:
+    # The latest deployment of it replaced the revision with itself, and "from the
+    # revision before" would credit it with the deploy that came first.
+    the_settings_changed = "2026-10-15T19:51:00Z"
+
+    Scenario() \
+        .given(
+            evidence := an_evidence_bundle(
+                candidates=[a_candidate("dont care", subject=SOME_REVISION)],
+                changes=[_a_deploy_of(SOME_EARLIER_REVISION, at="2026-10-15T15:41:00Z"),
+                         _a_deploy_of(SOME_REVISION, at="2026-10-15T19:41:00Z"),
+                         _a_deploy_of(SOME_REVISION, at=the_settings_changed)],
+                deployment_changes=[_the_settings_alone(SOME_REVISION, at=the_settings_changed)])
+        ) \
+        .when(
+            lambda: _the_move(trigger_of(evidence))
+        ) \
+        .then(
+            the_answer_was((SOME_REVISION, SOME_REVISION))
+        )
+
+
+@pytest.mark.unit
+def test_settings_changed_and_then_synced_again_are_the_trigger_and_not_the_sync() -> None:
+    # Every sync is a change of its own among those read. One made again with nothing
+    # changed set nothing off, so neither its time nor who made it is the trigger's.
+    the_settings_changed = "2026-10-15T19:51:00Z"
+    who_changed_them = "some-person"
+
+    Scenario() \
+        .given(
+            evidence := an_evidence_bundle(
+                candidates=[a_candidate("dont care", subject=SOME_REVISION,
+                                        tested=True, result=Verdict.CONFIRMED)],
+                changes=[_a_deploy_of(SOME_REVISION, at="2026-10-15T19:41:00Z"),
+                         _a_deploy_of(SOME_REVISION, at=the_settings_changed,
+                                      actor=who_changed_them),
+                         _a_deploy_of(SOME_REVISION, at="2026-10-15T19:55:00Z",
+                                      actor="dont-care")],
+                deployment_changes=[_the_settings_alone(SOME_REVISION, at=the_settings_changed)])
+        ) \
+        .when(
+            lambda: trigger_of(evidence)
+        ) \
+        .then(
+            the_answer_was(Trigger(subject=SOME_REVISION,
+                                   from_state=SOME_REVISION,
+                                   to_state=SOME_REVISION,
+                                   changed_at=parse_iso(the_settings_changed),
+                                   kind=ChangeKind.DEPLOY,
+                                   actor=who_changed_them,
+                                   dated_by="P2"))
+        )
+
+
+@pytest.mark.unit
+def test_settings_changed_after_the_onset_are_not_what_set_it_off() -> None:
+    # The revision was broken before anybody changed its settings, so what set it off
+    # is the deployment that put it out.
+    Scenario() \
+        .given(
+            evidence := an_evidence_bundle(
+                onset_at=parse_iso("2026-10-15T19:45:00Z"),
+                candidates=[a_candidate("dont care", subject=SOME_REVISION)],
+                changes=[_a_deploy_of(SOME_EARLIER_REVISION, at="2026-10-15T15:41:00Z"),
+                         _a_deploy_of(SOME_REVISION, at="2026-10-15T19:41:00Z"),
+                         _a_deploy_of(SOME_REVISION, at="2026-10-15T19:51:00Z")],
+                deployment_changes=[_the_settings_alone(SOME_REVISION,
+                                                        at="2026-10-15T19:51:00Z")])
         ) \
         .when(
             lambda: _the_move(trigger_of(evidence))
@@ -4086,6 +4166,14 @@ def _a_change_to(subject: str, at: str) -> ChangeEvent:
 # A change to `SOME_FILE`, the file `_what_the_deploy_of` names - any will do,
 # since a file named with no key and no states is carried by any change to it.
 _A_CHANGE = ["@@ -1,1 +1,1 @@", "-replicas: 2", "+replicas: 3"]
+
+
+def _the_settings_alone(revision: str, at: str) -> DeploymentChangesRecord:
+    """The answer about a revision deployed again with other settings, `at` that
+    moment."""
+    return DeploymentChangesRecord(revision=revision, said=["dont care"],
+                                   comparison=DeploymentComparison.SAME_REVISION,
+                                   service=SOME_SERVICE, deployed_at=parse_iso(at))
 
 
 def _everything_the_deploy_of(revision: str, changed_file: str) -> DeploymentChangesRecord:

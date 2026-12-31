@@ -104,6 +104,47 @@ def test_a_deployment_s_revision_read_is_named_as_its_row_names_it_and_opens_its
 
 
 @pytest.mark.unit
+def test_a_deployment_of_the_revision_that_ran_is_said_to_have_changed_the_settings() -> None:
+    # "From 26f1d7e to 26f1d7e" reads as a mistake, and hides what did change.
+    Scenario() \
+        .given(
+            some_postmortem := a_postmortem(trigger=Trigger(
+                subject="dont care", from_state=SOME_DEPLOYED_REVISION,
+                to_state=SOME_DEPLOYED_REVISION, changed_at=SOME_CHANGE,
+                kind=ChangeKind.DEPLOY, actor="kuki"))
+        ) \
+        .when(
+            lambda: the_trigger(some_postmortem, an_alert(service="io-shop")).line
+        ) \
+        .then(
+            the_answer_was(Line(runs=(
+                Run(text="io-shop", role=Role.CODE),
+                Run(text=" was deployed again at "),
+                Run(text=SOME_DEPLOYED_REVISION[:7], role=Role.TO_STATE),
+                Run(text=", with other settings on the deployment platform,"),
+                Run(text=" at "),
+                Run.a_moment(SOME_CHANGE),
+                Run(text=", by kuki"),
+                Run(text=".")))))
+
+
+@pytest.mark.unit
+def test_settings_changed_at_a_moment_nobody_recorded_are_said_without_one() -> None:
+    Scenario() \
+        .given(
+            some_postmortem := a_postmortem(trigger=Trigger(
+                subject="dont care", from_state=SOME_OTHER_REVISION,
+                to_state=SOME_OTHER_REVISION, changed_at=None, kind=ChangeKind.DEPLOY))
+        ) \
+        .when(
+            lambda: the_trigger(some_postmortem, an_alert(service="io-shop")).line
+        ) \
+        .then(
+            _it_reads("io-shop was deployed again at 4c810f2, with other settings on the "
+                      "deployment platform."))
+
+
+@pytest.mark.unit
 def test_a_deployment_s_states_are_revisions() -> None:
     # For a destination that sets a revision as code: the page does.
     Scenario() \

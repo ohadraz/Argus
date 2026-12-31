@@ -71,7 +71,13 @@ def the_trigger(postmortem: PostmortemDocument, alert: Alert) -> TriggerSection:
     carrier = next((cited for cited in postmortem.changes_read
                     if cited.label == trigger.carried_by), None)
 
-    if trigger.from_state or trigger.to_state:
+    if deployed and trigger.to_state and trigger.from_state == trigger.to_state:
+        # The revision that ran deployed again: "from" and "to" would name one twice.
+        runs += [Run(text=" was deployed again at "),
+                 _a_state_of(trigger, trigger.to_state, Role.TO_STATE, postmortem),
+                 Run(text=", with other settings on the deployment platform"
+                          f"{',' if trigger.changed_at else ''}")]
+    elif trigger.from_state or trigger.to_state:
         runs += [Run(text=f"{noun} {'was deployed' if deployed else 'went'} from "),
                  _a_state_of(trigger, trigger.from_state, Role.FROM_STATE, postmortem),
                  Run(text=" to "),

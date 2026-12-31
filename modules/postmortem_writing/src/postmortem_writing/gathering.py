@@ -1079,7 +1079,8 @@ def _what_each_deployment_changed(account: list[IncidentEvent]
                 lists_every_file=event.lists_every_file,
                 comparison=event.comparison,
                 service=event.service,
-                files=event.files
+                files=event.files,
+                deployed_at=event.deployed_at
             )
 
     return list(read.values())

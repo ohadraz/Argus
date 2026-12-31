@@ -95,7 +95,7 @@ def read_what_a_deployment_changed(
     narrator.say(DeploymentChangesRead, incident_id=narrator.incident_id,
                  revision=revision, said=list(changes.said),
                  lists_every_file=changes.lists_every_file, comparison=changes.comparison,
-                 service=service, sides=list(changes.sides))
+                 service=service, sides=list(changes.sides), deployed_at=changes.deployed_at)
 
     # The lines alone: whether they list every file, and whether they are a
     # diff at all, is the write-up's to use, and what the model is shown of a

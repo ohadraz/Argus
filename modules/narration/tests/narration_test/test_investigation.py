@@ -330,12 +330,15 @@ def test_a_read_of_what_a_deployment_changed_names_the_deployment() -> None:
      f"Argus was given no repository for {SOME_SERVICE}, so there was nothing to compare"),
     (DeploymentComparison.NO_COMMIT,
      "it and the revision deployed before it are not known as two commits of one repository "
-     "Argus can read, so nothing was compared")
-], ids=["nothing-before-it", "not-deployed", "no-repository", "no-commit"])
-def test_a_read_with_no_comparison_behind_it_says_why_and_claims_no_diff_read(
+     "Argus can read, so nothing was compared"),
+    (DeploymentComparison.SAME_REVISION,
+     f"it replaced a deployment of the same revision, so what it changed is {SOME_SERVICE}'s "
+     "own settings on the deployment platform")
+], ids=["nothing-before-it", "not-deployed", "no-repository", "no-commit", "same-revision"])
+def test_a_read_that_is_no_diff_of_that_deployment_says_why_and_claims_no_diff_read(
         comparison: DeploymentComparison, said: str) -> None:
-    # Nothing was compared, so "read what it changed" would be false: what came
-    # back is a fact about the history, and the line says which.
+    # What came back is no diff of that deployment, so "read what it changed" would be
+    # false: it is a fact about the history, and the line says which.
     dont_care_what_the_diff_said = ["dont care"]
     some_read = DeploymentChangesRead(incident_id=new_id(), revision=SOME_REVISION,
                                       said=dont_care_what_the_diff_said, comparison=comparison,

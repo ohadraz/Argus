@@ -12,7 +12,7 @@ from datetime import timedelta
 import pytest
 from argus_testkit import Assertion, Scenario, all_of
 from core import parse_iso, to_iso
-from evidence_contract import DeploymentComparison
+from evidence_contract import DeploymentComparison, FileRead
 from fix_contract import CodeUse, FileAsItRan, OpenedPullRequest
 from investigation_contract import ChannelReading
 from mitigation_contract import ActionProgress, Verdict
@@ -447,6 +447,51 @@ def test_a_revision_code_fix_names_whose_read_compared_nothing_is_tied_to_no_dif
                 deployment_changes=[DeploymentChangesRecord(
                     revision=some_revision, said=["dont care"],
                     comparison=DeploymentComparison.NOTHING_BEFORE_IT, service="io-shop")])
+        ) \
+        .when(
+            lambda: the_evidence_told(evidence, a_measured_incident())
+        ) \
+        .then(
+            does_not_say("[F1] names revision")
+        )
+
+
+@pytest.mark.unit
+def test_a_revision_deployed_again_with_other_settings_has_a_diff_to_point_at() -> None:
+    # The change of revision before the settings was compared, and its diff is that
+    # revision's own.
+    some_revision = "53f02e9a1b2c3d4e5f60718293a4b5c6d7e8f901"
+
+    Scenario() \
+        .given(
+            evidence := an_evidence_bundle(
+                fix_explanation=f"Revision {some_revision[:7]} is not in main's history and I "
+                                f"have not read it.",
+                deployment_changes=[DeploymentChangesRecord(
+                    revision=some_revision, said=["dont care"],
+                    comparison=DeploymentComparison.SAME_REVISION, service="io-shop",
+                    files=[FileRead(path="dont-care", status="modified")])])
+        ) \
+        .when(
+            lambda: the_evidence_told(evidence, a_measured_incident())
+        ) \
+        .then(
+            says_once("[D1] is that revision's own diff")
+        )
+
+
+@pytest.mark.unit
+def test_settings_changed_with_no_revision_compared_are_no_diff_to_point_at() -> None:
+    some_revision = "53f02e9a1b2c3d4e5f60718293a4b5c6d7e8f901"
+
+    Scenario() \
+        .given(
+            evidence := an_evidence_bundle(
+                fix_explanation=f"Revision {some_revision[:7]} is not in main's history and I "
+                                f"have not read it.",
+                deployment_changes=[DeploymentChangesRecord(
+                    revision=some_revision, said=["dont care"],
+                    comparison=DeploymentComparison.SAME_REVISION, service="io-shop")])
         ) \
         .when(
             lambda: the_evidence_told(evidence, a_measured_incident())

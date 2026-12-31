@@ -17,9 +17,10 @@ from argus_testkit import (
     the_number_says_what_it_holds,
     what_it_holds,
 )
-from core import parse_iso
+from core import new_id, parse_iso
 from core.stored import FIRST_SHAPE, Shapes, Stored, up_to_date
 from evidence_contract import ChangeEvent, ChangeKind, RevisionPages, RevisionSource
+from incident_events import DeploymentChangesRead
 from incident_events.event import Event
 from incident_events.shapes import HELD_AT, STEPS_TAKEN, with_its_pages_apart
 from incident_events.stream import EVENT_SHAPES, IncidentEvent
@@ -112,6 +113,24 @@ def test_what_has_no_pages_beside_its_repository_is_passed_on_as_it_stands(
     Scenario() \
         .when(lambda: with_its_pages_apart(stored)) \
         .then(the_answer_was(stored))
+
+
+@pytest.mark.unit
+def test_what_a_deployment_changed_stored_before_it_said_when_it_landed_says_so_of_none()\
+        -> None:
+    # Not guessed from anything else it holds: nothing in it says which of the changes
+    # read it is about.
+    kind = "deployment-changes-read"
+    before_it_was_said = FIRST_SHAPE + 1
+    a_read = DeploymentChangesRead(incident_id=new_id(), revision="7c3ca00",
+                                   said=["some line"])
+    as_stored = a_read.model_dump(mode="json", exclude={"deployed_at"})
+
+    Scenario() \
+        .given(as_stored) \
+        .when(lambda: DeploymentChangesRead.model_validate(
+            up_to_date(kind, before_it_was_said, as_stored, EVENT_SHAPES))) \
+        .then(the_answer_was(a_read))
 
 
 @pytest.mark.unit
