@@ -633,7 +633,9 @@ class AnthropicProvider:
     settings: AnthropicSettings = field(repr=False)
     sdk: anthropic.Anthropic | None = field(default=None, compare=False, repr=False)
     # Whether every client built sends each turn's thinking back: the eval's
-    # arm, never a deployment's setting.
+    # arm, never a deployment's setting. Measured on 2026-12-05 and not adopted:
+    # both arms scored the same on every case. The code stays because a longer
+    # walk was not measured (spec §17, where the measurement is).
     echo_thinking: bool = False
 
     @property

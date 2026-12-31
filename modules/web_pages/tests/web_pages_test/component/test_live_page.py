@@ -204,7 +204,8 @@ def test_the_front_page_shows_the_incident_that_has_not_finished() -> None:
 @pytest.mark.component
 def test_the_front_page_shows_the_incident_being_worked_on_and_not_a_newer_one_that_waits(
 ) -> None:
-    # A worker takes the oldest first, so the newest has nothing to tell yet.
+    # A worker takes the most urgent first, and the older of two as urgent, so the
+    # newest most often has nothing to tell yet.
     with connect_from_env() as conn:
         _no_incidents_at_all(conn)
         being_worked_on = incidents.create(conn, _an_alert(DONT_CARE_SERVICE), at=utc_now())

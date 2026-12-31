@@ -347,7 +347,8 @@ def get_current(conn: psycopg.Connection, shapes: Shapes = RECORD_SHAPES) -> Inc
     open.
 
     One that waits comes after one being worked on, because a worker takes the
-    oldest first: the newest is the one nothing has happened to yet.
+    most urgent first, and the older of two as urgent: the newest is most often
+    the one nothing has happened to yet.
 
     The fallback matters as much as the rule. An incident that vanished from
     the front page the moment it resolved would leave the screen exactly when

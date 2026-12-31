@@ -164,8 +164,8 @@ def test_get_current_prefers_an_incident_that_has_not_finished() -> None:
 
 @pytest.mark.integration
 def test_get_current_prefers_an_incident_being_worked_on_to_a_newer_one_that_waits() -> None:
-    # A worker takes the oldest first, so the newest is the one nothing has
-    # happened to yet.
+    # A worker takes the most urgent first, and the older of two as urgent, so the
+    # newest is most often the one nothing has happened to yet.
     some_alert = Alert(service="kuki-service", alert_name="HighErrorRate")
 
     with connect_from_env() as conn:
