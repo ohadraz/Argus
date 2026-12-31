@@ -890,8 +890,12 @@ CREATE TABLE IF NOT EXISTS repository_index_build (
     repository TEXT NOT NULL REFERENCES repository_index(repository),
     -- The recipe, as `repository_index.built_with` spells it.
     built_with TEXT NOT NULL,
-    -- The commit the collection's passages describe.
+    -- The commit the collection's passages describe, where no pass is unfinished.
     indexed_sha TEXT NOT NULL,
+    -- Whether a pass over the collection began and did not end. Its passages are
+    -- rewritten a file at a time, so until one ends they are of two commits, and
+    -- comparing `indexed_sha` with another says nothing of which files are which.
+    unfinished BOOLEAN NOT NULL DEFAULT false,
     -- When this build last finished, which is a different question from when
     -- the commit it describes was pushed - and the one to ask when an index
     -- looks stale.

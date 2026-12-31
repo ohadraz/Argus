@@ -9,11 +9,12 @@ where the repository is - the commit a push reported, or the branch's head where
 none is waiting - and what the passages describe is the work list, the retry, and
 what a reader is told when what it searched is not what is running.
 
-Nothing here counts attempts or records that work is owed. A pass that failed
-leaves that difference where it was, so the next pass finds the same work waiting
-without anybody having written down that it does - which is why there is no
-attempt column, no backoff and no queue of unprocessed notifications. The state
-is the goal, not the history of trying to reach it.
+Nothing here counts attempts. A pass that failed leaves that difference where it
+was, so the next pass finds work waiting - which is why there is no attempt column,
+no backoff and no queue of unprocessed notifications. One thing is written down of a
+pass that has not ended: that it began. It rewrites the passages a file at a time, so
+one that stopped leaves some of a commit nothing else names, and the difference
+between the two commits no longer says which files those are.
 
 The vectors live in the store and the marks live here, and that split is
 deliberate: a store answers "what passages are near this" well and "what commit
@@ -38,12 +39,16 @@ class RepositoryIndex(BaseModel):
     with - none was ever reported, or a pass has reached the last one - which is
     the ordinary state, and means the catch-up pass must ask the provider for the
     deployed branch's head rather than wait to be told.
+
+    `unfinished` is that a pass began and did not end, so some of the passages may be
+    of another commit than `indexed_sha`.
     """
 
     repository: str
     indexed_sha: str | None = None
     pending_sha: str | None = None
     indexed_at: datetime | None = None
+    unfinished: bool = False
 
 
 def get(work: UnitOfWork, repository: str, built_with: str) -> RepositoryIndex | None:
@@ -63,7 +68,8 @@ def get(work: UnitOfWork, repository: str, built_with: str) -> RepositoryIndex |
     with conn.cursor() as cursor:
         cursor.execute(
             """
-            SELECT index.repository, build.indexed_sha, index.pending_sha, build.indexed_at
+            SELECT index.repository, build.indexed_sha, index.pending_sha, build.indexed_at,
+                   coalesce(build.unfinished, false)
             FROM repository_index AS index
             LEFT JOIN repository_index_build AS build
                 ON build.repository = index.repository AND build.built_with = %s
@@ -76,13 +82,14 @@ def get(work: UnitOfWork, repository: str, built_with: str) -> RepositoryIndex |
     if found is None:
         return None
 
-    repository_name, indexed_sha, pending_sha, indexed_at = found
+    repository_name, indexed_sha, pending_sha, indexed_at, unfinished = found
 
     return RepositoryIndex(
         repository=repository_name,
         indexed_sha=indexed_sha,
         pending_sha=pending_sha,
-        indexed_at=indexed_at
+        indexed_at=indexed_at,
+        unfinished=unfinished
     )
 
 
@@ -141,11 +148,33 @@ def forget_pushed(work: UnitOfWork,
     conn.commit()
 
 
+def record_begun(work: UnitOfWork, repository: str, built_with: str) -> None:
+    """Records that a pass over what `built_with` built has begun, until
+    `record_indexed` says it ended.
+
+    Nothing for a recipe never built, which has no row: its next pass considers
+    everything whatever this one leaves.
+    """
+    conn = driver_of(work)
+
+    with conn.cursor() as cursor:
+        cursor.execute(
+            """
+            UPDATE repository_index_build SET unfinished = true
+            WHERE repository = %s AND built_with = %s
+            """,
+            (repository, built_with)
+        )
+
+    conn.commit()
+
+
 def record_indexed(work: UnitOfWork,
                    repository: str,
                    sha: str,
                    built_with: str) -> None:
-    """Records that the passages `built_with` built now describe `sha`.
+    """Records that the passages `built_with` built now describe `sha`, every one of
+    them: the pass that began has ended.
 
     Leaves `pending_sha` alone, which is the point. A push landing while an
     index is running would otherwise be overwritten by the pass that started
@@ -170,6 +199,7 @@ def record_indexed(work: UnitOfWork,
             VALUES (%s, %s, %s, now())
             ON CONFLICT (repository, built_with) DO UPDATE SET
                 indexed_sha = EXCLUDED.indexed_sha,
+                unfinished = false,
                 indexed_at = EXCLUDED.indexed_at
             """,
             (repository, built_with, sha)

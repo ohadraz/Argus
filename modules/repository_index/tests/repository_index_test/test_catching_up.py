@@ -108,6 +108,38 @@ def test_an_index_that_has_fallen_behind_considers_only_what_changed() -> None:
 
 
 @pytest.mark.unit
+@pytest.mark.parametrize("deployed", [
+    pytest.param(WHAT_IS_DEPLOYED, id="reverted-by-a-commit-after-it"),
+    pytest.param(WHAT_IS_INDEXED, id="put-back-to-the-commit-indexed")
+])
+def test_after_a_pass_that_did_not_end_the_whole_repository_is_considered(
+        deployed: str) -> None:
+    # The pass wrote some files of a commit that was then reverted. What is indexed and
+    # what is deployed hold the same files, so comparing them names none, and the reverted
+    # code would stay in the index as what runs.
+    index = an_indexer()
+    nothing_differs = a_comparison_naming()
+
+    Scenario() \
+        .when(
+            lambda: catch_up(
+                THE_DECLARED,
+                recorded=an_index_at(WHAT_IS_INDEXED, pushed=deployed, unfinished=True),
+                head_of=a_branch_at(deployed),
+                changed_between=nothing_differs,
+                index=index
+            )
+        ) \
+        .then(
+            all_of(
+                _the_index_was_brought_to(index, deployed),
+                _the_whole_repository_was_considered(index),
+                the_answer_was(deployed)
+            )
+        )
+
+
+@pytest.mark.unit
 def test_an_index_already_describing_what_is_deployed_is_left_alone() -> None:
     # The ordinary pass, and the common one: a loop that woke up, found the two
     # commits equal and went back to sleep without reading a repository or
@@ -385,18 +417,19 @@ def nothing_recorded() -> Any:
     return create_autospec(IndexRecord, instance=True, return_value=None)
 
 
-def an_index_at(indexed: str | None, pushed: str | None) -> Any:
+def an_index_at(indexed: str | None, pushed: str | None, *, unfinished: bool = False) -> Any:
     """The row as it stands: what the passages describe, and what was reported.
 
     Both are optional and mean different absences - no `indexed` is an index
     nobody has built, where no `pushed` is a repository nothing has told Argus
-    about.
+    about. `unfinished` is a last pass that stopped part-way.
     """
     return create_autospec(
         IndexRecord,
         instance=True,
         return_value=RepositoryIndex(
-            repository=THE_REPOSITORY, indexed_sha=indexed, pending_sha=pushed
+            repository=THE_REPOSITORY, indexed_sha=indexed, pending_sha=pushed,
+            unfinished=unfinished
         )
     )
 

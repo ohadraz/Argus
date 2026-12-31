@@ -9,9 +9,11 @@ column and no backoff to tune.
 
 Backfill and incremental are one code path. An index that has never been built
 has nothing to compare against, so everything is considered; one that has
-fallen behind considers what changed. Neither is a branch on "is this the
-first time" - it is the same call with a different list of paths, and `None`
-means all of them.
+fallen behind considers what changed. One whose last pass did not end is
+considered whole: that pass left passages of a commit the two compared do not
+name, and a push reverted since would have them compare as the same. None of the
+three is a branch on "is this the first time" - it is the same call with a
+different list of paths, and `None` means all of them.
 
 The pass never waits to be told. A deployment that has received no push
 delivery - no tunnel, a webhook nobody configured, a secret that does not
@@ -97,6 +99,9 @@ def catch_up(repository: TargetRepository,
     nothing to catch up on - which is the ordinary pass, and the one a loop
     makes most of.
 
+    A pass that began and did not end leaves something to catch up on whatever the two
+    commits say.
+
     Raises whatever the provider or the store raised. A failure must leave the
     two commits differing: swallowing it would hand the next pass a repository
     that looks caught up and passages nobody updated.
@@ -105,10 +110,13 @@ def catch_up(repository: TargetRepository,
     indexed = on_record.indexed_sha if on_record is not None else None
     deployed = _where_the_repository_is(on_record, repository.deployed_branch, head_of)
 
-    if indexed == deployed:
+    unfinished = on_record is not None and on_record.unfinished
+
+    if indexed == deployed and not unfinished:
         return None
 
-    index(deployed, _what_to_consider(repository, indexed, deployed, changed_between))
+    index(deployed, _what_to_consider(repository, indexed, deployed, changed_between,
+                                      unfinished=unfinished))
 
     logger.info("index brought up to date",
                 extra={**whose_index(repository), "from_sha": indexed, "to_sha": deployed})
@@ -136,7 +144,9 @@ def _where_the_repository_is(on_record: RepositoryIndex | None,
 def _what_to_consider(repository: TargetRepository,
                       indexed: str | None,
                       deployed: str,
-                      changed_between: ChangedPaths) -> list[str] | None:
+                      changed_between: ChangedPaths,
+                      *,
+                      unfinished: bool) -> list[str] | None:
     """Which paths this pass reconsiders, or `None` for the whole repository.
 
     Everything unchanged is already held under an id derived from what it
@@ -148,6 +158,11 @@ def _what_to_consider(repository: TargetRepository,
     if indexed is None:
         logger.info("whole index build started",
                     extra={**whose_index(repository), "to_sha": deployed})
+        return None
+
+    if unfinished:
+        logger.warning("the last pass did not end, considering everything",
+                       extra={**whose_index(repository), "from_sha": indexed, "to_sha": deployed})
         return None
 
     changed = changed_between(indexed, deployed)

@@ -41,6 +41,7 @@ from argus_testkit import (
 from code_host import CodeHostReads, RepositoryUnreadable
 from core.embedding import Embedder
 from repository_index.building import index_repository
+from repository_index.catching_up import catch_up
 from repository_index.chunking import Chunk
 from repository_index.records import get
 from repository_index.store import ids_held_for, nearest
@@ -363,6 +364,48 @@ def test_a_repository_that_could_not_be_read_does_not_move_the_mark(
         )
 
 
+@pytest.mark.component
+def test_a_failed_pass_and_a_revert_leave_the_code_that_runs_in_the_index(
+    store: QdrantIndex, records: psycopg.Connection
+) -> None:
+    # A bad commit and its revert, with the embedder going away between two files of the
+    # first: the one written holds the bad code, and the commits before and after are alike.
+    as_it_runs = {SOME_PATH: SOME_SOURCE, ANOTHER_PATH: ANOTHER_SOURCE}
+    a_bad_commit = {SOME_PATH: SOME_EDITED_SOURCE, ANOTHER_PATH: SOME_EDITED_SOURCE}
+    the_revert = "0d8e826"
+
+    def caught_up() -> list[str]:
+        catch_up(
+            a_repository(),
+            recorded=lambda: get(records, SOME_REPOSITORY,
+                                 some_build_settings().recipe(a_repository())),
+            head_of=lambda _branch: the_revert,
+            changed_between=lambda _base, _head: [],
+            index=lambda sha, paths: _indexed(store, records, as_it_runs, sha=sha, paths=paths)
+        )
+
+        return [found.chunk.text for found in nearest(
+            store, A_VECTOR_NEAR_ENOUGH_TO_ALL, limit=MORE_THAN_ANY_CASE_STORES, floor=None,
+            source_paths=()
+        )]
+
+    Scenario() \
+        .given(
+            calling(lambda: _indexed(store, records, as_it_runs)),
+            calling(attempting(lambda: _indexed(store, records, a_bad_commit, sha=A_LATER_SHA,
+                                                embed=_an_embedder_answering_once())))
+        ) \
+        .when(caught_up) \
+        .then(
+            all_of(
+                _a_passage_reads(SOME_SOURCE.strip()),
+                _a_passage_reads(ANOTHER_SOURCE.strip()),
+                _no_passage_reads(SOME_EDITED_SOURCE.strip()),
+                _the_recorded_commit_is(records, the_revert)
+            )
+        )
+
+
 def _indexed(store: QdrantIndex,
              records: psycopg.Connection,
              files: dict[str, str],
@@ -431,6 +474,26 @@ def _an_embedder() -> Any:
     """A model answering one vector per text, derived from the text itself."""
     embed = create_autospec(Embedder, instance=True)
     embed.side_effect = lambda texts: [[float(len(text))] for text in texts]
+
+    return embed
+
+
+def _an_embedder_answering_once() -> Any:
+    """A model that answers for one file, and is gone for the next."""
+    answered = _an_embedder().side_effect
+    embed = create_autospec(Embedder, instance=True)
+    still_there = [True]
+
+    def embedded(texts: list[str]) -> list[list[float]]:
+        if not still_there:
+            raise ConnectionError("the embedder is gone")
+
+        still_there.pop()
+        vectors: list[list[float]] = answered(texts)
+
+        return vectors
+
+    embed.side_effect = embedded
 
     return embed
 

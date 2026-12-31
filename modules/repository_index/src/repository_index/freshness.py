@@ -8,8 +8,8 @@ tell the model before it reads a single passage.
 A comparison rather than a stored verdict, which is the whole reason nothing
 here needs a retry counter or a queue of unprocessed notifications. Two strings
 either name the same commit or they do not, and a pass that failed leaves them
-naming different ones - so the next pass finds the same work waiting without
-anybody having recorded that it was owed.
+naming different ones - so the next pass finds work waiting. That a pass did not
+end is on the index's record, for the pass that follows it (`catching_up`).
 """
 
 from __future__ import annotations

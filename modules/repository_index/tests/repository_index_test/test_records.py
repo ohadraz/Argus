@@ -20,11 +20,12 @@ from __future__ import annotations
 
 import psycopg
 import pytest
-from argus_testkit import Assertion, Scenario, all_of
+from argus_testkit import Assertion, Scenario, all_of, the_answer_was
 from repository_index.records import (
     RepositoryIndex,
     forget_pushed,
     get,
+    record_begun,
     record_indexed,
     record_pushed,
 )
@@ -104,6 +105,41 @@ def test_a_finished_index_records_the_commit_it_described(
                 _it_says_when_it_was_indexed()
             )
         )
+
+
+@pytest.mark.integration
+def test_a_pass_that_began_is_unfinished_until_a_commit_is_recorded(
+    records: psycopg.Connection
+) -> None:
+    record_indexed(records, SOME_REPOSITORY, SOME_SHA, SOME_RECIPE)
+
+    def whether_it_is_unfinished() -> bool | None:
+        found = get(records, SOME_REPOSITORY, SOME_RECIPE)
+
+        return found.unfinished if found is not None else None
+
+    before = whether_it_is_unfinished()
+    record_begun(records, SOME_REPOSITORY, SOME_RECIPE)
+    while_it_runs = whether_it_is_unfinished()
+    record_indexed(records, SOME_REPOSITORY, A_LATER_SHA, SOME_RECIPE)
+
+    Scenario() \
+        .when(lambda: [before, while_it_runs, whether_it_is_unfinished()]) \
+        .then(the_answer_was([False, True, False]))
+
+
+@pytest.mark.integration
+def test_a_pass_that_began_says_nothing_of_another_recipe_s_build(
+    records: psycopg.Connection
+) -> None:
+    record_indexed(records, SOME_REPOSITORY, SOME_SHA, SOME_RECIPE)
+    record_indexed(records, SOME_REPOSITORY, SOME_SHA, ANOTHER_RECIPE)
+    record_begun(records, SOME_REPOSITORY, SOME_RECIPE)
+
+    Scenario() \
+        .when(lambda: [found.unfinished for recipe in (SOME_RECIPE, ANOTHER_RECIPE)
+                       if (found := get(records, SOME_REPOSITORY, recipe)) is not None]) \
+        .then(the_answer_was([True, False]))
 
 
 @pytest.mark.integration

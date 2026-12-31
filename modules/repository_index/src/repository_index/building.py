@@ -33,7 +33,7 @@ from target_repository import TargetRepository, belongs_to_the_service
 from repository_index.catching_up import whose_index
 from repository_index.indexing import Candidate, candidates_for, points_of
 from repository_index.recipe import built_with
-from repository_index.records import record_indexed
+from repository_index.records import record_begun, record_indexed
 from repository_index.store import forget, ids_held_for, paths_held, store_points
 
 logger = logging.getLogger(__name__)
@@ -205,16 +205,22 @@ def index_repository(sha: str,
     waiting - where swallowing it would record an index as current over
     passages nobody updated.
 
+    Marked as begun before the first file is written, and as ended with the commit it
+    reached: one that stops in between is known to have, since it leaves passages of
+    `sha` under a mark that names another commit.
+
     Warns, once the commit is recorded, of a directory named as the service's that
     holds no file (`_warn_of_directories_holding_nothing`).
     """
     source = code.source_at(sha, repository=repository.name)
+    built_with = settings.recipe(repository)
+    record_begun(work, repository.name, built_with)
 
     for path in paths if paths is not None else _every_path_in(source, store):
         _bring_one_file_up_to_date(path, source, settings, repository.source_paths, store,
                                    embed, fits)
 
-    record_indexed(work, repository.name, sha, settings.recipe(repository))
+    record_indexed(work, repository.name, sha, built_with)
     _warn_of_directories_holding_nothing(source, repository, sha)
 
 

@@ -126,6 +126,11 @@ difference in place, so the next pass attempts it again; several pushes arriving
 before the index is brought up SHALL leave it converging on the most recent
 commit rather than replaying each in turn.
 
+#### Scenario: A pass stops between two files, and its commit is reverted
+- **GIVEN** a pass that wrote some files of a commit and then failed, and a later commit that reverts it
+- **WHEN** the next pass runs
+- **THEN** it considers the whole repository, though the commit indexed and the one deployed hold the same files, and the index describes the code that is deployed
+
 #### Scenario: A failed pass is tried again
 - **GIVEN** a pass that failed because the repository could not be read
 - **WHEN** the next pass runs
