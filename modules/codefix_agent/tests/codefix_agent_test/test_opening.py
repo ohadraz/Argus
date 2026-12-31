@@ -3,7 +3,7 @@ its first turn - and what people write in its thread after, said the same way.
 
 Called directly, with what the loop hands it handed in here. That the loop hands
 over what it was given, and when it hands over a lead written late, is
-`test_proposing.py`'s.
+for the suites in `proposing`.
 """
 
 from __future__ import annotations

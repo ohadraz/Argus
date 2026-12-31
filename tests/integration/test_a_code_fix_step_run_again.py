@@ -6,7 +6,7 @@ attempt wrote refuses it - so the first attempt's fix is claimed before any of
 it is written, and the step run again writes the claim instead of asking.
 
 Every part of that is pinned somewhere smaller: the claim against a real row in
-`fix_claims`' suite, its read and its order in `test_proposing`, the tree a
+`fix_claims`' suite, its read and its order in `proposing/test_code_fix`, the tree a
 second asking finds in `test_branching`. What only this case can say is that
 they are wired together: a claim read back from postgres, written twice through
 the real write tier, reaches a host that compares trees and finds its own
