@@ -25,6 +25,11 @@ service already holds SHALL join the newest such incident however it ended, unle
 it ended `mitigated`: an alarm still going after a mitigation contradicts it, and is
 a new incident.
 
+Every sender of alerts SHALL name, on each alert, the firing it is about, alike in every
+reminder of it and otherwise in any other firing; and where the sender also pages, the
+key its page carries. An alert that names no firing SHALL open its incident all the same
+and SHALL be warned of in the log, since its reminders cannot be told from new alerts.
+
 #### Scenario: Webhook call starts a new incident
 - **GIVEN** the Web Application's alert webhook endpoint is running
 - **WHEN** a webhook call is received with a valid alert payload
@@ -65,6 +70,11 @@ a new incident.
 - **GIVEN** an incident that holds a firing and ended `mitigated`
 - **WHEN** a delivery carries that same firing
 - **THEN** a new incident is created
+
+#### Scenario: An alert that names no firing is warned of
+- **WHEN** a delivery carries an alert that names no firing
+- **THEN** an incident is opened for it, and a warning says that a reminder of it can
+  open another
 
 #### Scenario: The same rule firing for another service is a new incident
 - **GIVEN** an open incident opened by a rule for one service

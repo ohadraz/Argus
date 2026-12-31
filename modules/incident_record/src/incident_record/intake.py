@@ -81,6 +81,9 @@ def start_incident(alert: Alert,
     open a second incident for one fault. `enqueue` is the walk's half of that
     write, a seam so a failure inside it can be brought about on purpose.
 
+    An alert that names no firing is taken in and warned of: its reminders cannot be
+    told from new alerts, so one sent after the incident has ended opens another.
+
     Its lines name the incident themselves, under the key a walk's lines are
     stamped with: nothing is walking it yet, so there is no baggage to stamp
     them from. They are said once the write has committed, so none speaks of
@@ -119,7 +122,17 @@ def start_incident(alert: Alert,
             ARGUS_INCIDENT_ID: incident_id, "service": alert.service, "rule": alert.rule
         })
 
+    if not _the_firings_of(alert):
+        logger.warning("alert names no firing, so a reminder of it can open another incident",
+                       extra={ARGUS_INCIDENT_ID: incident_id, "service": alert.service,
+                              "rule": alert.rule})
+
     return incident_id
+
+
+def _the_firings_of(alert: Alert) -> list[str]:
+    """Every firing `alert` says it is about, as its sender names each."""
+    return [reference.value for reference in alert.references if reference.kind == ALERT_FIRING]
 
 
 def _the_incident_it_belongs_to(conn: psycopg.Connection, alert: Alert) -> _Joined | None:
@@ -140,8 +153,7 @@ def _the_incident_it_belongs_to(conn: psycopg.Connection, alert: Alert) -> _Join
     # a person's ending each predicts. Except a mitigation: Argus said the
     # symptom stopped, and an alarm still going is the world contradicting
     # that, which is an incident to walk.
-    firings = [reference.value for reference in alert.references
-               if reference.kind == ALERT_FIRING]
+    firings = _the_firings_of(alert)
 
     if firings:
         belongs_to = incidents.get_newest_by_names_and_service(

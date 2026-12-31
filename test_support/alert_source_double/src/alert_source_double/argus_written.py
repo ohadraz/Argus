@@ -11,11 +11,10 @@ and an empty secret is refused as it is built.
 Signed with an HMAC-SHA256 under a header of its own: the double proves nothing
 to anybody, but a signature is the one construction worth copying correctly.
 
-An alert naming references is refused, written or read, as a suite's mistake
-rather than answered: references are a sender's own names for an incident (for
-Grafana, its group key's hash and each firing), which no other sender's writer
-can produce, so the port's suite cannot hold a double to carrying them - and a
-suite that needs an incident to carry one files it into the record itself.
+A reference is a sender's own name for an incident, so none is written as one: an
+alert sent `As` a firing, under a page's key, is written with both beside it and read
+back naming them as this double does. An alert that carries references already is
+refused, written or read, as a suite's mistake: they are another sender's.
 """
 
 from __future__ import annotations
@@ -24,10 +23,11 @@ import hashlib
 import hmac
 import json
 from collections.abc import Mapping
-from typing import Final
+from dataclasses import dataclass
+from typing import Any, Final
 
 from alert_source import AlertUnreadable, AlertUnverified, OnlyResolved
-from core.models import Alert
+from core.models import ALERT_FIRING, NOTIFICATION_KEY, Alert, Reference
 
 # What a delivery saying only that rules stopped firing is written as: a word
 # no alert carries, so neither can be read as the other.
@@ -37,9 +37,31 @@ ONLY_RESOLVED: Final = "only_resolved"
 # signed for another sender is unsigned here.
 SIGNATURE_HEADER: Final = "X-Alert-Double-Signature"
 
+# Who this double says its names are, on every reference it makes.
+THE_SENDER: Final = "alert-double"
+
+# Where a delivery sent `As` one firing carries the alert, the firing and the page's
+# key.
+_THE_ALERT: Final = "alert"
+_THE_FIRING: Final = "firing"
+_THE_PAGE_S_KEY: Final = "paged_as"
+
+
+@dataclass(frozen=True)
+class As:
+    """An alert, sent about one firing of its rule and paged for under one key.
+
+    Sent again with both as they were, it is a reminder, whatever else it says by
+    then."""
+
+    alert: Alert
+    firing: str
+    paged_as: str
+
+
 # What a sender is sent, in Argus's terms: an alert, one for each of several
-# services, or resolutions alone.
-type Sent = Alert | tuple[Alert, ...] | OnlyResolved
+# services, one about a firing, or resolutions alone.
+type Sent = Alert | tuple[Alert, ...] | As | OnlyResolved
 
 
 def a_delivery_of(sent: Sent) -> bytes:
@@ -50,6 +72,11 @@ def a_delivery_of(sent: Sent) -> bytes:
 
     if isinstance(sent, tuple):
         return b"[" + b",".join(a_delivery_of(alert) for alert in sent) + b"]"
+
+    if isinstance(sent, As):
+        return json.dumps({_THE_ALERT: json.loads(a_delivery_of(sent.alert)),
+                           _THE_FIRING: sent.firing,
+                           _THE_PAGE_S_KEY: sent.paged_as}).encode()
 
     _refuse_references_in(sent)
 
@@ -85,15 +112,15 @@ class AlertsAsArgusWrites:
 
             # A list of none is no delivery of this sender's: validated as the
             # one alert it is not, it is refused as any other shape is.
-            alerts = tuple(Alert.model_validate(each)
-                           for each in (sent if isinstance(sent, list) and sent else [sent]))
+            read = [_the_alert_in(each)
+                    for each in (sent if isinstance(sent, list) and sent else [sent])]
         except ValueError as unreadable:
             raise AlertUnreadable(repr(unreadable)) from unreadable
 
-        for alert in alerts:
+        for alert, _ in read:
             _refuse_references_in(alert)
 
-        return alerts
+        return tuple(alert.model_copy(update={"references": names}) for alert, names in read)
 
 
 class AlertsSignedAsArgusWrites:
@@ -129,6 +156,18 @@ class AlertsSignedAsArgusWrites:
             raise AlertUnverified("the delivery is not signed with this double's secret")
 
         return self._alerts.parse_delivery(body, headers)
+
+
+def _the_alert_in(delivered: Any) -> tuple[Alert, tuple[Reference, ...]]:
+    """One alert as it was delivered, and what this double names it by: its firing and
+    its page's key, where it was sent `As` them."""
+    if not isinstance(delivered, dict) or _THE_ALERT not in delivered:
+        return Alert.model_validate(delivered), ()
+
+    return Alert.model_validate(delivered[_THE_ALERT]), (
+        Reference(source=THE_SENDER, kind=ALERT_FIRING, value=delivered[_THE_FIRING]),
+        Reference(source=THE_SENDER, kind=NOTIFICATION_KEY, value=delivered[_THE_PAGE_S_KEY])
+    )
 
 
 def _refuse_references_in(alert: Alert) -> None:

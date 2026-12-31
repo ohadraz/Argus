@@ -131,11 +131,12 @@ class Alert(BaseModel):
     # What other tools call the incident this alert opens, as the sender knows
     # them - for Grafana, the key it stamps on every notification it also sends a
     # paging tool. Carried so that a tool's later word about the incident (a
-    # person resolving it in that tool) can find it here.
+    # person resolving it in that tool) can find it here. And every firing the alert is
+    # about, by which a reminder of one is known for a reminder.
     #
-    # Empty rather than `None` where the sender gave none: "no other names" is
-    # the whole of what that silence means, with no second reading for a
-    # consumer to choose between. A tuple, so an alert stays a value.
+    # Empty rather than `None` where the sender gave none, which reads one way and is
+    # not harmless: an alert that names no firing cannot be told from a new one when it
+    # is sent again, and intake says so. A tuple, so an alert stays a value.
     references: tuple[Reference, ...] = ()
 
     @model_validator(mode="after")

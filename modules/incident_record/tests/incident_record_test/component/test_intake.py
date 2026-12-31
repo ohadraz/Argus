@@ -37,7 +37,7 @@ from argus_testkit import (
     the_same_error_reached_the_caller,
 )
 from core import utc_now
-from core.models import ALERT_FIRING, Alert, IncidentStatus, Reference
+from core.models import ALERT_FIRING, NOTIFICATION_KEY, Alert, IncidentStatus, Reference
 from core.telemetry import ARGUS_INCIDENT_ID
 from incident_events import AlertAcknowledged, IncidentEvent, Publisher
 from incident_record import events_into_connection, start_incident
@@ -438,6 +438,31 @@ def test_an_incident_opened_is_logged(caplog: pytest.LogCaptureFixture) -> None:
 
 
 @pytest.mark.component
+@pytest.mark.parametrize(("references", "warned_of"), [
+    ((), 1),
+    ((Reference(source="some-monitor", kind=NOTIFICATION_KEY, value="some-key"),), 1),
+    ((SOME_FIRING,), 0)
+], ids=["naming-nothing", "naming-its-page-alone", "naming-a-firing"])
+def test_an_alert_that_names_no_firing_is_warned_of(
+        references: tuple[Reference, ...], warned_of: int,
+        caplog: pytest.LogCaptureFixture) -> None:
+    # It is an incident all the same. But its reminders look like new alerts, so once
+    # the incident has ended each of them opens another, and only this line says why.
+    Scenario() \
+        .given(
+            calling(lambda: caplog.set_level(logging.WARNING)),
+            an_alert := Alert(service="kuki-service", alert_name="HighErrorRate",
+                              references=references)
+        ) \
+        .when(
+            lambda: _started(an_alert)
+        ) \
+        .then(
+            _it_was_warned_of_no_firing(caplog, times=warned_of)
+        )
+
+
+@pytest.mark.component
 def test_an_alert_joining_an_open_incident_is_logged(caplog: pytest.LogCaptureFixture) -> None:
     # The alert opened nothing, and somebody asking where it went needs the
     # incident it went to.
@@ -791,6 +816,24 @@ def _it_was_logged_naming_it(caplog: pytest.LogCaptureFixture,
             caplog, "incident_record.intake", logging.INFO, message,
             values={ARGUS_INCIDENT_ID: incident_id, **values}
         )(incident_id)
+
+    return assertion
+
+
+def _it_was_warned_of_no_firing(caplog: pytest.LogCaptureFixture,
+                                *, times: int) -> Assertion[str]:
+    def assertion(incident_id: str) -> bool:
+        said = [record for record in caplog.records
+                if record.name == "incident_record.intake" and "names no firing" in record.message
+                and getattr(record, ARGUS_INCIDENT_ID, None) == incident_id]
+
+        if len(said) != times:
+            raise AssertionError(
+                f"Expected [{times}] warnings that the alert of [{incident_id}] names no "
+                f"firing, got {[record.message for record in caplog.records]}."
+            )
+
+        return True
 
     return assertion
 

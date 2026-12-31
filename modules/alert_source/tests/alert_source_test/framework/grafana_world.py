@@ -12,11 +12,13 @@ envelope of the first. The claim is written only where it is not the
 one a silence means, so an alert that says nothing about its rule is sent
 saying nothing. A delivery of resolutions alone is one resolved alert.
 
-A seed this writer cannot say is refused rather than written: references (a
-group key's hash and each firing are Grafana's own names, read off fields no
-`Reference` says how to fill), and stale keys without their count or a count
-without its keys (`a_grafana_payload` writes the count from the keys, so it
-says both or neither).
+An alert sent `As` one firing carries it as the alert's fingerprint, and the page's key
+as the group's, which is where Grafana says each.
+
+A seed this writer cannot say is refused rather than written: references (they are
+what the adapter makes of those two fields, never what Grafana sends), and stale keys
+without their count or a count without its keys (`a_grafana_payload` writes the count
+from the keys, so it says both or neither).
 
 How a delivery is signed (`http/hmac.go` in `grafana/alerting`): an HMAC-SHA256
 under the contact point's secret, in lower-case hex with nothing before it, over
@@ -34,7 +36,7 @@ from typing import Any
 
 from alert_source import OnlyResolved
 from alert_source.grafana import ALERTS, RESOLVED, SIGNATURE_HEADER, TIMESTAMP_SEPARATOR
-from alert_source_double import Sent
+from alert_source_double import As, Sent
 from core import to_iso
 from core.models import AlarmClaim, Alert
 
@@ -76,10 +78,12 @@ def as_grafana_sends(sent: Sent) -> bytes:
     }).encode()
 
 
-def _a_notification_of(sent: Alert) -> dict[str, Any]:
+def _a_notification_of(told: Alert | As) -> dict[str, Any]:
+    sent = told.alert if isinstance(told, As) else told
+
     if sent.references:
-        raise ValueError(f"the alert names references {sent.references}: Grafana's own "
-                         f"names are read off fields no reference says how to write")
+        raise ValueError(f"the alert names references {sent.references}: they are made of "
+                         f"what Grafana sends, and are not sent")
 
     if (sent.stale_entry_keys is None) != (sent.stale_entries_found is None):
         raise ValueError("stale keys and their count are written together: the builder "
@@ -94,5 +98,7 @@ def _a_notification_of(sent: Alert) -> dict[str, Any]:
         onset=to_iso(sent.stated_onset) if sent.stated_onset is not None else None,
         claim=None if sent.claim is AlarmClaim.A_SERIES_CONDITION else sent.claim,
         stale_entry_keys=sent.stale_entry_keys,
-        rule_uid=sent.rule
+        rule_uid=sent.rule,
+        fingerprint=told.firing if isinstance(told, As) else None,
+        group_key=told.paged_as if isinstance(told, As) else None
     )

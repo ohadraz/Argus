@@ -53,6 +53,15 @@ class AlertSource(Protocol):
         where another's can be: a delivery refused is not sent again, so refusing
         it whole would lose the others.
 
+        Each alert names two things among its `references`, both the sender's own:
+
+        - Every firing it is about (`ALERT_FIRING`), spelled alike in every reminder
+          of it and otherwise in every other firing. Without one, a reminder about an
+          incident Argus has ended opens another, to be investigated and acted on
+          again.
+        - Where the sender also pages, the key its page carries (`NOTIFICATION_KEY`).
+          Without it, a person who resolves the page ends no incident here.
+
         The bytes that arrived and the headers they came with, so a sender
         that signs its deliveries is verified over what it sent, before any of
         it is read. Raises `AlertUnverified` where the sender is believed only

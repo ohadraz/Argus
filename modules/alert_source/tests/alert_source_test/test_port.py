@@ -27,12 +27,19 @@ from alert_source.grafana import GrafanaAlerts, SignedGrafanaAlerts
 from alert_source_double import (
     AlertsAsArgusWrites,
     AlertsSignedAsArgusWrites,
+    As,
     Sent,
     a_delivery_of,
     headers_signing,
 )
-from argus_testkit import Assertion, Scenario, an_error_was_raised, attempting, the_answer_was
-from core.models import NOTIFICATION_KEY, AlarmClaim, Alert, Reference
+from argus_testkit import (
+    Assertion,
+    Scenario,
+    an_error_was_raised,
+    attempting,
+    the_answer_was,
+)
+from core.models import ALERT_FIRING, NOTIFICATION_KEY, AlarmClaim, Alert, Reference
 
 from alert_source_test.framework.grafana_world import as_grafana_sends, as_grafana_signs
 
@@ -62,6 +69,19 @@ AN_ALERT_OF_ANOTHER_SERVICE = Alert(service="another-service", alert_name="SomeA
 AN_ALERT_NAMING_A_REFERENCE = AN_ALERT_SAYING_LITTLE.model_copy(update={"references": (
     Reference(source="some-sender", kind=NOTIFICATION_KEY, value="some-key"),
 )})
+
+
+# A firing of its rule, as whoever sent it names it, and the key its page carries.
+SOME_FIRING = "some-firing"
+SOME_LATER_FIRING = "some-later-firing"
+SOME_PAGE = "some-page"
+
+AN_ALERT_OF_ONE_FIRING = As(AN_ALERT_SAYING_LITTLE, firing=SOME_FIRING, paged_as=SOME_PAGE)
+# The same firing an hour on: still that one, whatever the alert says of it by now.
+ITS_REMINDER = As(AN_ALERT_SAYING_LITTLE.model_copy(update={"summary": "Still going on"}),
+                  firing=SOME_FIRING, paged_as=SOME_PAGE)
+A_LATER_FIRING_OF_ITS_RULE = As(AN_ALERT_SAYING_LITTLE, firing=SOME_LATER_FIRING,
+                                paged_as=SOME_PAGE)
 
 
 @dataclass(frozen=True)
@@ -137,6 +157,41 @@ def test_a_delivery_about_several_services_is_an_alert_for_each_in_the_order_sen
         .given(delivery := sender.writes(several)) \
         .when(lambda: sender.source.parse_delivery(delivery, DONT_CARE_HEADERS)) \
         .then(the_answer_was(several))
+
+
+@pytest.mark.unit
+@EVERY_SENDER
+@pytest.mark.parametrize("kind", [
+    pytest.param(ALERT_FIRING, id="the-firing"),
+    pytest.param(NOTIFICATION_KEY, id="the-page-s-key")
+])
+def test_an_alert_is_named_and_its_reminder_named_the_same(sender: _Sender, kind: str) -> None:
+    # Without the firing, a reminder of an incident Argus has ended opens another, to
+    # be investigated and acted on again. Without the page's key, a person who resolves
+    # the page ends no incident here.
+    Scenario() \
+        .given(
+            told := sender.source.parse_delivery(sender.writes(AN_ALERT_OF_ONE_FIRING),
+                                                 DONT_CARE_HEADERS),
+            a_reminder := sender.writes(ITS_REMINDER)
+        ) \
+        .when(lambda: sender.source.parse_delivery(a_reminder, DONT_CARE_HEADERS)) \
+        .then(_it_is_named_as_it_was_in(told, kind=kind))
+
+
+@pytest.mark.unit
+@EVERY_SENDER
+def test_a_later_firing_is_named_as_no_earlier_one_was(sender: _Sender) -> None:
+    # Named alike, a rule that fired again a week on would be taken for a reminder of
+    # the incident that ended, and nobody would look.
+    Scenario() \
+        .given(
+            told := sender.source.parse_delivery(sender.writes(AN_ALERT_OF_ONE_FIRING),
+                                                 DONT_CARE_HEADERS),
+            a_later_firing := sender.writes(A_LATER_FIRING_OF_ITS_RULE)
+        ) \
+        .when(lambda: sender.source.parse_delivery(a_later_firing, DONT_CARE_HEADERS)) \
+        .then(_it_names_a_firing_that_is_none_of(told))
 
 
 @pytest.mark.unit
@@ -282,6 +337,49 @@ def test_what_a_row_cannot_say_is_refused_as_the_suite_s_mistake(
     Scenario() \
         .when(attempting(asked)) \
         .then(an_error_was_raised(ValueError))
+
+
+def _the_names_in(delivery: tuple[Alert, ...] | OnlyResolved, kind: str) -> set[str]:
+    """What the alerts of one delivery are named, by one kind of name."""
+    if isinstance(delivery, OnlyResolved):
+        return set()
+
+    return {reference.value for alert in delivery for reference in alert.references
+            if reference.kind == kind}
+
+
+def _it_is_named_as_it_was_in(
+    told: tuple[Alert, ...] | OnlyResolved, *, kind: str
+) -> Assertion[tuple[Alert, ...] | OnlyResolved]:
+    def assertion(reminder: tuple[Alert, ...] | OnlyResolved) -> bool:
+        first, again = _the_names_in(told, kind), _the_names_in(reminder, kind)
+
+        if not first or again != first:
+            raise AssertionError(
+                f"Expected an alert to carry a [{kind}] and its reminder the same, got "
+                f"{sorted(first)} and then {sorted(again)}."
+            )
+
+        return True
+
+    return assertion
+
+
+def _it_names_a_firing_that_is_none_of(
+    told: tuple[Alert, ...] | OnlyResolved
+) -> Assertion[tuple[Alert, ...] | OnlyResolved]:
+    def assertion(later: tuple[Alert, ...] | OnlyResolved) -> bool:
+        first, second = _the_names_in(told, ALERT_FIRING), _the_names_in(later, ALERT_FIRING)
+
+        if not second or second & first:
+            raise AssertionError(
+                f"Expected a later firing to be named, and as no earlier one was, got "
+                f"{sorted(first)} and then {sorted(second)}."
+            )
+
+        return True
+
+    return assertion
 
 
 def _it_was_refused_exactly_where(*, verified: bool) -> Assertion[Exception | None]:
