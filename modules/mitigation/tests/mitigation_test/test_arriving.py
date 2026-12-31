@@ -1,7 +1,7 @@
 """The looks a change is waited for with: when they are taken, and what ends them.
 
 A change made and a change put back are waited for alike, so nothing here says which.
-What each caller makes of the ending is `test_watching.py`'s and `test_putting_back.py`'s.
+What each caller makes of the ending is `watching/test_watching.py`'s and `test_putting_back.py`'s.
 """
 
 from __future__ import annotations

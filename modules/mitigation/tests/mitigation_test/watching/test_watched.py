@@ -4,7 +4,7 @@ import pytest
 from argus_testkit import Scenario, the_answer_was
 from core import new_id
 from mitigation import Action, IncidentWaitedOn
-from mitigation.waiting import Watched
+from mitigation.watching import Watched
 
 from mitigation_test.framework.builders import (
     ACTION_TIME,

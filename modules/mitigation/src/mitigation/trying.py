@@ -3,7 +3,7 @@
 
 The mutating half of the Mitigator. `actions.py` decides what to do without
 touching anything; `Mitigator` performs it, hands the verification wait to
-`watching.py`, and puts the change back where the wait refutes the hypothesis
+`watching`, and puts the change back where the wait refutes the hypothesis
 it was taken on.
 """
 
@@ -61,8 +61,13 @@ from mitigation.kinds import (
 from mitigation.settings import MitigationSettings
 from mitigation.still_standing import whether_it_still_stands, why_it_is_a_person_s
 from mitigation.tier_ports import MetricsFetcher, PerformingWrites, RuleReader
-from mitigation.waiting import IncidentWaitedOn, Watched, WatchingWith
-from mitigation.watching import Settled, what_watching_the_service_settled
+from mitigation.watching import (
+    IncidentWaitedOn,
+    Settled,
+    Watched,
+    WatchingWith,
+    what_watching_the_service_settled,
+)
 
 __all__ = ["ChangeMade", "Mitigator", "NobodyCanSay", "PutBackOwed", "UndoChange",
            "WatchTheService", "stopped_before_it_was_taken"]

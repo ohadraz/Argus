@@ -1,7 +1,7 @@
 """Waiting for a change to reach the service: the looks, and what ends them.
 
 A change made and a change put back are waited for alike, and each caller says what
-the ending means for it - `watching.py` for the change an attempt is judging,
+the ending means for it - `watching` for the change an attempt is judging,
 `putting_back.py` for a refuted one put back. What a look answers (`Arrival`), and what
 is asked for one (`HasArrived`), are here too; which one a kind of action waits for is
 `kinds`'s to say.

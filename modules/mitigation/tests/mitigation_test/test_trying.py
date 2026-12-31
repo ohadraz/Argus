@@ -52,8 +52,7 @@ from mitigation.kinds import (
 from mitigation.settings import MitigationSettings
 from mitigation.tier_ports import MetricsFetcher, PerformingWrites, RuleReader
 from mitigation.trying import UndoChange, WatchTheService
-from mitigation.waiting import Watched, WatchingWith
-from mitigation.watching import Settled
+from mitigation.watching import Settled, Watched, WatchingWith
 from mitigation_contract import (
     AUTOSCALER_PINS,
     DEPLOYMENT_PLATFORM,

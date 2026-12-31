@@ -1,8 +1,8 @@
 """What the verification wait is handed: what it watches, and what it watches it with
 (spec §7.3).
 
-`trying.py` builds both and `watching.py` waits by them, so they are neither's: each is
-named by the two modules, and `watching.py` is imported by the other.
+`mitigation.trying` builds both and the wait is made by them. They stand apart from the wait
+because its judges, which it imports, are handed them too.
 """
 
 from __future__ import annotations
@@ -21,8 +21,6 @@ from mitigation.actions import Action
 from mitigation.arriving import HasArrived
 from mitigation.settings import MitigationSettings
 from mitigation.tier_ports import MetricsFetcher, RuleReader
-
-__all__ = ["IncidentWaitedOn", "Watched", "WatchingWith"]
 
 
 @dataclass(frozen=True, kw_only=True)
