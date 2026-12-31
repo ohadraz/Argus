@@ -40,7 +40,9 @@ from evidence_contract import (
     FileRead,
     FileStatus,
     FlagChange,
+    Ownership,
     RecordedPlacement,
+    ServiceDependency,
     Side,
 )
 from investigation_contract import (
@@ -833,7 +835,7 @@ def test_the_circumstances_carry_the_alerts_addresses_beside_the_rounds_historie
         .when(lambda: the_circumstances(
             an_alert_naming_entries, some_flag_changes, some_deployments, None,
             deployment_changes={}, onset=None,
-            minutes_since_the_onset=MinutesSinceTheOnset.READ
+            minutes_since_the_onset=MinutesSinceTheOnset.READ, dependencies=[]
         )) \
         .then(_the_circumstances_carry(
             service=SOME_SERVICE,
@@ -855,7 +857,7 @@ def test_a_flag_history_nobody_could_read_is_carried_as_none() -> None:
         ) \
         .when(lambda: the_circumstances(
             an_alert, None, some_deployments, None, deployment_changes={}, onset=None,
-            minutes_since_the_onset=MinutesSinceTheOnset.READ
+            minutes_since_the_onset=MinutesSinceTheOnset.READ, dependencies=[]
         )) \
         .then(_the_circumstances_carry(
             service=SOME_SERVICE,
@@ -877,7 +879,7 @@ def test_an_alert_naming_no_entries_carries_none_and_an_unread_platform_is_said_
         ) \
         .when(lambda: the_circumstances(
             an_alert_naming_no_entries, [], None, None, deployment_changes={}, onset=None,
-            minutes_since_the_onset=MinutesSinceTheOnset.READ
+            minutes_since_the_onset=MinutesSinceTheOnset.READ, dependencies=[]
         )) \
         .then(_the_circumstances_carry(
             service=SOME_SERVICE,
@@ -904,7 +906,7 @@ def test_the_circumstances_carry_the_placement_the_round_recorded() -> None:
             the_placement_recorded,
             deployment_changes={},
             onset=None,
-            minutes_since_the_onset=MinutesSinceTheOnset.READ
+            minutes_since_the_onset=MinutesSinceTheOnset.READ, dependencies=[]
         )) \
         .then(_the_circumstances_hold_the_placement(the_placement_recorded))
 
@@ -928,9 +930,26 @@ def test_the_circumstances_carry_the_diffs_read_and_when_the_incident_began() ->
         .when(lambda: the_circumstances(
             Alert(service=SOME_SERVICE, alert_name=DONT_CARE_ALERT_NAME), [], None, None,
             deployment_changes=what_was_read, onset=the_onset,
-            minutes_since_the_onset=MinutesSinceTheOnset.READ
+            minutes_since_the_onset=MinutesSinceTheOnset.READ, dependencies=[]
         )) \
         .then(_the_circumstances_hold(what_was_read, datetime(2026, 9, 10, 9, 12, tzinfo=UTC)))
+
+
+@pytest.mark.unit
+def test_the_circumstances_carry_what_the_register_lists() -> None:
+    # What a dependency the investigation blamed is addressed from.
+    what_it_lists = [ServiceDependency(name="io-pricing", purpose="dont care",
+                                       host="pricing.io-internal.svc", owner="dont-care-team",
+                                       ownership=Ownership.INTERNAL)]
+
+    Scenario() \
+        .given(what_it_lists) \
+        .when(lambda: the_circumstances(
+            Alert(service=SOME_SERVICE, alert_name=DONT_CARE_ALERT_NAME), [], None, None,
+            deployment_changes={}, onset=None,
+            minutes_since_the_onset=MinutesSinceTheOnset.READ, dependencies=what_it_lists
+        ).dependencies) \
+        .then(the_answer_was(what_it_lists))
 
 
 @pytest.mark.unit
@@ -945,7 +964,7 @@ def test_a_placement_nobody_could_read_is_carried_as_none() -> None:
         ) \
         .when(lambda: the_circumstances(
             dont_care_alert, [], None, None, deployment_changes={}, onset=None,
-            minutes_since_the_onset=MinutesSinceTheOnset.READ
+            minutes_since_the_onset=MinutesSinceTheOnset.READ, dependencies=[]
         )) \
         .then(_the_circumstances_hold_the_placement(None))
 
@@ -967,7 +986,8 @@ def test_the_circumstances_say_whether_the_readings_stop_at_the_onset(
         ) \
         .when(lambda: the_circumstances(
             Alert(service=SOME_SERVICE, alert_name=DONT_CARE_ALERT_NAME), [], None, None,
-            deployment_changes={}, onset=the_onset, minutes_since_the_onset=minutes
+            deployment_changes={}, onset=the_onset, minutes_since_the_onset=minutes,
+            dependencies=[]
         ).readings_stop_at_the_onset) \
         .then(the_answer_was(they_stop))
 

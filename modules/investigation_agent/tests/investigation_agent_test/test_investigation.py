@@ -2564,6 +2564,73 @@ def test_two_upstream_failures_naming_no_dependency_are_each_sent_back() -> None
 
 
 @pytest.mark.unit
+@pytest.mark.parametrize("naming_none", [None, "", " "], ids=["null", "empty", "blank"])
+def test_a_failure_of_one_of_our_own_naming_no_service_is_sent_back(
+        naming_none: str | None) -> None:
+    # The service is what the restart is addressed to. Taken without one, the candidate
+    # is refused for want of anything to do, and the incident goes to a person with the
+    # mitigation in reach.
+    some_dependency = "io-pricing"
+    investigation = an_investigation(a_model_that_says(
+        a_turn_answering(an_explanation(failure_mode=INTERNAL, faulting_service=naming_none)),
+        a_turn_answering(an_explanation(failure_mode=INTERNAL, faulting_service=some_dependency))
+    ))
+
+    Scenario() \
+        .given(calling(investigation.metrics_showed(a_window_that_starts_calm()))) \
+        .when(lambda: investigation.investigate()) \
+        .then(all_of(
+            _the_model_was_asked(investigation.model, times=2),
+            _what_the_model_saw_on_turn(
+                investigation.model, turn=1,
+                mentions="the name the service register lists it under"
+            ),
+            _the_service_at_fault_is(some_dependency)
+        ))
+
+
+@pytest.mark.unit
+def test_two_failures_of_our_own_naming_no_service_are_each_sent_back() -> None:
+    names_none = "blames one of our own dependencies and names none"
+    investigation = an_investigation(a_model_that_says(
+        a_turn_answering(an_explanation(failure_mode=INTERNAL),
+                         an_explanation(failure_mode=INTERNAL, faulting_service="io-pricing"),
+                         an_explanation(failure_mode=INTERNAL)),
+        a_turn_answering(an_explanation())
+    ))
+
+    Scenario() \
+        .given(calling(investigation.metrics_showed(a_window_that_starts_calm()))) \
+        .when(lambda: investigation.investigate()) \
+        .then(all_of(
+            _the_model_was_asked(investigation.model, times=2),
+            _what_the_model_saw_on_turn(
+                investigation.model, turn=1,
+                mentions=f"not taken: explanation 1 {names_none}; explanation 3 {names_none}."
+            )
+        ))
+
+
+@pytest.mark.unit
+def test_a_service_the_register_may_not_list_is_the_gate_s_to_refuse() -> None:
+    # What is sent back is a service left out. Whether the one named is ours to touch is
+    # asked where it would be touched.
+    some_name_nobody_listed = "io-billing"
+    investigation = an_investigation(a_model_that_says(
+        a_turn_answering(an_explanation(failure_mode=INTERNAL,
+                                        faulting_service=some_name_nobody_listed))
+    ))
+
+    Scenario() \
+        .given(calling(investigation.metrics_showed(a_window_that_starts_calm()))) \
+        .when(lambda: investigation.investigate()) \
+        .then(all_of(
+            _the_model_was_asked(investigation.model, times=1),
+            _the_service_at_fault_is(some_name_nobody_listed)
+        ))
+
+
+@pytest.mark.unit
 def test_an_answer_naming_no_explanation_is_sent_back() -> None:
     # "Never empty" was asked of the model and enforced by nothing: an answer
     # of no explanations ended the investigation with no candidate, and the
@@ -2695,6 +2762,28 @@ def test_an_upstream_failure_naming_none_on_the_last_turn_does_not_cost_the_answ
 
 
 @pytest.mark.unit
+def test_a_failure_of_our_own_naming_none_on_the_last_turn_does_not_cost_the_answer() -> None:
+    # As an upstream one is: what was read still names the kind of failure, and nothing
+    # is restarted for it.
+    two_calls = 2
+    investigation = an_investigation(
+        a_model_that_says(
+            a_turn_calling(LOGS_TOOL, {WINDOW_START_ARG: "2026-08-20T10:30:00Z"}),
+            a_turn_answering(an_explanation(failure_mode=INTERNAL))
+        ),
+        budget=a_budget(tool_calls=two_calls)
+    )
+
+    Scenario() \
+        .given(calling(investigation.metrics_showed(a_window_that_starts_calm()))) \
+        .when(lambda: investigation.investigate()) \
+        .then(all_of(
+            _the_model_was_asked(investigation.model, times=2),
+            _the_service_at_fault_is(None)
+        ))
+
+
+@pytest.mark.unit
 @pytest.mark.parametrize(
     "a_turn_naming_no_cause",
     [
@@ -2818,16 +2907,18 @@ def test_an_answer_sent_back_asks_for_the_lead_weighed_beside_it_to_be_weighed_a
         ))
 
 
-# A subject worded as a description rather than as one name, and an upstream
-# failure that names no dependency - each an answer refused on its own.
+# A subject worded as a description rather than as one name, an upstream failure that
+# names no dependency, and one of our own that names no service - each an answer refused
+# on its own.
 LOOSELY_WORDED = "metrics port name"
 UPSTREAM = FailureMode.UPSTREAM_DEPENDENCY_FAILURE.value
+INTERNAL = FailureMode.INTERNAL_DEPENDENCY_FAILURE.value
 # The id the answer sent back is called with, so its reply can be found.
 THE_ANSWER_SENT_BACK = "toolu_answer_sent_back"
 
 # The refusals the model is sent back, whole and in its own words, restated
 # rather than imported for the reason the bounds above are: these are what the
-# model has to act on. The first goes back as it is; the other two are told the
+# model has to act on. The first goes back as it is; the others are told the
 # answer is taken only with the lead weighed beside it.
 THE_REFUSAL_FOR_A_LEAD_UNWEIGHED = (
     f"that answer was not taken: L1 not weighed in this turn. Call {WEIGH_TOOL} for "
@@ -2844,6 +2935,11 @@ THE_REFUSAL_FOR_NO_DEPENDENCY_NAMED = (
     f"or its host as the service register lists it. Call {ANSWER_TOOL} again. Send it "
     f"again in the turn you weigh L1 in."
 )
+THE_REFUSAL_FOR_NO_SERVICE_NAMED = (
+    f"that answer was not taken: explanation 1 blames one of our own dependencies and names "
+    f"none. The faulting service of such a failure is the name the service register lists it "
+    f"under. Call {ANSWER_TOOL} again. Send it again in the turn you weigh L1 in."
+)
 
 
 @pytest.mark.unit
@@ -2859,18 +2955,21 @@ THE_REFUSAL_FOR_NO_DEPENDENCY_NAMED = (
         ([an_explanation(subject=LOOSELY_WORDED),
           an_explanation(failure_mode=UPSTREAM, subject=None)], True,
          THE_REFUSAL_FOR_A_LOOSE_SUBJECT),
-        ([an_explanation(failure_mode=UPSTREAM, subject=None)], True,
-         THE_REFUSAL_FOR_NO_DEPENDENCY_NAMED)
+        ([an_explanation(failure_mode=UPSTREAM, subject=None),
+          an_explanation(failure_mode=INTERNAL)], True,
+         THE_REFUSAL_FOR_NO_DEPENDENCY_NAMED),
+        ([an_explanation(failure_mode=INTERNAL)], True, THE_REFUSAL_FOR_NO_SERVICE_NAMED)
     ],
     ids=["a-lead-unweighed-and-a-loose-subject", "a-loose-subject-and-no-dependency-named",
-         "no-dependency-named"]
+         "no-dependency-named-and-no-service-named", "no-service-named"]
 )
 def test_an_answer_failing_more_than_one_check_is_sent_back_for_the_first(
     explanations: list[dict[str, Any]], *, weighed_beside: bool, refused_with: str
 ) -> None:
     # One refusal per answer, and which one is the model's next turn: a lead
     # unweighed first, then a subject worded loosely, then an upstream failure
-    # naming no dependency. Each refusal is said whole, so what is added to it
+    # naming no dependency, then one of our own naming no service. Each refusal is said
+    # whole, so what is added to it
     # - the ask to weigh the lead beside the next answer, or nothing - is
     # pinned with it.
     investigation = an_investigation(a_model_that_says(
@@ -2897,6 +2996,7 @@ NO_EXPLANATION = "no_explanation"
 LEAD_UNWEIGHED = "lead_unweighed"
 SUBJECT_NAMED_LOOSELY = "subject_named_loosely"
 DEPENDENCY_UNNAMED = "dependency_unnamed"
+FAULTING_SERVICE_UNNAMED = "faulting_service_unnamed"
 
 
 @pytest.mark.unit
@@ -2912,10 +3012,12 @@ DEPENDENCY_UNNAMED = "dependency_unnamed"
         (lambda: a_turn_answering(an_explanation(subject=LOOSELY_WORDED)), [],
          SUBJECT_NAMED_LOOSELY),
         (lambda: a_turn_answering(an_explanation(failure_mode=UPSTREAM, subject=None)), [],
-         DEPENDENCY_UNNAMED)
+         DEPENDENCY_UNNAMED),
+        (lambda: a_turn_answering(an_explanation(failure_mode=INTERNAL)), [],
+         FAULTING_SERVICE_UNNAMED)
     ],
     ids=["given-more-than-once", "unreadable", "no-explanation", "a-lead-unweighed",
-         "a-loose-subject", "no-dependency-named"]
+         "a-loose-subject", "no-dependency-named", "no-service-named"]
 )
 def test_an_answer_sent_back_is_logged_and_counted_under_the_check_that_sent_it_back(
     refused: Callable[[], Turn],
@@ -4105,6 +4207,20 @@ def _the_first_turn_was_answered_for(model: Mock, call_ids: list[str]) -> Assert
             raise AssertionError(
                 f"Expected results for the calls {call_ids}, got results for {answered}."
             )
+
+        return True
+
+    return assertion
+
+
+def _the_service_at_fault_is(expected: str | None) -> Assertion[Findings]:
+    """The service the first candidate says the fault is in."""
+    def assertion(findings: Findings) -> bool:
+        named = findings.candidates[0].faulting_service
+
+        if named != expected:
+            raise AssertionError(f"Expected the service at fault to be [{expected}], got "
+                                 f"[{named}].")
 
         return True
 

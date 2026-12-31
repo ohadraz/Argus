@@ -17,8 +17,22 @@ was.
 from __future__ import annotations
 
 import pytest
-from argus_testkit import Assertion, Scenario, all_of
-from evidence_contract import Ownership, ServiceDependency
+from argus_testkit import Assertion, Scenario, all_of, the_answer_was
+from evidence_contract import Ownership, ServiceDependency, the_entries_named
+
+
+def an_entry(name: str, host: str) -> ServiceDependency:
+    return ServiceDependency(name=name, purpose="dont care", host=host, owner="dont-care-team",
+                             ownership=Ownership.INTERNAL)
+
+
+PRICING = an_entry("io-pricing", host="pricing.io-internal.svc")
+# Two at one address, as two of a provider's products are.
+PAYMENTS = an_entry("kuki-pay", host="api.kuki.example")
+REFUNDS = an_entry("kuki-refunds", host="api.kuki.example")
+# One whose name is where another is reached.
+NAMED_AS_A_HOST = an_entry("api.kuki.example", host="tuki.example")
+SOME_REGISTER = [PAYMENTS, PRICING, REFUNDS]
 
 
 def a_dependency(ownership: str) -> ServiceDependency:
@@ -77,6 +91,28 @@ def test_an_ownership_nobody_here_declared_is_not_read_as_permission() -> None:
             _it_is_a_word_argus_knows(expected=False),
             _the_word_the_register_used_survives("shared-with-a-partner")
         ))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("name", "register", "found"), [
+    pytest.param("io-pricing", SOME_REGISTER, [PRICING], id="by-name"),
+    pytest.param("IO-Pricing", SOME_REGISTER, [PRICING], id="by-name-in-any-case"),
+    pytest.param("pricing.io-internal.svc", SOME_REGISTER, [PRICING], id="by-host"),
+    pytest.param("Pricing.IO-Internal.svc", SOME_REGISTER, [PRICING], id="by-host-in-any-case"),
+    pytest.param("api.kuki.example", SOME_REGISTER, [PAYMENTS, REFUNDS], id="two-at-one-host"),
+    pytest.param("api.kuki.example", [PAYMENTS, NAMED_AS_A_HOST], [NAMED_AS_A_HOST],
+                 id="a-name-before-a-host"),
+    pytest.param("pricing", SOME_REGISTER, [], id="a-part-of-a-name"),
+    pytest.param("io-pricing", [], [], id="an-empty-register")
+])
+def test_a_service_is_found_by_its_name_or_its_host_in_any_case(
+        name: str, register: list[ServiceDependency], found: list[ServiceDependency]) -> None:
+    # Every entry the name fits, so that what two mean is the caller's to say: a restart is
+    # sent to neither of two services, and a person can be told whom to ask first.
+    Scenario() \
+        .given(name) \
+        .when(lambda: the_entries_named(name, register)) \
+        .then(the_answer_was(found))
 
 
 def _it_is_ours(*, expected: bool) -> Assertion[ServiceDependency]:

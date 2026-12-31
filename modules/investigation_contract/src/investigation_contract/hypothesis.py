@@ -149,10 +149,11 @@ class Hypothesis(BaseModel):
         The reverse is legitimate and deliberately allowed, and it is allowed
         more pointedly here than for a subject: a hypothesis determining an
         internal dependency's failure and naming no service is a bad answer that
-        the record has to keep as it was given. Where that becomes a refusal is
-        the mitigation, which has the whole incident in view and can say that no
-        action could be identified - a validator rejecting it here would throw
-        away the evidence of how the investigation actually went.
+        the record has to keep as it was given. The Investigator sends it back
+        while it has a turn left, and on the last one it is taken as it stands:
+        the mitigation then says that no action could be identified. A validator
+        rejecting it here would throw away the evidence of how the investigation
+        actually went.
         """
         if self.faulting_service is not None and self.failure_mode is None:
             raise ValueError(

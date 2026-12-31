@@ -53,7 +53,7 @@ from collections.abc import Sequence
 from collections.abc import Set as AbstractSet
 from typing import Final, NoReturn, final, override
 
-from evidence_contract import ServiceDependency
+from evidence_contract import ServiceDependency, the_entries_named
 from mitigation_contract import (
     DISCARD_CACHE_ENTRIES,
     PIN_AUTOSCALER,
@@ -225,9 +225,12 @@ def is_within_reach(action: Action,
     Within reach is the alerting service itself, always - Argus has been
     restarting and rolling that one back since before there was a register, and
     making it conditional on a document somebody maintains would let a stale
-    entry withdraw an authority nobody meant to withdraw. Otherwise it is a
-    dependency the register lists for that service *and* marks as the
-    organisation's own.
+    entry withdraw an authority nobody meant to withdraw. Otherwise it is the one
+    service the register lists for that one under that name or at that host, *and*
+    marks as the organisation's own. A service may have several entries, one for each
+    host it is called at or each thing it is called for: it is still one, and within
+    reach where every one of them says it is ours. Entries that disagree do not say
+    whose it is.
 
     Everything else is refused, and the refusal is the restrictive direction on
     purpose: an estate is not a thing to guess at, because something somewhere
@@ -241,7 +244,6 @@ def is_within_reach(action: Action,
     if addressed_to is None or addressed_to == alerting_service:
         return True
 
-    return any(
-        dependency.name == addressed_to and dependency.is_ours
-        for dependency in dependencies
-    )
+    named = the_entries_named(addressed_to, dependencies)
+
+    return len({entry.name for entry in named}) == 1 and all(entry.is_ours for entry in named)

@@ -93,6 +93,7 @@ from evidence_contract.rollout import (
 from evidence_contract.service_dependency import (
     Ownership,
     ServiceDependency,
+    the_entries_named,
 )
 from evidence_contract.service_scaling import ServiceScaling
 from evidence_contract.tier_contract import READ_TIER_CONTRACT
@@ -164,6 +165,7 @@ __all__ = [
     "flag_state_name",
     "memory_was_read_throughout",
     "the_changed_file_it_names",
+    "the_entries_named",
     "the_identity_of_change",
     "the_switches_among"
 ]

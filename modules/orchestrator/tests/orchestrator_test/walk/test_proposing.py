@@ -23,13 +23,13 @@ what the answer can be worked out from - and the node holds the alert.
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 
 import pytest
 from argus_testkit import Assertion, Scenario, all_of
 from core import parse_iso
 from core.models import Alert, IncidentStatus
-from evidence_contract import FlagChange, RecordedFlagChange
+from evidence_contract import FlagChange, Ownership, RecordedFlagChange, ServiceDependency
 from investigation_contract import Evidence, FailureMode, Hypothesis
 from mitigation_contract import (
     DiscardCacheEntries,
@@ -92,6 +92,26 @@ def test_the_proposal_node_proposes_nothing_when_the_provider_could_not_be_read(
         ) \
         .when(lambda: mitigation_proposal_node(a_mitigating_incident)) \
         .then(_nothing_was_proposed())
+
+
+@pytest.mark.unit
+def test_a_dependency_is_restarted_by_the_name_the_round_s_register_gives_it() -> None:
+    a_dependency = ServiceDependency(name="io-pricing", purpose="dont care",
+                                     host="pricing.io-internal.svc", owner="dont-care-team",
+                                     ownership=Ownership.INTERNAL)
+
+    Scenario() \
+        .given(
+            blaming_it_by_its_host := _a_mitigating_incident(
+                read_from_the_provider=[],
+                about=lambda incident_id: a_determined_hypothesis(
+                    incident_id, failure_mode=FailureMode.INTERNAL_DEPENDENCY_FAILURE
+                ).model_copy(update={"faulting_service": a_dependency.host}),
+                listing=[a_dependency]
+            )
+        ) \
+        .when(lambda: mitigation_proposal_node(blaming_it_by_its_host)) \
+        .then(_the_proposed_action_restarts(a_dependency.name))
 
 
 @pytest.mark.unit
@@ -216,7 +236,8 @@ def _a_leak_nobody_has_words_for(incident_id: str) -> Hypothesis:
 
 def _a_mitigating_incident(
     read_from_the_provider: list[RecordedFlagChange] | None,
-    about: Callable[[str], Hypothesis] = a_determined_hypothesis
+    about: Callable[[str], Hypothesis] = a_determined_hypothesis,
+    listing: Sequence[ServiceDependency] = ()
 ) -> IncidentState:
     some_alert = Alert(service=SOME_SERVICE, alert_name="HighErrorRate")
     state = an_incident_state(some_alert, IncidentStatus.MITIGATING)
@@ -224,7 +245,8 @@ def _a_mitigating_incident(
     return state.model_copy(
         update={
             "cursor": CandidateCursor(hypothesis=about(state.incident_id)),
-            "evidence": RoundEvidence(flag_changes=read_from_the_provider)
+            "evidence": RoundEvidence(flag_changes=read_from_the_provider,
+                                      dependencies=list(listing))
         }
     )
 

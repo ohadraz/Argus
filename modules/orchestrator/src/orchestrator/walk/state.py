@@ -543,7 +543,8 @@ def the_circumstances_of(state: IncidentState) -> Circumstances:
         state.alert, state.evidence.flag_changes, state.evidence.deployments,
         state.evidence.placement,
         deployment_changes=state.history.deployment_changes, onset=state.history.onset,
-        minutes_since_the_onset=state.evidence.minutes_since_the_onset
+        minutes_since_the_onset=state.evidence.minutes_since_the_onset,
+        dependencies=state.evidence.dependencies
     )
 
 

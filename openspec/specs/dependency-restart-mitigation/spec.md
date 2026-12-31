@@ -61,11 +61,29 @@ the hypothesis names, not the service the alert names. No new kind of action
 SHALL be introduced for it: a restart already carries the service it addresses,
 and what is new is where that service comes from.
 
+The service SHALL be looked up in what the register lists for the alerting service, by
+its name first and then by its host, in whatever case it is written, and the restart
+SHALL be addressed by the name the register lists it under. A service MAY have several
+entries, one for each host it is called at or each thing it is called for, and SHALL be
+one service all the same, which Argus may touch where every one of them marks it as the
+organisation's own. A name that fits no entry, or the entries of more than one service,
+SHALL be kept as it was given, and SHALL be refused as outside what Argus may touch.
+
 #### Scenario: The dependency is restarted rather than the alerting service
 - **GIVEN** a confirmed hypothesis naming a dependency of the alerting service
 - **WHEN** the mitigation is taken
 - **THEN** the restart is addressed to the dependency, and the alerting service
   is not restarted
+
+#### Scenario: A dependency named by its host is addressed by its name
+- **GIVEN** a hypothesis naming a dependency by its host, or by its name in another case
+- **WHEN** an action is proposed for it
+- **THEN** the restart is addressed by the name the register lists that dependency under
+
+#### Scenario: A dependency listed at two hosts is one dependency
+- **GIVEN** a register listing one of the organisation's own services twice, at two hosts
+- **WHEN** a hypothesis names that service, by its name or by either host
+- **THEN** the restart is addressed by its name, and is within what Argus may touch
 
 #### Scenario: The account says which service was restarted
 - **WHEN** a restart of a dependency is announced and recorded

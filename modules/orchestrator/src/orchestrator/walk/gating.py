@@ -6,7 +6,7 @@ import logging
 from collections.abc import Callable, Sequence
 from functools import partial
 
-from evidence_contract import ServiceDependency
+from evidence_contract import ServiceDependency, the_entries_named
 from incident_events import (
     ActionRecommended,
     ActionRefused,
@@ -276,20 +276,15 @@ def _the_entry_blamed(hypothesis: Hypothesis | None,
     """The register's entry for the service a candidate blames, where it is
     another company's - or `None` where the register lists no such service.
 
-    By its name or its host, whatever case the model wrote it in: the subject
-    is the model's choice, and one draw names "io-pay" where another names
-    "api.io-pay.example". An entry the register marks as ours is not this:
-    the refusal says the failure is another company's, and naming one of our
-    own services beside it would contradict it.
+    The first of several, since any of them says whom to ask. An entry the register
+    marks as ours is not this: the refusal says the failure is another company's, and
+    naming one of our own services beside it would contradict it.
     """
     if hypothesis is None or hypothesis.subject is None:
         return None
 
-    blamed = hypothesis.subject.casefold()
-
-    return next((entry for entry in dependencies
-                 if not entry.is_ours
-                 and blamed in (entry.name.casefold(), entry.host.casefold())), None)
+    return next((entry for entry in the_entries_named(hypothesis.subject, dependencies)
+                 if not entry.is_ours), None)
 
 
 def _why_the_action_cannot_proceed(action: Action | None,

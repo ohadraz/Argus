@@ -19,6 +19,7 @@ with a vendor. It is recorded, by a person, and looked up.
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from enum import StrEnum
 
 from pydantic import BaseModel
@@ -107,3 +108,20 @@ class ServiceDependency(BaseModel):
         somebody else's service.
         """
         return self.ownership in set(Ownership)
+
+
+def the_entries_named(name: str,
+                      register: Sequence[ServiceDependency]) -> list[ServiceDependency]:
+    """The entries of `register` that `name` is the name of, or where it is no entry's, the
+    ones it is the host of - in the register's order, whatever case it is written in.
+
+    A name an investigation gives is a model's spelling of one: "io-pay" in one draw and
+    "api.io-pay.example" in another. Several are answered where several fit, since one
+    service can have an entry for each host it is called at and two services can sit behind
+    one host, and what that means is the caller's to say: an action is aimed at one service
+    or at none.
+    """
+    sought = name.casefold()
+
+    return ([entry for entry in register if entry.name.casefold() == sought]
+            or [entry for entry in register if entry.host.casefold() == sought])

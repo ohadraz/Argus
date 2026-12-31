@@ -1068,6 +1068,34 @@ def test_a_later_round_does_not_restart_a_service_it_already_restarted(
 
 
 @pytest.mark.unit
+def test_a_later_round_does_not_restart_a_dependency_it_restarted_under_another_spelling(
+    investigate: MagicMock
+) -> None:
+    # Named this time by its host. The register this round read says it is the one that was
+    # restarted, and restarting it again would answer nothing.
+    [the_dependency] = WHAT_THE_REGISTER_LISTS
+    a_round_after_the_restart = _an_investigating_incident().model_copy(
+        update={"history": WhatWasLearnt(
+            attempts=[_an_attempt_to(restarting(the_dependency.name))]
+        )}
+    )
+    the_same_one_by_its_host = a_determined_hypothesis(
+        a_round_after_the_restart.incident_id,
+        failure_mode=FailureMode.INTERNAL_DEPENDENCY_FAILURE
+    ).model_copy(update={"faulting_service": the_dependency.host})
+
+    Scenario() \
+        .given(
+            calling(lambda: _the_investigation_returned(investigate, the_same_one_by_its_host))
+        ) \
+        .when(
+            lambda: investigator_node(a_round_after_the_restart, investigate=investigate,
+                                      **_run_with())
+        ) \
+        .then(_the_round_spent_the_list())
+
+
+@pytest.mark.unit
 def test_a_round_that_spent_the_list_says_so_in_the_walks_words(investigate: MagicMock) -> None:
     # The move it leads to is the one the walk makes when it runs out of
     # candidates, for the same reason, so it is said in the same words. Said as

@@ -9,6 +9,7 @@ from evidence_contract import (
     DeploymentChanges,
     RecordedFlagChange,
     RecordedPlacement,
+    ServiceDependency,
 )
 
 
@@ -73,3 +74,7 @@ class Circumstances:
     # first minute nothing was heard in. A series read less often than every minute goes
     # quiet before what ended it, so a flag that changed only since may have begun this.
     readings_stop_at_the_onset: bool = False
+    # What the register says the service calls, which a dependency at fault is addressed
+    # from. Empty by default: one mode reads it. Empty too where nobody could read the
+    # register, since either way no name can be vouched for.
+    dependencies: Sequence[ServiceDependency] = ()

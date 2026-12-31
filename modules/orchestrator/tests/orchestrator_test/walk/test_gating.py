@@ -1354,6 +1354,30 @@ def test_a_failure_in_somebody_elses_service_names_whoever_the_register_says_run
 
 
 @pytest.mark.unit
+def test_a_failure_at_an_address_two_of_theirs_share_names_the_first_the_register_lists(
+    record_outcome: MagicMock
+) -> None:
+    # Two products of one company behind one address. Either entry says whom to ask, and
+    # naming neither would leave a person with nobody.
+    published: list[IncidentEvent] = []
+    payments = _a_dependency_of_theirs("kuki-pay")
+    refunds = _a_dependency_of_theirs("kuki-refunds").model_copy(update={"host": payments.host})
+    some_candidate = _a_cause_with_no_mitigation(FailureMode.UPSTREAM_DEPENDENCY_FAILURE) \
+        .model_copy(update={"subject": payments.host})
+
+    Scenario() \
+        .given(
+            a_gated_incident := _a_mitigating_incident(about=some_candidate,
+                                                       listing=[payments, refunds])
+        ) \
+        .when(lambda: tier_gate_node(a_gated_incident,
+                                     record_outcome=record_outcome,
+                                     admit=_a_kind_argus_may_take(),
+                                     **_gated_with(publisher=published.append))) \
+        .then(_the_refusal_named_whose_service_it_is(payments, published))
+
+
+@pytest.mark.unit
 def test_a_failure_blamed_on_one_of_our_own_services_names_no_other_company(
     record_outcome: MagicMock
 ) -> None:
@@ -2088,7 +2112,8 @@ def _the_circumstances_of(incident: IncidentState) -> Circumstances:
                              incident.evidence.deployments, incident.evidence.placement,
                              deployment_changes=incident.history.deployment_changes,
                              onset=incident.history.onset,
-                             minutes_since_the_onset=incident.evidence.minutes_since_the_onset)
+                             minutes_since_the_onset=incident.evidence.minutes_since_the_onset,
+                             dependencies=incident.evidence.dependencies)
 
 
 def _the_trying_ended_there(*, expected: bool) -> Assertion[StateDelta]:

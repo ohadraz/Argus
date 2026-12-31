@@ -45,6 +45,7 @@ from evidence_contract import (
     FlagChange,
     RecordedFlagChange,
     the_changed_file_it_names,
+    the_entries_named,
     the_switches_among,
 )
 from investigation_contract import FailureMode, Hypothesis
@@ -283,8 +284,9 @@ class RestartDependencyStrategy:
     describes what went wrong, and a platform call sent to a description asks
     about a resource nobody has. `faulting_service` is a
     different field for exactly that reason - an address rather than a
-    description, written from the service register, which is the only place the
-    name a platform knows a service by can be copied from.
+    description. The model copies it from the service register, which is the only place
+    the name a platform knows a service by is written, and what it copied is looked up
+    there again: in another case, or by its host, it is still that service.
 
     Not from the alert, which is the point of the whole mode: the alerting
     service is well. A strategy that fell back to it when the hypothesis named
@@ -310,15 +312,21 @@ class RestartDependencyStrategy:
         above. It is the honest account: the mode has an answer in general and
         this particular diagnosis did not say what to apply it to.
 
-        Nothing in the circumstances is read. The alerting service is the one
-        thing this must never fall back to, and a neighbour being slow is not
-        something a flag did: one that happened to move meanwhile is a
+        Of the circumstances the register alone is read, for the name it lists the
+        service under, in however many entries. One it does not list, or that could be
+        either of two services, keeps the name it was given, for the gate to refuse. The
+        alerting service is the one thing this must never fall back to, and a neighbour
+        being slow is not something a flag did: one that happened to move meanwhile is a
         coincidence this must not act on.
         """
         if hypothesis.faulting_service is None:
             return Refusal.NO_MITIGATION_PROPOSED
 
-        return RestartService(service=hypothesis.faulting_service)
+        listed_as = {entry.name for entry in the_entries_named(hypothesis.faulting_service,
+                                                               circumstances.dependencies)}
+
+        return RestartService(service=listed_as.pop() if len(listed_as) == 1
+                              else hypothesis.faulting_service)
 
 
 class ScaleOutStrategy:

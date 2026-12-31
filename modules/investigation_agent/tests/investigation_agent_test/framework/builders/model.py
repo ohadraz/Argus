@@ -239,7 +239,8 @@ def an_explanation(summary: str = "a feature flag was toggled on just before the
                    supporting_evidence: list[Evidence] | None = None,
                    subject: str | None = None,
                    from_state: str | None = None,
-                   to_state: str | None = None) -> dict[str, Any]:
+                   to_state: str | None = None,
+                   faulting_service: str | None = None) -> dict[str, Any]:
     """One account of the incident, as the model fills the answer schema in."""
     return {
         "summary": summary,
@@ -250,5 +251,6 @@ def an_explanation(summary: str = "a feature flag was toggled on just before the
         ],
         "subject": subject,
         "from_state": from_state,
-        "to_state": to_state
+        "to_state": to_state,
+        "faulting_service": faulting_service
     }

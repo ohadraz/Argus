@@ -265,6 +265,102 @@ def test_a_third_partys_service_is_out_of_reach() -> None:
 
 
 @pytest.mark.unit
+@pytest.mark.parametrize("addressed_as", ["IO-Pricing", "io-pricing.example"],
+                         ids=["in-another-case", "by-its-host"])
+def test_a_dependency_of_ours_is_within_reach_however_it_is_named(addressed_as: str) -> None:
+    Scenario() \
+        .given(ours := _a_dependency(SOME_DEPENDENCY, Ownership.INTERNAL)) \
+        .when(
+            lambda: is_within_reach(
+                _a_restart_of(addressed_as),
+                alerting_service=SOME_SERVICE,
+                dependencies=[_a_dependency("io-pay", Ownership.THIRD_PARTY), ours]
+            )
+        ) \
+        .then(_it_is_within_reach())
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("addressed_as", ["IO-Pay", "io-pay.example"],
+                         ids=["in-another-case", "by-its-host"])
+def test_a_third_partys_service_is_out_of_reach_however_it_is_named(addressed_as: str) -> None:
+    Scenario() \
+        .given(theirs := _a_dependency("io-pay", Ownership.THIRD_PARTY)) \
+        .when(
+            lambda: is_within_reach(
+                _a_restart_of(addressed_as),
+                alerting_service=SOME_SERVICE,
+                dependencies=[_a_dependency(SOME_DEPENDENCY, Ownership.INTERNAL), theirs]
+            )
+        ) \
+        .then(_it_is_out_of_reach())
+
+
+@pytest.mark.unit
+def test_a_name_two_dependencies_answer_to_is_out_of_reach() -> None:
+    # Ours both, and which of them the action would reach nobody said.
+    Scenario() \
+        .given(
+            one := _a_dependency(SOME_DEPENDENCY, Ownership.INTERNAL),
+            another := _a_dependency("io-quotes", Ownership.INTERNAL)
+            .model_copy(update={"host": one.host})
+        ) \
+        .when(
+            lambda: is_within_reach(
+                _a_restart_of(one.host),
+                alerting_service=SOME_SERVICE,
+                dependencies=[one, another]
+            )
+        ) \
+        .then(_it_is_out_of_reach())
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("addressed_as", [
+    SOME_DEPENDENCY, "IO-Pricing", "pricing.internal", "pricing-batch.internal"
+], ids=["by-its-name", "in-another-case", "by-one-host", "by-the-other-host"])
+def test_a_dependency_of_ours_listed_at_two_hosts_is_within_reach(addressed_as: str) -> None:
+    # One service, with an entry for each host it is called at.
+    ours = _a_dependency(SOME_DEPENDENCY, Ownership.INTERNAL)
+
+    Scenario() \
+        .given(
+            listed_twice := [ours.model_copy(update={"host": "pricing.internal"}),
+                             ours.model_copy(update={"host": "pricing-batch.internal"})]
+        ) \
+        .when(
+            lambda: is_within_reach(
+                _a_restart_of(addressed_as),
+                alerting_service=SOME_SERVICE,
+                dependencies=listed_twice
+            )
+        ) \
+        .then(_it_is_within_reach())
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("listed_as", [
+    [Ownership.INTERNAL, Ownership.THIRD_PARTY],
+    [Ownership.THIRD_PARTY, Ownership.INTERNAL]
+], ids=["as-ours-first", "as-another-company-s-first"])
+def test_a_name_listed_as_ours_and_as_another_company_s_is_out_of_reach(
+        listed_as: list[Ownership]) -> None:
+    # The register does not say whose it is, and an action is not taken on half an answer.
+    Scenario() \
+        .given(
+            listed_twice := [_a_dependency(SOME_DEPENDENCY, ownership) for ownership in listed_as]
+        ) \
+        .when(
+            lambda: is_within_reach(
+                _a_restart_of(SOME_DEPENDENCY),
+                alerting_service=SOME_SERVICE,
+                dependencies=listed_twice
+            )
+        ) \
+        .then(_it_is_out_of_reach())
+
+
+@pytest.mark.unit
 def test_a_service_the_register_never_mentioned_is_out_of_reach() -> None:
     # The restrictive direction, as the kind question fails restrictively. This
     # is the case a mistyped or hallucinated name lands in, and an estate is not

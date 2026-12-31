@@ -24,9 +24,11 @@ from evidence_contract import (
     FileRead,
     FileStatus,
     FlagChange,
+    Ownership,
     PodPlacement,
     RecordedFlagChange,
     RecordedPlacement,
+    ServiceDependency,
     Side,
 )
 from investigation_contract import FailureMode, Hypothesis
@@ -82,6 +84,13 @@ SOME_SUBJECT_A_MODEL_WROTE = "kuki heap (memory_used_bytes / heap of 2048MiB lim
 DONT_CARE_SERVICE = "dont-care-service"
 
 NO_FLAGS_CHANGED: Sequence[FlagChange] = []
+
+
+def _an_entry(name: str, host: str) -> ServiceDependency:
+    """What the register says of one service the alerting one calls."""
+    return ServiceDependency(name=name, purpose="dont care", host=host, owner="dont-care-team",
+                             ownership=Ownership.INTERNAL)
+
 
 # A record that was read and holds nothing, where what it holds is not the question.
 SOME_CIRCUMSTANCES = Circumstances(service=DONT_CARE_SERVICE, flag_changes=NO_FLAGS_CHANGED)
@@ -1707,6 +1716,98 @@ def test_an_internal_dependency_is_answered_by_restarting_the_dependency() -> No
             )
         ) \
         .then(_the_service_to_restart_is(the_dependency_that_is_slow))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("as_the_model_wrote_it", ["IO-Pricing", "pricing.io-internal.svc"],
+                         ids=["in-another-case", "by-its-host"])
+def test_the_dependency_to_restart_is_addressed_as_the_register_names_it(
+        as_the_model_wrote_it: str) -> None:
+    # The name the platform knows it by, and the one an earlier restart of it is
+    # remembered under.
+    Scenario() \
+        .given(
+            a_slow_neighbour := a_hypothesis_blaming(FailureMode.INTERNAL_DEPENDENCY_FAILURE,
+                                                     faulting_service=as_the_model_wrote_it)
+        ) \
+        .when(
+            lambda: RestartDependencyStrategy().propose(
+                a_slow_neighbour,
+                Circumstances(service="io-shop", flag_changes=NO_FLAGS_CHANGED,
+                              dependencies=[_an_entry("kuki-pay", host="api.kuki.example"),
+                                            _an_entry("io-pricing",
+                                                      host="pricing.io-internal.svc")])
+            )
+        ) \
+        .then(_the_service_to_restart_is("io-pricing"))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("as_the_model_wrote_it", [
+    "io-pricing", "IO-Pricing", "pricing.internal", "pricing-batch.internal"
+], ids=["by-its-name", "in-another-case", "by-one-host", "by-the-other-host"])
+def test_a_dependency_listed_at_two_hosts_is_restarted_by_its_name(
+        as_the_model_wrote_it: str) -> None:
+    # Two entries and one service, so there is nothing to choose between.
+    Scenario() \
+        .given(
+            a_slow_neighbour := a_hypothesis_blaming(FailureMode.INTERNAL_DEPENDENCY_FAILURE,
+                                                     faulting_service=as_the_model_wrote_it)
+        ) \
+        .when(
+            lambda: RestartDependencyStrategy().propose(
+                a_slow_neighbour,
+                Circumstances(service="io-shop", flag_changes=NO_FLAGS_CHANGED,
+                              dependencies=[_an_entry("io-pricing", host="pricing.internal"),
+                                            _an_entry("io-pricing",
+                                                      host="pricing-batch.internal")])
+            )
+        ) \
+        .then(_the_service_to_restart_is("io-pricing"))
+
+
+@pytest.mark.unit
+def test_a_dependency_listed_twice_at_one_host_is_restarted_by_its_name() -> None:
+    # As it is where the register has an entry for each thing it is called for.
+    Scenario() \
+        .given(
+            a_slow_neighbour := a_hypothesis_blaming(FailureMode.INTERNAL_DEPENDENCY_FAILURE,
+                                                     faulting_service="pricing.internal")
+        ) \
+        .when(
+            lambda: RestartDependencyStrategy().propose(
+                a_slow_neighbour,
+                Circumstances(service="io-shop", flag_changes=NO_FLAGS_CHANGED,
+                              dependencies=[_an_entry("io-pricing", host="pricing.internal"),
+                                            _an_entry("io-pricing", host="pricing.internal")])
+            )
+        ) \
+        .then(_the_service_to_restart_is("io-pricing"))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("register", [
+    [],
+    [_an_entry("kuki-pay", host="api.kuki.example")],
+    [_an_entry("io-prices", host="io-pricing"), _an_entry("io-quotes", host="io-pricing")]
+], ids=["nothing-listed", "not-listed", "two-it-could-be"])
+def test_a_dependency_the_register_does_not_tell_keeps_the_name_it_was_given(
+        register: list[ServiceDependency]) -> None:
+    # Proposed all the same, for the gate to refuse with the name in its line. Aimed at
+    # one of two, the restart would be a guess.
+    Scenario() \
+        .given(
+            a_slow_neighbour := a_hypothesis_blaming(FailureMode.INTERNAL_DEPENDENCY_FAILURE,
+                                                     faulting_service="io-pricing")
+        ) \
+        .when(
+            lambda: RestartDependencyStrategy().propose(
+                a_slow_neighbour,
+                Circumstances(service="io-shop", flag_changes=NO_FLAGS_CHANGED,
+                              dependencies=register)
+            )
+        ) \
+        .then(_the_service_to_restart_is("io-pricing"))
 
 
 @pytest.mark.unit

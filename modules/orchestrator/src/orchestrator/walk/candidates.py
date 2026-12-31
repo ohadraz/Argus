@@ -26,6 +26,7 @@ from evidence_contract import (
     DeploymentChanges,
     RecordedFlagChange,
     RecordedPlacement,
+    ServiceDependency,
 )
 from investigation_contract import EstablishedOnset, Hypothesis, MinutesSinceTheOnset
 from mitigation import propose_action
@@ -70,7 +71,8 @@ def the_circumstances(alert: Alert,
                       placement: RecordedPlacement | None,
                       deployment_changes: Mapping[str, DeploymentChanges],
                       onset: EstablishedOnset | None,
-                      minutes_since_the_onset: MinutesSinceTheOnset
+                      minutes_since_the_onset: MinutesSinceTheOnset,
+                      dependencies: Sequence[ServiceDependency]
                       ) -> Circumstances:
     """What every candidate in a round is answered from.
 
@@ -101,6 +103,9 @@ def the_circumstances(alert: Alert,
     What is known of the minutes from there on says how that minute was dated: where
     none was published it is the first silent one, and what began the incident may
     have come after it.
+
+    The register's entries are what a dependency at fault is addressed from. One nobody
+    could read is carried as empty, as the round holds it: there is no name to vouch for.
     """
     return Circumstances(
         service=alert.service,
@@ -112,7 +117,8 @@ def the_circumstances(alert: Alert,
         onset=onset.minute if onset is not None else None,
         readings_stop_at_the_onset=(
             minutes_since_the_onset is MinutesSinceTheOnset.NONE_PUBLISHED
-        )
+        ),
+        dependencies=dependencies
     )
 
 

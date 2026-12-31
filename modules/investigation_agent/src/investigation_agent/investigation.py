@@ -1330,6 +1330,36 @@ def _an_answer_naming_no_dependency(answered: list[Hypothesis],
     )
 
 
+def _an_answer_naming_no_service_of_ours(answered: list[Hypothesis],
+                                         answering: ToolCall,
+                                         _unweighed: Sequence[str]) -> ToolResult | None:
+    """The answer refused, because a candidate blames one of our own dependencies
+    and does not say which - or `None` where every such candidate does.
+
+    The service is what a restart is addressed to: blamed and not named, the
+    incident goes to a person with its mitigation in reach. Whether the one named
+    is in the register, and ours, is the gate's to say, and is not asked here.
+
+    Refused while a turn remains, and taken as it stands on the last one, as an
+    upstream failure that names nobody is.
+    """
+    unnamed = [hypothesis.rank for hypothesis in answered
+               if hypothesis.failure_mode == FailureMode.INTERNAL_DEPENDENCY_FAILURE
+               and not (hypothesis.faulting_service or "").strip()]
+    if not unnamed:
+        return None
+
+    named = "; ".join(f"explanation {rank} blames one of our own dependencies and names none"
+                      for rank in unnamed)
+
+    return ToolResult(
+        call_id=answering.id,
+        content=(f"that answer was not taken: {named}. The faulting service of such a failure "
+                 f"is the name the service register lists it under. Call {ANSWER_TOOL} again."),
+        failed=True
+    )
+
+
 class _AnswerCheck(NamedTuple):
     """One reason an answer is sent back: the name its refusals are counted
     under, what refuses it, given the answer,
@@ -1351,6 +1381,8 @@ _ANSWER_CHECKS: Final = (
     _AnswerCheck("subject_named_loosely", _an_answer_naming_loosely,
                  told_to_weigh_beside_the_next=True),
     _AnswerCheck("dependency_unnamed", _an_answer_naming_no_dependency,
+                 told_to_weigh_beside_the_next=True),
+    _AnswerCheck("faulting_service_unnamed", _an_answer_naming_no_service_of_ours,
                  told_to_weigh_beside_the_next=True)
 )
 

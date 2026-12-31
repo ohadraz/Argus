@@ -164,8 +164,10 @@ owns it.
 ### Requirement: Determining an internal dependency's failure obliges naming the service
 The system SHALL require a hypothesis determining an internal dependency's
 failure to name the service at fault, in the field that carries an address
-rather than in the subject or in prose. A determination of that mode naming no
-service SHALL be recorded as it was answered and SHALL reach the mitigation as
+rather than in the subject or in prose. An answer that determines that mode and names
+no service SHALL be sent back while the investigation has a turn left, saying which
+explanation names none and where the name is to be found. On the last turn it SHALL be
+recorded as it was answered and SHALL reach the mitigation as
 a cause nothing could be proposed for, rather than being acted on against the
 alerting service.
 
@@ -173,6 +175,13 @@ alerting service.
 - **GIVEN** an investigation concluding that a named dependency is at fault
 - **WHEN** the hypothesis is recorded
 - **THEN** the dependency's name is on the hypothesis as the service at fault
+
+#### Scenario: An answer that leaves the service out is sent back
+- **GIVEN** an answer determining an internal dependency's failure and naming no
+  service, given while a turn remains
+- **WHEN** the answer is read
+- **THEN** it is not taken, and the Investigator is told which explanation names none
+  and that the name is the service register's
 
 #### Scenario: A mode of this kind without a service is not acted on
 - **GIVEN** a hypothesis determining an internal dependency's failure and naming
