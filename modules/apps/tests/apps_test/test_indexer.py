@@ -16,6 +16,7 @@ import pytest
 from apps.indexer import (
     keep_catching_up,
     the_pass_over_all,
+    the_pause_the_host_allows,
     the_pool_to_start_with,
     why_no_index_is_kept,
 )
@@ -32,6 +33,7 @@ from argus_testkit import (
     the_same_error_reached_the_caller,
     these_were_collected,
 )
+from argus_testkit.assertions import Assertion
 from code_host import CodeHostUnavailable, RepositoryUnreadable
 from core.vector_store import (
     VectorStoreUnavailable,
@@ -246,6 +248,37 @@ def test_an_index_is_kept_where_one_is_read_and_there_is_something_to_index(
 
 
 @pytest.mark.unit
+@pytest.mark.parametrize(("asked_for", "looks_an_hour", "repositories", "kept_to"), [
+    pytest.param(60.0, None, 5, 60.0, id="nothing-is-counted"),
+    pytest.param(60.0, 60, 1, 120.0, id="one-repository"),
+    pytest.param(60.0, 60, 3, 360.0, id="several"),
+    pytest.param(300.0, 60, 1, 300.0, id="longer-already")
+])
+def test_an_idle_index_asks_for_half_of_what_the_code_host_answers_in_an_hour_at_most(
+    asked_for: float, looks_an_hour: int | None, repositories: int, kept_to: float
+) -> None:
+    # The read tier asks from the same address. An idle loop that took the whole hour
+    # would leave an incident with nobody to say what a deployment changed.
+    Scenario() \
+        .when(lambda: the_pause_the_host_allows(asked_for, looks_an_hour=looks_an_hour,
+                                                repositories=repositories)) \
+        .then(the_answer_was(kept_to))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("asked_for", "warned"), [
+    pytest.param(5.0, True, id="lengthened"),
+    pytest.param(120.0, False, id="as-it-was-asked-for")
+])
+def test_a_pause_longer_than_was_asked_for_is_said(
+    asked_for: float, *, warned: bool, caplog: pytest.LogCaptureFixture
+) -> None:
+    Scenario() \
+        .when(lambda: the_pause_the_host_allows(asked_for, looks_an_hour=60, repositories=1)) \
+        .then(_it_was_warned_of(caplog, warned=warned))
+
+
+@pytest.mark.unit
 def test_the_one_pass_does_not_wait_for_a_database_out_of_reach() -> None:
     # Somebody is waiting for it to end - a stack, before it starts what reads the
     # index - and one that waited would hold them up and say nothing.
@@ -261,3 +294,18 @@ def test_the_one_pass_does_not_wait_for_a_database_out_of_reach() -> None:
             an_error_was_raised(StoreUnavailable),
             nothing_was_collected(waited)
         ))
+
+
+def _it_was_warned_of(caplog: pytest.LogCaptureFixture, *, warned: bool) -> Assertion[float]:
+    def assertion(dont_care_pause: float) -> bool:
+        said = [record.message for record in caplog.records
+                if "less often than it was told to" in record.message]
+
+        if bool(said) != warned:
+            raise AssertionError(
+                f"Expected a longer pause to be warned of [{warned}], got {said}."
+            )
+
+        return True
+
+    return assertion

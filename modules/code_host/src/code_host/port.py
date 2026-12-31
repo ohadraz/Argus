@@ -164,6 +164,16 @@ class CodeHostReads(Protocol):
         """The commit `branch` points at."""
         ...
 
+    def looks_an_hour(self) -> int | None:
+        """How many times in an hour the host may be asked where a branch points and
+        answer that it is where it was, whichever process asks - or `None` where that
+        is asked for nothing, or the host names no number.
+
+        For a caller that asks on a timer: what is counted is counted for every
+        process under one credential, or at one address where there is none, so a
+        loop that found nothing to do can leave nothing for the ones that have."""
+        ...
+
     def contains(self, ref: str, revision: str, /, *, repository: str) -> bool:
         """Whether `revision` is in the history of `ref` - a branch's, or a
         commit's."""

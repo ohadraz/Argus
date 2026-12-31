@@ -99,6 +99,12 @@ class GitHubReads:
         """Where `branch` points (`heads.the_head_of`)."""
         return heads.the_head_of(branch, self._settings, self._github, repository=repository)
 
+    def looks_an_hour(self) -> int | None:
+        """Without a token, GitHub's hourly requests for an address; under one, a
+        branch that has not moved is asked after for nothing
+        (`heads.the_looks_an_hour`)."""
+        return heads.the_looks_an_hour(self._settings)
+
     def contains(self, ref: str, revision: str, /, *, repository: str) -> bool:
         """Whether `revision` is in `ref`'s history, a branch or a commit
         (`containing.the_branch_contains`)."""

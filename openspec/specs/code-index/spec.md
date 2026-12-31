@@ -152,6 +152,28 @@ commit rather than replaying each in turn.
 - **THEN** the index is still compared against what the repository is at, on the
   system's own schedule
 
+### Requirement: An idle index leaves the code host's allowance to incidents
+
+The system SHALL ask where a branch points with what identifies the answer it was last
+given, so that a host which does not count an unchanged answer counts none for an index
+with nothing to do. Where the host counts it and says how many it answers in an hour, the
+index SHALL ask for no more than half of them while it has nothing to do, SHALL lengthen
+its pause to keep to that, and SHALL say so as it starts.
+
+A code host counts by the hour, for a credential or for an address, whichever process
+asks. What a deployment changed and what a fix is written against are read out of the same
+allowance, during an incident and after its investigation was paid for.
+
+#### Scenario: A branch that has not moved
+- **GIVEN** an index that was told where a branch points
+- **WHEN** it asks again under a credential and the branch is where it was
+- **THEN** the request names the last answer, and the commit is the one that answer gave
+
+#### Scenario: A repository read without a credential
+- **GIVEN** a host that answers 60 requests an hour at an address
+- **WHEN** the index of one repository is told to look every minute
+- **THEN** it looks every two minutes, and a warning says so
+
 ### Requirement: Indexing has one implementation
 The system SHALL expose one entry point that turns a repository at a commit into
 an index, optionally narrowed to named paths. A backfill and an incremental pass

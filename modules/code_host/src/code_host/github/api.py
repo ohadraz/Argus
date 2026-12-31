@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import time
 from collections.abc import Mapping
-from http import HTTPMethod
+from http import HTTPMethod, HTTPStatus
 from typing import Any, Final
 
 import httpx2
@@ -15,6 +15,10 @@ from code_host.github.rate_limits import RateLimit
 
 # How long GitHub is given to answer a request that names no longer wait, in seconds.
 _TIMEOUT_SECONDS: Final = 10.0
+
+# What an answer goes by, and how it is asked for only if it is no longer that one.
+ETAG_HEADER: Final = "etag"
+UNLESS_IT_IS_STILL_HEADER: Final = "if-none-match"
 
 
 class GitHubApi:
@@ -36,6 +40,9 @@ class GitHubApi:
         self._client = open_client(timeout=_TIMEOUT_SECONDS, transport=transport)
         self._get = limit.kept_by(HTTPMethod.GET, self._client.get)
         self._post = limit.kept_by(HTTPMethod.POST, self._client.post)
+        # The last answer to each address asked `get_if_changed`: one for each branch
+        # followed, so as many as a deployment declares.
+        self._last_answers: dict[str, httpx2.Response] = {}
 
     def get(self,
             url: str,
@@ -49,6 +56,21 @@ class GitHubApi:
         return self._get(url, headers=headers, params=params,
                          timeout=httpx2.USE_CLIENT_DEFAULT if timeout is None else timeout,
                          follow_redirects=follow_redirects)
+
+    def get_if_changed(self, url: str, *, headers: Mapping[str, str]) -> httpx2.Response:
+        """GitHub's answer to a read asked again and again, the last one where GitHub
+        says that it still holds."""
+        last = self._last_answers.get(url)
+        unless = {} if last is None else {UNLESS_IT_IS_STILL_HEADER: last.headers[ETAG_HEADER]}
+        answered = self.get(url, headers={**headers, **unless})
+
+        if last is not None and answered.status_code == HTTPStatus.NOT_MODIFIED:
+            return last
+
+        if answered.is_success and ETAG_HEADER in answered.headers:
+            self._last_answers[url] = answered
+
+        return answered
 
     def post(self,
              url: str,

@@ -27,6 +27,9 @@ from pydantic import Field, model_validator
 RETIRED_SOURCE_PATHS: Final = "GITHUB_SOURCE_PATHS"
 THE_REPOSITORIES_DECLARED_IN: Final = "TARGET_REPOSITORIES"
 
+# Where GitHub itself answers, for a deployment that names no other.
+GITHUB_S_OWN_ADDRESS: Final = "https://api.github.com"
+
 # The setting the API's address is read from, as whoever set it knows it.
 THE_ADDRESS_IS_CONFIGURED_IN: Final = "GITHUB_API_URL"
 
@@ -34,7 +37,7 @@ THE_ADDRESS_IS_CONFIGURED_IN: Final = "GITHUB_API_URL"
 class GitHubApiSettings(AdapterSettings):
     """Where GitHub's API answers, which every caller of it has to be told."""
 
-    github_api_url: AddressStr = Field(default="https://api.github.com")
+    github_api_url: AddressStr = Field(default=GITHUB_S_OWN_ADDRESS)
     # The name a service's source paths once went by. Read only to be refused
     # (`_no_retired_names`): what is read is what the service's entry says, whatever
     # this holds.

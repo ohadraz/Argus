@@ -166,6 +166,10 @@ class InMemoryCodeHost:
 
         return self._branches[branch]
 
+    def looks_an_hour(self) -> int | None:
+        """`None`: this host counts nothing it is asked."""
+        return None
+
     def contains(self, ref: str, revision: str, /, *, repository: str) -> bool:
         return self._commit_of(revision) in self._history_of(self._commit_of(ref))
 

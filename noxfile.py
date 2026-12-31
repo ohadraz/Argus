@@ -2435,6 +2435,13 @@ _GITHUB_AT_THE_DOUBLE = {
     # noticing if the read tier were handed the credential that can write.
     "GITHUB_TOKEN": "the-double-never-reads-this",
     "GITHUB_READ_TOKEN": "the-double-never-reads-this-either",
+    # How long the catch-up loop sleeps between passes. Short, because an e2e case
+    # that pushes waits for the index to catch up with it - and the default is a
+    # minute, which is the right pause for a deployment and a minute of a suite
+    # sitting on a row that is already decided. Here because the double counts no
+    # requests: GitHub counts them by the hour, so a stack over the real one keeps
+    # the default.
+    "REPOSITORY_INDEX_INTERVAL_SECONDS": "5",
     # What a push must be signed with to be believed. A fixture secret, and the
     # suite signs with this one - which is the whole of what the case proves:
     # the endpoint is open to the internet, and a delivery nobody signed moves

@@ -23,20 +23,30 @@ from argus_testkit.assertions import (
     Assertion,
     all_of,
     an_error_was_raised,
+    the_answer_was,
     the_error_mentioned,
     the_logged_error_left_out,
 )
 from argus_testkit.scenario import Scenario, attempting
 from code_host import RepositoryUnreadable
-from code_host.github.heads import the_head_of
+from code_host.github.heads import the_head_of, the_looks_an_hour
 
-from code_host_test.framework.requests import an_api_over, the_addresses_asked_of
+from code_host_test.framework.requests import (
+    an_api_over,
+    the_addresses_asked_of,
+    the_requests_to,
+)
 from code_host_test.framework.settings import DONT_CARE_REPOSITORY, some_settings
 
 THE_DEPLOYED_BRANCH = "main"
 THE_COMMIT_IT_POINTS_AT = "77296acf1d2b4e5a6c7d8e9f0a1b2c3d4e5f6a7b"
 
 DONT_CARE_BRANCH = "main"
+
+# What GitHub says an answer goes by, and its answer where it is still that one: no body,
+# and nothing counted under a token.
+SOME_ETAG = 'W/"some-answer"'
+NOT_MODIFIED = httpx2.Response(status_code=304)
 
 
 @pytest.mark.unit
@@ -146,6 +156,97 @@ def test_an_answer_that_names_no_commit_is_refused_by_the_field_that_should(
         ))
 
 
+@pytest.mark.unit
+def test_a_branch_asked_after_again_is_asked_for_only_if_it_has_moved() -> None:
+    # The loop that keeps the index asks on every pass. Under a token GitHub counts no
+    # answer of "not modified", so an idle day costs none of the hour's requests, which
+    # an incident reads out of too.
+    github = Mock(side_effect=[an_answer_at(THE_COMMIT_IT_POINTS_AT, etag=SOME_ETAG),
+                               NOT_MODIFIED])
+    api = an_api_over(github)
+
+    Scenario() \
+        .given(the_head_of(DONT_CARE_BRANCH, some_settings(), github=api,
+                           repository=DONT_CARE_REPOSITORY)) \
+        .when(lambda: the_head_of(DONT_CARE_BRANCH, some_settings(), github=api,
+                                  repository=DONT_CARE_REPOSITORY)) \
+        .then(all_of(
+            _the_head_is(THE_COMMIT_IT_POINTS_AT),
+            _each_was_asked_unless_it_was_still(github, [None, SOME_ETAG])
+        ))
+
+
+@pytest.mark.unit
+def test_a_branch_that_moved_is_answered_where_it_moved_to_and_asked_by_that_after() -> None:
+    a_later_etag = 'W/"a-later-answer"'
+    a_later_commit = "0d8e826225f0de73958a8a8dd3d867b2ae249e72"
+    github = Mock(side_effect=[an_answer_at(THE_COMMIT_IT_POINTS_AT, etag=SOME_ETAG),
+                               an_answer_at(a_later_commit, etag=a_later_etag),
+                               NOT_MODIFIED])
+    api = an_api_over(github)
+
+    def asked() -> str:
+        return the_head_of(DONT_CARE_BRANCH, some_settings(), github=api,
+                           repository=DONT_CARE_REPOSITORY)
+
+    Scenario() \
+        .given(asked(), asked()) \
+        .when(asked) \
+        .then(all_of(
+            _the_head_is(a_later_commit),
+            _each_was_asked_unless_it_was_still(github, [None, SOME_ETAG, a_later_etag])
+        ))
+
+
+@pytest.mark.unit
+def test_one_branch_is_never_asked_after_by_another_s_answer() -> None:
+    # Asked by it, a branch of the same commit could be answered "not modified", and be
+    # read as pointing where the other does.
+    github = Mock(side_effect=[an_answer_at(THE_COMMIT_IT_POINTS_AT, etag=SOME_ETAG),
+                               an_answer_at(THE_COMMIT_IT_POINTS_AT, etag=SOME_ETAG)])
+    api = an_api_over(github)
+
+    Scenario() \
+        .given(the_head_of("some-branch", some_settings(), github=api,
+                           repository=DONT_CARE_REPOSITORY)) \
+        .when(lambda: the_head_of("another-branch", some_settings(), github=api,
+                                  repository=DONT_CARE_REPOSITORY)) \
+        .then(_each_was_asked_unless_it_was_still(github, [None, None]))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("api_url", "token", "looks"), [
+    ("https://api.github.com", "", 60),
+    ("https://api.github.com/", "", 60),
+    ("https://api.github.com", "some-token", None),
+    ("https://github.some-company.invalid/api/v3", "", None)
+], ids=["no-token", "no-token-and-a-slash", "a-token", "an-address-of-its-operator-s"])
+def test_an_unmoved_branch_is_counted_only_where_github_is_asked_without_a_token(
+        api_url: str, token: str, looks: int | None) -> None:
+    Scenario() \
+        .given(settings := some_settings(api_url, read_token=token)) \
+        .when(lambda: the_looks_an_hour(settings)) \
+        .then(the_answer_was(looks))
+
+
+def _each_was_asked_unless_it_was_still(github: Mock,
+                                        etags: list[str | None]) -> Assertion[Any]:
+    """Each request, by the answer it named as the one it had - `None` where it named
+    none."""
+    def assertion(dont_care_result: Any) -> bool:
+        named = [each.headers.get("If-None-Match") for each in the_requests_to(github)]
+
+        if named != etags:
+            raise AssertionError(
+                f"Expected the requests to name {etags} as the answers already held, "
+                f"got {named}."
+            )
+
+        return True
+
+    return assertion
+
+
 def _the_head_is(sha: str) -> Assertion[str]:
     def assertion(answered: str) -> bool:
         if answered != sha:
@@ -168,6 +269,11 @@ def _the_request_ended_with(repository: Mock, path: str) -> Assertion[Any]:
         return True
 
     return assertion
+
+
+def an_answer_at(sha: str, etag: str) -> httpx2.Response:
+    """GitHub's answer for a branch, and what that answer goes by."""
+    return httpx2.Response(status_code=200, headers={"ETag": etag}, json={"sha": sha})
 
 
 def a_branch_at(sha: str) -> Mock:

@@ -39,6 +39,8 @@ x-reading-the-double: &reading-the-double
   GITHUB_TOKEN: the-double-never-reads-this
   GITHUB_READ_TOKEN: the-double-never-reads-this-either
   GITHUB_WEBHOOK_SECRET: the-suite-signs-its-pushes-with-this
+  # The double counts no requests, so a push is looked for as often as a case waits on it.
+  REPOSITORY_INDEX_INTERVAL_SECONDS: 5
 
 # A reader of the double, started after the epoch.
 x-a-reader: &a-reader

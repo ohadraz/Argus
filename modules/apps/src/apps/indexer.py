@@ -58,6 +58,14 @@ _OUT_OF_REACH: Final = (StoreUnavailable, VectorStoreUnavailable, VectorStoreUnr
                         CodeHostUnavailable)
 
 
+# How much of what a code host answers in an hour an index with nothing to do may ask
+# for. The rest is for what asks under the same credential and from the same address
+# because there is an incident.
+THE_IDLE_SHARE: Final = 0.5
+
+_SECONDS_AN_HOUR: Final = 3600.0
+
+
 def main(argv: list[str] | None = None) -> None:
     """The process: a pool, a store, a model, then catch up until killed.
 
@@ -176,7 +184,9 @@ def main(argv: list[str] | None = None) -> None:
 
             # Before the first pass and not by it, so that no pass can fail of it.
             the_model_once_it_loads(model, pause=pause)
-            keep_catching_up(catch_up_once, pause=pause)
+            keep_catching_up(catch_up_once, pause=the_pause_the_host_allows(
+                pause, looks_an_hour=code.looks_an_hour(), repositories=len(repositories)
+            ))
 
 
 def why_no_index_is_kept(settings: RepositorySettings) -> str | None:
@@ -195,6 +205,34 @@ def why_no_index_is_kept(settings: RepositorySettings) -> str | None:
         return "no repository is declared"
 
     return None
+
+
+def the_pause_the_host_allows(pause: float,
+                              *,
+                              looks_an_hour: int | None,
+                              repositories: int) -> float:
+    """`pause`, or the shortest one a pass over so many `repositories` can be made after
+    with nothing to do and leave the code host's hour to others
+    (`CodeHostReads.looks_an_hour`, `THE_IDLE_SHARE`).
+
+    A longer pause than was asked for is said in a warning. It is kept to and not
+    refused: a repository read without a credential is one a demo may have, and an
+    index a minute later is worth less than a deployment's difference nobody could read.
+    """
+    if looks_an_hour is None:
+        return pause
+
+    shortest = repositories * _SECONDS_AN_HOUR / (looks_an_hour * THE_IDLE_SHARE)
+
+    if pause >= shortest:
+        return pause
+
+    logger.warning("the index looks for work less often than it was told to, "
+                   "since the code host answers so many requests in an hour",
+                   extra={"asked_for_seconds": pause, "pause_seconds": shortest,
+                          "looks_an_hour": looks_an_hour})
+
+    return shortest
 
 
 def the_pool_to_start_with(opens: Callable[[], Pool],

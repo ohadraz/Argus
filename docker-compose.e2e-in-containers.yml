@@ -33,6 +33,7 @@ x-at-the-doubles: &at-the-doubles
   GITHUB_TOKEN: ${GITHUB_TOKEN:?set by nox -s e2e_replay_in_containers}
   GITHUB_READ_TOKEN: ${GITHUB_READ_TOKEN:?set by nox -s e2e_replay_in_containers}
   GITHUB_WEBHOOK_SECRET: ${GITHUB_WEBHOOK_SECRET:?set by nox -s e2e_replay_in_containers}
+  REPOSITORY_INDEX_INTERVAL_SECONDS: ${REPOSITORY_INDEX_INTERVAL_SECONDS:?set by nox -s e2e_replay_in_containers}
 
 x-an-argus-process: &an-argus-process
   environment: *at-the-doubles
