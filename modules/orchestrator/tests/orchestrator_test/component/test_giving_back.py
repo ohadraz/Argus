@@ -36,16 +36,25 @@ A_GENEROUS_LEASE: Final = timedelta(minutes=5)
 # How long, in seconds, a database that never answers is waited for here.
 A_MOMENT: Final = 0.01
 
+# How long, in seconds, a thread that was let go is waited for: it has one line left to
+# write.
+LONG_ENOUGH_TO_END: Final = 5.0
+
 
 @pytest.fixture
 def released() -> Iterator[threading.Event]:
     """What lets a connection that never comes be given up on once the test is done,
-    so no thread outlives the test that started it."""
+    and waits for the thread that was waiting for it: one that outlived its test would
+    write its last line into the log of the next."""
+    there_before = set(threading.enumerate())
     release = threading.Event()
 
     yield release
 
     release.set()
+
+    for started in set(threading.enumerate()) - there_before:
+        started.join(LONG_ENOUGH_TO_END)
 
 
 @pytest.mark.component
