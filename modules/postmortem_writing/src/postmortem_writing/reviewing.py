@@ -18,7 +18,8 @@ from typing import Final
 from agent_runtime import FlaggedClaim
 from core.stored import written_now
 from mitigation_contract import (
-    RECOMMENDED_RATHER_THAN_TAKEN,
+    WHAT_IS_TRUE_OF,
+    AfterARefusal,
     Refusal,
     Verdict,
     why_it_was_refused,
@@ -151,9 +152,7 @@ def _the_leader_s_refusal(document: PostmortemDocument) -> Refusal | None:
     """
     refused = next((step.refused for step in document.resolution if step.refused), None)
 
-    # Evidence missing is an analysis short of what it needed. Every other reason is a
-    # boundary of Argus's, whose next step is a person's.
-    return refused if refused is not Refusal.NO_MITIGATION_PROPOSED else None
+    return refused if refused and WHAT_IS_TRUE_OF[refused].a_person_s_next else None
 
 
 def _what_would_confirm_a_held_test(document: PostmortemDocument, held: Refusal) -> str:
@@ -164,7 +163,8 @@ def _what_would_confirm_a_held_test(document: PostmortemDocument, held: Refusal)
     where there is one."""
     said = why_it_was_refused(held)
     recommended = (_the_item_saying(document, document.recommended_action)
-                   if held in RECOMMENDED_RATHER_THAN_TAKEN else None)
+                   if WHAT_IS_TRUE_OF[held].then is AfterARefusal.THE_ACTION_RECOMMENDED
+                   else None)
     if recommended:
         said = f"{said} ({recommended})"
 

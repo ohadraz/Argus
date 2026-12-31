@@ -10,7 +10,9 @@ round established for an action, the kinds of action and the verdict on one,
 what puts a change back and what putting it back did, the plan read before a
 change, the table saying what each kind that leaves something to put back is
 asked for with and through which of the write tier's tools, how long a change may
-take, a platform's refusal and the gate's, the row an action leaves, whether its
+take, a platform's refusal and the gate's, with what is true of each of the gate's
+(`WHAT_IS_TRUE_OF`) and the steps a stored one is brought up through, the row an
+action leaves, whether its
 change still stands and the sentence that says so, the words an action is said in
 wherever it is told of, the claim a resumed walk reads back, what an attempt found
 out about its candidate, and the candidate, the attempt and the record that name an
@@ -125,16 +127,29 @@ from mitigation_contract.planned import (
     Planned,
 )
 from mitigation_contract.refusal import (
-    NAMES_TWO_REVISIONS,
-    RECOMMENDED_RATHER_THAN_TAKEN,
+    WHAT_IS_TRUE_OF,
+    AfterARefusal,
     DeployedAgain,
     Refusal,
+    RefusalFacts,
+    SaidBeside,
     an_incident_said_short,
     which_audience,
     which_ceiling,
     which_revisions,
     whose_open_change,
     why_it_was_refused,
+)
+from mitigation_contract.refusal_steps import (
+    from_before_a_blamed_deploy_was_compared,
+    from_before_a_ceiling_refused,
+    from_before_a_change_of_who_gets_a_flag_refused,
+    from_before_a_newer_deploy_refused,
+    with_no_action_tried_too_often,
+    with_no_flag_changed_only_since,
+    with_no_metrics_unread,
+    with_no_record_unread,
+    with_no_service_back_first,
 )
 from mitigation_contract.remembered import (
     WhatWasTried,
@@ -220,6 +235,7 @@ __all__ = [
     "ActionKind",
     "ActionProgress",
     "ActionType",
+    "AfterARefusal",
     "AlreadyClaimed",
     "Attempt",
     "AutoscalerUndo",
@@ -250,7 +266,6 @@ __all__ = [
     "HowItStands",
     "Leaves",
     "Made",
-    "NAMES_TWO_REVISIONS",
     "NotMade",
     "OnAFlag",
     "OnAService",
@@ -265,13 +280,14 @@ __all__ = [
     "PlatformUndo",
     "PutBack",
     "ReadTool",
-    "RECOMMENDED_RATHER_THAN_TAKEN",
     "Refusal",
+    "RefusalFacts",
     "ReplicaUndo",
     "RestartService",
     "RestartedService",
     "RevertFeatureFlag",
     "RollBackDeployment",
+    "SaidBeside",
     "ScaleOut",
     "SubjectOpen",
     "TakenAction",
@@ -284,6 +300,7 @@ __all__ = [
     "Verdict",
     "WhatArgusDid",
     "WhatWasTried",
+    "WHAT_IS_TRUE_OF",
     "WRITE_TIER_CONTRACT",
     "WriteTierUnreachable",
     "WhatWouldBeTried",
@@ -299,6 +316,10 @@ __all__ = [
     "as_the_platform_calls_it",
     "changes_something_persistent",
     "for_the_candidate",
+    "from_before_a_blamed_deploy_was_compared",
+    "from_before_a_ceiling_refused",
+    "from_before_a_change_of_who_gets_a_flag_refused",
+    "from_before_a_newer_deploy_refused",
     "how_it_stands",
     "leaves_something_to_put_back",
     "nobody_can_account_for",
@@ -327,5 +348,10 @@ __all__ = [
     "whose_open_change",
     "whose_sync_is_stopped_for",
     "why_it_was_refused",
+    "with_no_action_tried_too_often",
+    "with_no_flag_changed_only_since",
+    "with_no_metrics_unread",
+    "with_no_record_unread",
+    "with_no_service_back_first",
     "with_what_it_left"
 ]

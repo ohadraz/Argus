@@ -11,8 +11,20 @@ from collections.abc import Iterable, Mapping
 from typing import Final
 
 from core import parse_iso, to_iso
-from core.stored import Stored, Upcaster, saying_it_lacks
+from core.models import of_no_said_urgency
+from core.stored import Stored, Upcaster, as_it_stands, saying_it_lacks
 from evidence_contract import DeploymentComparison
+from mitigation_contract import (
+    from_before_a_blamed_deploy_was_compared,
+    from_before_a_ceiling_refused,
+    from_before_a_change_of_who_gets_a_flag_refused,
+    from_before_a_newer_deploy_refused,
+    with_no_action_tried_too_often,
+    with_no_flag_changed_only_since,
+    with_no_metrics_unread,
+    with_no_record_unread,
+    with_no_service_back_first,
+)
 
 from incident_events.event import Event
 from incident_events.investigation import (
@@ -98,158 +110,52 @@ def _the_entries_of(lines: Iterable[str]) -> list[Stored]:
     return [{"at": at, "text": "\n".join(held)} for at, held in entries]
 
 
-def looked_at(raw: Stored) -> Stored:
-    """A rollout read stored before one could say the platform had yet to look at
-    the latest change. It stands as it was written: saying nothing of that is how
-    a rollout the platform has looked at is written still."""
-    return raw
+# Saying nothing of that is how a rollout the platform has looked at is written still.
+looked_at: Final = as_it_stands(
+    "stored before a rollout could be one whose latest change the platform had yet to look at")
 
+# Saying nothing of that is how a rollout with none unavailable is written still.
+with_none_unavailable: Final = as_it_stands(
+    "stored before a rollout said how many replicas were not available")
 
-def with_none_unavailable(raw: Stored) -> Stored:
-    """A rollout read stored before one could say how many replicas were not
-    available. It stands as it was written: saying nothing of that is how a rollout
-    with none unavailable is written still."""
-    return raw
+# Saying nothing of that is how a rollout of another revision is written still.
+with_none_replaced_alike: Final = as_it_stands(
+    "stored before a rollout said how many replicas were replaced by ones alike")
 
+with_nothing_deployed_from_no_commit: Final = as_it_stands(
+    "stored before what a deployment changed could be that its revisions are no two commits "
+    "of one repository")
 
-def with_none_replaced_alike(raw: Stored) -> Stored:
-    """A rollout read stored before one could say how many replicas were replaced by
-    ones alike. It stands as it was written: saying nothing of that is how a rollout
-    of another revision is written still."""
-    return raw
+# Nothing a row holds says which of the revision's deployments it is of, which a later step says
+# of it.
+with_no_moment_it_landed_at: Final = as_it_stands(
+    "stored before what a deployment changed said when it landed, or could be its settings "
+    "alone")
 
+# The one host there was has the seven words a file's status is one of.
+with_what_became_of_each_file_as_the_host_said_it: Final = as_it_stands(
+    "stored while what became of a file was whatever word the code host had for it")
 
-def with_no_record_unread(raw: Stored) -> Stored:
-    """A refusal stored before one could be that a record had gone unread. It stands
-    as it was written: every reason it could give is one still. The step is for the
-    reader of the release before, which cannot read the new ones."""
-    return raw
+# Such a file was said to carry no diff, which is true of it.
+with_no_file_said_to_be_moved: Final = as_it_stands(
+    "stored before a file could be said to have been moved, or to be a copy the deployment "
+    "made")
 
+from_before_who_gets_a_flag_was_read: Final = as_it_stands(
+    "stored before a change to who gets a flag was one of the changes read")
 
-def with_no_metrics_unread(raw: Stored) -> Stored:
-    """A refusal stored before one could be that the metrics had gone unread. It stands
-    as it was written: every reason it could give is one still. The step is for the
-    reader of the release before, which cannot read the new one."""
-    return raw
+# With no ceiling, what a row recommends is its action. The release before would tell a person
+# to scale out.
+from_before_a_ceiling_was_recommended_raised: Final = as_it_stands(
+    "stored before what is recommended could be to raise an autoscaler's ceiling")
 
+# One that names none is of a revision nobody recorded. The release before would take every
+# rollback of the service for the same.
+from_before_a_recalled_rollback_said_its_revision: Final = as_it_stands(
+    "stored before a rollback an earlier incident tried said which revision it took away")
 
-def with_nothing_deployed_from_no_commit(raw: Stored) -> Stored:
-    """What a deployment changed, stored before the answer could be that its revisions
-    are no two commits of one repository. It stands as it was written: every answer it
-    could hold is one still. The step is for the reader of the release before, which
-    cannot read the new one."""
-    return raw
-
-
-def with_no_moment_it_landed_at(raw: Stored) -> Stored:
-    """What a deployment changed, stored before the answer said when that deployment
-    landed, or could be that it changed the settings alone. It stands as it was written:
-    nothing it holds says which of the revision's deployments it is of, which a later step
-    says of it. The step is for the reader of the release before, which cannot read the
-    new answer."""
-    return raw
-
-
-def with_what_became_of_each_file_as_the_host_said_it(raw: Stored) -> Stored:
-    """What a deployment changed, stored while what became of a file was whatever word the
-    code host had for it. It stands as it was written: the one host there was has the
-    seven words a file's status is one of."""
-    return raw
-
-
-def with_no_file_said_to_be_moved(raw: Stored) -> Stored:
-    """What a deployment changed, stored before a file could be said to have been moved,
-    or to be a copy the deployment made. It stands as it was written: such a file was said
-    to carry no diff, which is true of it. The step is for the reader of the release
-    before, which cannot read the new reason."""
-    return raw
-
-
-def with_no_flag_changed_only_since(raw: Stored) -> Stored:
-    """A refusal stored before a step could be refused because a flag had changed only
-    since the incident began. It stands as it was written: every reason it could give
-    is one still. The step is for the reader of the release before, which cannot read
-    the new one."""
-    return raw
-
-
-def with_no_service_back_first(raw: Stored) -> Stored:
-    """A refusal stored before a step could be refused because the service had come
-    back first. It stands as it was written: every reason it could give is one still.
-    The step is for the reader of the release before, which cannot read the new one."""
-    return raw
-
-
-def from_before_a_newer_deploy_refused(raw: Stored) -> Stored:
-    """A refusal stored before a rollback could be refused for a revision deployed
-    since the incident began. It stands as it was written: every reason it could give
-    is one still. The step is for the reader of the release before, which cannot read
-    the new one."""
-    return raw
-
-
-def with_no_action_tried_too_often(raw: Stored) -> Stored:
-    """A refusal stored while one of the reasons for refusing was that an action had been
-    tried often enough. None holds it: a candidate whose action was taken was always
-    passed over before anything could refuse it. As it was."""
-    return raw
-
-
-def from_before_a_blamed_deploy_was_compared(raw: Stored) -> Stored:
-    """A refusal stored before a rollback could be refused because the newest deployment is
-    not the one blamed. It stands as it was written: every reason it could give is one
-    still. The step is for the reader of the release before, which cannot read the new
-    one."""
-    return raw
-
-
-def from_before_a_ceiling_refused(raw: Stored) -> Stored:
-    """A refusal stored before a scale-out could be refused at its autoscaler's ceiling. It
-    stands as it was written: every reason it could give is one still. The step is for the
-    reader of the release before, which cannot read the new one."""
-    return raw
-
-
-def from_before_a_change_of_who_gets_a_flag_refused(raw: Stored) -> Stored:
-    """A refusal stored before an action could be refused because what changed was who gets
-    the flag. It stands as it was written: every reason it could give is one still. The
-    step is for the reader of the release before, which cannot read the new one."""
-    return raw
-
-
-def from_before_who_gets_a_flag_was_read(raw: Stored) -> Stored:
-    """A read of what changed stored before a change to who gets a flag was one. It stands
-    as it was written: every change it holds is a switch or a deploy. The step is for the
-    reader of the release before, which cannot read the new kind."""
-    return raw
-
-
-def from_before_a_ceiling_was_recommended_raised(raw: Stored) -> Stored:
-    """A recommendation stored before one could be to raise an autoscaler's ceiling. It
-    stands as it was written: with no ceiling, what it recommends is its action. The step
-    is for the reader of the release before, which would tell a person to scale out."""
-    return raw
-
-
-def from_before_a_recalled_rollback_said_its_revision(raw: Stored) -> Stored:
-    """A recall stored before a rollback an earlier incident tried said which revision it took
-    away. It stands as it was written: one that names none is of a revision nobody recorded.
-    The step is for the reader of the release before, which would take every rollback of the
-    service for the same."""
-    return raw
-
-
-def of_no_said_urgency(raw: Stored) -> Stored:
-    """An alert's receipt stored before an alert said how soon it is walked. It stands as it was
-    written: an alert that says nothing of that is read as one whose sender said
-    nothing."""
-    return raw
-
-
-def with_every_figure_reported(raw: Stored) -> Stored:
-    """A read of the metrics stored before a minute could lack its memory or its
-    process's start. It stands as it was written: every minute of it has both."""
-    return raw
+with_every_figure_reported: Final = as_it_stands(
+    "stored before a minute of the metrics could lack its memory or its process's start")
 
 
 def with_its_pages_apart(raw: Stored) -> Stored:

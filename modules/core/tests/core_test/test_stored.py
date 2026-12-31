@@ -34,6 +34,7 @@ from core.stored import (
     Shapes,
     Stored,
     Unreadable,
+    as_it_stands,
     known,
     saying_it_lacks,
     the_word,
@@ -93,6 +94,28 @@ def test_a_row_part_of_the_way_up_is_brought_up_only_through_the_steps_after_it(
         .given(shapes := Shapes(upcasters={SOME_KIND: [_marking("first"), _marking("second")]})) \
         .when(lambda: up_to_date(SOME_KIND, after_the_first_step, SOME_ROW, shapes)) \
         .then(_it_was_brought_up_through(["second"]))
+
+
+@pytest.mark.unit
+def test_a_step_that_leaves_the_row_as_it_stands_takes_it_one_shape_on_unchanged() -> None:
+    # There for the reader of the release before, which cannot read what a row may say
+    # now, and so waits for one that can.
+    Scenario() \
+        .given(shapes := Shapes(upcasters={
+            SOME_KIND: [as_it_stands("dont care why")]
+        })) \
+        .when(lambda: up_to_date(SOME_KIND, FIRST_SHAPE, SOME_ROW, shapes)) \
+        .then(_it_is_the_very(SOME_ROW))
+
+
+@pytest.mark.unit
+def test_a_step_that_leaves_the_row_as_it_stands_says_why_it_was_taken() -> None:
+    some_reason = "a row stored before one could say who gets a flag"
+
+    Scenario() \
+        .given(the_step := as_it_stands(some_reason)) \
+        .when(lambda: the_step.__doc__) \
+        .then(the_answer_was(some_reason))
 
 
 @pytest.mark.unit
@@ -279,6 +302,16 @@ def test_a_field_not_recorded_answers_nothing_it_is_asked(
     Scenario() \
         .when(attempting(lambda: asking(NOT_RECORDED))) \
         .then(an_error_was_raised(TypeError))
+
+
+def _it_is_the_very(stored: Stored) -> Assertion[Stored]:
+    def assertion(stepped: Stored) -> bool:
+        if stepped is not stored:
+            raise AssertionError(f"Expected the row itself, {stored!r}, got {stepped!r}.")
+
+        return True
+
+    return assertion
 
 
 def _marking(step: str) -> Any:

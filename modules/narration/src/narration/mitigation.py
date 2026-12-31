@@ -26,9 +26,9 @@ from incident_events import (
     VerdictReached,
 )
 from mitigation_contract import (
-    NAMES_TWO_REVISIONS,
+    WHAT_IS_TRUE_OF,
     ActionType,
-    Refusal,
+    SaidBeside,
     Verdict,
     an_action_not_said,
     an_action_said,
@@ -232,30 +232,34 @@ def _said_of_action_refused(event: ActionRefused) -> Said:
     text = (f"Refused to act on {a_candidate_cause(number)} - {emphasis}"
             if number is not None else
             f"Refused to act - {emphasis}")
-    # Where the failure is another company's, the one line that says
-    # it is theirs says why no change to this code follows - and whom
-    # to ask, where the register says whose. Nothing else on the page
-    # or in the thread says either.
-    if event.refusal is Refusal.SOMEBODY_ELSES_SERVICE:
-        text += (f" - ask {event.dependency.owner} to restore "
-                 f"{event.dependency.name}, and no code fix is looked for"
-                 if event.dependency is not None else
-                 " - no code fix is looked for")
-    # Whose change is open on the subject, where the claim refused it:
-    # the sentence before this has no event to name an incident from.
-    if event.refusal is Refusal.SUBJECT_ALREADY_OPEN:
-        text += whose_open_change(event.open_in, event.incident_id)
 
-    if event.refusal in NAMES_TWO_REVISIONS:
-        text += which_revisions(event.deployed_again)
+    return Said(who=who, text=text + _what_is_said_beside(event), emphasis=emphasis)
 
-    if event.refusal is Refusal.AT_ITS_AUTOSCALER_S_CEILING:
-        text += which_ceiling(event.autoscaler_ceiling)
 
-    if event.refusal is Refusal.FLAG_AUDIENCE_CHANGED:
-        text += which_audience(event.audience)
-
-    return Said(who=who, text=text, emphasis=emphasis)
+def _what_is_said_beside(refused: ActionRefused) -> str:
+    """What the line says after the refusal's sentence, which has no event to say it from."""
+    beside = WHAT_IS_TRUE_OF[refused.refusal].beside
+    match beside:
+        case SaidBeside.NOTHING:
+            return ""
+        case SaidBeside.WHOM_TO_ASK:
+            # The one line that says the failure is another company's says why no
+            # change to this code follows - and whom to ask, where the register says
+            # whose. Nothing else on the page or in the thread says either.
+            return (f" - ask {refused.dependency.owner} to restore "
+                    f"{refused.dependency.name}, and no code fix is looked for"
+                    if refused.dependency is not None else
+                    " - no code fix is looked for")
+        case SaidBeside.WHOSE_OPEN_CHANGE:
+            return whose_open_change(refused.open_in, refused.incident_id)
+        case SaidBeside.WHICH_REVISIONS:
+            return which_revisions(refused.deployed_again)
+        case SaidBeside.BOTH_SETTINGS:
+            return which_audience(refused.audience)
+        case SaidBeside.THE_CEILING:
+            return which_ceiling(refused.autoscaler_ceiling)
+        case _:
+            assert_never(beside)
 
 
 def _said_of_action_recommended(event: ActionRecommended) -> Said:

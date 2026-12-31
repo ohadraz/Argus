@@ -16,7 +16,9 @@ boundary is what stopped a walk.
 
 They are also not equally a reason to change anything. One asks for more
 evidence, one asks whether a kind of action should be pre-authorised, and one asks
-whether a register entry is right.
+whether a register entry is right. What is true of each stands in one record beside
+it (`WHAT_IS_TRUE_OF`): its sentence, where it leaves the walk, and what a reader is
+told besides.
 
 Here rather than beside the gate, for the reason `Verdict` is here: the gate
 names it, the published event carries it, and a vocabulary kept inside one of
@@ -25,6 +27,8 @@ those is one the other reads by comparing spellings.
 
 from __future__ import annotations
 
+from collections.abc import Iterable, Mapping
+from dataclasses import dataclass
 from enum import StrEnum
 from typing import Final
 
@@ -169,74 +173,155 @@ class Refusal(StrEnum):
     SUBJECT_ALREADY_OPEN = "subject-already-open"
 
 
-# The refusals that leave something for a person to do: the gate recommends the action, or
-# the raising of the ceiling that held it back (`what_is_recommended`), and the review names
-# the item it is done under.
-RECOMMENDED_RATHER_THAN_TAKEN: Final = frozenset({
-    Refusal.NOTHING_COULD_CONFIRM_IT,
-    Refusal.METRICS_NOT_READ,
-    Refusal.THE_SERVICE_CAME_BACK,
-    Refusal.AT_ITS_AUTOSCALER_S_CEILING
-})
+class AfterARefusal(StrEnum):
+    """Where a refusal leaves the walk.
 
-# The refusals that are about two revisions, the one blamed and the one that runs: the
-# event carries the pair, and narration says it after the sentence (`which_revisions`).
-NAMES_TWO_REVISIONS: Final = frozenset({
-    Refusal.DEPLOYED_AGAIN_SINCE,
-    Refusal.NEWEST_DEPLOY_NOT_BLAMED
-})
+    One answer and not two: a recommendation the trying goes on past, or two endings at
+    once, is a move the walk does not have.
+    """
 
-# Why Argus refused, in the one sentence the timeline, a candidate's row and
-# the review all say it in - three spellings of one reason read as three
-# reasons. Each carries its own subject, so it reads after "Refused to act - ",
-# as a row on its own, and as a review's reason, where no line before it lends
-# a bare "it" or "the action" a meaning.
-_WHY_IT_WAS_REFUSED = {
+    # It was about this action, and the explanations after this one may be answered by
+    # another.
+    THE_NEXT_CANDIDATE = "the-next-candidate"
+    # The trying ends, and something is left for a person to do: the gate recommends the
+    # action, or the raising of the ceiling that held it back (`what_is_recommended`), and
+    # the review names the item it is done under.
+    THE_ACTION_RECOMMENDED = "the-action-recommended"
+    # The trying ends with nothing recommended: the diagnosis says Argus takes nothing for
+    # this kind of failure, for one reason or the other. What differs is the sentence, and a
+    # reader's next call.
+    NOTHING_FOR_THE_MODE = "nothing-for-the-mode"
+
+
+class SaidBeside(StrEnum):
+    """What is said after a refusal's sentence that differs from one event to the next.
+
+    The sentence is made from the refusal alone, so what only this incident can fill in
+    travels on the published event, in a field for each of these.
+    """
+
+    NOTHING = "nothing"
+    # The register's entry for the service whose fault it is.
+    WHOM_TO_ASK = "whom-to-ask"
+    # The incident whose change is open on the subject (`whose_open_change`).
+    WHOSE_OPEN_CHANGE = "whose-open-change"
+    # The one blamed and the one that runs (`which_revisions`).
+    WHICH_REVISIONS = "which-revisions"
+    # Who got the flag before the change and who gets it since (`which_audience`).
+    BOTH_SETTINGS = "both-settings"
+    # The most replicas the autoscaler may ask for (`which_ceiling`).
+    THE_CEILING = "the-ceiling"
+
+
+@dataclass(frozen=True, kw_only=True)
+class RefusalFacts:
+    """What is true of one refusal, for everybody who asks something of it."""
+
+    # Why Argus refused, as the timeline, a candidate's row and the review all say it. It
+    # carries its own subject, so it reads after "Refused to act - ", as a row on its own,
+    # and as a review's reason, where no line before it lends a bare "it" or "the action" a
+    # meaning.
+    sentence: str
+    then: AfterARefusal
+    # Whether what comes next is a person's to do. Where it is not, the analysis is short of
+    # what it needed.
+    a_person_s_next: bool = True
+    # The records nobody could read, as the walk says them where every candidate was refused
+    # for one. The gate goes on past such a refusal: the next candidate may need another
+    # record, or none.
+    unread: tuple[str, ...] = ()
+    beside: SaidBeside = SaidBeside.NOTHING
+
+
+_THE_FLAGS_HISTORY: Final = "the history of the flags"
+_THE_DEPLOYS_HISTORY: Final = "the history of the deploys"
+
+# What is true of each refusal, in one place: a new one is a member above and its record
+# here, and whoever reads a refusal asks the record. One with none stops this module's
+# import (`refuse_a_refusal_without_its_facts`).
+WHAT_IS_TRUE_OF: Final[Mapping[Refusal, RefusalFacts]] = {
     # Said as what was missing rather than as what did not happen. "No
     # mitigation was proposed" reads as Argus having none for the candidate,
     # and a reader who believed it would ask for one to be built.
-    Refusal.NO_MITIGATION_PROPOSED: "nothing in the evidence said what to act on to test "
-                                    "the candidate",
+    Refusal.NO_MITIGATION_PROPOSED: RefusalFacts(
+        sentence="nothing in the evidence said what to act on to test the candidate",
+        then=AfterARefusal.THE_NEXT_CANDIDATE,
+        # Evidence missing. Every other reason is a boundary of Argus's.
+        a_person_s_next=False
+    ),
     # The person, because the next step is theirs: the candidate says what to
     # undo, and nothing Argus read says which way.
-    Refusal.NAMED_CHANGE_NOT_RECORDED: "the change the candidate names is not in the record "
-                                       "of what changed, so undoing it is left to a person",
+    Refusal.NAMED_CHANGE_NOT_RECORDED: RefusalFacts(
+        sentence="the change the candidate names is not in the record of what changed, so "
+                 "undoing it is left to a person",
+        then=AfterARefusal.THE_NEXT_CANDIDATE
+    ),
     # What there is to choose between, so the person choosing starts from the deploys.
-    Refusal.CARRIED_BY_SEVERAL_DEPLOYS: "several recorded deploys made the change the "
-                                        "candidate names, and nothing says which to undo",
+    Refusal.CARRIED_BY_SEVERAL_DEPLOYS: RefusalFacts(
+        sentence="several recorded deploys made the change the candidate names, and nothing "
+                 "says which to undo",
+        then=AfterARefusal.THE_NEXT_CANDIDATE
+    ),
     # Which system did not answer, because the person's first step is to read it.
-    Refusal.FLAG_HISTORY_NOT_READ: "the history of the flags could not be read, so undoing "
-                                   "the change the candidate names is left to a person",
-    Refusal.DEPLOY_HISTORY_NOT_READ: "the history of the deploys could not be read, so undoing "
-                                     "the change the candidate names is left to a person",
-    Refusal.NEITHER_HISTORY_READ: "neither the history of the flags nor the history of the "
-                                  "deploys could be read, so undoing the change the candidate "
-                                  "names is left to a person",
-    Refusal.PLACEMENT_NOT_READ: "where the service's replicas run could not be read, so "
-                                "holding them to one card is left to a person",
+    Refusal.FLAG_HISTORY_NOT_READ: RefusalFacts(
+        sentence="the history of the flags could not be read, so undoing the change the "
+                 "candidate names is left to a person",
+        then=AfterARefusal.THE_NEXT_CANDIDATE,
+        unread=(_THE_FLAGS_HISTORY,)
+    ),
+    Refusal.DEPLOY_HISTORY_NOT_READ: RefusalFacts(
+        sentence="the history of the deploys could not be read, so undoing the change the "
+                 "candidate names is left to a person",
+        then=AfterARefusal.THE_NEXT_CANDIDATE,
+        unread=(_THE_DEPLOYS_HISTORY,)
+    ),
+    Refusal.NEITHER_HISTORY_READ: RefusalFacts(
+        sentence="neither the history of the flags nor the history of the deploys could be "
+                 "read, so undoing the change the candidate names is left to a person",
+        then=AfterARefusal.THE_NEXT_CANDIDATE,
+        unread=(_THE_FLAGS_HISTORY, _THE_DEPLOYS_HISTORY)
+    ),
+    Refusal.PLACEMENT_NOT_READ: RefusalFacts(
+        sentence="where the service's replicas run could not be read, so holding them to one "
+                 "card is left to a person",
+        then=AfterARefusal.THE_NEXT_CANDIDATE,
+        unread=("where the service's replicas run",)
+    ),
     # What somebody else already did, so nobody goes to do it again.
-    Refusal.FLAG_ALREADY_PUT_BACK: "the flag was already put back, so there is nothing to undo",
+    Refusal.FLAG_ALREADY_PUT_BACK: RefusalFacts(
+        sentence="the flag was already put back, so there is nothing to undo",
+        then=AfterARefusal.THE_NEXT_CANDIDATE
+    ),
     # What was read and when it came, so the person looks further back for the change
     # that began the incident and leaves the later one alone until they have.
-    Refusal.FLAG_CHANGED_ONLY_SINCE: "the flag the candidate names was read as changing only "
-                                     "after the incident began, so undoing it is left to a "
-                                     "person",
+    Refusal.FLAG_CHANGED_ONLY_SINCE: RefusalFacts(
+        sentence="the flag the candidate names was read as changing only after the incident "
+                 "began, so undoing it is left to a person",
+        then=AfterARefusal.THE_NEXT_CANDIDATE
+    ),
     # What Argus can do to a flag, so the person knows the change is theirs to put back.
-    # Who got it and who gets it differs per event, and narration says it after this
-    # (`which_audience`).
-    Refusal.FLAG_AUDIENCE_CHANGED: "the change the candidate names is to who gets the flag, "
-                                   "and Argus only switches a flag on or off, so putting it "
-                                   "back is left to a person",
-    # Which two revisions differs per event, and narration says it after this
-    # (`which_revisions`): a person chooses between going back twice and going forward.
-    Refusal.DEPLOYED_AGAIN_SINCE: "another revision was deployed after the incident began, so "
-                                  "a rollback would return the service to the one the "
-                                  "candidate blames",
+    Refusal.FLAG_AUDIENCE_CHANGED: RefusalFacts(
+        sentence="the change the candidate names is to who gets the flag, and Argus only "
+                 "switches a flag on or off, so putting it back is left to a person",
+        then=AfterARefusal.THE_NEXT_CANDIDATE,
+        beside=SaidBeside.BOTH_SETTINGS
+    ),
+    # A person chooses between going back twice and going forward, so which two revisions
+    # is said beside it.
+    Refusal.DEPLOYED_AGAIN_SINCE: RefusalFacts(
+        sentence="another revision was deployed after the incident began, so a rollback would "
+                 "return the service to the one the candidate blames",
+        then=AfterARefusal.THE_NEXT_CANDIDATE,
+        beside=SaidBeside.WHICH_REVISIONS
+    ),
     # What a rollback would do, so nobody sent to finish the job by hand rolls back once
     # and thinks it done.
-    Refusal.NEWEST_DEPLOY_NOT_BLAMED: "the newest deployment is not the one the candidate "
-                                      "blames, so a rollback would take another change away "
-                                      "and leave that one in place",
+    Refusal.NEWEST_DEPLOY_NOT_BLAMED: RefusalFacts(
+        sentence="the newest deployment is not the one the candidate blames, so a rollback "
+                 "would take another change away and leave that one in place",
+        then=AfterARefusal.THE_NEXT_CANDIDATE,
+        beside=SaidBeside.WHICH_REVISIONS
+    ),
     # Said as what it is rather than as an absence. These two are Argus having
     # understood the incident and taking nothing for it - a reader who took
     # either for a thin investigation would go looking for evidence instead of
@@ -245,52 +330,99 @@ _WHY_IT_WAS_REFUSED = {
     # owns the monitoring that did not follow a change somebody meant. Said of
     # the second as "nothing Argus can do", it was false - a rollback reaches it
     # and was declined - and a model reading it wrote that Argus could not act.
-    Refusal.SOMEBODY_ELSES_SERVICE: "the failure is in a service another company runs, "
-                                    "and nothing Argus can do reaches it",
-    Refusal.WOULD_UNDO_A_MEANT_CHANGE: "the only action that would test the candidate "
-                                       "undoes a change that was made on purpose",
+    Refusal.SOMEBODY_ELSES_SERVICE: RefusalFacts(
+        sentence="the failure is in a service another company runs, and nothing Argus can do "
+                 "reaches it",
+        then=AfterARefusal.NOTHING_FOR_THE_MODE,
+        beside=SaidBeside.WHOM_TO_ASK
+    ),
+    Refusal.WOULD_UNDO_A_MEANT_CHANGE: RefusalFacts(
+        sentence="the only action that would test the candidate undoes a change that was made "
+                 "on purpose",
+        then=AfterARefusal.NOTHING_FOR_THE_MODE
+    ),
     # The kind, because the kind is what somebody widens.
-    Refusal.NOT_A_GENERIC_MITIGATION: "the action that would test the candidate is not "
-                                      "of a kind Argus may take unasked",
+    Refusal.NOT_A_GENERIC_MITIGATION: RefusalFacts(
+        sentence="the action that would test the candidate is not of a kind Argus may take "
+                 "unasked",
+        then=AfterARefusal.THE_NEXT_CANDIDATE
+    ),
     # Said as the estate rather than as the action, because that is the half
     # somebody can correct. The kind was fine and the address was not, and a
     # reader who read this as "Argus may not do that" would go looking at the
     # declared set instead of at the service register.
-    Refusal.OUTSIDE_WHAT_ARGUS_MAY_TOUCH: "the action that would test the candidate is "
-                                          "addressed to a service outside the estate "
-                                          "Argus may act on",
+    Refusal.OUTSIDE_WHAT_ARGUS_MAY_TOUCH: RefusalFacts(
+        sentence="the action that would test the candidate is addressed to a service outside "
+                 "the estate Argus may act on",
+        then=AfterARefusal.THE_NEXT_CANDIDATE
+    ),
     # Said as what nobody could find out rather than as what Argus declined,
     # because the action is not what was wrong with it. A reader who took this
     # for Argus doubting the diagnosis would go looking for better evidence of
     # the cause; what is missing is evidence of the *outcome*, which no amount
     # of investigating supplies. The action still stands, and somebody has to
     # take it.
-    Refusal.NOTHING_COULD_CONFIRM_IT: "nothing would say whether the action that would "
-                                      "test the candidate worked inside the time Argus "
-                                      "waits, so it is recommended rather than taken",
-    # What went unread, because the person's first step is to read it.
-    Refusal.METRICS_NOT_READ: "the metrics could not be read, so nothing says whether the "
-                              "action that would test the candidate could be confirmed, "
-                              "and it is recommended rather than taken",
+    Refusal.NOTHING_COULD_CONFIRM_IT: RefusalFacts(
+        sentence="nothing would say whether the action that would test the candidate worked "
+                 "inside the time Argus waits, so it is recommended rather than taken",
+        then=AfterARefusal.THE_ACTION_RECOMMENDED
+    ),
+    # What went unread, because the person's first step is to read it. Not in `unread`: the
+    # records there are what an action is worked out from, and say why the walk had none to
+    # try. Here there is one, and it is recommended.
+    Refusal.METRICS_NOT_READ: RefusalFacts(
+        sentence="the metrics could not be read, so nothing says whether the action that would "
+                 "test the candidate could be confirmed, and it is recommended rather than "
+                 "taken",
+        then=AfterARefusal.THE_ACTION_RECOMMENDED
+    ),
     # What ended before the action, so a person asks what brought the service back first.
-    Refusal.THE_SERVICE_CAME_BACK: "the service came back before the action that would test "
-                                   "the candidate was taken, so nothing would say whether it "
-                                   "worked, and it is recommended rather than taken",
+    Refusal.THE_SERVICE_CAME_BACK: RefusalFacts(
+        sentence="the service came back before the action that would test the candidate was "
+                 "taken, so nothing would say whether it worked, and it is recommended rather "
+                 "than taken",
+        then=AfterARefusal.THE_ACTION_RECOMMENDED
+    ),
     # What is recommended, because it is not the action: scaled out by hand, the service
-    # would lose the replicas the same way. Which ceiling differs per event, and narration
-    # says it after this (`which_ceiling`).
-    Refusal.AT_ITS_AUTOSCALER_S_CEILING: "the service already runs as many replicas as its "
-                                         "autoscaler may ask for, so more would be taken "
-                                         "back, and raising that ceiling is recommended "
-                                         "rather than done",
+    # would lose the replicas the same way.
+    Refusal.AT_ITS_AUTOSCALER_S_CEILING: RefusalFacts(
+        sentence="the service already runs as many replicas as its autoscaler may ask for, so "
+                 "more would be taken back, and raising that ceiling is recommended rather "
+                 "than done",
+        then=AfterARefusal.THE_ACTION_RECOMMENDED,
+        beside=SaidBeside.THE_CEILING
+    ),
     # Said with no incident in it, because the review and the candidate's row
     # read it with no event to name one from: whose change it is travels on the
-    # event, and narration says it after this (`whose_open_change`). Nor when
-    # the subject frees - for a withdrawn holder, an early put-back and a
-    # change still being judged, every wording of that is false somewhere.
-    Refusal.SUBJECT_ALREADY_OPEN: "another change of Argus's to the same thing is in "
-                                  "progress or may still be in place, so it was left alone"
+    # event. Nor when the subject frees - for a withdrawn holder, an early
+    # put-back and a change still being judged, every wording of that is false
+    # somewhere.
+    Refusal.SUBJECT_ALREADY_OPEN: RefusalFacts(
+        sentence="another change of Argus's to the same thing is in progress or may still be "
+                 "in place, so it was left alone",
+        then=AfterARefusal.THE_NEXT_CANDIDATE,
+        beside=SaidBeside.WHOSE_OPEN_CHANGE
+    )
 }
+
+
+def refuse_a_refusal_without_its_facts(with_facts: Iterable[str]) -> None:
+    """Raises `TypeError` where the refusals `with_facts` are not every one there is, or
+    name one there is not.
+
+    The members say what the refusals are and the table is a second declaration of them. One
+    in the first alone would be found out as an incident acts, by a gate that could not say
+    why it refused. So this module refuses to import where they differ.
+    """
+    there_are, have_facts = {refusal.value for refusal in Refusal}, {*map(str, with_facts)}
+    if there_are != have_facts:
+        raise TypeError(
+            f"these refusals have no facts: {sorted(there_are - have_facts)}, and these facts "
+            f"are of no refusal: {sorted(have_facts - there_are)}"
+        )
+
+
+refuse_a_refusal_without_its_facts(WHAT_IS_TRUE_OF)
 
 # How a sentence names an incident: the first characters of its id, enough to
 # find it by on the page.
@@ -308,13 +440,9 @@ class DeployedAgain(BaseModel):
 
 
 def why_it_was_refused(refusal: Refusal) -> str:
-    """The sentence every reader says one refusal in.
-
-    A subscript rather than a `get`, deliberately: a refusal nobody has written
-    a sentence for raises - in the gate, before anything is tried - rather than
-    reaching a reader as a blank they would take for nothing having happened.
-    """
-    return _WHY_IT_WAS_REFUSED[refusal]
+    """The one sentence every reader says a refusal in: three spellings of one reason read
+    as three reasons."""
+    return WHAT_IS_TRUE_OF[refusal].sentence
 
 
 def whose_open_change(open_in: str | None, refused_in: str) -> str:
@@ -336,8 +464,9 @@ def whose_open_change(open_in: str | None, refused_in: str) -> str:
 
 
 def which_revisions(deployed: DeployedAgain | None) -> str:
-    """What is said after the sentence of a refusal in `NAMES_TWO_REVISIONS`: the revision
-    the incident began with and the one that runs, or nothing where neither was kept."""
+    """What is said after the sentence of a refusal about two revisions
+    (`SaidBeside.WHICH_REVISIONS`): the one the incident began with and the one that runs, or
+    nothing where neither was kept."""
     return ("" if deployed is None else
             f" - [{deployed.began_with}] is blamed, and [{deployed.running}] is running")
 

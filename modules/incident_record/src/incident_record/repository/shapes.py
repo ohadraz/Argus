@@ -11,8 +11,19 @@ import re
 from collections.abc import Mapping
 from typing import Final
 
-from core.stored import Shapes, Stored, Upcaster, saying_it_lacks
+from core.models import of_no_said_urgency
+from core.stored import Shapes, Stored, Upcaster, as_it_stands, saying_it_lacks
 from incident_events import with_its_pages_apart
+from mitigation_contract import (
+    from_before_a_blamed_deploy_was_compared,
+    from_before_a_ceiling_refused,
+    from_before_a_newer_deploy_refused,
+    with_no_action_tried_too_often,
+    with_no_flag_changed_only_since,
+    with_no_metrics_unread,
+    with_no_record_unread,
+    with_no_service_back_first,
+)
 
 # The alert an incident was opened for.
 ALERT: Final = "alert"
@@ -31,21 +42,16 @@ FIX_CLAIM: Final = "fix-claim"
 RECORDED_CALL: Final = "recorded-call"
 
 
-def of_no_recorded_service(raw: Stored) -> Stored:
-    """A change stored before a flag's said whose the flag is. It is passed on as it
-    stands: absent, the service is read as `None`, which is where every flag was
-    when it was made. The step is for the reader of the release before, which would
-    pass over the service of a newer one and look for the flag in the wrong place."""
-    return raw
+# Absent, the service is read as `None`, which is where every flag was when it was made. The
+# release before would pass over the service of a newer one and look for the flag in the wrong
+# place.
+of_no_recorded_service: Final = as_it_stands("stored before a flag's change said whose the flag is")
 
-
-def under_no_other_name(raw: Stored) -> Stored:
-    """A change stored before one said what the platform calls its service. It is passed on
-    as it stands: that nobody recorded the name is a later step's to say
-    (`with_what_a_change_never_recorded`). The step is for the reader of the release
-    before, which would pass over the name in a newer one, and send whoever turns the sync
-    back on to an application the platform does not have."""
-    return raw
+# That nobody recorded the name is a later step's to say (`with_what_a_change_never_recorded`).
+# The release before would pass over the name in a newer one, and send whoever turns the sync
+# back on to an application the platform does not have.
+under_no_other_name: Final = as_it_stands(
+    "stored before a change said what the platform calls its service")
 
 
 # The changes to the deployment platform, by the word each is stored under. A flag is not
@@ -92,20 +98,6 @@ def narrowed_to_nothing(raw: Stored) -> Stored:
     gap: Stored = {**logs_in_the_gap, "narrowed_to": []}
 
     return {**raw, "impact": {**impact, "logs_in_the_gap": gap}}
-
-
-def with_no_record_unread(raw: Stored) -> Stored:
-    """A postmortem stored before a step could be refused because a record had gone
-    unread. It stands as it was written: every reason it gives is one still. The step
-    is for the reader of the release before, which cannot read the new ones."""
-    return raw
-
-
-def with_no_metrics_unread(raw: Stored) -> Stored:
-    """A postmortem stored before a step could be refused because the metrics had gone
-    unread. It stands as it was written: every reason it gives is one still. The step
-    is for the reader of the release before, which cannot read the new one."""
-    return raw
 
 
 # What a postmortem said among its assumptions of a page other incidents shared, before it
@@ -158,43 +150,6 @@ def with_the_memory_read(raw: Stored) -> Stored:
         if isinstance(detection, dict) and "memory_unread" not in detection else detection))
 
 
-def with_no_flag_changed_only_since(raw: Stored) -> Stored:
-    """A postmortem stored before a step could be refused because a flag had changed
-    only since the incident began. It stands as it was written: every reason it gives
-    is one still. The step is for the reader of the release before, which cannot read
-    the new one."""
-    return raw
-
-
-def with_no_service_back_first(raw: Stored) -> Stored:
-    """A postmortem stored before a step could be refused because the service had come
-    back first. It stands as it was written: every reason it gives is one still. The
-    step is for the reader of the release before, which cannot read the new one."""
-    return raw
-
-
-def from_before_a_newer_deploy_refused(raw: Stored) -> Stored:
-    """A postmortem stored before a rollback could be refused for a revision deployed
-    since the incident began. It stands as it was written: every reason it gives is one
-    still. The step is for the reader of the release before, which cannot read the new
-    one."""
-    return raw
-
-
-def with_no_action_tried_too_often(raw: Stored) -> Stored:
-    """A postmortem stored while one of the reasons for refusing was that an action had been
-    tried often enough. None holds it: a candidate whose action was taken was always
-    passed over before anything could refuse it. As it was."""
-    return raw
-
-
-def from_before_a_blamed_deploy_was_compared(raw: Stored) -> Stored:
-    """A postmortem stored before a rollback could be refused because the newest deployment
-    is not the one blamed. It stands as it was written: every reason it gives is one still.
-    The step is for the reader of the release before, which cannot read the new one."""
-    return raw
-
-
 def with_each_deploy_s_pages_apart(raw: Stored) -> Stored:
     """A postmortem stored while a deploy it lists was said to be from a repository only
     where its pages were known, and said them beside it (`with_its_pages_apart`). What
@@ -208,18 +163,8 @@ def with_each_deploy_s_pages_apart(raw: Stored) -> Stored:
     ]}
 
 
-def from_before_a_ceiling_refused(raw: Stored) -> Stored:
-    """A postmortem stored before a scale-out could be refused at its autoscaler's ceiling. It
-    stands as it was written: every reason it gives is one still. The step is for the
-    reader of the release before, which cannot read the new one."""
-    return raw
-
-
-def from_before_who_gets_a_flag_was_read(raw: Stored) -> Stored:
-    """A postmortem stored before a change to who gets a flag was read as one, or refused
-    an action. It stands as it was written: every change and every reason it gives is one
-    still. The step is for the reader of the release before, which cannot read either."""
-    return raw
+from_before_who_gets_a_flag_was_read: Final = as_it_stands(
+    "stored before a change to who gets a flag was read as one, or refused an action")
 
 
 def with_what_was_not_recorded(raw: Stored) -> Stored:
@@ -290,13 +235,6 @@ _SECTIONS_BROUGHT_UP: Final[Mapping[str, Upcaster]] = {
     "uses_outside_read": _each(_CITED),
     "cause_measured": _each(_CITED)
 }
-
-
-def of_no_said_urgency(raw: Stored) -> Stored:
-    """An alert stored before an alert said how soon it is walked. It stands as it was
-    written: an alert that says nothing of that is read as one whose sender said
-    nothing."""
-    return raw
 
 
 # Every kind above, the ones that have taken no step among them. A table's

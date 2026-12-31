@@ -288,9 +288,9 @@ class ActionRefused(Event):
     # incident's own included. Absent for every other refusal. The page links
     # it, which is where a reader sees when the subject frees.
     open_in: UuidStr | None = None
-    # The revision the candidate blames and the one that runs, where the refusal is one of
-    # `NAMES_TWO_REVISIONS`: whether to go back past both or forward is a person's to
-    # choose between the two. Absent for every other refusal.
+    # The revision the candidate blames and the one that runs, where the refusal is about
+    # the two (`SaidBeside.WHICH_REVISIONS`): whether to go back past both or forward is a
+    # person's to choose between them. Absent for every other refusal.
     deployed_again: DeployedAgain | None = None
     # The most replicas the service's autoscaler may ask for, where the refusal is that it
     # runs that many already (`AT_ITS_AUTOSCALER_S_CEILING`). Absent for every other

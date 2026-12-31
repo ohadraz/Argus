@@ -63,6 +63,7 @@ from mitigation import propose_action
 from mitigation.autonomy import admit
 from mitigation_contract import (
     REVERT_FEATURE_FLAG,
+    WHAT_IS_TRUE_OF,
     Action,
     ActionIdentity,
     ActionType,
@@ -79,7 +80,6 @@ from mitigation_contract import (
 )
 from orchestrator.walk import ports
 from orchestrator.walk.candidates import (
-    A_RECORD_NOBODY_READ,
     the_circumstances,
     what_each_would_do,
 )
@@ -2141,9 +2141,9 @@ def _the_evidence_said_what_to_act_on(published: list[IncidentEvent]) -> Asserti
         for_want_of_evidence = [
             event.refusal for event in published
             if isinstance(event, ActionRefused)
-            and event.refusal in (Refusal.NO_MITIGATION_PROPOSED,
-                                  Refusal.NAMED_CHANGE_NOT_RECORDED,
-                                  *A_RECORD_NOBODY_READ)
+            and (event.refusal in (Refusal.NO_MITIGATION_PROPOSED,
+                                   Refusal.NAMED_CHANGE_NOT_RECORDED)
+                 or WHAT_IS_TRUE_OF[event.refusal].unread)
         ]
 
         if for_want_of_evidence:

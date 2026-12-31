@@ -2,11 +2,13 @@ from __future__ import annotations
 
 from datetime import datetime
 from enum import IntEnum, StrEnum
+from typing import Final
 
 from pydantic import BaseModel, model_validator
 
 from core.models.reference import Reference
 from core.outside_text import SaidOutside
+from core.stored import as_it_stands
 
 
 class AlarmClaim(StrEnum):
@@ -43,6 +45,11 @@ class Urgency(IntEnum):
     # one said to be critical nor behind one said to be a warning.
     UNSAID = 2
     LAST = 3
+
+
+# The step of a stored alert, wherever one is stored. An alert that says nothing of its
+# urgency is read as one whose sender said nothing.
+of_no_said_urgency: Final = as_it_stands("stored before an alert said how soon it is walked")
 
 
 class Alert(BaseModel):

@@ -19,7 +19,7 @@ from argus_testkit import (
     the_answer_was,
 )
 from core import utc_now
-from core.models import ALERT_FIRING, Alert, IncidentStatus, Reference
+from core.models import ALERT_FIRING, Alert, IncidentStatus, Reference, of_no_said_urgency
 from core.stored import (
     FIRST_SHAPE,
     NewerShape,
@@ -30,7 +30,7 @@ from core.stored import (
 from core.telemetry import ARGUS_INCIDENT_ID
 from incident_record import HistoryPage, Incident, IncidentStanding, Run
 from incident_record.repository import incidents, references, runs
-from incident_record.repository.shapes import ALERT, RECORD_SHAPES, of_no_said_urgency
+from incident_record.repository.shapes import ALERT, RECORD_SHAPES
 from postgres import connect_from_env
 
 from incident_record_test.framework import no_column_is_empty, written_and_rolled_back

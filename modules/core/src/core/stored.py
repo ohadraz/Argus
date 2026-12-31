@@ -176,6 +176,22 @@ class Shapes:
         return FIRST_SHAPE + len(self.steps_of(kind))
 
 
+def as_it_stands(because: str) -> Upcaster:
+    """A step that leaves the row as it was written, which every kind takes where a row may
+    say something new and an older one says nothing false.
+
+    It is there for the reader of the release before, which cannot read what is new: with a
+    shape to tell it by, that reader waits instead of passing the row over. `because` says
+    which rows take it, as "stored before a row could say so", and is the step's docstring.
+    """
+    def step(raw: Stored) -> Stored:
+        return raw
+
+    step.__doc__ = because
+
+    return step
+
+
 def up_to_date(kind: str, shape: int, raw: Stored, shapes: Shapes) -> Stored:
     """`raw`, a row of `kind` written in `shape`, brought up to the shape
     `shapes` has `kind` at now, through every step after `shape` in order.

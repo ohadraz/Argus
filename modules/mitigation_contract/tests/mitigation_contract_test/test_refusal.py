@@ -9,15 +9,30 @@ its own, and as a review's reason.
 from __future__ import annotations
 
 import pytest
-from argus_testkit import Assertion, Scenario, the_answer_was
+from argus_testkit import (
+    Assertion,
+    Scenario,
+    all_of,
+    an_error_was_raised,
+    attempting,
+    the_answer_was,
+    the_error_mentioned,
+)
 from core import parse_iso
 from evidence_contract import AudienceChange
 from mitigation_contract import (
+    WHAT_IS_TRUE_OF,
+    AfterARefusal,
     Refusal,
+    SaidBeside,
     which_audience,
     which_ceiling,
     why_it_was_refused,
 )
+from mitigation_contract.refusal import refuse_a_refusal_without_its_facts
+
+THE_FLAGS_HISTORY = "the history of the flags"
+THE_DEPLOYS_HISTORY = "the history of the deploys"
 
 
 @pytest.mark.unit
@@ -149,32 +164,107 @@ def test_nothing_is_said_after_the_sentence_where_who_got_it_was_not_kept() -> N
 
 @pytest.mark.unit
 def test_every_refusal_has_a_sentence() -> None:
-    # The lookup is a subscript, not a `get`, so a value with no sentence does
-    # not degrade to a blank - it raises, in the gate before anything is tried
-    # and in the narration that exists to say what happened.
-    #
     # Over the whole enum rather than per member: what must hold is that no
-    # refusal reaches a reader as a value nobody wrote a sentence for, and a
-    # test naming the seven that exist today says nothing about the eighth.
+    # refusal reaches a reader as a blank, and a test naming the ones that exist
+    # today says nothing about the next.
     Scenario() \
         .given(every_reason_to_refuse := list(Refusal)) \
         .when(lambda: {
-            refusal: _what_a_reader_is_told_about(refusal)
-            for refusal in every_reason_to_refuse
+            refusal: why_it_was_refused(refusal) for refusal in every_reason_to_refuse
         }) \
         .then(_every_refusal_was_put_into_words())
 
 
-def _what_a_reader_is_told_about(refusal: Refusal) -> str:
-    """The sentence for one refusal, or the empty string where there is none.
+@pytest.mark.unit
+@pytest.mark.parametrize(("then", "the_refusals"), [
+    (AfterARefusal.THE_ACTION_RECOMMENDED,
+     {Refusal.NOTHING_COULD_CONFIRM_IT, Refusal.METRICS_NOT_READ, Refusal.THE_SERVICE_CAME_BACK,
+      Refusal.AT_ITS_AUTOSCALER_S_CEILING}),
+    (AfterARefusal.NOTHING_FOR_THE_MODE,
+     {Refusal.SOMEBODY_ELSES_SERVICE, Refusal.WOULD_UNDO_A_MEANT_CHANGE}),
+    (AfterARefusal.THE_NEXT_CANDIDATE,
+     {Refusal.NO_MITIGATION_PROPOSED, Refusal.NAMED_CHANGE_NOT_RECORDED,
+      Refusal.CARRIED_BY_SEVERAL_DEPLOYS, Refusal.FLAG_HISTORY_NOT_READ,
+      Refusal.DEPLOY_HISTORY_NOT_READ, Refusal.NEITHER_HISTORY_READ, Refusal.PLACEMENT_NOT_READ,
+      Refusal.FLAG_ALREADY_PUT_BACK, Refusal.FLAG_CHANGED_ONLY_SINCE,
+      Refusal.FLAG_AUDIENCE_CHANGED, Refusal.DEPLOYED_AGAIN_SINCE,
+      Refusal.NEWEST_DEPLOY_NOT_BLAMED, Refusal.NOT_A_GENERIC_MITIGATION,
+      Refusal.OUTSIDE_WHAT_ARGUS_MAY_TOUCH, Refusal.SUBJECT_ALREADY_OPEN})
+], ids=lambda each: each.value if isinstance(each, AfterARefusal) else "")
+def test_a_refusal_leaves_the_walk_where_its_kind_does(then: AfterARefusal,
+                                                       the_refusals: set[Refusal]) -> None:
+    # The whole enum between the three, so a refusal is in one of these lists or the
+    # sets differ.
+    Scenario() \
+        .given(then) \
+        .when(lambda: {refusal for refusal, facts in WHAT_IS_TRUE_OF.items()
+                       if facts.then is then}) \
+        .then(the_answer_was(the_refusals))
 
-    Caught rather than allowed to raise, so the assertion below names every
-    refusal without a sentence instead of the test ending on the first one.
-    """
-    try:
-        return why_it_was_refused(refusal)
-    except KeyError:
-        return ""
+
+@pytest.mark.unit
+def test_only_evidence_that_named_nothing_leaves_the_next_step_to_the_analysis() -> None:
+    # Every other reason is a boundary of Argus's, and what comes after one is a person's.
+    Scenario() \
+        .when(lambda: {refusal for refusal, facts in WHAT_IS_TRUE_OF.items()
+                       if not facts.a_person_s_next}) \
+        .then(the_answer_was({Refusal.NO_MITIGATION_PROPOSED}))
+
+
+@pytest.mark.unit
+def test_a_refusal_for_a_record_nobody_read_says_which_records() -> None:
+    # The metrics are none of them: that refusal ends the trying and is a recommendation,
+    # while these say why the walk had nothing it could try.
+    Scenario() \
+        .when(lambda: {refusal: facts.unread for refusal, facts in WHAT_IS_TRUE_OF.items()
+                       if facts.unread}) \
+        .then(the_answer_was({
+            Refusal.FLAG_HISTORY_NOT_READ: (THE_FLAGS_HISTORY,),
+            Refusal.DEPLOY_HISTORY_NOT_READ: (THE_DEPLOYS_HISTORY,),
+            Refusal.NEITHER_HISTORY_READ: (THE_FLAGS_HISTORY, THE_DEPLOYS_HISTORY),
+            Refusal.PLACEMENT_NOT_READ: ("where the service's replicas run",)
+        }))
+
+
+@pytest.mark.unit
+def test_a_refusal_whose_line_says_more_than_its_sentence_says_what() -> None:
+    Scenario() \
+        .when(lambda: {refusal: facts.beside for refusal, facts in WHAT_IS_TRUE_OF.items()
+                       if facts.beside is not SaidBeside.NOTHING}) \
+        .then(the_answer_was({
+            Refusal.SOMEBODY_ELSES_SERVICE: SaidBeside.WHOM_TO_ASK,
+            Refusal.SUBJECT_ALREADY_OPEN: SaidBeside.WHOSE_OPEN_CHANGE,
+            Refusal.DEPLOYED_AGAIN_SINCE: SaidBeside.WHICH_REVISIONS,
+            Refusal.NEWEST_DEPLOY_NOT_BLAMED: SaidBeside.WHICH_REVISIONS,
+            Refusal.FLAG_AUDIENCE_CHANGED: SaidBeside.BOTH_SETTINGS,
+            Refusal.AT_ITS_AUTOSCALER_S_CEILING: SaidBeside.THE_CEILING
+        }))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("refusal", list(Refusal), ids=lambda refusal: refusal.value)
+def test_a_table_short_of_a_refusal_is_refused_by_its_name(refusal: Refusal) -> None:
+    # As this module is imported, and not in the gate as an incident acts.
+    Scenario() \
+        .given(a_table_without_it := [each for each in WHAT_IS_TRUE_OF if each is not refusal]) \
+        .when(attempting(lambda: refuse_a_refusal_without_its_facts(a_table_without_it))) \
+        .then(all_of(
+            an_error_was_raised(TypeError),
+            the_error_mentioned(refusal.value)
+        ))
+
+
+@pytest.mark.unit
+def test_a_table_with_the_facts_of_no_refusal_is_refused_by_its_name() -> None:
+    some_withdrawn_refusal = "tried-too-often"
+
+    Scenario() \
+        .given(a_table_with_one_too_many := [*WHAT_IS_TRUE_OF, some_withdrawn_refusal]) \
+        .when(attempting(lambda: refuse_a_refusal_without_its_facts(a_table_with_one_too_many))) \
+        .then(all_of(
+            an_error_was_raised(TypeError),
+            the_error_mentioned(some_withdrawn_refusal)
+        ))
 
 
 def _every_refusal_was_put_into_words() -> Assertion[dict[Refusal, str]]:
@@ -183,8 +273,8 @@ def _every_refusal_was_put_into_words() -> Assertion[dict[Refusal, str]]:
 
         if wordless:
             raise AssertionError(
-                f"{sorted(wordless)} have no sentence, so a walk refused for one of "
-                f"those reasons fails at the gate, and its narration fails with it."
+                f"{sorted(wordless)} have no sentence, so a reader told of one of those "
+                f"refusals is told nothing."
             )
 
         return True

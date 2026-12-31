@@ -5,8 +5,9 @@ from __future__ import annotations
 import logging
 from collections.abc import Callable, Sequence
 from functools import partial
+from typing import TypedDict, assert_never
 
-from evidence_contract import ServiceDependency, the_entries_named
+from evidence_contract import AudienceChange, ServiceDependency, the_entries_named
 from incident_events import (
     ActionRecommended,
     ActionRefused,
@@ -20,21 +21,20 @@ from mitigation import (
     the_audience_change_it_began_with,
 )
 from mitigation_contract import (
-    NAMES_TWO_REVISIONS,
-    RECOMMENDED_RATHER_THAN_TAKEN,
+    WHAT_IS_TRUE_OF,
     Action,
+    AfterARefusal,
     Circumstances,
+    DeployedAgain,
     Refusal,
+    SaidBeside,
     ScaleOut,
     the_identity_of,
     why_it_was_refused,
 )
 
 from orchestrator.walk.asking import what_scales_it
-from orchestrator.walk.candidates import (
-    THE_MODE_HAS_NO_MITIGATION,
-    why_nothing_could_confirm,
-)
+from orchestrator.walk.candidates import why_nothing_could_confirm
 from orchestrator.walk.deltas import Narration, StateDelta
 from orchestrator.walk.ports import Admit, HasComeBack, ReadWhatScales, RecordOutcome
 from orchestrator.walk.routes import (
@@ -176,24 +176,14 @@ def tier_gate_node(
                        tested=False,
                        result=why_it_was_refused(refusal))
 
-    somebody_elses = refusal is Refusal.SOMEBODY_ELSES_SERVICE
-    deployed_again = (deployed_after_the_blamed(candidate, the_circumstances_of(state))
-                      if candidate is not None and refusal in NAMES_TWO_REVISIONS
-                      else None)
-    audience = (the_audience_change_it_began_with(candidate, the_circumstances_of(state))
-                if candidate is not None and refusal is Refusal.FLAG_AUDIENCE_CHANGED
-                else None)
+    facts = WHAT_IS_TRUE_OF[refusal]
     publish(
         ActionRefused(
             incident_id=state.incident_id,
             hypothesis_id=candidate_id,
             candidate_number=candidate_number,
             refusal=refusal,
-            dependency=(_the_entry_blamed(candidate, state.evidence.dependencies)
-                        if somebody_elses else None),
-            deployed_again=deployed_again,
-            autoscaler_ceiling=ceiling,
-            audience=audience
+            **_what_is_said_beside(facts.beside, candidate, ceiling, state)
         ),
         publisher
     )
@@ -204,7 +194,7 @@ def tier_gate_node(
     # had no action to pass on.
     recommended = (
         proposed
-        if refusal in RECOMMENDED_RATHER_THAN_TAKEN else None
+        if facts.then is AfterARefusal.THE_ACTION_RECOMMENDED else None
     )
 
     if recommended is not None:
@@ -223,7 +213,7 @@ def tier_gate_node(
             publisher
         )
 
-    if refusal in THE_MODE_HAS_NO_MITIGATION:
+    if facts.then is AfterARefusal.NOTHING_FOR_THE_MODE:
         # The other refusals that end the mitigation phase, and they move the
         # incident, so they are narrated as the recommendation is.
         return StateDelta(
@@ -232,7 +222,8 @@ def tier_gate_node(
                 # Whose fault it was, so Code-Fix is not asked to write a change
                 # around another company's outage: the refusal's line says whom
                 # to ask instead.
-                somebody_elses_fault_for=candidate_id if somebody_elses else None
+                somebody_elses_fault_for=(
+                    candidate_id if facts.beside is SaidBeside.WHOM_TO_ASK else None)
             ),
             narration=Narration(action="no mitigation taken")
         )
@@ -254,6 +245,43 @@ def tier_gate_node(
             if recommended is not None else None
         )
     )
+
+
+class _FieldsOfTheEvent(TypedDict, total=False):
+    """The fields of an `ActionRefused` that hold what is said beside its sentence."""
+
+    dependency: ServiceDependency | None
+    deployed_again: DeployedAgain | None
+    autoscaler_ceiling: int | None
+    audience: AudienceChange | None
+
+
+def _what_is_said_beside(beside: SaidBeside,
+                         candidate: Hypothesis | None,
+                         ceiling: int | None,
+                         state: IncidentState) -> _FieldsOfTheEvent:
+    """What the event carries for what is said beside a refusal's sentence, in the field
+    that holds it, and nothing where nothing is."""
+    match beside:
+        case SaidBeside.NOTHING:
+            return {}
+        case SaidBeside.WHOM_TO_ASK:
+            return {"dependency": _the_entry_blamed(candidate, state.evidence.dependencies)}
+        case SaidBeside.WHICH_REVISIONS:
+            return {"deployed_again": (
+                deployed_after_the_blamed(candidate, the_circumstances_of(state))
+                if candidate is not None else None)}
+        case SaidBeside.BOTH_SETTINGS:
+            return {"audience": (
+                the_audience_change_it_began_with(candidate, the_circumstances_of(state))
+                if candidate is not None else None)}
+        case SaidBeside.THE_CEILING:
+            return {"autoscaler_ceiling": ceiling}
+        case SaidBeside.WHOSE_OPEN_CHANGE:
+            # The claim's refusal, which finds whose as it is made. The gate makes none.
+            return {}
+        case _:
+            assert_never(beside)
 
 
 def _the_ceiling_reached(scale_out: ScaleOut,

@@ -18,7 +18,6 @@ candidate behind such a one has removed it.
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
-from typing import Final
 
 from core.models import Alert
 from evidence_contract import (
@@ -31,8 +30,10 @@ from evidence_contract import (
 from investigation_contract import EstablishedOnset, Hypothesis, MinutesSinceTheOnset
 from mitigation import propose_action
 from mitigation_contract import (
+    WHAT_IS_TRUE_OF,
     Action,
     ActionType,
+    AfterARefusal,
     Attempt,
     Circumstances,
     Platform,
@@ -42,27 +43,6 @@ from mitigation_contract import (
     the_identity_of,
     the_kind,
 )
-
-# The refusals that are the diagnosis saying Argus takes nothing for this kind
-# of failure, for one reason or the other. Both end the mitigation phase the
-# same way; what differs is the sentence, and a reader's next call.
-THE_MODE_HAS_NO_MITIGATION = frozenset({
-    Refusal.SOMEBODY_ELSES_SERVICE,
-    Refusal.WOULD_UNDO_A_MEANT_CHANGE
-})
-
-_THE_FLAGS_HISTORY: Final = "the history of the flags"
-_THE_DEPLOYS_HISTORY: Final = "the history of the deploys"
-
-# The refusals for a record nobody could read, each with what went unread, as the
-# walk says it where every candidate was refused so. The gate goes on past such a
-# refusal: the next candidate may need another record, or none.
-A_RECORD_NOBODY_READ: Final[Mapping[Refusal, tuple[str, ...]]] = {
-    Refusal.FLAG_HISTORY_NOT_READ: (_THE_FLAGS_HISTORY,),
-    Refusal.DEPLOY_HISTORY_NOT_READ: (_THE_DEPLOYS_HISTORY,),
-    Refusal.NEITHER_HISTORY_READ: (_THE_FLAGS_HISTORY, _THE_DEPLOYS_HISTORY),
-    Refusal.PLACEMENT_NOT_READ: ("where the service's replicas run",)
-}
 
 
 def the_circumstances(alert: Alert,
@@ -212,7 +192,7 @@ def _the_gate_would_end_it_at(answered: Action | Refusal,
     candidate in its place, and never put one out of reach.
     """
     if isinstance(answered, Refusal):
-        return answered in THE_MODE_HAS_NO_MITIGATION
+        return WHAT_IS_TRUE_OF[answered].then is AfterARefusal.NOTHING_FOR_THE_MODE
 
     return why_nothing_could_confirm(
         answered.action_type,

@@ -31,10 +31,17 @@ from investigation_contract import (
     Reading,
 )
 from mitigation import propose_action
-from mitigation_contract import Action, Attempt, Circumstances, Platform, Refusal
+from mitigation_contract import (
+    WHAT_IS_TRUE_OF,
+    Action,
+    Attempt,
+    Circumstances,
+    Platform,
+    Refusal,
+)
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-from orchestrator.walk.candidates import A_RECORD_NOBODY_READ, the_circumstances
+from orchestrator.walk.candidates import the_circumstances
 
 # The shape a walk's state is saved in, marked on the incident as its walk is
 # taken up (`incident.walk_shape`). One higher for every release that adds a
@@ -570,10 +577,10 @@ def the_records_nobody_read(state: IncidentState) -> list[str]:
     circumstances = the_circumstances_of(state)
     answers = [propose_action(candidate, circumstances)
                for candidate in state.cursor.candidates if candidate.is_actionable()]
-    unread = [A_RECORD_NOBODY_READ[answer] for answer in answers
-              if isinstance(answer, Refusal) and answer in A_RECORD_NOBODY_READ]
+    unread = [WHAT_IS_TRUE_OF[answer].unread if isinstance(answer, Refusal) else ()
+              for answer in answers]
 
-    if len(unread) != len(answers):
+    if not all(unread):
         return []
 
     return list(dict.fromkeys(record for records in unread for record in records))

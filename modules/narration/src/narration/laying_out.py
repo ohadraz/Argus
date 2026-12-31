@@ -60,7 +60,7 @@ from incident_events import (
     VerdictReached,
     WithdrawalOffered,
 )
-from mitigation_contract import Refusal
+from mitigation_contract import WHAT_IS_TRUE_OF, SaidBeside
 
 from narration.candidates import a_candidate_cause, a_candidate_line
 from narration.lines import CandidateNamed, NarrationLine, Said, set_apart
@@ -209,7 +209,8 @@ def _the_incident_it_names(event: IncidentEvent) -> str:
     if isinstance(event, SimilarIncidentsRecalled):
         return event.recalled[0].incident_id
 
-    if (isinstance(event, ActionRefused) and event.refusal is Refusal.SUBJECT_ALREADY_OPEN
+    if (isinstance(event, ActionRefused)
+            and WHAT_IS_TRUE_OF[event.refusal].beside is SaidBeside.WHOSE_OPEN_CHANGE
             and event.open_in is not None and event.open_in != event.incident_id):
         return event.open_in
 
