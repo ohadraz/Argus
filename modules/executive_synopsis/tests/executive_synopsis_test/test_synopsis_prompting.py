@@ -22,6 +22,7 @@ from executive_synopsis.synopsis_prompting import (
     SPEAK_OF_ARGUS_BY_NAME,
     SUBMIT_EXECUTIVE_OVERVIEW,
     WHICH_ONES_WERE_AFFECTED,
+    OverviewFacts,
     Paging,
     overview_ask,
     paging_of,
@@ -329,14 +330,14 @@ def test_the_overview_is_asked_under_no_brief_of_the_postmortem_s() -> None:
 def _an_ask(figures: dict[str, str],
             paging: Paging = Paging.ANSWERED,
             *, disproven: bool = False, memory_unread: bool = False) -> Transcript:
-    return overview_ask(service="io-shop",
-                        symptom=SOME_SYMPTOM,
-                        cause=SOME_CAUSE,
-                        figures=figures,
-                        paging=paging,
-                        disproven=disproven,
-                        memory_unread=memory_unread,
-                        resolution=SOME_RESOLUTION)
+    return overview_ask(OverviewFacts(service="io-shop",
+                                      symptom=SOME_SYMPTOM,
+                                      cause=SOME_CAUSE,
+                                      figures=figures,
+                                      paging=paging,
+                                      disproven=disproven,
+                                      memory_unread=memory_unread,
+                                      resolution=SOME_RESOLUTION))
 
 
 def _shown(name: str) -> str:

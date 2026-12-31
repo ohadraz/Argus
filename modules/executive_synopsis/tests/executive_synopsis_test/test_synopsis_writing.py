@@ -7,7 +7,7 @@ the record's pull request wherever it names one.
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Mapping
 from datetime import UTC, datetime
 from decimal import Decimal
 from typing import Any, Unpack
@@ -16,7 +16,7 @@ import pytest
 from agent_runtime import LLMClient
 from argus_testkit import Assertion, Kept, Scenario
 from executive_synopsis.synopsis_conversation import Overview
-from executive_synopsis.synopsis_prompting import Paging
+from executive_synopsis.synopsis_prompting import OverviewFacts, Paging
 from executive_synopsis.synopsis_writing import Overviewing, write_executive_synopsis
 from fix_contract import OpenedPullRequest
 from postmortem_contract import (
@@ -141,11 +141,12 @@ def test_the_overview_is_asked_of_the_postmortem_and_judged_against_it() -> None
                                      judge=some_judge)
         ) \
         .then(
-            _asked_with(asked, {"service": SOME_SERVICE, "symptom": SOME_SYMPTOM,
-                                "cause": SOME_CAUSE, "figures": SOME_FIGURES,
-                                "said": SOME_FIGURES_SAID, "paging": Paging.ANSWERED,
-                                "disproven": False,
-                                "memory_unread": False, "resolution": SOME_RESOLUTION,
+            _asked_with(asked, {"facts": OverviewFacts(
+                                    service=SOME_SERVICE, symptom=SOME_SYMPTOM,
+                                    cause=SOME_CAUSE, figures=SOME_FIGURES,
+                                    paging=Paging.ANSWERED, disproven=False,
+                                    memory_unread=False, resolution=SOME_RESOLUTION),
+                                "said": SOME_FIGURES_SAID,
                                 "judge": some_judge, "document": SOME_DOCUMENT,
                                 "labels": SOME_LABELS, "outage_ends_it": False})
         )
@@ -312,26 +313,16 @@ def _an_overview_of(overview: Overview,
                     asked_into: Kept[dict[str, Any]] | None = None) -> Overviewing:
     """A conversation that comes to `overview`, keeping what it was asked."""
     def overview_of(dont_care_llm: LLMClient,
+                    facts: OverviewFacts,
                     *,
-                    service: str,
-                    symptom: str | None,
-                    cause: str | None,
-                    figures: Mapping[str, str],
                     said: Mapping[str, str],
-                    paging: Paging,
-                    disproven: bool,
-                    memory_unread: bool,
-                    resolution: Sequence[str],
                     judge: LLMClient,
                     document: str,
                     labels: frozenset[str],
                     outage_ends_it: bool) -> Overview:
         if asked_into is not None:
-            asked_into.take({"service": service, "symptom": symptom, "cause": cause,
-                             "figures": figures, "said": said, "paging": paging,
-                             "disproven": disproven, "memory_unread": memory_unread,
-                             "resolution": resolution,
-                             "judge": judge, "document": document, "labels": labels,
+            asked_into.take({"facts": facts, "said": said, "judge": judge,
+                             "document": document, "labels": labels,
                              "outage_ends_it": outage_ends_it})
 
         return overview
@@ -368,6 +359,15 @@ def _overview_withheld_because(expected: str) -> Assertion[ExecutiveSynopsisDocu
     return assertion
 
 
+def _the_facts_in(asked: Kept[dict[str, Any]]) -> OverviewFacts:
+    """The facts the one overview was asked from."""
+    facts = asked.only()["facts"]
+    if not isinstance(facts, OverviewFacts):
+        raise AssertionError(f"Expected the overview asked from its facts, got [{facts}].")
+
+    return facts
+
+
 def _asked_with(asked: Kept[dict[str, Any]],
                 expected: dict[str, Any]) -> Assertion[ExecutiveSynopsisDocument]:
     def assertion(_: ExecutiveSynopsisDocument) -> bool:
@@ -396,9 +396,10 @@ def _asked_with_an_outage_ending_it(asked: Kept[dict[str, Any]],
 def _asked_with_paging(asked: Kept[dict[str, Any]],
                        expected: Paging) -> Assertion[ExecutiveSynopsisDocument]:
     def assertion(_: ExecutiveSynopsisDocument) -> bool:
-        if asked.only()["paging"] is not expected:
+        handed = _the_facts_in(asked).paging
+        if handed is not expected:
             raise AssertionError(f"Expected the overview asked with paging [{expected}], "
-                                 f"got [{asked.only()['paging']}].")
+                                 f"got [{handed}].")
 
         return True
 
@@ -407,9 +408,9 @@ def _asked_with_paging(asked: Kept[dict[str, Any]],
 
 def _asked_as_disproven(asked: Kept[dict[str, Any]]) -> Assertion[ExecutiveSynopsisDocument]:
     def assertion(_: ExecutiveSynopsisDocument) -> bool:
-        if asked.only()["disproven"] is not True:
-            raise AssertionError(f"Expected the overview asked as disproven, "
-                                 f"got [{asked.only()['disproven']}].")
+        handed = _the_facts_in(asked).disproven
+        if handed is not True:
+            raise AssertionError(f"Expected the overview asked as disproven, got [{handed}].")
 
         return True
 
@@ -420,9 +421,10 @@ def _asked_over_an_unread_memory(
     asked: Kept[dict[str, Any]]
 ) -> Assertion[ExecutiveSynopsisDocument]:
     def assertion(_: ExecutiveSynopsisDocument) -> bool:
-        if asked.only()["memory_unread"] is not True:
+        handed = _the_facts_in(asked).memory_unread
+        if handed is not True:
             raise AssertionError(f"Expected the overview asked saying the memory went unread, "
-                                 f"got [{asked.only()['memory_unread']}].")
+                                 f"got [{handed}].")
 
         return True
 

@@ -15,6 +15,7 @@ needs only where the figure goes.
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
 from enum import StrEnum
 from typing import Final
 
@@ -81,6 +82,22 @@ class Paging(StrEnum):
     NOT_PAGED = "not-paged"
     UNACKNOWLEDGED = "unacknowledged"
     NOT_KNOWN = "not-known"
+
+
+@dataclass(frozen=True, kw_only=True)
+class OverviewFacts:
+    """What the overview is asked from: the finished incident, as its
+    postmortem holds it. `figures` are as the page's tiles write them, by name;
+    `memory_unread` is whether a minute of it lacked the memory."""
+
+    service: str
+    symptom: str | None
+    cause: str | None
+    figures: Mapping[str, str]
+    paging: Paging
+    disproven: bool
+    memory_unread: bool
+    resolution: Sequence[str]
 
 
 # Said among the figures in place of the response's, where nobody responded:
@@ -150,39 +167,31 @@ def _nothing_lasted(*, memory_unread: bool) -> str:
             else NOTHING_LASTED)
 
 
-def overview_ask(service: str,
-                 symptom: str | None,
-                 cause: str | None,
-                 figures: Mapping[str, str],
-                 paging: Paging,
-                 *,
-                 disproven: bool,
-                 memory_unread: bool,
-                 resolution: Sequence[str]) -> Transcript:
+def overview_ask(facts: OverviewFacts) -> Transcript:
     """The finished incident in one message, and what the overview must and
     must not say - with why nobody responded, where that is known, and why
     nothing lasted, where the alarm was disproven: beside it, where a minute lacked the
     memory (`memory_unread`), that nothing here speaks for it."""
-    in_place_of_the_response = _SAID_IN_PLACE_OF_THE_RESPONSE.get(paging)
-    required = required_figures(figures)
+    in_place_of_the_response = _SAID_IN_PLACE_OF_THE_RESPONSE.get(facts.paging)
+    required = required_figures(facts.figures)
 
     return [Ask(text="\n".join([
-        f"Write the overview of the executive synopsis for the incident on {service} "
+        f"Write the overview of the executive synopsis for the incident on {facts.service} "
         f"below: a short paragraph in plain words, for the people who lead the "
         f"company rather than the engineers who responded - what happened, how long "
         f"it lasted, what it cost the business and the people who responded, and "
         f"how it was resolved.",
         "",
-        *([f"What a reader saw: {symptom}"] if symptom else []),
-        *([f"Why, in plain words: {cause}"] if cause else []),
+        *([f"What a reader saw: {facts.symptom}"] if facts.symptom else []),
+        *([f"Why, in plain words: {facts.cause}"] if facts.cause else []),
         "",
         "Figures:",
-        *([_nothing_lasted(memory_unread=memory_unread)] if disproven else []),
-        *(_a_figure(name, written) for name, written in figures.items()),
+        *([_nothing_lasted(memory_unread=facts.memory_unread)] if facts.disproven else []),
+        *(_a_figure(name, written) for name, written in facts.figures.items()),
         *([in_place_of_the_response] if in_place_of_the_response else []),
         "",
         "What was done to end it:",
-        *(f"- {line}" for line in resolution),
+        *(f"- {line}" for line in facts.resolution),
         "",
         *([f"Name {_listed(required)} in your overview."] if required else []),
         NO_SIZE_IN_WORDS,

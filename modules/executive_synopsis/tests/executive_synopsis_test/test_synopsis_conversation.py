@@ -38,7 +38,7 @@ from argus_testkit import (
     the_same_error_reached_the_caller,
 )
 from executive_synopsis.synopsis_conversation import OVERVIEW_SCOPE, Overview, the_overview
-from executive_synopsis.synopsis_prompting import OVERVIEW_FIELD, Paging
+from executive_synopsis.synopsis_prompting import OVERVIEW_FIELD, OverviewFacts, Paging
 from grounded_writing import Grounding, GroundingFor
 
 from executive_synopsis_test.framework.assertions import built_with
@@ -535,10 +535,13 @@ def _the_overview_from(llm: LLMClient,
                        grounding_for: GroundingFor = Grounding,
                        rejected: CountsRejections = count_rejections,
                        **instead: Unpack[AskedInstead]) -> Overview:
-    return the_overview(llm, service="io-shop", symptom="Checkout failed",
-                        cause="A flag change turned off the path checkout relies on.",
-                        figures=SOME_FIGURES, said=said, paging=Paging.ANSWERED,
-                        disproven=False, memory_unread=False, resolution=DONT_CARE_RESOLUTION,
+    some_facts = OverviewFacts(service="io-shop", symptom="Checkout failed",
+                               cause="A flag change turned off the path checkout relies on.",
+                               figures=SOME_FIGURES, paging=Paging.ANSWERED,
+                               disproven=False, memory_unread=False,
+                               resolution=DONT_CARE_RESOLUTION)
+
+    return the_overview(llm, some_facts, said=said,
                         document=SOME_DOCUMENT, labels=SOME_LABELS,
                         grounding_for=grounding_for, rejected=rejected,
                         **asked_as_usual(**instead))

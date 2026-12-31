@@ -15,7 +15,7 @@ it written in as prose says it (`said`).
 from __future__ import annotations
 
 import logging
-from collections.abc import Mapping, Sequence
+from collections.abc import Mapping
 from typing import Final
 
 from agent_runtime import (
@@ -46,7 +46,7 @@ from executive_synopsis.synopsis_prompting import (
     OVERVIEW_FIELD,
     OVERVIEW_TOOL_NAME,
     SUBMIT_EXECUTIVE_OVERVIEW,
-    Paging,
+    OverviewFacts,
     overview_ask,
 )
 
@@ -78,23 +78,17 @@ class Overview(BaseModel):
 
 
 def the_overview(llm: LLMClient,
+                 facts: OverviewFacts,
                  *,
-                 service: str,
-                 symptom: str | None,
-                 cause: str | None,
-                 figures: Mapping[str, str],
                  said: Mapping[str, str],
-                 paging: Paging,
-                 disproven: bool,
-                 memory_unread: bool,
-                 resolution: Sequence[str],
                  judge: LLMClient,
                  document: str,
                  labels: frozenset[str],
                  grounding_for: GroundingFor = Grounding,
                  rejected: CountsRejections = count_rejections,
                  outage_ends_it: bool) -> Overview:
-    """The overview for the finished incident, asked of the model at most twice.
+    """The overview for the finished incident, asked of the model at most twice
+    from `facts`, and its figures written in as prose says them (`said`).
 
     A model that does not answer - it refused, ran out of room, or paused - or
     an API that rejects the request gives the overview up rather than failing
@@ -118,12 +112,11 @@ def the_overview(llm: LLMClient,
     `rejected` is told of each overview refused, by the checks that refused it - the
     last one included, which is given up rather than sent back.
     """
-    asked = overview_ask(service, symptom, cause, figures, paging, disproven=disproven,
-                         memory_unread=memory_unread, resolution=resolution)
+    asked = overview_ask(facts)
     grounding = _the_grounding(grounding_for, judge, asked, document, labels)
     try:
         submitted = llm.converse(asked, [SUBMIT_EXECUTIVE_OVERVIEW])
-        first, found = _reading_of(submitted, figures, said)
+        first, found = _reading_of(submitted, facts.figures, said)
         if not found:
             flagged = faults_of(grounding.flags_on(
                 {OVERVIEW_FIELD: _overview_from(submitted) or ""}) or [])
@@ -156,7 +149,7 @@ def the_overview(llm: LLMClient,
         logger.error("executive overview given up", extra={"failure": str(request_rejected)})
         return Overview(text=None, withheld_because=str(request_rejected))
 
-    second, found_again = _reading_of(resubmitted, figures, said)
+    second, found_again = _reading_of(resubmitted, facts.figures, said)
     if not found_again:
         return Overview(text=second)
 

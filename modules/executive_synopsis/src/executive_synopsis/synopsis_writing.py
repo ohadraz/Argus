@@ -26,7 +26,7 @@ from postmortem_contract import (
 )
 
 from executive_synopsis.synopsis_conversation import Overview, the_overview
-from executive_synopsis.synopsis_prompting import Paging, paging_of
+from executive_synopsis.synopsis_prompting import OverviewFacts, paging_of
 
 
 class Overviewing(Protocol):
@@ -34,17 +34,10 @@ class Overviewing(Protocol):
 
     def __call__(self,
                  llm: LLMClient,
+                 facts: OverviewFacts,
                  /,
                  *,
-                 service: str,
-                 symptom: str | None,
-                 cause: str | None,
-                 figures: Mapping[str, str],
                  said: Mapping[str, str],
-                 paging: Paging,
-                 disproven: bool,
-                 memory_unread: bool,
-                 resolution: Sequence[str],
                  judge: LLMClient,
                  document: str,
                  labels: frozenset[str],
@@ -78,14 +71,17 @@ def write_executive_synopsis(postmortem: PostmortemDocument,
     `outage_ends_it` is whether a model that cannot be reached gives the
     overview up, as on a run's last try, rather than failing the run.
     """
-    overview = overview_of(llm, service=service, symptom=postmortem.symptom,
-                           cause=postmortem.cause_in_plain_words, figures=figures, said=said,
-                           paging=paging_of(paged=postmortem.paged,
-                                            responders=postmortem.responders),
-                           disproven=postmortem.disproven_at is not None,
-                           memory_unread=(postmortem.detection is not None
-                                          and postmortem.detection.memory_unread),
-                           resolution=resolution, judge=judge, document=document,
+    facts = OverviewFacts(service=service,
+                          symptom=postmortem.symptom,
+                          cause=postmortem.cause_in_plain_words,
+                          figures=figures,
+                          paging=paging_of(paged=postmortem.paged,
+                                           responders=postmortem.responders),
+                          disproven=postmortem.disproven_at is not None,
+                          memory_unread=(postmortem.detection is not None
+                                         and postmortem.detection.memory_unread),
+                          resolution=resolution)
+    overview = overview_of(llm, facts, said=said, judge=judge, document=document,
                            labels=labels, outage_ends_it=outage_ends_it)
 
     return ExecutiveSynopsisDocument(
