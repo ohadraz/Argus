@@ -36,7 +36,8 @@ class Use:
     """One line outside a patch that uses something the patch changes.
 
     `name` is what it uses: a field the patch's changed code now writes, or a
-    function whose definition the patch changes. `function` is the function the line
+    definition the patch changes - a function, a class's property or field, a module's
+    constant. `function` is the function the line
     sits in, `None` where it sits in none, and `does` what the line does with it.
     `set_against_a_call` is whether the line checks what it uses against a function
     of its own file: compares the two, or subtracts one from the other."""

@@ -31,12 +31,13 @@ type _Position = tuple[int, int]
 class Imported(NamedTuple):
     """What an import binds a name to: `name`, and `module`, where it is taken from.
 
-    Both by the last part of a dotted path, as a file is known by its own name.
-    `module` is `None` for a module imported itself, and for `from . import stats`,
-    which names no module."""
+    Each by the whole dotted path the import gives. `module` is `None` for a module
+    imported itself, and for `from . import stats`, which names no module. `level` is how
+    many dots a relative import opens with, and none for an absolute one."""
 
     module: str | None
     name: str
+    level: int = 0
 
 
 @dataclass(eq=False)
@@ -122,12 +123,11 @@ def _bound_by(node: ast.AST, place: _Place) -> Iterator[tuple[str, _Scope, _Bind
     if isinstance(node, ast.Import):
         # `import shop.stats` gives the file `shop`, and only `as` gives it `stats`.
         names = {alias.asname or alias.name.partition(".")[0]:
-                 Imported(None, _the_last_of(alias.name) if alias.asname
-                          else alias.name.partition(".")[0])
+                 Imported(None, alias.name if alias.asname else alias.name.partition(".")[0])
                  for alias in node.names}
     elif isinstance(node, ast.ImportFrom):
-        module = _the_last_of(node.module) if node.module else None
-        names = {alias.asname or alias.name: Imported(module, alias.name) for alias in node.names}
+        names = {alias.asname or alias.name: Imported(node.module, alias.name, node.level)
+                 for alias in node.names}
     elif isinstance(node, DEFINITIONS):
         names = {node.name: None}
     elif isinstance(node, ast.Name) and not isinstance(node.ctx, ast.Load):
@@ -143,10 +143,6 @@ def _bound_by(node: ast.AST, place: _Place) -> Iterator[tuple[str, _Scope, _Bind
 
     for name, imported in names.items():
         yield name, scope, _Binding(holds_from, block, imported)
-
-
-def _the_last_of(dotted: str) -> str:
-    return dotted.rpartition(".")[2]
 
 
 def _inside(node: ast.AST, place: _Place) -> Iterator[tuple[ast.AST, _Place]]:

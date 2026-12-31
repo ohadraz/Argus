@@ -7,9 +7,7 @@ lines behind a comment that says they are unchanged: nothing in the patch shows
 it, and the file it replaces does. The lines are found by what is missing where a
 comment or a bare `...` now stands, and never by what the comment says.
 
-A definition here is one the module or a class makes, under an `if` or a `try`
-included: which branch runs is not something the text says. What a function
-defines inside itself is its body.
+What counts as a definition is `walking`'s to say, as it is for what uses one.
 """
 
 from __future__ import annotations
@@ -31,6 +29,7 @@ from code_reading.python.reading import (
     the_lines_of,
     where_it_starts,
 )
+from code_reading.python.walking import definitions_in, names_assigned_by, statements_of
 
 # A package's own file, whose imports are what the package offers.
 _A_PACKAGE_S_FILE: Final = "__init__.py"
@@ -120,8 +119,8 @@ def _what_lost_lines_to_a_stand_in(before: Read,
     One no longer defined is not named here: it is a name lost, or in a test file a
     test renamed."""
     old, new = _lines_of(before.text), _lines_of(after.text)
-    spans = list(_definitions_in(before.tree.body))
-    still_defined = {name for name, _ in _definitions_in(after.tree.body)}
+    spans = list(definitions_in(before.tree.body))
+    still_defined = {name for name, _ in definitions_in(after.tree.body)}
     lost: dict[str, None] = {}
 
     for tag, start, end, new_start, new_end in SequenceMatcher(
@@ -202,19 +201,9 @@ def _functions_in(statements: Sequence[ast.stmt],
                   within: str = "") -> Iterator[tuple[str, AFunction]]:
     """Each function `statements` define, with its name, under an `if` or a `try`
     included. What a function defines inside itself is its body."""
-    for name, definition in _definitions_in(statements, within):
+    for name, definition in definitions_in(statements, within):
         if isinstance(definition, FUNCTIONS):
             yield name, definition
-
-
-def _definitions_in(statements: Sequence[ast.stmt],
-                    within: str = "") -> Iterator[tuple[str, ADefinition]]:
-    """Each function and class `statements` define, with its name, a class before
-    what its body defines - under an `if` or a `try` included. What a function defines
-    inside itself is its body."""
-    for within_it, statement in _statements_of(statements, within):
-        if isinstance(statement, DEFINITIONS):
-            yield f"{within_it}{statement.name}", statement
 
 
 def _does_something(function: AFunction) -> bool:
@@ -242,7 +231,7 @@ def _names_bound_in(statements: Sequence[ast.stmt],
 
     A name bound under an `if` or a `try` is bound: which branch runs is not
     something the text says."""
-    for within, statement in _statements_of(statements):
+    for within, statement in statements_of(statements):
         if isinstance(statement, DEFINITIONS):
             yield f"{within}{statement.name}"
         elif isinstance(statement, ast.Import | ast.ImportFrom):
@@ -251,52 +240,4 @@ def _names_bound_in(statements: Sequence[ast.stmt],
                             for alias in statement.names)
         elif (isinstance(statement, ast.Assign | ast.AnnAssign | ast.TypeAlias)
               and (attributes or not within)):
-            yield from (f"{within}{name}" for name in _names_assigned_by(statement))
-
-
-def _statements_of(statements: Sequence[ast.stmt],
-                   within: str = "") -> Iterator[tuple[str, ast.stmt]]:
-    """Each of `statements` and every statement inside it, in the order the text has
-    them, each with the class it is in as a name in it opens - "Ledger.", and nothing
-    outside any. What a function holds is its body, and is not walked.
-
-    With a stack of its own: each `elif` is a level deeper than the one before it, and
-    the parser reads more of them than Python calls deep."""
-    to_walk = [(within, statement) for statement in reversed(statements)]
-
-    while to_walk:
-        around, statement = to_walk.pop()
-        yield around, statement
-
-        if isinstance(statement, ast.ClassDef):
-            around, inside = f"{around}{statement.name}.", statement.body
-        elif isinstance(statement, FUNCTIONS):
-            continue
-        else:
-            inside = _statements_inside(statement)
-
-        to_walk += [(around, each) for each in reversed(inside)]
-
-
-def _names_assigned_by(statement: ast.Assign | ast.AnnAssign | ast.TypeAlias) -> list[str]:
-    """Each plain name an assignment gives a value or a type, unpacked ones
-    included."""
-    targets = (statement.targets if isinstance(statement, ast.Assign)
-               else [statement.name if isinstance(statement, ast.TypeAlias) else statement.target])
-
-    return [node.id for target in targets for node in ast.walk(target)
-            if isinstance(node, ast.Name) and isinstance(node.ctx, ast.Store)]
-
-
-def _statements_inside(statement: ast.stmt) -> list[ast.stmt]:
-    """The statements a compound statement holds, every branch of it - none for
-    a simple one."""
-    inside: list[ast.stmt] = []
-
-    for child in ast.iter_child_nodes(statement):
-        if isinstance(child, ast.stmt):
-            inside.append(child)
-        elif isinstance(child, ast.ExceptHandler | ast.match_case):
-            inside.extend(child.body)
-
-    return inside
+            yield from (f"{within}{name}" for name in names_assigned_by(statement))

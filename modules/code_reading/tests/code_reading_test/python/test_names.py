@@ -11,7 +11,7 @@ import pytest
 from argus_testkit import Assertion, Scenario, the_answer_was
 from code_reading.python.names import Imported, what_each_name_is
 
-AVERAGE = Imported(module="stats", name="average")
+AVERAGE = Imported(module="shop.stats", name="average")
 AN_IMPORT = "from shop.stats import average\n"
 
 # Something of the file's own, whatever it is.
@@ -44,14 +44,16 @@ def _it_is_not(imported: Imported) -> Assertion[tuple[Imported | None, ...] | No
 @pytest.mark.unit
 @pytest.mark.parametrize(("some_import", "imported"), [
     ("from stats import average", Imported("stats", "average")),
-    ("from shop.stats import average", Imported("stats", "average")),
+    ("from shop.stats import average", Imported("shop.stats", "average")),
     ("from stats import total as average", Imported("stats", "total")),
-    ("from . import average", Imported(None, "average")),
+    ("from . import average", Imported(None, "average", level=1)),
+    ("from ..stats import average", Imported("stats", "average", level=2)),
     ("import average", Imported(None, "average")),
-    ("import shop.stats as average", Imported(None, "stats")),
+    ("import shop.stats as average", Imported(None, "shop.stats")),
     ("import average.stats", Imported(None, "average"))
 ], ids=["a-function", "from-a-dotted-module", "under-another-name", "a-module-beside-it",
-        "a-module", "a-dotted-module-under-another-name", "a-dotted-module"])
+        "a-module-of-the-package-above", "a-module", "a-dotted-module-under-another-name",
+        "a-dotted-module"])
 def test_an_imported_name_is_what_its_import_takes_and_from_where(
     some_import: str, imported: Imported
 ) -> None:
@@ -148,11 +150,11 @@ def test_a_name_nothing_nearer_binds_is_the_import(its_reader: str) -> None:
 
 @pytest.mark.unit
 @pytest.mark.parametrize(("source", "what_it_may_be"), [
-    ("try:\n    from stats import average\nexcept ImportError:\n    def average(row): ...\n"
+    ("try:\n    from shop.stats import average\nexcept ImportError:\n    def average(row): ...\n"
      "average(1)\n", (AVERAGE, ITS_OWN)),
-    ("average = None\nif FAST:\n    from stats import average\naverage(1)\n",
+    ("average = None\nif FAST:\n    from shop.stats import average\naverage(1)\n",
      (ITS_OWN, AVERAGE)),
-    ("try:\n    from fast import average\nexcept ImportError:\n    from stats import average\n"
+    ("try:\n    from fast import average\nexcept ImportError:\n    from shop.stats import average\n"
      "average(1)\n", (Imported("fast", "average"), AVERAGE)),
     (f"{AN_IMPORT}def f():\n    global average\n    average = min\naverage(1)\n",
      (AVERAGE, ITS_OWN)),

@@ -78,7 +78,8 @@ class CodeUse(BaseModel):
     the line does with it - said by the syntax tree, not by a model.
 
     `name` is what it uses: a field the patch's changed code now writes, or a
-    function whose definition the patch changes. `function` is the function the
+    definition the patch changes - a function, a class's property or field, a module's
+    constant. `function` is the function the
     line sits in, `None` at a module's top level.
 
     The line is read on the branch the patch is against. `revision` is the one

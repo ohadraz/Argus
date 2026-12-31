@@ -1285,3 +1285,182 @@ def test_two_methods_of_one_name_neither_of_them_changed_have_no_use_to_say() ->
             )
         ) \
         .then(the_answer_was([]))
+
+
+# Two files of one name, in packages of two names.
+THE_STATISTICS = "src/shop/stats.py"
+THE_BILLING_STATISTICS = "src/billing/stats.py"
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("some_page", "some_import"), [
+    (PAGE, "from shop.stats import average"),
+    (PAGE, "from src.shop.stats import average"),
+    (PAGE, "from stats import average"),
+    (PAGE, "from .stats import average"),
+    ("src/shop/__init__.py", "from .stats import average"),
+    ("src/shop/pages/monthly.py", "from ..stats import average"),
+    ("src/billing/page.py", "from ..shop.stats import average")
+], ids=["from-its-package", "from-the-repository", "from-its-directory", "from-beside-it",
+        "from-the-package-s-own-file", "from-a-package-below", "from-the-package-beside"])
+def test_a_function_is_the_changed_one_where_its_import_gives_the_path_of_its_file(
+        some_page: str, some_import: str) -> None:
+    Scenario() \
+        .when(lambda: _the_lines_that_use(THE_STATISTICS,
+                                          was="def average(rows): return 1\n",
+                                          is_now="def average(rows): return 2\n",
+                                          in_page=(some_page, f"{some_import}\naverage(ROWS)\n"))) \
+        .then(the_answer_was([2]))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("some_page", "some_import", "some_line"), [
+    (PAGE, "from billing.stats import average", "average(ROWS)"),
+    (PAGE, "from billing import stats", "stats.average(ROWS)"),
+    (PAGE, "import billing.stats as stats", "stats.average(ROWS)"),
+    (PAGE, "from ..billing.stats import average", "average(ROWS)"),
+    ("src/billing/page.py", "from .stats import average", "average(ROWS)"),
+    ("src/billing/page.py", "from . import stats", "stats.average(ROWS)"),
+    (PAGE, "from workshop.stats import average", "average(ROWS)")
+], ids=["by-name", "through-its-module", "through-its-module-by-another-name",
+        "by-name-up-and-down",
+        "by-name-from-beside-it", "through-its-module-from-beside-it",
+        "a-package-whose-name-ends-the-same"])
+def test_a_function_of_another_file_of_the_same_name_is_not_the_changed_one(
+        some_page: str, some_import: str, some_line: str) -> None:
+    # `from billing.stats import average` was listed as a call of the `average` a
+    # patch changed in `shop/stats.py`: a row that is false, on a pull request that
+    # says it was read off the code.
+    Scenario() \
+        .when(lambda: _the_lines_that_use(THE_STATISTICS,
+                                          was="def average(rows): return 1\n",
+                                          is_now="def average(rows): return 2\n",
+                                          in_page=(some_page, f"{some_import}\n{some_line}\n"))) \
+        .then(the_answer_was([]))
+
+
+@pytest.mark.unit
+def test_an_import_that_gives_the_path_of_two_files_is_taken_for_either() -> None:
+    # Which directory an absolute import starts at is not something the text says.
+    some_page = (PAGE, "from stats import average\naverage(ROWS)\n")
+
+    Scenario() \
+        .when(lambda: [_the_lines_that_use(changed,
+                                           was="def average(rows): return 1\n",
+                                           is_now="def average(rows): return 2\n",
+                                           in_page=some_page)
+                       for changed in (THE_STATISTICS, THE_BILLING_STATISTICS)]) \
+        .then(the_answer_was([[2], [2]]))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("definition", "some_import", "some_line", "name", "does"), [
+    ("class Summary:\n    @property\n    def total(self): return {}\n",
+     "", "figure = summary.total // count",
+     "total", "divides with it: summary.total // count"),
+    ("class Summary:\n    @functools.cached_property\n    def total(self): return {}\n",
+     "", "figure = figured(summary.total)", "total", "passes it to figured"),
+    ("class Summary:\n    @property\n    def total(self): ...\n\n"
+     "    @total.setter\n    def total(self, to): self._total = {}\n",
+     "", "summary.total = figure", "total", "sets it: summary.total = figure"),
+    ("@dataclass\nclass Summary:\n    total: int = {}\n",
+     "", "figure = figured(total=summary.total)", "total", "passes it to figured as total"),
+    ("class Status(Enum):\n    OPEN = {}\n",
+     "from shop.stats import Status", "is_open = status == Status.OPEN",
+     "OPEN", "compares it with status"),
+    ("LIMIT = {}\n", "from shop.stats import LIMIT", "is_over = figure > LIMIT",
+     "LIMIT", "compares it with figure"),
+    ("LIMIT: int = {}\n", "from shop.stats import LIMIT as MOST", "figure = priced(MOST)",
+     "LIMIT", "passes it to priced"),
+    ("LIMIT = {}\n", "from shop import stats", "figure = count * stats.LIMIT",
+     "LIMIT", "multiplies with it: count * stats.LIMIT"),
+    ("LIMIT = {}\n", "from shop import stats", 'figure = getattr(stats, "LIMIT")',
+     "LIMIT", 'reaches it by its name as text: figure = getattr(stats, "LIMIT")'),
+    ("class Summary:\n    def __init__(self, rows): self.rows = {}\n",
+     "from shop.stats import Summary", "summary = Summary(ROWS)",
+     "Summary", "calls it: summary = Summary(ROWS)"),
+    ("class Summary:\n    def __init__(self, rows): self.rows = {}\n",
+     "from shop import stats", "summary = stats.Summary(ROWS)",
+     "Summary", "calls it: summary = stats.Summary(ROWS)"),
+    ("try:\n    from fast import average\nexcept ImportError:\n"
+     "    def average(rows): return {}\n",
+     "from shop.stats import average", "figure = average(ROWS)",
+     "average", "calls it: figure = average(ROWS)"),
+    ("if FAST:\n    def average(rows): return {}\nelse:\n    def average(rows): return 0\n",
+     "from shop.stats import average", "figure = average(ROWS)",
+     "average", "calls it: figure = average(ROWS)")
+], ids=["a-property", "a-cached-property", "a-property-s-setter", "a-field-s-default",
+        "a-member", "a-constant", "a-constant-by-another-name", "a-constant-through-its-module",
+        "a-constant-by-text", "a-class-s-init", "a-class-s-init-through-its-module",
+        "a-function-under-a-try", "a-function-on-one-branch"])
+def test_what_uses_each_kind_of_definition_a_patch_changes_is_said(
+        definition: str, some_import: str, some_line: str, name: str, does: str) -> None:
+    # Each had no use to say, wherever it was used, and the person who read the pull
+    # request saw no list at all.
+    Scenario() \
+        .when(
+            lambda: uses_outside({THE_STATISTICS: definition.format("ROWS"),
+                                  PAGE: f"{some_import}\n{some_line}\n"},
+                                 {THE_STATISTICS: definition.format("SOLD")},
+                                 _is_a_test)
+        ) \
+        .then(the_answer_was([Use(name=name, path=PAGE, line=2, function=None, does=does)]))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("definition", "some_import", "some_line"), [
+    ("LIMIT = {}\n", "from billing.stats import LIMIT", "is_over = figure > LIMIT"),
+    ("LIMIT = {}\n", "LIMIT = 3", "is_over = figure > LIMIT"),
+    ("class Summary:\n    def __init__(self, rows): self.rows = {}\n",
+     "from shop.stats import Summary", "def shown(summary: Summary): ..."),
+    ("def outer():\n    LIMIT = {}\n", "from shop.stats import LIMIT", "is_over = figure > LIMIT")
+], ids=["another-file-s-constant", "a-constant-of-its-own", "a-class-an-annotation-names",
+        "what-a-function-keeps-to-itself"])
+def test_what_only_shares_the_name_of_a_changed_definition_is_no_use_of_it(
+        definition: str, some_import: str, some_line: str) -> None:
+    Scenario() \
+        .when(lambda: _the_lines_that_use(THE_STATISTICS,
+                                          was=definition.format("ROWS"),
+                                          is_now=definition.format("SOLD"),
+                                          in_page=(PAGE, f"{some_import}\n{some_line}\n"))) \
+        .then(the_answer_was([]))
+
+
+@pytest.mark.unit
+def test_a_method_made_a_property_breaks_who_calls_it_and_changes_who_reads_it() -> None:
+    Scenario() \
+        .when(lambda: _the_lines_that_use(
+            THE_STATISTICS,
+            was="class Summary:\n    def total(self): return 1\n",
+            is_now="class Summary:\n    @property\n    def total(self): return 1\n",
+            in_page=(PAGE, "figure = summary.total()\nfigures = map(summary.total, ROWS)\n"))) \
+        .then(the_answer_was([1, 2]))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("definition", [
+    "class Fixture:\n    @property\n    def total(self): return {}\n",
+    "class Fixture:\n    total = {}\n"
+], ids=["a-property", "a-field"])
+def test_what_a_test_s_own_class_sets_is_read_by_nothing_of_the_service(definition: str) -> None:
+    Scenario() \
+        .when(lambda: _the_lines_that_use("tests/shop/test_stats.py",
+                                          was=definition.format("ROWS"),
+                                          is_now=definition.format("SOLD"),
+                                          in_page=(PAGE, "figure = summary.total\n"))) \
+        .then(the_answer_was([]))
+
+
+def _the_lines_that_use(changed: str,
+                        *,
+                        was: str,
+                        is_now: str,
+                        in_page: tuple[str, str]) -> list[int]:
+    """The lines of one page said to use what a patch changes in the file `changed`,
+    beside another file of its name that the patch leaves alone."""
+    path, page = in_page
+    beside = {each: was for each in (THE_STATISTICS, THE_BILLING_STATISTICS)}
+
+    return [use.line for use in uses_outside({**beside, changed: was, path: page},
+                                             {changed: is_now}, _is_a_test)
+            if use.path == path]
