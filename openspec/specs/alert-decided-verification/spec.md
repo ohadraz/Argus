@@ -10,7 +10,8 @@ not normal at the deadline and an evaluation whose whole range followed the chan
 for an incident whose alert reports a series (`claim = series-condition`) and names the rule
 that fired. Where no such evaluation was read by the deadline, or the rule cannot be read,
 Mitigation SHALL escalate rather than refute. Argus's own metrics SHALL NOT reach a verdict
-on such an action, and a metrics read that fails SHALL NOT keep the rule from being read.
+on such an action while the rule has its time, and a metrics read that fails SHALL NOT keep
+the rule from being read.
 
 #### Scenario: The rule resolves after the fix
 - **GIVEN** an incident opened by a series alert, and an action after which the rule's
@@ -57,13 +58,46 @@ The deadline SHALL be the rule's first evaluation strictly after the instant the
 in force plus the rule's query range, plus one evaluation interval of its group, plus its
 keep-firing-for period, plus `metrics_reporting_lag_minutes` - or, for a rule with no
 evaluation interval, that sum itself. Once the rule has been read, no setting of Argus's own
-other than that lag SHALL bound it.
+other than that lag SHALL bound it, up to the longest a rule is given.
 
 #### Scenario: A five-minute rule evaluated every minute
 - **GIVEN** a rule over the last 5 minutes, evaluated every minute on the minute, with no
   keep-firing-for period and a reporting lag of 1
 - **WHEN** the change is in force at 10:00
 - **THEN** the deadline is 10:08, the first evaluation after 10:07
+
+### Requirement: A rule that needs longer than it is given is judged past
+A rule SHALL be given at most twenty minutes from the instant the change was in force. A rule
+may look back for days, or keep firing for as long once it clears, and until something
+refutes a change that did not help it stays in place, no other candidate is tried and the
+worker walks no other incident. Where the rule's own deadline is later than that, Mitigation
+SHALL confirm the action if the rule is normal, by the terms above, before the twenty minutes
+are over; SHALL NOT refute it on the rule, which has not had its time; and SHALL from then on
+judge it by the service's own metrics, as it judges an action whose alert names no rule. The
+verdict SHALL say that the metrics reached it, and why.
+
+#### Scenario: A change that did not help, under a rule over three days
+- **GIVEN** a rule over the last three days, and an action after which the service stays at
+  the incident's level
+- **WHEN** twenty minutes have passed since the change was in force
+- **THEN** the action is refuted on the service's metrics, the change is put back, and the
+  verdict says that the metrics judged in the rule's place
+
+#### Scenario: The rule stops firing first
+- **GIVEN** a rule that keeps firing for a day once it clears, which reads normal over a
+  range after the change six minutes after it was in force
+- **WHEN** that evaluation is read
+- **THEN** the action is confirmed on the rule
+
+#### Scenario: A rule that has its time within it
+- **GIVEN** a rule over the last fifteen minutes, evaluated every minute
+- **WHEN** it is still firing at its deadline
+- **THEN** the action is refuted on the rule, and the metrics reach no verdict
+
+#### Scenario: Neither can say
+- **GIVEN** a rule over the last hour, and a service whose metrics cannot be read
+- **WHEN** the twenty minutes have passed, and as long again as a read may go unanswered
+- **THEN** the action is escalated, not refuted
 
 ### Requirement: The rule's state is polled, not waited for
 Mitigation SHALL read the rule's definition and current state through the read tier, by the

@@ -271,6 +271,20 @@ _MORE_REQUESTS_FAIL_SINCE = Settled(
 # longer pages by itself.
 _A_NEW_PROCESS_MAY_FAIL_FOR: Final = 5
 
+# The longest a rule that paged is given to say whether a change helped. A rule may look
+# back for days, or go on firing for as long once it clears, and a change that did not help
+# stays in place, with nothing else tried, until something says so. A choice and not a
+# measurement: a rule over a quarter of an hour, evaluated every minute, has its time
+# within it, and so has the longest wait the levels ask for.
+LONGEST_WATCHED_BY_A_RULE: Final = timedelta(minutes=20)
+
+# What a verdict of the levels adds where they judged in the rule's place.
+_THE_RULE_NEEDED_LONGER: Final = (
+    f" - judged by the service's own metrics, since the rule that fired could still be "
+    f"firing {LONGEST_WATCHED_BY_A_RULE // timedelta(minutes=1)} minutes after a change "
+    f"that worked"
+)
+
 
 def what_watching_the_service_settled(fetch_metrics: Callable[[], list[MetricBucket]],
                                       has_arrived: HasArrived,
@@ -334,7 +348,10 @@ def what_watching_the_service_settled(fetch_metrics: Callable[[], list[MetricBuc
     How long it is given is read off the service's own window rather than
     configured - `_when_a_recovery_would_have_shown` - or, where the rule that
     paged judges, off the rule - `_when_the_rule_would_have_resolved`. A picked
-    figure is wrong in both directions at once.
+    figure is wrong in both directions at once. The one that is picked is the most a
+    rule is given, `LONGEST_WATCHED_BY_A_RULE`: a rule that asks for longer may still
+    confirm the change before then, and never refutes it; from then on the levels judge,
+    as they do for an alert that names no rule, and the verdict says that they did.
 
     Whether that time has run out is asked of when each look was asked for, not
     of when it answered. A look carries the service as it stood when it was
@@ -443,13 +460,14 @@ def what_watching_the_service_settled(fetch_metrics: Callable[[], list[MetricBuc
     # An incident paged by a rule watching a series is judged by that rule. It
     # defines what is acceptable for the service, and it sees what one window of
     # minutes cannot: a flap with no rhythm hands the levels a clear minute, and a
-    # rule looking back far enough goes on firing. So an action the rule judges
-    # gets no verdict from the levels, and the window is read on that path only to
-    # date the recovery, and to see that the service still reports.
+    # rule looking back far enough goes on firing. So an action the rule judges in
+    # the time it may have gets no verdict from the levels, and the window is read on
+    # that path only to date the recovery, and to see that the service still reports.
+    by_the_window = _ByTheWindow(wait, action_type, onset)
     judge: _Judge = (
-        _ByTheRule(wait, read_the_rule)
+        _ByTheRule(wait, read_the_rule, by_the_window)
         if read_the_rule is not None else
-        _ByTheWindow(wait, action_type, onset)
+        by_the_window
     )
 
     while True:
@@ -670,6 +688,11 @@ class _ByTheRule:
 
     wait: _Wait
     read_the_rule: Callable[[], AlertRuleStanding]
+    # What judges in the rule's place once it has had the longest it may have.
+    by_the_window: _ByTheWindow
+    # Whether a rule still firing at the deadline rules nothing out, because the
+    # deadline is that longest and not the rule's own.
+    the_rule_needs_longer: bool = False
     # Whether the rule that paged was ever read, and whether any evaluation read
     # covered only the time since the change. The second is what decides what
     # running out of time means: an evaluation over minutes from before the change
@@ -704,8 +727,29 @@ class _ByTheRule:
         The window dates the recovery on this path, and says that the service still
         reports where the rule's having stopped firing does not. One that could not be
         read costs what it would have said: the rule is still asked, and its deadline
-        still decides."""
+        still decides.
+
+        A rule that needs longer than it may have is asked until then, and the levels
+        after."""
+        if buckets is not None:
+            self.by_the_window.is_read_beside_the_rule(buckets)
+
+        if self.the_rule_needs_longer and asked_at >= self.wait.deadline:
+            return self.judged_in_the_rules_place(asked_at, buckets)
+
         return self.judged_by_the_rule(asked_at, buckets if buckets is not None else [])
+
+    def judged_in_the_rules_place(self,
+                                  asked_at: datetime,
+                                  buckets: list[MetricBucket] | None) -> Settled | None:
+        """What the levels settle once the rule has had the longest it may have, saying
+        that they did - or `None` while a look is still owed."""
+        settled = self.by_the_window.a_look(asked_at, buckets)
+
+        if settled is None or settled.verdict is Verdict.STOPPED:
+            return settled
+
+        return settled._replace(because=settled.because + _THE_RULE_NEEDED_LONGER)
 
     def judged_by_the_rule(self,
                            asked_at: datetime,
@@ -753,11 +797,15 @@ class _ByTheRule:
             # Read off the rule once, as the metrics' deadline is read off
             # the first window: how far back it looks, plus one evaluation or
             # as long as it may say what it last measured of a service gone,
-            # plus how long it keeps firing, plus the source's lag.
-            self.wait.watch_until = _when_the_rule_would_have_resolved(
+            # plus how long it keeps firing, plus the source's lag. And no longer
+            # than a rule may have.
+            it_would_have_resolved_by = _when_the_rule_would_have_resolved(
                 self.wait.arrived_at, standing,
                 reporting_lag_minutes=self.wait.reporting_lag_minutes
             )
+            the_longest_it_may_have = self.wait.arrived_at + LONGEST_WATCHED_BY_A_RULE
+            self.the_rule_needs_longer = it_would_have_resolved_by > the_longest_it_may_have
+            self.wait.watch_until = min(it_would_have_resolved_by, the_longest_it_may_have)
 
             self.wait.say_the_wait(until_read_again=False)
 
@@ -851,8 +899,9 @@ class _ByTheRule:
                                       asked_at: datetime,
                                       evaluation: _AnEvaluationOfTheRule) -> Settled | None:
         """What a look that confirmed nothing settles once the rule's time has run
-        out - `None` before that, and while the look owed at the deadline still is."""
-        if asked_at < self.wait.deadline:
+        out - `None` before that, and while the look owed at the deadline still is. And
+        `None` of a rule that needs longer than it may have, which rules nothing out."""
+        if asked_at < self.wait.deadline or self.the_rule_needs_longer:
             return None
 
         # The evaluation the deadline waits for may still be on its way as the look at
@@ -1086,6 +1135,13 @@ class _ByTheWindow:
 
         return self.judged_by_the_window(asked_at, buckets)
 
+    def is_read_beside_the_rule(self, buckets: list[MetricBucket]) -> None:
+        """Keeps what a window read while the rule judges says once and for all: that the
+        service was read, and whether its minutes were. The wait's length and its line
+        are the rule's, so neither is measured off it."""
+        self.anything_was_read = True
+        self.measure_the_sight(buckets)
+
     def after_an_unanswered_read(self, asked_at: datetime) -> Settled | None:
         """What a look whose window could not be read settles, where the
         levels judge: no verdict, or `None` while a look is still owed.
@@ -1169,16 +1225,7 @@ class _ByTheWindow:
                              buckets: list[MetricBucket]) -> Settled | None:
         """What one look settles where the window judges: a verdict, or
         `None` while the service is still to be read again."""
-        # Measured on the first pass that answered and not revisited: the span it
-        # asks about ended when the action was taken, so a later pass would be
-        # answering about a window the action itself has already changed. Ended
-        # at the minute the action is dated from rather than the one it arrived
-        # in: a write's answer can come back in the minute after the service
-        # acted, and the service restores its rows from its own minute.
-        if self.the_sight_was_absent is None:
-            self.the_sight_was_absent = _nothing_was_seen_between(
-                buckets, self.onset, self.wait.acted_in
-            )
+        self.measure_the_sight(buckets)
 
         if self.the_sight_was_absent and has_a_reading_since(
             buckets, self.wait.first_minute_begins
@@ -1201,6 +1248,20 @@ class _ByTheWindow:
             return settled
 
         return self.judged_by_the_level(asked_at, buckets)
+
+    def measure_the_sight(self, buckets: list[MetricBucket]) -> None:
+        """Whether this incident's own minutes were published, off the first window that
+        answered.
+
+        Measured once and not revisited: the span it asks about ended when the action was
+        taken, so a later pass would be answering about a window the action itself has
+        already changed. Ended at the minute the action is dated from rather than the one
+        it arrived in: a write's answer can come back in the minute after the service
+        acted, and the service restores its rows from its own minute."""
+        if self.the_sight_was_absent is None:
+            self.the_sight_was_absent = _nothing_was_seen_between(
+                buckets, self.onset, self.wait.acted_in
+            )
 
     def the_sight_came_back(self, buckets: list[MetricBucket]) -> Settled:
         """What the look that saw a blind spot's rows return settles."""

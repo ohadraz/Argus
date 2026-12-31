@@ -35,7 +35,11 @@ from investigation_contract import EstablishedOnset, HowTheMinuteIsKnown
 from mitigation import Verdict
 from mitigation.arriving import Arrival, HasArrived, an_action_in_force_at_once
 from mitigation.settings import MitigationSettings
-from mitigation.watching import Settled, what_watching_the_service_settled
+from mitigation.watching import (
+    LONGEST_WATCHED_BY_A_RULE,
+    Settled,
+    what_watching_the_service_settled,
+)
 from mitigation_contract import (
     DISCARD_CACHE_ENTRIES,
     RESTART_SERVICE,
@@ -2567,17 +2571,22 @@ class _AServiceAsItRuns:
     good. The clock and the sleeper move it on, its metrics come a minute late, the
     first `unread_for` minutes of asking for them go unanswered, and the change is in
     force once `rolls_out_for` whole minutes have passed. Where `a_new_process` is
-    `None`, nobody reports when its process began."""
+    `None`, nobody reports when its process began. Its rule looks back over
+    `its_rule_looks_back` minutes, and says it goes on firing for
+    `its_rule_keeps_firing` more once it clears."""
 
     def __init__(self, during: list[_Stretch], since: list[_Reads],
                  before: tuple[_Stretch, ...] = (),
                  *, a_new_process: bool | None = False, unread_for: int = 0,
-                 rolls_out_for: int = 0) -> None:
+                 rolls_out_for: int = 0, its_rule_looks_back: int = 5,
+                 its_rule_keeps_firing: int = 0) -> None:
         self._incident = _ALongIncident(during, since=_CALM, before=before)
         self._since = since
         self._a_new_process = a_new_process
         self._unread_for = unread_for
         self._rolls_out_for = rolls_out_for
+        self._its_rule_looks_back = its_rule_looks_back
+        self._its_rule_keeps_firing = its_rule_keeps_firing
         self.acted_at = self._incident.the_action_was_at()
         self.first_whole_minute = self.acted_at.replace(second=0) + _A_MINUTE
         self.began = _dated_from(self._incident.minutes()[self._incident.its_first_minute()])
@@ -2610,8 +2619,8 @@ class _AServiceAsItRuns:
 
     def its_rule(self) -> AlertRuleStanding:
         """The rule on its latency, evaluated each minute: normal once none of the
-        last five was slow, as every one before the action was."""
-        range_minutes = 5
+        minutes it looks back over was slow, as every one before the action was."""
+        range_minutes = self._its_rule_looks_back
         evaluated_at = self._now.replace(second=0)
         over = (evaluated_at - self.first_whole_minute) // _A_MINUTE
 
@@ -2621,7 +2630,8 @@ class _AServiceAsItRuns:
         return _a_rule_standing(
             service_is=ServiceUnderRule.NORMAL if resolved else ServiceUnderRule.NOT_NORMAL,
             evaluated_at=evaluated_at,
-            range_seconds=range_minutes * _A_MINUTE_IN_SECONDS
+            range_seconds=range_minutes * _A_MINUTE_IN_SECONDS,
+            keep_firing_for_seconds=self._its_rule_keeps_firing * _A_MINUTE_IN_SECONDS
         )
 
     def _reads_in(self, minute: int) -> _Reads:
@@ -2709,6 +2719,105 @@ def test_a_change_after_which_more_failed_only_briefly_is_confirmed(
                 published,
                 to_iso(the_minute(service.first_whole_minute + recovered_after * _A_MINUTE))
             )
+        ))
+
+
+_AN_HOUR = 60
+_THE_LEVELS_JUDGED = "judged by the service's own metrics"
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("looks_back", "keeps_firing"), [
+    pytest.param(3 * 24 * _AN_HOUR, 0, id="a rule over three days"),
+    pytest.param(_AN_HOUR, 0, id="a rule over an hour"),
+    pytest.param(5, 24 * _AN_HOUR, id="a rule that keeps firing for a day once it clears")
+])
+def test_a_change_that_did_not_help_is_put_back_long_before_a_rule_that_looks_back_for_days_says_so(
+    looks_back: int, keeps_firing: int
+) -> None:
+    # It stays in production until something refutes it, with nothing else tried and no
+    # other incident walked, and the service's own minutes had said so for a while.
+    service = _AServiceAsItRuns([(20, _SLOW)], since=[_SLOW],
+                                its_rule_looks_back=looks_back,
+                                its_rule_keeps_firing=keeps_firing)
+
+    Scenario() \
+        .given(service) \
+        .when(lambda: what_watching_the_service_settled(**_a_watch_as_it_runs(
+            service, read_the_rule=service.its_rule
+        ))) \
+        .then(all_of(
+            _the_verdict_is(Verdict.REFUTED),
+            _the_reason_mentions("the service was still at the incident's level"),
+            _the_reason_mentions(_THE_LEVELS_JUDGED),
+            _it_was_watched_for_less_than(service, LONGEST_WATCHED_BY_A_RULE + _A_MINUTE)
+        ))
+
+
+@pytest.mark.unit
+def test_a_change_that_helped_is_confirmed_by_the_levels_where_its_rule_needs_longer() -> None:
+    service = _AServiceAsItRuns([(20, _SLOW)], since=[_CALM], its_rule_looks_back=_AN_HOUR)
+
+    Scenario() \
+        .given(service) \
+        .when(lambda: what_watching_the_service_settled(**_a_watch_as_it_runs(
+            service, read_the_rule=service.its_rule
+        ))) \
+        .then(all_of(
+            _the_verdict_is(Verdict.CONFIRMED),
+            _the_reason_mentions(_THE_LEVELS_JUDGED)
+        ))
+
+
+@pytest.mark.unit
+def test_a_rule_that_would_have_its_time_is_the_only_judge() -> None:
+    # A quarter of an hour back, a minute between evaluations and a minute's lag.
+    service = _AServiceAsItRuns([(20, _SLOW)], since=[_SLOW], its_rule_looks_back=15)
+
+    Scenario() \
+        .given(service) \
+        .when(lambda: what_watching_the_service_settled(**_a_watch_as_it_runs(
+            service, read_the_rule=service.its_rule
+        ))) \
+        .then(all_of(
+            _the_verdict_is(Verdict.REFUTED),
+            _the_reason_is("the rule that fired was still firing when the time it allows ran out")
+        ))
+
+
+@pytest.mark.unit
+def test_a_rule_that_needs_longer_is_still_taken_at_its_word_where_it_stops_firing_first() -> None:
+    # It may go on firing for a day once it clears, and need not.
+    service = _AServiceAsItRuns([(20, _SLOW)], since=[_CALM],
+                                its_rule_keeps_firing=24 * _AN_HOUR)
+
+    Scenario() \
+        .given(service) \
+        .when(lambda: what_watching_the_service_settled(**_a_watch_as_it_runs(
+            service, read_the_rule=service.its_rule
+        ))) \
+        .then(all_of(
+            _the_verdict_is(Verdict.CONFIRMED),
+            _the_reason_is("the rule that fired stopped firing"),
+            _it_was_watched_for_less_than(service, LONGEST_WATCHED_BY_A_RULE)
+        ))
+
+
+@pytest.mark.unit
+def test_a_service_unread_as_the_levels_take_over_is_not_refuted_on_a_rule_still_firing() -> None:
+    # Neither had its say: the rule is still over minutes from before the change, and no
+    # minute since could be read.
+    service = _AServiceAsItRuns([(20, _SLOW)], since=[_SLOW], its_rule_looks_back=_AN_HOUR,
+                                unread_for=2 * _AN_HOUR)
+
+    Scenario() \
+        .given(service) \
+        .when(lambda: what_watching_the_service_settled(**_a_watch_as_it_runs(
+            service, read_the_rule=service.its_rule
+        ))) \
+        .then(all_of(
+            _the_verdict_is(Verdict.ESCALATED),
+            _the_reason_mentions("the service could not be read once")
         ))
 
 
