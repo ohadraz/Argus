@@ -11,6 +11,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 
+from core.stored import known
 from postmortem_contract import CitedEvidence, PostmortemDocument
 from pydantic import BaseModel, ConfigDict
 
@@ -94,10 +95,10 @@ def the_cause(postmortem: PostmortemDocument, rows: Mapping[str, Line],
                                 claim=_prose(ruled.text),
                                 evidence=tuple(
                                     _by_its_label(cited.label)
-                                    if ruled.said_by_the_record and cited.label in rows
+                                    if known(ruled.said_by_the_record) and cited.label in rows
                                     else as_cited(cited)
                                     for cited in ruled.cites))
-                                for ruled in step.ruled_out))
+                                for ruled in known(step.ruled_out) or ()))
                   for whys, step in enumerate(postmortem.causal_chain))
 
     factors = tuple(Factor(text=_prose(factor.text),

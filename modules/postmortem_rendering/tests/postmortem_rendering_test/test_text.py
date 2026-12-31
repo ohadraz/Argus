@@ -15,11 +15,6 @@ from postmortem_contract import (
     ActionItem,
     ActionItemStatus,
     ActionItemType,
-    ChainStep,
-    CitedEvidence,
-    Detection,
-    HypothesisConsidered,
-    TimelineEntry,
 )
 from postmortem_rendering.rendering import RenderedPostmortem, render
 from postmortem_rendering.section_keys import SectionKey
@@ -35,6 +30,13 @@ from postmortem_rendering_test.framework.builders import (
     the_page_of,
 )
 from postmortem_rendering_test.framework.reading import every_labelled_row, everything_held
+from postmortem_rendering_test.framework.sections import (
+    a_chain_step,
+    a_detection,
+    a_hypothesis_weighed,
+    a_timed_entry,
+    some_evidence,
+)
 
 SOME_ROOT_CAUSE = "An empty month divided by zero."
 SOME_STEP = "The statement summed no rows."
@@ -92,7 +94,7 @@ def test_the_text_says_what_a_section_says_under_its_own_heading() -> None:
     Scenario() \
         .given(
             rendered := render(a_postmortem(root_cause=SOME_ROOT_CAUSE,
-                                            causal_chain=[ChainStep(text=SOME_STEP, cites=[])]),
+                                            causal_chain=[a_chain_step(text=SOME_STEP, cites=[])]),
                                an_alert(), [], the_page_of)
         ) \
         .when(
@@ -113,9 +115,9 @@ def test_the_text_says_every_labelled_row_with_its_label() -> None:
         .given(
             rendered := render(
                 a_postmortem(
-                    timeline=[TimelineEntry(at=DONT_CARE_MOMENT, who=None, text=SOME_LINE,
+                    timeline=[a_timed_entry(at=DONT_CARE_MOMENT, who=None, text=SOME_LINE,
                                             label=SOME_LINE_LABEL)],
-                    hypotheses=[HypothesisConsidered(summary=SOME_CANDIDATE, confidence=None,
+                    hypotheses=[a_hypothesis_weighed(summary=SOME_CANDIDATE, confidence=None,
                                                      result="dont care",
                                                      label=SOME_CANDIDATE_LABEL)],
                     changes_read=[a_change_read(SOME_CHANGE_LABEL, SOME_CHANGE)],
@@ -166,9 +168,9 @@ def test_what_the_alert_found_is_said_in_impact_with_its_label() -> None:
     Scenario() \
         .given(
             rendered := render(
-                a_postmortem(detection=Detection(
+                a_postmortem(detection=a_detection(
                     alerted_at=DONT_CARE_MOMENT, rule=None, onset_at=None, gap=None,
-                    said=CitedEvidence(label=SOME_ALERT_LABEL, text=SOME_FINDING))),
+                    said=some_evidence(label=SOME_ALERT_LABEL, text=SOME_FINDING))),
                 an_alert(summary=SOME_FINDING, claim=AlarmClaim.ITS_OWN_FINDING),
                 [], the_page_of)
         ) \

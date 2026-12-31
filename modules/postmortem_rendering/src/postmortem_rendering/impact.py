@@ -12,6 +12,7 @@ from __future__ import annotations
 from typing import Final
 
 from core.models import AlarmClaim, Alert
+from core.stored import known
 from evidence_contract import Unit
 from narration import (
     NOT_TOLD_APART,
@@ -220,7 +221,7 @@ def _no_rise_measured(impact: Impact | None, start: str) -> Card | None:
     broken. Where the second is the higher and that was no rise, the note says why
     not, since "no rise" beside a figure that went up reads as a mistake.
     """
-    levels = impact.error_rates if impact else None
+    levels = known(impact.error_rates) if impact else None
 
     if levels is None or levels.rose is True:
         return None
@@ -263,7 +264,7 @@ def _the_logs_in_the_gap(impact: Impact | None) -> Line | None:
     asked - after where they reach and where the reading ended, so it is
     bounded by both without saying either again.
     """
-    logs = impact.logs_in_the_gap if impact else None
+    logs = known(impact.logs_in_the_gap) if impact else None
 
     if logs is None:
         return None
@@ -341,7 +342,7 @@ def _the_latency(impact: Impact | None, start: str) -> tuple[Card, ...]:
     return tuple(Card(value=f"{said(latency.before)} to {said(latency.while_broken)}",
                       label=f"{latency.quantile} latency, {_before_and_while_broken(start)}",
                       note=f"worst minute {said(latency.at_its_worst)}")
-                 for latency in impact.latency_harm)
+                 for latency in known(impact.latency_harm) or ())
 
 
 def _the_rules_series(impact: Impact | None, start: str) -> tuple[Card, ...]:
@@ -369,17 +370,19 @@ def _the_rules_series(impact: Impact | None, start: str) -> tuple[Card, ...]:
     no rise was measured: the error rate's card says its levels already, and
     beside it as "got worse" they read as the harm it says they were not.
     """
-    harm = impact.rule_series_harm if impact else None
+    harm = known(impact.rule_series_harm) if impact else None
 
     if harm is None:
         return ()
 
-    levels = impact.error_rates if impact else None
+    levels = known(impact.error_rates) if impact else None
     if harm.is_the_error_rate and levels is not None and levels.rose is not True:
         return ()
 
+    unit = known(harm.unit)
+
     def said(level: float) -> str:
-        return level_said_in(level, harm.unit)
+        return level_said_in(level, unit)
 
     def said_as_measured(level: float) -> str:
         return said_as_a_share(level) if harm.is_the_error_rate else said(level)

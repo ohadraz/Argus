@@ -9,11 +9,10 @@ reads' own lines - and the model's words go.
 
 Where it rests on anything else they stay, for the grounding judge to read: on
 evidence of another kind, on a person's word, on a read that found something,
-on an attempt judged refuted (whose subject may still be the cause), or on a
-line of a document written before lines said what they ruled out. And where it
-rests only on rows that never rule anything out - the metrics read, the onset,
-the candidates formed - and names nothing that could be ruled out, it is no
-rule-out at all, and is dropped.
+or on an attempt judged refuted (whose subject may still be the cause). And
+where it rests only on rows that never rule anything out - the metrics read, the
+onset, the candidates formed - and names nothing that could be ruled out, it is
+no rule-out at all, and is dropped.
 
 Within one step, the rule-outs code says that share a read or a class are said
 as one, where the first of them stood: said each alone, a read shared is said
@@ -30,6 +29,7 @@ import re
 from collections.abc import Mapping
 from typing import Final, assert_never
 
+from core.stored import written_now
 from incident_events import (
     ActionRecommended,
     ActionRefused,
@@ -251,7 +251,7 @@ def _share(reads: list[tuple[str, ...]],
         return {label for read in of for label in read}
 
     def classes(of: list[tuple[str, ...]]) -> set[str]:
-        return {rows[read[-1]].rules_out for read in of}
+        return {written_now(rows[read[-1]].rules_out) for read in of}
 
     return bool(labels(reads) & labels(others) or classes(reads) & classes(others))
 
@@ -311,9 +311,10 @@ def _the_read(cite: str, rows: Mapping[str, TimelineEntry], ordered: list[str]
     row = rows[cite]
     if _asked_for_changes(row):
         answer = _the_read_that_answered(cite, rows, ordered)
-        return (cite, answer) if answer is not None and rows[answer].rules_out else None
+        return ((cite, answer) if answer is not None and written_now(rows[answer].rules_out)
+                else None)
 
-    if not row.rules_out:
+    if not written_now(row.rules_out):
         return None
 
     if row.kind == _CHANGES_READ:
@@ -366,7 +367,7 @@ def _said_by_the_record(reads: list[tuple[str, ...]],
     distinct = sorted(set(reads), key=lambda read: ordered.index(read[0]))
     by_class: dict[str, list[str]] = {}
     for read in distinct:
-        said_reads = by_class.setdefault(rows[read[-1]].rules_out, [])
+        said_reads = by_class.setdefault(written_now(rows[read[-1]].rules_out), [])
         said_read = "; ".join(said_as_a_clause(rows[label]) for label in read)
         if said_read not in said_reads:
             said_reads.append(said_read)
@@ -385,5 +386,5 @@ def _asked_for_changes(row: TimelineEntry) -> bool:
 def _never_rules(row: TimelineEntry) -> bool:
     """Whether a line rules nothing out whatever it says, as `may_rule_out` says
     of the event it was said from - a request for anything but changes among
-    them. A line of a document written before lines said is not known never to."""
-    return not row.may_rule_out
+    them."""
+    return not written_now(row.may_rule_out)

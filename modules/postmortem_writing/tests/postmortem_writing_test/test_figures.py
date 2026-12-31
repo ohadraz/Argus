@@ -34,7 +34,7 @@ from core import to_iso
 from evidence_contract import Unit
 from grounded_writing import Figure, FigureKind, kind_of
 from mitigation_contract import Verdict
-from postmortem_contract import CitedEvidence, FirstTold
+from postmortem_contract import FirstTold
 from postmortem_writing import EngagementAnswer, NotPaged
 from postmortem_writing.estimate import ErrorRates, RuleSeriesLevels
 from postmortem_writing.figures import (
@@ -93,6 +93,7 @@ from postmortem_writing_test.framework.builders import (
     an_evidence_bundle,
     an_incident_dated_by_its_alert_alone,
 )
+from postmortem_writing_test.framework.sections import some_evidence
 
 # The chat platform's name, as its adapter gives it - what a reader is
 # told a report came from, and what its references are filed under.
@@ -114,11 +115,11 @@ DONT_CARE_DAY = date(2026, 9, 2)
 
 # A log group as the model reads it: a setting, a count, a span and the minutes
 # it covers.
-SOME_EVIDENCE = CitedEvidence(
+SOME_EVIDENCE = some_evidence(
     label="Gbac1",
     text="pool exhausted at 20 connections - 29 occurrences in 32 minutes, 15:11–15:42")
 
-SOME_DIFF = CitedEvidence(label="D1", text="modified deploy/values-production.yaml\n"
+SOME_DIFF = some_evidence(label="D1", text="modified deploy/values-production.yaml\n"
                                            "  @@ -12,7 +12,7 @@\n"
                                            "  -  timeout: 30\n"
                                            "  +  timeout: 5")
@@ -126,7 +127,7 @@ SOME_DIFF = CitedEvidence(label="D1", text="modified deploy/values-production.ya
 # A line of narration dating a time on another day than its own, as narration
 # dates one: the day, then the time.
 SOME_MOMENT_ON_ANOTHER_DAY = datetime(2026, 10, 20, 20, 31, tzinfo=UTC)
-SOME_LINE_DATING_A_TIME = CitedEvidence(
+SOME_LINE_DATING_A_TIME = some_evidence(
     label="T8",
     text=f"Asked for production change events, the 1 day before "
          f"{said_as_a_day(SOME_MOMENT_ON_ANOTHER_DAY)} {SOME_MOMENT_ON_ANOTHER_DAY:%H:%M}")
@@ -278,7 +279,7 @@ def test_a_name_given_twice_is_refused() -> None:
 
     Scenario() \
         .given(
-            some_groups := [(CitedEvidence(label="Gbac1", text=message), (0, len(message)))
+            some_groups := [(some_evidence(label="Gbac1", text=message), (0, len(message)))
                             for message in (some_message, another_message)]
         ) \
         .when(
@@ -389,7 +390,7 @@ def test_a_time_said_beside_feb_29_is_read_in_the_leap_year_nearest_the_incident
     # incident's that has one. With none near, it is written as it was given.
     Scenario() \
         .given(
-            some_line := CitedEvidence(label="T3", text="restarted Feb 29 10:00")
+            some_line := some_evidence(label="T3", text="restarted Feb 29 10:00")
         ) \
         .when(
             lambda: the_narration_figures([some_line], day)["T3.1"]
@@ -414,7 +415,7 @@ def test_a_time_alone_is_on_the_day_of_the_stamp_its_line_opens_with(text: str, 
     # stamp says. Written as a bare time, it read as a time of the onset's day.
     Scenario() \
         .given(
-            some_line := CitedEvidence(label="T4", text=text)
+            some_line := some_evidence(label="T4", text=text)
         ) \
         .when(
             lambda: the_narration_figures([some_line], date(2026, 10, 18))[name]
@@ -436,10 +437,10 @@ def test_a_time_in_words_argus_quotes_is_written_as_its_writer_gave_it(text: str
     # one. Read on a day, it was written in as a time of UTC.
     Scenario() \
         .given(
-            some_evidence := CitedEvidence(label="G1", text=text)
+            some_cited := some_evidence(label="G1", text=text)
         ) \
         .when(
-            lambda: the_evidence_figures([some_evidence], date(2026, 10, 18))[name]
+            lambda: the_evidence_figures([some_cited], date(2026, 10, 18))[name]
         ) \
         .then(
             the_answer_was(Figure(given="07:44:29", written="07:44:29"))
@@ -491,7 +492,7 @@ def test_a_log_group_s_own_minutes_are_read_on_their_day_and_its_message_as_give
     # one figure whose end is written on the next day.
     Scenario() \
         .given(
-            some_group := CitedEvidence(label="G1", text=text)
+            some_group := some_evidence(label="G1", text=text)
         ) \
         .when(
             lambda: the_log_group_figures([(some_group, quoted)], date(2026, 10, 11))[name]
@@ -523,7 +524,7 @@ def test_the_minutes_a_log_group_was_logged_in_after_argus_acted_are_one_figure_
     # reads, each minute on its day as a span's end is.
     Scenario() \
         .given(
-            some_group := CitedEvidence(label="G1", text=text)
+            some_group := some_evidence(label="G1", text=text)
         ) \
         .when(
             lambda: the_log_group_figures([(some_group, (0, 14))], date(2026, 10, 11))["G1.4"]
@@ -550,7 +551,7 @@ def test_minutes_after_argus_acted_a_day_or_more_apart_are_each_a_set_on_its_own
     # clock, a minute a day later is the same minute.
     Scenario() \
         .given(
-            some_group := CitedEvidence(label="G1", text=text)
+            some_group := some_evidence(label="G1", text=text)
         ) \
         .when(
             lambda: [figure for name, figure
@@ -584,7 +585,7 @@ def test_a_measurement_a_log_group_says_is_written_without_the_zeros_ending_its_
 
     Scenario() \
         .given(
-            some_group := CitedEvidence(
+            some_group := some_evidence(
                 label="G1",
                 text=f"{message} - 2 occurrences in 2 minutes, 23:37–23:38; "
                      f"# was {value} to 40.25%")
@@ -605,7 +606,7 @@ def test_a_number_the_message_of_a_log_group_says_is_written_as_given() -> None:
 
     Scenario() \
         .given(
-            some_group := CitedEvidence(label="G1",
+            some_group := some_evidence(label="G1",
                                         text=f"{message} - 1 occurrence in 1 minute, 23:37")
         ) \
         .when(
@@ -1604,7 +1605,7 @@ def test_the_stamp_a_line_of_evidence_opens_with_is_an_instant() -> None:
     Scenario() \
         .given(
             a_line_s_figures := the_evidence_figures(
-                [CitedEvidence(label=SOME_LINE_S_LABEL, text=f"{to_iso(ONSET)} dont care")],
+                [some_evidence(label=SOME_LINE_S_LABEL, text=f"{to_iso(ONSET)} dont care")],
                 DONT_CARE_DAY)
         ) \
         .when(
@@ -1623,7 +1624,7 @@ def test_every_figure_a_row_of_levels_argus_measured_states_is_a_level() -> None
     # worded after the one `citations` writes, cut to two of its figures.
     Scenario() \
         .given(
-            a_row_of_levels := CitedEvidence(
+            a_row_of_levels := some_evidence(
                 label=SOME_ROW_S_LABEL,
                 text=f"Requests: {SOME_LOAD_BEFORE} before it began, "
                      f"{SOME_LOAD_AT_ITS_HIGHEST} at its highest.")
@@ -1642,7 +1643,7 @@ def test_every_figure_a_row_of_shares_argus_measured_states_is_a_share() -> None
     # figures.
     Scenario() \
         .given(
-            a_row_of_shares := CitedEvidence(
+            a_row_of_shares := some_evidence(
                 label=SOME_ROW_S_LABEL,
                 text=f"CPU in use: {SOME_CPU_BEFORE} before it began, "
                      f"{SOME_CPU_AT_ITS_HIGHEST} at its highest.")

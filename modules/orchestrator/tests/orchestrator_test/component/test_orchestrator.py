@@ -42,6 +42,7 @@ from incident_memory import RememberedIncident
 from incident_record import EndedByAPerson, WaitForPeople, the_current_step
 from investigation_agent import Findings
 from investigation_contract import (
+    ChannelReading,
     EstablishedOnset,
     Evidence,
     FailureMode,
@@ -1833,7 +1834,10 @@ def _a_document() -> PostmortemDocument:
                               engineer_minutes=None,
                               responders=None,
                               tokens_spent=None,
-                              assumptions=[])
+                              assumptions=[],
+                              deploys_reading=ChannelReading.READ,
+                              flags_reading=ChannelReading.READ,
+                              logs_reading=ChannelReading.READ)
 
 
 def _a_synopsis() -> ExecutiveSynopsisDocument:

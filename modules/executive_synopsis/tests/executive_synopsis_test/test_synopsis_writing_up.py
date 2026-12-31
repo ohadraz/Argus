@@ -43,6 +43,7 @@ from executive_synopsis.synopsis_writing import write_executive_synopsis
 from executive_synopsis.synopsis_writing_up import Writing
 from incident_cost import MoneySources, PayBand, PayBands
 from incident_events import AlertAcknowledged, IncidentEvent, StatusChanged
+from investigation_contract import ChannelReading
 from postmortem_contract import (
     CitedEvidence,
     ExecutiveSynopsisDocument,
@@ -74,7 +75,8 @@ SOME_SECONDS = 12
 SOME_PEAK_ERROR_RATE = 0.34
 SOME_LOSS = Decimal(184)
 SOME_ROOT_CAUSE = "The divisor was never guarded."
-SOME_LOG_MESSAGE = CitedEvidence(label="G3fa2", text="ZeroDivisionError in monthly_average")
+SOME_LOG_MESSAGE = CitedEvidence(label="G3fa2", text="ZeroDivisionError in monthly_average",
+                                 address=None)
 
 # A working year of 2,000 hours is 120,000 minutes, so a band whose midpoint is
 # that many prices a minute at one, and a response at as many as its minutes.
@@ -430,8 +432,13 @@ def _a_stored_postmortem() -> Postmortem:
         assumptions=[],
         impact=Impact(duration=timedelta(minutes=SOME_MINUTES, seconds=SOME_SECONDS),
                       extent=ImpactExtent.MEASURED,
-                      peak_error_rate=SOME_PEAK_ERROR_RATE),
-        log_messages_read=[SOME_LOG_MESSAGE]
+                      peak_error_rate=SOME_PEAK_ERROR_RATE, error_rates=None,
+                      rule_series_harm=None, latency_harm=[], logs_in_the_gap=None,
+                      metrics_read=True),
+        log_messages_read=[SOME_LOG_MESSAGE],
+        deploys_reading=ChannelReading.READ,
+        flags_reading=ChannelReading.READ,
+        logs_reading=ChannelReading.READ
     )
 
 

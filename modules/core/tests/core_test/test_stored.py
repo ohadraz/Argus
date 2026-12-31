@@ -11,6 +11,7 @@ and one that passes over it loses the row.
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from enum import StrEnum
 from typing import Any
 
@@ -26,14 +27,19 @@ from argus_testkit import (
 )
 from core.stored import (
     FIRST_SHAPE,
+    NOT_RECORDED,
     KindNotDeclared,
     NewerShape,
+    NotRecorded,
     Shapes,
     Stored,
     Unreadable,
+    known,
     the_word,
     up_to_date,
+    written_now,
 )
+from pydantic import BaseModel
 
 SOME_KIND = "some-kind"
 ANOTHER_KIND = "another-kind"
@@ -189,6 +195,77 @@ def test_a_word_the_reader_does_not_know_is_a_newer_releases() -> None:
             the_error_mentioned(a_word_yet_to_come),
             the_error_mentioned("a row's [column]")
         ))
+
+
+class _ASection(BaseModel):
+    """A stored section whose every field came later than its first release."""
+
+    said: str | None | NotRecorded
+    listed: list[str] | NotRecorded
+    whether: bool | NotRecorded
+
+
+@pytest.mark.unit
+def test_a_field_not_recorded_comes_back_from_its_row_as_not_recorded() -> None:
+    # Beside each type it stands beside: as a word it would come back from a field of
+    # text as text, and as a flag or a list as something somebody wrote.
+    nothing_recorded = _ASection(said=NOT_RECORDED, listed=NOT_RECORDED, whether=NOT_RECORDED)
+
+    Scenario() \
+        .given(a_row := nothing_recorded.model_dump_json()) \
+        .when(lambda: _ASection.model_validate_json(a_row)) \
+        .then(the_answer_was(nothing_recorded))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("stored", [{}, {"not_recorded": False},
+                                    {"not_recorded": True, "said": "something"}],
+                         ids=["nothing", "recorded", "something-beside-it"])
+def test_a_mapping_that_does_not_say_so_is_not_read_as_not_recorded(
+        stored: dict[str, Stored]) -> None:
+    Scenario() \
+        .when(attempting(lambda: NotRecorded.model_validate(stored))) \
+        .then(an_error_was_raised(ValueError))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("value", "answer"), [
+    ("something", "something"), (None, None), ([], []), (False, False), (NOT_RECORDED, None)
+], ids=["a-value", "none", "an-empty-list", "a-flag-that-is-off", "not-recorded"])
+def test_what_is_known_of_a_field_is_its_value_and_nothing_where_it_was_not_recorded(
+        value: object, answer: object) -> None:
+    Scenario() \
+        .when(lambda: known(value)) \
+        .then(the_answer_was(answer))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("value", ["something", None, [], False],
+                         ids=["a-value", "none", "an-empty-list", "a-flag-that-is-off"])
+def test_a_field_written_now_is_its_value(value: object) -> None:
+    Scenario() \
+        .when(lambda: written_now(value)) \
+        .then(the_answer_was(value))
+
+
+@pytest.mark.unit
+def test_a_field_not_recorded_was_not_written_now() -> None:
+    # Whoever asks holds a document of its own release, so one that says so is a mistake
+    # in the code that asked, never a value to go on with.
+    Scenario() \
+        .when(attempting(lambda: written_now(NOT_RECORDED))) \
+        .then(an_error_was_raised(ValueError))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("asking", [bool, list], ids=["whether-it-is-so", "for-each-of-it"])
+def test_a_field_not_recorded_answers_nothing_it_is_asked(
+        asking: Callable[[NotRecorded], object]) -> None:
+    # An object is true, and a model can be walked through: a reader that forgot the third
+    # answer would be told the field says yes, or handed one entry nobody wrote.
+    Scenario() \
+        .when(attempting(lambda: asking(NOT_RECORDED))) \
+        .then(an_error_was_raised(TypeError))
 
 
 def _marking(step: str) -> Any:

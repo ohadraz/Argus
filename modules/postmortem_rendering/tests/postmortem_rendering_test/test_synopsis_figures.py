@@ -20,7 +20,6 @@ from argus_testkit import Assertion, Scenario
 from narration import said_as_money
 from postmortem_contract import (
     ErrorRateLevels,
-    Impact,
     ImpactExtent,
     Postmortem,
     PricedResponse,
@@ -35,11 +34,12 @@ from postmortem_rendering.synopsis_figures import (
 )
 
 from postmortem_rendering_test.framework.builders import a_marker, a_postmortem, an_alert
+from postmortem_rendering_test.framework.sections import an_impact
 
 SOME_MINUTES = 7
 SOME_SECONDS = 12
-SOME_IMPACT = Impact(duration=timedelta(minutes=SOME_MINUTES, seconds=SOME_SECONDS),
-                     extent=ImpactExtent.MEASURED, peak_error_rate=0.338, requests_failed=1240)
+SOME_IMPACT = an_impact(duration=timedelta(minutes=SOME_MINUTES, seconds=SOME_SECONDS),
+                        extent=ImpactExtent.MEASURED, peak_error_rate=0.338, requests_failed=1240)
 SOME_LOSS = Decimal("1840.005")
 SOME_COST = Decimal("31.504")
 SOME_CURRENCY = "usd"
@@ -150,8 +150,8 @@ def test_a_disproven_alarm_names_no_duration_harm_or_loss() -> None:
     some_responders = 1
     some_minutes = 9
     some_postmortem = a_postmortem(
-        impact=Impact(duration=timedelta(0), extent=ImpactExtent.DISPROVEN,
-                      peak_error_rate=None),
+        impact=an_impact(duration=timedelta(0), extent=ImpactExtent.DISPROVEN,
+                         peak_error_rate=None),
         responders=some_responders, engineer_minutes=some_minutes)
 
     Scenario() \
@@ -175,8 +175,8 @@ def test_what_was_not_measured_is_not_named() -> None:
     some_responders = 2
     some_minutes = 20
     some_postmortem = a_postmortem(
-        impact=Impact(duration=timedelta(minutes=some_minutes_down), extent=ImpactExtent.MEASURED,
-                      peak_error_rate=None),
+        impact=an_impact(duration=timedelta(minutes=some_minutes_down),
+                         extent=ImpactExtent.MEASURED, peak_error_rate=None),
         responders=some_responders, engineer_minutes=some_minutes)
 
     Scenario() \

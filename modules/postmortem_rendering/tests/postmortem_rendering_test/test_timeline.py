@@ -11,7 +11,7 @@ from datetime import UTC, datetime, timedelta
 import pytest
 from argus_testkit import Scenario, the_answer_was
 from fix_contract import OpenedPullRequest
-from postmortem_contract import HypothesisConsidered, TimelineEntry, TimelineMarker
+from postmortem_contract import TimelineMarker
 from postmortem_rendering.lines import Line, Role, Run
 from postmortem_rendering.timeline import TimelineRow, the_timeline
 
@@ -22,6 +22,7 @@ from postmortem_rendering_test.framework.builders import (
     a_postmortem,
     the_page_of,
 )
+from postmortem_rendering_test.framework.sections import a_hypothesis_weighed, a_timed_entry
 
 SOME_MOMENT = datetime(2026, 10, 11, 14, 3, tzinfo=UTC)
 
@@ -31,7 +32,7 @@ def test_a_line_carries_its_time_its_marker_who_said_it_and_the_narration() -> N
     Scenario() \
         .given(
             some_postmortem := a_postmortem(timeline=[
-                TimelineEntry(at=SOME_MOMENT, who="Investigator Agent",
+                a_timed_entry(at=SOME_MOMENT, who="Investigator Agent",
                               text="the service began to fail",
                               marker=TimelineMarker.IMPACT_BEGINS, label="E1")])
         ) \
@@ -50,7 +51,7 @@ def test_a_line_naming_the_candidates_it_formed_cites_each_one_s_row() -> None:
     # "Formed 2 candidate causes, best first: C1, C2" is a list of rows the
     # document shows under those labels, and a reader follows each one there.
     # C3 has no row in this document, so it stays words.
-    some_hypotheses = [HypothesisConsidered(summary="dont care", confidence=None,
+    some_hypotheses = [a_hypothesis_weighed(summary="dont care", confidence=None,
                                             result="dont care", label=label)
                        for label in ("C1", "C2")]
 
@@ -58,7 +59,7 @@ def test_a_line_naming_the_candidates_it_formed_cites_each_one_s_row() -> None:
         .given(
             some_postmortem := a_postmortem(
                 hypotheses=some_hypotheses,
-                timeline=[TimelineEntry(at=SOME_MOMENT, who="Investigator Agent",
+                timeline=[a_timed_entry(at=SOME_MOMENT, who="Investigator Agent",
                                         text="Formed 3 candidate causes, best first: C1, C2, C3",
                                         label="T1")])
         ) \
@@ -81,9 +82,9 @@ def test_a_candidate_the_line_names_by_a_label_its_row_also_goes_by_cites_that_r
     Scenario() \
         .given(
             some_postmortem := a_postmortem(
-                hypotheses=[HypothesisConsidered(summary="dont care", confidence=None,
+                hypotheses=[a_hypothesis_weighed(summary="dont care", confidence=None,
                                                  result="dont care", label="C1", also=["C2"])],
-                timeline=[TimelineEntry(at=SOME_MOMENT, who="Investigator Agent",
+                timeline=[a_timed_entry(at=SOME_MOMENT, who="Investigator Agent",
                                         text="Formed 2 candidate causes, best first: C1, C2",
                                         label="T1")])
         ) \
@@ -109,7 +110,7 @@ def test_a_revision_a_line_names_whole_is_said_short_and_leads_where_it_opens() 
         .given(
             some_postmortem := a_postmortem(
                 changes_read=[a_deploy_read("P2")],
-                timeline=[TimelineEntry(
+                timeline=[a_timed_entry(
                     at=SOME_MOMENT, who="Argus",
                     text=f"rolled [io-shop] back off revision [{SOME_DEPLOYED_REVISION}]",
                     label="T1")])
@@ -133,9 +134,9 @@ def test_a_name_a_line_of_the_walk_quotes_is_said_as_code() -> None:
     Scenario() \
         .given(
             some_postmortem := a_postmortem(
-                hypotheses=[HypothesisConsidered(summary="dont care", confidence=None,
+                hypotheses=[a_hypothesis_weighed(summary="dont care", confidence=None,
                                                  result="dont care", label="C1")],
-                timeline=[TimelineEntry(at=SOME_MOMENT, who="Mitigator",
+                timeline=[a_timed_entry(at=SOME_MOMENT, who="Mitigator",
                                         text="Scaled [io-shop] to [6] replicas for C1",
                                         label="T1")])
         ) \
@@ -163,7 +164,7 @@ def test_a_revision_a_line_names_by_a_start_of_it_is_said_short_and_leads_where_
         .given(
             some_postmortem := a_postmortem(
                 changes_read=[a_deploy_read("P2")],
-                timeline=[TimelineEntry(
+                timeline=[a_timed_entry(
                     at=SOME_MOMENT, who="Investigator Agent",
                     text=f"Moving on to [{SOME_DEPLOYED_REVISION[:8]}] made every page slow",
                     label="T1")])
@@ -190,7 +191,7 @@ def test_the_fix_a_line_names_by_its_address_is_said_as_the_document_names_it() 
         .given(
             some_postmortem := a_postmortem(
                 pull_request=some_fix,
-                timeline=[TimelineEntry(
+                timeline=[a_timed_entry(
                     at=SOME_MOMENT, who="Code-Fix Agent",
                     text=f"Proposed a fix as a draft pull request - {some_fix.url}",
                     label="T1")])
@@ -218,7 +219,7 @@ def test_a_fix_the_document_does_not_carry_keeps_its_address() -> None:
         .given(
             some_postmortem := a_postmortem(
                 pull_request=some_fix,
-                timeline=[TimelineEntry(
+                timeline=[a_timed_entry(
                     at=SOME_MOMENT, who="Code-Fix Agent",
                     text=f"Proposed a fix as a draft pull request - {some_superseded_fix}",
                     label="T1")])
@@ -239,7 +240,7 @@ def test_a_line_a_person_wrote_keeps_its_brackets() -> None:
     Scenario() \
         .given(
             some_postmortem := a_postmortem(timeline=[
-                TimelineEntry(at=SOME_MOMENT, who="kuki", text="the [checkout] flag again?",
+                a_timed_entry(at=SOME_MOMENT, who="kuki", text="the [checkout] flag again?",
                               label="XW1", outside_the_walk=True)])
         ) \
         .when(
@@ -258,7 +259,7 @@ def test_code_a_person_quotes_is_set_apart_and_their_brackets_kept() -> None:
     Scenario() \
         .given(
             some_postmortem := a_postmortem(timeline=[
-                TimelineEntry(at=SOME_MOMENT, who="kuki",
+                a_timed_entry(at=SOME_MOMENT, who="kuki",
                               text="try `kubectl rollout undo` on [checkout]",
                               label="XW1", outside_the_walk=True)])
         ) \
@@ -280,7 +281,7 @@ def test_a_revision_a_person_wrote_is_said_as_they_wrote_it() -> None:
         .given(
             some_postmortem := a_postmortem(
                 changes_read=[a_deploy_read("P2")],
-                timeline=[TimelineEntry(at=SOME_MOMENT, who="kuki",
+                timeline=[a_timed_entry(at=SOME_MOMENT, who="kuki",
                                         text=f"was it {SOME_DEPLOYED_REVISION}?",
                                         label="XW1", outside_the_walk=True)])
         ) \
@@ -301,7 +302,7 @@ def test_an_earlier_incident_a_line_names_leads_to_its_page() -> None:
 
     Scenario() \
         .given(
-            some_postmortem := a_postmortem(timeline=[TimelineEntry(
+            some_postmortem := a_postmortem(timeline=[a_timed_entry(
                 at=SOME_MOMENT, who="Argus",
                 text=f"Found 1 earlier incident like this one in memory, the closest match "
                      f"being incident {the_earlier_incident}",
@@ -326,7 +327,7 @@ def test_a_line_a_person_wrote_leads_to_no_incident() -> None:
 
     Scenario() \
         .given(
-            some_postmortem := a_postmortem(timeline=[TimelineEntry(
+            some_postmortem := a_postmortem(timeline=[a_timed_entry(
                 at=SOME_MOMENT, who="kuki", text=f"like {the_earlier_incident}?",
                 names_incident=the_earlier_incident, label="XW1", outside_the_walk=True)])
         ) \
@@ -345,9 +346,9 @@ def test_the_date_is_said_where_the_day_changes_and_only_there() -> None:
     Scenario() \
         .given(
             some_postmortem := a_postmortem(timeline=[
-                TimelineEntry(at=SOME_MOMENT, who=None, text="dont care"),
-                TimelineEntry(at=SOME_MOMENT + timedelta(minutes=1), who=None, text="dont care"),
-                TimelineEntry(at=SOME_MOMENT + timedelta(days=1), who=None, text="dont care")])
+                a_timed_entry(at=SOME_MOMENT, who=None, text="dont care"),
+                a_timed_entry(at=SOME_MOMENT + timedelta(minutes=1), who=None, text="dont care"),
+                a_timed_entry(at=SOME_MOMENT + timedelta(days=1), who=None, text="dont care")])
         ) \
         .when(
             lambda: tuple(row.at for row in the_timeline(some_postmortem, the_page_of).rows)
@@ -363,7 +364,7 @@ def test_a_line_on_a_second_says_its_time_to_that_second() -> None:
     Scenario() \
         .given(
             some_postmortem := a_postmortem(timeline=[
-                TimelineEntry(at=SOME_MOMENT + timedelta(seconds=7), who=None,
+                a_timed_entry(at=SOME_MOMENT + timedelta(seconds=7), who=None,
                               text="dont care")])
         ) \
         .when(
@@ -378,7 +379,7 @@ def test_a_line_without_a_marker_or_a_speaker_carries_neither() -> None:
     Scenario() \
         .given(
             some_postmortem := a_postmortem(timeline=[
-                TimelineEntry(at=SOME_MOMENT, who=None, text="dont care")])
+                a_timed_entry(at=SOME_MOMENT, who=None, text="dont care")])
         ) \
         .when(
             lambda: (the_timeline(some_postmortem, the_page_of).rows[0].marker,

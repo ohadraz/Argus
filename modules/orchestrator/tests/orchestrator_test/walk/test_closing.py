@@ -19,6 +19,7 @@ from decimal import Decimal
 import pytest
 from argus_testkit import Assertion, Kept, Scenario, all_of
 from core.models import Alert, IncidentStatus
+from investigation_contract import ChannelReading
 from orchestrator.walk.closing import postmortem_node, synopsis_node
 from orchestrator.walk.ports import (
     RecordPostmortem,
@@ -109,7 +110,8 @@ def test_a_partial_document_is_stored_rather_than_discarded() -> None:
             lambda: postmortem_node(
                 a_resolved_incident,
                 write=_a_writer_producing(_a_document(review=[
-                    ReviewCriterion(criterion=dont_care_criterion, met=False)])),
+                    ReviewCriterion(criterion=dont_care_criterion, met=False,
+                                    because=None)])),
                 record=_a_recorder_into(stored))
         ) \
         .then(
@@ -159,7 +161,10 @@ def _a_document(root_cause: str = DONT_CARE_ROOT_CAUSE,
         responders=DONT_CARE_RESPONDERS,
         tokens_spent=DONT_CARE_TOKENS_SPENT,
         assumptions=[],
-        review=review if review is not None else []
+        review=review if review is not None else [],
+        deploys_reading=ChannelReading.READ,
+        flags_reading=ChannelReading.READ,
+        logs_reading=ChannelReading.READ
     )
 
 

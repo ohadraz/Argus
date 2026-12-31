@@ -12,10 +12,9 @@ from decimal import Decimal
 import pytest
 from argus_testkit import Assertion, Scenario, all_of, the_answer_was
 from core.models import AlarmClaim, Alert
+from core.stored import NOT_RECORDED
 from evidence_contract import Unit, WorseWhen
 from postmortem_contract import (
-    CitedEvidence,
-    Detection,
     ErrorRateLevels,
     Impact,
     ImpactExtent,
@@ -29,6 +28,12 @@ from postmortem_rendering.impact import Card, ImpactSection, the_impact
 from postmortem_rendering.lines import Line, Role
 
 from postmortem_rendering_test.framework.builders import a_marker, a_postmortem, an_alert
+from postmortem_rendering_test.framework.sections import (
+    a_detection,
+    a_series_harmed,
+    an_impact,
+    some_evidence,
+)
 
 SOME_MINUTE = datetime(2026, 10, 21, 19, 12, tzinfo=UTC)
 
@@ -51,7 +56,7 @@ DONT_CARE_LEVEL = 0.3
 
 # An incident no onset was measured for, as Detection records it: every
 # stretch it reports runs from the alert.
-NO_ONSET = Detection(alerted_at=SOME_MINUTE, rule="dont care", onset_at=None, gap=None)
+NO_ONSET = a_detection(alerted_at=SOME_MINUTE, rule="dont care", onset_at=None, gap=None)
 
 
 @pytest.mark.unit
@@ -59,8 +64,8 @@ def test_a_measured_incident_shows_its_four_figures_each_beside_what_it_is() -> 
     Scenario() \
         .given(
             some_postmortem := a_postmortem(
-                impact=Impact(duration=timedelta(minutes=29), extent=ImpactExtent.MEASURED,
-                              peak_error_rate=0.339, requests_failed=4210),
+                impact=an_impact(duration=timedelta(minutes=29), extent=ImpactExtent.MEASURED,
+                                 peak_error_rate=0.339, requests_failed=4210),
                 customer_loss_estimate=Decimal("1736.68485900091116011163646"),
                 estimate_currency="usd")
         ) \
@@ -73,6 +78,34 @@ def test_a_measured_incident_shows_its_four_figures_each_beside_what_it_is() -> 
                             Card(value="4,210", label="requests failed"),
                             Card(value="1,736.68 USD", label="customer loss (estimated)",
                                  loss_is="measured"))))
+
+
+@pytest.mark.unit
+def test_an_impact_that_recorded_its_four_figures_alone_shows_those_and_nothing_more() -> None:
+    # What the error rate did beside its peak, what the paging rule's series and the
+    # latency did and what the logs said are not known, and no card is made up.
+    Scenario() \
+        .given(
+            some_postmortem := a_postmortem(
+                impact=an_impact(duration=timedelta(minutes=29), extent=ImpactExtent.MEASURED,
+                                 peak_error_rate=0.339, requests_failed=4210,
+                                 error_rates=NOT_RECORDED, rule_series_harm=NOT_RECORDED,
+                                 latency_harm=NOT_RECORDED, logs_in_the_gap=NOT_RECORDED,
+                                 metrics_read=NOT_RECORDED),
+                customer_loss_estimate=SOME_LOSS,
+                estimate_currency=SOME_CURRENCY)
+        ) \
+        .when(
+            lambda: the_impact(some_postmortem, an_alert())
+        ) \
+        .then(
+            all_of(_its_cards_are(
+                       Card(value="29m 0s", label="onset until back to normal"),
+                       Card(value="33.9%", label="peak error rate"),
+                       Card(value="4,210", label="requests failed"),
+                       Card(value="500.00 USD", label="customer loss (estimated)",
+                            loss_is="measured")),
+                   _it_says_nothing_of_the_logs()))
 
 
 @pytest.mark.unit
@@ -97,8 +130,8 @@ def test_an_incident_that_never_ended_is_at_least_as_long_and_lost_at_least_as_m
     Scenario() \
         .given(
             some_postmortem := a_postmortem(
-                impact=Impact(duration=timedelta(minutes=40), extent=ImpactExtent.AT_LEAST,
-                              peak_error_rate=None),
+                impact=an_impact(duration=timedelta(minutes=40), extent=ImpactExtent.AT_LEAST,
+                                 peak_error_rate=None),
                 customer_loss_estimate=Decimal("500"),
                 estimate_currency="usd")
         ) \
@@ -132,8 +165,8 @@ def test_the_duration_says_where_it_ends(extent: ImpactExtent, expected: Card) -
     Scenario() \
         .given(
             some_postmortem := a_postmortem(
-                impact=Impact(duration=timedelta(minutes=40), extent=extent,
-                              peak_error_rate=None))
+                impact=an_impact(duration=timedelta(minutes=40), extent=extent,
+                                 peak_error_rate=None))
         ) \
         .when(
             lambda: the_impact(some_postmortem, an_alert()).cards[0]
@@ -161,8 +194,8 @@ def test_the_duration_of_an_incident_no_onset_was_measured_for_runs_from_the_ale
         .given(
             some_postmortem := a_postmortem(
                 detection=NO_ONSET,
-                impact=Impact(duration=timedelta(minutes=40), extent=extent,
-                              peak_error_rate=None))
+                impact=an_impact(duration=timedelta(minutes=40), extent=extent,
+                                 peak_error_rate=None))
         ) \
         .when(
             lambda: the_impact(some_postmortem, an_alert()).cards[0]
@@ -180,13 +213,14 @@ def test_levels_of_an_incident_no_onset_was_measured_for_are_compared_with_befor
         .given(
             some_postmortem := a_postmortem(
                 detection=NO_ONSET,
-                impact=Impact(duration=timedelta(minutes=29), extent=ImpactExtent.MEASURED,
-                              peak_error_rate=0.02, requests_failed=72,
-                              error_rates=ErrorRateLevels(before=0.0104, while_broken=0.0093,
-                                                          rose=False),
-                              rule_series_harm=RuleSeriesHarm(before=0.8994, while_broken=0.45943,
-                                                              at_its_worst=0.39071,
-                                                              worse_when="below")))
+                impact=an_impact(duration=timedelta(minutes=29), extent=ImpactExtent.MEASURED,
+                                 peak_error_rate=0.02, requests_failed=72,
+                                 error_rates=ErrorRateLevels(before=0.0104, while_broken=0.0093,
+                                                             rose=False),
+                                 rule_series_harm=a_series_harmed(before=0.8994,
+                                                                  while_broken=0.45943,
+                                                                  at_its_worst=0.39071,
+                                                                  worse_when="below")))
         ) \
         .when(
             lambda: [card.label for card in the_impact(some_postmortem, an_alert()).cards[1:3]]
@@ -203,8 +237,8 @@ def test_an_incident_whose_metrics_stopped_with_no_onset_says_they_stop_at_the_a
         .given(
             some_postmortem := a_postmortem(
                 detection=NO_ONSET,
-                impact=Impact(duration=timedelta(minutes=40), extent=ImpactExtent.METRICS_MISSING,
-                              peak_error_rate=None))
+                impact=an_impact(duration=timedelta(minutes=40),
+                                 extent=ImpactExtent.METRICS_MISSING, peak_error_rate=None))
         ) \
         .when(
             lambda: the_impact(some_postmortem, an_alert()).metrics_missing
@@ -225,12 +259,12 @@ def test_a_disproven_alarm_shows_there_was_none_and_the_minutes_its_claim_was_ju
     Scenario() \
         .given(
             some_postmortem := a_postmortem(
-                impact=Impact(duration=timedelta(0), extent=ImpactExtent.DISPROVEN,
-                              peak_error_rate=None,
-                              before_the_alert=RuleSeriesBeforeTheAlert(
-                                  lowest=0.0, highest=0.015, first_minute=SOME_MINUTE,
-                                  last_minute=SOME_MINUTE + timedelta(minutes=6), line=0.1,
-                                  unit=Unit.SHARE_OF_ONE, is_the_error_rate=True)))
+                impact=an_impact(duration=timedelta(0), extent=ImpactExtent.DISPROVEN,
+                                 peak_error_rate=None,
+                                 before_the_alert=RuleSeriesBeforeTheAlert(
+                                     lowest=0.0, highest=0.015, first_minute=SOME_MINUTE,
+                                     last_minute=SOME_MINUTE + timedelta(minutes=6), line=0.1,
+                                     unit=Unit.SHARE_OF_ONE, is_the_error_rate=True)))
         ) \
         .when(
             lambda: the_impact(some_postmortem, an_alert()).cards
@@ -248,8 +282,8 @@ def test_a_disproven_alarm_whose_rules_series_went_unread_says_only_that_there_w
     Scenario() \
         .given(
             some_postmortem := a_postmortem(
-                impact=Impact(duration=timedelta(0), extent=ImpactExtent.DISPROVEN,
-                              peak_error_rate=None))
+                impact=an_impact(duration=timedelta(0), extent=ImpactExtent.DISPROVEN,
+                                 peak_error_rate=None))
         ) \
         .when(
             lambda: the_impact(some_postmortem, an_alert()).cards
@@ -264,8 +298,8 @@ def test_a_loss_counted_to_a_persons_report_is_no_lower_bound() -> None:
     Scenario() \
         .given(
             some_postmortem := a_postmortem(
-                impact=Impact(duration=timedelta(minutes=40), extent=ImpactExtent.REPORTED,
-                              peak_error_rate=None),
+                impact=an_impact(duration=timedelta(minutes=40), extent=ImpactExtent.REPORTED,
+                                 peak_error_rate=None),
                 customer_loss_estimate=Decimal("500"),
                 estimate_currency="usd")
         ) \
@@ -284,8 +318,8 @@ def test_a_loss_counted_until_the_metrics_resumed_showing_it_back_is_no_lower_bo
     Scenario() \
         .given(
             some_postmortem := a_postmortem(
-                impact=Impact(duration=DONT_CARE_DURATION, extent=ImpactExtent.METRICS_RESUMED,
-                              peak_error_rate=None),
+                impact=an_impact(duration=DONT_CARE_DURATION, extent=ImpactExtent.METRICS_RESUMED,
+                                 peak_error_rate=None),
                 timeline=[a_marker(TimelineMarker.METRICS_STOP, SOME_MINUTE),
                           a_marker(TimelineMarker.IMPACT_ENDS, SOME_MINUTE + DONT_CARE_DURATION)],
                 customer_loss_estimate=SOME_LOSS,
@@ -309,8 +343,8 @@ def test_a_loss_counted_until_the_metrics_resumed_not_showing_it_back_is_a_lower
     Scenario() \
         .given(
             some_postmortem := a_postmortem(
-                impact=Impact(duration=some_stretch, extent=ImpactExtent.METRICS_RESUMED,
-                              peak_error_rate=None),
+                impact=an_impact(duration=some_stretch, extent=ImpactExtent.METRICS_RESUMED,
+                                 peak_error_rate=None),
                 timeline=[a_marker(TimelineMarker.METRICS_STOP, SOME_MINUTE)],
                 customer_loss_estimate=SOME_LOSS,
                 estimate_currency=SOME_CURRENCY)
@@ -337,8 +371,8 @@ def test_metrics_still_missing_when_a_person_reported_it_over_end_at_the_report(
     Scenario() \
         .given(
             some_postmortem := a_postmortem(
-                impact=Impact(duration=some_stretch, extent=ImpactExtent.METRICS_MISSING,
-                              peak_error_rate=None),
+                impact=an_impact(duration=some_stretch, extent=ImpactExtent.METRICS_MISSING,
+                                 peak_error_rate=None),
                 timeline=[a_marker(TimelineMarker.METRICS_STOP, SOME_MINUTE),
                           a_marker(TimelineMarker.IMPACT_ENDS, SOME_MINUTE + some_stretch)],
                 customer_loss_estimate=SOME_LOSS,
@@ -363,8 +397,8 @@ def test_a_lower_bound_on_the_loss_is_said_to_be_one() -> None:
     Scenario() \
         .given(
             some_postmortem := a_postmortem(
-                impact=Impact(duration=timedelta(minutes=40), extent=ImpactExtent.METRICS_MISSING,
-                              peak_error_rate=None),
+                impact=an_impact(duration=timedelta(minutes=40),
+                                 extent=ImpactExtent.METRICS_MISSING, peak_error_rate=None),
                 customer_loss_estimate=Decimal("500"),
                 estimate_currency="usd")
         ) \
@@ -381,8 +415,8 @@ def test_no_loss_is_said_as_none_rather_than_as_an_amount() -> None:
     Scenario() \
         .given(
             some_postmortem := a_postmortem(
-                impact=Impact(duration=timedelta(minutes=9), extent=ImpactExtent.MEASURED,
-                              peak_error_rate=0.1),
+                impact=an_impact(duration=timedelta(minutes=9), extent=ImpactExtent.MEASURED,
+                                 peak_error_rate=0.1),
                 customer_loss_estimate=Decimal("0"),
                 estimate_currency="usd")
         ) \
@@ -398,8 +432,8 @@ def test_no_loss_yet_from_an_incident_still_going_is_none_so_far() -> None:
     Scenario() \
         .given(
             some_postmortem := a_postmortem(
-                impact=Impact(duration=timedelta(minutes=9), extent=ImpactExtent.AT_LEAST,
-                              peak_error_rate=0.1),
+                impact=an_impact(duration=timedelta(minutes=9), extent=ImpactExtent.AT_LEAST,
+                                 peak_error_rate=0.1),
                 customer_loss_estimate=Decimal("0"),
                 estimate_currency="usd")
         ) \
@@ -434,10 +468,10 @@ def test_what_the_alert_found_is_under_the_label_it_is_cited_by() -> None:
 
     Scenario() \
         .given(
-            some_postmortem := a_postmortem(detection=Detection(
+            some_postmortem := a_postmortem(detection=a_detection(
                 alerted_at=datetime(2026, 10, 11, 14, 5, tzinfo=UTC), rule="dont care",
                 onset_at=None, gap=None,
-                said=CitedEvidence(label="AL1", text=some_finding)))
+                said=some_evidence(label="AL1", text=some_finding)))
         ) \
         .when(
             lambda: the_impact(some_postmortem,
@@ -485,8 +519,8 @@ def test_an_incident_whose_metrics_stopped_says_what_its_duration_measures() -> 
     Scenario() \
         .given(
             some_postmortem := a_postmortem(
-                impact=Impact(duration=timedelta(minutes=40), extent=ImpactExtent.METRICS_MISSING,
-                              peak_error_rate=None))
+                impact=an_impact(duration=timedelta(minutes=40),
+                                 extent=ImpactExtent.METRICS_MISSING, peak_error_rate=None))
         ) \
         .when(
             lambda: the_impact(some_postmortem, an_alert()).metrics_missing
@@ -504,8 +538,8 @@ def test_an_incident_whose_metrics_resumed_says_its_duration_is_how_long_they_we
     Scenario() \
         .given(
             some_postmortem := a_postmortem(
-                impact=Impact(duration=timedelta(minutes=6), extent=ImpactExtent.METRICS_RESUMED,
-                              peak_error_rate=None))
+                impact=an_impact(duration=timedelta(minutes=6), extent=ImpactExtent.METRICS_RESUMED,
+                                 peak_error_rate=None))
         ) \
         .when(
             lambda: the_impact(some_postmortem, an_alert()).metrics_missing
@@ -702,8 +736,8 @@ def test_an_incident_whose_metrics_never_stopped_says_nothing_of_logs_in_a_gap()
     Scenario() \
         .given(
             some_postmortem := a_postmortem(
-                impact=Impact(duration=timedelta(minutes=9), extent=ImpactExtent.MEASURED,
-                              peak_error_rate=None))
+                impact=an_impact(duration=timedelta(minutes=9), extent=ImpactExtent.MEASURED,
+                                 peak_error_rate=None))
         ) \
         .when(
             lambda: the_impact(some_postmortem, an_alert()).logs_in_the_gap
@@ -717,8 +751,8 @@ def test_a_measured_incident_carries_no_note_on_its_duration() -> None:
     Scenario() \
         .given(
             some_postmortem := a_postmortem(
-                impact=Impact(duration=timedelta(minutes=9), extent=ImpactExtent.MEASURED,
-                              peak_error_rate=None))
+                impact=an_impact(duration=timedelta(minutes=9), extent=ImpactExtent.MEASURED,
+                                 peak_error_rate=None))
         ) \
         .when(
             lambda: the_impact(some_postmortem, an_alert()).metrics_missing
@@ -732,10 +766,10 @@ def test_an_error_rate_that_rose_is_shown_at_its_peak_and_in_requests_failed() -
     Scenario() \
         .given(
             some_postmortem := a_postmortem(
-                impact=Impact(duration=timedelta(minutes=29), extent=ImpactExtent.MEASURED,
-                              peak_error_rate=0.339, requests_failed=4210,
-                              error_rates=ErrorRateLevels(before=0.01, while_broken=0.3,
-                                                          rose=True)),
+                impact=an_impact(duration=timedelta(minutes=29), extent=ImpactExtent.MEASURED,
+                                 peak_error_rate=0.339, requests_failed=4210,
+                                 error_rates=ErrorRateLevels(before=0.01, while_broken=0.3,
+                                                             rose=True)),
                 customer_loss_estimate=None)
         ) \
         .when(
@@ -755,11 +789,11 @@ def test_the_section_names_its_duration_its_peak_and_its_loss_by_what_they_are()
     Scenario() \
         .given(
             some_postmortem := a_postmortem(
-                impact=Impact(duration=some_stretch, extent=ImpactExtent.MEASURED,
-                              peak_error_rate=some_peak, requests_failed=DONT_CARE_FAILED,
-                              error_rates=ErrorRateLevels(before=DONT_CARE_LEVEL,
-                                                          while_broken=DONT_CARE_LEVEL,
-                                                          rose=True)),
+                impact=an_impact(duration=some_stretch, extent=ImpactExtent.MEASURED,
+                                 peak_error_rate=some_peak, requests_failed=DONT_CARE_FAILED,
+                                 error_rates=ErrorRateLevels(before=DONT_CARE_LEVEL,
+                                                             while_broken=DONT_CARE_LEVEL,
+                                                             rose=True)),
                 customer_loss_estimate=None)
         ) \
         .when(
@@ -780,11 +814,11 @@ def test_the_section_names_no_peak_where_no_rise_was_measured(*, rose: bool | No
     Scenario() \
         .given(
             some_postmortem := a_postmortem(
-                impact=Impact(duration=DONT_CARE_DURATION, extent=ImpactExtent.MEASURED,
-                              peak_error_rate=DONT_CARE_PEAK, requests_failed=DONT_CARE_FAILED,
-                              error_rates=ErrorRateLevels(before=DONT_CARE_LEVEL,
-                                                          while_broken=DONT_CARE_LEVEL,
-                                                          rose=rose)))
+                impact=an_impact(duration=DONT_CARE_DURATION, extent=ImpactExtent.MEASURED,
+                                 peak_error_rate=DONT_CARE_PEAK, requests_failed=DONT_CARE_FAILED,
+                                 error_rates=ErrorRateLevels(before=DONT_CARE_LEVEL,
+                                                             while_broken=DONT_CARE_LEVEL,
+                                                             rose=rose)))
         ) \
         .when(
             lambda: the_impact(some_postmortem, an_alert()).peak_card
@@ -799,8 +833,8 @@ def test_the_section_names_neither_a_peak_nor_a_loss_for_a_disproven_alarm() -> 
     Scenario() \
         .given(
             some_postmortem := a_postmortem(
-                impact=Impact(duration=timedelta(0), extent=ImpactExtent.DISPROVEN,
-                              peak_error_rate=None))
+                impact=an_impact(duration=timedelta(0), extent=ImpactExtent.DISPROVEN,
+                                 peak_error_rate=None))
         ) \
         .when(
             lambda: the_impact(some_postmortem, an_alert())
@@ -821,10 +855,10 @@ def test_an_error_rate_that_did_not_rise_is_one_card_saying_so() -> None:
     Scenario() \
         .given(
             some_postmortem := a_postmortem(
-                impact=Impact(duration=timedelta(minutes=29), extent=ImpactExtent.MEASURED,
-                              peak_error_rate=0.02, requests_failed=72,
-                              error_rates=ErrorRateLevels(before=0.0104, while_broken=0.0093,
-                                                          rose=False)),
+                impact=an_impact(duration=timedelta(minutes=29), extent=ImpactExtent.MEASURED,
+                                 peak_error_rate=0.02, requests_failed=72,
+                                 error_rates=ErrorRateLevels(before=0.0104, while_broken=0.0093,
+                                                             rose=False)),
                 customer_loss_estimate=None)
         ) \
         .when(
@@ -850,10 +884,11 @@ def test_an_error_rate_that_went_up_by_no_more_than_it_varies_is_not_noted_as_no
     Scenario() \
         .given(
             some_postmortem := a_postmortem(
-                impact=Impact(duration=DONT_CARE_DURATION, extent=ImpactExtent.MEASURED,
-                              peak_error_rate=DONT_CARE_PEAK, requests_failed=DONT_CARE_FAILED,
-                              error_rates=ErrorRateLevels(before=0.005, while_broken=while_broken,
-                                                          rose=False)))
+                impact=an_impact(duration=DONT_CARE_DURATION, extent=ImpactExtent.MEASURED,
+                                 peak_error_rate=DONT_CARE_PEAK, requests_failed=DONT_CARE_FAILED,
+                                 error_rates=ErrorRateLevels(before=0.005,
+                                                             while_broken=while_broken,
+                                                             rose=False)))
         ) \
         .when(
             lambda: the_impact(some_postmortem, an_alert()).cards[1]
@@ -876,9 +911,9 @@ def test_an_error_rate_nobody_could_say_rose_or_not_is_one_card_saying_so() -> N
     Scenario() \
         .given(
             some_postmortem := a_postmortem(
-                impact=Impact(duration=some_stretch, extent=ImpactExtent.MEASURED,
-                              peak_error_rate=DONT_CARE_PEAK, requests_failed=DONT_CARE_FAILED,
-                              error_rates=some_levels),
+                impact=an_impact(duration=some_stretch, extent=ImpactExtent.MEASURED,
+                                 peak_error_rate=DONT_CARE_PEAK, requests_failed=DONT_CARE_FAILED,
+                                 error_rates=some_levels),
                 customer_loss_estimate=None)
         ) \
         .when(
@@ -905,15 +940,15 @@ def test_a_series_that_is_the_error_rate_has_no_card_where_no_rise_was_measured(
     Scenario() \
         .given(
             some_postmortem := a_postmortem(
-                impact=Impact(duration=some_stretch, extent=ImpactExtent.MEASURED,
-                              peak_error_rate=DONT_CARE_PEAK, requests_failed=DONT_CARE_FAILED,
-                              error_rates=some_levels,
-                              rule_series_harm=RuleSeriesHarm(
-                                  before=some_levels.before,
-                                  while_broken=some_levels.while_broken,
-                                  at_its_worst=DONT_CARE_PEAK, worse_when="above",
-                                  line=DONT_CARE_LINE, unit=Unit.SHARE_OF_ONE,
-                                  is_the_error_rate=True)),
+                impact=an_impact(duration=some_stretch, extent=ImpactExtent.MEASURED,
+                                 peak_error_rate=DONT_CARE_PEAK, requests_failed=DONT_CARE_FAILED,
+                                 error_rates=some_levels,
+                                 rule_series_harm=a_series_harmed(
+                                     before=some_levels.before,
+                                     while_broken=some_levels.while_broken,
+                                     at_its_worst=DONT_CARE_PEAK, worse_when="above",
+                                     line=DONT_CARE_LINE, unit=Unit.SHARE_OF_ONE,
+                                     is_the_error_rate=True)),
                 customer_loss_estimate=None)
         ) \
         .when(
@@ -941,12 +976,12 @@ def test_a_series_that_got_worse_is_a_card_from_its_level_before_to_its_level_wh
     Scenario() \
         .given(
             some_postmortem := a_postmortem(
-                impact=Impact(duration=timedelta(minutes=29), extent=ImpactExtent.MEASURED,
-                              peak_error_rate=None,
-                              rule_series_harm=RuleSeriesHarm(before=before,
-                                                              while_broken=while_broken,
-                                                              at_its_worst=0.39071,
-                                                              worse_when=worse_when)))
+                impact=an_impact(duration=timedelta(minutes=29), extent=ImpactExtent.MEASURED,
+                                 peak_error_rate=None,
+                                 rule_series_harm=a_series_harmed(before=before,
+                                                                  while_broken=while_broken,
+                                                                  at_its_worst=0.39071,
+                                                                  worse_when=worse_when)))
         ) \
         .when(
             lambda: the_impact(some_postmortem, an_alert("CategorisationConfidenceLow")).cards[3]
@@ -966,11 +1001,12 @@ def test_a_series_card_names_the_line_its_rule_pages_past() -> None:
     Scenario() \
         .given(
             some_postmortem := a_postmortem(
-                impact=Impact(duration=timedelta(minutes=29), extent=ImpactExtent.MEASURED,
-                              peak_error_rate=None,
-                              rule_series_harm=RuleSeriesHarm(before=0.8994, while_broken=0.45943,
-                                                              at_its_worst=0.39071,
-                                                              worse_when="below", line=0.8)))
+                impact=an_impact(duration=timedelta(minutes=29), extent=ImpactExtent.MEASURED,
+                                 peak_error_rate=None,
+                                 rule_series_harm=a_series_harmed(before=0.8994,
+                                                                  while_broken=0.45943,
+                                                                  at_its_worst=0.39071,
+                                                                  worse_when="below", line=0.8)))
         ) \
         .when(
             lambda: the_impact(some_postmortem,
@@ -987,13 +1023,14 @@ def test_a_series_that_is_the_error_rate_leaves_its_worst_minute_to_the_peak_car
     Scenario() \
         .given(
             some_postmortem := a_postmortem(
-                impact=Impact(duration=timedelta(minutes=8), extent=ImpactExtent.MEASURED,
-                              peak_error_rate=0.38,
-                              rule_series_harm=RuleSeriesHarm(before=0.00992, while_broken=0.276,
-                                                              at_its_worst=0.38,
-                                                              worse_when="above", line=0.1,
-                                                              unit=Unit.SHARE_OF_ONE,
-                                                              is_the_error_rate=True)))
+                impact=an_impact(duration=timedelta(minutes=8), extent=ImpactExtent.MEASURED,
+                                 peak_error_rate=0.38,
+                                 rule_series_harm=a_series_harmed(before=0.00992,
+                                                                  while_broken=0.276,
+                                                                  at_its_worst=0.38,
+                                                                  worse_when="above", line=0.1,
+                                                                  unit=Unit.SHARE_OF_ONE,
+                                                                  is_the_error_rate=True)))
         ) \
         .when(
             lambda: the_impact(some_postmortem, an_alert("HighErrorRate")).cards[3].note
@@ -1010,13 +1047,14 @@ def test_a_series_that_is_the_error_rate_is_said_on_its_card_as_the_error_rate_i
     Scenario() \
         .given(
             some_postmortem := a_postmortem(
-                impact=Impact(duration=timedelta(minutes=8), extent=ImpactExtent.MEASURED,
-                              peak_error_rate=0.38,
-                              rule_series_harm=RuleSeriesHarm(before=0.00992, while_broken=0.276,
-                                                              at_its_worst=0.38,
-                                                              worse_when="above", line=0.1,
-                                                              unit=Unit.SHARE_OF_ONE,
-                                                              is_the_error_rate=True)))
+                impact=an_impact(duration=timedelta(minutes=8), extent=ImpactExtent.MEASURED,
+                                 peak_error_rate=0.38,
+                                 rule_series_harm=a_series_harmed(before=0.00992,
+                                                                  while_broken=0.276,
+                                                                  at_its_worst=0.38,
+                                                                  worse_when="above", line=0.1,
+                                                                  unit=Unit.SHARE_OF_ONE,
+                                                                  is_the_error_rate=True)))
         ) \
         .when(
             lambda: the_impact(some_postmortem, an_alert("HighErrorRate")).cards[3].value
@@ -1027,13 +1065,16 @@ def test_a_series_that_is_the_error_rate_is_said_on_its_card_as_the_error_rate_i
 
 @pytest.mark.unit
 @pytest.mark.parametrize(("harm", "value", "note"), [
-    (RuleSeriesHarm(before=120.0, while_broken=640.0, at_its_worst=910.0,
-                    worse_when="above", line=600.0, unit=Unit.MILLISECONDS),
+    (a_series_harmed(before=120.0, while_broken=640.0, at_its_worst=910.0,
+                     worse_when="above", line=600.0, unit=Unit.MILLISECONDS),
      "120 ms to 640 ms", "worst minute 910 ms; the rule's line is 600 ms"),
-    (RuleSeriesHarm(before=0.8994, while_broken=0.45943, at_its_worst=0.39071,
-                    worse_when="below", line=0.8, unit=Unit.SHARE_OF_ONE),
-     "89.9% to 45.9%", "worst minute 39.1%; the rule's line is 80%")
-], ids=["milliseconds", "a-share-of-one"])
+    (a_series_harmed(before=0.8994, while_broken=0.45943, at_its_worst=0.39071,
+                     worse_when="below", line=0.8, unit=Unit.SHARE_OF_ONE),
+     "89.9% to 45.9%", "worst minute 39.1%; the rule's line is 80%"),
+    (a_series_harmed(before=0.8994, while_broken=0.45943, at_its_worst=0.39071,
+                     worse_when="below", line=0.8, unit=NOT_RECORDED),
+     "0.899 to 0.459", "worst minute 0.391; the rule's line is 0.8")
+], ids=["milliseconds", "a-share-of-one", "not-recorded"])
 def test_a_series_card_says_its_levels_in_their_unit(harm: RuleSeriesHarm, value: str,
                                                      note: str) -> None:
     # Beside an alert saying "below 80%", a card reading 0.899 to 0.459 is a
@@ -1041,8 +1082,8 @@ def test_a_series_card_says_its_levels_in_their_unit(harm: RuleSeriesHarm, value
     Scenario() \
         .given(
             some_postmortem := a_postmortem(
-                impact=Impact(duration=timedelta(minutes=29), extent=ImpactExtent.MEASURED,
-                              peak_error_rate=None, rule_series_harm=harm))
+                impact=an_impact(duration=timedelta(minutes=29), extent=ImpactExtent.MEASURED,
+                                 peak_error_rate=None, rule_series_harm=harm))
         ) \
         .when(
             lambda: the_impact(some_postmortem, an_alert("CategorisationConfidenceLow")).cards[3]
@@ -1065,18 +1106,18 @@ def test_how_long_requests_took_is_a_card_per_quantile_before_what_the_alert_wat
     Scenario() \
         .given(
             some_postmortem := a_postmortem(
-                impact=Impact(duration=timedelta(minutes=29), extent=ImpactExtent.MEASURED,
-                              peak_error_rate=0.012,
-                              error_rates=ErrorRateLevels(before=0.011, while_broken=0.012,
-                                                          rose=False),
-                              latency_harm=[
-                                  LatencyHarm(quantile="p95", before=215.13, while_broken=586.4,
-                                              at_its_worst=1449.0),
-                                  LatencyHarm(quantile="p99", before=302.4, while_broken=949.6,
-                                              at_its_worst=2210.0)],
-                              rule_series_harm=RuleSeriesHarm(before=0.217, while_broken=0.6,
-                                                              at_its_worst=0.844,
-                                                              worse_when="above")))
+                impact=an_impact(duration=timedelta(minutes=29), extent=ImpactExtent.MEASURED,
+                                 peak_error_rate=0.012,
+                                 error_rates=ErrorRateLevels(before=0.011, while_broken=0.012,
+                                                             rose=False),
+                                 latency_harm=[
+                                     LatencyHarm(quantile="p95", before=215.13, while_broken=586.4,
+                                                 at_its_worst=1449.0),
+                                     LatencyHarm(quantile="p99", before=302.4, while_broken=949.6,
+                                                 at_its_worst=2210.0)],
+                                 rule_series_harm=a_series_harmed(before=0.217, while_broken=0.6,
+                                                                  at_its_worst=0.844,
+                                                                  worse_when="above")))
         ) \
         .when(
             lambda: the_impact(some_postmortem, an_alert("ContainerMemoryHigh")).cards[2:5]
@@ -1146,8 +1187,29 @@ def _whose_metrics_note_says(expected: str) -> Assertion[ImpactSection]:
 
 def _metrics_missing(logs: LogsInTheGap) -> Impact:
     """An incident whose metrics stopped at the onset, with these logs read."""
-    return Impact(duration=timedelta(minutes=40), extent=ImpactExtent.METRICS_MISSING,
-                  peak_error_rate=None, logs_in_the_gap=logs)
+    return an_impact(duration=timedelta(minutes=40), extent=ImpactExtent.METRICS_MISSING,
+                     peak_error_rate=None, logs_in_the_gap=logs)
+
+
+def _its_cards_are(*expected: Card) -> Assertion[ImpactSection]:
+    def assertion(impact: ImpactSection) -> bool:
+        if impact.cards != expected:
+            raise AssertionError(f"Expected the cards {expected}, got {impact.cards}.")
+
+        return True
+
+    return assertion
+
+
+def _it_says_nothing_of_the_logs() -> Assertion[ImpactSection]:
+    def assertion(impact: ImpactSection) -> bool:
+        if impact.logs_in_the_gap is not None:
+            raise AssertionError(f"Expected nothing said of the logs, got "
+                                 f"[{impact.logs_in_the_gap.said}].")
+
+        return True
+
+    return assertion
 
 
 def _the_note_reads(expected: str) -> Assertion[Line | None]:

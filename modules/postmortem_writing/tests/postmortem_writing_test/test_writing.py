@@ -45,15 +45,12 @@ from postmortem_contract import (
     ActionItem,
     ActionItemStatus,
     ActionItemType,
-    ChainStep,
-    CitedEvidence,
     ContributingFactor,
     LatencyHarm,
     Lessons,
     PostmortemDocument,
     PostmortemLead,
     ReviewCriterion,
-    RuledOut,
     TitleMinutes,
 )
 from postmortem_writing import DeploymentChangesRecord, EngagedResponder, write_postmortem
@@ -124,6 +121,12 @@ from postmortem_writing_test.framework.builders import (
     an_evidence_bundle,
     asked_as_usual,
     some_sources,
+)
+from postmortem_writing_test.framework.sections import (
+    a_chain_step,
+    a_checked_point,
+    a_ruling,
+    some_evidence,
 )
 
 SOME_TITLE = "Senior Kuki"
@@ -463,7 +466,7 @@ def test_the_review_is_of_the_document_as_written_with_the_faults_still_in_it() 
     # than none - so they go to the review beside the document they are about,
     # and the page says on its face what it is.
     some_faults = ["the field [root_cause] was missing"]
-    some_review = [ReviewCriterion(criterion="some criterion", met=False)]
+    some_review = [a_checked_point(criterion="some criterion", met=False)]
     a_reviewer = _reviewing_that_returns(some_review)
 
     Scenario() \
@@ -497,7 +500,7 @@ def test_why_the_asking_stopped_goes_to_the_review_apart_from_the_faults(
     # A model that did not answer, or was out of reach, or a request the API
     # rejected is no fault the checks found - and a first ask stopped short has
     # no answer for them to find one in. The review says each in its own words.
-    some_review = [ReviewCriterion(criterion="some criterion", met=False)]
+    some_review = [a_checked_point(criterion="some criterion", met=False)]
     a_reviewer = _reviewing_that_returns(some_review)
 
     Scenario() \
@@ -1210,8 +1213,8 @@ def test_each_step_carries_the_text_of_the_evidence_it_cites() -> None:
         ) \
         .then(
             _publishes("the causal chain", lambda document: document.causal_chain, [
-                ChainStep(text=SOME_STEP,
-                          cites=[CitedEvidence(label=its_label, text=its_row.text)])
+                a_chain_step(text=SOME_STEP,
+                             cites=[some_evidence(label=its_label, text=its_row.text)])
             ])
         )
 
@@ -1247,11 +1250,11 @@ def test_what_a_step_ruled_out_carries_the_text_of_the_evidence_it_cites() -> No
         ) \
         .then(
             _publishes("the causal chain", lambda document: document.causal_chain, [
-                ChainStep(text=SOME_STEP,
-                          cites=[CitedEvidence(label=its_label, text=its_row.text)],
-                          ruled_out=[RuledOut(text=some_ruled_out,
-                                              cites=[CitedEvidence(label=its_label,
-                                                                   text=its_row.text)])])
+                a_chain_step(text=SOME_STEP,
+                             cites=[some_evidence(label=its_label, text=its_row.text)],
+                             ruled_out=[a_ruling(text=some_ruled_out,
+                                                 cites=[some_evidence(label=its_label,
+                                                                      text=its_row.text)])])
             ])
         )
 
@@ -1289,12 +1292,12 @@ def test_a_rule_out_the_record_says_is_marked_so_in_the_document() -> None:
         ) \
         .then(
             _publishes("the causal chain", lambda document: document.causal_chain, [
-                ChainStep(text=SOME_STEP,
-                          cites=[CitedEvidence(label=its_label, text=its_row.text)],
-                          ruled_out=[RuledOut(text=some_ruled_out,
-                                              cites=[CitedEvidence(label=its_label,
-                                                                   text=its_row.text)],
-                                              said_by_the_record=True)])
+                a_chain_step(text=SOME_STEP,
+                             cites=[some_evidence(label=its_label, text=its_row.text)],
+                             ruled_out=[a_ruling(text=some_ruled_out,
+                                                 cites=[some_evidence(label=its_label,
+                                                                      text=its_row.text)],
+                                                 said_by_the_record=True)])
             ])
         )
 
@@ -1331,11 +1334,11 @@ def test_a_step_citing_a_log_split_where_the_metrics_stopped_carries_the_split_t
         ) \
         .then(
             _publishes("the causal chain", lambda document: document.causal_chain, [
-                ChainStep(text=SOME_STEP,
-                          cites=[CitedEvidence(
-                              label=its_label,
-                              text=grouped(a_log_of(*some_lines), metrics_stopped_at,
-                                           ONSET.date())[0].text)])
+                a_chain_step(text=SOME_STEP,
+                             cites=[some_evidence(
+                                 label=its_label,
+                                 text=grouped(a_log_of(*some_lines), metrics_stopped_at,
+                                              ONSET.date())[0].text)])
             ])
         )
 
@@ -1371,8 +1374,8 @@ def test_a_citation_of_evidence_never_shown_is_not_published() -> None:
         ) \
         .then(
             _publishes("the causal chain", lambda document: document.causal_chain, [
-                ChainStep(text=SOME_STEP,
-                          cites=[CitedEvidence(label=its_label, text=its_row.text)])
+                a_chain_step(text=SOME_STEP,
+                             cites=[some_evidence(label=its_label, text=its_row.text)])
             ])
         )
 
@@ -1583,7 +1586,7 @@ def test_the_document_carries_what_code_fix_read_in_the_source() -> None:
         .then(
             _publishes("what Code-Fix read in the source",
                        lambda document: document.code_read,
-                       [CitedEvidence(label=its_label, text=some_account)])
+                       [some_evidence(label=its_label, text=some_account)])
         )
 
 
@@ -1615,7 +1618,7 @@ def test_the_document_carries_the_files_as_they_ran() -> None:
         .then(
             _publishes("the files as they ran",
                        lambda document: document.as_it_ran_read,
-                       [CitedEvidence(label=its_label,
+                       [some_evidence(label=its_label,
                                       text=f"{a_file_as_it_ran.path} at "
                                            f"{a_file_as_it_ran.revision[:7]}\n"
                                            f"{a_file_as_it_ran.content}",
@@ -1651,7 +1654,7 @@ def test_the_document_carries_how_the_code_outside_the_patch_uses_what_it_change
         .then(
             _publishes("how the code outside the patch uses what it changes",
                        lambda document: document.uses_outside_read,
-                       [CitedEvidence(
+                       [some_evidence(
                            label=its_label,
                            text=f"{a_use.name} at {a_use.path}:{a_use.line}, in "
                                 f"{a_use.function}: {a_use.does}")])

@@ -14,6 +14,7 @@ from datetime import UTC, date, datetime
 from typing import Final
 
 from core.models import Alert
+from core.stored import known
 from evidence_contract import ChangeKind
 from fix_contract import OpenedPullRequest
 from incident_events import THE_CLAIM_WAS_NOT_IN_THE_WINDOW
@@ -262,7 +263,7 @@ def _who_was_first_told(postmortem: Postmortem) -> Line | None:
     nothing, where no post was accepted. Said as the post, never as who read
     it: the record shows the platform took the line, not that anybody saw it."""
     detection = postmortem.detection
-    told = detection.first_told if detection is not None else None
+    told = known(detection.first_told) if detection is not None else None
     if told is None:
         return None
 

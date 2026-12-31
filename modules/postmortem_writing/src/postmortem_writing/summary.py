@@ -18,6 +18,7 @@ from collections import Counter
 from collections.abc import Callable, Sequence
 from typing import Final
 
+from core.stored import written_now
 from mitigation_contract import whether_it_can_be_put_back
 from narration import what_narrowed_reads_leave_out
 from postmortem_contract import CANDIDATE_PREFIX, ImpactExtent, ResolutionStep
@@ -377,8 +378,9 @@ def _an_action_taken(step: ResolutionStep) -> str:
     """An action and what it came to, with whether it can be put back only
     where it can: one with no way back comes to "nothing to put back", and the
     same words beside it said it twice in one clause."""
+    left_behind_known = written_now(step.left_behind_known)
     way_back = (f" ({whether_it_can_be_put_back(has_a_way_back=step.has_a_way_back,
-                                                left_behind_known=step.left_behind_known)})"
+                                                left_behind_known=left_behind_known)})"
                 if step.has_a_way_back else "")
     return f"{as_a_sentence_goes_on(step.action)}{way_back} - {step.outcome}"
 

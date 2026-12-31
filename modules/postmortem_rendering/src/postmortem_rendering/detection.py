@@ -10,6 +10,7 @@ from __future__ import annotations
 from datetime import timedelta
 
 from core.models import Alert
+from core.stored import known
 from evidence_contract import THE_MEMORY_WENT_UNREAD
 from narration import shorter_than_the_rules_wait
 from postmortem_contract import Detection, PostmortemDocument
@@ -103,9 +104,9 @@ def _the_rules_wait(detection: Detection, *, weighed: bool) -> str:
     one dated before it says so already. A wait nobody could read is not one
     of nothing.
     """
-    waits = detection.rule_waits
+    waits = known(detection.rule_waits)
 
-    if detection.rule_wait_unread:
+    if known(detection.rule_wait_unread):
         return " - how long its rule waits before firing could not be read"
 
     if waits is None:

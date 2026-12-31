@@ -17,6 +17,7 @@ from incident_events import (
 )
 from incident_record import Run
 from incident_record.repository import events, incidents, postmortems, runs
+from investigation_contract import ChannelReading
 from postgres import connect_from_env
 from postmortem_contract import (
     ActionItem,
@@ -24,12 +25,18 @@ from postmortem_contract import (
     ActionItemType,
     CitedChange,
     CitedEvidence,
-    Detection,
-    HypothesisConsidered,
     PostmortemDocument,
-    ResolutionStep,
     TimelineEntry,
     TimelineMarker,
+)
+
+from web_pages_test.framework.sections import (
+    a_detection,
+    a_hypothesis_weighed,
+    a_timed_entry,
+    an_action_step,
+    as_an_earlier_release_left_it,
+    some_evidence,
 )
 
 DONT_CARE_ALERT: Final = Alert(service="dont-care-service", alert_name="DontCareAlert")
@@ -74,10 +81,13 @@ def argus_is_done_with(the_run: Run) -> None:
 
 def an_incident_with_every_table(*,
                                  alerted_at: datetime = SOME_MINUTE,
-                                 broken: tuple[datetime, datetime] | None = None) -> str:
+                                 broken: tuple[datetime, datetime] | None = None,
+                                 by_an_earlier_release: bool = False) -> str:
     """An incident that read one of everything, and a postmortem with a row in
     every table it can have. Its head is dated by when the service was `broken`,
-    from and to, and by when it was alerted of where nobody knows that."""
+    from and to, and by when it was alerted of where nobody knows that. Written
+    `by_an_earlier_release`, no section of it recorded what it came to carry since."""
+    written = _a_postmortem_with_every_table(alerted_at, broken)
     opens, closes = (to_iso(SOME_MINUTE - SOME_REACH), to_iso(SOME_MINUTE + SOME_REACH))
 
     with connect_from_env() as conn:
@@ -95,7 +105,9 @@ def an_incident_with_every_table(*,
                                                      occurred_at=SOME_MINUTE)])
         ):
             events.record(conn, read)
-        postmortems.record(conn, incident_id, _a_postmortem_with_every_table(alerted_at, broken),
+        postmortems.record(conn, incident_id,
+                           (as_an_earlier_release_left_it(written) if by_an_earlier_release
+                            else written),
                            at=utc_now())
 
     return incident_id
@@ -123,13 +135,13 @@ def _a_postmortem_with_every_table(alerted_at: datetime,
         responders=None,
         tokens_spent=None,
         assumptions=[],
-        detection=Detection(alerted_at=alerted_at, rule=None, onset_at=None, gap=None,
-                            said=_evidence(said)),
-        hypotheses=[HypothesisConsidered(summary=DONT_CARE_WORDS, confidence=None,
+        detection=a_detection(alerted_at=alerted_at, rule=None, onset_at=None, gap=None,
+                              said=_evidence(said)),
+        hypotheses=[a_hypothesis_weighed(summary=DONT_CARE_WORDS, confidence=None,
                                          result=DONT_CARE_WORDS, label=candidate)],
-        resolution=[ResolutionStep(at=SOME_MINUTE, action=DONT_CARE_WORDS, by=DONT_CARE_WORDS,
+        resolution=[an_action_step(at=SOME_MINUTE, action=DONT_CARE_WORDS, by=DONT_CARE_WORDS,
                                    has_a_way_back=True, outcome=DONT_CARE_WORDS, label=step)],
-        timeline=[TimelineEntry(at=SOME_MINUTE, who=DONT_CARE_WORDS, text=DONT_CARE_WORDS,
+        timeline=[a_timed_entry(at=SOME_MINUTE, who=DONT_CARE_WORDS, text=DONT_CARE_WORDS,
                                 label=line),
                   *([_a_marker(TimelineMarker.IMPACT_BEGINS, broken[0]),
                      _a_marker(TimelineMarker.IMPACT_ENDS, broken[1])] if broken else [])],
@@ -142,16 +154,19 @@ def _a_postmortem_with_every_table(alerted_at: datetime,
         code_read=[_evidence(read)],
         as_it_ran_read=[_evidence(ran)],
         uses_outside_read=[_evidence(used)],
-        cause_measured=[_evidence(measured)]
+        cause_measured=[_evidence(measured)],
+        deploys_reading=ChannelReading.READ,
+        flags_reading=ChannelReading.READ,
+        logs_reading=ChannelReading.READ
     )
 
 
 def _a_marker(marker: TimelineMarker, at: datetime) -> TimelineEntry:
-    return TimelineEntry(at=at, who=None, text=DONT_CARE_WORDS, marker=marker)
+    return a_timed_entry(at=at, who=None, text=DONT_CARE_WORDS, marker=marker)
 
 
 def _evidence(label: str) -> CitedEvidence:
-    return CitedEvidence(label=label, text=DONT_CARE_WORDS)
+    return some_evidence(label=label, text=DONT_CARE_WORDS)
 
 
 def _a_change(label: str) -> CitedChange:

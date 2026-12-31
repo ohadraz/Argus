@@ -36,22 +36,15 @@ from postmortem_contract import (
     ActionItemStatus,
     ActionItemType,
     CandidateConsidered,
-    CitedEvidence,
-    Detection,
     ErrorRateLevels,
     FirstTold,
     ForCandidate,
-    HypothesisConsidered,
-    Impact,
     ImpactExtent,
     LatencyHarm,
     LogsInTheGap,
     NoTrigger,
     NoVerdict,
-    ResolutionStep,
     RuleSeriesBeforeTheAlert,
-    RuleSeriesHarm,
-    TimelineEntry,
     TimelineMarker,
     Trigger,
     WhatBecame,
@@ -100,6 +93,15 @@ from postmortem_writing_test.framework.builders import (
     a_timeline_entry,
     an_action,
     an_evidence_bundle,
+)
+from postmortem_writing_test.framework.sections import (
+    a_detection,
+    a_hypothesis_weighed,
+    a_series_harmed,
+    a_timed_entry,
+    an_action_step,
+    an_impact,
+    some_evidence,
 )
 from postmortem_writing_test.framework.telling import lowered
 
@@ -154,10 +156,10 @@ def test_detection_states_how_long_the_alert_took_after_the_onset() -> None:
             lambda: detection_of(evidence)
         ) \
         .then(
-            the_answer_was(Detection(alerted_at=STARTED_AT,
-                                     rule=SOME_RULE,
-                                     onset_at=ONSET,
-                                     gap=STARTED_AT - ONSET))
+            the_answer_was(a_detection(alerted_at=STARTED_AT,
+                                       rule=SOME_RULE,
+                                       onset_at=ONSET,
+                                       gap=STARTED_AT - ONSET))
         )
 
 
@@ -173,10 +175,10 @@ def test_detection_without_an_onset_states_no_gap() -> None:
             lambda: detection_of(evidence)
         ) \
         .then(
-            the_answer_was(Detection(alerted_at=STARTED_AT,
-                                     rule=SOME_RULE,
-                                     onset_at=None,
-                                     gap=None))
+            the_answer_was(a_detection(alerted_at=STARTED_AT,
+                                       rule=SOME_RULE,
+                                       onset_at=None,
+                                       gap=None))
         )
 
 
@@ -196,10 +198,10 @@ def test_detection_is_dated_by_when_the_alert_fired_not_when_argus_heard() -> No
             lambda: detection_of(evidence)
         ) \
         .then(
-            the_answer_was(Detection(alerted_at=some_firing,
-                                     rule=SOME_RULE,
-                                     onset_at=ONSET,
-                                     gap=some_firing - ONSET))
+            the_answer_was(a_detection(alerted_at=some_firing,
+                                       rule=SOME_RULE,
+                                       onset_at=ONSET,
+                                       gap=some_firing - ONSET))
         )
 
 
@@ -217,7 +219,7 @@ def test_detection_carries_what_the_alert_said_under_the_label_it_is_cited_by() 
             lambda: detection_of(evidence).said
         ) \
         .then(
-            the_answer_was(CitedEvidence(label="AL1", text=some_finding))
+            the_answer_was(some_evidence(label="AL1", text=some_finding))
         )
 
 
@@ -260,12 +262,12 @@ def test_detection_carries_how_long_the_rule_waits_as_it_was_measured(
                                  rule_wait_unread=rule_wait_unread)
         ) \
         .then(
-            the_answer_was(Detection(alerted_at=STARTED_AT,
-                                     rule=SOME_RULE,
-                                     onset_at=ONSET,
-                                     gap=STARTED_AT - ONSET,
-                                     rule_waits=rule_waits,
-                                     rule_wait_unread=rule_wait_unread))
+            the_answer_was(a_detection(alerted_at=STARTED_AT,
+                                       rule=SOME_RULE,
+                                       onset_at=ONSET,
+                                       gap=STARTED_AT - ONSET,
+                                       rule_waits=rule_waits,
+                                       rule_wait_unread=rule_wait_unread))
         )
 
 
@@ -2399,7 +2401,7 @@ def test_resolution_lists_each_action_as_argus_took_it() -> None:
             lambda: resolution_of(evidence)
         ) \
         .then(
-            the_answer_was([ResolutionStep(
+            the_answer_was([an_action_step(
                 at=some_moment,
                 action="revert-feature-flag on monthly-spend-feature",
                 by="Argus",
@@ -2648,10 +2650,10 @@ def test_every_candidate_is_listed_with_what_became_of_it() -> None:
         ) \
         .then(
             the_answer_was([
-                HypothesisConsidered(summary="a flag change", confidence=0.8,
+                a_hypothesis_weighed(summary="a flag change", confidence=0.8,
                                      result="confirmed",
                                      became=WhatBecame(verdict=Verdict.CONFIRMED), label="C1"),
-                HypothesisConsidered(summary="a bad deployment", confidence=0.1,
+                a_hypothesis_weighed(summary="a bad deployment", confidence=0.1,
                                      result="never tried",
                                      became=WhatBecame(no_verdict=NoVerdict.NEVER_TRIED),
                                      label="C2")
@@ -2822,7 +2824,7 @@ def test_candidates_blaming_the_same_move_are_one_row_under_each_label() -> None
         ) \
         .then(
             the_answer_was([
-                HypothesisConsidered(
+                a_hypothesis_weighed(
                     summary="the model was upgraded", confidence=0.8, result="confirmed",
                     became=WhatBecame(verdict=Verdict.CONFIRMED),
                     label="C1", also=["C2"],
@@ -2833,7 +2835,7 @@ def test_candidates_blaming_the_same_move_are_one_row_under_each_label() -> None
                                                  confidence=0.3,
                                                  failure_mode="config-induced-failure")],
                     decided_by="C2"),
-                HypothesisConsidered(summary="a bad deploy", confidence=0.1,
+                a_hypothesis_weighed(summary="a bad deploy", confidence=0.1,
                                      result="never tried",
                                      became=WhatBecame(no_verdict=NoVerdict.NEVER_TRIED),
                                      label="C3")
@@ -3560,7 +3562,7 @@ def test_the_detected_marker_names_the_alert() -> None:
             lambda: timeline_of(evidence, measured)
         ) \
         .then(
-            the_answer_was([TimelineEntry(at=STARTED_AT,
+            the_answer_was([a_timed_entry(at=STARTED_AT,
                                           who=None,
                                           text="HighErrorRate on io-shop fired",
                                           marker=TimelineMarker.DETECTED)])
@@ -3688,11 +3690,11 @@ def test_impact_is_measured_where_the_metrics_showed_the_recovery() -> None:
             lambda: impact_of(measured, logs_in_the_gap=None, latency_told=[], disproven=False)
         ) \
         .then(
-            the_answer_was(Impact(duration=timedelta(minutes=30),
-                                  extent=ImpactExtent.MEASURED,
-                                  peak_error_rate=0.42,
-                                  error_rates=ErrorRateLevels(before=0.01, while_broken=0.3,
-                                                              rose=True)))
+            the_answer_was(an_impact(duration=timedelta(minutes=30),
+                                     extent=ImpactExtent.MEASURED,
+                                     peak_error_rate=0.42,
+                                     error_rates=ErrorRateLevels(before=0.01, while_broken=0.3,
+                                                                 rose=True)))
         )
 
 
@@ -3720,13 +3722,13 @@ def test_a_disproven_alarm_has_no_impact_but_the_rules_series_it_was_judged_on()
             lambda: impact_of(measured, logs_in_the_gap=None, latency_told=[], disproven=True)
         ) \
         .then(
-            the_answer_was(Impact(duration=timedelta(0),
-                                  extent=ImpactExtent.DISPROVEN,
-                                  peak_error_rate=None,
-                                  before_the_alert=RuleSeriesBeforeTheAlert(
-                                      lowest=0.0, highest=0.015, first_minute=some_minute,
-                                      last_minute=ONSET, line=0.1, unit=Unit.SHARE_OF_ONE,
-                                      is_the_error_rate=True)))
+            the_answer_was(an_impact(duration=timedelta(0),
+                                     extent=ImpactExtent.DISPROVEN,
+                                     peak_error_rate=None,
+                                     before_the_alert=RuleSeriesBeforeTheAlert(
+                                         lowest=0.0, highest=0.015, first_minute=some_minute,
+                                         last_minute=ONSET, line=0.1, unit=Unit.SHARE_OF_ONE,
+                                         is_the_error_rate=True)))
         )
 
 
@@ -4111,8 +4113,8 @@ def test_impact_carries_the_rules_series_where_it_got_worse() -> None:
                               disproven=False).rule_series_harm
         ) \
         .then(
-            the_answer_was(RuleSeriesHarm(before=0.899, while_broken=0.459,
-                                          at_its_worst=0.391, worse_when="below", line=0.8))
+            the_answer_was(a_series_harmed(before=0.899, while_broken=0.459,
+                                           at_its_worst=0.391, worse_when="below", line=0.8))
         )
 
 
@@ -4131,9 +4133,9 @@ def test_impact_carries_the_unit_of_the_rules_series() -> None:
                               disproven=False).rule_series_harm
         ) \
         .then(
-            the_answer_was(RuleSeriesHarm(before=120.0, while_broken=640.0,
-                                          at_its_worst=910.0, worse_when="above",
-                                          unit=Unit.MILLISECONDS))
+            the_answer_was(a_series_harmed(before=120.0, while_broken=640.0,
+                                           at_its_worst=910.0, worse_when="above",
+                                           unit=Unit.MILLISECONDS))
         )
 
 
@@ -4153,8 +4155,8 @@ def test_impact_carries_that_the_rules_series_is_the_error_rate() -> None:
                               disproven=False).rule_series_harm
         ) \
         .then(
-            the_answer_was(RuleSeriesHarm(before=0.01, while_broken=0.28, at_its_worst=0.38,
-                                          worse_when="above", is_the_error_rate=True))
+            the_answer_was(a_series_harmed(before=0.01, while_broken=0.28, at_its_worst=0.38,
+                                           worse_when="above", is_the_error_rate=True))
         )
 
 

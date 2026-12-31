@@ -10,6 +10,9 @@ file sent onwards - and two renderers parsing one paragraph are two documents.
 Which of these code writes and which the model writes is the agent's business,
 not this module's. What is said here is only the shape each section has once
 written.
+
+A field a section came to carry after its first release may be `NotRecorded`: a step
+says so of a row from before it (`core.stored`), and the writer never does.
 """
 
 from __future__ import annotations
@@ -18,10 +21,11 @@ from datetime import datetime, timedelta
 from enum import StrEnum
 from typing import Final
 
+from core.stored import NotRecorded, known
 from evidence_contract import ChangeEvent, ChangeKind, Quantile, Unit, WorseWhen
 from investigation_contract import RetrievalChannel
 from mitigation_contract import Refusal, Verdict
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, model_validator
 
 
 class CitedEvidence(BaseModel):
@@ -40,9 +44,8 @@ class CitedEvidence(BaseModel):
     # for what it names. Its figures are named by `label` alone.
     also: list[str] = []
     # Where a reader opens it, where it can be opened: a file as it ran, at the
-    # revision that ran. `None` for everything else, and on a document written
-    # before it was carried.
-    address: str | None = None
+    # revision that ran. `None` for everything else.
+    address: str | None | NotRecorded
     # The file's own path, as the text names it, where the evidence is a file as it ran.
     # `None` for everything else.
     path: str | None = None
@@ -71,8 +74,8 @@ class RuledOut(BaseModel):
     # Whether code wrote `text` from the rows it cites - the class of change
     # Argus's own reads found none of, and those reads' own lines - rather than
     # the model. A destination then cites those rows by label alone: their
-    # words are the claim already. False on a document written before.
-    said_by_the_record: bool = False
+    # words are the claim already.
+    said_by_the_record: bool | NotRecorded
 
 
 class ChainStep(BaseModel):
@@ -82,12 +85,12 @@ class ChainStep(BaseModel):
     What was ruled out is the step's own list rather than a step of the chain:
     told twice in words to say it at the step that ties the incident to the
     change, write-ups made it a why of its own. Empty on every step but that
-    one, and on a document written before it was carried.
+    one.
     """
 
     text: str
     cites: list[CitedEvidence]
-    ruled_out: list[RuledOut] = []
+    ruled_out: list[RuledOut] | NotRecorded
 
 
 class ContributingFactor(BaseModel):
@@ -260,23 +263,22 @@ class TimelineEntry(BaseModel):
     # What the line is - the kind of event it was said from - and, on a
     # request for evidence, what it asked for: so the document can pair a read
     # with the request it answered without matching on either's words. `None`
-    # on a marker and on a document written before.
-    kind: str | None = None
-    channel: RetrievalChannel | None = None
+    # on a marker.
+    kind: str | None | NotRecorded
+    channel: RetrievalChannel | None | NotRecorded
     # The class of change a read of Argus's own found none of, in the words a
     # document leads its rule-out with ("A flag change by anyone but Argus") -
-    # empty where the line rules nothing out, and on a document written before.
-    rules_out: str = ""
+    # empty where the line rules nothing out.
+    rules_out: str | NotRecorded
     # Whether a rule-out may rest on the line, as the writer decides from the
     # event it was said from - False on the metrics read, the onset and the rest
-    # that rule nothing out whatever they say. True on a document written before, as its
-    # line with no kind always read: not known never to.
-    may_rule_out: bool = True
+    # that rule nothing out whatever they say.
+    may_rule_out: bool | NotRecorded
     # What the undo of an action judged refuted did, in its own words - "monthly-
     # spend-feature was put back ON" - where the line says one, so a document
     # crediting the put-back can say it without the verdict beside it. Empty on
-    # every other line, and on a document written before.
-    put_back: str = ""
+    # every other line.
+    put_back: str | NotRecorded
 
 
 class CandidateConsidered(BaseModel):
@@ -383,14 +385,14 @@ class HypothesisConsidered(BaseModel):
 
     `result` is what became of it in words, and `became` the same as a value:
     the words are what the page shows and the brief carries, and the value is
-    what anything deciding by it reads. `None` on a document written before it
-    was carried; where it is set, `result` is its `said`."""
+    what anything deciding by it reads. Where it was recorded, `result` is its
+    `said`."""
 
     summary: str
     confidence: float | None
     result: str
     label: str
-    became: WhatBecame | None = None
+    became: WhatBecame | NotRecorded
     # The labels of the candidates this row also stands for: ones that blamed
     # the same move of the same subject and came to the same end, shown once
     # rather than read as causes weighed apart. Each keeps its own label, so a
@@ -399,16 +401,15 @@ class HypothesisConsidered(BaseModel):
     # Where the row stands for several, each of them as it was ranked, best
     # first, and the label of the one whose test says what became of the row:
     # shown as the row's own, one candidate's figures read as another's. Empty
-    # and `None` on a row of one, and on a document written before either was
-    # carried.
-    members: list[CandidateConsidered] = []
-    decided_by: str | None = None
+    # and `None` on a row of one.
+    members: list[CandidateConsidered] | NotRecorded
+    decided_by: str | None | NotRecorded
 
     @model_validator(mode="after")
     def _says_what_became_of_it_as_it_was(self) -> HypothesisConsidered:
         """Its words the value's own, where it carries the value: the two drifting
         apart would have the page say one thing and the review decide by another."""
-        if self.became is not None and self.result != self.became.said:
+        if not isinstance(self.became, NotRecorded) and self.result != self.became.said:
             raise ValueError(f"row {self.label} says {self.result!r} of a cause that came "
                              f"to {self.became.said!r}")
         return self
@@ -420,8 +421,10 @@ class HypothesisConsidered(BaseModel):
         Here rather than with whoever shows it: the page and the brief the model writes
         from both say it (`wording`).
         """
-        if self.decided_by and self.decided_by != member.label:
-            return f"{self.result}, as tested for {self.decided_by}"
+        decided_by = known(self.decided_by)
+
+        if decided_by and decided_by != member.label:
+            return f"{self.result}, as tested for {decided_by}"
 
         return self.result
 
@@ -440,10 +443,9 @@ class ResolutionStep(BaseModel):
     # The two halves of `outcome` - what the action came to, and whether it
     # still stands - for the one place that says the second beside a column
     # that may say it already. `None` for a standing on a refusal, which
-    # leaves nothing, and for both on a document written before they were
-    # carried.
-    came_to: str | None = None
-    standing: str | None = None
+    # leaves nothing.
+    came_to: str | NotRecorded
+    standing: str | None | NotRecorded
     # Which refusal a step is, on a refusal to act, and `None` on an action -
     # what the review reads to say whether the next step is a person's: a test
     # refused as not Argus's to take is the analysis gone as far as Argus may.
@@ -451,20 +453,19 @@ class ResolutionStep(BaseModel):
     # Whether the action stopped the platform syncing the application from its
     # repository, and left it stopped while the change stands. Apart from the
     # outcome, which is cited wherever the action is: said inside it, the sync
-    # is said in every place that cites the action. `False` on a document
-    # written before it was carried, whose outcome says it already.
-    sync_left_off: bool = False
+    # is said in every place that cites the action. Not recorded on a document
+    # whose outcome says it already.
+    sync_left_off: bool | NotRecorded
     # Whether what the step left behind is known - false for an action whose
     # change request may have landed with nobody able to say, which is not one
-    # with nothing to put back. `True` on a document written before it was
-    # carried, which is what such a document claimed.
-    left_behind_known: bool = True
+    # with nothing to put back. Not recorded on a document that claimed it of
+    # every step.
+    left_behind_known: bool | NotRecorded
     # The label of the candidate the step was for (`C3`) - an action's, or a
-    # refusal's, whose words name it already - and `None` on a step for none
-    # and on a document written before it was carried. The move to mitigating
-    # names no candidate, so a step whose row does not either is read as the
-    # leading one's.
-    candidate: str | None = None
+    # refusal's, whose words name it already - and `None` on a step for none.
+    # The move to mitigating names no candidate, so a step whose row does not
+    # either is read as the leading one's.
+    candidate: str | None | NotRecorded
 
 
 # What a step came to where it was stopped before its verdict - by a person's
@@ -503,9 +504,7 @@ class Detection(BaseModel):
     `rule_waits` is how long the paging rule's condition must hold before it
     fires, which is said beside the gap and never inside it. `None` where no
     rule paged, or where its wait could not be read, which `rule_wait_unread`
-    says - a rule nobody could read is not one that fires at once. Both
-    default to saying nothing, which a document written before either was
-    carried reads as.
+    says - a rule nobody could read is not one that fires at once.
 
     `held_before_the_onset` is whether the series the rule evaluates was past
     its line in every minute its wait reaches back to before the onset - what
@@ -516,11 +515,12 @@ class Detection(BaseModel):
     `first_told` is when Argus first posted about the incident where people
     could read it - written by code, because a write-up whose model was told
     only that nobody was paged said nobody was told at all. `None` where no
-    post was accepted, and in a document written before it was carried.
+    post was accepted.
 
     `memory_unread` is whether a minute of the metrics lacked the memory in use, so that
-    no minute having departed is said of the rest of what was measured. `False` in a
-    document written before it was carried: every minute had it then.
+    no minute having departed is said of the rest of what was measured. Never not
+    recorded: before a minute could lack it, every minute had it, and the step for such a
+    document says so.
     """
 
     alerted_at: datetime
@@ -528,17 +528,18 @@ class Detection(BaseModel):
     onset_at: datetime | None
     gap: timedelta | None
     said: CitedEvidence | None = None
-    rule_waits: timedelta | None = None
-    rule_wait_unread: bool = False
+    rule_waits: timedelta | None | NotRecorded
+    rule_wait_unread: bool | NotRecorded
     held_before_the_onset: bool | None = None
-    first_told: FirstTold | None = None
-    memory_unread: bool = False
+    first_told: FirstTold | None | NotRecorded
+    memory_unread: bool
 
     @model_validator(mode="after")
     def _a_wait_read_is_not_unread(self) -> Detection:
         """Refuse a wait that was read and could not be: the page would say
-        both, and a reader could believe neither."""
-        if self.rule_waits is not None and self.rule_wait_unread:
+        both, and a reader could believe neither. Half of it not recorded
+        disagrees with nothing."""
+        if known(self.rule_waits) is not None and known(self.rule_wait_unread):
             raise ValueError("A rule's wait cannot be both read and unread.")
 
         return self
@@ -601,7 +602,7 @@ class RuleSeriesHarm(BaseModel):
     not be read.
 
     `unit` is the unit the levels and the line are in, and `None` where nothing
-    said one - which a document written before the unit was carried reads as.
+    said one.
 
     `is_the_error_rate` is the series being the very query the error rate is
     read by: then its worst minute is the peak error rate, already said, and is
@@ -613,7 +614,7 @@ class RuleSeriesHarm(BaseModel):
     at_its_worst: float
     worse_when: WorseWhen
     line: float | None = None
-    unit: Unit | None = None
+    unit: Unit | None | NotRecorded
     is_the_error_rate: bool = False
 
 
@@ -703,17 +704,14 @@ class Impact(BaseModel):
 
     `rule_series_harm` is `None` wherever the series held, or none was read:
     the series is what paged, so where it got worse it is harm whatever the
-    failed requests did, and where it did not it is none. Both default to
-    `None`, which a document written before either was carried reads as.
+    failed requests did, and where it did not it is none.
 
     `latency_harm` is how long requests took at each quantile that departed,
     where nothing else says what the people using the service felt - and
-    empty anywhere else, which a document written before it was carried reads
-    as.
+    empty anywhere else.
 
     `logs_in_the_gap` is what the logs show where the metrics stopped, and
-    `None` where they never did - or on a document written before it was
-    carried.
+    `None` where they never did.
 
     `before_the_alert` is the rule's series over the minutes it looked at
     before firing, on a disproven alarm - its grounds in figures - and `None`
@@ -722,19 +720,19 @@ class Impact(BaseModel):
 
     `metrics_read` is `False` where no minute of the metrics came back for the
     incident window at all, which leaves collecting them to a person; `True`
-    otherwise, which a document written before it was carried reads as.
+    otherwise.
     """
 
     duration: timedelta
     extent: ImpactExtent
     peak_error_rate: float | None
     requests_failed: int | None = None
-    error_rates: ErrorRateLevels | None = None
-    rule_series_harm: RuleSeriesHarm | None = None
-    latency_harm: list[LatencyHarm] = Field(default_factory=list)
-    logs_in_the_gap: LogsInTheGap | None = None
+    error_rates: ErrorRateLevels | None | NotRecorded
+    rule_series_harm: RuleSeriesHarm | None | NotRecorded
+    latency_harm: list[LatencyHarm] | NotRecorded
+    logs_in_the_gap: LogsInTheGap | None | NotRecorded
     before_the_alert: RuleSeriesBeforeTheAlert | None = None
-    metrics_read: bool = True
+    metrics_read: bool | NotRecorded
 
 
 class Trigger(BaseModel):
@@ -831,9 +829,9 @@ class ReviewCriterion(BaseModel):
     `because` is what a person has to do to meet a criterion left to them,
     where that is not the criterion itself: an analysis resting on a reading
     of the source nothing ran is met once somebody runs it. `None` everywhere
-    else, and on a document written before it was carried.
+    else.
     """
 
     criterion: str
     met: bool | None
-    because: str | None = None
+    because: str | None | NotRecorded

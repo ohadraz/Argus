@@ -32,6 +32,7 @@ dev = [
     "argus-conversation_contract",
     "argus-fix_contract",
     "argus-incident_events",
+    "argus-investigation_contract",
 ]
 
 
@@ -43,6 +44,7 @@ argus-evidence_contract = { workspace = true }
 argus-fix_contract = { workspace = true }
 argus-grounded_writing = { workspace = true }
 argus-incident_events = { workspace = true }
+argus-investigation_contract = { workspace = true }
 argus-wording = { workspace = true }
 argus-postmortem_contract = { workspace = true }
 argus-postmortem_rendering = { workspace = true }

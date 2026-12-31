@@ -43,6 +43,7 @@ from postmortem_writing_test.framework.builders import (
     an_action,
     an_evidence_bundle,
 )
+from postmortem_writing_test.framework.sections import some_evidence
 
 # What a shop's integrity check reports, in its own words: two counts and an
 # amount.
@@ -236,7 +237,7 @@ def test_a_deployment_with_no_comparison_behind_it_is_said_in_the_write_up_s_own
             lambda: the_deployment_changes_labelled(evidence)
         ) \
         .then(
-            the_answer_was([CitedEvidence(label="D1", text=said)]))
+            the_answer_was([some_evidence(label="D1", text=said)]))
 
 
 @pytest.mark.unit
@@ -255,7 +256,7 @@ def test_a_deployment_of_the_settings_alone_is_shown_as_it_was_read() -> None:
             lambda: the_deployment_changes_labelled(evidence)
         ) \
         .then(
-            the_answer_was([CitedEvidence(label="D1", text="some line\nanother line")]))
+            the_answer_was([some_evidence(label="D1", text="some line\nanother line")]))
 
 
 @pytest.mark.unit
@@ -418,10 +419,10 @@ def test_a_confirmed_demand_saturation_is_measured_in_rows_of_its_own() -> None:
         ) \
         .then(
             the_answer_was([
-                CitedEvidence(label="R1",
+                some_evidence(label="R1",
                               text="Requests: 1200/min before it began, 4200/min on average "
                                    "while it was broken, 5400/min at its highest."),
-                CitedEvidence(label="R2",
+                some_evidence(label="R2",
                               text="CPU in use, as a share of the service's CPU limit: 25.0% "
                                    "before it began, 80.0% on average while it was broken, "
                                    "100.0% at its highest.")

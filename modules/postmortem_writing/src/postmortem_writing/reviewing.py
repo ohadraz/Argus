@@ -16,6 +16,7 @@ from collections.abc import Sequence
 from typing import Final
 
 from agent_runtime import FlaggedClaim
+from core.stored import written_now
 from mitigation_contract import (
     RECOMMENDED_RATHER_THAN_TAKEN,
     Refusal,
@@ -23,7 +24,6 @@ from mitigation_contract import (
     why_it_was_refused,
 )
 from postmortem_contract import (
-    HypothesisConsidered,
     ImpactExtent,
     PostmortemDocument,
     ReviewCriterion,
@@ -132,8 +132,8 @@ def review_of(document: PostmortemDocument,
         _the_key_data_collected(document),
         _the_impact_assessed(document),
         analysis,
-        ReviewCriterion(criterion=ITEMS_OWNED_AND_DATED, met=None),
-        ReviewCriterion(criterion=REVIEWED_AND_SHARED, met=None)
+        ReviewCriterion(criterion=ITEMS_OWNED_AND_DATED, met=None, because=None),
+        ReviewCriterion(criterion=REVIEWED_AND_SHARED, met=None, because=None)
     ]
 
 
@@ -216,10 +216,11 @@ def _left_to_a_person(analysis: ReviewCriterion, why: Sequence[str]) -> ReviewCr
     """The analysis with `why` - the judge's doubts, or that it did not answer
     - said after its own reasons, joined as `_a_criterion` joins them - and,
     where it was met, left to a person."""
+    its_own = written_now(analysis.because)
+
     return ReviewCriterion(criterion=analysis.criterion,
                            met=None if analysis.met else analysis.met,
-                           because="; ".join([*([analysis.because] if analysis.because else []),
-                                              *why]))
+                           because="; ".join([*([its_own] if its_own else []), *why]))
 
 
 def _as_doubted(doubt: FlaggedClaim) -> str:
@@ -310,7 +311,7 @@ def _the_key_data_collected(document: PostmortemDocument) -> ReviewCriterion:
     to a person where all it lacks is a window that came back empty, which
     Argus can collect no more of; and not met, saying why, otherwise."""
     lacks = _what_the_key_data_lacks(document)
-    if document.impact is None or document.impact.metrics_read:
+    if document.impact is None or written_now(document.impact.metrics_read):
         return _a_criterion(KEY_DATA_COLLECTED, lacks)
 
     if lacks:
@@ -326,7 +327,7 @@ def _what_the_key_data_lacks(document: PostmortemDocument) -> list[str]:
               if not all(step.cites for step in document.causal_chain) else []),
             *(["something the causal chain ruled out cites nothing"]
               if not all(ruled.cites for step in document.causal_chain
-                         for ruled in step.ruled_out) else [])]
+                         for ruled in written_now(step.ruled_out)) else [])]
 
 
 def _what_the_impact_lacks(document: PostmortemDocument) -> list[str]:
@@ -360,7 +361,7 @@ def _what_the_analysis_lacks(document: PostmortemDocument, faults: list[str],
     analysis is the steps below it. A chain ending on a cause nothing confirmed
     is a document saying, rightly, that the cause is not confirmed, and a
     ticked box beside it would say the opposite."""
-    became = [_what_became_of(hypothesis) for hypothesis in document.hypotheses]
+    became = [written_now(hypothesis.became) for hypothesis in document.hypotheses]
     confirmed = any(each.verdict is Verdict.CONFIRMED for each in became)
 
     return [*([CHECK_FAULTS_LEFT] if faults else []),
@@ -380,20 +381,6 @@ def _where_the_chain_stops(document: PostmortemDocument) -> str:
         return "the chain does not reach a cause"
 
     return "the chain does not reach a cause beyond the change that set it off"
-
-
-def _what_became_of(hypothesis: HypothesisConsidered) -> WhatBecame:
-    """What became of a row's cause, as the value the review decides by.
-
-    Always carried: the review reads only the document just written, which
-    carries it on every row. A row without it is a document written before it
-    was carried, and the review deciding by its words instead would be the
-    second reading of them this value is here to end."""
-    if hypothesis.became is None:
-        raise ValueError(f"row {hypothesis.label} carries no value for what became of "
-                         f"its cause, only the words {hypothesis.result!r}")
-
-    return hypothesis.became
 
 
 def _why_nothing_was_confirmed(became: list[WhatBecame]) -> str:

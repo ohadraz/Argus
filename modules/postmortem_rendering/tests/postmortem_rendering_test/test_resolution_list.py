@@ -14,13 +14,15 @@ from datetime import UTC, datetime
 
 import pytest
 from argus_testkit import Scenario, the_answer_was
+from core.stored import NOT_RECORDED
 from fix_contract import OpenedPullRequest
 from mitigation_contract import Refusal
-from postmortem_contract import NOT_JUDGED, ResolutionStep
+from postmortem_contract import NOT_JUDGED
 from postmortem_rendering.resolution import ReportedResolution
 from postmortem_rendering.resolution_list import the_resolution_list
 
 from postmortem_rendering_test.framework.builders import a_postmortem
+from postmortem_rendering_test.framework.sections import an_action_step
 
 DONT_CARE_MOMENT = datetime(2026, 10, 11, 14, 8, 30, tzinfo=UTC)
 SOME_FIX_NUMBER = 7
@@ -36,7 +38,7 @@ def test_each_action_is_said_with_who_took_it_and_what_it_came_to() -> None:
     Scenario() \
         .given(
             some_postmortem := a_postmortem(resolution=[
-                ResolutionStep(at=DONT_CARE_MOMENT, action="Turned monthly-spend-feature off",
+                an_action_step(at=DONT_CARE_MOMENT, action="Turned monthly-spend-feature off",
                                by="Argus", has_a_way_back=True,
                                outcome="recovered", label="M1")])
         ) \
@@ -55,7 +57,7 @@ def test_an_action_is_said_without_the_label_of_the_candidate_it_was_for() -> No
     Scenario() \
         .given(
             some_postmortem := a_postmortem(resolution=[
-                ResolutionStep(at=DONT_CARE_MOMENT, action="Turned monthly-spend-feature off",
+                an_action_step(at=DONT_CARE_MOMENT, action="Turned monthly-spend-feature off",
                                by="Argus", has_a_way_back=True,
                                outcome="recovered", label="M1", candidate="C1")])
         ) \
@@ -76,7 +78,7 @@ def test_a_refusal_names_the_candidate_it_refused_as_a_suspected_cause() -> None
     Scenario() \
         .given(
             some_postmortem := a_postmortem(resolution=[
-                ResolutionStep(at=DONT_CARE_MOMENT,
+                an_action_step(at=DONT_CARE_MOMENT,
                                action=f"Refused to act on {some_candidate} - nothing named "
                                       f"what to act on",
                                by="Argus", has_a_way_back=False, outcome="not taken",
@@ -102,7 +104,7 @@ def test_a_refusal_that_recommends_is_one_line_naming_what_it_recommends() -> No
     Scenario() \
         .given(
             some_postmortem := a_postmortem(
-                resolution=[ResolutionStep(at=DONT_CARE_MOMENT,
+                resolution=[an_action_step(at=DONT_CARE_MOMENT,
                                            action=f"Refused to act on {some_candidate} - "
                                                   f"nothing would say whether it worked, so "
                                                   f"it is recommended rather than taken",
@@ -134,7 +136,7 @@ def test_an_action_a_person_s_resolution_stopped_says_who_did_not_judge_it_and_w
     Scenario() \
         .given(
             some_postmortem := a_postmortem(resolution=[
-                ResolutionStep(at=DONT_CARE_MOMENT, action="Reverted the feature flag kuki",
+                an_action_step(at=DONT_CARE_MOMENT, action="Reverted the feature flag kuki",
                                by="Argus", has_a_way_back=True,
                                outcome=f"{NOT_JUDGED}, {some_standing}", came_to=NOT_JUDGED,
                                standing=some_standing, label="M1")])
@@ -156,7 +158,7 @@ def test_an_action_stopped_with_no_person_s_resolution_is_not_judged_by_argus() 
     Scenario() \
         .given(
             some_postmortem := a_postmortem(resolution=[
-                ResolutionStep(at=DONT_CARE_MOMENT, action="Reverted the feature flag kuki",
+                an_action_step(at=DONT_CARE_MOMENT, action="Reverted the feature flag kuki",
                                by="Argus", has_a_way_back=True,
                                outcome=f"{NOT_JUDGED}, {some_standing}", came_to=NOT_JUDGED,
                                standing=some_standing, label="M1")])
@@ -177,7 +179,7 @@ def test_an_action_that_left_automatic_sync_off_says_so() -> None:
     Scenario() \
         .given(
             some_postmortem := a_postmortem(resolution=[
-                ResolutionStep(at=DONT_CARE_MOMENT, action="Rolled io-shop back",
+                an_action_step(at=DONT_CARE_MOMENT, action="Rolled io-shop back",
                                by="Argus", has_a_way_back=True,
                                outcome="recovered", label="M1", sync_left_off=True)])
         ) \
@@ -199,7 +201,7 @@ def test_a_person_s_resolution_comes_first_and_names_them() -> None:
     Scenario() \
         .given(
             some_postmortem := a_postmortem(resolution=[
-                ResolutionStep(at=DONT_CARE_MOMENT, action="Restarted io-shop",
+                an_action_step(at=DONT_CARE_MOMENT, action="Restarted io-shop",
                                by="Argus", has_a_way_back=False,
                                outcome="no change", label="M1")])
         ) \
@@ -238,7 +240,7 @@ def test_the_draft_fix_follows_the_actions_and_is_said_as_a_draft() -> None:
     Scenario() \
         .given(
             some_postmortem := a_postmortem(
-                resolution=[ResolutionStep(at=DONT_CARE_MOMENT, action="Turned it off",
+                resolution=[an_action_step(at=DONT_CARE_MOMENT, action="Turned it off",
                                            by="Argus", has_a_way_back=True,
                                            outcome="recovered", label="M1")],
                 pull_request=SOME_FIX)
@@ -291,4 +293,23 @@ def test_a_disproven_alarm_needed_nothing_doing() -> None:
         ) \
         .then(
             the_answer_was(("Nothing needed doing: the alarm was disproven.",))
+        )
+
+
+@pytest.mark.unit
+def test_a_refusal_that_never_recorded_its_candidate_keeps_the_label_its_words_name() -> None:
+    # Which of its words are a candidate's label is not known, so none is reworded.
+    Scenario() \
+        .given(
+            some_postmortem := a_postmortem(resolution=[
+                an_action_step(at=DONT_CARE_MOMENT, action="Refused to act on C2",
+                               by="Argus", has_a_way_back=False, outcome="not taken",
+                               label=None, refused=Refusal.NO_MITIGATION_PROPOSED,
+                               candidate=NOT_RECORDED)])
+        ) \
+        .when(
+            lambda: the_resolution_list(some_postmortem, None)
+        ) \
+        .then(
+            the_answer_was(("Argus: refused to act on C2 - not taken",))
         )

@@ -34,6 +34,7 @@ from postmortem_rendering.section_keys import SynopsisPartKey
 from postmortem_rendering.synopsis import CostRow, SynopsisLines, the_synopsis
 
 from postmortem_rendering_test.framework.builders import a_marker, a_postmortem, an_alert
+from postmortem_rendering_test.framework.sections import an_impact
 
 
 def _the_sum_of(amounts: Iterable[Decimal | None]) -> Decimal | None:
@@ -74,8 +75,8 @@ SOME_BEGINNING = datetime(2026, 11, 9, 14, 3, tzinfo=UTC)
 SOME_MINUTES = 7
 SOME_SECONDS = 12
 SOME_DURATION_SAID = f"{SOME_MINUTES}m {SOME_SECONDS}s"
-SOME_IMPACT = Impact(duration=timedelta(minutes=SOME_MINUTES, seconds=SOME_SECONDS),
-                     extent=ImpactExtent.MEASURED, peak_error_rate=0.338, requests_failed=1240)
+SOME_IMPACT = an_impact(duration=timedelta(minutes=SOME_MINUTES, seconds=SOME_SECONDS),
+                        extent=ImpactExtent.MEASURED, peak_error_rate=0.338, requests_failed=1240)
 # What the page says a responder with no title was, in the row of their own.
 NO_TITLE_RECORDED = "No title recorded"
 
@@ -147,8 +148,8 @@ def test_when_it_happened_is_the_postmortem_s_window_in_utc_and_how_long_it_last
 def test_a_disproven_alarm_s_when_says_no_duration() -> None:
     # It had no stretch: the alert and the close, as the page says them.
     some_postmortem = _their_postmortem(
-        impact=Impact(duration=timedelta(0), extent=ImpactExtent.DISPROVEN,
-                      peak_error_rate=None))
+        impact=an_impact(duration=timedelta(0), extent=ImpactExtent.DISPROVEN,
+                         peak_error_rate=None))
 
     Scenario() \
         .when(
@@ -162,7 +163,7 @@ def test_a_disproven_alarm_s_when_says_no_duration() -> None:
 @pytest.mark.unit
 @pytest.mark.parametrize("impact", [
     SOME_IMPACT,
-    Impact(duration=timedelta(0), extent=ImpactExtent.DISPROVEN, peak_error_rate=None)
+    an_impact(duration=timedelta(0), extent=ImpactExtent.DISPROVEN, peak_error_rate=None)
 ], ids=["measured", "disproven"])
 def test_the_impact_is_the_postmortem_page_s_own_cards(impact: Impact) -> None:
     # A disproven alarm's too: no stretch, no harm and no loss, as the page

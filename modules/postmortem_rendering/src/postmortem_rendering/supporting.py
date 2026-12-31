@@ -10,9 +10,9 @@ from __future__ import annotations
 from enum import StrEnum
 from typing import Final
 
+from core.stored import known
 from evidence_contract import PATCH_LINE_INDENT, ChangeEvent, ChangeKind, RevisionSource
 from fix_contract import NOTHING_RECORDED_AFTER_IT_WAS_OPENED, OpenedPullRequest
-from investigation_contract import ChannelReading
 from narration import changes_not_listed, no_logs_listed, the_short_forms
 from postmortem_contract import CitedChange, CitedEvidence, PostmortemDocument
 from pydantic import BaseModel, ConfigDict
@@ -20,10 +20,6 @@ from wording import A_REVISION, said_short
 
 from postmortem_rendering.lines import Line, Role, Run
 from postmortem_rendering.markdown import runs_of_markdown, the_item_in
-
-# Said in place of a list of evidence on a document written before what came
-# of reading it was carried.
-_NONE_READ: Final = "None read."
 
 # What became of the proposed fix, as far as the record goes: Argus opens a pull
 # request and never reads it again, so whether anybody has merged it since is
@@ -177,7 +173,7 @@ def _the_list_of(kind: EvidenceKind, postmortem: PostmortemDocument,
             return EvidenceList(kind=kind, heading="Log messages read (UTC)",
                                 rows=_rows(postmortem.log_messages_read),
                                 absent=(None if postmortem.log_messages_read
-                                        else _no_log_messages(postmortem.logs_reading)))
+                                        else no_logs_listed(postmortem.logs_reading)))
         case EvidenceKind.DEPLOYMENT_CHANGES:
             return EvidenceList(kind=kind, heading="What each deployment looked into changed",
                                 rows=tuple(_a_diff_row(cited, addresses, shorts)
@@ -228,22 +224,9 @@ def _no_changes(postmortem: PostmortemDocument) -> str | None:
     """What came of reading each kind of change that has no row, each said
     apart: the walk reads the flags every time and the deploys only when the
     investigation asks, so one word for both would say the deploys were read
-    whenever the flags were.
-
-    A document written before the readings were carried says "none read" where
-    nothing is listed, and nothing beneath rows it does list - what came of
-    reading the other kind is not known to it."""
-    listed = {cited.change.kind for cited in postmortem.changes_read}
-    deploys, flags = postmortem.deploys_reading, postmortem.flags_reading
-    if deploys is None or flags is None:
-        return None if listed else _NONE_READ
-
-    return changes_not_listed(deploys, flags, listed)
-
-
-def _no_log_messages(reading: ChannelReading | None) -> str:
-    """What came of reading the logs, where none are listed."""
-    return _NONE_READ if reading is None else no_logs_listed(reading)
+    whenever the flags were."""
+    return changes_not_listed(postmortem.deploys_reading, postmortem.flags_reading,
+                              {cited.change.kind for cited in postmortem.changes_read})
 
 
 def _a_change(cited: CitedChange) -> Line:
@@ -377,8 +360,8 @@ def _a_file_row(cited: CitedEvidence, addresses: dict[str, str],
     Named, not printed: the file's text is the model's to read, and printed
     whole two files took six pages of a write-up's fourteen."""
     named = cited.text.split("\n", 1)[0]
-    opens = ({cited.path: cited.address}
-             if cited.path is not None and cited.address is not None else {})
+    address = known(cited.address)
+    opens = {cited.path: address} if cited.path is not None and address is not None else {}
 
     return EvidenceRow(label=cited.label,
                        said=Line(runs=_shortened(

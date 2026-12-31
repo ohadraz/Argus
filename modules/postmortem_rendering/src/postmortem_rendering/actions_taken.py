@@ -11,6 +11,7 @@ from __future__ import annotations
 from datetime import date, datetime
 from typing import Final
 
+from core.stored import known
 from mitigation_contract import for_the_candidate, whether_it_can_be_put_back
 from narration import CODEFIX
 from postmortem_contract import PostmortemDocument, ResolutionStep
@@ -112,12 +113,11 @@ def the_actions_taken(postmortem: PostmortemDocument,
                           at=said(step.at),
                           action=_the_action_of(step),
                           by=step.by,
-                          kind=whether_it_can_be_put_back(has_a_way_back=step.has_a_way_back,
-                                                          left_behind_known=step.left_behind_known),
+                          kind=_whether_it_can_be_put_back(step),
                           outcome=step.outcome,
-                          sync_left_off=step.sync_left_off,
-                          came_to=step.came_to,
-                          standing=step.standing)
+                          sync_left_off=known(step.sync_left_off) or False,
+                          came_to=known(step.came_to),
+                          standing=known(step.standing))
                   for step in postmortem.resolution)
 
     fix = None
@@ -145,6 +145,16 @@ def the_actions_taken(postmortem: PostmortemDocument,
         absent=None if steps or fix or resolution else _why_nothing_was_done(postmortem))
 
 
+def _whether_it_can_be_put_back(step: ResolutionStep) -> str:
+    """A step's Kind. Where nobody recorded whether what it left behind is known, it is
+    said as known: a document from before a step could say so claimed it of every one."""
+    left_behind_known = known(step.left_behind_known)
+
+    return whether_it_can_be_put_back(
+        has_a_way_back=step.has_a_way_back,
+        left_behind_known=left_behind_known if left_behind_known is not None else True)
+
+
 def _why_nothing_was_done(postmortem: PostmortemDocument) -> str:
     """Said in place of the section where nothing was done: of a disproven
     alarm, that nothing needed doing - "nothing was done to end it" reads as an
@@ -159,13 +169,15 @@ def _the_action_of(step: ResolutionStep) -> Line:
     """What a step did, and the candidate it was for, citing that candidate's
     row - where the step names one. A refusal's words name it already, as its
     line does, so there it is cited where it stands rather than said twice."""
-    if step.candidate is None:
+    candidate = known(step.candidate)
+
+    if candidate is None:
         return Line(runs=(Run(text=step.action),))
 
     said = Run(text=step.action if step.refused is not None
-               else f"{step.action} {for_the_candidate(step.candidate)}")
+               else f"{step.action} {for_the_candidate(candidate)}")
 
-    return Line(runs=said.with_citations({step.candidate}))
+    return Line(runs=said.with_citations({candidate}))
 
 
 def the_person_who_resolved(resolution: ReportedResolution) -> Line:

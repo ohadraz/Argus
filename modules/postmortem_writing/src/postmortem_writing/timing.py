@@ -34,6 +34,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 
+from core.stored import written_now
 from grounded_writing import Figure
 from postmortem_contract import TimelineEntry
 
@@ -92,6 +93,6 @@ def _timed(item: str, row: str | None, figures: Mapping[str, Figure],
         return item
 
     entry = rows[row]
-    said = entry.put_back or said_as_a_clause(entry)
+    said = written_now(entry.put_back) or said_as_a_clause(entry)
 
     return f"{a_span_from_the_alert(an_instant_of(row), figures)}, {said}."

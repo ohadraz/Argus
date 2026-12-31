@@ -35,6 +35,7 @@ from postmortem_writing.ruling import (
     with_what_the_record_rules_out,
 )
 
+from postmortem_writing_test.framework.sections import a_timed_entry
 from postmortem_writing_test.framework.telling import lowered
 
 # The kinds of line the timeline carries, mirroring the events' own `kind`s.
@@ -117,7 +118,7 @@ def _a_row(who: str, text: str, kind: str | None = None, rules_out: str = "",
            *, outside_the_walk: bool = False,
            may_rule_out: bool = MAY_RULE_OUT) -> TimelineEntry:
     """A row of the timeline, dated by where `_in_order` puts it."""
-    return TimelineEntry(at=SOME_MOMENT, who=who, text=text, kind=kind, rules_out=rules_out,
+    return a_timed_entry(at=SOME_MOMENT, who=who, text=text, kind=kind, rules_out=rules_out,
                          channel=channel, outside_the_walk=outside_the_walk,
                          may_rule_out=may_rule_out)
 

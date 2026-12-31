@@ -18,6 +18,7 @@ from enum import Enum, auto
 from typing import Final
 
 from core import to_iso
+from core.stored import written_now
 from evidence_contract import ChangeEvent, DeploymentComparison
 from grounded_writing import Figure
 from investigation_contract import FailureMode
@@ -178,7 +179,7 @@ def the_evidence_by_kind(evidence: IncidentEvidence,
 
 def _the_narration_labelled(evidence: IncidentEvidence) -> list[CitedEvidence]:
     """Each line of the narration, under its label."""
-    return [CitedEvidence(label=label, text=_a_line_of_the_narration(entry))
+    return [CitedEvidence(label=label, text=_a_line_of_the_narration(entry), address=None)
             for entry, label in zip(evidence.timeline,
                                     labels_of_the_narration(evidence.timeline),
                                     strict=True)]
@@ -192,7 +193,8 @@ def _the_changes_as_lines(evidence: IncidentEvidence) -> list[CitedEvidence]:
     return [CitedEvidence(label=cited.label,
                           text=_a_change_as_a_line(cited.change)
                           + (_who_found_it(cited.change, evidence)
-                             if cited.change in walk_alone else ""))
+                             if cited.change in walk_alone else ""),
+                          address=None)
             for cited in the_changes_labelled(evidence)]
 
 
@@ -247,7 +249,8 @@ def the_uses_outside_labelled(evidence: IncidentEvidence) -> list[CitedEvidence]
     """
     return [CitedEvidence(label=label_of(USES_OUTSIDE_PREFIX, position),
                           text=f"{use.name} at {use.path}:{use.line}"
-                               f"{f', in {use.function}' if use.function else ''}: {use.does}")
+                               f"{f', in {use.function}' if use.function else ''}: {use.does}",
+                          address=None)
             for position, use in enumerate(evidence.uses_outside, start=1)]
 
 
@@ -261,7 +264,8 @@ def the_code_reading_labelled(evidence: IncidentEvidence) -> list[CitedEvidence]
     if evidence.fix_explanation is None:
         return []
 
-    return [CitedEvidence(label=label_of(CODE_READING_PREFIX, 1), text=evidence.fix_explanation)]
+    return [CitedEvidence(label=label_of(CODE_READING_PREFIX, 1), text=evidence.fix_explanation,
+                          address=None)]
 
 
 def the_deployment_changes_labelled(evidence: IncidentEvidence) -> list[CitedEvidence]:
@@ -333,7 +337,8 @@ def the_candidates_labelled(evidence: IncidentEvidence) -> list[CitedEvidence]:
     hypothesis, not evidence - and the check refusing such a step has to know
     which labels these are.
     """
-    return [CitedEvidence(label=cause.label, also=cause.also, text=_a_cause_as_a_line(cause))
+    return [CitedEvidence(label=cause.label, also=cause.also, text=_a_cause_as_a_line(cause),
+                          address=None)
             for cause in causes_of(evidence.candidates)]
 
 
@@ -398,7 +403,7 @@ def the_load_confirmed(evidence: IncidentEvidence) -> str | None:
 
 
 def _numbered(prefix: str, lines: list[str]) -> list[CitedEvidence]:
-    return [CitedEvidence(label=label_of(prefix, position), text=line)
+    return [CitedEvidence(label=label_of(prefix, position), text=line, address=None)
             for position, line in enumerate(lines, start=1)]
 
 
@@ -456,8 +461,8 @@ def _a_cause_as_a_line(cause: OneCause) -> str:
                                  cause.became.said)
 
     considered = a_hypothesis_of(cause)
-    read_apart = (len({member.failure_mode for member in considered.members})
-                  == len(considered.members))
+    members = written_now(considered.members)
+    read_apart = len({member.failure_mode for member in members}) == len(members)
     how = (" each reading it as a different kind of failure - different accounts of what it "
            "did, not one cause counted twice -" if read_apart else "")
 
@@ -466,7 +471,7 @@ def _a_cause_as_a_line(cause: OneCause) -> str:
         *(f"{member.label}: " + _in_its_own_words(member.summary, member.failure_mode,
                                                   member.confidence,
                                                   considered.result_of(member))
-          for member in considered.members)
+          for member in members)
     ])
 
 

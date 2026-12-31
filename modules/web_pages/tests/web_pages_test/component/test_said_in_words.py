@@ -17,10 +17,12 @@ from core.models import Alert
 from evidence_contract import DatedEntry, MetricBucket
 from incident_events import IncidentEvent, LogsRetrieved, MetricsRetrieved
 from incident_record.repository import events, incidents, postmortems
+from investigation_contract import ChannelReading
 from postgres import connect_from_env
-from postmortem_contract import Detection, PostmortemDocument, ReviewCriterion
+from postmortem_contract import PostmortemDocument, ReviewCriterion
 
 from web_pages_test.framework.reading import as_a_browser_builds, page_at, words_of
+from web_pages_test.framework.sections import a_checked_point, a_detection
 
 DONT_CARE_ALERT: Final = Alert(service="dont-care-service", alert_name="DontCareAlert")
 SOME_MINUTE: Final = datetime(2026, 10, 11, 14, 11, tzinfo=UTC)
@@ -81,7 +83,7 @@ def test_a_log_line_is_said_with_the_whole_stamp_it_was_written_with() -> None:
 def test_a_check_of_the_review_says_what_its_mark_means(*, met: bool | None,
                                                         meaning: str) -> None:
     some_criterion = "the cause is named"
-    incident_id = _an_incident_reviewed_by(ReviewCriterion(criterion=some_criterion, met=met))
+    incident_id = _an_incident_reviewed_by(a_checked_point(criterion=some_criterion, met=met))
 
     Scenario() \
         .given(
@@ -138,12 +140,15 @@ def _a_postmortem_reviewed_by(check: ReviewCriterion) -> PostmortemDocument:
         responders=None,
         tokens_spent=None,
         assumptions=[],
-        detection=Detection(alerted_at=SOME_MINUTE, rule=None, onset_at=None, gap=None),
+        detection=a_detection(alerted_at=SOME_MINUTE, rule=None, onset_at=None, gap=None),
         hypotheses=[],
         resolution=[],
         timeline=[],
         action_items=[],
-        review=[check]
+        review=[check],
+        deploys_reading=ChannelReading.READ,
+        flags_reading=ChannelReading.READ,
+        logs_reading=ChannelReading.READ
     )
 
 

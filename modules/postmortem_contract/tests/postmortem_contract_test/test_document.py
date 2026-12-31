@@ -11,7 +11,15 @@ from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 
 import pytest
-from argus_testkit import Scenario, the_answer_was
+from argus_testkit import (
+    Scenario,
+    all_of,
+    an_error_was_raised,
+    attempting,
+    the_answer_was,
+    the_error_mentioned,
+)
+from investigation_contract import ChannelReading
 from postmortem_contract import (
     Impact,
     ImpactExtent,
@@ -19,6 +27,7 @@ from postmortem_contract import (
     TimelineEntry,
     TimelineMarker,
 )
+from pydantic import ValidationError
 
 DONT_CARE_MOMENT = datetime(2026, 10, 11, 14, 3, tzinfo=UTC)
 DONT_CARE_DURATION = timedelta(minutes=6)
@@ -182,8 +191,26 @@ def test_a_document_that_measured_no_impact_saw_no_metrics_stop() -> None:
         )
 
 
+@pytest.mark.unit
+@pytest.mark.parametrize("reading", ["deploys_reading", "flags_reading", "logs_reading"])
+def test_a_document_that_does_not_say_what_came_of_a_reading_is_refused(reading: str) -> None:
+    # An empty list of what was read says three things at once, so the document always says
+    # which: each is a column, and no release that had the column left it empty.
+    held = _a_document(impact=None, marked=False).model_dump(mode="json")
+
+    Scenario() \
+        .given(without_it := {name: value for name, value in held.items() if name != reading}) \
+        .when(attempting(lambda: PostmortemDocument.model_validate(without_it))) \
+        .then(all_of(
+            an_error_was_raised(ValidationError),
+            the_error_mentioned(reading)
+        ))
+
+
 def _an_impact(extent: ImpactExtent) -> Impact:
-    return Impact(duration=DONT_CARE_DURATION, extent=extent, peak_error_rate=None)
+    return Impact(duration=DONT_CARE_DURATION, extent=extent, peak_error_rate=None,
+                  error_rates=None, rule_series_harm=None, latency_harm=[],
+                  logs_in_the_gap=None, metrics_read=True)
 
 
 def _a_document(impact: Impact | None, *, marked: bool) -> PostmortemDocument:
@@ -200,5 +227,10 @@ def _a_document(impact: Impact | None, *, marked: bool) -> PostmortemDocument:
         assumptions=[],
         impact=impact,
         timeline=([TimelineEntry(at=DONT_CARE_MOMENT, who=None, text="dont care",
-                                 marker=TimelineMarker.IMPACT_ENDS)] if marked else [])
+                                 marker=TimelineMarker.IMPACT_ENDS, kind=None, channel=None,
+                                 rules_out="", may_rule_out=True, put_back="")]
+                  if marked else []),
+        deploys_reading=ChannelReading.READ,
+        flags_reading=ChannelReading.READ,
+        logs_reading=ChannelReading.READ
     )

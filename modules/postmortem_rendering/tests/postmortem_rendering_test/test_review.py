@@ -9,11 +9,12 @@ from __future__ import annotations
 
 import pytest
 from argus_testkit import Scenario, the_answer_was
-from postmortem_contract import ReviewCriterion
+from core.stored import NOT_RECORDED
 from postmortem_rendering.lines import Line, Role, Run
 from postmortem_rendering.review import ReviewRow, the_review
 
 from postmortem_rendering_test.framework.builders import a_postmortem
+from postmortem_rendering_test.framework.sections import a_checked_point
 
 
 @pytest.mark.unit
@@ -21,9 +22,9 @@ def test_each_check_is_ticked_crossed_or_left_for_a_person() -> None:
     Scenario() \
         .given(
             some_postmortem := a_postmortem(review=[
-                ReviewCriterion(criterion="impact assessed", met=True),
-                ReviewCriterion(criterion="root-cause analysis complete", met=False),
-                ReviewCriterion(criterion="reviewed and shared", met=None)])
+                a_checked_point(criterion="impact assessed", met=True),
+                a_checked_point(criterion="root-cause analysis complete", met=False),
+                a_checked_point(criterion="reviewed and shared", met=None)])
         ) \
         .when(
             lambda: the_review(some_postmortem).rows
@@ -49,7 +50,7 @@ def test_a_check_left_for_a_person_says_what_they_would_do() -> None:
     Scenario() \
         .given(
             some_postmortem := a_postmortem(review=[
-                ReviewCriterion(criterion="root-cause analysis complete", met=None,
+                a_checked_point(criterion="root-cause analysis complete", met=None,
                                 because="the cause rests on F1, a reading of the source "
                                         "nothing ran")])
         ) \
@@ -63,6 +64,23 @@ def test_a_check_left_for_a_person_says_what_they_would_do() -> None:
                           because=Line(runs=(Run(text="the cause rests on F1, a reading of "
                                                       "the source nothing ran",
                                                  role=Role.PROSE),))),)))
+
+
+@pytest.mark.unit
+def test_a_criterion_that_never_recorded_why_shows_its_answer_alone() -> None:
+    Scenario() \
+        .given(
+            some_postmortem := a_postmortem(review=[
+                a_checked_point(criterion="root-cause analysis complete", met=None,
+                                because=NOT_RECORDED)])
+        ) \
+        .when(
+            lambda: the_review(some_postmortem).rows
+        ) \
+        .then(
+            the_answer_was((
+                ReviewRow(criterion="root-cause analysis complete", met="left", mark="○",
+                          meaning="for a person", because=None),)))
 
 
 @pytest.mark.unit

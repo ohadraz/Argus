@@ -67,14 +67,11 @@ from postmortem_contract import (
     ActionItem,
     ActionItemStatus,
     ActionItemType,
-    ChainStep,
     CitedChange,
-    CitedEvidence,
     ContributingFactor,
     Detection,
     ExecutiveSynopsisDocument,
     FirstTold,
-    HypothesisConsidered,
     Impact,
     ImpactExtent,
     Lessons,
@@ -84,8 +81,6 @@ from postmortem_contract import (
     PostmortemLead,
     ResolutionStep,
     ReviewCriterion,
-    RuledOut,
-    RuleSeriesHarm,
     TimelineEntry,
     TimelineMarker,
     Trigger,
@@ -104,8 +99,24 @@ from web_pages_test.framework.assertions import (
     the_page_shows,
     the_response_was,
 )
-from web_pages_test.framework.incidents import with_no_readable_alert
+from web_pages_test.framework.incidents import (
+    THE_LABELS_IT_CITES_BY,
+    an_incident_with_every_table,
+    with_no_readable_alert,
+)
 from web_pages_test.framework.reading import attribute, page_at
+from web_pages_test.framework.sections import (
+    a_chain_step,
+    a_checked_point,
+    a_detection,
+    a_hypothesis_weighed,
+    a_ruling,
+    a_series_harmed,
+    a_timed_entry,
+    an_action_step,
+    an_impact,
+    some_evidence,
+)
 
 # The chat platform's name, as its adapter gives it - what a reader is
 # told a report came from, and what its references are filed under.
@@ -1022,7 +1033,10 @@ def test_a_postmortem_is_shown_on_its_own_page() -> None:
                 engineer_minutes=None,
                 responders=None,
                 tokens_spent=None,
-                assumptions=[DONT_CARE_WORDS]
+                assumptions=[DONT_CARE_WORDS],
+                deploys_reading=ChannelReading.READ,
+                flags_reading=ChannelReading.READ,
+                logs_reading=ChannelReading.READ
             ),
             at=utc_now()
         )
@@ -1064,10 +1078,13 @@ def test_a_postmortem_page_shows_a_name_its_candidates_and_summary_quote_as_code
                 responders=None,
                 tokens_spent=None,
                 assumptions=[],
-                hypotheses=[HypothesisConsidered(
+                hypotheses=[a_hypothesis_weighed(
                     summary=DONT_CARE_WORDS, confidence=None,
                     result=f"{some_lead_in} [{some_name}] {some_result_said_of_it}",
-                    label=dont_care_label)]
+                    label=dont_care_label)],
+                deploys_reading=ChannelReading.READ,
+                flags_reading=ChannelReading.READ,
+                logs_reading=ChannelReading.READ
             ),
             at=utc_now()
         )
@@ -1424,7 +1441,10 @@ def test_the_postmortem_page_says_who_resolved_the_incident_and_what_they_said()
                 engineer_minutes=None,
                 responders=None,
                 tokens_spent=None,
-                assumptions=[DONT_CARE_WORDS]
+                assumptions=[DONT_CARE_WORDS],
+                deploys_reading=ChannelReading.READ,
+                flags_reading=ChannelReading.READ,
+                logs_reading=ChannelReading.READ
             ),
             at=utc_now()
         )
@@ -1526,7 +1546,10 @@ def test_the_postmortem_page_says_how_many_responded_and_what_they_were() -> Non
                 responders=some_responders,
                 responder_titles=[some_title, some_other_title],
                 tokens_spent=None,
-                assumptions=[DONT_CARE_WORDS]
+                assumptions=[DONT_CARE_WORDS],
+                deploys_reading=ChannelReading.READ,
+                flags_reading=ChannelReading.READ,
+                logs_reading=ChannelReading.READ
             ),
             at=utc_now()
         )
@@ -1595,7 +1618,10 @@ def test_the_postmortem_page_says_what_people_told_the_incident_and_what_it_chan
                         weighing=None,
                         effect=None
                     )
-                ]
+                ],
+                deploys_reading=ChannelReading.READ,
+                flags_reading=ChannelReading.READ,
+                logs_reading=ChannelReading.READ
             ),
             at=utc_now()
         )
@@ -1675,6 +1701,24 @@ def test_a_postmortem_section_with_nothing_in_it_is_still_shown_but_what_people_
 
 
 @pytest.mark.component
+def test_a_postmortem_of_an_earlier_release_shows_its_rows_and_no_field_it_never_recorded() -> None:
+    incident_id = an_incident_with_every_table(by_an_earlier_release=True)
+
+    Scenario() \
+        .given(
+            incident_id
+        ) \
+        .when(
+            lambda: page_at(f"/incidents/{incident_id}/postmortem")
+        ) \
+        .then(all_of(
+            *[the_page_says(f">{label}<") for label in THE_LABELS_IT_CITES_BY],
+            the_page_does_not_say("not_recorded"),
+            the_page_does_not_say("NotRecorded")
+        ))
+
+
+@pytest.mark.component
 def test_the_postmortem_header_names_its_incident_and_tells_its_two_times_apart() -> None:
     # When the service was broken and when the document was written are both
     # times, and a reader taking one for the other dates the incident wrong.
@@ -1744,7 +1788,7 @@ def test_a_refusal_in_the_resolution_gives_its_row_no_anchor() -> None:
     # A refusal has no label, so its row has nothing for a citation to land on
     # - and an anchor of "None" on each refusal is an id two rows would share.
     dont_care_outcome = "not taken"
-    some_refusal = ResolutionStep(at=DONT_CARE_MOMENT,
+    some_refusal = an_action_step(at=DONT_CARE_MOMENT,
                                   action=f"Refused to act - {DONT_CARE_WORDS}", by=SOME_ACTOR,
                                   has_a_way_back=False, outcome=dont_care_outcome, label=None)
 
@@ -1790,7 +1834,7 @@ def test_the_postmortem_header_answers_its_five_questions_in_order() -> None:
 def test_the_postmortem_header_says_when_argus_first_posted_before_who_ended_it() -> None:
     with connect_from_env() as conn:
         incident_id = incidents.create(conn, DONT_CARE_ALERT, at=utc_now())
-        postmortems.record(conn, incident_id, _a_document_with(detection=Detection(
+        postmortems.record(conn, incident_id, _a_document_with(detection=a_detection(
             alerted_at=DONT_CARE_MOMENT, rule=None, onset_at=None, gap=None,
             first_told=FirstTold(platform=THE_CHAT_PLATFORM, at=DONT_CARE_MOMENT)
         )), at=utc_now())
@@ -1818,9 +1862,9 @@ def test_the_postmortem_header_dates_the_incident_once_on_both_clocks() -> None:
     with connect_from_env() as conn:
         incident_id = incidents.create(conn, DONT_CARE_ALERT, at=utc_now())
         postmortems.record(conn, incident_id, _a_document_with(timeline=[
-            TimelineEntry(at=SOME_ONSET, who=None, text=DONT_CARE_WORDS,
+            a_timed_entry(at=SOME_ONSET, who=None, text=DONT_CARE_WORDS,
                           marker=TimelineMarker.IMPACT_BEGINS),
-            TimelineEntry(at=some_end, who=None, text=DONT_CARE_WORDS,
+            a_timed_entry(at=some_end, who=None, text=DONT_CARE_WORDS,
                           marker=TimelineMarker.IMPACT_ENDS)
         ]),
         at=utc_now())
@@ -1881,8 +1925,8 @@ def test_the_postmortem_header_says_whether_a_person_has_reviewed_it(*, met: boo
     with connect_from_env() as conn:
         incident_id = incidents.create(conn, DONT_CARE_ALERT, at=utc_now())
         postmortems.record(conn, incident_id, _a_document_with(review=[
-            ReviewCriterion(criterion=DONT_CARE_WORDS, met=True),
-            ReviewCriterion(criterion=dont_care_other_criterion, met=met)
+            a_checked_point(criterion=DONT_CARE_WORDS, met=True),
+            a_checked_point(criterion=dont_care_other_criterion, met=met)
         ]),
         at=utc_now())
 
@@ -1908,7 +1952,7 @@ def test_a_check_left_for_a_person_says_what_they_would_do_on_the_page() -> None
     with connect_from_env() as conn:
         incident_id = incidents.create(conn, DONT_CARE_ALERT, at=utc_now())
         postmortems.record(conn, incident_id, _a_document_with(review=[
-            ReviewCriterion(criterion=DONT_CARE_CRITERION, met=None, because=some_because)
+            a_checked_point(criterion=DONT_CARE_CRITERION, met=None, because=some_because)
         ]),
         at=utc_now())
 
@@ -1929,15 +1973,15 @@ def test_an_impact_card_shows_its_figure_its_label_and_its_note() -> None:
     # The figure is the comparison that makes it harm; what supports it is a
     # note of its own, rather than more figures in the label.
     dont_care_alert = Alert(service=SOME_SERVICE, alert_name=SOME_CONFIDENCE_ALERT_NAME)
-    some_harm = RuleSeriesHarm(before=0.8994, while_broken=0.45943, at_its_worst=0.39071,
-                               worse_when="below", line=0.8)
+    some_harm = a_series_harmed(before=0.8994, while_broken=0.45943, at_its_worst=0.39071,
+                                worse_when="below", line=0.8)
     dont_care_duration = timedelta(minutes=29)
 
     with connect_from_env() as conn:
         incident_id = incidents.create(conn, dont_care_alert, at=utc_now())
         postmortems.record(conn, incident_id, _a_document_with(
-            impact=Impact(duration=dont_care_duration, extent=ImpactExtent.MEASURED,
-                          peak_error_rate=None, rule_series_harm=some_harm)),
+            impact=an_impact(duration=dont_care_duration, extent=ImpactExtent.MEASURED,
+                             peak_error_rate=None, rule_series_harm=some_harm)),
                           at=utc_now())
 
     Scenario() \
@@ -1960,7 +2004,7 @@ def test_the_postmortem_header_says_argus_ended_an_incident_nobody_reported_over
     with connect_from_env() as conn:
         incident_id = incidents.create(conn, DONT_CARE_ALERT, at=utc_now())
         postmortems.record(conn, incident_id, _a_document_with(resolution=[
-            ResolutionStep(at=DONT_CARE_MOMENT,
+            an_action_step(at=DONT_CARE_MOMENT,
                            action=f"{DONT_CARE_ACTION} on {SOME_FLAG}",
                            by=SOME_ACTOR, has_a_way_back=True,
                            outcome=DONT_CARE_WORDS, label=SOME_STEP_LABEL)
@@ -2176,9 +2220,9 @@ def test_the_impact_says_how_many_requests_failed() -> None:
     with connect_from_env() as conn:
         incident_id = incidents.create(conn, DONT_CARE_ALERT, at=utc_now())
         postmortems.record(conn, incident_id, _a_document_with().model_copy(update={
-            "impact": Impact(duration=dont_care_duration, extent=ImpactExtent.MEASURED,
-                             peak_error_rate=dont_care_peak_error_rate,
-                             requests_failed=some_requests_failed)
+            "impact": an_impact(duration=dont_care_duration, extent=ImpactExtent.MEASURED,
+                                peak_error_rate=dont_care_peak_error_rate,
+                                requests_failed=some_requests_failed)
         }),
         at=utc_now())
 
@@ -2288,7 +2332,7 @@ def test_a_loss_over_an_incident_that_never_ended_is_said_to_be_at_least(
         postmortems.record(conn, incident_id, _a_document_with().model_copy(update={
             "customer_loss_estimate": dont_care_loss,
             "estimate_currency": DONT_CARE_CURRENCY,
-            "impact": Impact(duration=dont_care_duration, extent=extent, peak_error_rate=None)
+            "impact": an_impact(duration=dont_care_duration, extent=extent, peak_error_rate=None)
         }),
         at=utc_now())
 
@@ -2324,7 +2368,7 @@ def test_no_loss_is_said_as_none_rather_than_as_an_amount(extent: ImpactExtent,
         postmortems.record(conn, incident_id, _a_document_with().model_copy(update={
             "customer_loss_estimate": no_loss,
             "estimate_currency": DONT_CARE_CURRENCY,
-            "impact": Impact(duration=dont_care_duration, extent=extent, peak_error_rate=None)
+            "impact": an_impact(duration=dont_care_duration, extent=extent, peak_error_rate=None)
         }),
         at=utc_now())
 
@@ -2362,7 +2406,10 @@ def test_the_postmortem_page_shows_every_amount_to_the_cent() -> None:
                 engineer_minutes=dont_care_minutes,
                 responders=dont_care_responders,
                 tokens_spent=None,
-                assumptions=[]
+                assumptions=[],
+                deploys_reading=ChannelReading.READ,
+                flags_reading=ChannelReading.READ,
+                logs_reading=ChannelReading.READ
             ),
             at=utc_now()
         )
@@ -2389,10 +2436,10 @@ def test_detection_names_the_alert_the_way_the_header_does() -> None:
     with connect_from_env() as conn:
         incident_id = incidents.create(conn, some_alert, at=utc_now())
         postmortems.record(conn, incident_id, _a_document_with().model_copy(update={
-            "detection": Detection(alerted_at=SOME_ONSET + dont_care_gap,
-                                   rule=SOME_RULE_ID,
-                                   onset_at=SOME_ONSET,
-                                   gap=dont_care_gap)
+            "detection": a_detection(alerted_at=SOME_ONSET + dont_care_gap,
+                                     rule=SOME_RULE_ID,
+                                     onset_at=SOME_ONSET,
+                                     gap=dont_care_gap)
         }),
         at=utc_now())
 
@@ -2427,10 +2474,13 @@ def test_the_postmortem_page_says_how_long_the_alert_took_in_minutes_and_seconds
                 responders=None,
                 tokens_spent=None,
                 assumptions=[],
-                detection=Detection(alerted_at=SOME_ONSET + some_gap,
-                                    rule=SOME_ALERT_NAME,
-                                    onset_at=SOME_ONSET,
-                                    gap=some_gap)
+                detection=a_detection(alerted_at=SOME_ONSET + some_gap,
+                                      rule=SOME_ALERT_NAME,
+                                      onset_at=SOME_ONSET,
+                                      gap=some_gap),
+                deploys_reading=ChannelReading.READ,
+                flags_reading=ChannelReading.READ,
+                logs_reading=ChannelReading.READ
             ),
             at=utc_now()
         )
@@ -2493,7 +2543,10 @@ def test_the_postmortem_page_links_its_walk_and_the_fix_in_full_and_not_itself()
                 responders=None,
                 tokens_spent=None,
                 assumptions=[],
-                pull_request=A_FIX
+                pull_request=A_FIX,
+                deploys_reading=ChannelReading.READ,
+                flags_reading=ChannelReading.READ,
+                logs_reading=ChannelReading.READ
             ),
             at=utc_now()
         )
@@ -2525,9 +2578,9 @@ def test_every_row_the_prose_can_cite_answers_to_its_label() -> None:
         incident_id = incidents.create(conn, DONT_CARE_ALERT, at=utc_now())
         postmortems.record(conn, incident_id, _a_document_with(
             timeline=[
-                TimelineEntry(at=DONT_CARE_MOMENT, who=None, text=DONT_CARE_WORDS,
+                a_timed_entry(at=DONT_CARE_MOMENT, who=None, text=DONT_CARE_WORDS,
                               marker=TimelineMarker.DETECTED),
-                TimelineEntry(at=DONT_CARE_MOMENT, who=dont_care_who, text=DONT_CARE_WORDS,
+                a_timed_entry(at=DONT_CARE_MOMENT, who=dont_care_who, text=DONT_CARE_WORDS,
                               label=SOME_LINE_LABEL)
             ],
             action_items=[
@@ -2536,16 +2589,16 @@ def test_every_row_the_prose_can_cite_answers_to_its_label() -> None:
                            status=ActionItemStatus.DONE)
             ],
             resolution=[
-                ResolutionStep(at=DONT_CARE_MOMENT, action=DONT_CARE_WORDS, by=SOME_ACTOR,
+                an_action_step(at=DONT_CARE_MOMENT, action=DONT_CARE_WORDS, by=SOME_ACTOR,
                                has_a_way_back=True, outcome=DONT_CARE_WORDS,
                                label=SOME_STEP_LABEL)
             ]
         ).model_copy(update={
-            "hypotheses": [HypothesisConsidered(summary=DONT_CARE_WORDS, confidence=None,
+            "hypotheses": [a_hypothesis_weighed(summary=DONT_CARE_WORDS, confidence=None,
                                                 result=DONT_CARE_WORDS,
                                                 label=SOME_CANDIDATE_LABEL)],
             "changes_read": [_a_change_read(SOME_CHANGE_LABEL)],
-            "log_messages_read": [CitedEvidence(label=some_log_label, text=DONT_CARE_WORDS)],
+            "log_messages_read": [some_evidence(label=some_log_label, text=DONT_CARE_WORDS)],
             "leads": [PostmortemLead(label=SOME_LEAD_LABEL, person_id=DONT_CARE_PERSON_ID,
                                      person_name=None, text=DONT_CARE_WORDS,
                                      written_at=DONT_CARE_MOMENT, weighing=None, effect=None)]
@@ -2579,14 +2632,14 @@ def test_the_impact_names_the_log_rows_that_reach_into_the_stretch_the_metrics_m
 
     with connect_from_env() as conn:
         incident_id = incidents.create(conn, DONT_CARE_ALERT, at=utc_now())
-        postmortems.record(conn, incident_id, _a_document_with(impact=Impact(
+        postmortems.record(conn, incident_id, _a_document_with(impact=an_impact(
             duration=dont_care_duration, extent=ImpactExtent.METRICS_MISSING,
             peak_error_rate=None,
             logs_in_the_gap=LogsInTheGap(read=True, labels=[some_log_label],
                                          reach_until=DONT_CARE_MOMENT,
                                          read_until=None, read_until_the_alert=False)
         )).model_copy(update={
-            "log_messages_read": [CitedEvidence(label=some_log_label, text=DONT_CARE_WORDS)]
+            "log_messages_read": [some_evidence(label=some_log_label, text=DONT_CARE_WORDS)]
         }),
         at=utc_now())
 
@@ -2612,9 +2665,9 @@ def test_what_the_alert_said_answers_to_its_label() -> None:
     with connect_from_env() as conn:
         incident_id = incidents.create(conn, DONT_CARE_ALERT, at=utc_now())
         postmortems.record(conn, incident_id, _a_document_with().model_copy(update={
-            "detection": Detection(alerted_at=DONT_CARE_MOMENT,
-                                   rule=DONT_CARE_WORDS, onset_at=None, gap=None,
-                                   said=CitedEvidence(label=some_label, text=some_finding))
+            "detection": a_detection(alerted_at=DONT_CARE_MOMENT,
+                                     rule=DONT_CARE_WORDS, onset_at=None, gap=None,
+                                     said=some_evidence(label=some_label, text=some_finding))
         }),
         at=utc_now())
 
@@ -2635,23 +2688,23 @@ def test_what_the_alert_said_answers_to_its_label() -> None:
 @pytest.mark.parametrize("prose", [
     pytest.param({"executive_summary": f"{SOME_CANDIDATE_LABEL} was right."}, id="summary"),
     pytest.param({"root_cause": f"{SOME_CANDIDATE_LABEL} was right."}, id="root_cause"),
-    pytest.param({"causal_chain": [ChainStep(text=f"{SOME_CANDIDATE_LABEL} was right.",
-                                             cites=[])]},
+    pytest.param({"causal_chain": [a_chain_step(text=f"{SOME_CANDIDATE_LABEL} was right.",
+                                                cites=[])]},
                  id="causal_chain"),
-    pytest.param({"causal_chain": [ChainStep(text=DONT_CARE_WORDS,
-                                             cites=[CitedEvidence(label=SOME_CANDIDATE_LABEL,
-                                                                  text=DONT_CARE_WORDS)])]},
+    pytest.param({"causal_chain": [a_chain_step(text=DONT_CARE_WORDS,
+                                                cites=[some_evidence(label=SOME_CANDIDATE_LABEL,
+                                                                     text=DONT_CARE_WORDS)])]},
                  id="causal_chain_evidence"),
-    pytest.param({"causal_chain": [ChainStep(
+    pytest.param({"causal_chain": [a_chain_step(
                      text=DONT_CARE_WORDS, cites=[],
-                     ruled_out=[RuledOut(text=f"{SOME_CANDIDATE_LABEL} was refuted.",
+                     ruled_out=[a_ruling(text=f"{SOME_CANDIDATE_LABEL} was refuted.",
                                          cites=[])])]},
                  id="ruled_out"),
-    pytest.param({"causal_chain": [ChainStep(text=DONT_CARE_WORDS, cites=[],
-                                             ruled_out=[RuledOut(
-                                                 text=DONT_CARE_WORDS,
-                                                 cites=[CitedEvidence(label=SOME_CANDIDATE_LABEL,
-                                                                      text=DONT_CARE_WORDS)])])]},
+    pytest.param({"causal_chain": [a_chain_step(text=DONT_CARE_WORDS, cites=[],
+                                                ruled_out=[a_ruling(
+                                                    text=DONT_CARE_WORDS,
+                                                    cites=[some_evidence(label=SOME_CANDIDATE_LABEL,
+                                                                         text=DONT_CARE_WORDS)])])]},
                  id="ruled_out_evidence"),
     pytest.param({"contributing_factors": [ContributingFactor(
                      text=f"{SOME_CANDIDATE_LABEL} was right.", addressed_by=[])]},
@@ -2682,7 +2735,7 @@ def test_a_label_cited_in_any_prose_links_to_its_row(prose: dict[str, object]) -
     with connect_from_env() as conn:
         incident_id = incidents.create(conn, DONT_CARE_ALERT, at=utc_now())
         postmortems.record(conn, incident_id, _a_document_with().model_copy(update={
-            "hypotheses": [HypothesisConsidered(summary=DONT_CARE_WORDS, confidence=None,
+            "hypotheses": [a_hypothesis_weighed(summary=DONT_CARE_WORDS, confidence=None,
                                                 result=DONT_CARE_WORDS,
                                                 label=SOME_CANDIDATE_LABEL)],
             **prose
@@ -2710,8 +2763,8 @@ def test_what_a_step_ruled_out_is_said_under_it() -> None:
     with connect_from_env() as conn:
         incident_id = incidents.create(conn, DONT_CARE_ALERT, at=utc_now())
         postmortems.record(conn, incident_id, _a_document_with().model_copy(update={
-            "causal_chain": [ChainStep(text=DONT_CARE_WORDS, cites=[],
-                                       ruled_out=[RuledOut(text=some_ruled_out, cites=[])])]
+            "causal_chain": [a_chain_step(text=DONT_CARE_WORDS, cites=[],
+                                          ruled_out=[a_ruling(text=some_ruled_out, cites=[])])]
         }),
         at=utc_now())
 
@@ -2738,7 +2791,7 @@ def test_a_row_standing_for_several_candidates_answers_to_each_label() -> None:
     with connect_from_env() as conn:
         incident_id = incidents.create(conn, DONT_CARE_ALERT, at=utc_now())
         postmortems.record(conn, incident_id, _a_document_with().model_copy(update={
-            "hypotheses": [HypothesisConsidered(summary=DONT_CARE_WORDS, confidence=None,
+            "hypotheses": [a_hypothesis_weighed(summary=DONT_CARE_WORDS, confidence=None,
                                                 result=DONT_CARE_WORDS,
                                                 label=SOME_CANDIDATE_LABEL,
                                                 also=[SOME_OTHER_CANDIDATE_LABEL])]
@@ -2791,10 +2844,10 @@ def test_a_candidate_a_line_of_the_timeline_names_links_to_its_row() -> None:
     with connect_from_env() as conn:
         incident_id = incidents.create(conn, DONT_CARE_ALERT, at=utc_now())
         postmortems.record(conn, incident_id, _a_document_with().model_copy(update={
-            "hypotheses": [HypothesisConsidered(summary=DONT_CARE_WORDS, confidence=None,
+            "hypotheses": [a_hypothesis_weighed(summary=DONT_CARE_WORDS, confidence=None,
                                                 result=DONT_CARE_WORDS,
                                                 label=SOME_CANDIDATE_LABEL)],
-            "timeline": [TimelineEntry(at=DONT_CARE_MOMENT,
+            "timeline": [a_timed_entry(at=DONT_CARE_MOMENT,
                                        who=dont_care_who,
                                        text=f"Formed 1 candidate cause, best first: "
                                             f"{SOME_CANDIDATE_LABEL}",
@@ -2824,7 +2877,7 @@ def test_a_postmortem_line_about_an_earlier_incident_leads_to_its_page() -> None
     with connect_from_env() as conn:
         incident_id = incidents.create(conn, DONT_CARE_ALERT, at=utc_now())
         postmortems.record(conn, incident_id, _a_document_with().model_copy(update={
-            "timeline": [TimelineEntry(at=DONT_CARE_MOMENT,
+            "timeline": [a_timed_entry(at=DONT_CARE_MOMENT,
                                        who=SOME_ACTOR,
                                        text=f"the closest match being incident "
                                             f"{the_earlier_incident}",
@@ -2885,11 +2938,11 @@ def test_a_step_and_a_line_of_the_timeline_show_the_label_they_are_cited_by() ->
     with connect_from_env() as conn:
         incident_id = incidents.create(conn, DONT_CARE_ALERT, at=utc_now())
         postmortems.record(conn, incident_id, _a_document_with(
-            resolution=[ResolutionStep(at=DONT_CARE_MOMENT,
+            resolution=[an_action_step(at=DONT_CARE_MOMENT,
                                        action=dont_care_action, by=SOME_ACTOR,
                                        has_a_way_back=True, outcome=DONT_CARE_WORDS,
                                        label=SOME_STEP_LABEL)],
-            timeline=[TimelineEntry(at=DONT_CARE_MOMENT,
+            timeline=[a_timed_entry(at=DONT_CARE_MOMENT,
                                     who=SOME_ACTOR, text=dont_care_line,
                                     label=SOME_LINE_LABEL)]),
                                     at=utc_now())
@@ -2917,7 +2970,7 @@ def test_a_label_a_check_left_for_a_person_cites_links_to_its_row() -> None:
             action_items=[ActionItem(number=some_item, text=DONT_CARE_WORDS,
                                      type=ActionItemType.PREVENT, owner=None, tracking=None,
                                      status=ActionItemStatus.OPEN)],
-            review=[ReviewCriterion(criterion=DONT_CARE_CRITERION, met=None,
+            review=[a_checked_point(criterion=DONT_CARE_CRITERION, met=None,
                                     because=f"running the proposed fix's tests would "
                                             f"confirm it ({some_item})")]),
                                             at=utc_now())
@@ -2997,7 +3050,7 @@ def test_what_a_deployment_changed_the_root_cause_names_links_to_its_row() -> No
         incident_id = incidents.create(conn, DONT_CARE_ALERT, at=utc_now())
         postmortems.record(conn, incident_id, _a_document_with().model_copy(update={
             "root_cause": f"As {some_label} shows, the categoriser's model went from v1 to v2.",
-            "deployment_changes_read": [CitedEvidence(
+            "deployment_changes_read": [some_evidence(
                 label=some_label,
                 text=f"modified deploy/values-production.yaml\n{some_removed_line}\n"
                      f"  +  model: v2")]
@@ -3027,7 +3080,7 @@ def test_a_diff_and_a_file_as_it_ran_are_set_as_diffs(kind_read: str) -> None:
     with connect_from_env() as conn:
         incident_id = incidents.create(conn, DONT_CARE_ALERT, at=utc_now())
         postmortems.record(conn, incident_id, _a_document_with().model_copy(update={
-            kind_read: [CitedEvidence(label="dont-care", text=DONT_CARE_WORDS)]
+            kind_read: [some_evidence(label="dont-care", text=DONT_CARE_WORDS)]
         }),
         at=utc_now())
 
@@ -3055,7 +3108,7 @@ def test_what_code_fix_read_the_root_cause_names_links_to_its_row() -> None:
         postmortems.record(conn, incident_id, _a_document_with().model_copy(update={
             "root_cause": f"As {some_label} reads the code, v2 meets input it was not built "
                           f"for.",
-            "code_read": [CitedEvidence(label=some_label, text=dont_care_reading)]
+            "code_read": [some_evidence(label=some_label, text=dont_care_reading)]
         }),
         at=utc_now())
 
@@ -3089,7 +3142,7 @@ def test_a_file_as_it_ran_the_root_cause_names_links_to_its_row() -> None:
         postmortems.record(conn, incident_id, _a_document_with().model_copy(update={
             "root_cause": f"As {some_label} shows, the scrape still selects the port named "
                           f"metrics.",
-            "as_it_ran_read": [CitedEvidence(
+            "as_it_ran_read": [some_evidence(
                 label=some_label,
                 text=f"{some_path} at {some_revision[:7]}\nselector:\n  port: metrics",
                 address=where_it_opens, path=some_path)]
@@ -3126,7 +3179,7 @@ def test_a_use_outside_the_patch_the_root_cause_cites_links_to_its_row() -> None
         incident_id = incidents.create(conn, DONT_CARE_ALERT, at=utc_now())
         postmortems.record(conn, incident_id, _a_document_with().model_copy(update={
             "root_cause": f"As {some_label} shows, the reconciliation checks the stored figure.",
-            "uses_outside_read": [CitedEvidence(label=some_label,
+            "uses_outside_read": [some_evidence(label=some_label,
                                                 text=f"{dont_care_where}: {some_use}")]
         }),
         at=utc_now())
@@ -3159,7 +3212,7 @@ def test_a_measurement_of_the_confirmed_cause_the_root_cause_cites_links_to_its_
         incident_id = incidents.create(conn, dont_care_alert, at=utc_now())
         postmortems.record(conn, incident_id, _a_document_with().model_copy(update={
             "root_cause": f"As {some_label} shows, the load outgrew the CPU the service had.",
-            "cause_measured": [CitedEvidence(
+            "cause_measured": [some_evidence(
                 label=some_label,
                 text=f"Requests a minute: 1200 before it began, 4200 on average while it was "
                      f"broken, {some_highest} at its highest.")]
@@ -3215,7 +3268,7 @@ def test_what_code_fix_read_is_shown_in_bold_and_on_its_lines_without_its_marks(
     with connect_from_env() as conn:
         incident_id = incidents.create(conn, DONT_CARE_ALERT, at=utc_now())
         postmortems.record(conn, incident_id, _a_document_with().model_copy(update={
-            "code_read": [CitedEvidence(
+            "code_read": [some_evidence(
                 label=dont_care_label,
                 text=f"**{some_bold}** {some_rest}\n- **{some_bold_item}** an export")]
         }),
@@ -3347,7 +3400,7 @@ def test_a_revision_a_hypothesis_names_opens_its_commit() -> None:
     with connect_from_env() as conn:
         incident_id = incidents.create(conn, DONT_CARE_ALERT, at=utc_now())
         postmortems.record(conn, incident_id, _a_document_with().model_copy(update={
-            "hypotheses": [HypothesisConsidered(
+            "hypotheses": [a_hypothesis_weighed(
                 summary=f"{SOME_REVISION} {some_rest_of_it}", confidence=DONT_CARE_CONFIDENCE,
                 result=DONT_CARE_WORDS, label=SOME_CANDIDATE_LABEL)],
             "changes_read": [_a_deploy_cited(SOME_REVISION, SOME_REPOSITORY)]
@@ -3664,9 +3717,9 @@ def test_a_timeline_row_on_a_new_day_says_its_date() -> None:
     with connect_from_env() as conn:
         incident_id = incidents.create(conn, dont_care_alert, at=utc_now())
         postmortems.record(conn, incident_id, _a_document_with(timeline=[
-            TimelineEntry(at=onset, who=None, text=some_began),
-            TimelineEntry(at=later_that_day, who=None, text=some_went_on),
-            TimelineEntry(at=found, who=None, text=some_was_found)
+            a_timed_entry(at=onset, who=None, text=some_began),
+            a_timed_entry(at=later_that_day, who=None, text=some_went_on),
+            a_timed_entry(at=found, who=None, text=some_was_found)
         ]),
         at=utc_now())
 
@@ -3753,7 +3806,10 @@ def _a_postmortem_recorded_for(conn: psycopg.Connection,
             responders=None,
             tokens_spent=None,
             assumptions=[],
-            leads=leads
+            leads=leads,
+            deploys_reading=ChannelReading.READ,
+            flags_reading=ChannelReading.READ,
+            logs_reading=ChannelReading.READ
         ),
         at=utc_now()
     )
@@ -3851,7 +3907,10 @@ def _a_document_with(timeline: list[TimelineEntry] | None = None,
         trigger=trigger,
         no_trigger=no_trigger,
         impact=impact,
-        detection=detection
+        detection=detection,
+        deploys_reading=ChannelReading.READ,
+        flags_reading=ChannelReading.READ,
+        logs_reading=ChannelReading.READ
     )
 
 

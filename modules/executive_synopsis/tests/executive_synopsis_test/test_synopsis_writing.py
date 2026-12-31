@@ -19,6 +19,7 @@ from executive_synopsis.synopsis_conversation import Overview
 from executive_synopsis.synopsis_prompting import OverviewFacts, Paging
 from executive_synopsis.synopsis_writing import Overviewing, write_executive_synopsis
 from fix_contract import OpenedPullRequest
+from investigation_contract import ChannelReading
 from postmortem_contract import (
     Detection,
     ExecutiveSynopsisDocument,
@@ -230,7 +231,8 @@ def test_the_overview_is_asked_saying_whether_the_memory_went_unread() -> None:
         .when(
             lambda: _the_synopsis_of(_a_postmortem_of_two_seniors().model_copy(
                 update={"detection": Detection(rule=None, alerted_at=dont_care_when,
-                                               onset_at=None, gap=None,
+                                               onset_at=None, gap=None, rule_waits=None,
+                                               rule_wait_unread=False, first_told=None,
                                                memory_unread=True)}), an_overview)
         ) \
         .then(
@@ -300,7 +302,10 @@ def _a_postmortem_of_two_seniors() -> PostmortemDocument:
         engineer_minutes=THEIR_ROW.minutes,
         responders=THEIR_ROW.responders,
         tokens_spent=None,
-        assumptions=[]
+        assumptions=[],
+        deploys_reading=ChannelReading.READ,
+        flags_reading=ChannelReading.READ,
+        logs_reading=ChannelReading.READ
     )
 
 

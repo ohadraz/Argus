@@ -16,6 +16,7 @@ from core.models import Alert, IncidentStatus
 from incident_events import ActionTaken, IncidentEvent, OnsetDetected, StatusChanged
 from incident_record import Backlog, Place
 from incident_record.repository import incidents, postmortems, synopses
+from investigation_contract import ChannelReading
 from narration import NarrationLine
 from postmortem_contract import ExecutiveSynopsisDocument, PostmortemDocument
 
@@ -74,7 +75,10 @@ def _a_postmortem() -> PostmortemDocument:
         responder_titles=[],
         tokens_spent=None,
         assumptions=[],
-        pull_request=None
+        pull_request=None,
+        deploys_reading=ChannelReading.READ,
+        flags_reading=ChannelReading.READ,
+        logs_reading=ChannelReading.READ
     )
 
 

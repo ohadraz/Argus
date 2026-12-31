@@ -17,7 +17,8 @@ from fix_contract import OpenedPullRequest
 from incident_events import MessageUnderstood
 from incident_record import ingest_a_message
 from incident_record.repository import incidents
-from investigation_contract import ChannelReading
+from investigation_contract import ChannelReading, RetrievalChannel
+from mitigation_contract import Verdict
 from postgres import connect_from_env
 from postmortem_contract import (
     ActionItem,
@@ -30,6 +31,7 @@ from postmortem_contract import (
     Detection,
     DetectionLesson,
     DetectionMeasuredFrom,
+    FirstTold,
     HypothesisConsidered,
     Impact,
     ImpactExtent,
@@ -39,10 +41,12 @@ from postmortem_contract import (
     PostmortemLead,
     ResolutionStep,
     ReviewCriterion,
+    RuledOut,
     TimelineEntry,
     TimelineMarker,
     TitleMinutes,
     Trigger,
+    WhatBecame,
     WhyNoTrigger,
 )
 
@@ -134,9 +138,9 @@ class _WhatADocumentHolds(TypedDict, total=False):
     uses_outside_read: list[CitedEvidence]
     cause_measured: list[CitedEvidence]
     fix_branch_read: str | None
-    deploys_reading: ChannelReading | None
-    flags_reading: ChannelReading | None
-    logs_reading: ChannelReading | None
+    deploys_reading: ChannelReading
+    flags_reading: ChannelReading
+    logs_reading: ChannelReading
     review: list[ReviewCriterion]
 
 
@@ -155,7 +159,10 @@ def a_postmortem_document(**fields: Unpack[_WhatADocumentHolds]) -> PostmortemDo
         "engineer_minutes": None,
         "responders": None,
         "tokens_spent": None,
-        "assumptions": []
+        "assumptions": [],
+        "deploys_reading": ChannelReading.NOT_ASKED,
+        "flags_reading": ChannelReading.NOT_ASKED,
+        "logs_reading": ChannelReading.NOT_ASKED
     }
 
     return PostmortemDocument(**(empty | fields))
@@ -237,11 +244,14 @@ def every_section_of_the_template() -> _WhatADocumentHolds:
                     directory_address=f"{repository_address}/tree/{revision}/deploy"))),
         short_reference=revision[:7])
     values_file = "deploy/values-production.yaml"
-    log_message = CitedEvidence(label="G3fa2", text="ZeroDivisionError in monthly_average")
+    log_message = _some_evidence("G3fa2", "ZeroDivisionError in monthly_average")
     hypothesis = HypothesisConsidered(summary="dont care",
                                       confidence=0.8,
-                                      result="confirmed",
-                                      label="C1")
+                                      result=Verdict.CONFIRMED.value,
+                                      label="C1",
+                                      became=WhatBecame(verdict=Verdict.CONFIRMED),
+                                      members=[],
+                                      decided_by=None)
     action_item = ActionItem(number="AI-1",
                              text="dont care",
                              type=ActionItemType.MITIGATE,
@@ -253,7 +263,11 @@ def every_section_of_the_template() -> _WhatADocumentHolds:
         "detection": Detection(alerted_at=onset + gap,
                                rule="HighErrorRate",
                                onset_at=onset,
-                               gap=gap),
+                               gap=gap,
+                               rule_waits=timedelta(minutes=1),
+                               rule_wait_unread=False,
+                               first_told=FirstTold(platform=THE_CHAT_PLATFORM, at=onset + gap),
+                               memory_unread=False),
         "trigger": Trigger(subject="monthly-spend-feature",
                            from_state="off",
                            to_state="on",
@@ -268,8 +282,14 @@ def every_section_of_the_template() -> _WhatADocumentHolds:
                                       by="Argus",
                                       has_a_way_back=True,
                                       outcome="dont care",
-                                      label="M1")],
-        "causal_chain": [ChainStep(text="dont care", cites=[log_message])],
+                                      label="M1",
+                                      came_to="dont care",
+                                      standing="dont care",
+                                      sync_left_off=False,
+                                      left_behind_known=True,
+                                      candidate=hypothesis.label)],
+        "causal_chain": [ChainStep(text="dont care", cites=[log_message], ruled_out=[
+            RuledOut(text="dont care", cites=[log_message], said_by_the_record=False)])],
         "contributing_factors": [ContributingFactor(text="dont care",
                                                     addressed_by=[action_item.number])],
         "hypotheses": [hypothesis],
@@ -286,23 +306,44 @@ def every_section_of_the_template() -> _WhatADocumentHolds:
         "timeline": [TimelineEntry(at=onset,
                                    who="Investigator",
                                    text="dont care",
-                                   marker=TimelineMarker.IMPACT_BEGINS)],
+                                   marker=TimelineMarker.IMPACT_BEGINS,
+                                   kind="dont-care",
+                                   channel=RetrievalChannel.CHANGES,
+                                   rules_out="dont care",
+                                   may_rule_out=True,
+                                   put_back="dont care")],
         "changes_read": [deploy],
         "log_messages_read": [log_message],
-        "deployment_changes_read": [CitedEvidence(label="D1",
-                                                  text=f"modified {values_file}\n"
-                                                       "  -  model: v1\n"
-                                                       "  +  model: v2")],
-        "code_read": [CitedEvidence(label="F1", text="dont care")],
-        "as_it_ran_read": [CitedEvidence(label="R1", text="dont care")],
-        "uses_outside_read": [CitedEvidence(label="U1", text="dont care")],
-        "cause_measured": [CitedEvidence(label="K1", text="dont care")],
-        "review": [ReviewCriterion(criterion="dont care", met=True),
-                   ReviewCriterion(criterion="dont care either", met=None)],
-        "impact": Impact(duration=timedelta(minutes=47),
-                         extent=ImpactExtent.AT_LEAST,
-                         peak_error_rate=0.42)
+        "deployment_changes_read": [_some_evidence("D1", f"modified {values_file}\n"
+                                                         "  -  model: v1\n"
+                                                         "  +  model: v2")],
+        "code_read": [_some_evidence("F1", "dont care")],
+        "as_it_ran_read": [_some_evidence("R1", "dont care")],
+        "uses_outside_read": [_some_evidence("U1", "dont care")],
+        "cause_measured": [_some_evidence("K1", "dont care")],
+        "review": [ReviewCriterion(criterion="dont care", met=True, because=None),
+                   ReviewCriterion(criterion="dont care either", met=None,
+                                   because="dont care")],
+        "impact": an_impact_with_no_gap_in_the_metrics()
     }
+
+
+def an_impact_with_no_gap_in_the_metrics() -> Impact:
+    """How long some incident lasted and how bad it got, with nothing else measured and no
+    stretch the metrics missed."""
+    return Impact(duration=timedelta(minutes=47),
+                  extent=ImpactExtent.AT_LEAST,
+                  peak_error_rate=0.42,
+                  error_rates=None,
+                  rule_series_harm=None,
+                  latency_harm=[],
+                  logs_in_the_gap=None,
+                  metrics_read=True)
+
+
+def _some_evidence(label: str, text: str) -> CitedEvidence:
+    """A piece of evidence with nowhere to open it."""
+    return CitedEvidence(label=label, text=text, address=None)
 
 
 def a_lead_weighed_as(standing: Standing | None, effect: str | None) -> PostmortemLead:

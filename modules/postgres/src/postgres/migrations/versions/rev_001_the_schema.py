@@ -580,11 +580,10 @@ CREATE TABLE IF NOT EXISTS postmortem (
     -- What came of reading the deploys, the flags and the logs - read, only
     -- changes made since Argus first acted (the flags alone), not asked, or
     -- asked with no answer.
-    -- What an empty list of each cannot say. Null on a document written
-    -- before they were carried.
-    deploys_reading TEXT,
-    flags_reading TEXT,
-    logs_reading TEXT,
+    -- What an empty list of each cannot say.
+    deploys_reading TEXT NOT NULL,
+    flags_reading TEXT NOT NULL,
+    logs_reading TEXT NOT NULL,
     executive_summary TEXT,
     -- Google's five review criteria, each met, unmet, or left for a person.
     -- Never null: a document is always reviewed against all five.

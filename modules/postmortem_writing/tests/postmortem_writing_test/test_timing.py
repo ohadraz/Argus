@@ -9,11 +9,12 @@ import pytest
 from argus_testkit import Scenario, the_answer_was
 from core import parse_iso
 from grounded_writing import Figure
-from postmortem_contract import Lessons, TimelineEntry
+from postmortem_contract import Lessons
 from postmortem_writing.answer import SubmittedPostmortem
 from postmortem_writing.figures import ALERT_RAISED_FIGURE
 from postmortem_writing.timing import with_each_moment_timed
 
+from postmortem_writing_test.framework.sections import a_timed_entry
 from postmortem_writing_test.framework.telling import lowered
 
 # The labels of a row of the walk after the alert, one Argus said, and a
@@ -55,9 +56,9 @@ SOME_ITEM_LEFT_AS_WRITTEN = "Argus read the flag provider's history."
 
 # The timeline's own rows, each as the brief and the page say it.
 SOME_ROWS = {
-    SOME_RESTART: TimelineEntry(at=DONT_CARE_AT, who=MITIGATION, text=RESTARTED),
-    SOME_READ: TimelineEntry(at=DONT_CARE_AT, who=ARGUS, text=READ_THE_FLAGS),
-    SOME_MESSAGE: TimelineEntry(at=DONT_CARE_AT, who=A_PERSON, outside_the_walk=True,
+    SOME_RESTART: a_timed_entry(at=DONT_CARE_AT, who=MITIGATION, text=RESTARTED),
+    SOME_READ: a_timed_entry(at=DONT_CARE_AT, who=ARGUS, text=READ_THE_FLAGS),
+    SOME_MESSAGE: a_timed_entry(at=DONT_CARE_AT, who=A_PERSON, outside_the_walk=True,
                                 text=WROTE_IN_THE_THREAD)
 }
 
@@ -137,7 +138,7 @@ def test_an_item_timed_by_a_refuted_verdict_says_only_what_its_undo_did() -> Non
     # went_wrong item faulting that verdict, so the page praised and faulted
     # one thing.
     some_put_back = "monthly-spend-feature was put back ON"
-    a_refuted_verdict = TimelineEntry(at=DONT_CARE_AT, who=MITIGATION,
+    a_refuted_verdict = a_timed_entry(at=DONT_CARE_AT, who=MITIGATION,
                                       text=f"{JUDGED_REFUTED} - {some_put_back}",
                                       put_back=some_put_back)
 

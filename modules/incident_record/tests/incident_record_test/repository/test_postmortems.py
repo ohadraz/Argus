@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime
 from typing import Any
 
 import psycopg
@@ -25,7 +25,6 @@ from investigation_contract import ChannelReading
 from postgres import connect_from_env
 from postmortem_contract import (
     Impact,
-    ImpactExtent,
     LogsInTheGap,
     Postmortem,
     PostmortemDocument,
@@ -40,6 +39,7 @@ from incident_record_test.framework.builders import (
     a_lead_weighed_as,
     a_postmortem_document,
     a_postmortem_document_with_every_field,
+    an_impact_with_no_gap_in_the_metrics,
     an_incident_created_for,
     an_opened_pull_request,
     every_section_of_the_template,
@@ -60,9 +60,7 @@ NARROWED_TO_NOTHING: list[str] = []
 # How long the service was broken and how badly, where the metrics never
 # stopped: no gap in the logs to say anything of. Built as the module loads,
 # since a case below is parametrized by it.
-AN_IMPACT_WITH_NO_GAP_IN_THE_METRICS = Impact(duration=timedelta(minutes=47),
-                                              extent=ImpactExtent.AT_LEAST,
-                                              peak_error_rate=0.42)
+AN_IMPACT_WITH_NO_GAP_IN_THE_METRICS = an_impact_with_no_gap_in_the_metrics()
 
 
 @pytest.mark.integration
@@ -635,7 +633,7 @@ def _its_gap_was_narrowed_to(expected: list[str]) -> Assertion[Postmortem | None
         gap = (stored.impact.logs_in_the_gap
                if stored is not None and stored.impact is not None else None)
 
-        if gap is None:
+        if not isinstance(gap, LogsInTheGap):
             raise AssertionError("Expected the postmortem's impact to carry a gap in the "
                                  f"logs, got [{stored}].")
 

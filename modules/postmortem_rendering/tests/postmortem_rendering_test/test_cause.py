@@ -12,7 +12,8 @@ from collections.abc import Mapping
 
 import pytest
 from argus_testkit import Assertion, Scenario, the_answer_was
-from postmortem_contract import ChainStep, CitedEvidence, ContributingFactor, RuledOut
+from core.stored import NOT_RECORDED
+from postmortem_contract import ContributingFactor
 from postmortem_rendering.cause import (
     CauseSection,
     ChainLink,
@@ -23,6 +24,7 @@ from postmortem_rendering.cause import (
 from postmortem_rendering.lines import Line, Role, Run
 
 from postmortem_rendering_test.framework.builders import a_postmortem
+from postmortem_rendering_test.framework.sections import a_chain_step, a_ruling, some_evidence
 
 # What the rows of a document say, for a case about something else.
 DONT_CARE_ROWS: Mapping[str, Line] = {}
@@ -62,11 +64,11 @@ def test_the_chain_starts_at_the_symptom_and_asks_why_of_each_step_with_its_evid
     Scenario() \
         .given(
             some_postmortem := a_postmortem(causal_chain=[
-                ChainStep(text="account pages failed",
-                          cites=[CitedEvidence(label="T1", text="as briefed")]),
-                ChainStep(text="the monthly average divided by zero",
-                          cites=[CitedEvidence(label="G3fa2", text="as briefed"),
-                                 CitedEvidence(label="P1", text="as briefed")])]),
+                a_chain_step(text="account pages failed",
+                             cites=[some_evidence(label="T1", text="as briefed")]),
+                a_chain_step(text="the monthly average divided by zero",
+                             cites=[some_evidence(label="G3fa2", text="as briefed"),
+                                    some_evidence(label="P1", text="as briefed")])]),
             some_rows := {"T1": Line(runs=(Run(text="500s on /account"),)),
                           "G3fa2": Line(runs=(Run(text="ZeroDivisionError"),)),
                           "P1": Line(runs=(Run(text="no items this month"),))}
@@ -94,13 +96,13 @@ def test_a_row_cited_again_down_the_chain_is_said_there_by_its_label_alone() -> 
     Scenario() \
         .given(
             some_postmortem := a_postmortem(causal_chain=[
-                ChainStep(text="dont care",
-                          cites=[CitedEvidence(label="AL1", text="as briefed")]),
-                ChainStep(text="dont care",
-                          cites=[CitedEvidence(label="AL1", text="as briefed")],
-                          ruled_out=[RuledOut(text="dont care",
-                                              cites=[CitedEvidence(label="AL1",
-                                                                   text="as briefed")])])]),
+                a_chain_step(text="dont care",
+                             cites=[some_evidence(label="AL1", text="as briefed")]),
+                a_chain_step(text="dont care",
+                             cites=[some_evidence(label="AL1", text="as briefed")],
+                             ruled_out=[a_ruling(text="dont care",
+                                                 cites=[some_evidence(label="AL1",
+                                                                      text="as briefed")])])]),
             some_rows := {"AL1": Line(runs=(Run(text="240 of 240 totals are off"),))}
         ) \
         .when(
@@ -122,8 +124,8 @@ def test_a_cited_label_with_no_row_keeps_the_words_it_was_briefed_in() -> None:
     Scenario() \
         .given(
             some_postmortem := a_postmortem(causal_chain=[
-                ChainStep(text="dont care",
-                          cites=[CitedEvidence(label="E9", text="as briefed")])])
+                a_chain_step(text="dont care",
+                             cites=[some_evidence(label="E9", text="as briefed")])])
         ) \
         .when(
             lambda: the_cause(some_postmortem, {}).chain[0].evidence
@@ -140,8 +142,8 @@ def test_a_row_said_whole_above_the_chain_is_cited_in_it_by_its_label_alone() ->
     Scenario() \
         .given(
             some_postmortem := a_postmortem(causal_chain=[
-                ChainStep(text="dont care",
-                          cites=[CitedEvidence(label="AL1", text="as briefed")])]),
+                a_chain_step(text="dont care",
+                             cites=[some_evidence(label="AL1", text="as briefed")])]),
             some_rows := {"AL1": Line(runs=(Run(text="240 of 240 totals are off"),))}
         ) \
         .when(
@@ -159,10 +161,10 @@ def test_a_label_with_no_row_cited_again_keeps_its_words_there_too() -> None:
     Scenario() \
         .given(
             some_postmortem := a_postmortem(causal_chain=[
-                ChainStep(text="dont care",
-                          cites=[CitedEvidence(label="E9", text="as briefed")]),
-                ChainStep(text="dont care",
-                          cites=[CitedEvidence(label="E9", text="as briefed")])])
+                a_chain_step(text="dont care",
+                             cites=[some_evidence(label="E9", text="as briefed")]),
+                a_chain_step(text="dont care",
+                             cites=[some_evidence(label="E9", text="as briefed")])])
         ) \
         .when(
             lambda: the_cause(some_postmortem, {}).chain[1].evidence
@@ -179,10 +181,10 @@ def test_what_a_step_ruled_out_is_said_under_it_with_what_ruled_it_out() -> None
     Scenario() \
         .given(
             some_postmortem := a_postmortem(causal_chain=[
-                ChainStep(text="dont care", cites=[],
-                          ruled_out=[RuledOut(text="the earlier deploy",
-                                              cites=[CitedEvidence(label="T5",
-                                                                   text="as briefed")])])]),
+                a_chain_step(text="dont care", cites=[],
+                             ruled_out=[a_ruling(text="the earlier deploy",
+                                                 cites=[some_evidence(label="T5",
+                                                                      text="as briefed")])])]),
             some_rows := {"T5": Line(runs=(Run(text="metrics read healthy"),))}
         ) \
         .when(
@@ -208,11 +210,11 @@ def test_a_rule_out_the_record_says_cites_its_rows_by_label_alone() -> None:
     Scenario() \
         .given(
             some_postmortem := a_postmortem(causal_chain=[
-                ChainStep(text=dont_care_step, cites=[],
-                          ruled_out=[RuledOut(text=some_claim,
-                                              cites=[CitedEvidence(label=some_label,
-                                                                   text=dont_care_briefed_as)],
-                                              said_by_the_record=True)])]),
+                a_chain_step(text=dont_care_step, cites=[],
+                             ruled_out=[a_ruling(text=some_claim,
+                                                 cites=[some_evidence(label=some_label,
+                                                                      text=dont_care_briefed_as)],
+                                                 said_by_the_record=True)])]),
             some_rows := {some_label: Line(runs=(Run(text=dont_care_row_says),))}
         ) \
         .when(
@@ -228,7 +230,7 @@ def test_a_rule_out_the_record_says_cites_its_rows_by_label_alone() -> None:
 def test_a_step_that_ruled_nothing_out_says_nothing_of_it() -> None:
     Scenario() \
         .given(
-            some_postmortem := a_postmortem(causal_chain=[ChainStep(text="dont care", cites=[])])
+            some_postmortem := a_postmortem(causal_chain=[a_chain_step(text="dont care", cites=[])])
         ) \
         .when(
             lambda: the_cause(some_postmortem, DONT_CARE_ROWS).chain[0].ruled_out
@@ -267,7 +269,7 @@ def test_no_chain_says_none_was_written() -> None:
 def test_a_chain_written_says_nothing_of_its_absence() -> None:
     Scenario() \
         .given(
-            some_postmortem := a_postmortem(causal_chain=[ChainStep(text="dont care", cites=[])])
+            some_postmortem := a_postmortem(causal_chain=[a_chain_step(text="dont care", cites=[])])
         ) \
         .when(
             lambda: the_cause(some_postmortem, DONT_CARE_ROWS).chain_absent
@@ -319,6 +321,41 @@ def test_no_factors_says_none_were_named() -> None:
         ) \
         .then(
             the_answer_was("No contributing factors were named."))
+
+
+@pytest.mark.unit
+def test_a_step_that_never_recorded_what_it_ruled_out_shows_nothing_ruled_out() -> None:
+    Scenario() \
+        .given(
+            some_postmortem := a_postmortem(causal_chain=[
+                a_chain_step(text="dont care", cites=[], ruled_out=NOT_RECORDED)])
+        ) \
+        .when(
+            lambda: the_cause(some_postmortem, DONT_CARE_ROWS).chain[0].ruled_out
+        ) \
+        .then(
+            the_answer_was(()))
+
+
+@pytest.mark.unit
+def test_a_rule_out_that_never_recorded_whose_words_it_is_in_cites_its_rows_whole() -> None:
+    # Whether the record or the model said it is not known, and only a claim the
+    # record said has its rows' own words in it already.
+    Scenario() \
+        .given(
+            some_postmortem := a_postmortem(causal_chain=[
+                a_chain_step(text="dont care", cites=[],
+                             ruled_out=[a_ruling(text="the earlier deploy",
+                                                 cites=[some_evidence(label="T5",
+                                                                      text="as briefed")],
+                                                 said_by_the_record=NOT_RECORDED)])]),
+            some_rows := {"T5": Line(runs=(Run(text="metrics read healthy"),))}
+        ) \
+        .when(
+            lambda: the_cause(some_postmortem, some_rows).chain[0].ruled_out[0].evidence
+        ) \
+        .then(
+            the_answer_was((_cited("T5", "metrics read healthy"),)))
 
 
 def _cited(label: str, *said: str) -> Line:

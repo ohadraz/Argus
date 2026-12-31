@@ -11,9 +11,9 @@ from datetime import UTC, date, datetime, timedelta
 
 import pytest
 from argus_testkit import Assertion, Scenario, the_answer_was
+from core.stored import NOT_RECORDED
 from fix_contract import OpenedPullRequest
 from mitigation_contract import Refusal
-from postmortem_contract import ResolutionStep, TimelineEntry
 from postmortem_rendering.actions_taken import (
     ActionsTakenSection,
     StepRow,
@@ -24,6 +24,7 @@ from postmortem_rendering.lines import Line, Role, Run
 from postmortem_rendering.resolution import ReportedResolution
 
 from postmortem_rendering_test.framework.builders import a_postmortem
+from postmortem_rendering_test.framework.sections import a_timed_entry, an_action_step
 
 SOME_MOMENT = datetime(2026, 10, 11, 14, 8, 30, tzinfo=UTC)
 SOME_FIX = OpenedPullRequest(number=7, url="https://github.com/acme/shop/pull/7",
@@ -35,7 +36,7 @@ def test_each_action_is_a_row_saying_when_what_who_whether_it_undoes_and_what_it
     Scenario() \
         .given(
             some_postmortem := a_postmortem(resolution=[
-                ResolutionStep(at=SOME_MOMENT, action="turned monthly-spend-feature off",
+                an_action_step(at=SOME_MOMENT, action="turned monthly-spend-feature off",
                                by="Argus", has_a_way_back=True,
                                outcome="recovered, still in place", label="M1")])
         ) \
@@ -58,7 +59,7 @@ def test_an_action_says_the_candidate_it_was_for_citing_that_candidate_s_row() -
     Scenario() \
         .given(
             some_postmortem := a_postmortem(resolution=[
-                ResolutionStep(at=SOME_MOMENT, action="Did not roll back io-shop",
+                an_action_step(at=SOME_MOMENT, action="Did not roll back io-shop",
                                by="Argus", has_a_way_back=False,
                                outcome="escalated, nothing was changed", label="M1",
                                candidate="C3")])
@@ -79,7 +80,7 @@ def test_a_refusal_cites_the_candidate_its_words_name() -> None:
     Scenario() \
         .given(
             some_postmortem := a_postmortem(resolution=[
-                ResolutionStep(at=SOME_MOMENT, action="Refused to act on C3 - some reason",
+                an_action_step(at=SOME_MOMENT, action="Refused to act on C3 - some reason",
                                by="Argus", has_a_way_back=False, outcome="not taken",
                                label=None, refused=Refusal.WOULD_UNDO_A_MEANT_CHANGE,
                                candidate="C3")])
@@ -99,7 +100,7 @@ def test_an_action_taken_on_the_minute_says_its_time_to_the_minute() -> None:
     Scenario() \
         .given(
             some_postmortem := a_postmortem(resolution=[
-                ResolutionStep(at=SOME_MOMENT.replace(second=0), action="dont care",
+                an_action_step(at=SOME_MOMENT.replace(second=0), action="dont care",
                                by="Argus", has_a_way_back=True, outcome="dont care",
                                label="M1")])
         ) \
@@ -119,7 +120,7 @@ def test_an_action_that_left_automatic_sync_off_says_so_in_its_row_alone() -> No
     Scenario() \
         .given(
             some_postmortem := a_postmortem(resolution=[
-                ResolutionStep(at=SOME_MOMENT, action="rolled back io-shop", by="Argus",
+                an_action_step(at=SOME_MOMENT, action="rolled back io-shop", by="Argus",
                                has_a_way_back=True, outcome="confirmed, still in place",
                                label="M1", sync_left_off=True)])
         ) \
@@ -139,7 +140,7 @@ def test_an_action_with_nothing_to_put_back_says_so() -> None:
     Scenario() \
         .given(
             some_postmortem := a_postmortem(resolution=[
-                ResolutionStep(at=SOME_MOMENT, action="dont care", by="dont care",
+                an_action_step(at=SOME_MOMENT, action="dont care", by="dont care",
                                has_a_way_back=False, outcome="dont care", label="M1")])
         ) \
         .when(
@@ -156,7 +157,7 @@ def test_an_action_with_nothing_to_put_back_does_not_say_it_again_in_its_outcome
     Scenario() \
         .given(
             some_postmortem := a_postmortem(resolution=[
-                ResolutionStep(at=SOME_MOMENT, action="restarted io-pricing", by="Argus",
+                an_action_step(at=SOME_MOMENT, action="restarted io-pricing", by="Argus",
                                has_a_way_back=False,
                                outcome="confirmed, nothing to put back",
                                came_to="confirmed", standing="nothing to put back",
@@ -177,7 +178,7 @@ def test_a_standing_its_kind_does_not_say_is_kept_in_its_outcome() -> None:
     Scenario() \
         .given(
             some_postmortem := a_postmortem(resolution=[
-                ResolutionStep(at=SOME_MOMENT, action="dont care", by="Argus",
+                an_action_step(at=SOME_MOMENT, action="dont care", by="Argus",
                                has_a_way_back=False,
                                outcome="escalated, nothing was changed",
                                came_to="escalated", standing="nothing was changed",
@@ -197,7 +198,7 @@ def test_a_refusal_s_outcome_is_what_it_came_to_alone() -> None:
     Scenario() \
         .given(
             some_postmortem := a_postmortem(resolution=[
-                ResolutionStep(at=SOME_MOMENT, action="Refused to act - some reason",
+                an_action_step(at=SOME_MOMENT, action="Refused to act - some reason",
                                by="Argus", has_a_way_back=False, outcome="not taken",
                                came_to="not taken", standing=None, label=None,
                                refused=Refusal.WOULD_UNDO_A_MEANT_CHANGE)])
@@ -215,7 +216,7 @@ def test_a_step_written_before_its_parts_were_carried_shows_its_outcome_as_writt
     Scenario() \
         .given(
             some_postmortem := a_postmortem(resolution=[
-                ResolutionStep(at=SOME_MOMENT, action="dont care", by="Argus",
+                an_action_step(at=SOME_MOMENT, action="dont care", by="Argus",
                                has_a_way_back=False,
                                outcome="confirmed, nothing to put back", label="M1")])
         ) \
@@ -234,7 +235,7 @@ def test_an_action_nobody_can_account_for_is_not_said_to_leave_nothing_to_put_ba
     Scenario() \
         .given(
             some_postmortem := a_postmortem(resolution=[
-                ResolutionStep(at=SOME_MOMENT, action="dont care", by="dont care",
+                an_action_step(at=SOME_MOMENT, action="dont care", by="dont care",
                                has_a_way_back=False, left_behind_known=False,
                                outcome="escalated, not known whether anything was changed",
                                label="M1")])
@@ -265,9 +266,9 @@ def test_the_proposed_fix_is_a_row_of_its_own_dated_by_the_line_that_proposed_it
         .given(
             some_postmortem := a_postmortem(
                 pull_request=SOME_FIX,
-                timeline=[TimelineEntry(at=SOME_MOMENT - timedelta(minutes=30),
+                timeline=[a_timed_entry(at=SOME_MOMENT - timedelta(minutes=30),
                                         who="dont care", text="dont care"),
-                          TimelineEntry(at=SOME_MOMENT, who="Code-Fix Agent",
+                          a_timed_entry(at=SOME_MOMENT, who="Code-Fix Agent",
                                         text="proposed a fix")])
         ) \
         .when(
@@ -307,11 +308,11 @@ def test_an_action_and_the_fix_say_their_day_where_it_is_not_the_head_s(
     Scenario() \
         .given(
             some_postmortem := a_postmortem(
-                resolution=[ResolutionStep(at=SOME_MOMENT, action="dont care", by="dont care",
+                resolution=[an_action_step(at=SOME_MOMENT, action="dont care", by="dont care",
                                            has_a_way_back=True, outcome="dont care",
                                            label="M1")],
                 pull_request=SOME_FIX,
-                timeline=[TimelineEntry(at=SOME_MOMENT, who="Code-Fix Agent",
+                timeline=[a_timed_entry(at=SOME_MOMENT, who="Code-Fix Agent",
                                         text="proposed a fix")])
         ) \
         .when(
@@ -404,6 +405,48 @@ def test_an_incident_only_a_person_ended_is_not_one_where_nothing_was_done() -> 
         ) \
         .then(
             the_answer_was(None))
+
+
+@pytest.mark.unit
+def test_an_action_that_recorded_its_outcome_alone_shows_it_whole_and_nothing_more() -> None:
+    # Which candidate it was for, whether its outcome is two halves and whether it
+    # left the sync off are not known, and none of them is made up.
+    Scenario() \
+        .given(
+            some_postmortem := a_postmortem(resolution=[
+                an_action_step(at=SOME_MOMENT, action="turned monthly-spend-feature off",
+                               by="Argus", has_a_way_back=True,
+                               outcome="recovered, still in place", label="M1",
+                               came_to=NOT_RECORDED, standing=NOT_RECORDED,
+                               sync_left_off=NOT_RECORDED, candidate=NOT_RECORDED)])
+        ) \
+        .when(
+            lambda: the_actions_taken(some_postmortem, resolution=None, day=None).steps
+        ) \
+        .then(
+            the_answer_was((StepRow(label="M1", at="14:08:30",
+                                    action=Line(runs=(Run(
+                                        text="turned monthly-spend-feature off"),)),
+                                    by="Argus", kind="can be put back",
+                                    outcome="recovered, still in place", sync_left_off=False,
+                                    came_to=None, standing=None),)))
+
+
+@pytest.mark.unit
+def test_an_action_that_never_recorded_whether_what_it_left_is_known_is_said_as_known() -> None:
+    # A document from before a step could say so claimed it of every step it has.
+    Scenario() \
+        .given(
+            some_postmortem := a_postmortem(resolution=[
+                an_action_step(at=SOME_MOMENT, action="dont care", by="dont care",
+                               has_a_way_back=False, outcome="dont care", label="M1",
+                               left_behind_known=NOT_RECORDED)])
+        ) \
+        .when(
+            lambda: the_actions_taken(some_postmortem, resolution=None, day=None).steps[0].kind
+        ) \
+        .then(
+            the_answer_was("nothing to put back"))
 
 
 def _the_times_said_are(expected: list[str]) -> Assertion[ActionsTakenSection]:

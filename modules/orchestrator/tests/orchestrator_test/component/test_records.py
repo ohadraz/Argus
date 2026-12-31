@@ -56,7 +56,7 @@ from incident_record.repository import (
     synopses,
     taken_actions,
 )
-from investigation_contract import Hypothesis
+from investigation_contract import ChannelReading, Hypothesis
 from mitigation_contract import (
     REVERT_FEATURE_FLAG,
     ActionIdentity,
@@ -625,7 +625,10 @@ def _a_document_saying(cause: str, summary: str) -> PostmortemDocument:
         engineer_minutes=None,
         responders=None,
         tokens_spent=None,
-        assumptions=[]
+        assumptions=[],
+        deploys_reading=ChannelReading.READ,
+        flags_reading=ChannelReading.READ,
+        logs_reading=ChannelReading.READ
     )
 
 

@@ -7,6 +7,7 @@ from __future__ import annotations
 
 from typing import Final, Literal
 
+from core.stored import known
 from postmortem_contract import PostmortemDocument
 from pydantic import BaseModel, ConfigDict
 
@@ -59,8 +60,8 @@ def the_review(postmortem: PostmortemDocument) -> ReviewSection:
                            mark=_OPEN if check.met is None else (_TICK if check.met else _CROSS),
                            meaning=(_FOR_A_PERSON if check.met is None
                                     else ("met" if check.met else "not met")),
-                           because=(Line(runs=(Run(text=check.because, role=Role.PROSE),))
-                                    if check.because else None))
+                           because=(Line(runs=(Run(text=because, role=Role.PROSE),))
+                                    if (because := known(check.because)) else None))
                  for check in postmortem.review)
 
     return ReviewSection(rows=rows, absent=None if rows else "Not reviewed.")

@@ -477,17 +477,17 @@ def test_each_reason_a_confirmed_cause_has_no_trigger_is_said_as_its_own_sentenc
     (ChannelReading.NOT_ASKED, ChannelReading.UNANSWERED,
      "C1 was confirmed; no change Argus read was matched to it. Argus did not read the "
      "deploys, and asked for the flag history and got no answer."),
-    (None, None,
+    (ChannelReading.READ, ChannelReading.READ,
      "C1 was confirmed; no change Argus read was matched to it.")
 ])
 def test_a_cause_with_changes_unread_says_which_and_how_beside_no_change_matched(
-    deploys: ChannelReading | None,
-    flags: ChannelReading | None,
+    deploys: ChannelReading,
+    flags: ChannelReading,
     expected: str
 ) -> None:
     # Two facts and no "so": a flag cannot be in the deploys, and the unread
-    # channel is not why nothing was tied to it. A document carrying no
-    # readings says the first alone.
+    # channel is not why nothing was tied to it. With both kinds read, the
+    # first is said alone.
     Scenario() \
         .given(
             some_postmortem := a_postmortem(

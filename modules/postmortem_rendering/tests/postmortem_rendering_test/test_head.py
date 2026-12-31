@@ -14,6 +14,7 @@ from datetime import UTC, date, datetime, timedelta
 
 import pytest
 from argus_testkit import Assertion, Scenario, the_answer_was
+from core.stored import NOT_RECORDED
 from evidence_contract import ChangeKind
 from fix_contract import OpenedPullRequest
 from mitigation_contract import Refusal
@@ -23,10 +24,7 @@ from postmortem_contract import (
     ActionItemType,
     Detection,
     FirstTold,
-    Impact,
     ImpactExtent,
-    ResolutionStep,
-    ReviewCriterion,
     TimelineMarker,
     Trigger,
 )
@@ -40,6 +38,12 @@ from postmortem_rendering_test.framework.builders import (
     a_marker,
     a_postmortem,
     an_alert,
+)
+from postmortem_rendering_test.framework.sections import (
+    a_checked_point,
+    a_detection,
+    an_action_step,
+    an_impact,
 )
 
 # The chat platform's name, as its adapter gives it - what a reader is
@@ -244,6 +248,21 @@ def test_an_incident_argus_never_posted_about_has_no_row_for_it() -> None:
 
 
 @pytest.mark.unit
+def test_an_incident_that_never_recorded_whether_argus_posted_has_no_row_for_it() -> None:
+    Scenario() \
+        .given(
+            some_postmortem := a_postmortem(
+                detection=a_detection(alerted_at=SOME_ONSET, rule=None, onset_at=None, gap=None,
+                                      first_told=NOT_RECORDED))
+        ) \
+        .when(
+            lambda: a_head(some_postmortem, an_alert(), resolution=None)
+        ) \
+        .then(
+            _has_no_first_told_row())
+
+
+@pytest.mark.unit
 def test_the_head_names_the_incident_by_its_alert_and_service() -> None:
     Scenario() \
         .given(
@@ -338,9 +357,9 @@ def test_an_incident_never_back_to_normal_says_by_when_it_was_not() -> None:
         .given(
             some_postmortem := a_postmortem(
                 timeline=[a_marker(TimelineMarker.IMPACT_BEGINS, SOME_ONSET)],
-                impact=Impact(duration=timedelta(minutes=30),
-                              extent=ImpactExtent.AT_LEAST,
-                              peak_error_rate=None))
+                impact=an_impact(duration=timedelta(minutes=30),
+                                 extent=ImpactExtent.AT_LEAST,
+                                 peak_error_rate=None))
         ) \
         .when(
             lambda: a_head(some_postmortem, an_alert(), resolution=None).date
@@ -371,8 +390,8 @@ def test_an_incident_whose_metrics_stopped_is_dated_from_where_they_stopped() ->
         .given(
             some_postmortem := a_postmortem(
                 timeline=[a_marker(TimelineMarker.METRICS_STOP, SOME_ONSET)],
-                impact=Impact(duration=DONT_CARE_DURATION, extent=ImpactExtent.METRICS_MISSING,
-                              peak_error_rate=None))
+                impact=an_impact(duration=DONT_CARE_DURATION, extent=ImpactExtent.METRICS_MISSING,
+                                 peak_error_rate=None))
         ) \
         .when(
             lambda: a_head(some_postmortem, an_alert(), resolution=None).date
@@ -392,8 +411,8 @@ def test_metrics_that_resumed_without_the_service_back_are_missing_until_they_re
         .given(
             some_postmortem := a_postmortem(
                 timeline=[a_marker(TimelineMarker.METRICS_STOP, SOME_ONSET)],
-                impact=Impact(duration=some_stretch, extent=ImpactExtent.METRICS_RESUMED,
-                              peak_error_rate=None))
+                impact=an_impact(duration=some_stretch, extent=ImpactExtent.METRICS_RESUMED,
+                                 peak_error_rate=None))
         ) \
         .when(
             lambda: a_head(some_postmortem, an_alert(), resolution=None).date
@@ -410,10 +429,10 @@ def test_an_incident_with_no_onset_whose_metrics_stopped_says_both() -> None:
     Scenario() \
         .given(
             some_postmortem := a_postmortem(
-                detection=Detection(alerted_at=SOME_ONSET, rule="dont care", onset_at=None,
-                                    gap=None),
-                impact=Impact(duration=DONT_CARE_DURATION, extent=ImpactExtent.METRICS_MISSING,
-                              peak_error_rate=None))
+                detection=a_detection(alerted_at=SOME_ONSET, rule="dont care", onset_at=None,
+                                      gap=None),
+                impact=an_impact(duration=DONT_CARE_DURATION, extent=ImpactExtent.METRICS_MISSING,
+                                 peak_error_rate=None))
         ) \
         .when(
             lambda: a_head(some_postmortem, an_alert(), resolution=None).date
@@ -440,7 +459,7 @@ def test_an_incident_that_ended_with_its_metrics_missing_says_until_then_only_wh
             some_postmortem := a_postmortem(
                 timeline=[a_marker(TimelineMarker.METRICS_STOP, SOME_ONSET),
                           a_marker(TimelineMarker.IMPACT_ENDS, SOME_ONSET + some_stretch)],
-                impact=Impact(duration=some_stretch, extent=extent, peak_error_rate=None))
+                impact=an_impact(duration=some_stretch, extent=extent, peak_error_rate=None))
         ) \
         .when(
             lambda: a_head(some_postmortem, an_alert(), resolution=None).date
@@ -469,7 +488,7 @@ def test_an_incident_with_no_onset_is_dated_by_its_alert() -> None:
     # as the write-up dates the incident.
     Scenario() \
         .given(
-            some_postmortem := a_postmortem(timeline=[], detection=Detection(
+            some_postmortem := a_postmortem(timeline=[], detection=a_detection(
                 alerted_at=SOME_ONSET, rule="dont care", onset_at=None, gap=None))
         ) \
         .when(
@@ -487,8 +506,8 @@ def test_a_disproven_alarm_is_dated_by_its_alert_and_when_argus_closed_it() -> N
         .given(
             some_postmortem := a_postmortem(
                 timeline=[], disproven_at=SOME_ONSET + timedelta(seconds=5),
-                detection=Detection(alerted_at=SOME_ONSET, rule="dont care", onset_at=None,
-                                    gap=None))
+                detection=a_detection(alerted_at=SOME_ONSET, rule="dont care", onset_at=None,
+                                      gap=None))
         ) \
         .when(
             lambda: a_head(some_postmortem, an_alert(), resolution=None).date
@@ -504,9 +523,9 @@ def test_an_incident_is_dated_by_its_onset_s_day() -> None:
         .given(
             some_postmortem := a_postmortem(
                 timeline=[a_marker(TimelineMarker.IMPACT_BEGINS, SOME_ONSET)],
-                detection=Detection(alerted_at=SOME_ONSET + timedelta(hours=11),
-                                    rule="dont care", onset_at=SOME_ONSET,
-                                    gap=timedelta(hours=11)))
+                detection=a_detection(alerted_at=SOME_ONSET + timedelta(hours=11),
+                                      rule="dont care", onset_at=SOME_ONSET,
+                                      gap=timedelta(hours=11)))
         ) \
         .when(
             lambda: the_day_it_is_dated_by(some_postmortem)
@@ -521,7 +540,7 @@ def test_an_incident_with_no_onset_is_dated_by_its_alert_s_day() -> None:
     # so with no onset it is the alert's day, which the head then says.
     Scenario() \
         .given(
-            some_postmortem := a_postmortem(timeline=[], detection=Detection(
+            some_postmortem := a_postmortem(timeline=[], detection=a_detection(
                 alerted_at=SOME_ONSET + timedelta(hours=11), rule="dont care",
                 onset_at=None, gap=None))
         ) \
@@ -551,8 +570,8 @@ def test_a_document_nobody_has_reviewed_is_a_draft_and_counts_its_items_done() -
     Scenario() \
         .given(
             some_postmortem := a_postmortem(
-                review=[ReviewCriterion(criterion="dont care", met=True),
-                        ReviewCriterion(criterion="dont care", met=None)],
+                review=[a_checked_point(criterion="dont care", met=True),
+                        a_checked_point(criterion="dont care", met=None)],
                 action_items=[_an_action_item("AI-1", ActionItemStatus.DONE),
                               _an_action_item("AI-2", ActionItemStatus.OPEN)])
         ) \
@@ -568,7 +587,7 @@ def test_a_document_with_nothing_left_for_a_person_is_final() -> None:
     Scenario() \
         .given(
             some_postmortem := a_postmortem(
-                review=[ReviewCriterion(criterion="dont care", met=True)],
+                review=[a_checked_point(criterion="dont care", met=True)],
                 action_items=[])
         ) \
         .when(
@@ -589,7 +608,7 @@ def test_the_head_says_who_wrote_the_document_when_whether_anybody_reviewed_it_a
         .given(
             some_postmortem := a_postmortem(
                 created_at=datetime(2026, 10, 11, 14, 30, tzinfo=UTC),
-                review=[ReviewCriterion(criterion="dont care", met=None)])
+                review=[a_checked_point(criterion="dont care", met=None)])
         ) \
         .when(
             lambda: a_head(some_postmortem, an_alert(), resolution=None).written_by
@@ -622,7 +641,7 @@ def test_an_incident_argus_ended_was_ended_by_its_last_step() -> None:
     Scenario() \
         .given(
             some_postmortem := a_postmortem(resolution=[
-                ResolutionStep(at=SOME_ONSET, action="Turned monthly-spend-feature off",
+                an_action_step(at=SOME_ONSET, action="Turned monthly-spend-feature off",
                                by="Argus", has_a_way_back=True,
                                outcome="recovered, still in place", label="M1")])
         ) \
@@ -640,10 +659,10 @@ def test_a_refusal_after_the_last_action_is_not_what_ended_the_incident() -> Non
     Scenario() \
         .given(
             some_postmortem := a_postmortem(resolution=[
-                ResolutionStep(at=SOME_ONSET, action="Turned monthly-spend-feature off",
+                an_action_step(at=SOME_ONSET, action="Turned monthly-spend-feature off",
                                by="Argus", has_a_way_back=True,
                                outcome="recovered, still in place", label="M1"),
-                ResolutionStep(at=SOME_ONSET + timedelta(minutes=5),
+                an_action_step(at=SOME_ONSET + timedelta(minutes=5),
                                action="Refused to act - dont care", by="Argus",
                                has_a_way_back=False, outcome="not taken", label=None,
                                refused=Refusal.WOULD_UNDO_A_MEANT_CHANGE)])
@@ -761,7 +780,7 @@ def test_whichever_of_an_escalation_and_a_step_came_later_ended_the_incident(
     # A walk that acted and then gave up ended by giving up; one escalated and
     # then walked again, by a refire or a re-run, ended by what it did then.
     some_postmortem = a_postmortem(resolution=[
-        ResolutionStep(at=SOME_ONSET, action="Rolled back the deployment", by="Argus",
+        an_action_step(at=SOME_ONSET, action="Rolled back the deployment", by="Argus",
                        has_a_way_back=True, outcome="confirmed, still in place", label="M1")])
 
     Scenario() \
@@ -802,10 +821,10 @@ def test_an_incident_argus_recommended_a_move_for_was_ended_by_the_recommendatio
             some_postmortem := a_postmortem(
                 recommended_action="Revert monthly-spend-feature",
                 resolution=[
-                    ResolutionStep(at=SOME_ONSET - timedelta(minutes=5),
+                    an_action_step(at=SOME_ONSET - timedelta(minutes=5),
                                    action="Restarted io-shop", by="Argus",
                                    has_a_way_back=False, outcome="refuted", label="M1"),
-                    ResolutionStep(at=SOME_ONSET, action="Refused to act - dont care",
+                    an_action_step(at=SOME_ONSET, action="Refused to act - dont care",
                                    by="Argus", has_a_way_back=False, outcome="not taken",
                                    label=None, refused=Refusal.NOTHING_COULD_CONFIRM_IT)])
         ) \
@@ -821,7 +840,7 @@ def test_an_incident_argus_recommended_a_move_for_was_ended_by_the_recommendatio
 def test_an_escalation_after_a_recommendation_ended_the_incident() -> None:
     some_postmortem = a_postmortem(
         recommended_action="dont care",
-        resolution=[ResolutionStep(at=SOME_ONSET, action="Refused to act - dont care",
+        resolution=[an_action_step(at=SOME_ONSET, action="Refused to act - dont care",
                                    by="Argus", has_a_way_back=False, outcome="not taken",
                                    label=None, refused=Refusal.NOTHING_COULD_CONFIRM_IT)])
 
@@ -843,8 +862,8 @@ def _an_action_item(number: str, status: ActionItemStatus) -> ActionItem:
 
 
 def _detected_and_posted_at(at: datetime) -> Detection:
-    return Detection(alerted_at=at, rule=None, onset_at=None, gap=None,
-                     first_told=FirstTold(platform=THE_CHAT_PLATFORM, at=at))
+    return a_detection(alerted_at=at, rule=None, onset_at=None, gap=None,
+                       first_told=FirstTold(platform=THE_CHAT_PLATFORM, at=at))
 
 
 def _has_no_first_told_row() -> Assertion[Head]:

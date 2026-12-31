@@ -12,7 +12,8 @@ from datetime import UTC, date, datetime
 
 import pytest
 from argus_testkit import Scenario, the_answer_was
-from postmortem_contract import CandidateConsidered, HypothesisConsidered
+from core.stored import NOT_RECORDED
+from postmortem_contract import CandidateConsidered
 from postmortem_rendering.hypotheses import HypothesisRow, the_hypotheses
 from postmortem_rendering.lines import Line, Role, Run
 
@@ -22,6 +23,7 @@ from postmortem_rendering_test.framework.builders import (
     a_deploy_read,
     a_postmortem,
 )
+from postmortem_rendering_test.framework.sections import a_hypothesis_weighed
 
 
 @pytest.mark.unit
@@ -29,9 +31,9 @@ def test_each_candidate_is_a_row_with_its_confidence_to_two_places() -> None:
     Scenario() \
         .given(
             some_postmortem := a_postmortem(hypotheses=[
-                HypothesisConsidered(summary="a flag change on account pages", confidence=0.8,
+                a_hypothesis_weighed(summary="a flag change on account pages", confidence=0.8,
                                      result="confirmed", label="C1"),
-                HypothesisConsidered(summary="a bad deploy", confidence=None,
+                a_hypothesis_weighed(summary="a bad deploy", confidence=None,
                                      result="never tried", label="C2")])
         ) \
         .when(
@@ -47,13 +49,14 @@ def test_each_candidate_is_a_row_with_its_confidence_to_two_places() -> None:
 
 @pytest.mark.unit
 def test_a_row_standing_for_several_candidates_goes_by_each_of_their_labels() -> None:
-    # A document written before the several were carried has the one row and
-    # nothing to split it by.
+    # Which candidates it stands for was recorded, and what each of them said was
+    # not: there is the one row, and nothing to split it by.
     Scenario() \
         .given(
             some_postmortem := a_postmortem(hypotheses=[
-                HypothesisConsidered(summary="the model was upgraded", confidence=0.8,
-                                     result="confirmed", label="C1", also=["C2"])])
+                a_hypothesis_weighed(summary="the model was upgraded", confidence=0.8,
+                                     result="confirmed", label="C1", also=["C2"],
+                                     members=NOT_RECORDED, decided_by=NOT_RECORDED)])
         ) \
         .when(
             lambda: the_hypotheses(some_postmortem).rows
@@ -74,7 +77,7 @@ def test_candidates_merged_in_the_record_are_each_a_row_of_their_own() -> None:
     Scenario() \
         .given(
             some_postmortem := a_postmortem(hypotheses=[
-                HypothesisConsidered(
+                a_hypothesis_weighed(
                     summary="The model was upgraded.", confidence=0.7, result="confirmed",
                     label="C1", also=["C2"],
                     members=[CandidateConsidered(label="C1", summary="The model was upgraded.",
@@ -110,7 +113,7 @@ def test_a_revision_a_candidate_names_is_said_short_and_leads_where_it_opens(nam
         .given(
             some_postmortem := a_postmortem(
                 changes_read=[a_deploy_read("P2")],
-                hypotheses=[HypothesisConsidered(summary=f"{named} made every page slow",
+                hypotheses=[a_hypothesis_weighed(summary=f"{named} made every page slow",
                                                  confidence=0.8, result="confirmed",
                                                  label="C1")])
         ) \
@@ -133,7 +136,7 @@ def test_an_instant_a_candidate_names_is_said_as_a_moment() -> None:
     Scenario() \
         .given(
             some_postmortem := a_postmortem(hypotheses=[
-                HypothesisConsidered(summary="the deploy at 2026-10-16T10:55Z broke it",
+                a_hypothesis_weighed(summary="the deploy at 2026-10-16T10:55Z broke it",
                                      confidence=0.8, result="confirmed", label="C1")])
         ) \
         .when(
@@ -154,7 +157,7 @@ def test_a_zoned_clock_time_a_candidate_names_is_said_as_a_moment_on_the_documen
     Scenario() \
         .given(
             some_postmortem := a_postmortem(hypotheses=[
-                HypothesisConsidered(summary="served stale at 19:29:35Z",
+                a_hypothesis_weighed(summary="served stale at 19:29:35Z",
                                      confidence=0.8, result="confirmed", label="C1")])
         ) \
         .when(
@@ -173,7 +176,7 @@ def test_code_a_candidate_quotes_is_set_as_code_without_its_backticks() -> None:
     Scenario() \
         .given(
             some_postmortem := a_postmortem(hypotheses=[
-                HypothesisConsidered(summary="Ports are named `<protocol>[-<purpose>]`.",
+                a_hypothesis_weighed(summary="Ports are named `<protocol>[-<purpose>]`.",
                                      confidence=0.8, result="confirmed", label="C1")])
         ) \
         .when(
@@ -217,7 +220,7 @@ def test_a_ranked_investigation_says_nothing_of_absence() -> None:
     Scenario() \
         .given(
             some_postmortem := a_postmortem(hypotheses=[
-                HypothesisConsidered(summary="dont care", confidence=None,
+                a_hypothesis_weighed(summary="dont care", confidence=None,
                                      result="dont care", label="C1")])
         ) \
         .when(
@@ -234,7 +237,7 @@ def test_a_name_a_candidate_quotes_is_said_as_code() -> None:
     Scenario() \
         .given(
             some_postmortem := a_postmortem(hypotheses=[
-                HypothesisConsidered(summary="[io-shop] ran out of memory", confidence=0.8,
+                a_hypothesis_weighed(summary="[io-shop] ran out of memory", confidence=0.8,
                                      result="dont care", label="C1")])
         ) \
         .when(
@@ -256,7 +259,7 @@ def test_a_result_says_a_name_it_quotes_as_code_and_a_revision_short_leading_to_
         .given(
             some_postmortem := a_postmortem(
                 changes_read=[a_deploy_read("P2")],
-                hypotheses=[HypothesisConsidered(
+                hypotheses=[a_hypothesis_weighed(
                     summary="dont care", confidence=None, label="C1",
                     result=f"action not taken: [io-shop] runs [{SOME_DEPLOYED_REVISION}]")])
         ) \
@@ -279,7 +282,7 @@ def test_the_result_of_a_merged_candidate_says_a_name_it_quotes_as_code() -> Non
     Scenario() \
         .given(
             some_postmortem := a_postmortem(hypotheses=[
-                HypothesisConsidered(
+                a_hypothesis_weighed(
                     summary="dont care", confidence=None, label="C1", also=["C2"],
                     result="action not taken: [io-shop] has nowhere to go",
                     members=[CandidateConsidered(label="C1", summary="dont care",

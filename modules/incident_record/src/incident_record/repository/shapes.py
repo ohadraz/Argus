@@ -11,7 +11,7 @@ import re
 from collections.abc import Mapping
 from typing import Final
 
-from core.stored import Shapes, Stored
+from core.stored import NOT_RECORDED, Shapes, Stored, Upcaster
 from incident_events import with_its_pages_apart
 
 # The alert an incident was opened for.
@@ -123,9 +123,14 @@ def _with_its_path(cited: Stored) -> Stored:
 
 
 def with_the_memory_read(raw: Stored) -> Stored:
-    """A postmortem stored before a minute could lack its memory. It stands as it was
-    written: saying nothing of that is how one whose minutes all have it is written."""
-    return raw
+    """A postmortem stored before a minute could lack its memory: every minute had it, so
+    that none lacked it is a fact, and is said where its detection says nothing of it."""
+    if not isinstance(raw, dict):
+        return raw
+
+    return _with(raw, "detection", lambda detection: (
+        {**detection, "memory_unread": False}
+        if isinstance(detection, dict) and "memory_unread" not in detection else detection))
 
 
 def with_no_flag_changed_only_since(raw: Stored) -> Stored:
@@ -192,6 +197,79 @@ def from_before_who_gets_a_flag_was_read(raw: Stored) -> Stored:
     return raw
 
 
+def with_what_was_not_recorded(raw: Stored) -> Stored:
+    """A postmortem in which a field that one of its sections came to carry was read as
+    empty where its row lacked it. Each such field is said to be not recorded.
+
+    A dump writes every field it has, so an absent key is a field that the release which
+    wrote the row did not carry, and one that holds `null` is an answer, left as it is.
+    What is not the section expected is passed on as it stands, for the model it is read
+    as to refuse."""
+    if not isinstance(raw, dict):
+        return raw
+
+    for section, brought_up in _SECTIONS_BROUGHT_UP.items():
+        raw = _with(raw, section, brought_up)
+
+    return raw
+
+
+def _with(held: dict[str, Stored], field: str, step: Upcaster) -> dict[str, Stored]:
+    """`held` with `field` through `step`, or as it stands where it does not have it."""
+    return {**held, field: step(held[field])} if field in held else held
+
+
+def _each(step: Upcaster) -> Upcaster:
+    """`step` over every item of a list, and over nothing where there is no list."""
+    return lambda listed: [step(item) for item in listed] if isinstance(listed, list) else listed
+
+
+def _saying_it_lacks(*fields: str, within: Mapping[str, Upcaster] | None = None) -> Upcaster:
+    """The step that says of a section that each of `fields` its row lacks was not
+    recorded, and takes what it holds `within` through steps of their own."""
+    def brought_up(section: Stored) -> Stored:
+        if not isinstance(section, dict):
+            return section
+
+        for field, step in (within or {}).items():
+            section = _with(section, field, step)
+
+        return {**section, **{field: NOT_RECORDED.model_dump() for field in fields
+                              if field not in section}}
+
+    return brought_up
+
+
+# A piece of evidence, wherever one stands.
+_CITED: Final = _saying_it_lacks("address")
+
+# What each column of a postmortem that is a section, or a list of them, came to carry.
+_SECTIONS_BROUGHT_UP: Final[Mapping[str, Upcaster]] = {
+    "causal_chain": _each(_saying_it_lacks("ruled_out", within={
+        "cites": _each(_CITED),
+        "ruled_out": _each(_saying_it_lacks("said_by_the_record",
+                                            within={"cites": _each(_CITED)}))
+    })),
+    "timeline": _each(_saying_it_lacks("kind", "channel", "rules_out", "may_rule_out",
+                                       "put_back")),
+    "hypotheses": _each(_saying_it_lacks("became", "members", "decided_by")),
+    "resolution": _each(_saying_it_lacks("came_to", "standing", "sync_left_off",
+                                         "left_behind_known", "candidate")),
+    "detection": _saying_it_lacks("rule_waits", "rule_wait_unread", "first_told",
+                                  within={"said": _CITED}),
+    "impact": _saying_it_lacks("error_rates", "rule_series_harm", "latency_harm",
+                               "logs_in_the_gap", "metrics_read",
+                               within={"rule_series_harm": _saying_it_lacks("unit")}),
+    "review": _each(_saying_it_lacks("because")),
+    "log_messages_read": _each(_CITED),
+    "deployment_changes_read": _each(_CITED),
+    "code_read": _each(_CITED),
+    "as_it_ran_read": _each(_CITED),
+    "uses_outside_read": _each(_CITED),
+    "cause_measured": _each(_CITED)
+}
+
+
 def of_no_said_urgency(raw: Stored) -> Stored:
     """An alert stored before an alert said how soon it is walked. It stands as it was
     written: an alert that says nothing of that is read as one whose sender said
@@ -211,7 +289,8 @@ RECORD_SHAPES: Final = Shapes(upcasters={
                  from_before_a_newer_deploy_refused, with_no_action_tried_too_often,
                  from_before_a_blamed_deploy_was_compared,
                  with_each_deploy_s_pages_apart,
-                 from_before_a_ceiling_refused, from_before_who_gets_a_flag_was_read),
+                 from_before_a_ceiling_refused, from_before_who_gets_a_flag_was_read,
+                 with_what_was_not_recorded),
     EXECUTIVE_SYNOPSIS: (),
     FIX_CLAIM: (),
     RECORDED_CALL: ()
@@ -224,7 +303,7 @@ HELD_AT: Final[Mapping[str, tuple[int, str]]] = {
     ALERT: (2, "0690ba39edc6"),
     EVIDENCE: (1, "28e32a4597a3"),
     UNDO_DESCRIPTOR: (3, "a26e5837ebdc"),
-    POSTMORTEM: (14, "51cb30a7e125"),
+    POSTMORTEM: (15, "64ec3368bb5e"),
     EXECUTIVE_SYNOPSIS: (1, "55d5a18a4419"),
     FIX_CLAIM: (1, "a63010f6f5a1"),
     RECORDED_CALL: (1, "0acf45e32b41")

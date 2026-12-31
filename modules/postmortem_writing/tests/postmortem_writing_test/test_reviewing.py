@@ -17,7 +17,15 @@ from typing import TypedDict, Unpack
 
 import pytest
 from agent_runtime import FlaggedClaim
-from argus_testkit import Assertion, Scenario, all_of, the_answer_was
+from argus_testkit import (
+    Assertion,
+    Scenario,
+    all_of,
+    an_error_was_raised,
+    attempting,
+    the_answer_was,
+)
+from core.stored import NOT_RECORDED
 from fix_contract import OpenedPullRequest
 from investigation_contract import ChannelReading
 from mitigation_contract import Refusal, Verdict, why_it_was_refused
@@ -39,7 +47,6 @@ from postmortem_contract import (
     PostmortemLead,
     ResolutionStep,
     ReviewCriterion,
-    RuledOut,
     TimelineEntry,
     TimelineMarker,
     Trigger,
@@ -54,6 +61,17 @@ from postmortem_writing.reviewing import (
     KEY_DATA_COLLECTED,
     REVIEWED_AND_SHARED,
     review_of,
+)
+
+from postmortem_writing_test.framework.sections import (
+    a_chain_step,
+    a_checked_point,
+    a_hypothesis_weighed,
+    a_ruling,
+    a_timed_entry,
+    an_action_step,
+    an_impact,
+    some_evidence,
 )
 
 SOME_MOMENT = datetime(2026, 10, 11, 14, 3, tzinfo=UTC)
@@ -78,11 +96,11 @@ def test_a_document_with_everything_meets_all_three_and_leaves_two_to_people() -
         ) \
         .then(
             the_answer_was([
-                ReviewCriterion(criterion=KEY_DATA_COLLECTED, met=True),
-                ReviewCriterion(criterion=IMPACT_ASSESSED, met=True),
-                ReviewCriterion(criterion=ANALYSIS_COMPLETE, met=True),
-                ReviewCriterion(criterion=ITEMS_OWNED_AND_DATED, met=None),
-                ReviewCriterion(criterion=REVIEWED_AND_SHARED, met=None)
+                a_checked_point(criterion=KEY_DATA_COLLECTED, met=True),
+                a_checked_point(criterion=IMPACT_ASSESSED, met=True),
+                a_checked_point(criterion=ANALYSIS_COMPLETE, met=True),
+                a_checked_point(criterion=ITEMS_OWNED_AND_DATED, met=None),
+                a_checked_point(criterion=REVIEWED_AND_SHARED, met=None)
             ])
         )
 
@@ -106,7 +124,7 @@ def test_key_data_is_not_collected_while_a_step_cites_nothing() -> None:
     Scenario() \
         .given(
             a_document_with_an_uncited_step := _a_document(causal_chain=[
-                ChainStep(text="the divisor was zero", cites=[])
+                a_chain_step(text="the divisor was zero", cites=[])
             ])
         ) \
         .when(
@@ -125,9 +143,9 @@ def test_key_data_is_not_collected_while_something_ruled_out_cites_nothing() -> 
     Scenario() \
         .given(
             a_document_with_an_uncited_ruling := _a_document(causal_chain=[
-                ChainStep(text="the divisor was zero",
-                          cites=[CitedEvidence(label="E1", text="dont care")],
-                          ruled_out=[RuledOut(text="the earlier deploy", cites=[])])
+                a_chain_step(text="the divisor was zero",
+                             cites=[some_evidence(label="E1", text="dont care")],
+                             ruled_out=[a_ruling(text="the earlier deploy", cites=[])])
             ])
         ) \
         .when(
@@ -224,8 +242,8 @@ def test_impact_measured_where_the_metrics_stopped_is_left_for_a_person() -> Non
         .given(
             a_document_whose_metrics_stopped := _a_document(
                 timeline=[_a_marker(TimelineMarker.IMPACT_BEGINS)],
-                impact=Impact(duration=DONT_CARE_DURATION, extent=ImpactExtent.METRICS_MISSING,
-                              peak_error_rate=None))
+                impact=an_impact(duration=DONT_CARE_DURATION, extent=ImpactExtent.METRICS_MISSING,
+                                 peak_error_rate=None))
         ) \
         .when(
             lambda: review_of(a_document_whose_metrics_stopped, faults=[],
@@ -247,8 +265,8 @@ def test_impact_measured_to_metrics_that_resumed_not_showing_it_back_is_left_for
         .given(
             a_document_whose_metrics_resumed := _a_document(
                 timeline=[_a_marker(TimelineMarker.IMPACT_BEGINS)],
-                impact=Impact(duration=DONT_CARE_DURATION, extent=ImpactExtent.METRICS_RESUMED,
-                              peak_error_rate=None))
+                impact=an_impact(duration=DONT_CARE_DURATION, extent=ImpactExtent.METRICS_RESUMED,
+                                 peak_error_rate=None))
         ) \
         .when(
             lambda: review_of(a_document_whose_metrics_resumed, faults=[],
@@ -278,7 +296,7 @@ def test_impact_with_no_loss_where_the_metrics_stopped_says_whether_they_measure
             a_document_with_no_loss := _a_document(
                 customer_loss_estimate=None,
                 timeline=[_a_marker(TimelineMarker.IMPACT_BEGINS)],
-                impact=Impact(duration=DONT_CARE_DURATION, extent=extent, peak_error_rate=None))
+                impact=an_impact(duration=DONT_CARE_DURATION, extent=extent, peak_error_rate=None))
         ) \
         .when(
             lambda: review_of(a_document_with_no_loss, faults=[], reaches_a_cause=True)
@@ -504,8 +522,8 @@ def test_an_analysis_resting_on_a_reading_the_judge_also_doubts_is_left_for_a_pe
         .given(
             a_document_resting_on_a_reading := _a_document(causal_chain=[
                 _a_step("account pages failed"),
-                ChainStep(text="the divisor was zero",
-                          cites=[CitedEvidence(label="F1", text="dont care")])
+                a_chain_step(text="the divisor was zero",
+                             cites=[some_evidence(label="F1", text="dont care")])
             ])
         ) \
         .when(
@@ -636,6 +654,25 @@ def test_a_candidate_never_tried_for_a_reason_is_still_one_nobody_tried() -> Non
         .then(
             _says_because(ANALYSIS_COMPLETE, met=False,
                           because="no candidate was confirmed - none was tried")
+        )
+
+
+@pytest.mark.unit
+def test_a_row_that_never_recorded_what_became_of_its_cause_is_no_row_to_review() -> None:
+    # The review reads the document just written, which says it of every row. Deciding
+    # by the row's words instead would be a second reading of them.
+    Scenario() \
+        .given(
+            a_document_of_another_release := _a_document(hypotheses=[
+                a_hypothesis_weighed(summary="dont care", confidence=None, result="dont care",
+                                     became=NOT_RECORDED, label="C1")])
+        ) \
+        .when(
+            attempting(lambda: review_of(a_document_of_another_release, faults=[],
+                                         reaches_a_cause=True))
+        ) \
+        .then(
+            an_error_was_raised(ValueError)
         )
 
 
@@ -1050,8 +1087,8 @@ def test_a_reading_the_root_cause_already_names_is_left_to_it_beside_the_fix_s_i
             a_document_whose_root_cause_names_the_reading := _a_document(
                 root_cause="dont care",
                 causal_chain=[_a_step("account pages failed"),
-                              ChainStep(text="the divisor was zero",
-                                        cites=[CitedEvidence(label="F1", text="dont care")])],
+                              a_chain_step(text="the divisor was zero",
+                                           cites=[some_evidence(label="F1", text="dont care")])],
                 pull_request=some_fix,
                 action_items=[ActionItem(number="AI-2", text="dont care",
                                          type=ActionItemType.PREVENT, owner=None,
@@ -1080,8 +1117,8 @@ def test_a_proposed_fix_bringing_no_test_is_said_to_bring_none_beside_the_root_c
             a_document_whose_root_cause_names_the_reading := _a_document(
                 root_cause="dont care",
                 causal_chain=[_a_step("account pages failed"),
-                              ChainStep(text="the window was zero",
-                                        cites=[CitedEvidence(label="F1", text="dont care")])],
+                              a_chain_step(text="the window was zero",
+                                           cites=[some_evidence(label="F1", text="dont care")])],
                 pull_request=some_fix,
                 action_items=[ActionItem(number="AI-2", text="dont care",
                                          type=ActionItemType.PREVENT, owner=None,
@@ -1109,9 +1146,9 @@ def test_a_cause_the_answer_says_rests_on_an_unrun_reading_is_left_for_a_person(
         .given(
             a_document_citing_a_reading_beside_the_error := _a_document(causal_chain=[
                 _a_step("account pages failed"),
-                ChainStep(text="the divisor was zero",
-                          cites=[CitedEvidence(label="F1", text="dont care"),
-                                 CitedEvidence(label="G1", text="dont care")])
+                a_chain_step(text="the divisor was zero",
+                             cites=[some_evidence(label="F1", text="dont care"),
+                                    some_evidence(label="G1", text="dont care")])
             ])
         ) \
         .when(
@@ -1132,8 +1169,8 @@ def test_a_cause_the_answer_says_rests_on_more_than_a_reading_is_judged_on_the_r
         .given(
             a_document_resting_on_a_reading := _a_document(causal_chain=[
                 _a_step("account pages failed"),
-                ChainStep(text="the divisor was zero",
-                          cites=[CitedEvidence(label="F1", text="dont care")])
+                a_chain_step(text="the divisor was zero",
+                             cites=[some_evidence(label="F1", text="dont care")])
             ])
         ) \
         .when(
@@ -1180,15 +1217,15 @@ def _a_doubt(quote: str, *, fields: tuple[str, ...] = (ROOT_CAUSE_FIELD,)) -> Fl
 
 
 def _a_step(text: str) -> ChainStep:
-    return ChainStep(text=text, cites=[CitedEvidence(label="E1", text="dont care")])
+    return a_chain_step(text=text, cites=[some_evidence(label="E1", text="dont care")])
 
 
 def _a_marker(marker: TimelineMarker) -> TimelineEntry:
-    return TimelineEntry(at=SOME_MOMENT, who=None, text="dont care", marker=marker)
+    return a_timed_entry(at=SOME_MOMENT, who=None, text="dont care", marker=marker)
 
 
 def _a_refusal(refusal: Refusal) -> ResolutionStep:
-    return ResolutionStep(at=SOME_MOMENT, action="dont care", by="Argus", has_a_way_back=False,
+    return an_action_step(at=SOME_MOMENT, action="dont care", by="Argus", has_a_way_back=False,
                           outcome="not taken", label=None, refused=refusal)
 
 
@@ -1229,9 +1266,9 @@ class _WhatADocumentHolds(TypedDict, total=False):
     log_messages_read: list[CitedEvidence]
     deployment_changes_read: list[CitedEvidence]
     code_read: list[CitedEvidence]
-    deploys_reading: ChannelReading | None
-    flags_reading: ChannelReading | None
-    logs_reading: ChannelReading | None
+    deploys_reading: ChannelReading
+    flags_reading: ChannelReading
+    logs_reading: ChannelReading
     review: list[ReviewCriterion]
 
 
@@ -1239,7 +1276,7 @@ def _a_row(became: WhatBecame, label: str = "C1") -> HypothesisConsidered:
     """A row of the hypotheses whose cause came to `became`, in the words it
     says - the one way the writer builds a row, so the review is handed what
     it is handed in a run."""
-    return HypothesisConsidered(summary="dont care", confidence=None, result=became.said,
+    return a_hypothesis_weighed(summary="dont care", confidence=None, result=became.said,
                                 became=became, label=label)
 
 
@@ -1257,7 +1294,10 @@ def _a_document(**overrides: Unpack[_WhatADocumentHolds]) -> PostmortemDocument:
         "causal_chain": [_a_step("account pages failed"), _a_step("the divisor was zero")],
         "timeline": [_a_marker(TimelineMarker.IMPACT_BEGINS),
                      _a_marker(TimelineMarker.IMPACT_ENDS)],
-        "hypotheses": [_a_row(WhatBecame(verdict=Verdict.CONFIRMED))]
+        "hypotheses": [_a_row(WhatBecame(verdict=Verdict.CONFIRMED))],
+        "deploys_reading": ChannelReading.READ,
+        "flags_reading": ChannelReading.READ,
+        "logs_reading": ChannelReading.READ
     }
 
     return PostmortemDocument(**(complete | overrides))
@@ -1266,8 +1306,8 @@ def _a_document(**overrides: Unpack[_WhatADocumentHolds]) -> PostmortemDocument:
 def _an_impact_of_nothing_read() -> Impact:
     """An incident no minute of whose metrics came back - the duration a floor
     from the alert, and no figure of how bad it was."""
-    return Impact(duration=timedelta(seconds=6), extent=ImpactExtent.AT_LEAST,
-                  peak_error_rate=None, metrics_read=False)
+    return an_impact(duration=timedelta(seconds=6), extent=ImpactExtent.AT_LEAST,
+                     peak_error_rate=None, metrics_read=False)
 
 
 def _a_trigger() -> Trigger:

@@ -23,6 +23,7 @@ from change_attribution import (
     the_file_and_key,
     the_first_of_each_run,
 )
+from core.stored import written_now
 from evidence_contract import (
     FLAG_KINDS,
     ChangeEvent,
@@ -179,7 +180,8 @@ def the_alert_labelled(evidence: IncidentEvidence) -> list[CitedEvidence]:
     if not evidence.alert_finding:
         return []
 
-    return [CitedEvidence(label=label_of(ALERT_PREFIX, 1), text=evidence.alert_finding)]
+    return [CitedEvidence(label=label_of(ALERT_PREFIX, 1), text=evidence.alert_finding,
+                          address=None)]
 
 
 def logs_in_the_gap_of(evidence: IncidentEvidence,
@@ -250,6 +252,11 @@ def impact_of(measured: Measurements,
         return Impact(duration=timedelta(0),
                       extent=extent,
                       peak_error_rate=None,
+                      error_rates=None,
+                      rule_series_harm=None,
+                      latency_harm=[],
+                      logs_in_the_gap=None,
+                      metrics_read=True,
                       before_the_alert=_the_rule_series_before_the_alert(measured))
 
     rates = measured.error_rates
@@ -627,7 +634,9 @@ def resolution_of(evidence: IncidentEvidence) -> list[ResolutionStep]:
                        has_a_way_back=False,
                        outcome=NOT_TAKEN,
                        came_to=NOT_TAKEN,
+                       standing=None,
                        label=None,
+                       sync_left_off=False,
                        refused=refused.refusal,
                        # Refused before anything was asked of anybody.
                        left_behind_known=True,
@@ -1013,7 +1022,7 @@ def said_as_a_clause(entry: TimelineEntry) -> str:
     names, and a person unnamed goes by "a person". No full stop: the sentence
     it goes into ends it.
     """
-    said = as_a_clause(entry.kind, said_of_a_line(entry))
+    said = as_a_clause(written_now(entry.kind), said_of_a_line(entry))
 
     if entry.who is None:
         return said
@@ -1053,7 +1062,8 @@ def _in_order(entry: TimelineEntry) -> tuple[datetime, int]:
 
 
 def _a_marker(at: datetime, marker: TimelineMarker, text: str) -> TimelineEntry:
-    return TimelineEntry(at=at, who=None, text=text, marker=marker)
+    return TimelineEntry(at=at, who=None, text=text, marker=marker, kind=None, channel=None,
+                         rules_out="", may_rule_out=True, put_back="")
 
 
 def _an_item(kind: ActionItemType,

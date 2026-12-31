@@ -38,8 +38,12 @@ A field added to a stored kind takes a step, default or not, and so does a value
 one of its fields could not hold before, so an older reader waits rather than
 misreads: one that ignored a field it does not know would read a narrowed log
 read as a whole one, and say so, and one handed a value it does not know would
-pass the row over as one nobody can read. A walk's saved state is no row and is
-brought up by no step, and is made mostly of the kernel's models and the
+pass the row over as one nobody can read. Where the older row cannot say what the
+field held, the step writes `NOT_RECORDED`, and the field has no default: one read as
+empty would say of the row both that there was none and that nobody recorded it.
+
+A walk's saved state is no row and is brought up by no step, so a field added to a
+model it holds has its default. It is made mostly of the kernel's models and the
 contract packages' (`evidence_contract`, `investigation_contract` and
 `mitigation_contract`): a field or a value added to one it holds raises its
 number as well (the orchestrator's `WALK_STATE_SHAPE`), and so does moving one
@@ -48,12 +52,14 @@ to another module.
 
 from __future__ import annotations
 
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Generator, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime
 from decimal import Decimal
 from enum import StrEnum
-from typing import Final, Self
+from typing import Any, Final, Literal, Self, override
+
+from pydantic import BaseModel, ConfigDict
 
 from core.failures import said_with_its_type
 
@@ -85,6 +91,50 @@ class NewerShape(RowUnreadable):
 class KindNotDeclared(LookupError):
     """A kind asked of shapes that do not name it: a mistake in the code that
     asked, never anything a row holds."""
+
+
+class NotRecorded(BaseModel):
+    """What a field holds where the release that wrote the row did not carry it.
+
+    Written by a step alone, never by whoever writes a row today. A value and not a word,
+    since a word in a field that holds text would come back as text. Asked whether it is
+    so, or walked through, it raises `TypeError`: any object is true, and a model can be
+    walked through, so a reader that forgot this answer would be told yes, or handed an
+    entry nobody wrote. Both are typed as ordinary answers, so a type checker names that
+    reader: typed as never answering, it would take this value for one already ruled out.
+    """
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    not_recorded: Literal[True]
+
+    def __bool__(self) -> bool:
+        raise TypeError("a field that was not recorded is neither so nor not so")
+
+    @override
+    def __iter__(self) -> Generator[tuple[str, Any]]:
+        raise TypeError("a field that was not recorded holds nothing to walk through")
+
+
+NOT_RECORDED: Final = NotRecorded(not_recorded=True)
+
+
+def known[Value](value: Value | NotRecorded) -> Value | None:
+    """The value, or `None` where it was not recorded: for a reader that says the same
+    of a field nobody recorded as of one that holds nothing."""
+    return None if isinstance(value, NotRecorded) else value
+
+
+def written_now[Value](value: Value | NotRecorded) -> Value:
+    """The value, for the one that wrote it and reads it back in the same release.
+
+    Raises `ValueError` where it was not recorded: no writer writes that, so whoever asked
+    holds a row from another release.
+    """
+    if isinstance(value, NotRecorded):
+        raise ValueError("a field written by this release says that it was not recorded")
+
+    return value
 
 
 @dataclass(frozen=True)

@@ -38,8 +38,21 @@ from investigation_contract import Evidence
 from mitigation_contract import UndoDescriptor
 from postmortem_contract import ExecutiveSynopsisDocument, PostmortemDocument
 
+from incident_record_test.framework.builders import a_postmortem_document_with_every_field
+
 # A row holding no fields by name - nothing a step can write a field to.
 SOME_ROW_THAT_IS_NO_MAPPING: Stored = ["said", "something"]
+
+# The shape a postmortem was written in before a field its row lacks was said to be one.
+BEFORE_WHAT_WAS_NOT_RECORDED = FIRST_SHAPE + 12
+# A field nobody recorded, as a row holds it.
+SAID_NOT_RECORDED: Stored = {"not_recorded": True}
+# The lists of evidence a postmortem keeps, each a column of its own.
+LISTS_OF_EVIDENCE = ("log_messages_read", "deployment_changes_read", "code_read",
+                     "as_it_ran_read", "uses_outside_read", "cause_measured")
+# An impact that says there was none of what it came to carry.
+NOTHING_OF_THE_IMPACT: dict[str, Stored] = {"error_rates": None, "latency_harm": [],
+                                            "logs_in_the_gap": None, "metrics_read": True}
 
 # What each kind is dumped from.
 EVERY_KIND: dict[str, Any] = {
@@ -82,7 +95,7 @@ def test_a_postmortem_from_before_a_record_could_be_said_unread_is_passed_on_as_
     # A step it refused then was refused for a reason that is still one, so nothing is
     # rewritten. The step is there for the release before, which cannot read the new ones.
     before_the_step = FIRST_SHAPE + 1
-    from_before: Stored = {"resolution": [{"refused": "no-mitigation-proposed"}]}
+    from_before: Stored = {"resolution": [_a_step_refused("no-mitigation-proposed")]}
 
     Scenario() \
         .given(from_before) \
@@ -96,7 +109,7 @@ def test_a_postmortem_from_before_the_metrics_could_be_said_unread_is_passed_on_
 ) -> None:
     # As the case before this one, of the reason that came after.
     before_the_step = FIRST_SHAPE + 2
-    from_before: Stored = {"resolution": [{"refused": "flag-history-not-read"}]}
+    from_before: Stored = {"resolution": [_a_step_refused("flag-history-not-read")]}
 
     Scenario() \
         .given(from_before) \
@@ -114,7 +127,8 @@ def test_a_postmortem_from_before_its_facts_were_fields_has_them_read_out_of_its
                 "this incident's share")
     from_before: Stored = {
         "shared_with": 0, "assumptions": ["Some other assumption", the_line],
-        "as_it_ran_read": [{"label": "S1", "text": "deploy/at night.yaml at 53f02e9\nport: 80 at"}]
+        "as_it_ran_read": [{"label": "S1", "address": None,
+                            "text": "deploy/at night.yaml at 53f02e9\nport: 80 at"}]
     }
 
     Scenario() \
@@ -122,7 +136,7 @@ def test_a_postmortem_from_before_its_facts_were_fields_has_them_read_out_of_its
         .when(lambda: up_to_date(POSTMORTEM, before_the_step, from_before, RECORD_SHAPES)) \
         .then(the_answer_was({
             "shared_with": 2, "assumptions": ["Some other assumption", the_line],
-            "as_it_ran_read": [{"label": "S1",
+            "as_it_ran_read": [{"label": "S1", "address": None,
                                 "text": "deploy/at night.yaml at 53f02e9\nport: 80 at",
                                 "path": "deploy/at night.yaml"}]
         }))
@@ -131,7 +145,8 @@ def test_a_postmortem_from_before_its_facts_were_fields_has_them_read_out_of_its
 @pytest.mark.unit
 @pytest.mark.parametrize("from_before", [
     {"shared_with": 0, "assumptions": ["Some assumption"], "as_it_ran_read": []},
-    {"assumptions": None, "as_it_ran_read": [{"label": "S1", "text": "named with no revision"}]}
+    {"assumptions": None, "as_it_ran_read": [{"label": "S1", "address": None,
+                                              "text": "named with no revision"}]}
 ], ids=["shared-with-nobody-and-no-file", "nothing-its-sentences-say"])
 def test_a_postmortem_whose_sentences_say_neither_fact_is_passed_on_as_it_stands(
         from_before: Stored) -> None:
@@ -191,6 +206,116 @@ def test_a_postmortem_naming_no_deploy_s_pages_is_passed_on_as_it_stands(
 
 
 @pytest.mark.unit
+def test_a_postmortem_that_lacks_what_a_section_came_to_carry_says_it_was_not_recorded() -> None:
+    # A dump writes every field it has, so an absent key is a field the release that wrote
+    # the row did not carry. A piece of evidence says so wherever one stands.
+    a_cited: Stored = {"label": "E1", "text": "said"}
+    from_before: Stored = {
+        "causal_chain": [{"text": "a step", "cites": [a_cited]},
+                         {"text": "another", "cites": [],
+                          "ruled_out": [{"text": "a claim", "cites": [a_cited]}]}],
+        "timeline": [{"text": "a line"}],
+        "hypotheses": [{"label": "C1"}],
+        "resolution": [{"label": "M1"}],
+        "detection": {"rule": "a rule", "said": a_cited, "memory_unread": False},
+        "impact": {"extent": "measured"},
+        "review": [{"criterion": "a check"}],
+        **{evidence: [a_cited] for evidence in LISTS_OF_EVIDENCE}
+    }
+
+    cited_since: Stored = {"label": "E1", "text": "said", "address": SAID_NOT_RECORDED}
+    Scenario() \
+        .given(from_before) \
+        .when(lambda: up_to_date(POSTMORTEM, BEFORE_WHAT_WAS_NOT_RECORDED, from_before,
+                                 RECORD_SHAPES)) \
+        .then(the_answer_was({
+            "causal_chain": [{"text": "a step", "cites": [cited_since],
+                              "ruled_out": SAID_NOT_RECORDED},
+                             {"text": "another", "cites": [],
+                              "ruled_out": [{"text": "a claim", "cites": [cited_since],
+                                             "said_by_the_record": SAID_NOT_RECORDED}]}],
+            "timeline": [{"text": "a line", "kind": SAID_NOT_RECORDED,
+                          "channel": SAID_NOT_RECORDED, "rules_out": SAID_NOT_RECORDED,
+                          "may_rule_out": SAID_NOT_RECORDED, "put_back": SAID_NOT_RECORDED}],
+            "hypotheses": [{"label": "C1", "became": SAID_NOT_RECORDED,
+                            "members": SAID_NOT_RECORDED, "decided_by": SAID_NOT_RECORDED}],
+            "resolution": [{"label": "M1", "came_to": SAID_NOT_RECORDED,
+                            "standing": SAID_NOT_RECORDED, "sync_left_off": SAID_NOT_RECORDED,
+                            "left_behind_known": SAID_NOT_RECORDED,
+                            "candidate": SAID_NOT_RECORDED}],
+            "detection": {"rule": "a rule", "said": cited_since, "memory_unread": False,
+                          "rule_waits": SAID_NOT_RECORDED,
+                          "rule_wait_unread": SAID_NOT_RECORDED,
+                          "first_told": SAID_NOT_RECORDED},
+            "impact": {"extent": "measured", "error_rates": SAID_NOT_RECORDED,
+                       "rule_series_harm": SAID_NOT_RECORDED,
+                       "latency_harm": SAID_NOT_RECORDED,
+                       "logs_in_the_gap": SAID_NOT_RECORDED, "metrics_read": SAID_NOT_RECORDED},
+            "review": [{"criterion": "a check", "because": SAID_NOT_RECORDED}],
+            **{evidence: [cited_since] for evidence in LISTS_OF_EVIDENCE}
+        }))
+
+
+@pytest.mark.unit
+def test_a_postmortem_whose_harm_says_no_unit_says_it_was_not_recorded() -> None:
+    # The harm is carried and its unit is not: the one field that came inside another.
+    from_before: Stored = {"impact": {**NOTHING_OF_THE_IMPACT, "rule_series_harm": {"line": 0.8}}}
+
+    Scenario() \
+        .given(from_before) \
+        .when(lambda: up_to_date(POSTMORTEM, BEFORE_WHAT_WAS_NOT_RECORDED, from_before,
+                                 RECORD_SHAPES)) \
+        .then(the_answer_was({"impact": {**NOTHING_OF_THE_IMPACT,
+                                         "rule_series_harm": {"line": 0.8,
+                                                              "unit": SAID_NOT_RECORDED}}}))
+
+
+@pytest.mark.unit
+def test_a_postmortem_that_says_what_its_sections_came_to_carry_is_passed_on_as_it_stands(
+) -> None:
+    # Nothing included: a key that holds it is an answer, "there is none", and not one
+    # nobody gave.
+    from_before = a_postmortem_document_with_every_field().model_dump(mode="json")
+
+    Scenario() \
+        .given(from_before) \
+        .when(lambda: up_to_date(POSTMORTEM, BEFORE_WHAT_WAS_NOT_RECORDED, from_before,
+                                 RECORD_SHAPES)) \
+        .then(the_answer_was(from_before))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("from_before", [
+    {}, {"causal_chain": None, "impact": None, "detection": None, "review": None},
+    {"causal_chain": "no list", "timeline": ["no mapping"], "detection": "no mapping",
+     "impact": ["no mapping"], "code_read": [None]}
+], ids=["nothing-said-of-them", "none", "nothing-a-section-is-read-in"])
+def test_a_postmortem_with_no_section_to_say_it_of_is_passed_on_as_it_stands(
+        from_before: Stored) -> None:
+    # What a step cannot read it leaves for the model to refuse, in the model's words.
+    Scenario() \
+        .given(from_before) \
+        .when(lambda: up_to_date(POSTMORTEM, BEFORE_WHAT_WAS_NOT_RECORDED, from_before,
+                                 RECORD_SHAPES)) \
+        .then(the_answer_was(from_before))
+
+
+@pytest.mark.unit
+def test_a_postmortem_from_before_a_minute_could_lack_its_memory_had_the_memory_of_every_minute(
+) -> None:
+    # What was so and nobody had to say: a fact, and not one that was not recorded.
+    before_the_step = FIRST_SHAPE + 4
+    recorded: dict[str, Stored] = {"said": None, "rule_waits": None, "rule_wait_unread": False,
+                                   "first_told": None}
+    from_before: Stored = {"detection": recorded}
+
+    Scenario() \
+        .given(from_before) \
+        .when(lambda: up_to_date(POSTMORTEM, before_the_step, from_before, RECORD_SHAPES)) \
+        .then(the_answer_was({"detection": {**recorded, "memory_unread": False}}))
+
+
+@pytest.mark.unit
 def test_what_puts_a_change_back_is_written_past_its_first_shape() -> None:
     # A flag's came to say whose the flag is. A release that does not know that would
     # pass over it, and put the flag back in the project every flag was in.
@@ -237,6 +362,12 @@ def test_a_postmortem_that_is_no_mapping_is_passed_through_its_steps_as_it_stand
         .when(lambda: up_to_date(POSTMORTEM, FIRST_SHAPE, SOME_ROW_THAT_IS_NO_MAPPING,
                                  RECORD_SHAPES)) \
         .then(the_answer_was(SOME_ROW_THAT_IS_NO_MAPPING))
+
+
+def _a_step_refused(why: str) -> Stored:
+    """A step of the resolution refused for `why`, saying the rest as such a step does."""
+    return {"refused": why, "came_to": "not taken", "standing": None, "sync_left_off": False,
+            "left_behind_known": True, "candidate": None}
 
 
 def _it_is_past_the_first_shape() -> Assertion[int]:

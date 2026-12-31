@@ -169,8 +169,7 @@ class PostmortemDocument(BaseModel):
     # there was none of: the window held none of what the alarm claimed. Every
     # part that says how an incident ended reads it, since measured as an
     # incident, a disproven alarm reads as a service broken from the alert and
-    # never back. `None` on every other ending, and on a document written
-    # before it was carried.
+    # never back. `None` on every other ending.
     disproven_at: datetime | None = None
     # What people told the incident in its thread, and what each changed. Empty
     # where nobody wrote, which is an answer: the question of what people said
@@ -182,9 +181,8 @@ class PostmortemDocument(BaseModel):
     impact: Impact | None = None
     detection: Detection | None = None
     trigger: Trigger | None = None
-    # Why a confirmed cause came to no trigger - `None` where there is one,
-    # where nothing was confirmed, and on a document written before it was
-    # carried.
+    # Why a confirmed cause came to no trigger - `None` where there is one, and
+    # where nothing was confirmed.
     no_trigger: NoTrigger | None = None
     resolution: list[ResolutionStep] = []
     causal_chain: list[ChainStep] = []
@@ -210,8 +208,7 @@ class PostmortemDocument(BaseModel):
     # file as it ran. And how the code outside its patch uses what the patch
     # changes, one line of it to a row, read off the code rather than said by
     # Code-Fix. And what the metrics show of a cause confirmed to be the load,
-    # measured by Argus - empty for any other cause, and on a document written
-    # before it was carried.
+    # measured by Argus - empty for any other cause.
     changes_read: list[CitedChange] = []
     log_messages_read: list[CitedEvidence] = []
     deployment_changes_read: list[CitedEvidence] = []
@@ -226,11 +223,10 @@ class PostmortemDocument(BaseModel):
     # them that is empty: read and found nothing, never asked, and asked with
     # nothing back are three things to know, and an empty list is all three.
     # Deploys and flags apart, because the walk reads the flags every time and
-    # the deploys only when the investigation asks. `None` on a document
-    # written before they were carried.
-    deploys_reading: ChannelReading | None = None
-    flags_reading: ChannelReading | None = None
-    logs_reading: ChannelReading | None = None
+    # the deploys only when the investigation asks.
+    deploys_reading: ChannelReading
+    flags_reading: ChannelReading
+    logs_reading: ChannelReading
     review: list[ReviewCriterion] = []
 
     def the_metrics_stopped(self) -> bool:

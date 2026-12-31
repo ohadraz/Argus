@@ -21,22 +21,14 @@ from postmortem_contract import (
     ActionItem,
     ActionItemStatus,
     ActionItemType,
-    ChainStep,
-    CitedEvidence,
     ContributingFactor,
-    Detection,
     FirstTold,
     HypothesisConsidered,
-    Impact,
     ImpactExtent,
     Lessons,
     NoTrigger,
     Postmortem,
     PostmortemLead,
-    ResolutionStep,
-    ReviewCriterion,
-    RuledOut,
-    TimelineEntry,
     TimelineMarker,
     WhyNoTrigger,
 )
@@ -80,6 +72,17 @@ from postmortem_rendering_test.framework.paper import (
     text_of,
 )
 from postmortem_rendering_test.framework.reading import everything_held
+from postmortem_rendering_test.framework.sections import (
+    a_chain_step,
+    a_checked_point,
+    a_detection,
+    a_hypothesis_weighed,
+    a_ruling,
+    a_timed_entry,
+    an_action_step,
+    an_impact,
+    some_evidence,
+)
 
 # The chat platform's name, as its adapter gives it - what a reader is
 # told a report came from, and what its references are filed under.
@@ -186,9 +189,9 @@ def test_the_head_says_when_argus_first_posted_below_the_rule_before_who_ended_i
     Scenario() \
         .given(
             some_rendered := render(
-                a_postmortem(detection=Detection(alerted_at=SOME_ONSET, rule=None,
-                                                 onset_at=None, gap=None,
-                                                 first_told=some_post)),
+                a_postmortem(detection=a_detection(alerted_at=SOME_ONSET, rule=None,
+                                                   onset_at=None, gap=None,
+                                                   first_told=some_post)),
                 an_alert(), [], the_page_of)
         ) \
         .when(
@@ -257,7 +260,7 @@ def test_each_cell_of_a_step_is_printed_on_one_line() -> None:
     # hand. Each value here is the widest its column holds on one line: a time
     # off the head's day, the fix row's author, the kind with no way back, and
     # the longest outcome that fits.
-    widest_step = ResolutionStep(at=SOME_ONSET + timedelta(days=7, minutes=42, seconds=44),
+    widest_step = an_action_step(at=SOME_ONSET + timedelta(days=7, minutes=42, seconds=44),
                                  action="dont care", by="Code-Fix Agent", has_a_way_back=False,
                                  outcome="withdrawn, still in place", label="M1")
 
@@ -285,7 +288,7 @@ def test_a_flag_revert_keeps_reverted_the_feature_flag_on_one_line() -> None:
     # line: narrowed to make room for the others, it broke over three, with
     # "flag" alone.
     first_line = "Reverted the feature flag"
-    revert = ResolutionStep(at=SOME_ONSET, action=f"{first_line} monthly-spend-feature",
+    revert = an_action_step(at=SOME_ONSET, action=f"{first_line} monthly-spend-feature",
                             by="dont care", has_a_way_back=True, outcome="dont care",
                             label="M1")
 
@@ -394,8 +397,8 @@ def test_a_revision_a_hypothesis_names_links_out_to_its_commit() -> None:
 
 @pytest.mark.unit
 def test_a_citation_of_what_the_alert_said_leads_to_its_row() -> None:
-    some_detection = Detection(alerted_at=SOME_ONSET, rule="dont care", onset_at=None, gap=None,
-                               said=CitedEvidence(label="AL1", text="240 totals are off"))
+    some_detection = a_detection(alerted_at=SOME_ONSET, rule="dont care", onset_at=None, gap=None,
+                                 said=some_evidence(label="AL1", text="240 totals are off"))
 
     Scenario() \
         .given(
@@ -412,7 +415,7 @@ def test_a_citation_of_what_the_alert_said_leads_to_its_row() -> None:
 
 @pytest.mark.unit
 def test_a_label_the_prose_cites_leads_to_the_row_it_names() -> None:
-    some_hypothesis = HypothesisConsidered(summary="A flag change on account pages",
+    some_hypothesis = a_hypothesis_weighed(summary="A flag change on account pages",
                                            confidence=0.8, result="dont care", label="C7")
 
     Scenario() \
@@ -437,9 +440,9 @@ def test_a_citation_lands_on_its_row_in_every_table_that_has_one() -> None:
                              type=ActionItemType.PROCESS, owner=None, tracking=None,
                              status=ActionItemStatus.OPEN)
                   for number in range(1, 81)]
-    some_step = ResolutionStep(at=SOME_ONSET, action="Turned the flag off", by="Argus",
+    some_step = an_action_step(at=SOME_ONSET, action="Turned the flag off", by="Argus",
                                has_a_way_back=True, outcome="dont care", label="M1")
-    some_line = TimelineEntry(at=SOME_ONSET, who=None, text="The flag went on.", label="T1")
+    some_line = a_timed_entry(at=SOME_ONSET, who=None, text="The flag went on.", label="T1")
 
     Scenario() \
         .given(
@@ -464,7 +467,7 @@ def test_a_change_a_log_message_and_a_lead_the_prose_cites_lead_to_their_rows() 
     # read are rows of Supporting information, and a lead an item of What
     # people told Argus.
     some_change = a_change_read("P2", summary="A deploy switched the model.")
-    some_message = CitedEvidence(label="G3fa2", text="The divisor was zero.")
+    some_message = some_evidence(label="G3fa2", text="The divisor was zero.")
 
     Scenario() \
         .given(
@@ -507,7 +510,7 @@ def test_a_kind_of_change_with_no_row_is_said_beneath_the_rows_there_are() -> No
 def test_what_a_deployment_changed_the_prose_cites_leads_to_its_row() -> None:
     # A diff is a row of Supporting information too, under the label the prose
     # cites it by.
-    some_diff = CitedEvidence(label="D1", text="Deployment of revision some-revision.\n"
+    some_diff = some_evidence(label="D1", text="Deployment of revision some-revision.\n"
                                                "  -  model: v1\n"
                                                "  +  model: v2")
 
@@ -526,7 +529,7 @@ def test_what_a_deployment_changed_the_prose_cites_leads_to_its_row() -> None:
 
 @pytest.mark.unit
 def test_what_code_fix_read_the_prose_cites_leads_to_its_row() -> None:
-    some_reading = CitedEvidence(label="F1", text="The categoriser does not lowercase.")
+    some_reading = some_evidence(label="F1", text="The categoriser does not lowercase.")
 
     Scenario() \
         .given(
@@ -543,7 +546,7 @@ def test_what_code_fix_read_the_prose_cites_leads_to_its_row() -> None:
 
 @pytest.mark.unit
 def test_a_file_as_it_ran_the_prose_cites_leads_to_its_row() -> None:
-    some_file = CitedEvidence(label="S1", text="deploy/scrape.yaml at 53f02e9\n"
+    some_file = some_evidence(label="S1", text="deploy/scrape.yaml at 53f02e9\n"
                                                "selector:\n"
                                                "  port: metrics")
 
@@ -562,7 +565,7 @@ def test_a_file_as_it_ran_the_prose_cites_leads_to_its_row() -> None:
 
 @pytest.mark.unit
 def test_a_use_outside_the_patch_the_prose_cites_leads_to_its_row() -> None:
-    some_use = CitedEvidence(label="U1",
+    some_use = some_evidence(label="U1",
                              text="total_this_month_cents at src/io_shop/spend_reconciliation.py"
                                   ":109, in reconcile_monthly_totals: compares it with "
                                   "_bought_this_month(account)")
@@ -582,7 +585,7 @@ def test_a_use_outside_the_patch_the_prose_cites_leads_to_its_row() -> None:
 
 @pytest.mark.unit
 def test_a_measurement_of_the_confirmed_cause_the_prose_cites_leads_to_its_row() -> None:
-    some_load = CitedEvidence(label="R1",
+    some_load = some_evidence(label="R1",
                               text="Requests a minute: 1200 before it began, 4200 on average "
                                    "while it was broken, 5400 at its highest.")
 
@@ -617,15 +620,15 @@ def test_a_postmortem_that_measured_no_cause_has_no_heading_for_one_in_its_pdf()
 @pytest.mark.unit
 def test_an_item_the_chain_rests_on_leads_to_its_row() -> None:
     # Cited nowhere in the prose: the link is the chain's own.
-    some_hypothesis = HypothesisConsidered(summary="A flag change on account pages.",
+    some_hypothesis = a_hypothesis_weighed(summary="A flag change on account pages.",
                                            confidence=0.8, result="confirmed", label="C1")
 
     Scenario() \
         .given(
             some_rendered := render(
                 a_postmortem(hypotheses=[some_hypothesis],
-                             causal_chain=[ChainStep(text="dont care", cites=[
-                                 CitedEvidence(label="C1", text="as briefed")])]),
+                             causal_chain=[a_chain_step(text="dont care", cites=[
+                                 some_evidence(label="C1", text="as briefed")])]),
                 an_alert(), [], the_page_of)
         ) \
         .when(
@@ -648,8 +651,8 @@ def test_a_revision_in_an_item_the_chain_rests_on_opens_its_commit() -> None:
         .given(
             some_rendered := render(
                 a_postmortem(changes_read=[a_deploy_read("P2")],
-                             causal_chain=[ChainStep(text="dont care", cites=[
-                                 CitedEvidence(label="P2", text="as briefed")])]),
+                             causal_chain=[a_chain_step(text="dont care", cites=[
+                                 some_evidence(label="P2", text="as briefed")])]),
                 an_alert(), [], the_page_of)
         ) \
         .when(
@@ -663,9 +666,9 @@ def test_a_revision_in_an_item_the_chain_rests_on_opens_its_commit() -> None:
 def test_a_candidate_a_line_of_the_timeline_names_leads_to_its_row() -> None:
     # The line that formed the candidates names them by label, and a reader of
     # the file follows each to what it was.
-    some_hypothesis = HypothesisConsidered(summary="A flag change on account pages",
+    some_hypothesis = a_hypothesis_weighed(summary="A flag change on account pages",
                                            confidence=0.8, result="dont care", label="C7")
-    some_line = TimelineEntry(at=SOME_ONSET, who="Investigator Agent",
+    some_line = a_timed_entry(at=SOME_ONSET, who="Investigator Agent",
                               text="Formed 1 candidate cause, best first: C7", label="T1")
 
     Scenario() \
@@ -685,10 +688,10 @@ def test_a_candidate_a_line_of_the_timeline_names_leads_to_its_row() -> None:
 def test_a_candidate_named_by_a_label_its_row_also_goes_by_leads_to_that_row() -> None:
     # The row stands for two candidates and is labelled with both, and a
     # reader following the second lands on it.
-    some_hypothesis = HypothesisConsidered(summary="A flag change on account pages",
+    some_hypothesis = a_hypothesis_weighed(summary="A flag change on account pages",
                                            confidence=0.8, result="dont care", label="C7",
                                            also=["C8"])
-    some_line = TimelineEntry(at=SOME_ONSET, who="Investigator Agent",
+    some_line = a_timed_entry(at=SOME_ONSET, who="Investigator Agent",
                               text="Formed 2 candidate causes, best first: C8", label="T1")
 
     Scenario() \
@@ -727,7 +730,7 @@ def test_the_items_a_contributing_factor_names_lead_to_their_rows() -> None:
 def test_a_label_an_action_item_cites_leads_to_the_row_it_names() -> None:
     # The item is written into its cell run by run, so its citation can be a
     # link, and still says every word of the item.
-    some_hypothesis = HypothesisConsidered(summary="A flag change on account pages",
+    some_hypothesis = a_hypothesis_weighed(summary="A flag change on account pages",
                                            confidence=0.8, result="dont care", label="C7")
     some_item = ActionItem(number="AI-1", text="Guard the divisor C7 found unguarded.",
                            type=ActionItemType.PROCESS, owner=None, tracking=None,
@@ -770,8 +773,8 @@ def test_money_is_printed_to_the_cent_with_its_currency() -> None:
     Scenario() \
         .given(
             some_rendered := render(
-                a_postmortem(impact=Impact(duration=timedelta(minutes=9),
-                                           extent=ImpactExtent.MEASURED, peak_error_rate=0.2),
+                a_postmortem(impact=an_impact(duration=timedelta(minutes=9),
+                                              extent=ImpactExtent.MEASURED, peak_error_rate=0.2),
                              customer_loss_estimate=Decimal("1736.68485900091116011163646"),
                              estimate_currency="usd"),
                 an_alert(), [], the_page_of)
@@ -867,7 +870,7 @@ def test_a_resolution_a_person_reported_keeps_its_heading_with_their_line_alone(
     # The section opens with who resolved it, not with the table of steps, and
     # a heading kept with a first row of forty lines went to the next page
     # with half of this one still empty.
-    some_step = ResolutionStep(at=SOME_ONSET, action="Zstep", by="Argus", has_a_way_back=True,
+    some_step = an_action_step(at=SOME_ONSET, action="Zstep", by="Argus", has_a_way_back=True,
                                outcome="\n".join(f"step{line}" for line in range(40)),
                                label="M1")
 
@@ -917,9 +920,9 @@ def test_a_review_row_at_the_foot_of_a_page_is_set_whole_on_one_page(
     # "for a person" and nothing else, and the check itself on the one after.
     # A root cause of every length here puts the check at every height near
     # the foot of a page.
-    some_checks = [*(ReviewCriterion(criterion=f"Zmet check {number}", met=True)
+    some_checks = [*(a_checked_point(criterion=f"Zmet check {number}", met=True)
                      for number in range(5)),
-                   ReviewCriterion(criterion="Zlast check", met=None)]
+                   a_checked_point(criterion="Zlast check", met=None)]
 
     Scenario() \
         .given(
@@ -941,11 +944,11 @@ def test_a_steps_labels_at_the_foot_of_a_page_are_set_on_the_page_their_first_it
     # A label at the foot of a page with its first item on the next is a label
     # over nothing - "Evidence:" alone at the foot of page one. The root causes
     # across this range set each of a step's two labels there in turn.
-    some_step = ChainStep(text="dont care",
-                          cites=[CitedEvidence(label="X1", text="Zfirst seen")],
-                          ruled_out=[RuledOut(text="Zruled claim",
-                                              cites=[CitedEvidence(label="X2",
-                                                                   text="dont care")])])
+    some_step = a_chain_step(text="dont care",
+                             cites=[some_evidence(label="X1", text="Zfirst seen")],
+                             ruled_out=[a_ruling(text="Zruled claim",
+                                                 cites=[some_evidence(label="X2",
+                                                                      text="dont care")])])
 
     Scenario() \
         .given(
@@ -1008,7 +1011,7 @@ def test_a_subheading_is_set_on_the_page_what_it_heads_begins_on(
 def test_a_label_under_a_check_that_does_not_fit_the_end_of_a_line_starts_the_next() -> None:
     # The line under a check was written piece by piece with nothing measuring
     # a piece's first word, so a label there was cut: "AI-" / "1".
-    some_checks = [ReviewCriterion(criterion="Root-cause analysis complete", met=None,
+    some_checks = [a_checked_point(criterion="Root-cause analysis complete", met=None,
                                    because=" ".join(["word"] * length) + " " + "i" * narrow
                                            + " AI-1 now")
                    for length in range(1, 30) for narrow in range(1, 8)]
@@ -1050,9 +1053,9 @@ def test_a_label_in_an_assumption_that_does_not_fit_the_end_of_a_line_starts_the
 def test_each_item_a_step_rests_on_is_set_on_a_line_of_its_own() -> None:
     # As the page sets them. Run together after semicolons, where one item
     # ends and the next begins is the reader's to find.
-    some_step = ChainStep(text="dont care",
-                          cites=[CitedEvidence(label="X1", text="first seen"),
-                                 CitedEvidence(label="X2", text="then seen")])
+    some_step = a_chain_step(text="dont care",
+                             cites=[some_evidence(label="X1", text="first seen"),
+                                    some_evidence(label="X2", text="then seen")])
 
     Scenario() \
         .given(
@@ -1090,9 +1093,9 @@ def test_a_cited_step_and_a_cited_line_of_the_timeline_show_their_labels() -> No
     # Paper is read by eye: a reader following "M1" runs down a column of
     # labels, and a row that answers to M1 without saying so is found only by
     # clicking.
-    some_step = ResolutionStep(at=SOME_ONSET, action="Turned the flag off", by="Argus",
+    some_step = an_action_step(at=SOME_ONSET, action="Turned the flag off", by="Argus",
                                has_a_way_back=True, outcome="dont care", label="M1")
-    some_line = TimelineEntry(at=SOME_ONSET, who=None, text="The flag went on.", label="T1")
+    some_line = a_timed_entry(at=SOME_ONSET, who=None, text="The flag went on.", label="T1")
 
     Scenario() \
         .given(
@@ -1116,7 +1119,7 @@ def test_a_label_a_check_left_for_a_person_cites_leads_to_the_row_it_names() -> 
     some_item = ActionItem(number="AI-2", text="Merge the fix.",
                            type=ActionItemType.PREVENT, owner=None, tracking=None,
                            status=ActionItemStatus.OPEN)
-    some_check = ReviewCriterion(criterion="Root-cause analysis complete", met=None,
+    some_check = a_checked_point(criterion="Root-cause analysis complete", met=None,
                                  because="running the proposed fix's tests would confirm "
                                          "it (AI-2)")
 
@@ -1134,7 +1137,7 @@ def test_a_label_a_check_left_for_a_person_cites_leads_to_the_row_it_names() -> 
 
 
 def _a_hypothesis(summary: str) -> HypothesisConsidered:
-    return HypothesisConsidered(summary=summary, confidence=0.8, result="dont care", label="C1")
+    return a_hypothesis_weighed(summary=summary, confidence=0.8, result="dont care", label="C1")
 
 
 def _a_lead(person_name: str, text: str = "dont care") -> PostmortemLead:
@@ -1157,15 +1160,15 @@ def _a_table_under_every_heading(root_cause_words: int) -> Postmortem:
     some_words = " ".join(["word"] * 40)
     return a_postmortem(
         root_cause=" ".join(["word"] * root_cause_words) or None,
-        hypotheses=[HypothesisConsidered(summary=f"Zhypothesis {some_words}", confidence=0.8,
+        hypotheses=[a_hypothesis_weighed(summary=f"Zhypothesis {some_words}", confidence=0.8,
                                          result="dont care", label="C1")],
-        resolution=[ResolutionStep(at=SOME_ONSET, action=f"Zresolution {some_words}",
+        resolution=[an_action_step(at=SOME_ONSET, action=f"Zresolution {some_words}",
                                    by="Argus", has_a_way_back=True, outcome="dont care",
                                    label="M1")],
         action_items=[ActionItem(number="AI-1", text=f"Zaction {some_words} {some_words}",
                                  type=ActionItemType.PROCESS, owner=None, tracking=None,
                                  status=ActionItemStatus.OPEN)],
-        timeline=[TimelineEntry(at=SOME_ONSET, who="Argus",
+        timeline=[a_timed_entry(at=SOME_ONSET, who="Argus",
                                 text=f"Ztimeline {' '.join([some_words] * 4)}", label="T1")])
 
 
@@ -1177,17 +1180,17 @@ def _every_subsection_filled(root_cause_words: int, item_words: int) -> Postmort
     some_words = " ".join(["word"] * item_words)
     return a_postmortem(
         root_cause=" ".join(["word"] * root_cause_words) or None,
-        causal_chain=[ChainStep(text=f"Zchain {some_words}",
-                                cites=[CitedEvidence(label="T1", text="errors rose")])],
+        causal_chain=[a_chain_step(text=f"Zchain {some_words}",
+                                   cites=[some_evidence(label="T1", text="errors rose")])],
         contributing_factors=[ContributingFactor(text=f"Zfactor {some_words}", addressed_by=[])],
-        detection=Detection(alerted_at=SOME_ONSET + timedelta(minutes=5), rule="dont care",
-                            onset_at=SOME_ONSET, gap=timedelta(minutes=5),
-                            said=CitedEvidence(label="AL1",
-                                               text=f"Zalert {' '.join([some_words] * 4)}")),
+        detection=a_detection(alerted_at=SOME_ONSET + timedelta(minutes=5), rule="dont care",
+                              onset_at=SOME_ONSET, gap=timedelta(minutes=5),
+                              said=some_evidence(label="AL1",
+                                                 text=f"Zalert {' '.join([some_words] * 4)}")),
         changes_read=[a_change_read("P1", summary=f"Zchange {some_words}")],
-        log_messages_read=[CitedEvidence(label="G1", text=f"Zlog {some_words}")],
-        deployment_changes_read=[CitedEvidence(label="D1", text=f"Zdeploy {some_words}")],
-        code_read=[CitedEvidence(label="F1", text=f"Zcode {some_words}")],
+        log_messages_read=[some_evidence(label="G1", text=f"Zlog {some_words}")],
+        deployment_changes_read=[some_evidence(label="D1", text=f"Zdeploy {some_words}")],
+        code_read=[some_evidence(label="F1", text=f"Zcode {some_words}")],
         lessons=Lessons(went_well=[f"Zwell{item} {some_words}" for item in range(12)],
                         went_wrong=[f"Zwrong{item} {some_words}" for item in range(12)],
                         got_lucky=[f"Zlucky{item} {some_words}" for item in range(12)]))

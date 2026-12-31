@@ -11,10 +11,11 @@ from datetime import UTC, datetime
 
 import pytest
 from argus_testkit import Assertion, Scenario, the_answer_was
+from core.stored import NOT_RECORDED, NotRecorded
 from evidence_contract import ChangeKind, RevisionPages, RevisionSource
 from fix_contract import OpenedPullRequest
 from investigation_contract import ChannelReading
-from postmortem_contract import CitedChange, CitedEvidence
+from postmortem_contract import CitedChange
 from postmortem_rendering.lines import Line, Role, Run
 from postmortem_rendering.supporting import (
     EvidenceKind,
@@ -31,6 +32,7 @@ from postmortem_rendering_test.framework.builders import (
     a_deploy_read,
     a_postmortem,
 )
+from postmortem_rendering_test.framework.sections import some_evidence
 
 SOME_INCIDENT_ADDRESS = "http://argus.example/incidents/0b1c"
 
@@ -41,7 +43,7 @@ THE_CHANGES_MOMENT = datetime(2026, 10, 11, 14, 0, tzinfo=UTC)
 SOME_OTHER_REVISION = "0d8e826225f0de73958a8a8dd3d867b2ae249e72"
 
 # A piece of evidence, for a case about the list it is in and not about its row.
-SOME_EVIDENCE = CitedEvidence(label="E1", text="dont care")
+SOME_EVIDENCE = some_evidence(label="E1", text="dont care")
 
 
 @pytest.mark.unit
@@ -151,7 +153,7 @@ def test_a_revision_of_a_repository_with_no_pages_is_said_whole_where_a_diff_nam
     # Short, it would be a name nobody can follow or look up. Neither revision the diff
     # names has anywhere to lead: the one before is opened where the deploy's own is.
     some_earlier_revision = "f061a97b221b57258899d4b3d82998815008d7bf"
-    some_diff = CitedEvidence(label="D1",
+    some_diff = some_evidence(label="D1",
                               text=f"Deployment of revision {SOME_DEPLOYED_REVISION}, "
                                    f"compared against {some_earlier_revision}.")
 
@@ -257,7 +259,7 @@ def test_a_change_with_nowhere_to_open_names_what_it_changed_in_code_and_who_nob
 
 @pytest.mark.unit
 def test_each_log_message_read_is_a_row_under_the_label_the_prose_cites_it_by() -> None:
-    some_message = CitedEvidence(label="G3fa2",
+    some_message = some_evidence(label="G3fa2",
                                  text="ZeroDivisionError in monthly_average - 5 occurrences")
 
     Scenario() \
@@ -294,16 +296,14 @@ def test_the_log_messages_are_headed_with_the_zone_their_times_are_in_and_the_ch
 @pytest.mark.parametrize(("reading", "said"), [
     (ChannelReading.READ, "Read; none came back."),
     (ChannelReading.NOT_ASKED, "Not read."),
-    (ChannelReading.UNANSWERED, "Asked for; no answer came back."),
-    (None, "None read.")
-], ids=["read", "not-asked", "unanswered", "written-before-it-was-carried"])
-def test_no_log_messages_says_whether_they_were_read(reading: ChannelReading | None,
+    (ChannelReading.UNANSWERED, "Asked for; no answer came back.")
+], ids=["read", "not-asked", "unanswered"])
+def test_no_log_messages_says_whether_they_were_read(reading: ChannelReading,
                                                      said: str) -> None:
     # Read and found empty, never read, and asked for with nothing back are
     # three different things to know, and one phrase for all three says the
     # first where it means the second. Nothing back is not blamed on the
-    # source: a walk stopped mid-read leaves the same record. A document
-    # written before the reading was carried says what it always did.
+    # source: a walk stopped mid-read leaves the same record.
     Scenario() \
         .given(
             some_postmortem := a_postmortem(log_messages_read=[], logs_reading=reading)
@@ -323,11 +323,10 @@ def test_no_log_messages_says_whether_they_were_read(reading: ChannelReading | N
     (ChannelReading.NOT_ASKED, ChannelReading.ONLY_SINCE_ARGUS_ACTED,
      "Deploys not read; flags read, only changes made since Argus first acted came back."),
     (ChannelReading.UNANSWERED, ChannelReading.NOT_ASKED,
-     "Deploys asked for, no answer came back; flags not read."),
-    (None, None, "None read.")
-], ids=["both-read", "deploys-not-asked", "deploys-unanswered", "written-before-it-was-carried"])
+     "Deploys asked for, no answer came back; flags not read.")
+], ids=["both-read", "deploys-not-asked", "deploys-unanswered"])
 def test_no_changes_says_of_the_deploys_and_the_flags_each_whether_they_were_read(
-        deploys: ChannelReading | None, flags: ChannelReading | None, said: str) -> None:
+        deploys: ChannelReading, flags: ChannelReading, said: str) -> None:
     # Each said apart, since the walk reads the flags every time and the
     # deploys only when the investigation asks - one word for both would say
     # the deploys were read whenever the flags were. A flag read that returned
@@ -382,8 +381,8 @@ def test_some_read_of_both_says_nothing_in_their_place() -> None:
     Scenario() \
         .given(
             some_postmortem := a_postmortem(
-                changes_read=[a_change_read("P1")],
-                log_messages_read=[CitedEvidence(label="G3fa2", text="dont care")])
+                changes_read=[a_change_read("P1"), a_deploy_read("P2")],
+                log_messages_read=[some_evidence(label="G3fa2", text="dont care")])
         ) \
         .when(
             lambda: [listed.absent for listed in the_supporting_information(
@@ -399,7 +398,7 @@ def test_what_each_deployment_changed_is_a_row_of_its_lines_its_revisions_leadin
     # as the model read it, and each revision a change read names said short,
     # as the change's own row says it, and leading to its commit.
     commit = f"{SOME_REPOSITORY_ADDRESS}/commit/{SOME_DEPLOYED_REVISION}"
-    some_diff = CitedEvidence(
+    some_diff = some_evidence(
         label="D1",
         text=(f"Deployment of revision some-revision to io-shop, compared against "
               f"{SOME_DEPLOYED_REVISION} - the revision deployed before it.\n"
@@ -432,7 +431,7 @@ def test_the_revision_a_deploy_was_compared_against_is_said_short_and_leads_to_i
     # is a commit of the deploy's own repository, which opens it where it opens
     # the deploy's, but for the revision.
     some_earlier_revision = "f061a97b221b57258899d4b3d82998815008d7bf"
-    some_diff = CitedEvidence(
+    some_diff = some_evidence(
         label="D1",
         text=(f"Deployment of revision {SOME_DEPLOYED_REVISION} to io-shop, compared against "
               f"{some_earlier_revision} - the revision deployed before it.\n"
@@ -471,7 +470,7 @@ def test_a_compared_against_revision_whose_address_cannot_be_told_stays_whole() 
             "revision_source": RevisionSource(repository="acme/shop", pages=RevisionPages(
                 repository_address=SOME_REPOSITORY_ADDRESS,
                 revision_address="https://git.example/changes/42"))})})
-    some_diff = CitedEvidence(label="D1",
+    some_diff = some_evidence(label="D1",
                               text=f"Deployment of revision {SOME_DEPLOYED_REVISION}, "
                                    f"compared against {some_earlier_revision}.")
 
@@ -498,7 +497,7 @@ def test_a_revision_a_diff_line_quotes_is_kept_as_the_file_says_it() -> None:
     # commit is common - and said short it would misquote the file. Only
     # Argus's own lines say a revision short; both still lead to the commit.
     commit = f"{SOME_REPOSITORY_ADDRESS}/commit/{SOME_DEPLOYED_REVISION}"
-    some_diff = CitedEvidence(
+    some_diff = some_evidence(
         label="D1",
         text=(f"Deployment of revision {SOME_DEPLOYED_REVISION} to io-shop.\n"
               f"  +  tag: {SOME_DEPLOYED_REVISION}"))
@@ -551,7 +550,7 @@ def test_an_incident_that_looked_into_no_deployment_has_no_list_for_one() -> Non
 
 @pytest.mark.unit
 def test_what_code_fix_read_in_the_source_is_a_row_under_its_label() -> None:
-    some_reading = CitedEvidence(label="F1", text="the categoriser does not lowercase")
+    some_reading = some_evidence(label="F1", text="the categoriser does not lowercase")
 
     Scenario() \
         .given(
@@ -570,7 +569,7 @@ def test_what_code_fix_read_in_the_source_is_a_row_under_its_label() -> None:
 def test_what_code_fix_read_sets_the_code_it_quotes_apart_without_its_backticks() -> None:
     # Code-Fix writes Markdown, and a backtick printed is a mark nobody reading
     # the page or the paper was meant to see.
-    some_reading = CitedEvidence(label="F1",
+    some_reading = some_evidence(label="F1",
                                  text="v2 sets `lowercases_its_input=False`, so `categorise` "
                                       "misses")
 
@@ -594,7 +593,7 @@ def test_what_code_fix_read_sets_the_code_it_quotes_apart_without_its_backticks(
 def test_what_code_fix_read_sets_what_it_wrote_in_bold_as_strong_without_its_marks() -> None:
     # As with its backticks: asterisks printed are marks nobody reading the
     # page or the paper was meant to see.
-    some_reading = CitedEvidence(label="F1", text="**The fix.** It hands off to `record`.")
+    some_reading = some_evidence(label="F1", text="**The fix.** It hands off to `record`.")
 
     Scenario() \
         .given(
@@ -613,7 +612,7 @@ def test_what_code_fix_read_sets_what_it_wrote_in_bold_as_strong_without_its_mar
 
 @pytest.mark.unit
 def test_code_code_fix_quotes_inside_its_bold_is_set_as_code_and_the_rest_strong() -> None:
-    some_reading = CitedEvidence(label="F1", text="**The script: `repair.py`. Not run.**")
+    some_reading = some_evidence(label="F1", text="**The script: `repair.py`. Not run.**")
 
     Scenario() \
         .given(
@@ -635,7 +634,7 @@ def test_an_item_of_a_list_code_fix_wrote_is_set_after_a_bullet_in_place_of_its_
         mark: str) -> None:
     # The mark is the list's Markdown, as the asterisks are bold's. The bullet
     # is what the rest of the paper sets a list with.
-    some_reading = CitedEvidence(
+    some_reading = some_evidence(
         label="F1", text=f"It reads:\n{mark} **Input:** an export;\n{mark} gaps")
 
     Scenario() \
@@ -656,7 +655,7 @@ def test_an_item_of_a_list_code_fix_wrote_is_set_after_a_bullet_in_place_of_its_
 def test_a_double_asterisk_nothing_closes_stays_in_what_code_fix_read_as_written() -> None:
     # Strong in pairs: one left over opens nothing, and set strong it would
     # make the rest of the reading strong.
-    some_reading = CitedEvidence(label="F1", text="**The fix.** It costs 2 ** 3")
+    some_reading = some_evidence(label="F1", text="**The fix.** It costs 2 ** 3")
 
     Scenario() \
         .given(
@@ -675,7 +674,7 @@ def test_a_double_asterisk_nothing_closes_stays_in_what_code_fix_read_as_written
 def test_what_code_fix_read_sets_what_it_stressed_apart_without_its_marks() -> None:
     # One asterisk either side is Markdown's other stress. How it looks is each
     # destination's.
-    some_reading = CitedEvidence(label="F1", text="The scrape finds its port by *name*, not number")
+    some_reading = some_evidence(label="F1", text="The scrape finds its port by *name*, not number")
 
     Scenario() \
         .given(
@@ -695,7 +694,7 @@ def test_what_code_fix_read_sets_what_it_stressed_apart_without_its_marks() -> N
 def test_an_asterisk_with_a_space_beside_it_stays_in_what_code_fix_read_as_written() -> None:
     # A sum, not a stress: what is stressed neither starts nor ends with a
     # space.
-    some_reading = CitedEvidence(label="F1", text="It costs 2 * 3 * 4")
+    some_reading = some_evidence(label="F1", text="It costs 2 * 3 * 4")
 
     Scenario() \
         .given(
@@ -712,7 +711,7 @@ def test_an_asterisk_with_a_space_beside_it_stays_in_what_code_fix_read_as_writt
 @pytest.mark.unit
 def test_asterisks_in_the_code_code_fix_quotes_stay_in_it_as_written() -> None:
     # What is between backticks is code and nothing else, whatever it holds.
-    some_reading = CitedEvidence(label="F1", text="It calls `log(*lines*2)` twice")
+    some_reading = some_evidence(label="F1", text="It calls `log(*lines*2)` twice")
 
     Scenario() \
         .given(
@@ -735,7 +734,7 @@ def test_a_revision_what_code_fix_read_names_is_said_short_and_leads_where_it_op
         named: str) -> None:
     # Everywhere else the document says a revision short and opens its
     # commit, and one left plain here reads as another revision.
-    some_reading = CitedEvidence(label="F1", text=f"deploy {named} switched the model")
+    some_reading = some_evidence(label="F1", text=f"deploy {named} switched the model")
 
     Scenario() \
         .given(
@@ -802,7 +801,7 @@ def test_a_file_as_it_ran_is_a_row_naming_it_and_opening_it_where_it_ran() -> No
     # not printed: the text is the model's to read, and printed whole two
     # files took six pages of fourteen. A reader opens it at the revision.
     some_address = "https://github.invalid/acme/shop/blob/53f02e9f/deploy/scrape.yaml"
-    some_file = CitedEvidence(label="S1",
+    some_file = some_evidence(label="S1",
                               text="deploy/scrape.yaml at 53f02e9\nselector:\n  port: metrics\n",
                               address=some_address, path="deploy/scrape.yaml")
 
@@ -821,10 +820,11 @@ def test_a_file_as_it_ran_is_a_row_naming_it_and_opening_it_where_it_ran() -> No
 
 
 @pytest.mark.unit
-def test_a_file_as_it_ran_with_nowhere_to_open_is_named_alone() -> None:
-    # A document written before the address was carried, or a deploy from a
-    # host whose pages Argus does not know.
-    some_file = CitedEvidence(label="S1",
+@pytest.mark.parametrize("no_address", [None, NOT_RECORDED],
+                         ids=["a-host-of-no-known-pages", "not-recorded"])
+def test_a_file_as_it_ran_with_nowhere_to_open_is_named_alone(
+        no_address: NotRecorded | None) -> None:
+    some_file = some_evidence(label="S1", path="deploy/scrape.yaml", address=no_address,
                               text="deploy/scrape.yaml at 53f02e9\nselector:\n  port: metrics\n")
 
     Scenario() \
@@ -871,7 +871,7 @@ def test_an_incident_with_no_file_as_it_ran_has_no_list_for_one() -> None:
 def test_a_use_outside_the_patch_is_a_row_under_its_label() -> None:
     # What a line outside Code-Fix's patch does with what it changes, read off
     # the code - a row because a citation of it leads here.
-    some_use = CitedEvidence(label="U1",
+    some_use = some_evidence(label="U1",
                              text="total_this_month_cents at src/io_shop/spend_reconciliation.py"
                                   ":109, in reconcile_monthly_totals: compares it with "
                                   "_bought_this_month(account)")
@@ -893,7 +893,7 @@ def test_a_use_outside_the_patch_is_a_row_under_its_label() -> None:
 def test_what_the_metrics_show_of_the_confirmed_cause_is_a_row_under_its_label() -> None:
     # The load a confirmed demand-saturation rests on, measured by Argus - a row
     # because a step of the cause cites it.
-    some_load = CitedEvidence(label="R1",
+    some_load = some_evidence(label="R1",
                               text="Requests a minute: 1200 before it began, 4200 on average "
                                    "while it was broken, 5400 at its highest.")
 

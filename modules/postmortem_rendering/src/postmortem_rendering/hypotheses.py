@@ -21,6 +21,7 @@ from collections.abc import Callable
 from datetime import date
 from typing import Final
 
+from core.stored import known
 from narration import as_shown, said_as_a_confidence, the_instants_in, the_short_forms
 from postmortem_contract import HypothesisConsidered, PostmortemDocument
 from pydantic import BaseModel, ConfigDict
@@ -92,28 +93,33 @@ def the_hypotheses(postmortem: PostmortemDocument,
 
     rows = tuple(row
                  for hypothesis in postmortem.hypotheses
-                 for row in (_the_rows_of_several(hypothesis, said) if hypothesis.members
-                             else (HypothesisRow(label=hypothesis.label,
-                                                 summary=Line(runs=said(hypothesis.summary)),
-                                                 confidence=_to_two_places(hypothesis.confidence),
-                                                 result=Line(runs=said(hypothesis.result)),
-                                                 also=tuple(hypothesis.also)),)))
+                 for row in _the_rows_of(hypothesis, said))
 
     return HypothesesSection(headings=_HEADINGS,
                              rows=rows,
                              absent=None if rows else "No hypotheses were ranked.")
 
 
-def _the_rows_of_several(hypothesis: HypothesisConsidered,
-                         said: Callable[[str], tuple[Run, ...]]) -> tuple[HypothesisRow, ...]:
+def _the_rows_of(hypothesis: HypothesisConsidered,
+                 said: Callable[[str], tuple[Run, ...]]) -> tuple[HypothesisRow, ...]:
     """A row for each candidate the record merged, the one whose test decided
-    them with the result as it stands and the rest saying it was that one's."""
+    them with the result as it stands and the rest saying it was that one's -
+    and one row where it merged none, or nobody recorded which."""
+    members = known(hypothesis.members)
+
+    if not members:
+        return (HypothesisRow(label=hypothesis.label,
+                              summary=Line(runs=said(hypothesis.summary)),
+                              confidence=_to_two_places(hypothesis.confidence),
+                              result=Line(runs=said(hypothesis.result)),
+                              also=tuple(hypothesis.also)),)
+
     return tuple(
         HypothesisRow(label=member.label,
                       summary=Line(runs=said(member.summary)),
                       confidence=_to_two_places(member.confidence),
                       result=Line(runs=said(hypothesis.result_of(member))))
-        for member in hypothesis.members)
+        for member in members)
 
 
 def _with_moments(run: Run, day: date | None) -> tuple[Run, ...]:

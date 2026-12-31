@@ -12,56 +12,114 @@ from __future__ import annotations
 from datetime import UTC, datetime, timedelta
 
 import pytest
-from argus_testkit import Scenario, an_error_was_raised, attempting, the_answer_was
+from argus_testkit import (
+    Scenario,
+    all_of,
+    an_error_was_raised,
+    attempting,
+    the_answer_was,
+    the_error_mentioned,
+)
+from core.stored import NOT_RECORDED, NotRecorded
 from evidence_contract import Unit
 from mitigation_contract import Verdict
 from postmortem_contract import (
     CandidateConsidered,
     ChainStep,
+    CitedEvidence,
     Detection,
     DetectionLesson,
     DetectionMeasuredFrom,
     HypothesisConsidered,
+    Impact,
+    ImpactExtent,
     NoVerdict,
+    ResolutionStep,
+    ReviewCriterion,
+    RuledOut,
     RuleSeriesHarm,
     TimelineEntry,
     WhatBecame,
     WhatBecameBroken,
     within_what_was_accounted_for,
 )
-from pydantic import ValidationError
+from pydantic import BaseModel, ValidationError
 
 DONT_CARE_MOMENT = datetime(2026, 10, 19, 0, 12, tzinfo=UTC)
 SOME_WHY = "the gate held its test back"
+SOME_WAIT = timedelta(minutes=5)
+# The two candidates a merged row stands for, by the labels they are cited by.
+THE_FIRST_CANDIDATE = CandidateConsidered(label="C1", summary="dont care", confidence=None,
+                                          failure_mode=None)
+THE_SECOND_CANDIDATE = CandidateConsidered(label="C2", summary="dont care", confidence=None,
+                                           failure_mode=None)
+
+# Each section that came to carry more than its first release did, written by one that
+# carried none of it, and what it came to carry.
+SECTIONS_THAT_CAME_TO_CARRY_MORE: list[tuple[BaseModel, list[str]]] = [
+    (CitedEvidence(label="E1", text="dont care", address=NOT_RECORDED), ["address"]),
+    (RuledOut(text="dont care", cites=[], said_by_the_record=NOT_RECORDED),
+     ["said_by_the_record"]),
+    (ChainStep(text="dont care", cites=[], ruled_out=NOT_RECORDED), ["ruled_out"]),
+    (TimelineEntry(at=DONT_CARE_MOMENT, who=None, text="dont care", kind=NOT_RECORDED,
+                   channel=NOT_RECORDED, rules_out=NOT_RECORDED, may_rule_out=NOT_RECORDED,
+                   put_back=NOT_RECORDED),
+     ["kind", "channel", "rules_out", "may_rule_out", "put_back"]),
+    (HypothesisConsidered(summary="dont care", confidence=None, result="dont care", label="C1",
+                          became=NOT_RECORDED, members=NOT_RECORDED, decided_by=NOT_RECORDED),
+     ["became", "members", "decided_by"]),
+    (ResolutionStep(at=DONT_CARE_MOMENT, action="dont care", by="dont care",
+                    has_a_way_back=False, outcome="dont care", label=None,
+                    came_to=NOT_RECORDED, standing=NOT_RECORDED, sync_left_off=NOT_RECORDED,
+                    left_behind_known=NOT_RECORDED, candidate=NOT_RECORDED),
+     ["came_to", "standing", "sync_left_off", "left_behind_known", "candidate"]),
+    (Detection(alerted_at=DONT_CARE_MOMENT, rule=None, onset_at=None, gap=None,
+               rule_waits=NOT_RECORDED, rule_wait_unread=NOT_RECORDED,
+               first_told=NOT_RECORDED, memory_unread=False),
+     ["rule_waits", "rule_wait_unread", "first_told", "memory_unread"]),
+    (RuleSeriesHarm(before=0.0, while_broken=1.0, at_its_worst=1.0, worse_when="above",
+                    unit=NOT_RECORDED), ["unit"]),
+    (Impact(duration=timedelta(0), extent=ImpactExtent.MEASURED, peak_error_rate=None,
+            error_rates=NOT_RECORDED, rule_series_harm=NOT_RECORDED,
+            latency_harm=NOT_RECORDED, logs_in_the_gap=NOT_RECORDED,
+            metrics_read=NOT_RECORDED),
+     ["error_rates", "rule_series_harm", "latency_harm", "logs_in_the_gap", "metrics_read"]),
+    (ReviewCriterion(criterion="dont care", met=None, because=NOT_RECORDED), ["because"])
+]
 
 
 @pytest.mark.unit
-def test_a_timeline_line_stored_before_it_said_whether_it_may_rule_out_is_not_known_never_to(
-) -> None:
-    # A document written before lines said so is still read, and nothing on its
-    # lines says they rule nothing out - so a rule-out resting on one stays the
-    # model's to say, as it did when the document was written.
+@pytest.mark.parametrize(("section", "field"), [
+    pytest.param(section, field, id=f"{type(section).__name__}-{field}")
+    for section, fields in SECTIONS_THAT_CAME_TO_CARRY_MORE for field in fields
+])
+def test_a_field_a_section_came_to_carry_later_is_refused_where_it_is_left_out(
+        section: BaseModel, field: str) -> None:
+    # Read as empty, "nobody recorded it" and "there was none" are one answer. A row from
+    # before the field is brought up to say the first (`incident_record`), and whoever
+    # writes one now says which it is.
+    held = section.model_dump(mode="json")
+
     Scenario() \
-        .when(
-            lambda: TimelineEntry.model_validate(
-                {"at": DONT_CARE_MOMENT, "who": None, "text": "dont care"}).may_rule_out
-        ) \
-        .then(
-            the_answer_was(expected=True)
-        )
+        .given(without_it := {name: value for name, value in held.items() if name != field}) \
+        .when(attempting(lambda: type(section).model_validate(without_it))) \
+        .then(all_of(
+            an_error_was_raised(ValidationError),
+            the_error_mentioned(field),
+            the_error_mentioned("Field required")
+        ))
 
 
 @pytest.mark.unit
-def test_a_chain_step_stored_before_it_carried_what_was_ruled_out_rules_out_nothing() -> None:
-    # A document written before the list existed is still read: its steps say
-    # nothing of what was ruled out, which is an empty list, not a fault.
+@pytest.mark.parametrize("section", [
+    pytest.param(section, id=type(section).__name__)
+    for section, _ in SECTIONS_THAT_CAME_TO_CARRY_MORE
+])
+def test_a_section_says_of_its_row_that_a_field_was_not_recorded(section: BaseModel) -> None:
     Scenario() \
-        .when(
-            lambda: ChainStep.model_validate({"text": "dont care", "cites": []}).ruled_out
-        ) \
-        .then(
-            the_answer_was([])
-        )
+        .given(a_row := section.model_dump_json()) \
+        .when(lambda: type(section).model_validate_json(a_row)) \
+        .then(the_answer_was(section))
 
 
 @pytest.mark.unit
@@ -70,15 +128,23 @@ def test_detection_holding_a_rule_s_wait_and_saying_it_could_not_be_read_is_refu
     # both, and a reader could believe neither.
     Scenario() \
         .when(
-            attempting(
-                lambda: Detection(alerted_at=DONT_CARE_MOMENT, rule="dont care", onset_at=None,
-                                  gap=None, rule_waits=timedelta(minutes=5),
-                                  rule_wait_unread=True)
-            )
+            attempting(lambda: _a_detection(waits=SOME_WAIT, unread=True))
         ) \
         .then(
             an_error_was_raised(ValidationError)
         )
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("waits", "unread"), [(SOME_WAIT, NOT_RECORDED), (NOT_RECORDED, True)],
+                         ids=["whether-it-was-unread", "the-wait"])
+def test_a_rule_s_wait_is_not_held_against_what_was_not_recorded_of_it(
+        *, waits: timedelta | NotRecorded, unread: bool | NotRecorded) -> None:
+    # Nobody said the other half, so there is nothing for it to disagree with.
+    Scenario() \
+        .given(detection := _a_detection(waits=waits, unread=unread)) \
+        .when(lambda: (detection.rule_waits, detection.rule_wait_unread)) \
+        .then(the_answer_was((waits, unread)))
 
 
 @pytest.mark.unit
@@ -90,7 +156,7 @@ def test_a_merged_candidate_not_the_one_tested_has_the_result_as_the_tested_one_
             hypothesis := _a_merged_hypothesis(result="confirmed", decided_by="C1")
         ) \
         .when(
-            lambda: hypothesis.result_of(hypothesis.members[1])
+            lambda: hypothesis.result_of(THE_SECOND_CANDIDATE)
         ) \
         .then(
             the_answer_was("confirmed, as tested for C1")
@@ -108,7 +174,7 @@ def test_a_merged_candidate_tested_itself_or_where_none_was_has_the_result_bare(
             hypothesis := _a_merged_hypothesis(result=result, decided_by=decided_by)
         ) \
         .when(
-            lambda: hypothesis.result_of(hypothesis.members[0])
+            lambda: hypothesis.result_of(THE_FIRST_CANDIDATE)
         ) \
         .then(
             the_answer_was(result)
@@ -214,26 +280,13 @@ def test_a_row_saying_one_thing_of_a_cause_that_came_to_another_is_refused() -> 
     Scenario() \
         .when(
             attempting(lambda: HypothesisConsidered(
-                summary="dont care", confidence=None, label="C1",
+                summary="dont care", confidence=None, label="C1", members=[], decided_by=None,
                 result="confirmed", became=WhatBecame(verdict=Verdict.REFUTED)))
         ) \
-        .then(
-            an_error_was_raised(ValidationError)
-        )
-
-
-@pytest.mark.unit
-def test_a_row_stored_before_what_became_of_its_cause_was_a_value_is_read_without_one() -> None:
-    # A document written before it was carried is still read, its words whole.
-    Scenario() \
-        .when(
-            lambda: HypothesisConsidered.model_validate(
-                {"summary": "dont care", "confidence": None, "result": "never tried",
-                 "label": "C1"}).became
-        ) \
-        .then(
-            the_answer_was(None)
-        )
+        .then(all_of(
+            an_error_was_raised(ValidationError),
+            the_error_mentioned("a cause that came to 'refuted'")
+        ))
 
 
 @pytest.mark.parametrize(("gap", "within"), [
@@ -259,8 +312,7 @@ def test_an_alert_is_within_what_was_accounted_for_to_the_second(
 @pytest.mark.unit
 @pytest.mark.parametrize("unit", [Unit.MILLISECONDS, None], ids=["named", "unnamed"])
 def test_the_harm_to_the_paging_rule_s_series_carries_its_unit(unit: Unit | None) -> None:
-    # The page says the levels in it, as the brief does; unnamed is unknown,
-    # which a document written before the unit was carried reads as.
+    # The page says the levels in it, as the brief does; unnamed is unknown.
     Scenario() \
         .when(
             lambda: RuleSeriesHarm(before=120.0, while_broken=640.0, at_its_worst=910.0,
@@ -271,11 +323,16 @@ def test_the_harm_to_the_paging_rule_s_series_carries_its_unit(unit: Unit | None
         )
 
 
+def _a_detection(*, waits: timedelta | NotRecorded, unread: bool | NotRecorded) -> Detection:
+    return Detection(alerted_at=DONT_CARE_MOMENT, rule="dont care", onset_at=None, gap=None,
+                     rule_waits=waits, rule_wait_unread=unread, first_told=None,
+                     memory_unread=False)
+
+
 def _a_merged_hypothesis(result: str, decided_by: str | None) -> HypothesisConsidered:
+    """A row standing for both candidates, saying `result` - a word no case here asks to be
+    the value's own, so the value is one nobody recorded."""
     return HypothesisConsidered(
         summary="dont care", confidence=None, result=result, label="C1", also=["C2"],
-        members=[CandidateConsidered(label="C1", summary="dont care", confidence=None,
-                                     failure_mode=None),
-                 CandidateConsidered(label="C2", summary="dont care", confidence=None,
-                                     failure_mode=None)],
+        became=NOT_RECORDED, members=[THE_FIRST_CANDIDATE, THE_SECOND_CANDIDATE],
         decided_by=decided_by)

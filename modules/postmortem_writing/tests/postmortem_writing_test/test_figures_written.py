@@ -15,7 +15,7 @@ from datetime import date
 import pytest
 from argus_testkit import Scenario, the_answer_was
 from grounded_writing import Figure
-from postmortem_contract import ActionItemType, CitedEvidence, Lessons
+from postmortem_contract import ActionItemType, Lessons
 from postmortem_writing.answer import (
     SubmittedFactor,
     SubmittedItem,
@@ -43,6 +43,7 @@ from postmortem_writing_test.framework.builders import (
     a_measured_incident,
     an_evidence_bundle,
 )
+from postmortem_writing_test.framework.sections import some_evidence
 
 SOME_AMOUNT = Figure(given="1,297.31", written="1,297.31")
 
@@ -52,7 +53,7 @@ DONT_CARE_DAY = date(2026, 9, 2)
 
 # A log group as the model reads it: a setting, a count, a span and the minutes
 # it covers.
-SOME_EVIDENCE = CitedEvidence(
+SOME_EVIDENCE = some_evidence(
     label="Gbac1",
     text="pool exhausted at 20 connections - 29 occurrences in 32 minutes, 15:11–15:42")
 

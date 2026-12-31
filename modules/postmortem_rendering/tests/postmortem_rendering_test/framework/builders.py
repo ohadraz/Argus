@@ -38,12 +38,23 @@ from postmortem_contract import (
     PostmortemLead,
     ResolutionStep,
     ReviewCriterion,
-    RuledOut,
     TimelineEntry,
     TimelineMarker,
     Trigger,
 )
 from postmortem_rendering.pdf.pdf_sheet import Sheet, a_sheet
+
+from postmortem_rendering_test.framework.sections import (
+    a_chain_step,
+    a_checked_point,
+    a_detection,
+    a_hypothesis_weighed,
+    a_ruling,
+    a_timed_entry,
+    an_action_step,
+    an_impact,
+    some_evidence,
+)
 
 DONT_CARE_MOMENT = datetime(2026, 10, 11, 14, 30, tzinfo=UTC)
 # When the filled postmortem's incident began.
@@ -115,14 +126,15 @@ class _WhatAPostmortemHolds(TypedDict, total=False):
     uses_outside_read: list[CitedEvidence]
     cause_measured: list[CitedEvidence]
     fix_branch_read: str | None
-    deploys_reading: ChannelReading | None
-    flags_reading: ChannelReading | None
-    logs_reading: ChannelReading | None
+    deploys_reading: ChannelReading
+    flags_reading: ChannelReading
+    logs_reading: ChannelReading
     review: list[ReviewCriterion]
 
 
 def a_postmortem(**fields: Unpack[_WhatAPostmortemHolds]) -> Postmortem:
-    """A written postmortem holding the fields given and nothing else."""
+    """A written postmortem holding the fields given and nothing else, every channel
+    of whose evidence was read."""
     empty: _WhatAPostmortemHolds = {
         "id": new_id(),
         "incident_id": new_id(),
@@ -134,6 +146,9 @@ def a_postmortem(**fields: Unpack[_WhatAPostmortemHolds]) -> Postmortem:
         "responders": None,
         "tokens_spent": None,
         "assumptions": [],
+        "deploys_reading": ChannelReading.READ,
+        "flags_reading": ChannelReading.READ,
+        "logs_reading": ChannelReading.READ,
         "created_at": DONT_CARE_MOMENT
     }
 
@@ -142,7 +157,7 @@ def a_postmortem(**fields: Unpack[_WhatAPostmortemHolds]) -> Postmortem:
 
 def a_marker(marker: TimelineMarker, at: datetime) -> TimelineEntry:
     """A timeline line carrying one of the four markers, saying nothing else."""
-    return TimelineEntry(at=at, who=None, text="dont care", marker=marker)
+    return a_timed_entry(at=at, who=None, text="dont care", marker=marker)
 
 
 def a_change_read(label: str = "P1", summary: str = "dont care",
@@ -213,33 +228,33 @@ def a_postmortem_with_every_section_filled() -> Postmortem:
     nowhere else there."""
     return a_postmortem(
         executive_summary="The account page failed for most of an hour.",
-        impact=Impact(duration=timedelta(minutes=40), extent=ImpactExtent.METRICS_MISSING,
-                      peak_error_rate=None,
-                      logs_in_the_gap=LogsInTheGap(
-                          read=True, labels=[_THE_LOG_GROUP],
-                          reach_until=_FILLED_ONSET + timedelta(minutes=10),
-                          read_until=_FILLED_ONSET + timedelta(minutes=11),
-                          read_until_the_alert=True)),
+        impact=an_impact(duration=timedelta(minutes=40), extent=ImpactExtent.METRICS_MISSING,
+                         peak_error_rate=None,
+                         logs_in_the_gap=LogsInTheGap(
+                             read=True, labels=[_THE_LOG_GROUP],
+                             reach_until=_FILLED_ONSET + timedelta(minutes=10),
+                             read_until=_FILLED_ONSET + timedelta(minutes=11),
+                             read_until_the_alert=True)),
         recommended_action="Ask the owning team to guard the divisor.",
         root_cause="The divisor was never guarded.",
-        causal_chain=[ChainStep(text="Requests failed on the account page.",
-                                cites=[CitedEvidence(label=_THE_FIRST_LINE, text="errors rose")],
-                                ruled_out=[RuledOut(text="The earlier deploy was healthy.",
-                                                    cites=[CitedEvidence(label="T2",
-                                                                         text="read")])])],
+        causal_chain=[a_chain_step(text="Requests failed on the account page.",
+                                   cites=[some_evidence(label=_THE_FIRST_LINE, text="errors rose")],
+                                   ruled_out=[a_ruling(text="The earlier deploy was healthy.",
+                                                       cites=[some_evidence(label="T2",
+                                                                            text="read")])])],
         contributing_factors=[ContributingFactor(text="Nothing reviewed the divisor.",
                                                  addressed_by=[_THE_ITEM])],
-        hypotheses=[HypothesisConsidered(summary="An empty month reached the statement.",
+        hypotheses=[a_hypothesis_weighed(summary="An empty month reached the statement.",
                                          confidence=0.8, result="confirmed", label="C1")],
         trigger=Trigger(subject="monthly-spend", from_state="off", to_state="on",
                         changed_at=_FILLED_ONSET, kind=ChangeKind.FLAG_TOGGLE, actor="dana"),
-        resolution=[ResolutionStep(at=_FILLED_ONSET + timedelta(minutes=5),
+        resolution=[an_action_step(at=_FILLED_ONSET + timedelta(minutes=5),
                                    action="Turned the flag off", by="Argus", has_a_way_back=True,
                                    outcome="recovered", label="M1")],
-        detection=Detection(alerted_at=_FILLED_ONSET + timedelta(minutes=1), rule="HighErrorRate",
-                            onset_at=_FILLED_ONSET, gap=timedelta(minutes=1),
-                            said=CitedEvidence(label="AL1",
-                                               text="Checkout errors crossed the threshold.")),
+        detection=a_detection(alerted_at=_FILLED_ONSET + timedelta(minutes=1), rule="HighErrorRate",
+                              onset_at=_FILLED_ONSET, gap=timedelta(minutes=1),
+                              said=some_evidence(label="AL1",
+                                                 text="Checkout errors crossed the threshold.")),
         action_items=[ActionItem(number=_THE_ITEM, text="Guard the divisor.",
                                  type=ActionItemType.PREVENT, owner=None, tracking=None,
                                  status=ActionItemStatus.OPEN)],
@@ -247,7 +262,7 @@ def a_postmortem_with_every_section_filled() -> Postmortem:
                         went_wrong=["Nobody reviewed it."],
                         got_lucky=["It was a quiet hour."]),
         timeline=[a_marker(TimelineMarker.IMPACT_BEGINS, _FILLED_ONSET),
-                  TimelineEntry(at=_FILLED_ONSET, who="Argus", text="The flag went on.",
+                  a_timed_entry(at=_FILLED_ONSET, who="Argus", text="The flag went on.",
                                 label=_THE_FIRST_LINE)],
         leads=[PostmortemLead(label="L1", person_id="dont care", person_name="Dana",
                               text="I turned the flag on at two.", written_at=_FILLED_ONSET,
@@ -255,19 +270,19 @@ def a_postmortem_with_every_section_filled() -> Postmortem:
                                                 reason="The flag history shows it."),
                               effect="It pointed the walk at the flag.")],
         changes_read=[a_change_read("P1", summary="A deploy switched the model.")],
-        log_messages_read=[CitedEvidence(label=_THE_LOG_GROUP, text="The divisor was zero.")],
-        deployment_changes_read=[CitedEvidence(label="D1", text="The deploy changed the pool.")],
-        code_read=[CitedEvidence(label=_THE_CODE_READ,
+        log_messages_read=[some_evidence(label=_THE_LOG_GROUP, text="The divisor was zero.")],
+        deployment_changes_read=[some_evidence(label="D1", text="The deploy changed the pool.")],
+        code_read=[some_evidence(label=_THE_CODE_READ,
                                  text="The statement divides by the month.")],
-        as_it_ran_read=[CitedEvidence(label="S1", text="The statement as it ran.")],
-        uses_outside_read=[CitedEvidence(label="U1", text="The export calls the statement.")],
-        cause_measured=[CitedEvidence(label="R1", text="Statements failed every minute.")],
+        as_it_ran_read=[some_evidence(label="S1", text="The statement as it ran.")],
+        uses_outside_read=[some_evidence(label="U1", text="The export calls the statement.")],
+        cause_measured=[some_evidence(label="R1", text="Statements failed every minute.")],
         engineer_minutes=42,
         tokens_spent=12345,
         assumptions=["The flag was the only change."],
-        review=[ReviewCriterion(criterion="Key incident data collected", met=True),
-                ReviewCriterion(criterion="Document reviewed and shared", met=None),
-                ReviewCriterion(criterion="Root-cause analysis complete", met=None,
+        review=[a_checked_point(criterion="Key incident data collected", met=True),
+                a_checked_point(criterion="Document reviewed and shared", met=None),
+                a_checked_point(criterion="Root-cause analysis complete", met=None,
                                 because=f"the cause rests on {_THE_CODE_READ}, a reading of "
                                         f"the source nothing ran; running the proposed fix's "
                                         f"tests against the current code would confirm it "

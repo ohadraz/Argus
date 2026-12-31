@@ -171,7 +171,7 @@ def _in_utc(acted_at: datetime) -> datetime:
 
 
 def _a_group(label: str, text: str, quoted: tuple[int, int]) -> LogGroup:
-    return LogGroup(cited=CitedEvidence(label=label, text=text), quoted=quoted)
+    return LogGroup(cited=CitedEvidence(label=label, text=text, address=None), quoted=quoted)
 
 
 def labels_reaching_into(entries: Sequence[DatedEntry],

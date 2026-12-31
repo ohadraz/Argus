@@ -20,14 +20,9 @@ from postmortem_contract import (
     ActionItemStatus,
     ActionItemType,
     ChainStep,
-    CitedEvidence,
-    Detection,
-    HypothesisConsidered,
-    Impact,
     ImpactExtent,
     LogsInTheGap,
     PostmortemLead,
-    ResolutionStep,
     TimelineEntry,
     TimelineMarker,
 )
@@ -45,6 +40,15 @@ from postmortem_rendering_test.framework.builders import (
     a_postmortem,
     an_alert,
     the_page_of,
+)
+from postmortem_rendering_test.framework.sections import (
+    a_chain_step,
+    a_detection,
+    a_hypothesis_weighed,
+    a_timed_entry,
+    an_action_step,
+    an_impact,
+    some_evidence,
 )
 
 SOME_MOMENT = datetime(2026, 10, 11, 14, 3, 7, tzinfo=UTC)
@@ -173,9 +177,9 @@ def test_below_the_head_a_moment_of_the_incident_s_day_says_its_time_alone() -> 
     Scenario() \
         .given(
             some_postmortem := a_postmortem(
-                detection=Detection(alerted_at=SOME_MOMENT + timedelta(minutes=2, seconds=40),
-                                    rule="dont care", onset_at=SOME_MOMENT,
-                                    gap=timedelta(minutes=2, seconds=40)),
+                detection=a_detection(alerted_at=SOME_MOMENT + timedelta(minutes=2, seconds=40),
+                                      rule="dont care", onset_at=SOME_MOMENT,
+                                      gap=timedelta(minutes=2, seconds=40)),
                 timeline=[a_marker(TimelineMarker.IMPACT_BEGINS, SOME_MOMENT)])
         ) \
         .when(
@@ -198,12 +202,12 @@ def test_where_the_logs_were_read_up_to_is_said_by_its_time_on_the_incident_s_da
     Scenario() \
         .given(
             some_postmortem := a_postmortem(
-                impact=Impact(duration=timedelta(minutes=40), extent=ImpactExtent.METRICS_MISSING,
-                              peak_error_rate=None,
-                              logs_in_the_gap=LogsInTheGap(
-                                  read=True, labels=[], reach_until=None,
-                                  read_until=SOME_MOMENT + timedelta(minutes=9),
-                                  read_until_the_alert=False)),
+                impact=an_impact(duration=timedelta(minutes=40),
+                                 extent=ImpactExtent.METRICS_MISSING, peak_error_rate=None,
+                                 logs_in_the_gap=LogsInTheGap(
+                                     read=True, labels=[], reach_until=None,
+                                     read_until=SOME_MOMENT + timedelta(minutes=9),
+                                     read_until_the_alert=False)),
                 timeline=[a_marker(TimelineMarker.IMPACT_BEGINS, SOME_MOMENT)])
         ) \
         .when(
@@ -284,21 +288,21 @@ def test_the_labels_prose_may_cite_are_those_of_the_rows_the_document_has() -> N
     Scenario() \
         .given(
             some_postmortem := a_postmortem(
-                hypotheses=[HypothesisConsidered(summary="dont care", confidence=None,
+                hypotheses=[a_hypothesis_weighed(summary="dont care", confidence=None,
                                                  result="dont care", label="C1")],
-                resolution=[ResolutionStep(at=DONT_CARE_MOMENT, action="dont care",
+                resolution=[an_action_step(at=DONT_CARE_MOMENT, action="dont care",
                                            by="dont care", has_a_way_back=True,
                                            outcome="dont care", label="M1")],
                 action_items=[ActionItem(number="AI-1", text="dont care",
                                          type=ActionItemType.PROCESS, owner=None,
                                          tracking=None, status=ActionItemStatus.OPEN)],
-                timeline=[TimelineEntry(at=DONT_CARE_MOMENT, who=None, text="dont care",
+                timeline=[a_timed_entry(at=DONT_CARE_MOMENT, who=None, text="dont care",
                                         label="T1"),
-                          TimelineEntry(at=DONT_CARE_MOMENT, who=None, text="dont care")],
+                          a_timed_entry(at=DONT_CARE_MOMENT, who=None, text="dont care")],
                 changes_read=[a_change_read("P1")],
-                log_messages_read=[CitedEvidence(label="G3fa2", text="dont care")],
-                as_it_ran_read=[CitedEvidence(label="S1", text="dont care")],
-                cause_measured=[CitedEvidence(label="R1", text="dont care")],
+                log_messages_read=[some_evidence(label="G3fa2", text="dont care")],
+                as_it_ran_read=[some_evidence(label="S1", text="dont care")],
+                cause_measured=[some_evidence(label="R1", text="dont care")],
                 leads=[_a_lead()])
         ) \
         .when(
@@ -316,7 +320,7 @@ def test_every_label_a_row_goes_by_may_be_cited() -> None:
     Scenario() \
         .given(
             some_postmortem := a_postmortem(
-                hypotheses=[HypothesisConsidered(summary="dont care", confidence=None,
+                hypotheses=[a_hypothesis_weighed(summary="dont care", confidence=None,
                                                  result="dont care", label="C1", also=["C2"])])
         ) \
         .when(
@@ -334,7 +338,7 @@ def test_a_cited_line_of_the_timeline_reads_as_its_row() -> None:
     Scenario() \
         .given(
             some_postmortem := a_postmortem(
-                timeline=[TimelineEntry(at=SOME_MOMENT, who="Investigator Agent",
+                timeline=[a_timed_entry(at=SOME_MOMENT, who="Investigator Agent",
                                         text="Placed the start [here]", label="T1")],
                 causal_chain=_a_step_citing("T1"))
         ) \
@@ -355,10 +359,10 @@ def test_a_line_saying_only_an_agent_was_called_in_is_left_out_and_the_rest_coun
     Scenario() \
         .given(
             some_postmortem := a_postmortem(timeline=[
-                TimelineEntry(at=SOME_MOMENT, who="Argus", text="THE FIRST", label="T1"),
-                TimelineEntry(at=SOME_MOMENT, who="Argus", text="Called in the Mitigator",
+                a_timed_entry(at=SOME_MOMENT, who="Argus", text="THE FIRST", label="T1"),
+                a_timed_entry(at=SOME_MOMENT, who="Argus", text="Called in the Mitigator",
                               label="T2", an_agent_called_in=True),
-                TimelineEntry(at=SOME_MOMENT, who="Mitigator", text="THE THIRD",
+                a_timed_entry(at=SOME_MOMENT, who="Mitigator", text="THE THIRD",
                               label="T3")],
                 causal_chain=_a_step_citing("T3"))
         ) \
@@ -378,9 +382,9 @@ def test_a_line_saying_only_an_agent_was_called_in_is_kept_where_something_cites
     Scenario() \
         .given(
             some_postmortem := a_postmortem(timeline=[
-                TimelineEntry(at=SOME_MOMENT, who="Argus", text="Called in the Mitigator",
+                a_timed_entry(at=SOME_MOMENT, who="Argus", text="Called in the Mitigator",
                               label="T1", an_agent_called_in=True),
-                TimelineEntry(at=SOME_MOMENT, who="Mitigator", text="THE SECOND",
+                a_timed_entry(at=SOME_MOMENT, who="Mitigator", text="THE SECOND",
                               label="T2")],
                 causal_chain=_a_step_citing("T1"))
         ) \
@@ -432,14 +436,14 @@ def test_a_line_the_model_s_prose_names_after_one_left_out_is_named_by_its_new_l
         .given(
             some_postmortem := a_postmortem(
                 timeline=[
-                    TimelineEntry(at=SOME_MOMENT, who="Argus", text="dont care", label="T1"),
-                    TimelineEntry(at=SOME_MOMENT, who="Argus",
+                    a_timed_entry(at=SOME_MOMENT, who="Argus", text="dont care", label="T1"),
+                    a_timed_entry(at=SOME_MOMENT, who="Argus",
                                   text="Called in the Mitigator", label="T2",
                                   an_agent_called_in=True),
-                    TimelineEntry(at=SOME_MOMENT, who="Mitigator", text="dont care",
+                    a_timed_entry(at=SOME_MOMENT, who="Mitigator", text="dont care",
                                   label="T3")],
-                causal_chain=[ChainStep(text="The rollback was confirmed (T3), not `T3`.",
-                                        cites=[])])
+                causal_chain=[a_chain_step(text="The rollback was confirmed (T3), not `T3`.",
+                                           cites=[])])
         ) \
         .when(
             lambda: render(some_postmortem, an_alert(), [], the_page_of)
@@ -455,12 +459,12 @@ def test_a_line_saying_only_an_agent_was_called_in_is_kept_where_the_prose_names
         .given(
             some_postmortem := a_postmortem(
                 timeline=[
-                    TimelineEntry(at=SOME_MOMENT, who="Argus",
+                    a_timed_entry(at=SOME_MOMENT, who="Argus",
                                   text="Called in the Mitigator", label="T1",
                                   an_agent_called_in=True),
-                    TimelineEntry(at=SOME_MOMENT, who="Mitigator", text="THE SECOND",
+                    a_timed_entry(at=SOME_MOMENT, who="Mitigator", text="THE SECOND",
                                   label="T2")],
-                causal_chain=[ChainStep(text="It was called in (T1).", cites=[])])
+                causal_chain=[a_chain_step(text="It was called in (T1).", cites=[])])
         ) \
         .when(
             lambda: render(some_postmortem, an_alert(), [], the_page_of)
@@ -476,11 +480,11 @@ def test_a_line_outside_the_walk_is_counted_again_apart_from_the_walk_s() -> Non
     Scenario() \
         .given(
             some_postmortem := a_postmortem(timeline=[
-                TimelineEntry(at=SOME_MOMENT, who="Argus", text="Called in the Mitigator",
+                a_timed_entry(at=SOME_MOMENT, who="Argus", text="Called in the Mitigator",
                               label="T1", an_agent_called_in=True),
-                TimelineEntry(at=SOME_MOMENT, who="kuki", text="THE PERSON'S", label="XW1",
+                a_timed_entry(at=SOME_MOMENT, who="kuki", text="THE PERSON'S", label="XW1",
                               outside_the_walk=True),
-                TimelineEntry(at=SOME_MOMENT, who="Mitigator", text="THE WALK'S",
+                a_timed_entry(at=SOME_MOMENT, who="Mitigator", text="THE WALK'S",
                               label="T2")])
         ) \
         .when(
@@ -496,7 +500,7 @@ def test_a_cited_line_of_the_timeline_nobody_is_named_for_reads_as_its_row() -> 
     Scenario() \
         .given(
             some_postmortem := a_postmortem(
-                timeline=[TimelineEntry(at=SOME_MOMENT, who=None, text="The flag went on",
+                timeline=[a_timed_entry(at=SOME_MOMENT, who=None, text="The flag went on",
                                         label="T1")],
                 causal_chain=_a_step_citing("T1"))
         ) \
@@ -512,7 +516,7 @@ def test_a_cited_step_taken_reads_as_its_row() -> None:
     Scenario() \
         .given(
             some_postmortem := a_postmortem(
-                resolution=[ResolutionStep(at=SOME_MOMENT, action="Turned the flag off",
+                resolution=[an_action_step(at=SOME_MOMENT, action="Turned the flag off",
                                            by="dont care", has_a_way_back=True,
                                            outcome="recovered", label="M1")],
                 causal_chain=_a_step_citing("M1"))
@@ -539,10 +543,10 @@ def test_a_cited_row_says_its_day_where_it_is_not_the_head_s(after: timedelta, l
         .given(
             some_postmortem := a_postmortem(
                 timeline=[a_marker(TimelineMarker.IMPACT_BEGINS, SOME_MOMENT),
-                          TimelineEntry(at=SOME_MOMENT + after, who=None, text="dont care"),
-                          TimelineEntry(at=SOME_MOMENT + after + timedelta(minutes=1),
+                          a_timed_entry(at=SOME_MOMENT + after, who=None, text="dont care"),
+                          a_timed_entry(at=SOME_MOMENT + after + timedelta(minutes=1),
                                         who=None, text="The flag went on", label="T1")],
-                resolution=[ResolutionStep(at=SOME_MOMENT + after, action="Turned the flag off",
+                resolution=[an_action_step(at=SOME_MOMENT + after, action="Turned the flag off",
                                            by="dont care", has_a_way_back=True,
                                            outcome="recovered", label="M1")],
                 causal_chain=_a_step_citing(label))
@@ -561,7 +565,7 @@ def test_a_cited_candidate_reads_as_its_row_under_whichever_label_it_goes_by() -
     Scenario() \
         .given(
             some_postmortem := a_postmortem(
-                hypotheses=[HypothesisConsidered(summary="A flag change", confidence=None,
+                hypotheses=[a_hypothesis_weighed(summary="A flag change", confidence=None,
                                                  result="confirmed", label="C1", also=["C2"])],
                 causal_chain=_a_step_citing("C1", "C2"))
         ) \
@@ -580,7 +584,7 @@ def test_a_cited_candidate_quoting_code_reads_as_its_row_without_the_backticks()
     Scenario() \
         .given(
             some_postmortem := a_postmortem(
-                hypotheses=[HypothesisConsidered(summary="Ports are named `<protocol>`.",
+                hypotheses=[a_hypothesis_weighed(summary="Ports are named `<protocol>`.",
                                                  confidence=None, result="confirmed",
                                                  label="C1")],
                 causal_chain=_a_step_citing("C1"))
@@ -599,7 +603,7 @@ def test_a_cited_candidate_whose_result_quotes_a_name_reads_as_its_row() -> None
     Scenario() \
         .given(
             some_postmortem := a_postmortem(
-                hypotheses=[HypothesisConsidered(summary="A rollback", confidence=None,
+                hypotheses=[a_hypothesis_weighed(summary="A rollback", confidence=None,
                                                  result="action not taken: [io-shop] is new",
                                                  label="C1")],
                 causal_chain=_a_step_citing("C1"))
@@ -617,7 +621,7 @@ def test_a_cited_change_log_message_lead_and_action_item_read_as_their_rows() ->
         .given(
             some_postmortem := a_postmortem(
                 changes_read=[a_change_read("P1", summary="A deploy switched the model.")],
-                log_messages_read=[CitedEvidence(label="G3fa2", text="ERROR divide by zero")],
+                log_messages_read=[some_evidence(label="G3fa2", text="ERROR divide by zero")],
                 leads=[_a_lead()],
                 action_items=[ActionItem(number="AI-1", text="Guard the divisor.",
                                          type=ActionItemType.PREVENT, owner=None,
@@ -642,7 +646,7 @@ def test_a_cited_diff_is_named_by_its_first_line() -> None:
     Scenario() \
         .given(
             some_postmortem := a_postmortem(
-                deployment_changes_read=[CitedEvidence(
+                deployment_changes_read=[some_evidence(
                     label="D1", text="Deployment of revision x.\n  +  key: value")],
                 causal_chain=_a_step_citing("D1"))
         ) \
@@ -659,7 +663,7 @@ def test_a_cited_file_as_it_ran_is_named_by_its_path_at_the_revision() -> None:
     Scenario() \
         .given(
             some_postmortem := a_postmortem(
-                as_it_ran_read=[CitedEvidence(label="S1",
+                as_it_ran_read=[some_evidence(label="S1",
                                               text="deploy/scrape.yaml at 53f02e9\n"
                                                    "selector:\n  port: metrics\n")],
                 causal_chain=_a_step_citing("S1"))
@@ -677,7 +681,7 @@ def test_a_cited_measurement_of_the_confirmed_cause_is_named_by_its_row() -> Non
     Scenario() \
         .given(
             some_postmortem := a_postmortem(
-                cause_measured=[CitedEvidence(
+                cause_measured=[some_evidence(
                     label="R1",
                     text="Requests a minute: 1200 before it began, 4200 on average while it "
                          "was broken, 5400 at its highest.")],
@@ -697,7 +701,7 @@ def test_a_cited_use_outside_the_patch_is_named_by_its_row() -> None:
     Scenario() \
         .given(
             some_postmortem := a_postmortem(
-                uses_outside_read=[CitedEvidence(
+                uses_outside_read=[some_evidence(
                     label="U1",
                     text="total_this_month_cents at src/io_shop/spend_reconciliation.py:109, "
                          "in reconcile_monthly_totals: compares it with "
@@ -720,7 +724,7 @@ def test_what_code_fix_read_is_named_by_its_heading_when_cited() -> None:
     Scenario() \
         .given(
             some_postmortem := a_postmortem(
-                code_read=[CitedEvidence(label="F1", text="The categoriser does not lowercase.")],
+                code_read=[some_evidence(label="F1", text="The categoriser does not lowercase.")],
                 causal_chain=_a_step_citing("F1"))
         ) \
         .when(
@@ -737,9 +741,9 @@ def test_what_the_alert_said_may_be_cited_and_reads_as_its_row() -> None:
     Scenario() \
         .given(
             some_postmortem := a_postmortem(
-                detection=Detection(alerted_at=SOME_MOMENT, rule="dont care", onset_at=None,
-                                    gap=None,
-                                    said=CitedEvidence(label="AL1", text="240 totals are off")),
+                detection=a_detection(alerted_at=SOME_MOMENT, rule="dont care", onset_at=None,
+                                      gap=None,
+                                      said=some_evidence(label="AL1", text="240 totals are off")),
                 causal_chain=_a_step_citing("AL1"))
         ) \
         .when(
@@ -757,9 +761,9 @@ def test_an_alert_s_own_finding_said_under_impact_is_cited_by_its_label_alone() 
     Scenario() \
         .given(
             some_postmortem := a_postmortem(
-                detection=Detection(alerted_at=SOME_MOMENT, rule="dont care", onset_at=None,
-                                    gap=None,
-                                    said=CitedEvidence(label="AL1", text="240 totals are off")),
+                detection=a_detection(alerted_at=SOME_MOMENT, rule="dont care", onset_at=None,
+                                      gap=None,
+                                      said=some_evidence(label="AL1", text="240 totals are off")),
                 causal_chain=_a_step_citing("AL1"))
         ) \
         .when(
@@ -793,8 +797,8 @@ def _a_lead() -> PostmortemLead:
 
 def _a_step_citing(*labels: str) -> list[ChainStep]:
     """A chain of one step, citing each label in words that are not its row's."""
-    return [ChainStep(text="dont care",
-                      cites=[CitedEvidence(label=label, text="as briefed") for label in labels])]
+    return [a_chain_step(text="dont care",
+                         cites=[some_evidence(label=label, text="as briefed") for label in labels])]
 
 
 def _the_first_step_rests_on(*expected: str) -> Assertion[RenderedPostmortem]:
@@ -827,11 +831,11 @@ def _a_timeline_past_midnight() -> list[TimelineEntry]:
     """A line before midnight and two after it, the first of which says only that an
     agent was called in."""
     return [
-        TimelineEntry(at=datetime(2026, 10, 11, 23, 58, tzinfo=UTC), who="Argus",
+        a_timed_entry(at=datetime(2026, 10, 11, 23, 58, tzinfo=UTC), who="Argus",
                       text="THE LAST OF THE DAY", label="T1"),
-        TimelineEntry(at=datetime(2026, 10, 12, 0, 1, tzinfo=UTC), who="Argus",
+        a_timed_entry(at=datetime(2026, 10, 12, 0, 1, tzinfo=UTC), who="Argus",
                       text="Called in the Mitigator", label="T2", an_agent_called_in=True),
-        TimelineEntry(at=datetime(2026, 10, 12, 0, 6, tzinfo=UTC), who="Mitigator",
+        a_timed_entry(at=datetime(2026, 10, 12, 0, 6, tzinfo=UTC), who="Mitigator",
                       text="THE AGENT AT WORK", label="T3")
     ]
 

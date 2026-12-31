@@ -19,6 +19,7 @@ from __future__ import annotations
 import re
 from typing import Final
 
+from core.stored import known
 from fix_contract import OpenedPullRequest
 from postmortem_contract import NOT_JUDGED, PostmortemDocument, ResolutionStep
 from wording import as_a_sentence_goes_on
@@ -99,7 +100,9 @@ def _the_fix_s(pull_request: OpenedPullRequest, fix: StepRow) -> str:
 def _the_action_unlabelled(step: ResolutionStep) -> str:
     """What a step did, with no candidate's label: an action's own words carry
     none, and a refusal's name the candidate where the label stands."""
-    if step.candidate is None or step.refused is None:
+    candidate = known(step.candidate)
+
+    if candidate is None or step.refused is None:
         return step.action
 
-    return re.sub(rf"\b{re.escape(step.candidate)}\b", _A_SUSPECTED_CAUSE, step.action)
+    return re.sub(rf"\b{re.escape(candidate)}\b", _A_SUSPECTED_CAUSE, step.action)

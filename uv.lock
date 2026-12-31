@@ -1164,6 +1164,7 @@ dev = [
     { name = "argus-conversation-contract" },
     { name = "argus-fix-contract" },
     { name = "argus-incident-events" },
+    { name = "argus-investigation-contract" },
 ]
 
 [package.metadata]
@@ -1185,6 +1186,7 @@ dev = [
     { name = "argus-conversation-contract", editable = "modules/conversation_contract" },
     { name = "argus-fix-contract", editable = "modules/fix_contract" },
     { name = "argus-incident-events", editable = "modules/incident_events" },
+    { name = "argus-investigation-contract", editable = "modules/investigation_contract" },
 ]
 
 [[package]]

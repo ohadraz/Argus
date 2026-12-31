@@ -108,6 +108,8 @@ from postmortem_writing.sources import (
     Sources,
 )
 
+from postmortem_writing_test.framework.sections import a_timed_entry
+
 # The chat platform's name, as its adapter gives it - what a reader is
 # told a report came from, and what its references are filed under.
 THE_CHAT_PLATFORM = "Slack"
@@ -397,7 +399,7 @@ def a_timeline_entry(text: str,
     """One line of the narration, as the page said it - the walk's own, unless
     a test says it was written outside the walk; of no kind and ruling nothing
     out, unless a test says what event it was said from and what it found."""
-    return TimelineEntry(at=at, who=who, text=text, outside_the_walk=outside_the_walk,
+    return a_timed_entry(at=at, who=who, text=text, outside_the_walk=outside_the_walk,
                          kind=kind, rules_out=rules_out)
 
 

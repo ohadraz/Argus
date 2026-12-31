@@ -10,12 +10,10 @@ from datetime import UTC, datetime, timedelta
 import pytest
 from argus_testkit import Scenario, the_answer_was
 from core.models import AlarmClaim, Alert
+from core.stored import NOT_RECORDED, NotRecorded
 from postmortem_contract import (
-    CitedEvidence,
-    Detection,
     DetectionLesson,
     DetectionMeasuredFrom,
-    Impact,
     ImpactExtent,
 )
 from postmortem_rendering.detection import DetectionSection, the_detection
@@ -23,6 +21,7 @@ from postmortem_rendering.lines import Line, Role, Run
 from postmortem_rendering.supporting import EvidenceRow
 
 from postmortem_rendering_test.framework.builders import a_postmortem, an_alert
+from postmortem_rendering_test.framework.sections import a_detection, an_impact, some_evidence
 
 SOME_ONSET = datetime(2026, 10, 11, 14, 3, tzinfo=UTC)
 SOME_ALERT = SOME_ONSET + timedelta(minutes=2, seconds=40)
@@ -38,7 +37,7 @@ def test_detection_says_when_it_began_when_the_alert_fired_and_the_gap() -> None
     # sentence.
     Scenario() \
         .given(
-            some_postmortem := a_postmortem(detection=Detection(
+            some_postmortem := a_postmortem(detection=a_detection(
                 alerted_at=SOME_ALERT, rule="dont care", onset_at=SOME_ONSET,
                 gap=timedelta(minutes=2, seconds=40)))
         ) \
@@ -63,11 +62,11 @@ def test_an_onset_where_the_metrics_stopped_is_said_to_be_that() -> None:
     Scenario() \
         .given(
             some_postmortem := a_postmortem(
-                detection=Detection(alerted_at=SOME_ALERT, rule="dont care",
-                                    onset_at=SOME_ONSET,
-                                    gap=timedelta(minutes=2, seconds=40)),
-                impact=Impact(duration=DONT_CARE_DURATION, extent=ImpactExtent.METRICS_MISSING,
-                              peak_error_rate=None))
+                detection=a_detection(alerted_at=SOME_ALERT, rule="dont care",
+                                      onset_at=SOME_ONSET,
+                                      gap=timedelta(minutes=2, seconds=40)),
+                impact=an_impact(duration=DONT_CARE_DURATION, extent=ImpactExtent.METRICS_MISSING,
+                                 peak_error_rate=None))
         ) \
         .when(
             lambda: the_detection(some_postmortem, an_alert("HighErrorRate", "io-shop")).line
@@ -92,7 +91,7 @@ def test_an_alert_dated_before_the_measured_onset_is_said_to_be() -> None:
 
     Scenario() \
         .given(
-            some_postmortem := a_postmortem(detection=Detection(
+            some_postmortem := a_postmortem(detection=a_detection(
                 alerted_at=some_earlier_alert, rule="dont care", onset_at=SOME_ONSET,
                 gap=some_earlier_alert - SOME_ONSET))
         ) \
@@ -114,7 +113,7 @@ def test_an_alert_dated_before_the_measured_onset_is_said_to_be() -> None:
 def test_an_unknown_onset_is_said_to_be_and_no_gap_is_given() -> None:
     Scenario() \
         .given(
-            some_postmortem := a_postmortem(detection=Detection(
+            some_postmortem := a_postmortem(detection=a_detection(
                 alerted_at=SOME_ALERT, rule="dont care", onset_at=None, gap=None))
         ) \
         .when(
@@ -144,24 +143,27 @@ def test_an_unknown_onset_is_said_to_be_and_no_gap_is_given() -> None:
     (timedelta(seconds=40), timedelta(0), False, None,
      ", 40 seconds later - its rule fires as soon as its condition holds"),
     (timedelta(minutes=5, seconds=7), None, True, None,
-     ", 5 minutes 7 seconds later - how long its rule waits before firing could not be read")
+     ", 5 minutes 7 seconds later - how long its rule waits before firing could not be read"),
+    (timedelta(minutes=5, seconds=7), NOT_RECORDED, NOT_RECORDED, None,
+     ", 5 minutes 7 seconds later")
 ], ids=["longer-than-the-wait", "shorter-than-the-wait-and-held",
         "shorter-than-the-wait-and-did-not-hold", "shorter-than-the-wait-and-unknown",
-        "no-wait", "unread"])
+        "no-wait", "unread", "not-recorded"])
 def test_detection_says_the_rules_wait_beside_the_gap(
-        gap: timedelta, rule_waits: timedelta | None, *, rule_wait_unread: bool,
-        held: bool | None, said: str) -> None:
+        gap: timedelta, rule_waits: timedelta | None | NotRecorded, *,
+        rule_wait_unread: bool | NotRecorded, held: bool | None, said: str) -> None:
     # Beside the gap and never inside it. A gap shorter than the wait says the
     # condition held before the measured onset only where the minutes before it
     # bear that out: where one of them was short of the rule's line the alert
     # and the series disagree, and the page says what was read rather than
     # which of the two is wrong - and where nothing was read, only the wait. A
-    # wait nobody could read is not one of nothing.
+    # wait nobody could read is not one of nothing, and of one nobody recorded
+    # nothing is said.
     some_alert = SOME_ONSET + gap
 
     Scenario() \
         .given(
-            some_postmortem := a_postmortem(detection=Detection(
+            some_postmortem := a_postmortem(detection=a_detection(
                 alerted_at=some_alert, rule="dont care", onset_at=SOME_ONSET, gap=gap,
                 rule_waits=rule_waits, rule_wait_unread=rule_wait_unread,
                 held_before_the_onset=held))
@@ -189,9 +191,9 @@ def test_a_wait_the_lesson_on_detection_weighs_is_not_said_beside_the_gap() -> N
     Scenario() \
         .given(
             some_postmortem := a_postmortem(
-                detection=Detection(alerted_at=some_alert, rule="dont care",
-                                    onset_at=SOME_ONSET, gap=timedelta(minutes=5, seconds=7),
-                                    rule_waits=timedelta(minutes=5)),
+                detection=a_detection(alerted_at=some_alert, rule="dont care",
+                                      onset_at=SOME_ONSET, gap=timedelta(minutes=5, seconds=7),
+                                      rule_waits=timedelta(minutes=5)),
                 detection_lesson=DetectionLesson(
                     gap=timedelta(minutes=5, seconds=7),
                     measured_from=DetectionMeasuredFrom.ONSET,
@@ -222,8 +224,8 @@ def test_a_disproven_alarm_says_there_was_no_onset_rather_than_that_it_is_unknow
         .given(
             some_postmortem := a_postmortem(
                 disproven_at=SOME_ALERT + timedelta(seconds=5),
-                detection=Detection(alerted_at=SOME_ALERT, rule="dont care", onset_at=None,
-                                    gap=None, rule_waits=timedelta(minutes=5)))
+                detection=a_detection(alerted_at=SOME_ALERT, rule="dont care", onset_at=None,
+                                      gap=None, rule_waits=timedelta(minutes=5)))
         ) \
         .when(
             lambda: the_detection(some_postmortem, an_alert("HighErrorRate", "io-shop")).line
@@ -243,7 +245,7 @@ def test_detection_with_no_onset_still_says_the_rules_wait() -> None:
     # how long the condition held before the alert.
     Scenario() \
         .given(
-            some_postmortem := a_postmortem(detection=Detection(
+            some_postmortem := a_postmortem(detection=a_detection(
                 alerted_at=SOME_ALERT, rule="dont care", onset_at=None, gap=None,
                 rule_waits=timedelta(minutes=5)))
         ) \
@@ -265,9 +267,9 @@ def test_what_the_alert_said_is_a_row_under_the_label_it_is_cited_by() -> None:
 
     Scenario() \
         .given(
-            some_postmortem := a_postmortem(detection=Detection(
+            some_postmortem := a_postmortem(detection=a_detection(
                 alerted_at=SOME_ALERT, rule="dont care", onset_at=None, gap=None,
-                said=CitedEvidence(label="AL1", text=some_finding)))
+                said=some_evidence(label="AL1", text=some_finding)))
         ) \
         .when(
             lambda: the_detection(some_postmortem, an_alert()).said
@@ -280,7 +282,7 @@ def test_what_the_alert_said_is_a_row_under_the_label_it_is_cited_by() -> None:
 def test_an_alert_that_said_nothing_of_its_own_has_no_row() -> None:
     Scenario() \
         .given(
-            some_postmortem := a_postmortem(detection=Detection(
+            some_postmortem := a_postmortem(detection=a_detection(
                 alerted_at=SOME_ALERT, rule="dont care", onset_at=None, gap=None, said=None))
         ) \
         .when(
@@ -299,9 +301,9 @@ def test_an_alert_s_own_finding_is_left_to_impact_and_has_no_row_here() -> None:
 
     Scenario() \
         .given(
-            some_postmortem := a_postmortem(detection=Detection(
+            some_postmortem := a_postmortem(detection=a_detection(
                 alerted_at=SOME_ALERT, rule="dont care", onset_at=None, gap=None,
-                said=CitedEvidence(label="AL1", text=some_finding)))
+                said=some_evidence(label="AL1", text=some_finding)))
         ) \
         .when(
             lambda: the_detection(some_postmortem,
@@ -333,8 +335,8 @@ def test_no_onset_over_a_memory_nobody_read_says_it_was_not() -> None:
         .given(
             some_postmortem := a_postmortem(
                 disproven_at=SOME_ALERT + timedelta(seconds=5),
-                detection=Detection(alerted_at=SOME_ALERT, rule="dont care", onset_at=None,
-                                    gap=None, memory_unread=True))
+                detection=a_detection(alerted_at=SOME_ALERT, rule="dont care", onset_at=None,
+                                      gap=None, memory_unread=True))
         ) \
         .when(
             lambda: the_detection(some_postmortem, an_alert("HighErrorRate", "io-shop")).line

@@ -181,12 +181,12 @@ _WHAT_WENT_UNREAD: Final = {
 def _nothing_matched_and_what_went_unread(postmortem: PostmortemDocument) -> str:
     """That no change read was matched to the cause, and beside it - not as
     its reason, since a flag cannot be in the deploys - which kinds of change
-    went unread, from the document's own readings. The first alone where it
-    carries none."""
+    went unread, from the document's own readings. The first alone where none
+    did."""
     unread = [_WHAT_WENT_UNREAD[(kind, reading)]
               for kind, reading in (("deploys", postmortem.deploys_reading),
                                     ("flags", postmortem.flags_reading))
-              if reading is not None and (kind, reading) in _WHAT_WENT_UNREAD]
+              if (kind, reading) in _WHAT_WENT_UNREAD]
     nothing_matched = "no change Argus read was matched to it"
 
     if not unread:
