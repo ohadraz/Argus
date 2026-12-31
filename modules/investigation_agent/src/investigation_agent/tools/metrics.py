@@ -128,7 +128,7 @@ def read_metrics(call: ToolCall,
     )
 
     minutes = list(buckets)
-    no_minute = what_no_minute_means(minutes, metrics_answered=True)
+    no_minute = what_no_minute_means(minutes)
 
     if no_minute is not None:
         return served(call, None, reading, said_first=[no_minute])._replace(minutes_read=minutes)

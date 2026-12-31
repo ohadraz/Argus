@@ -194,15 +194,15 @@ def test_nothing_is_said_of_a_rules_reading_no_minute_carries(
 
 
 @pytest.mark.unit
-@pytest.mark.parametrize(("metrics_answered", "why"), [
-    pytest.param(True, "were read and came back with no minute in them", id="answered-with-none"),
-    pytest.param(False, "could not be read", id="never-answered")
+@pytest.mark.parametrize(("no_minute", "why"), [
+    pytest.param([], "were read and came back with no minute in them", id="answered-with-none"),
+    pytest.param(None, "could not be read", id="never-answered")
 ])
 def test_no_minute_is_said_to_say_nothing_of_the_service_whichever_the_reason(
-        *, metrics_answered: bool, why: str) -> None:
+        no_minute: list[MetricBucket] | None, why: str) -> None:
     # Two absences different people put right, and neither is a service that is well.
     Scenario() \
-        .when(lambda: what_no_minute_means([], metrics_answered=metrics_answered)) \
+        .when(lambda: what_no_minute_means(no_minute)) \
         .then(_it_says(why, "nothing here says how the service is doing"))
 
 
@@ -212,7 +212,7 @@ def test_nothing_is_said_of_no_minute_where_there_is_one() -> None:
 
     Scenario() \
         .given(a_window) \
-        .when(lambda: what_no_minute_means(a_window, metrics_answered=True)) \
+        .when(lambda: what_no_minute_means(a_window)) \
         .then(the_answer_was(None))
 
 

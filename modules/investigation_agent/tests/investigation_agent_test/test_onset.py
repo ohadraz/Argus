@@ -110,7 +110,7 @@ def test_a_flat_window_under_a_series_alarm_reports_the_alarm_disproven() -> Non
         .when(
             lambda: the_onset_or_an_ending(
                 an_alert(stated_onset=None), DONT_CARE_INCIDENT_ID, NO_EARLIER_CANDIDATES,
-                a_window, metrics_answered=True, thresholds=some_thresholds(),
+                a_window, thresholds=some_thresholds(),
                 established_onset=None, narrator=DONT_CARE_NARRATOR
             )
         ) \
@@ -129,7 +129,7 @@ def test_a_disproof_over_a_memory_nobody_read_says_it_was_not() -> None:
         .when(
             lambda: the_onset_or_an_ending(
                 an_alert(stated_onset=None), DONT_CARE_INCIDENT_ID, NO_EARLIER_CANDIDATES,
-                a_window, metrics_answered=True, thresholds=some_thresholds(),
+                a_window, thresholds=some_thresholds(),
                 established_onset=None, narrator=DONT_CARE_NARRATOR
             )
         ) \
@@ -172,7 +172,7 @@ def test_a_disproof_spans_the_window_from_its_first_minute_to_its_last() -> None
         .when(
             lambda: the_onset_or_an_ending(
                 an_alert(stated_onset=None), DONT_CARE_INCIDENT_ID, NO_EARLIER_CANDIDATES,
-                a_window, metrics_answered=True, thresholds=some_thresholds(),
+                a_window, thresholds=some_thresholds(),
                 established_onset=None, narrator=DONT_CARE_NARRATOR
             )
         ) \
@@ -196,7 +196,7 @@ def test_a_disproof_says_the_minutes_it_was_made_from_as_every_moment_is_written
         .when(
             lambda: the_onset_or_an_ending(
                 an_alert(stated_onset=None), DONT_CARE_INCIDENT_ID, NO_EARLIER_CANDIDATES,
-                a_window, metrics_answered=True, thresholds=some_thresholds(),
+                a_window, thresholds=some_thresholds(),
                 established_onset=None, narrator=DONT_CARE_NARRATOR
             )
         ) \
@@ -225,7 +225,7 @@ def test_a_disproof_names_the_rules_series_among_the_signals_it_judged() -> None
         .when(
             lambda: the_onset_or_an_ending(
                 an_alert(stated_onset=None, rule=some_rule), DONT_CARE_INCIDENT_ID,
-                NO_EARLIER_CANDIDATES, a_window, metrics_answered=True,
+                NO_EARLIER_CANDIDATES, a_window,
                 thresholds=some_thresholds(), established_onset=None,
                 narrator=DONT_CARE_NARRATOR
             )
@@ -262,7 +262,7 @@ def test_an_undated_finding_is_anchored_on_the_minute_the_alarm_fired_in() -> No
             lambda: the_onset_or_an_ending(
                 an_alert(stated_onset=None, claim=AlarmClaim.ITS_OWN_FINDING),
                 DONT_CARE_INCIDENT_ID, NO_EARLIER_CANDIDATES, a_window,
-                metrics_answered=True, thresholds=some_thresholds(), established_onset=None,
+                thresholds=some_thresholds(), established_onset=None,
                 narrator=Narrator(DONT_CARE_INCIDENT_ID, published.append)
             )
         ) \
@@ -288,7 +288,7 @@ def test_a_flat_window_of_too_few_requests_does_not_disprove_the_alarm() -> None
         .when(
             lambda: the_onset_or_an_ending(
                 an_alert(stated_onset=None), DONT_CARE_INCIDENT_ID, NO_EARLIER_CANDIDATES,
-                a_window, metrics_answered=True, thresholds=some_thresholds(),
+                a_window, thresholds=some_thresholds(),
                 established_onset=None, narrator=DONT_CARE_NARRATOR
             )
         ) \
@@ -336,7 +336,7 @@ def test_the_onset_it_found_is_published() -> None:
         .when(
             lambda: the_onset_or_an_ending(
                 an_alert(), DONT_CARE_INCIDENT_ID, NO_EARLIER_CANDIDATES, a_window,
-                metrics_answered=True, thresholds=some_thresholds(), established_onset=None,
+                thresholds=some_thresholds(), established_onset=None,
                 narrator=Narrator(DONT_CARE_INCIDENT_ID, published.append)
             )
         ) \
@@ -358,7 +358,7 @@ def test_a_first_round_carries_the_onset_it_measured_and_how_it_knows() -> None:
         .when(
             lambda: the_onset_or_an_ending(
                 an_alert(), DONT_CARE_INCIDENT_ID, NO_EARLIER_CANDIDATES, a_window,
-                metrics_answered=True, thresholds=some_thresholds(), established_onset=None,
+                thresholds=some_thresholds(), established_onset=None,
                 narrator=DONT_CARE_NARRATOR
             )
         ) \
@@ -383,7 +383,7 @@ def test_an_incident_that_fills_its_window_is_dated_and_said_to_be_by_the_rules_
         .when(
             lambda: the_onset_or_an_ending(
                 an_alert(stated_onset=None), DONT_CARE_INCIDENT_ID, NO_EARLIER_CANDIDATES,
-                a_window, metrics_answered=True, thresholds=some_thresholds(),
+                a_window, thresholds=some_thresholds(),
                 established_onset=None, narrator=DONT_CARE_NARRATOR
             )
         ) \
@@ -422,7 +422,7 @@ def test_an_alarm_whose_rule_passed_its_line_after_a_calm_is_not_called_false(
         .when(
             lambda: the_onset_or_an_ending(
                 alert, DONT_CARE_INCIDENT_ID, NO_EARLIER_CANDIDATES, a_window,
-                metrics_answered=True, thresholds=some_thresholds(), established_onset=None,
+                thresholds=some_thresholds(), established_onset=None,
                 narrator=DONT_CARE_NARRATOR
             )
         ) \
@@ -459,7 +459,7 @@ def test_the_rules_line_never_dates_what_the_alert_knows_better(
         .when(
             lambda: the_onset_or_an_ending(
                 alert, DONT_CARE_INCIDENT_ID, NO_EARLIER_CANDIDATES, a_window,
-                metrics_answered=True, thresholds=some_thresholds(), established_onset=None,
+                thresholds=some_thresholds(), established_onset=None,
                 narrator=DONT_CARE_NARRATOR
             )
         ) \
@@ -489,7 +489,7 @@ def test_an_alarm_hours_into_its_incident_is_dated_from_where_the_level_was_left
         .when(
             lambda: the_onset_or_an_ending(
                 alert, DONT_CARE_INCIDENT_ID, NO_EARLIER_CANDIDATES, a_window,
-                metrics_answered=True, thresholds=some_thresholds(), established_onset=None,
+                thresholds=some_thresholds(), established_onset=None,
                 narrator=DONT_CARE_NARRATOR
             )
         ) \
@@ -530,7 +530,7 @@ def test_a_level_left_hours_ago_dates_only_an_alarm_it_answers_for(
         .when(
             lambda: the_onset_or_an_ending(
                 alert, DONT_CARE_INCIDENT_ID, NO_EARLIER_CANDIDATES, a_window,
-                metrics_answered=True, thresholds=some_thresholds(), established_onset=None,
+                thresholds=some_thresholds(), established_onset=None,
                 narrator=DONT_CARE_NARRATOR
             )
         ) \
@@ -553,7 +553,7 @@ def test_a_departure_dates_the_incident_ahead_of_the_rules_line() -> None:
         .when(
             lambda: the_onset_or_an_ending(
                 an_alert(), DONT_CARE_INCIDENT_ID, NO_EARLIER_CANDIDATES, a_window,
-                metrics_answered=True, thresholds=some_thresholds(), established_onset=None,
+                thresholds=some_thresholds(), established_onset=None,
                 narrator=DONT_CARE_NARRATOR
             )
         ) \
@@ -638,7 +638,7 @@ def test_a_disproven_alarm_numbers_its_candidate_on_and_says_none_was_formed() -
         .when(
             lambda: the_onset_or_an_ending(
                 an_alert(stated_onset=None), DONT_CARE_INCIDENT_ID, some_earlier_candidates,
-                a_window, metrics_answered=True, thresholds=some_thresholds(),
+                a_window, thresholds=some_thresholds(),
                 established_onset=None,
                 narrator=Narrator(DONT_CARE_INCIDENT_ID, published.append)
             )
@@ -675,7 +675,7 @@ def test_an_undated_ending_says_whether_it_had_minutes_to_judge(
             lambda: the_onset_or_an_ending(
                 an_alert(started_at=None, claim=AlarmClaim.ITS_OWN_FINDING),
                 DONT_CARE_INCIDENT_ID, NO_EARLIER_CANDIDATES, a_window,
-                metrics_answered=True, thresholds=some_thresholds(),
+                thresholds=some_thresholds(),
                 established_onset=None, narrator=DONT_CARE_NARRATOR
             )
         ) \

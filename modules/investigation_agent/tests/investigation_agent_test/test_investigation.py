@@ -963,8 +963,7 @@ def test_the_opening_message_is_written_from_what_the_loop_measured_and_was_hand
                 could_hide_an_incident=True,
                 placement=RecordedPlacement(onset=parse_iso(the_onset_of(a_window)),
                                             pods=tuple(a_pair_of_pods)),
-                leads=[a_lead_written],
-                metrics_answered=True
+                leads=[a_lead_written]
             )
         )
 
@@ -1001,8 +1000,42 @@ def test_a_read_of_the_metrics_that_answered_with_no_minute_is_handed_on_as_answ
                 could_hide_an_incident=False,
                 placement=RecordedPlacement(onset=parse_iso(the_alarm_s_minute), pods=(),
                                             against_the_alarm=True),
-                leads=NOBODY_WROTE,
-                metrics_answered=True
+                leads=NOBODY_WROTE
+            )
+        )
+
+
+@pytest.mark.unit
+def test_a_read_of_the_metrics_nobody_answered_is_handed_on_as_no_window_at_all() -> None:
+    # The other half of the case above: an empty window here is told to the model as a
+    # read that answered.
+    a_paging_alert = an_alert()
+    the_alarm_s_minute = to_iso(the_minute(AN_ALERT_TIME))
+    opening = create_autospec(OpeningMessage, instance=True, return_value=SOME_OPENING_MESSAGE)
+    investigation = an_investigation(a_model_that_says(a_turn_answering(an_explanation())))
+
+    Scenario() \
+        .given(
+            calling(raising(investigation.metrics_fetcher, ChannelFailed("timed out")))
+        ) \
+        .when(
+            lambda: investigation.investigate(alert=a_paging_alert, open_with=opening)
+        ) \
+        .then(
+            _the_opening_was_written_from(
+                opening,
+                a_paging_alert,
+                the_alarm_s_minute,
+                None,
+                NOTHING_TRIED,
+                NOTHING_READ,
+                opened_already_elevated=False,
+                how_the_minute_is_known=HowTheMinuteIsKnown.NOTHING_DATES_IT,
+                rows_stop_at=None,
+                could_hide_an_incident=False,
+                placement=RecordedPlacement(onset=parse_iso(the_alarm_s_minute), pods=(),
+                                            against_the_alarm=True),
+                leads=NOBODY_WROTE
             )
         )
 

@@ -192,7 +192,7 @@ def test_a_source_that_answered_with_no_minute_is_said_to_have() -> None:
             lambda: some_dispatcher.hold(a_call_to(METRICS_TOOL))
         ) \
         .then(
-            _the_result_is(what_no_minute_means([], metrics_answered=True))
+            _the_result_is(what_no_minute_means([]))
         )
 
 

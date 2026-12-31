@@ -82,11 +82,11 @@ class OpeningMessage(Protocol):
     A seam because the loop's half of the message is what it hands over: the
     alert, the window, the minute and how it is known, what an earlier round
     tried and read, whether the window opened already elevated, where the rows
-    stop, whether they could hide an incident, the placement, the leads and
-    whether the metrics read answered. What the message makes of them is tested
-    against the message itself; that the loop hands over what it measured, and
-    not something near it, is tested against this. A `Protocol` rather than a
-    `Callable` because most of it is handed by keyword, and none of it is
+    stop, whether they could hide an incident, the placement and the leads. The
+    window is `None` where the metrics read went unanswered. What the message
+    makes of them is tested against the message itself; that the loop hands over
+    what it measured, and not something near it, is tested against this. A
+    `Protocol` rather than a `Callable` because most of it is handed by keyword, and none of it is
     defaulted: a value left out would be a message that says something else, with
     nothing saying so.
     """
@@ -94,7 +94,7 @@ class OpeningMessage(Protocol):
     def __call__(self,
                  alert: Alert,
                  onset: str,
-                 metric_buckets: list[MetricBucket],
+                 metric_buckets: list[MetricBucket] | None,
                  already_refuted: Sequence[Attempt],
                  already_read: Sequence[Reading],
                  *,
@@ -103,13 +103,12 @@ class OpeningMessage(Protocol):
                  rows_stop_at: str | None,
                  could_hide_an_incident: bool,
                  placement: RecordedPlacement | None,
-                 leads: Sequence[ThreadMessage],
-                 metrics_answered: bool) -> str: ...
+                 leads: Sequence[ThreadMessage]) -> str: ...
 
 
 def the_opening_message(alert: Alert,
                         onset: str,
-                        metric_buckets: list[MetricBucket],
+                        metric_buckets: list[MetricBucket] | None,
                         already_refuted: Sequence[Attempt],
                         already_read: Sequence[Reading],
                         *,
@@ -118,8 +117,7 @@ def the_opening_message(alert: Alert,
                         rows_stop_at: str | None,
                         could_hide_an_incident: bool,
                         placement: RecordedPlacement | None,
-                        leads: Sequence[ThreadMessage],
-                        metrics_answered: bool) -> str:
+                        leads: Sequence[ThreadMessage]) -> str:
     """Everything about *this incident* the model is told before it decides.
 
     This incident, and nothing standing. What the Investigator is and what its
@@ -143,7 +141,8 @@ def the_opening_message(alert: Alert,
     named as the shape of the fault, in the same breath as the minute it cannot be
     seen at.
     """
-    no_minute = what_no_minute_means(metric_buckets, metrics_answered=metrics_answered)
+    minutes = metric_buckets or []
+    no_minute = what_no_minute_means(metric_buckets)
     said = [
         "## Alert",
         f"service: {alert.service}",
@@ -156,13 +155,13 @@ def the_opening_message(alert: Alert,
         "## Onset",
         _the_onset_paragraph(
             alert, onset, how_the_minute_is_known, rows_stop_at,
-            _the_rule_whose_series_was_not_read(alert, metric_buckets),
+            _the_rule_whose_series_was_not_read(alert, minutes),
             no_minute,
             could_hide_an_incident=could_hide_an_incident
         )
     ]
 
-    if (no_minute is None and not memory_was_read_throughout(metric_buckets)
+    if (no_minute is None and not memory_was_read_throughout(minutes)
             and _says_no_series_departs(how_the_minute_is_known, rows_stop_at)):
         said.append(f"That no series departs is said of what was read: "
                     f"{THE_MEMORY_WENT_UNREAD}.")
@@ -191,16 +190,16 @@ def the_opening_message(alert: Alert,
             "## Per-minute metrics",
             f"{HOW_THE_ROWS_ARE_LAID_OUT} "
             f"{_what_the_rows_are(how_the_minute_is_known, rows_stop_at)} "
-            f"{what_an_empty_cell_is(metric_buckets)}"
+            f"{what_an_empty_cell_is(minutes)}"
         ])
 
-    rules_reading = what_the_rules_reading_is(alert.rule, metric_buckets)
+    rules_reading = what_the_rules_reading_is(alert.rule, minutes)
     if rules_reading is not None:
         # Above the rows rather than after them, where it would read as one more row.
         said.append(rules_reading)
 
     if no_minute is None:
-        said.append(the_minutes_as_rows(metric_buckets))
+        said.append(the_minutes_as_rows(minutes))
 
     if placement is not None:
         said.extend(["", "## Where the replicas run", *_the_placement_as_lines(placement)])

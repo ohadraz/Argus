@@ -86,11 +86,10 @@ def what_the_rules_reading_is(rule: str | None,
     )
 
 
-def what_no_minute_means(metric_buckets: list[MetricBucket],
-                         *,
-                         metrics_answered: bool) -> str | None:
+def what_no_minute_means(metric_buckets: list[MetricBucket] | None) -> str | None:
     """Why there is no minute of metrics to show a model, where there is none -
-    `None` where there is some.
+    `None` where there is some. `metric_buckets` is `None` where the read went
+    unanswered.
 
     Two absences told apart, because they are fixed by different people: a read
     that answered with nothing, and one that never answered. Neither says
@@ -99,7 +98,7 @@ def what_no_minute_means(metric_buckets: list[MetricBucket],
     if metric_buckets:
         return None
 
-    said = ("The service's metrics could not be read." if not metrics_answered
+    said = ("The service's metrics could not be read." if metric_buckets is None
             else "The service's metrics were read and came back with no minute in them.")
 
     return (f"{said} So nothing here says how the service is doing, or has done, at "

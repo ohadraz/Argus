@@ -389,14 +389,14 @@ class Investigator:
             )
         )
 
-        metric_buckets, metrics_answered = _the_metrics_read(
+        metric_buckets = _the_metrics_read(
             alert, alert_time, self.reads.metrics, self.settings, self.thresholds,
             established_onset, narrator, self.sleep
         )
+        minutes = metric_buckets or []
         the_onset = the_onset_or_an_ending(
             alert, incident_id, earlier_candidates, metric_buckets,
-            metrics_answered=metrics_answered, thresholds=self.thresholds,
-            established_onset=established_onset, narrator=narrator
+            thresholds=self.thresholds, established_onset=established_onset, narrator=narrator
         )
 
         if isinstance(the_onset, Findings):
@@ -430,9 +430,7 @@ class Investigator:
         # so asked of that one the answer is yes whatever came after - and the gate
         # pairs this with the stated onset, so the two have to be about one minute.
         asked_since = stated_onset or onset
-        minutes_since_the_onset = what_is_known_since(
-            asked_since, metric_buckets if metrics_answered else None
-        )
+        minutes_since_the_onset = what_is_known_since(asked_since, metric_buckets)
 
         dispatcher = Dispatcher(
             service=alert.service,
@@ -456,7 +454,8 @@ class Investigator:
             # for the same fixed span again would return what is already in front
             # of it. Not where that read went unanswered: nothing is in front of it,
             # and asking again is the one way it might be.
-            having_read=([the_metrics_read_around(alert_time)] if metrics_answered else []),
+            having_read=([the_metrics_read_around(alert_time)]
+                         if metric_buckets is not None else []),
             reads=self.reads
         )
         spend = self.budget_for(self.settings)
@@ -476,7 +475,7 @@ class Investigator:
                 # whether the window opened already elevated, and whether it did is
                 # a measurement rather than a thing prose can work out.
                 opened_already_elevated=the_window_opens_inside_the_incident(
-                    established, metric_buckets, self.thresholds
+                    established, minutes, self.thresholds
                 ),
                 # Whether the minute above came out of the buckets or out of the
                 # alert. The message says which, because the two ask the model for
@@ -488,15 +487,12 @@ class Investigator:
                 # elevation above is one: the model is told when the alert fired and
                 # never what time it is now, so rows that stop early are invisible to
                 # it and the gap is Argus's to state.
-                rows_stop_at=where_the_rows_stop(metric_buckets, alert),
+                rows_stop_at=where_the_rows_stop(minutes, alert),
                 # Whether a fault could be in the rows without departing from them.
                 # Measured here for the reason the elevation is.
-                could_hide_an_incident=could_hide_an_incident(
-                    metric_buckets, self.thresholds
-                ),
+                could_hide_an_incident=could_hide_an_incident(minutes, self.thresholds),
                 placement=placement,
-                leads=shown,
-                metrics_answered=metrics_answered
+                leads=shown
             ))
         ]
 
@@ -1508,9 +1504,9 @@ def _the_metrics_read(alert: Alert,
                       thresholds: AnomalyThresholds,
                       established_onset: EstablishedOnset | None,
                       narrator: Narrator,
-                      sleep: Sleep) -> tuple[list[MetricBucket], bool]:
-    """The service's metrics, read before the model is asked anything, and
-    whether the read answered - said, as every read the investigation makes
+                      sleep: Sleep) -> list[MetricBucket] | None:
+    """The service's metrics, read before the model is asked anything, or `None`
+    where the read went unanswered - said, as every read the investigation makes
     is."""
     # Read by the loop rather than offered as the first tool call, so that the
     # onset is a measurement instead of a decision. Anchored on the alert
@@ -1528,7 +1524,6 @@ def _the_metrics_read(alert: Alert,
     try:
         metric_buckets = fetch_metrics(service=alert.service, alert_time=alert_time,
                                        rule=alert.rule)
-        metrics_answered = True
     except Exception as unanswered:
         # The one read no channel guard can absorb, because it happens before
         # there is a model to tell. It goes on the way a window with no minutes
@@ -1549,10 +1544,9 @@ def _the_metrics_read(alert: Alert,
             because=said_in_its_words(unanswered)
         )
 
-        metric_buckets = []
-        metrics_answered = False
+        return None
 
-    if metrics_answered and a_flat_window_short_of_the_alarms_minute(
+    if a_flat_window_short_of_the_alarms_minute(
         alert, metric_buckets, thresholds, established_onset
     ):
         # A source that reports a minute only once it is over has nothing yet for
@@ -1563,18 +1557,15 @@ def _the_metrics_read(alert: Alert,
             alert, alert_time, metric_buckets, fetch_metrics, settings, sleep
         )
 
-    # Only for a read that answered: one that did not is already said above, and
-    # a window of nothing said beside it would read as an answer.
-    if metrics_answered:
-        narrator.say(
-            MetricsRetrieved,
-            incident_id=narrator.incident_id,
-            window_start=to_iso(metric_buckets[0].bucket_id) if metric_buckets else None,
-            window_end=to_iso(metric_buckets[-1].bucket_id) if metric_buckets else None,
-            buckets=metric_buckets,
-            # Measured here and said here, because the alert's firing time is not
-            # in the event and the story is told from the event alone.
-            stopped_before_the_alert=where_the_rows_stop(metric_buckets, alert) is not None
-        )
+    narrator.say(
+        MetricsRetrieved,
+        incident_id=narrator.incident_id,
+        window_start=to_iso(metric_buckets[0].bucket_id) if metric_buckets else None,
+        window_end=to_iso(metric_buckets[-1].bucket_id) if metric_buckets else None,
+        buckets=metric_buckets,
+        # Measured here and said here, because the alert's firing time is not
+        # in the event and the story is told from the event alone.
+        stopped_before_the_alert=where_the_rows_stop(metric_buckets, alert) is not None
+    )
 
-    return metric_buckets, metrics_answered
+    return metric_buckets

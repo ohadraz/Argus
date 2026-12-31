@@ -60,16 +60,17 @@ class TheOnset(NamedTuple):
 def the_onset_or_an_ending(alert: Alert,
                            incident_id: str,
                            earlier_candidates: int,
-                           metric_buckets: list[MetricBucket],
+                           metric_buckets: list[MetricBucket] | None,
                            *,
-                           metrics_answered: bool,
                            thresholds: AnomalyThresholds,
                            established_onset: EstablishedOnset | None,
                            narrator: Narrator) -> TheOnset | Findings:
     """The minute the investigation works from, said where this round found it
     - or the investigation's ending, where the window disproves the alarm or
-    nothing dates the incident, not even the minute the alarm fired in, whether
-    the metrics read answered or not."""
+    nothing dates the incident, not even the minute the alarm fired in.
+    `metric_buckets` is `None` where the read of the metrics went unanswered."""
+    minutes = metric_buckets or []
+
     # Measured first, and preferred wherever there is one. A measured onset is
     # evidence - derived from buckets Argus retrieved and re-derivable by anyone
     # reading the incident - where a stated one is testimony from whatever fired
@@ -80,7 +81,7 @@ def the_onset_or_an_ending(alert: Alert,
     # has since acted on, and the minute the incident began is not in question.
     # Nothing below that asks whether there is an onset at all can fire then.
     measured_onset = (
-        _the_onset_the_metrics_show(alert, metric_buckets, thresholds)
+        _the_onset_the_metrics_show(alert, minutes, thresholds)
         if established_onset is None else None
     )
     stated_onset = _the_onset_the_alert_states(alert)
@@ -95,13 +96,13 @@ def the_onset_or_an_ending(alert: Alert,
     # does one whose error rate moves too far by itself for a fault to show in,
     # which is not asked before those reads give up: a later minute could date it.
     the_window_cannot_contradict_it = (
-        _a_flat_window_says_nothing_about(alert, metric_buckets)
-        or (bool(metric_buckets) and where_the_rows_stop(metric_buckets, alert) is not None)
-        or could_hide_an_incident(metric_buckets, thresholds)
+        _a_flat_window_says_nothing_about(alert, minutes)
+        or (bool(minutes) and where_the_rows_stop(minutes, alert) is not None)
+        or could_hide_an_incident(minutes, thresholds)
     )
 
     if onset is None:
-        if not the_window_cannot_contradict_it and metric_buckets:
+        if not the_window_cannot_contradict_it and minutes:
             # The window was read, it holds no departure in any judged signal,
             # and those signals include whatever the rule that fired was
             # watching - the five, or its own series where it named one - and it
@@ -113,7 +114,7 @@ def the_onset_or_an_ending(alert: Alert,
             # having been able to see than to having seen a well service - and an
             # alarm closed on an empty window would be closed on no evidence.
             return _the_alarm_was_disproven(
-                alert, incident_id, earlier_candidates, metric_buckets
+                alert, incident_id, earlier_candidates, minutes
             )
 
         # Nothing here contradicts the alarm and nothing dates it: a rule whose
@@ -137,10 +138,10 @@ def the_onset_or_an_ending(alert: Alert,
         # has - not even the minute the alarm fired in, which this alert did not
         # say. Told as what the metrics did: a read nobody could take is the
         # opposite claim to one that answered with nothing.
-        if not metrics_answered:
+        if metric_buckets is None:
             return _nothing_could_be_read(alert, incident_id, earlier_candidates, narrator)
 
-        return _nothing_to_say(alert, incident_id, earlier_candidates, metric_buckets, narrator)
+        return _nothing_to_say(alert, incident_id, earlier_candidates, minutes, narrator)
 
     # The minute and its grade as one value, so a later round is handed both and
     # never grades a minute it was given by a window it read itself.

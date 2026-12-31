@@ -401,27 +401,24 @@ def test_an_undated_finding_is_not_told_its_rule_watches_a_series() -> None:
 
 
 @pytest.mark.unit
-@pytest.mark.parametrize(("metrics_answered", "why"), [
-    (True, "came back with no minute in them"),
-    (False, "could not be read")
+@pytest.mark.parametrize(("no_minutes", "why"), [
+    ([], "came back with no minute in them"),
+    (None, "could not be read")
 ], ids=["read-and-empty", "never-answered"])
 def test_a_model_with_no_minute_of_metrics_is_told_why_and_never_of_a_flat_window(
-    *,
-    metrics_answered: bool,
+    no_minutes: list[MetricBucket] | None,
     why: str
 ) -> None:
     # Told of a window below in which no series departs, a model reads a service
     # nobody could see as one that looked flat - and an empty table under a
     # sentence about what its rows are reads as one that was cut off.
-    no_minutes: list[MetricBucket] = []
-
     Scenario() \
         .given(no_minutes) \
         .when(
             lambda: the_opening_message(
                 an_alert(stated_onset=None), to_iso(the_minute(AN_ALERT_TIME)), no_minutes,
                 how_the_minute_is_known=HowTheMinuteIsKnown.NOTHING_DATES_IT,
-                **_told_with(metrics_answered=metrics_answered)
+                **_told_with()
             )
         ) \
         .then(
@@ -1234,7 +1231,6 @@ class _ToldWith(TypedDict):
     could_hide_an_incident: bool
     placement: RecordedPlacement | None
     leads: Sequence[ThreadMessage]
-    metrics_answered: bool
 
 
 class _Instead(TypedDict, total=False):
@@ -1248,7 +1244,6 @@ class _Instead(TypedDict, total=False):
     could_hide_an_incident: bool
     placement: RecordedPlacement | None
     leads: Sequence[ThreadMessage]
-    metrics_answered: bool
 
 
 def _told_with(**instead: Unpack[_Instead]) -> _ToldWith:
@@ -1257,8 +1252,7 @@ def _told_with(**instead: Unpack[_Instead]) -> _ToldWith:
     were read, open calm, go on to the end and would show an incident, and whose
     placement was not recorded. A case names what it writes the message from instead."""
     built = _ToldWith(already_refuted=[], already_read=[], opened_already_elevated=False,
-                      rows_stop_at=None, could_hide_an_incident=False, placement=None, leads=[],
-                      metrics_answered=True)
+                      rows_stop_at=None, could_hide_an_incident=False, placement=None, leads=[])
     built.update(instead)
 
     return built
