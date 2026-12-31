@@ -21,6 +21,8 @@ from __future__ import annotations
 import threading
 from collections.abc import Callable, Generator, Iterator, Sequence
 from contextlib import contextmanager
+from http import HTTPStatus
+from json import JSONDecodeError
 from typing import Final
 
 from core.vector_store import (
@@ -33,12 +35,20 @@ from core.vector_store import (
     VectorStoreUnreachable,
 )
 from qdrant_client import QdrantClient
+from qdrant_client.common.client_exceptions import QdrantException
 from qdrant_client.http.exceptions import ResponseHandlingException, UnexpectedResponse
 from qdrant_client.models import FieldCondition, Filter, MatchPrefix, MatchValue
 
 # Where a status says the store failed for itself rather than refused the
 # question: from here up, the same search asked again can be answered.
 THE_STORE_FAILED: Final = 500
+
+# What the client lets through bare from an answer that is no JSON: its parser's error
+# where the answer is some other text, and its decoder's where the bytes are no UTF-8.
+AN_ANSWER_THAT_IS_NO_JSON: Final = (JSONDecodeError, UnicodeDecodeError)
+
+# And the one status below it that says the same: asked too often, and answered later.
+TOO_MANY_REQUESTS: Final = HTTPStatus.TOO_MANY_REQUESTS
 
 type ClientFor = Callable[[str], QdrantClient]
 
@@ -171,19 +181,30 @@ def _as_condition(condition: Condition) -> FieldCondition | Filter:
 @contextmanager
 def failures_translated() -> Iterator[None]:
     """The vendor's failure said as the port's: unavailable where the store failed
-    for itself (a 5xx), refused where it turned the question down, and
-    unreachable where no answer could be had - the client wraps a connection
-    that could not be made, a request that timed out and an answer it could not
-    parse alike, so they are said alike. Recall asks again only after the
-    first; the read server reports the first and the last as an index it could
-    not reach, and a refusal as itself.
+    for itself (a 5xx) or put the request off over a rate limit, refused where it
+    turned the question down, and unreachable where no answer could be had - a
+    connection that could not be made, a request that timed out, and an answer
+    that could not be read. Recall asks again only after the first; the read
+    server reports the first and the last as an index it could not reach, and a
+    refusal as itself.
+
+    The client says two of these in more than one way. A rate limit is a class of
+    its own where the store said how many seconds to wait, that class's base, raised
+    for nothing else, where it said until when, and its ordinary refusal where it
+    said neither. An answer that could not be read is wrapped as an unreached store
+    is where it is JSON of another shape, and an error of the parser's own where it is
+    no JSON at all (`AN_ANSWER_THAT_IS_NO_JSON`).
     """
     try:
         yield
-    except ResponseHandlingException as failure:
+    except (ResponseHandlingException, *AN_ANSWER_THAT_IS_NO_JSON) as failure:
         raise VectorStoreUnreachable(str(failure)) from failure
+    except QdrantException as failure:
+        raise VectorStoreUnavailable(str(failure)) from failure
     except UnexpectedResponse as failure:
-        if (failure.status_code or 0) >= THE_STORE_FAILED:
+        status = failure.status_code or 0
+
+        if status >= THE_STORE_FAILED or status == TOO_MANY_REQUESTS:
             raise VectorStoreUnavailable(str(failure)) from failure
 
         raise VectorQueryRefused(str(failure)) from failure

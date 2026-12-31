@@ -16,6 +16,7 @@ asked of a client that does it on cue.
 from __future__ import annotations
 
 import contextlib
+from json import JSONDecodeError
 from typing import Any
 from unittest.mock import Mock, create_autospec
 from uuid import NAMESPACE_URL, uuid5
@@ -32,6 +33,7 @@ from core.vector_store import (
 )
 from httpx import Headers
 from qdrant_client import QdrantClient
+from qdrant_client.common.client_exceptions import QdrantException, ResourceExhaustedResponse
 from qdrant_client.http.exceptions import ResponseHandlingException, UnexpectedResponse
 from vector_store_qdrant.indexing import QdrantIndex
 from vector_store_qdrant.searching import QdrantSearch, SearchOpenedOnFirstUse
@@ -43,12 +45,16 @@ DONT_CARE_COLLECTION = "dont-care-collection"
 DONT_CARE_VECTOR = [1.0, 0.0, 0.0, 0.0]
 DONT_CARE_LIMIT = 5
 DONT_CARE_NO_ROUTE = "no route to the store"
+DONT_CARE_WORDS = "dont care"
+DONT_CARE_SECONDS = 3
 
 # What the store answered a search with when it failed for itself: a server
 # error, which says nothing about the question asked.
 THE_STORE_FAILED = 500
 # And a refusal of the question itself, which asking again cannot change.
 THE_QUESTION_WAS_REFUSED = 400
+# And a question put off, which asked again later is answered.
+THE_STORE_IS_ASKED_TOO_OFTEN = 429
 
 # What each point says it is, so what came back can be said by name.
 NAME_FIELD = "name"
@@ -147,6 +153,50 @@ def test_a_store_that_gave_no_answer_is_said_as_unreachable() -> None:
 
 
 @pytest.mark.unit
+@pytest.mark.parametrize("failure", [
+    pytest.param(ResourceExhaustedResponse(DONT_CARE_WORDS, DONT_CARE_SECONDS), id="seconds"),
+    pytest.param(QdrantException(DONT_CARE_WORDS), id="a date")
+])
+def test_a_search_told_to_slow_down_is_said_as_the_store_unavailable(failure: Exception) -> None:
+    # Asked too often, the store answers the same question later. The client says
+    # so in a class of its own where the store said how long to wait, and in that
+    # class's base where it said until when: a date is no number of seconds to it.
+    Scenario() \
+        .given(a_store := QdrantSearch(_a_client_raising(failure), DONT_CARE_COLLECTION)) \
+        .when(attempting(lambda: a_store.nearest(DONT_CARE_VECTOR, limit=DONT_CARE_LIMIT,
+                                                 where=(), floor=None))) \
+        .then(an_error_was_raised(VectorStoreUnavailable))
+
+
+@pytest.mark.unit
+def test_a_search_told_to_slow_down_and_not_for_how_long_is_no_refusal() -> None:
+    # The client says this one as it says a refusal, and it is not one: nothing
+    # is wrong with the question.
+    Scenario() \
+        .given(a_store := QdrantSearch(_a_client_failing_with(THE_STORE_IS_ASKED_TOO_OFTEN),
+                                       DONT_CARE_COLLECTION)) \
+        .when(attempting(lambda: a_store.nearest(DONT_CARE_VECTOR, limit=DONT_CARE_LIMIT,
+                                                 where=(), floor=None))) \
+        .then(an_error_was_raised(VectorStoreUnavailable))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("failure", [
+    pytest.param(JSONDecodeError(DONT_CARE_WORDS, "<html>", 0), id="another text"),
+    pytest.param(UnicodeDecodeError("utf-8", b"\xe9", 0, 1, DONT_CARE_WORDS), id="no UTF-8")
+])
+def test_a_search_answered_with_no_json_is_said_as_unreachable(failure: Exception) -> None:
+    # Something else answering at the store's address, a proxy's page say. The
+    # client lets its parser's own error through, or its decoder's where the bytes
+    # are no text it reads.
+    Scenario() \
+        .given(a_store := QdrantSearch(_a_client_raising(failure), DONT_CARE_COLLECTION)) \
+        .when(attempting(lambda: a_store.nearest(DONT_CARE_VECTOR, limit=DONT_CARE_LIMIT,
+                                                 where=(), floor=None))) \
+        .then(an_error_was_raised(VectorStoreUnreachable))
+
+
+@pytest.mark.unit
 def test_a_store_nobody_has_searched_has_reached_for_no_client() -> None:
     # A client reaches out as it is built - its version check runs on a thread
     # of its own and swallows every failure into a warning - so a server built
@@ -217,6 +267,13 @@ def _a_client_failing_with(status: int) -> Any:
     client.collection_exists.return_value = True
     client.query_points.side_effect = UnexpectedResponse(status_code=status, reason_phrase="",
                                                          content=b"", headers=Headers())
+    return client
+
+
+def _a_client_raising(failure: Exception) -> Any:
+    client = create_autospec(QdrantClient, instance=True)
+    client.collection_exists.return_value = True
+    client.query_points.side_effect = failure
     return client
 
 

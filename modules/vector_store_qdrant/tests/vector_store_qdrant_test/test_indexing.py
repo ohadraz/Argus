@@ -43,7 +43,7 @@ from core.vector_store import (
 )
 from httpx import Client, Headers
 from qdrant_client import QdrantClient
-from qdrant_client.common.client_exceptions import ResourceExhaustedResponse
+from qdrant_client.common.client_exceptions import QdrantException, ResourceExhaustedResponse
 from qdrant_client.http.exceptions import ResponseHandlingException, UnexpectedResponse
 from qdrant_client.models import (
     CollectionInfo,
@@ -89,12 +89,15 @@ def _the_store_answered(status: int) -> UnexpectedResponse:
 
 
 # How the vendor's client says each failure, and what it is in the port's words.
-# A rate limit is said two ways, by whether the store said how long to wait. An
-# answer in another shape is wrapped as a store never reached is, and told from
-# it only by what is inside; one that is no JSON is not wrapped at all.
+# A rate limit is said three ways: by whether the store said how long to wait, and
+# in seconds or as a date. An answer in another shape is wrapped as a store never
+# reached is, and told from it only by what is inside; one that is no JSON, or no
+# text at all, is not wrapped.
 EVERY_FAILURE = pytest.mark.parametrize(("failure", "said_as"), [
     pytest.param(ResourceExhaustedResponse(DONT_CARE_WORDS, DONT_CARE_SECONDS),
                  VectorStoreUnavailable, id="a rate limit saying how long"),
+    pytest.param(QdrantException(DONT_CARE_WORDS), VectorStoreUnavailable,
+                 id="a rate limit saying until when"),
     pytest.param(_the_store_answered(429), VectorStoreUnavailable,
                  id="a rate limit not saying how long"),
     pytest.param(_the_store_answered(503), VectorStoreUnavailable, id="its own failure"),
@@ -104,6 +107,8 @@ EVERY_FAILURE = pytest.mark.parametrize(("failure", "said_as"), [
                  id="an answer in another shape"),
     pytest.param(JSONDecodeError(DONT_CARE_WORDS, "<html>", 0), VectorStoreUnreadable,
                  id="an answer that is no JSON"),
+    pytest.param(UnicodeDecodeError("utf-8", b"\xe9", 0, 1, DONT_CARE_WORDS),
+                 VectorStoreUnreadable, id="an answer that is no UTF-8"),
     pytest.param(_the_store_answered(400), VectorQueryRefused, id="a refusal")
 ])
 
@@ -134,15 +139,18 @@ def test_a_failure_of_the_writing_side_says_whether_waiting_mends_it(
 @pytest.mark.parametrize(("failure", "raised"), [
     pytest.param(ResponseHandlingException(ValueError(DONT_CARE_WORDS)), VectorStoreUnreachable,
                  id="an answer in another shape"),
-    pytest.param(_the_store_answered(429), VectorQueryRefused,
+    pytest.param(JSONDecodeError(DONT_CARE_WORDS, "<html>", 0), VectorStoreUnreachable,
+                 id="an answer that is no JSON"),
+    pytest.param(_the_store_answered(429), VectorStoreUnavailable,
                  id="a rate limit not saying how long"),
     pytest.param(ResourceExhaustedResponse(DONT_CARE_WORDS, DONT_CARE_SECONDS),
-                 ResourceExhaustedResponse, id="a rate limit saying how long")
+                 VectorStoreUnavailable, id="a rate limit saying how long")
 ])
 def test_a_search_says_these_failures_as_every_search_does(failure: Exception,
                                                            raised: type[Exception]) -> None:
-    # What a search says of a failure is told to a model, so the difference is
-    # drawn for the writes alone.
+    # A search is asked once, by whichever side holds the store, so an answer
+    # nobody can read is a store unreached: that waiting never mends it is said
+    # to the writes alone, which would otherwise wait without end.
     dont_care_limit = 1
 
     Scenario() \

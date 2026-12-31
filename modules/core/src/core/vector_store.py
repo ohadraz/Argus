@@ -124,8 +124,8 @@ class StoredVector:
 
 
 class VectorStoreUnavailable(Exception):
-    """The store failed for itself, so the same question asked again may be
-    answered. Raised for a server's own failure, never for a refusal."""
+    """The store failed for itself or put the request off over a rate limit, so
+    the same question asked again may be answered. Never raised for a refusal."""
 
 
 class VectorQueryRefused(Exception):
@@ -146,9 +146,7 @@ class VectorStoreUnreadable(Exception):
 
     Said by the writing side alone, whose processes ask again for as long as a
     store is out of reach and would otherwise do so without end. A search, being
-    asked once, has no use for the difference: it says `VectorStoreUnreachable`
-    where the answer had the wrong shape, and where it was in no form the client
-    reads at all, lets the client's own error through."""
+    asked once, has no use for the difference, and says `VectorStoreUnreachable`."""
 
 
 class VectorSearch(Protocol):
@@ -176,9 +174,10 @@ class VectorSearch(Protocol):
         search answering a model should ask for. A vector of no length, asked
         or kept, is near nothing: it scores nothing against anything.
 
-        Raises `VectorStoreUnavailable` when the store failed for itself,
-        `VectorQueryRefused` when it refused the question, and
-        `VectorStoreUnreachable` when no answer could be had from it at all.
+        Raises `VectorStoreUnavailable` when the store failed for itself or put
+        the question off over a rate limit, `VectorQueryRefused` when it refused
+        the question, and `VectorStoreUnreachable` when no answer could be had
+        from it, or none that could be read.
         """
         ...
 

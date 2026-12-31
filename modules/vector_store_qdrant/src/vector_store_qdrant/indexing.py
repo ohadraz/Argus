@@ -15,8 +15,6 @@ from __future__ import annotations
 
 from collections.abc import Generator, Iterator, Sequence
 from contextlib import contextmanager
-from http import HTTPStatus
-from json import JSONDecodeError
 from typing import Final
 
 from core.vector_store import (
@@ -24,12 +22,10 @@ from core.vector_store import (
     Held,
     Hit,
     StoredVector,
-    VectorStoreUnavailable,
     VectorStoreUnreadable,
 )
 from qdrant_client import QdrantClient
-from qdrant_client.common.client_exceptions import ResourceExhaustedResponse
-from qdrant_client.http.exceptions import ResponseHandlingException, UnexpectedResponse
+from qdrant_client.http.exceptions import ResponseHandlingException
 from qdrant_client.models import (
     Distance,
     KeywordIndexParams,
@@ -42,7 +38,13 @@ from qdrant_client.models import (
     VectorParams,
 )
 
-from vector_store_qdrant.searching import ClientFor, QdrantSearch, as_filter, failures_translated
+from vector_store_qdrant.searching import (
+    AN_ANSWER_THAT_IS_NO_JSON,
+    ClientFor,
+    QdrantSearch,
+    as_filter,
+    failures_translated,
+)
 
 # Cosine, for every corpus. The embedders in use answer normalised vectors, so
 # cosine and dot product agree - and where they disagree, cosine is the one that
@@ -111,7 +113,7 @@ class QdrantIndex:
         keyword index is still answered, by a scan, so nothing would ever say
         the collection needed it.
         """
-        with _rate_limits_and_unreadable_answers_translated():
+        with _unreadable_answers_translated():
             if not self._writing_to.collection_exists(self._collection):
                 self._writing_to.create_collection(
                     collection_name=self._collection,
@@ -146,7 +148,7 @@ class QdrantIndex:
         if not vectors:
             return
 
-        with _rate_limits_and_unreadable_answers_translated():
+        with _unreadable_answers_translated():
             self._writing_to.upsert(
                 collection_name=self._collection,
                 points=[
@@ -163,7 +165,7 @@ class QdrantIndex:
         if not ids:
             return
 
-        with _rate_limits_and_unreadable_answers_translated():
+        with _unreadable_answers_translated():
             if not self._writing_to.collection_exists(self._collection):
                 return
 
@@ -175,7 +177,7 @@ class QdrantIndex:
     def held(self, where: Sequence[Condition], /, *, with_payload: bool) -> list[Held]:
         """See `VectorIndex.held`. Read a page at a time, and nothing from a
         collection never made ready."""
-        with _rate_limits_and_unreadable_answers_translated():
+        with _unreadable_answers_translated():
             if not self._writing_to.collection_exists(self._collection):
                 return []
 
@@ -203,37 +205,26 @@ def _matches_by_prefix(indexed: PayloadIndexInfo) -> bool:
 
 
 @contextmanager
-def _rate_limits_and_unreadable_answers_translated() -> Iterator[None]:
-    """The vendor's failure said as the port's, as a search says it but for two.
+def _unreadable_answers_translated() -> Iterator[None]:
+    """The vendor's failure said as the port's, as a search says it but for one:
+    an answer that could not be read is `VectorStoreUnreadable`, where a search
+    says the store was unreached.
 
-    A rate limit is the store unavailable for now. The client raises a class of
-    its own for one that says how long to wait, which a search lets through, and
-    its ordinary refusal for one that does not, which a search says as a refusal.
+    The client wraps the `ValueError` of JSON of another shape in the class it
+    says an unreached store with, and raises the error of what is no JSON bare.
 
-    An answer that could not be read is `VectorStoreUnreadable`. Where it is JSON
-    of another shape, the client wraps the `ValueError` in the class it says an
-    unreached store with, and a search says the store was unreached. Where it is no
-    JSON at all, the client raises that error bare, and a search lets it through.
-
-    Here and not in the search's own translation, because what a search says of a
-    failure reaches a model.
+    Here alone, because these processes ask again for as long as a store is out of
+    reach, and this answer stays the same however long they wait.
     """
     with failures_translated():
         try:
             yield
-        except ResourceExhaustedResponse as failure:
-            raise VectorStoreUnavailable(str(failure)) from failure
-        except UnexpectedResponse as failure:
-            if failure.status_code == HTTPStatus.TOO_MANY_REQUESTS:
-                raise VectorStoreUnavailable(str(failure)) from failure
-
-            raise
         except ResponseHandlingException as failure:
             if isinstance(failure.source, ValueError):
                 raise VectorStoreUnreadable(str(failure)) from failure
 
             raise
-        except JSONDecodeError as failure:
+        except AN_ANSWER_THAT_IS_NO_JSON as failure:
             raise VectorStoreUnreadable(str(failure)) from failure
 
 
