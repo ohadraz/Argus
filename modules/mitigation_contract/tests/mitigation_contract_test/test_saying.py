@@ -16,6 +16,9 @@ from mitigation_contract import (
     SCALE_OUT,
     ActionType,
     for_the_candidate,
+    what_is_recommended,
+    what_is_recommended_doing,
+    what_the_action_does,
     what_to_do,
     what_was_done,
     what_was_not_done,
@@ -141,6 +144,36 @@ def test_an_action_left_to_do_is_said_as_an_instruction(action_type: ActionType,
         .given(SOME_SUBJECT) \
         .when(lambda: what_to_do(action_type, SOME_SUBJECT)) \
         .then(the_answer_was(said))
+
+
+@pytest.mark.unit
+def test_a_scale_out_at_a_ceiling_is_recommended_as_raising_that_ceiling() -> None:
+    # The scale-out itself is what the autoscaler would take back, so a person told to do
+    # that would do it for nothing.
+    some_ceiling = 5
+
+    Scenario() \
+        .given(some_ceiling) \
+        .when(lambda: (
+            what_is_recommended(SCALE_OUT, SOME_SERVICE, some_ceiling),
+            what_is_recommended_doing(SCALE_OUT, SOME_SERVICE, some_ceiling)
+        )) \
+        .then(the_answer_was((f"Raise {SOME_SERVICE}'s autoscaler ceiling of 5",
+                              f"raising {SOME_SERVICE}'s autoscaler ceiling of [5]")))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("action_type", [SCALE_OUT, ROLL_BACK_DEPLOYMENT])
+def test_an_action_no_ceiling_held_back_is_recommended_as_the_action(
+        action_type: ActionType) -> None:
+    Scenario() \
+        .given(action_type) \
+        .when(lambda: (
+            what_is_recommended(action_type, SOME_SERVICE, None),
+            what_is_recommended_doing(action_type, SOME_SERVICE, None)
+        )) \
+        .then(the_answer_was((what_to_do(action_type, SOME_SERVICE),
+                              what_the_action_does(action_type, SOME_SERVICE))))
 
 
 @pytest.mark.unit

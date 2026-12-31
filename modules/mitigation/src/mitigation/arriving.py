@@ -34,15 +34,15 @@ logger = logging.getLogger(__name__)
 class Arrival(StrEnum):
     """Whether the change an action made has taken effect on the service yet.
 
-    Three answers because the wait has three ways out, and only one of them is a
-    duration anybody could have picked. `ARRIVED` says the change is in force and
-    the minutes from here describe it. `STILL_ARRIVING` says the platform is
-    working on it, so the minutes so far describe the code being replaced and
-    judging them would judge the wrong deployment. `WILL_NOT_ARRIVE` says the
-    platform has stopped - a rolling update it is holding, or a Deployment it
-    reports failed - so nothing is going to change by waiting longer.
+    `ARRIVED` says the change is in force and the minutes from here describe it.
+    `STILL_ARRIVING` says the platform is working on it, so the minutes so far
+    describe the code being replaced and judging them would judge the wrong
+    deployment. `WILL_NOT_ARRIVE` says the platform has stopped - a rolling update
+    it is holding, or a Deployment it reports failed - and `TAKEN_BACK` that
+    something else wrote over the change before it was in force, as an autoscaler
+    does with a count above its ceiling. Nothing changes by waiting longer on either.
 
-    That third answer is what ends the wait before the time it is given. A rollout
+    Those two are what ends the wait before the time it is given. A rollout
     stopped part way never converges, so a loop holding only "arrived or not"
     would spend the whole of that time to say what the platform said at the
     start. A failed Deployment ends the wait for any change made; a pause ends only
@@ -65,6 +65,7 @@ class Arrival(StrEnum):
     ARRIVED = "arrived"
     STILL_ARRIVING = "still-arriving"
     WILL_NOT_ARRIVE = "will-not-arrive"
+    TAKEN_BACK = "taken-back"
 
 
 class HasArrived(Protocol):
@@ -96,14 +97,14 @@ def an_action_in_force_at_once() -> Arrival:
 
 
 class ArrivalFor(Protocol):
-    """Which arrival a given action has to wait for.
+    """Which arrival a given action has to wait for, handed what its write left behind.
 
     A seam of its own because the choice depends on the action and the binding
     does not: a walk binds this once over its read tier, and the kind is only
     known when an action is taken.
     """
 
-    def __call__(self, action: Action, /) -> HasArrived: ...
+    def __call__(self, action: Action, left_behind: UndoDescriptor | None, /) -> HasArrived: ...
 
 
 class PutBackArrivalFor(Protocol):
@@ -124,12 +125,14 @@ _BETWEEN_LOOKS: Final = timedelta(seconds=10)
 class NotArrived(Enum):
     """Why the looks ended with the change not known to be in force.
 
-    `STOPPED` is the platform saying it will not apply it, `RAN_OUT` a change still
-    arriving when the time allowed passed, `NOT_READ` a last look then that nobody
-    answered, and `NOBODY_WANTS_IT` a person having ended the incident.
+    `STOPPED` is the platform saying it will not apply it, `TAKEN_BACK` something else
+    having written over it, `RAN_OUT` a change still arriving when the time allowed
+    passed, `NOT_READ` a last look then that nobody answered, and `NOBODY_WANTS_IT` a
+    person having ended the incident.
     """
 
     STOPPED = auto()
+    TAKEN_BACK = auto()
     RAN_OUT = auto()
     NOT_READ = auto()
     NOBODY_WANTS_IT = auto()
@@ -149,7 +152,8 @@ def when_it_arrived(has_arrived: HasArrived,
     the clock: a change in force on the first ask was in force when it was made, so
     reading the clock again would date it later than it happened.
 
-    The platform saying it has stopped is what ends this before `no_later_than`. A
+    The platform saying it has stopped is what ends this before `no_later_than`, and a
+    change taken back is the other. A
     rollout stopped part way satisfies no count and never will, so a loop that only
     asked "arrived yet" would spend all the time it is given to say what the platform
     said at the start. A rollout stopped after it finished is an arrival like any other.
@@ -170,6 +174,9 @@ def when_it_arrived(has_arrived: HasArrived,
 
         if arrival is Arrival.WILL_NOT_ARRIVE:
             return NotArrived.STOPPED
+
+        if arrival is Arrival.TAKEN_BACK:
+            return NotArrived.TAKEN_BACK
 
         if moment >= no_later_than:
             return NotArrived.NOT_READ if arrival is None else NotArrived.RAN_OUT

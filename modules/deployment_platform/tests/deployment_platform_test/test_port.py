@@ -59,7 +59,7 @@ from deployment_platform.argocd.server import (
     MarkedObject,
     SyncOperations,
 )
-from evidence_contract import PodPlacement, RolloutProgress
+from evidence_contract import PodPlacement, RolloutProgress, ServiceScaling
 from mitigation_contract import (
     THE_CHANGE_KINDS,
     AcceleratorPinRestored,
@@ -566,6 +566,41 @@ def test_a_rollout_says_how_many_replicas_are_replaced_by_ones_alike(
 
 @pytest.mark.integration
 @EVERY_READER
+@pytest.mark.parametrize(("autoscaler", "ceiling"), [
+    pytest.param(AutoscalerState(autoscaler=SOME_AUTOSCALER,
+                                 bounds=BOUNDS_WITH_ROOM_UNDER_THE_CAP),
+                 BOUNDS_WITH_ROOM_UNDER_THE_CAP.ceiling, id="an-autoscaler"),
+    pytest.param(None, None, id="none")
+])
+def test_what_scales_a_service_is_the_count_it_asks_for_and_its_autoscaler_s_ceiling(
+    stand_up: _StandsUpToRead, autoscaler: AutoscalerState | None, ceiling: int | None
+) -> None:
+    # The count asked for and not the one serving: a scale-out is measured against what
+    # the platform is asked to run.
+    Scenario() \
+        .given(a_reading := stand_up(_a_platform_holding(_an_application(
+            replicas=THE_COUNT_RUNNING, serving=THE_COUNT_RUNNING - 1, autoscaler=autoscaler
+        )))) \
+        .when(lambda: a_reading.platform.scaling_of(SOME_SERVICE)) \
+        .then(the_answer_was(ServiceScaling(replicas_wanted=THE_COUNT_RUNNING,
+                                            ceiling=ceiling)))
+
+
+@pytest.mark.integration
+@EVERY_READER
+def test_what_scales_a_service_on_a_platform_nothing_reaches_is_not_said_to_be_nothing(
+    stand_up: _StandsUpToRead
+) -> None:
+    # Answered as a service no autoscaler sizes, a scale-out would be taken as though
+    # nothing could take it back.
+    Scenario() \
+        .given(a_reading := stand_up(_a_platform_holding(_an_application()), unreachable=True)) \
+        .when(attempting(lambda: a_reading.platform.scaling_of(SOME_SERVICE))) \
+        .then(an_error_was_raised(DeploymentPlatformUnavailable))
+
+
+@pytest.mark.integration
+@EVERY_READER
 def test_each_placed_pod_runs_on_its_node_with_its_node_s_card(
     stand_up: _StandsUpToRead
 ) -> None:
@@ -934,6 +969,39 @@ def test_a_scale_out_asks_for_no_more_than_the_most_argus_may_ask_for() -> None:
         )))) \
         .when(scaled_out) \
         .then(the_answer_was(THE_MOST))
+
+
+@pytest.mark.integration
+def test_a_scale_out_asks_for_no_more_than_its_autoscaler_may() -> None:
+    # Every replica over the ceiling is taken back, so the ceiling is what is asked for.
+    a_ceiling_under_twice_the_count = THE_COUNT_RUNNING + 1
+
+    def scaled_out() -> int:
+        a_standing.platform.scale_outs.make(
+            a_standing.platform.scale_outs.plan(FOR_THE_SERVICE), SOME_MARK
+        )
+
+        return a_standing.platform.rollout_of(SOME_SERVICE).replicas_wanted
+
+    Scenario() \
+        .given(a_standing := _argo_cd(_a_platform_holding(_an_application(
+            replicas=THE_COUNT_RUNNING,
+            autoscaler=_an_autoscaler_between(1, a_ceiling_under_twice_the_count)
+        )))) \
+        .when(scaled_out) \
+        .then(the_answer_was(a_ceiling_under_twice_the_count))
+
+
+@pytest.mark.integration
+def test_a_deployment_at_its_autoscaler_s_ceiling_is_not_scaled_out() -> None:
+    # Not as exhausted: raising the ceiling is what answers it, and a person's to do.
+    Scenario() \
+        .given(a_standing := _argo_cd(_a_platform_holding(_an_application(
+            replicas=THE_COUNT_RUNNING,
+            autoscaler=_an_autoscaler_between(1, THE_COUNT_RUNNING)
+        )))) \
+        .when(attempting(lambda: a_standing.platform.scale_outs.plan(FOR_THE_SERVICE))) \
+        .then(_refused_as(ChangeRefusalKind.LEFT_BEHIND_KNOWN))
 
 
 @pytest.mark.integration

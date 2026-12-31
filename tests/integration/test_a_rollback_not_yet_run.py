@@ -211,6 +211,7 @@ def _how_it_is_arriving(platform: HeldByArgoCd,
     """What Mitigation's wait is told of `action`, over the read tier's adapter."""
     return arrival_of(
         action,
+        None,
         rollouts=_reads_of(platform, after_the_first_read=after_the_first_read).rollout_of
     )()
 

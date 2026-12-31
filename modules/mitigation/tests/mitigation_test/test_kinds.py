@@ -1298,7 +1298,7 @@ def test_each_kind_of_action_waits_for_what_it_actually_changes() -> None:
     Scenario() \
         .given(a_split_fleet_at_full_size) \
         .when(lambda: {
-            name: kind.arrival(action, a_split_fleet_at_full_size)()
+            name: kind.arrival(action, None, a_split_fleet_at_full_size)()
             for name, (kind, action) in every_kind.items()
         }) \
         .then(_each_kind_waits_for({
@@ -1329,11 +1329,11 @@ def test_an_action_arrives_as_its_own_kind_says() -> None:
         .given(a_split_fleet) \
         .when(lambda: {
             "a rollback": arrival_of(
-                RollBackDeployment(service=SOME_OTHER_SERVICE),
+                RollBackDeployment(service=SOME_OTHER_SERVICE), None,
                 rollouts=a_split_fleet
             )(),
             "a flag": arrival_of(
-                an_action_setting(SOME_FLAG, enabled=True),
+                an_action_setting(SOME_FLAG, enabled=True), None,
                 rollouts=a_split_fleet
             )()
         }) \
@@ -1355,7 +1355,7 @@ def test_a_flag_is_in_force_at_once_where_its_service_holds_none() -> None:
         ) \
         .when(
             lambda: a_flags_kind.arrival(
-                an_action_setting(SOME_FLAG, enabled=True), _a_rollout_nobody_reads()
+                an_action_setting(SOME_FLAG, enabled=True), None, _a_rollout_nobody_reads()
             )
         ) \
         .then(
@@ -1380,7 +1380,7 @@ def test_a_flag_its_service_holds_arrives_once_it_has_been_held_for_that_long() 
         .given(
             has_arrived := RevertFeatureFlagKind(
                 as_long_as_it_is_held, lambda: next(each_reading_of_the_clock)
-            ).arrival(an_action_setting(SOME_FLAG, enabled=True), _a_rollout_nobody_reads())
+            ).arrival(an_action_setting(SOME_FLAG, enabled=True), None, _a_rollout_nobody_reads())
         ) \
         .when(
             lambda: [has_arrived(), has_arrived(), has_arrived()]
@@ -1408,7 +1408,7 @@ def test_a_flag_and_no_other_kind_waits_as_long_as_the_deployment_says() -> None
             )
         ) \
         .when(lambda: {
-            name: arrival_of(action, rollouts=a_finished_fleet, kinds=kinds)()
+            name: arrival_of(action, None, rollouts=a_finished_fleet, kinds=kinds)()
             for name, action in each_action.items()
         }) \
         .then(_each_kind_waits_for({
@@ -1537,7 +1537,7 @@ def test_the_rollout_asked_about_is_the_one_the_action_changed(
             )
         ) \
         .when(
-            lambda: kind.arrival(an_action(), rollouts)()
+            lambda: kind.arrival(an_action(), None, rollouts)()
         ) \
         .then(
             _the_rollout_was_asked_about(rollouts, SOME_OTHER_SERVICE)
@@ -1566,7 +1566,7 @@ def test_a_rollout_is_read_afresh_on_every_look(
     Scenario() \
         .given(
             has_arrived := kind.arrival(
-                an_action(), _rollouts_reading(still_turning_over, turned_over)
+                an_action(), None, _rollouts_reading(still_turning_over, turned_over)
             )
         ) \
         .when(
@@ -1592,7 +1592,7 @@ def test_a_rollback_has_arrived_once_every_replica_runs_the_revision() -> None:
         ) \
         .when(
             lambda: RollBackDeploymentKind().arrival(
-                RollBackDeployment(service=SOME_OTHER_SERVICE), every_replica_has_it
+                RollBackDeployment(service=SOME_OTHER_SERVICE), None, every_replica_has_it
             )()
         ) \
         .then(
@@ -1613,7 +1613,7 @@ def test_a_rollback_is_still_arriving_while_the_fleet_is_split() -> None:
         ) \
         .when(
             lambda: RollBackDeploymentKind().arrival(
-                RollBackDeployment(service=SOME_OTHER_SERVICE), half_of_them_have_it
+                RollBackDeployment(service=SOME_OTHER_SERVICE), None, half_of_them_have_it
             )()
         ) \
         .then(
@@ -1652,7 +1652,7 @@ def test_replicas_that_are_there_and_not_available_are_waited_for(
                 unavailable=1, paused=paused, failed=failed
             )
         ) \
-        .when(lambda: kind.arrival(an_action(), one_still_starting)()) \
+        .when(lambda: kind.arrival(an_action(), None, one_still_starting)()) \
         .then(_the_arrival_is(arrival))
 
 
@@ -1685,7 +1685,7 @@ def test_a_change_the_platform_has_not_looked_at_is_still_arriving(
                 paused=paused, failed=failed, awaiting_the_platform=True
             )
         ) \
-        .when(lambda: kind.arrival(an_action(), not_looked_at_yet)()) \
+        .when(lambda: kind.arrival(an_action(), None, not_looked_at_yet)()) \
         .then(_the_arrival_is(Arrival.STILL_ARRIVING))
 
 
@@ -1708,7 +1708,7 @@ def test_a_rolling_update_the_platform_holds_will_not_arrive() -> None:
         ) \
         .when(
             lambda: RollBackDeploymentKind().arrival(
-                RollBackDeployment(service=SOME_OTHER_SERVICE), the_platform_has_stopped
+                RollBackDeployment(service=SOME_OTHER_SERVICE), None, the_platform_has_stopped
             )()
         ) \
         .then(
@@ -1731,7 +1731,7 @@ def test_a_rolling_update_the_platform_reports_failed_will_not_arrive() -> None:
         ) \
         .when(
             lambda: RollBackDeploymentKind().arrival(
-                RollBackDeployment(service=SOME_OTHER_SERVICE), the_platform_has_given_up
+                RollBackDeployment(service=SOME_OTHER_SERVICE), None, the_platform_has_given_up
             )()
         ) \
         .then(
@@ -1761,7 +1761,7 @@ def test_a_change_already_in_force_when_the_update_was_paused_has_arrived() -> N
         ) \
         .when(
             lambda: RollBackDeploymentKind().arrival(
-                RollBackDeployment(service=SOME_OTHER_SERVICE),
+                RollBackDeployment(service=SOME_OTHER_SERVICE), None,
                 the_whole_fleet_updated_then_held
             )()
         ) \
@@ -1788,7 +1788,7 @@ def test_added_capacity_has_not_arrived_until_the_replicas_are_running() -> None
         ) \
         .when(
             lambda: ScaleOutKind().arrival(
-                ScaleOut(service=SOME_OTHER_SERVICE), half_the_capacity_asked_for
+                ScaleOut(service=SOME_OTHER_SERVICE), None, half_the_capacity_asked_for
             )()
         ) \
         .then(
@@ -1814,7 +1814,7 @@ def test_added_capacity_is_still_arriving_while_the_rollout_is_paused() -> None:
         ) \
         .when(
             lambda: ScaleOutKind().arrival(
-                ScaleOut(service=SOME_OTHER_SERVICE),
+                ScaleOut(service=SOME_OTHER_SERVICE), None,
                 short_of_what_it_asked_for_and_paused
             )()
         ) \
@@ -1839,7 +1839,7 @@ def test_added_capacity_the_platform_reports_it_cannot_create_will_not_arrive() 
         ) \
         .when(
             lambda: ScaleOutKind().arrival(
-                ScaleOut(service=SOME_OTHER_SERVICE), the_platform_cannot_create_them
+                ScaleOut(service=SOME_OTHER_SERVICE), None, the_platform_cannot_create_them
             )()
         ) \
         .then(
@@ -1861,12 +1861,114 @@ def test_added_capacity_has_arrived_once_the_replicas_are_up() -> None:
         ) \
         .when(
             lambda: ScaleOutKind().arrival(
-                ScaleOut(service=SOME_OTHER_SERVICE), the_capacity_is_there
+                ScaleOut(service=SOME_OTHER_SERVICE), None, the_capacity_is_there
             )()
         ) \
         .then(
             _the_arrival_is(Arrival.ARRIVED)
         )
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("serving", [HALF_THE_FLEET, HALF_THE_FLEET - 1],
+                         ids=["every one of them serving", "one still starting"])
+def test_added_capacity_somebody_took_back_is_no_arrival(serving: int) -> None:
+    # An autoscaler at its ceiling writes its own count over the one asked for, and the
+    # deployment then has every replica it is asked for now. Judged from there, a change
+    # that is not in place is refuted.
+    Scenario() \
+        .given(
+            fewer_than_were_asked_for := _a_rollout_reporting(
+                wanted=HALF_THE_FLEET, serving=serving, updated=serving
+            )
+        ) \
+        .when(
+            lambda: ScaleOutKind().arrival(
+                ScaleOut(service=SOME_OTHER_SERVICE),
+                _a_scale_out_left_behind(asked_for=SOME_FLEET_SIZE),
+                fewer_than_were_asked_for
+            )()
+        ) \
+        .then(_the_arrival_is(Arrival.TAKEN_BACK))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("serving", "arrival"), [
+    pytest.param(SOME_FLEET_SIZE, Arrival.STILL_ARRIVING, id="the ones added since to come"),
+    pytest.param(SOME_FLEET_SIZE + 1, Arrival.ARRIVED, id="every one of them there")
+])
+def test_capacity_somebody_added_to_is_waited_for(serving: int, arrival: Arrival) -> None:
+    # What was asked for is still asked for, and more: nothing was taken back.
+    Scenario() \
+        .given(
+            more_than_were_asked_for := _a_rollout_reporting(
+                wanted=SOME_FLEET_SIZE + 1, serving=serving, updated=serving
+            )
+        ) \
+        .when(
+            lambda: ScaleOutKind().arrival(
+                ScaleOut(service=SOME_OTHER_SERVICE),
+                _a_scale_out_left_behind(asked_for=SOME_FLEET_SIZE),
+                more_than_were_asked_for
+            )()
+        ) \
+        .then(_the_arrival_is(arrival))
+
+
+@pytest.mark.unit
+def test_a_scale_out_recorded_without_its_count_arrives_by_what_is_asked_for_now() -> None:
+    # A record of before the count was kept says nothing to compare with.
+    Scenario() \
+        .given(
+            every_replica_is_there := _a_rollout_reporting(
+                wanted=HALF_THE_FLEET, serving=HALF_THE_FLEET, updated=HALF_THE_FLEET
+            )
+        ) \
+        .when(
+            lambda: ScaleOutKind().arrival(
+                ScaleOut(service=SOME_OTHER_SERVICE), _a_scale_out_left_behind(asked_for=None),
+                every_replica_is_there
+            )()
+        ) \
+        .then(_the_arrival_is(Arrival.ARRIVED))
+
+
+@pytest.mark.unit
+def test_a_count_the_platform_has_yet_to_look_at_is_not_taken_back_yet() -> None:
+    # Whether the platform has looked is asked first, here as for every kind.
+    Scenario() \
+        .given(
+            not_looked_at_yet := _a_rollout_reporting(
+                wanted=HALF_THE_FLEET, serving=HALF_THE_FLEET, updated=HALF_THE_FLEET,
+                awaiting_the_platform=True
+            )
+        ) \
+        .when(
+            lambda: ScaleOutKind().arrival(
+                ScaleOut(service=SOME_OTHER_SERVICE),
+                _a_scale_out_left_behind(asked_for=SOME_FLEET_SIZE), not_looked_at_yet
+            )()
+        ) \
+        .then(_the_arrival_is(Arrival.STILL_ARRIVING))
+
+
+@pytest.mark.unit
+def test_an_arrival_is_told_what_the_write_left_behind() -> None:
+    # Only the record of the write holds the count that was asked for.
+    Scenario() \
+        .given(
+            fewer_than_were_asked_for := _a_rollout_reporting(
+                wanted=HALF_THE_FLEET, serving=HALF_THE_FLEET, updated=HALF_THE_FLEET
+            )
+        ) \
+        .when(
+            lambda: arrival_of(
+                ScaleOut(service=SOME_OTHER_SERVICE),
+                _a_scale_out_left_behind(asked_for=SOME_FLEET_SIZE),
+                rollouts=fewer_than_were_asked_for
+            )()
+        ) \
+        .then(_the_arrival_is(Arrival.TAKEN_BACK))
 
 
 # ---- putting a change back ----
@@ -3512,6 +3614,12 @@ def _an_accelerator_pin_restorer_that_puts_back(
     return a_call_answering(ACCELERATOR_PINS, AcceleratorPinRestored(
         pin_put_back=pin, reconciliation_put_back=automated_sync
     ))
+
+
+def _a_scale_out_left_behind(*, asked_for: int | None) -> ReplicaUndo:
+    """What a scale-out that asked for `asked_for` replicas left to put back."""
+    return ReplicaUndo(service=SOME_OTHER_SERVICE, was_replicas=1, was_reconciling_itself=True,
+                       replicas_asked_for=asked_for)
 
 
 def _a_rollout_of(wanted: int,

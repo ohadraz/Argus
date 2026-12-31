@@ -630,8 +630,8 @@ def _the_mitigation(connections: Connections,
         # describe the code it was meant to replace, and a verdict read off them
         # is a verdict about the wrong deployment. Over the read tier, since it
         # is a read.
-        arrivals=lambda action, /: arrival_of(
-            action, rollouts=read.get_rollout_progress, kinds=kinds_waited_for
+        arrivals=lambda action, left_behind, /: arrival_of(
+            action, left_behind, rollouts=read.get_rollout_progress, kinds=kinds_waited_for
         ),
         # The tier itself, which every write that performs a mitigation, the plans
         # they are written from and the reads a resumed walk asks are all calls
@@ -667,6 +667,9 @@ def _the_mitigation(connections: Connections,
             thresholds=thresholds,
             reporting_lag_minutes=settings.windows.metrics_reporting_lag_minutes
         ),
+        # Over the read tier, though the write tier reads the same autoscaler: this decides
+        # whether to change anything, and asks for nothing to be changed.
+        what_scales=read.get_service_scaling,
         # The Mitigator's attempt, built once for the process: the ledger it
         # writes the action's rows through, over the same fenced connections
         # every write of the walk is made on, and what it asks the Mitigator -

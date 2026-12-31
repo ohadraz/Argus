@@ -19,6 +19,7 @@ from evidence_contract import (
     RolloutAccount,
     RolloutProgress,
     ServiceDependency,
+    ServiceScaling,
     Window,
 )
 from fix_contract import CodeOutsideThePatch, SourceSearched
@@ -39,6 +40,7 @@ _FILE_PATHS: Final = TypeAdapter(list[str])
 _WHAT_A_DEPLOYMENT_CHANGED: Final = TypeAdapter(DeploymentChanges)
 _ROLLOUT_STATE: Final = TypeAdapter(RolloutAccount)
 _ROLLOUT_PROGRESS: Final = TypeAdapter(RolloutProgress)
+_SERVICE_SCALING: Final = TypeAdapter(ServiceScaling)
 _ALERT_RULE: Final = TypeAdapter(AlertRuleStanding)
 _PLACEMENTS: Final = TypeAdapter(list[PodPlacement])
 _SEARCHED: Final = TypeAdapter(SourceSearched)
@@ -298,6 +300,20 @@ class ReadTier:
         return self._session.call(
             "get_rollout_progress",
             _ROLLOUT_PROGRESS.validate_python,
+            asking=Asking.READ,
+            service=service
+        )
+
+    def get_service_scaling(self, service: str) -> ServiceScaling:
+        """Reads how many replicas `service` is asked to run now, and the most its
+        autoscaler may ask for: `None` where no autoscaler sizes it.
+
+        Raises where the platform could not say, rather than answering that nothing
+        does.
+        """
+        return self._session.call(
+            "get_service_scaling",
+            _SERVICE_SCALING.validate_python,
             asking=Asking.READ,
             service=service
         )

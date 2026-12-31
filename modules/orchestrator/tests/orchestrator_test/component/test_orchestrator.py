@@ -29,7 +29,7 @@ from core import RunLost, parse_iso
 from core.models import Alert, IncidentStatus
 from core.still_wanted import StillWanted
 from core.stored import NewerShape
-from evidence_contract import FlagChange, FlagHistory
+from evidence_contract import FlagChange, FlagHistory, ServiceScaling
 from fix_contract import (
     ClaimedFix,
     ClaimFix,
@@ -168,6 +168,8 @@ def collaborators(transition_incident: MagicMock) -> Collaborators:
         mitigation=MitigationPorts(
             admit=admit,
             has_come_back=lambda dont_care_alert, dont_care_onset, /: False,
+            what_scales=lambda dont_care_service, /: ServiceScaling(replicas_wanted=1,
+                                                                    ceiling=None),
             record_outcome=lambda *dont_care_args, **dont_care_keywords: None,
             attempts=Attempts(
                 ledger=_a_ledger_claiming(DONT_CARE_ACTION_ID),

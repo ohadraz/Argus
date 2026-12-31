@@ -70,8 +70,13 @@ NOBODY_COULD_READ_IT: Final = (
     "service could not be read before the time allowed ran out - so nothing tried next "
     "could be judged"
 )
+SOMEBODY_TOOK_IT_BACK: Final = (
+    "the change did not help and was put back, but the put-back was itself undone before it "
+    "reached the service - so nothing tried next could be judged"
+)
 EVERY_WAY_IT_ENDS_SHORT: Final = [
     pytest.param([Arrival.WILL_NOT_ARRIVE], THE_PLATFORM_STOPPED, id="stopped"),
+    pytest.param([Arrival.TAKEN_BACK], SOMEBODY_TOOK_IT_BACK, id="taken-back"),
     pytest.param([Arrival.STILL_ARRIVING] * 4, THE_TIME_RAN_OUT, id="ran-out"),
     pytest.param([None] * 4, NOBODY_COULD_READ_IT, id="not-read")
 ]

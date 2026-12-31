@@ -8,7 +8,8 @@ only the kernel: a thing the service logged, with its time, and what one read of
 them came to, a minute of its metrics, and what one read of those
 came to, the rule that paged and the series it
 watches with what that measures, a level's unit, a change - a deploy or a flag's
-toggle - and what a deployment changed, where the pods ran and how a rollout stands,
+toggle - and what a deployment changed, where the pods ran, how a rollout stands and
+what scales the service,
 what the service depends on, the window one read is over (`Window`), and how wide
 one may be (`EvidenceWindows`), which the read tier serves and the Investigator
 asks for, and the number the tier and its client compare as a session opens
@@ -88,6 +89,7 @@ from evidence_contract.service_dependency import (
     Ownership,
     ServiceDependency,
 )
+from evidence_contract.service_scaling import ServiceScaling
 from evidence_contract.tier_contract import READ_TIER_CONTRACT
 from evidence_contract.unit import (
     Unit,
@@ -143,6 +145,7 @@ __all__ = [
     "RuleSeries",
     "SeriesQuery",
     "ServiceDependency",
+    "ServiceScaling",
     "ServiceUnderRule",
     "Side",
     "Unit",

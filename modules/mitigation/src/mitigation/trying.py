@@ -89,8 +89,8 @@ type PutBackOwed = Callable[[str], None]
 # known to have stood through the wait. The others judged nothing.
 _JUDGES_THE_CHANGE: Final = frozenset({Verdict.CONFIRMED, Verdict.REFUTED})
 
-# What a refuted change says of its put-back where a person ended the incident
-# after the watch refuted it and before it could be put back.
+# What a change to be put back says of it where a person ended the incident once the
+# watch was over and before it could be.
 _NOT_PUT_BACK = "was not put back: a person ended the incident before it could be"
 
 logger = logging.getLogger(__name__)
@@ -230,7 +230,8 @@ class Mitigator:
     `metrics_reporting_lag_minutes` is how long after a minute ends the metrics source
     reports it, which the wait is extended by.
 
-    `arrivals` is the choosing of which arrival to wait for, per action.
+    `arrivals` is the choosing of which arrival to wait for, per action and what its
+    write left behind.
 
     `writes` is what *performs* an action, with the plans its writes are made
     from, and `undo` is what puts one back. Two collaborations rather than one,
@@ -506,6 +507,10 @@ class Mitigator:
         nothing to put back - a restart, a discard - owes nobody anything and is
         said as such, with no question asked.
 
+        A change taken back before it was in force is judged by nobody and ends with a
+        person, and what is left of it is put back first
+        (`_what_is_left_of_it_put_back`).
+
         The wait is handed a narrator rather than the incident and the publisher,
         since it is told the incident only to say what it saw.
         """
@@ -514,7 +519,7 @@ class Mitigator:
         settled = self.watch_the_service(
             # Read for the rule that paged, so the recovery is dated on its series.
             partial(self.fetch_metrics, service=waiting_on.service, rule=rule),
-            self.arrivals(action),
+            self.arrivals(action, performed.undo_descriptor),
             now=self.now, sleep=self.sleep, still_wanted=waiting_on.still_wanted,
             settings=self.settings,
             reporting_lag_minutes=self.metrics_reporting_lag_minutes,
@@ -546,9 +551,9 @@ class Mitigator:
                     changed_since=found.still_argus_s is False
                 )
 
-        # Every verdict the watching reaches by name, so the put-back is reached by a
-        # refutation alone, and a verdict it reaches later is a type error here
-        # rather than a change put back on whatever it means.
+        # Every verdict the watching reaches by name, so a put-back is reached by a
+        # refutation and by a change taken back alone, and a verdict it reaches later is
+        # a type error here rather than a change put back on whatever it means.
         match verdict:
             case Verdict.CONFIRMED:
                 beside = what_else_changed_beside(action, self.what_else_changed,
@@ -575,6 +580,13 @@ class Mitigator:
                     # meets it.
                     detail=f"{performed.said} and {settled.because}{_what_went_unread(beside)}",
                     undo_descriptor=performed.undo_descriptor
+                )
+
+            # The one change that is not there to be left where it is.
+            case Verdict.ESCALATED if settled.taken_back:
+                return self._what_is_left_of_it_put_back(
+                    action.action_type, performed, settled.because,
+                    still_wanted=waiting_on.still_wanted
                 )
 
             # Left where it is too, and for a reason of its own: nothing was
@@ -675,6 +687,54 @@ class Mitigator:
             )
 
         return _undone(performed, self.undo, self.undoing_kinds, action_type, because)
+
+    def _what_is_left_of_it_put_back(self,
+                                     action_type: ActionType,
+                                     performed: Performed,
+                                     because: str,
+                                     /,
+                                     *,
+                                     still_wanted: StillWanted) -> Outcome:
+        """What a change taken back before it was in force comes to: escalated without a
+        verdict, with whatever Argus stopped for it running again.
+
+        The change itself is gone, so nothing of it is left to judge or to leave standing
+        for a person. What it was made under is not gone: an application whose sync was
+        stopped for it receives nothing anybody ships. The undo asks before it writes, as
+        every undo does, so a count somebody set is left as they set it, with the sync
+        still stopped, and is said so.
+
+        Whether anybody still wants it is asked first, as `settle` asks it: where a person
+        ended the incident nothing is put back, and the change is carried for a
+        withdrawal's unwinding. Nothing is told as owed back. A walk resumed in between
+        watches again, finds the change taken back again, and comes here.
+        """
+        undo_descriptor = performed.undo_descriptor
+        detail = f"{performed.said}, and {because}"
+        undone_detail = None
+        attempt = None
+
+        if undo_descriptor is not None and not still_wanted():
+            logger.info("what was left of a change was not put back, incident no longer wanted")
+            detail, undone_detail = f"{detail}, and it {_NOT_PUT_BACK}", _NOT_PUT_BACK
+        elif undo_descriptor is not None:
+            attempt = self.undo(undo_descriptor)
+            _what_a_person_has_to_decide_logged(attempt, action_type)
+            detail, undone_detail = (f"{detail}; [{attempt.subject}] {attempt.detail}",
+                                     attempt.detail)
+
+        return Outcome(
+            verdict=Verdict.ESCALATED,
+            left_behind_known=True,
+            detail=detail,
+            undo_descriptor=undo_descriptor,
+            judged=False,
+            performed=True,
+            undone=None if attempt is None else attempt.outcome,
+            undone_detail=undone_detail,
+            reconciliation_put_back=(None if attempt is None
+                                     else attempt.reconciliation_put_back)
+        )
 
     def whether_it_was_made(self,
                             action: Action,
@@ -1092,7 +1152,7 @@ def _what_the_put_back_came_to(attempt: UndoAttempt,
     """The verdict on a refuted action whose change `attempt` tried to put back, and how
     the sentence that says so ends."""
     in_its_own_words = f"and [{attempt.subject}] {attempt.detail}"
-    logged = {"action_type": action_type, "subject": attempt.subject, "detail": attempt.detail}
+    _what_a_person_has_to_decide_logged(attempt, action_type)
 
     # Matched exhaustively rather than tested two at a time with a fallthrough,
     # and the difference is what the unnamed case meant. "Anything else" here
@@ -1103,8 +1163,6 @@ def _what_the_put_back_came_to(attempt: UndoAttempt,
     # runs.
     match attempt.outcome:
         case Undone.NOT_ESTABLISHED:
-            logger.error("change could not be put back", extra=logged)
-
             return Verdict.ESCALATED, in_its_own_words
         case Undone.LEFT_STANDING:
             # Not a refutation, though the wait found against the change.
@@ -1112,8 +1170,6 @@ def _what_the_put_back_came_to(attempt: UndoAttempt,
             # suspended still stands, and resuming it would overwrite that -
             # so a refutation would close the attempt with Argus's suspension
             # in place and nobody asked about it. A person decides it.
-            logger.error("change left standing", extra=logged)
-
             return Verdict.ESCALATED, in_its_own_words
         case Undone.LEFT_AS_FOUND:
             return Verdict.REFUTED, in_its_own_words
@@ -1142,3 +1198,20 @@ def _what_the_put_back_came_to(attempt: UndoAttempt,
             return Verdict.REFUTED, f"and {_why_nothing_was_put_back(action_type)}"
 
     assert_never(attempt.outcome)
+
+
+def _what_a_person_has_to_decide_logged(attempt: UndoAttempt, action_type: ActionType) -> None:
+    """Says as an error an undo that left something of Argus's in place, and nothing of
+    any other: what is left is a person's to look at whatever the change came to."""
+    match attempt.outcome:
+        case Undone.NOT_ESTABLISHED:
+            said = "change could not be put back"
+        case Undone.LEFT_STANDING:
+            said = "change left standing"
+        case Undone.LEFT_AS_FOUND | Undone.RESTORED | Undone.NO_UNDO_WAS_OWED:
+            return
+        case _:
+            assert_never(attempt.outcome)
+
+    logger.error(said, extra={"action_type": action_type, "subject": attempt.subject,
+                              "detail": attempt.detail})

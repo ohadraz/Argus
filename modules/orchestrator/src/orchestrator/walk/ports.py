@@ -17,7 +17,12 @@ from typing import Protocol
 from conversation_contract import Leads, ThreadMessage
 from core.models import Alert, IncidentStatus
 from core.still_wanted import StillWanted
-from evidence_contract import ChangeEvent, FlagHistory, ServiceDependency
+from evidence_contract import (
+    ChangeEvent,
+    FlagHistory,
+    ServiceDependency,
+    ServiceScaling,
+)
 from fix_contract import ClaimedFix, ClaimFix, FixAnswer, FixClaimed, RevisionThatRan
 from incident_events import IncidentEvent
 from incident_memory import RememberedIncident
@@ -124,6 +129,13 @@ class HasComeBack(Protocol):
     now, by the measure an action is judged by. `False` where nobody can say."""
 
     def __call__(self, alert: Alert, onset: EstablishedOnset | None, /) -> bool: ...
+
+
+class ReadWhatScales(Protocol):
+    """How many replicas a service is asked to run now, and the most its autoscaler may ask
+    for. Raises where the platform could not say."""
+
+    def __call__(self, service: str, /) -> ServiceScaling: ...
 
 
 class FetchDependencies(Protocol):

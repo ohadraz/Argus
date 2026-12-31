@@ -214,8 +214,8 @@ The incident stays in `mitigating` for the next candidate rather than passing
 through any other status on the way. It leaves `mitigating` for `mitigated` on
 a confirmed action; for `recommended` on an action the tier gate refused because
 nothing could confirm it, because the metrics could not be read, so nothing
-says whether anything could, or because the service came back before it was
-taken; for `fixing` when no mitigation answers the mode, or
+says whether anything could, because the service came back before it was
+taken, or because it was a scale-out of a service at its autoscaler's ceiling; for `fixing` when no mitigation answers the mode, or
 when the walk has run out of candidates and no further investigation round is
 bought; for `investigating` when a further round is bought; and for `escalated`
 on an action that settled nothing Argus can go on from - its outcome could not

@@ -207,6 +207,7 @@ def _the_steps(graph: StateGraph[IncidentState], collaborators: Collaborators) -
                 fetch_flag_changes=investigation.fetch_flag_changes,
                 fetch_dependencies=investigation.fetch_dependencies,
                 fetch_deployments=investigation.fetch_deployments,
+                what_scales=mitigation.what_scales,
                 publisher=walk.publisher,
                 still_wanted=wanted_until_withdrawn,
                 leads_of=walk.leads_of,
@@ -228,6 +229,7 @@ def _the_steps(graph: StateGraph[IncidentState], collaborators: Collaborators) -
                 record_outcome=mitigation.record_outcome,
                 admit=mitigation.admit,
                 has_come_back=mitigation.has_come_back,
+                what_scales=mitigation.what_scales,
                 publisher=walk.publisher
             ),
             discard=discarding(TIER_GATE_NODE)
@@ -357,11 +359,9 @@ def _the_routes(graph: StateGraph[IncidentState]) -> None:
         {
             MITIGATING_ROUTE: MITIGATION_NODE,
             NEXT_CANDIDATE_ROUTE: NEXT_CANDIDATE_NODE,
-            # An action the gate declined because nothing could confirm it, or
-            # because the metrics could not be read to say whether anything could.
-            # The mitigation phase is over - no candidate after this one would be
-            # any more confirmable - and what is left is the fault in the code,
-            # which is where a mitigation that worked goes too.
+            # An action the gate left to a person, or a mode Argus takes nothing
+            # for. The mitigation phase is over, and what is left is the fault in
+            # the code, which is where a mitigation that worked goes too.
             FIXING_ROUTE: CODEFIX_NODE,
             RESOLVED_ROUTE: REMEMBERING_NODE,
             WITHDRAWN_ROUTE: END

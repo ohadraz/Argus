@@ -232,7 +232,8 @@ class ArgoCdServer(DeploymentPlatformReads, Protocol):
         ...
 
     def autoscaler_of(self, service: str, /) -> Autoscaler | None:
-        """The application's autoscaler, or `None` where it has none."""
+        """The autoscaler that sizes the service's own Deployment, or `None` where none
+        does: another's, in the same application, is not it."""
         ...
 
     def autoscaler_bounds(self,

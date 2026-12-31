@@ -74,6 +74,7 @@ from read_mcp_server.change_source import ChangeSourceUnavailable
 from read_mcp_server.meaning import IndexUnreachable, PassagesOf
 from read_mcp_server.placements import PlacementUnreadable
 from read_mcp_server.rollouts import RolloutUnreadable
+from read_mcp_server.scaling import ScalingUnreadable
 from read_mcp_server.server import build_server
 from repository_index import IndexSettings
 from service_register import ServiceRegister, ServiceRegisterUnavailable
@@ -107,6 +108,8 @@ THE_REGISTER = "get_service_dependencies"
 # dropped either would still look complete from the other's side.
 THE_ROLLOUT_COUNTS = "get_rollout_progress"
 THE_ROLLOUT_IN_WORDS = "get_rollout_state"
+# How far a service may be scaled out, which the gate asks before it lets one through.
+THE_SCALING = "get_service_scaling"
 RETRIEVAL_BY_MEANING = "search_repository_by_meaning"
 # Where the rule that paged stands, which is what a mitigation on a series alert
 # is judged by.
@@ -207,6 +210,11 @@ EVERY_FORESEEN_FAILURE = [
                      DeploymentPlatformReads, DeploymentPlatformUnavailable(SOME_PORT_WORDS),
                      at="rollout_of")),
                  id="rollout"),
+    pytest.param(THE_SCALING, {"service": DONT_CARE_SERVICE}, ScalingUnreadable,
+                 lambda: _a_read_tier(SEARCHING_BOTH_WAYS, platform=_failing(
+                     DeploymentPlatformReads, DeploymentPlatformUnavailable(SOME_PORT_WORDS),
+                     at="scaling_of")),
+                 id="scaling"),
     pytest.param(THE_ALERT_RULE, {"service": DONT_CARE_SERVICE, "rule": DONT_CARE_RULE},
                  AlertRuleUnreadable,
                  lambda: _a_read_tier(SEARCHING_BOTH_WAYS, rules=_failing(
@@ -296,6 +304,18 @@ def test_every_deployment_offers_the_rollout_counts_a_mitigation_waits_on() -> N
         .then(all_of(
             _the_tools_include(THE_ROLLOUT_COUNTS),
             _the_tools_include(THE_ROLLOUT_IN_WORDS)))
+
+
+@pytest.mark.unit
+def test_every_deployment_offers_what_scales_a_service() -> None:
+    # Above the index guard for the rollout counts' reason: without it a scale-out at its
+    # ceiling is taken on half the deployments and refused on the others.
+    Scenario() \
+        .given(a_deployment_that_keeps_no_index := _a_read_tier_searching(
+            SEARCHING_BY_GREP_ALONE
+        )) \
+        .when(lambda: _the_tools_offered_by(a_deployment_that_keeps_no_index)) \
+        .then(_the_tools_include(THE_SCALING))
 
 
 @pytest.mark.unit
@@ -1066,7 +1086,7 @@ def _the_tools_exclude(unwanted: str) -> Assertion[list[str]]:
 # What the shapes of the contract's present number come to (`_the_shapes_of`). Pinned
 # beside it, so that a shape changed without the number is noticed here and not by a
 # worker of another release reading it wrong.
-THE_SHAPES_OF = {3: "e6269b0cae8bffaa"}
+THE_SHAPES_OF = {4: "3182bd76d21c78dc"}
 
 
 @pytest.mark.unit

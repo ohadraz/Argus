@@ -59,6 +59,7 @@ from mitigation_contract import (
     FLAG_CHANGES,
     ROLLBACKS,
     SCALE_OUTS,
+    CapacityRestored,
     ChangeFound,
     ChangeKind,
     ChangeRefused,
@@ -2991,10 +2992,12 @@ def test_the_watch_is_told_a_restart_was_of_a_dependency(
 def test_the_watch_waits_on_the_arrival_chosen_for_the_action() -> None:
     # Which arrival a change has to wait for depends on the action, and is
     # chosen once the action is known - so the watch waits on the one chosen
-    # for this action, and no other.
+    # for this action, and no other. Told what the write left too: how many replicas
+    # were asked for is nowhere else.
     some_action = an_action_setting(DONT_CARE_FLAG, enabled=False)
     the_arrival: MagicMock = create_autospec(HasArrived, instance=True)
     arrivals: MagicMock = create_autospec(ArrivalFor, instance=True, return_value=the_arrival)
+    what_the_write_left = an_undo_descriptor_for(DONT_CARE_FLAG, was_enabled=True)
 
     Scenario() \
         .given(
@@ -3013,7 +3016,7 @@ def test_the_watch_waits_on_the_arrival_chosen_for_the_action() -> None:
             )
         ) \
         .then(all_of(
-            _the_arrival_was_chosen_for(arrivals, some_action),
+            _the_arrival_was_chosen_for(arrivals, some_action, what_the_write_left),
             _the_watch_waited_on(watch, the_arrival)
         ))
 
@@ -3188,6 +3191,137 @@ def test_an_undo_that_failed_is_logged_as_an_error(caplog: pytest.LogCaptureFixt
                                   "change could not be put back",
                                   values={"action_type": an_action.action_type})
         )
+
+
+@pytest.mark.unit
+def test_what_is_left_of_a_change_taken_back_is_put_back_and_ends_with_a_person() -> None:
+    # The count is gone and the sync Argus stopped for it is not back: left so, the
+    # application receives nothing for a change that is not there. Nothing was measured,
+    # so it is not judged, and nobody is told it is owed back: a walk resumed in between
+    # finds the count taken back again.
+    some_said = "scaled [some-service] out"
+    some_finding = "what was asked for was taken back"
+    what_the_undo_did = "had its count left to its autoscaler, and its sync was restored"
+    some_change = _a_resize_descriptor_for(SOME_SERVICE)
+    undo = create_autospec(UndoChange, instance=True)
+    undo.return_value = UndoAttempt(
+        subject=SOME_SERVICE, outcome=Undone.RESTORED, detail=what_the_undo_did,
+        reconciliation_put_back=True
+    )
+    owed: list[tuple[str, str | None]] = []
+
+    Scenario() \
+        .given(undo) \
+        .when(lambda: _a_mitigator(
+            undo=undo,
+            kinds=_every_action_is(_a_kind_that_did(some_said, some_change)),
+            watch_the_service=_a_watch_finding_it_taken_back(some_finding)
+        ).take(
+            an_admission_of(_a_scale_out_of(SOME_SERVICE)),
+            **_asked_with(put_back_owed=_each_put_back_owed_kept_in(owed))
+        )) \
+        .then(all_of(
+            the_verdict_is(Verdict.ESCALATED),
+            _it_says_nothing_was_judged(),
+            _it_says_it_was_performed(expected=True),
+            _the_reason_is(None),
+            _the_change_was_put_back_through(undo),
+            _putting_it_back_is_carried_as(Undone.RESTORED, what_the_undo_did),
+            _whether_its_reconciliation_came_back_is_carried_as(expected=True),
+            _it_carries_back(some_change),
+            _the_detail_is(f"{some_said}, and {some_finding}; [{SOME_SERVICE}] "
+                           f"{what_the_undo_did}"),
+            _it_happened_in_order(owed, [])
+        ))
+
+
+@pytest.mark.unit
+def test_a_count_a_person_set_in_place_of_argus_s_is_left_standing_and_said_so(
+    caplog: pytest.LogCaptureFixture
+) -> None:
+    # The real undo: what it finds is somebody's, and the sync stays off over it, which
+    # only a person can decide about.
+    some_finding = "somebody asked for fewer since"
+
+    Scenario() \
+        .given(
+            undo := partial(undo_change, putting_back=the_way_back(
+                put_back=a_call_answering(SCALE_OUTS, CapacityRestored(
+                    count_put_back=False, reconciliation_put_back=False,
+                    left_because=some_finding, reconciliation_still_suspended=True
+                ))
+            ))
+        ) \
+        .when(lambda: _a_mitigator(
+            undo=undo,
+            kinds=_every_action_is(
+                _a_kind_that_did(DONT_CARE_WHAT_IT_DID, _a_resize_descriptor_for(SOME_SERVICE))
+            ),
+            watch_the_service=_a_watch_finding_it_taken_back(DONT_CARE_WHY_IT_SETTLED)
+        ).take(
+            an_admission_of(_a_scale_out_of(SOME_SERVICE)),
+            **_asked_with()
+        )) \
+        .then(all_of(
+            the_verdict_is(Verdict.ESCALATED),
+            _it_says_nothing_was_judged(),
+            _it_became(Undone.LEFT_STANDING),
+            _whether_its_reconciliation_came_back_is_carried_as(expected=False),
+            _the_detail_mentions(some_finding),
+            one_record_was_logged(caplog, THE_TRYING, logging.ERROR, "change left standing",
+                                  values={"subject": SOME_SERVICE})
+        ))
+
+
+@pytest.mark.unit
+def test_what_is_left_of_a_change_taken_back_is_not_put_back_once_somebody_ended_the_incident(
+) -> None:
+    # A withdrawal's unwinding puts it back, from the change the outcome carries.
+    some_said = "scaled [some-service] out"
+    some_finding = "what was asked for was taken back"
+    some_change = _a_resize_descriptor_for(SOME_SERVICE)
+
+    Scenario() \
+        .given(
+            undo := an_undo_nobody_calls()
+        ) \
+        .when(lambda: _a_mitigator(
+            undo=undo,
+            kinds=_every_action_is(_a_kind_that_did(some_said, some_change)),
+            watch_the_service=_a_watch_finding_it_taken_back(some_finding)
+        ).take(
+            an_admission_of(_a_scale_out_of(SOME_SERVICE)),
+            **_asked_with(waiting_on=_an_incident_waited_on(
+                still_wanted=_wanted_for(THE_QUESTIONS_AN_ATTEMPT_ASKS_BEFORE_ITS_WRITE)
+            ))
+        )) \
+        .then(all_of(
+            the_verdict_is(Verdict.ESCALATED),
+            _it_says_nothing_was_judged(),
+            _nothing_was_put_back_through(undo),
+            _it_was_not_put_back_and_says(IT_WAS_NOT_PUT_BACK),
+            _the_detail_is(f"{some_said}, and {some_finding}, and it {IT_WAS_NOT_PUT_BACK}"),
+            _it_carries_back(some_change)
+        ))
+
+
+@pytest.mark.unit
+def test_a_write_server_away_as_what_was_taken_back_is_put_back_is_left_to_a_later_try() -> None:
+    Scenario() \
+        .given(
+            undo := _an_undo_finding_the_write_server_away()
+        ) \
+        .when(attempting(lambda: _a_mitigator(
+            undo=undo,
+            kinds=_every_action_is(
+                _a_kind_that_did(DONT_CARE_WHAT_IT_DID, _a_resize_descriptor_for(SOME_SERVICE))
+            ),
+            watch_the_service=_a_watch_finding_it_taken_back(DONT_CARE_WHY_IT_SETTLED)
+        ).take(
+            an_admission_of(_a_scale_out_of(SOME_SERVICE)),
+            **_asked_with()
+        ))) \
+        .then(an_error_was_raised(WriteTierUnreachable))
 
 
 @pytest.mark.unit
@@ -4215,6 +4349,14 @@ def _a_watch_settling(verdict: _Settles, because: str = DONT_CARE_WHY_IT_SETTLED
     return watch
 
 
+def _a_watch_finding_it_taken_back(because: str) -> MagicMock:
+    """The verification wait, stood in: ended by the change having been taken back."""
+    watch: MagicMock = create_autospec(WatchTheService, instance=True)
+    watch.return_value = Settled(Verdict.ESCALATED, because, taken_back=True)
+
+    return watch
+
+
 def _the_watch_was_never_asked(watch: MagicMock) -> Assertion[Outcome]:
     def assertion(_outcome: Outcome) -> bool:
         if watch.called:
@@ -4243,12 +4385,14 @@ def _the_watch_waited_on(watch: MagicMock, arrival: object) -> Assertion[object]
     return assertion
 
 
-def _the_arrival_was_chosen_for(arrivals: MagicMock, action: Action) -> Assertion[object]:
+def _the_arrival_was_chosen_for(arrivals: MagicMock,
+                                action: Action,
+                                left_behind: UndoDescriptor) -> Assertion[object]:
     def assertion(dont_care_answer: object) -> bool:
-        if arrivals.call_args_list != [call(action)]:
+        if arrivals.call_args_list != [call(action, left_behind)]:
             raise AssertionError(
-                f"Expected the arrival chosen once, for [{action}], got "
-                f"{arrivals.call_args_list}."
+                f"Expected the arrival chosen once, for [{action}] and what it left "
+                f"[{left_behind}], got {arrivals.call_args_list}."
             )
 
         return True

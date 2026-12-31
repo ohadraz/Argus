@@ -112,11 +112,17 @@ order to make one fit. That is a different mode with a different answer - the
 controller is patched rather than worked around - and a scale-out that reached for
 it would be one action silently becoming two.
 
-The system SHALL therefore leave a live autoscaler alone, and SHALL let such a
-scale-out be refuted like any other action the evidence does not bear out. The
-count will be re-derived, the service will not recover, and the walk will move on
-- which is the honest outcome for a mitigation aimed at the wrong mode, and is
-what a fixture with a live controller in it demonstrates rather than asserts.
+The system SHALL therefore leave a live autoscaler alone. A scale-out of a service
+with room below its autoscaler's ceiling is taken like any other action, for as many
+replicas as that ceiling leaves room for, and one whose count the controller takes back is
+not judged by the minutes that follow.
+
+Where a count was taken back before it was in force, the system SHALL put back what is left
+of the change before it hands the incident to a person: the count left to its autoscaler,
+or as somebody set it, and the reconciliation Argus suspended resumed - unless a person set
+the count, when it stays suspended and that is said, since resuming it would overwrite what
+they set. The action's row SHALL say which. Nothing SHALL be put back where a person has
+ended the incident by then: the change is carried for a withdrawal to put back.
 
 The undo SHALL restore two things: the replica count that was running, and the
 reconciliation setting as it was found. The setting SHALL never be restored to a
@@ -164,18 +170,89 @@ SHALL still resume the reconciliation Argus suspended.
 - **THEN** only automated reconciliation is suspended, the autoscaler is left as
   it was found, and the undo descriptor records nothing about it
 
-#### Scenario: A scale-out the controller undoes is refuted
-- **GIVEN** a scale-out of an application whose autoscaler re-derives the count
-- **WHEN** the service is watched for recovery
-- **THEN** the hypothesis is refuted, no count is written back - the count is
-  left to its autoscaler - the reconciliation Argus suspended is resumed, and the
-  walk moves on to another candidate
+#### Scenario: A scale-out the controller undoes is not judged
+- **GIVEN** a scale-out that asked for ten replicas, of an application whose autoscaler
+  writes five back before the ten are serving
+- **WHEN** the wait for the change finds five asked for, and all five available
+- **THEN** the change has not arrived: the wait ends at once, the hypothesis is not
+  refuted, no count is written back - the count is left to its autoscaler - the
+  reconciliation Argus suspended is resumed, and the incident is handed to a person with
+  that said
+
+#### Scenario: A count a person set in place of the one Argus asked for
+- **GIVEN** a scale-out of an application no autoscaler sizes, whose count a person lowers
+  before its replicas are all serving
+- **WHEN** the wait for the change finds fewer asked for than Argus asked for
+- **THEN** their count is left as they set it, the reconciliation Argus suspended is still
+  suspended, and the incident is handed to a person with both said
+
+### Requirement: A scale-out at an autoscaler's ceiling is refused, and raising the ceiling is recommended
+The system SHALL refuse a scale-out of a service whose deployment is asked to run as
+many replicas as its autoscaler may ask for, or more, and SHALL recommend that a person
+raise that ceiling, naming the service and the ceiling. The gate SHALL ask this on a read
+made as it asks, last, and only of a scale-out nothing else refused.
+
+The autoscaler is the one whose target is the service's own deployment: an application
+may hold a worker with an autoscaler of its own, whose ceiling says nothing of the
+service.
+
+Every replica added over the ceiling is taken back, so the change would be gone before
+anything about it was measured. The ceiling is somebody's limit on what the service may
+use, so raising it is theirs, and it is what is recommended: a person told to scale out
+would lose the replicas as Argus would.
+
+This refusal SHALL end the mitigation phase, and the incident goes on to Code-Fix. A less
+likely candidate behind the refused one is not tried: the likeliest explanation still
+stands and what answers it is known, so acting on a less likely one would be acting
+against it.
+
+Where what scales the service could not be read, the system SHALL say so in the
+incident's account and SHALL take the scale-out. Most services have room. The tier that
+performs it reads the ceiling again, as it plans the change and as it writes it, and where
+there is no room SHALL refuse it as one for a person, naming the ceiling, and never as one
+that has gone as far as Argus may take it, which would move the walk on to a less likely
+candidate.
+
+#### Scenario: A service at its autoscaler's ceiling
+- **GIVEN** a service asked to run five replicas, whose autoscaler may ask for five
+- **WHEN** a scale-out of it reaches the gate
+- **THEN** it is not performed, the refusal says the ceiling is five, raising it is what
+  is recommended, and the incident ends as `RECOMMENDED`
+
+#### Scenario: A service with room, or with no autoscaler
+- **GIVEN** a service below its autoscaler's ceiling, or one no autoscaler sizes
+- **WHEN** a scale-out of it reaches the gate
+- **THEN** it is performed, and nothing is said of an autoscaler
+
+#### Scenario: What scales the service cannot be read
+- **GIVEN** a deployment platform that does not answer the gate
+- **WHEN** a scale-out reaches it
+- **THEN** the account says what scales the service could not be read, and the scale-out
+  is performed
+
+#### Scenario: The ceiling is reached between the gate and the change
+- **GIVEN** a scale-out the gate let through, of a service whose autoscaler has since taken
+  it to its ceiling
+- **WHEN** the change is planned or written
+- **THEN** nothing is changed, the refusal names the ceiling, and the incident is handed to
+  a person
+
+#### Scenario: No candidate is tried after the refused one
+- **GIVEN** a scale-out refused at the ceiling, with a less likely candidate behind it
+- **WHEN** the walk goes on
+- **THEN** it goes to Code-Fix, and the other candidate's action is not attempted
 
 ### Requirement: A scale-out is bounded by how far it may go
 The system SHALL bound the replica count a scale-out may reach, and SHALL refuse
 to exceed it. The bound SHALL be held by the tier that performs the action, for
 the reason the mapping from a service to a workload is held there: it is a fact
 about the estate rather than about the incident.
+
+Where an autoscaler sizes the deployment, the count SHALL stop at that autoscaler's ceiling
+too, as it reads when the count is worked out and again when it is written. A count over it
+is taken back whole, so asking for it would leave a change that worked unjudged. A ceiling
+raised after the plan refuses nothing: the plan asks for no more than may be asked for now,
+and is written as it asked. One lowered under what the plan asks for refuses it.
 
 It is a second bound and not the cap. The cap bounds how many times a repeatable
 mitigation may be attempted within one incident; this bounds how large any one
@@ -187,6 +264,11 @@ and a ceiling with no cap permits attempts without end below it.
 - **GIVEN** a deployment running a count whose double exceeds the ceiling
 - **WHEN** a scale-out is performed
 - **THEN** the count is raised to the ceiling and the result says so
+
+#### Scenario: A scale-out stops at the autoscaler's ceiling
+- **GIVEN** a deployment asked to run four replicas, whose autoscaler may ask for five
+- **WHEN** a scale-out is performed
+- **THEN** five are asked for
 
 #### Scenario: A scale-out at the ceiling is refused rather than repeated
 - **GIVEN** a deployment already running the ceiling's count

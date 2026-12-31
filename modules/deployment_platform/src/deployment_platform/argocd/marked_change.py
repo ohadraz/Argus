@@ -103,8 +103,9 @@ class Place:
 @dataclass(frozen=True)
 class Reading[V]:
     """What a kind's value reads now, and where: `value` as the platform tells it -
-    `None` for one gone, and for pods held to no card - and the `ceiling` the
-    autoscaler a floor is read off declares, `None` for every other kind."""
+    `None` for one gone, and for pods held to no card - and the `ceiling` of the
+    autoscaler that a floor is read off or that owns a count, `None` where there is none
+    and for every other kind."""
 
     place: Place
     value: V | None

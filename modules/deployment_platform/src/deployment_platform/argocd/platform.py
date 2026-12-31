@@ -10,7 +10,7 @@ module's, and how each ask is put on the wire is the client's.
 from __future__ import annotations
 
 import httpx2
-from evidence_contract import PodPlacement, RolloutProgress
+from evidence_contract import PodPlacement, RolloutProgress, ServiceScaling
 from mitigation_contract import (
     AcceleratorPinRestored,
     AcceleratorPinUndo,
@@ -83,6 +83,9 @@ class ArgoCd:
 
     def compared_rollout_of(self, service: str, /) -> ComparedRollout:
         return self._server.compared_rollout_of(service)
+
+    def scaling_of(self, service: str, /) -> ServiceScaling:
+        return self._server.scaling_of(service)
 
     def placements_of(self, service: str, /) -> list[PodPlacement]:
         return self._server.placements_of(service)

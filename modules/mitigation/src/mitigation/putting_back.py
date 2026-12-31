@@ -24,6 +24,10 @@ _THE_PLATFORM_STOPPED: Final = (
     "the change did not help and was put back, but the platform stopped applying the "
     "put-back before it reached the service - so nothing tried next could be judged"
 )
+_SOMETHING_UNDID_IT: Final = (
+    "the change did not help and was put back, but the put-back was itself undone before it "
+    "reached the service - so nothing tried next could be judged"
+)
 _THE_TIME_RAN_OUT: Final = (
     "the change did not help and was put back, but the put-back had not reached the "
     "service before the time allowed ran out - so nothing tried next could be judged"
@@ -59,6 +63,8 @@ def why_the_put_back_is_not_in_force(has_arrived: HasArrived,
     match ended:
         case NotArrived.STOPPED:
             return _THE_PLATFORM_STOPPED
+        case NotArrived.TAKEN_BACK:
+            return _SOMETHING_UNDID_IT
         case NotArrived.RAN_OUT:
             return _THE_TIME_RAN_OUT
         case NotArrived.NOT_READ:

@@ -82,8 +82,8 @@ from mitigation_contract import (
     how_it_stands,
     the_identity_recorded,
     what_became_of,
+    what_is_recommended,
     what_the_action_does,
-    what_to_do,
     what_was_done,
     what_was_not_done,
     whose_sync_is_stopped_for,
@@ -291,7 +291,8 @@ def _what_is_still_owed(account: list[IncidentEvent]) -> str | None:
     end rather than whatever was refused first.
     """
     recommended = [
-        what_to_do(event.action_type, event.subject or "")
+        what_is_recommended(event.action_type, event.subject or "",
+                            event.autoscaler_ceiling)
         for event in account
         if isinstance(event, ActionRecommended)
     ]

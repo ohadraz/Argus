@@ -15,7 +15,8 @@ The count is the platform's to tell and Argus's to derive (`policy`). The reposi
 says what the deployment is asked to converge on and the platform says what it is
 running, and those are different numbers the moment anybody scales - so the count
 to replace is read from the live resource, doubled, and bounded by the most Argus
-may ask for of the service (`deployed.DeployedAs`). Nothing above the port could have
+may ask for of the service (`deployed.DeployedAs`) and by the ceiling of the autoscaler
+that sizes it, where one does. Nothing above the port could have
 named it honestly: a target is meaningless without the count it replaces, and an
 agent asserting one would be asserting a fact no evidence in front of it carries.
 
@@ -45,10 +46,12 @@ moving - that is a different failure mode with a different answer, and the answe
 patches the controller rather than working around it (`pinning.py`). A scale-out
 that suspended an autoscaler to make itself stick would be one action quietly
 becoming two, and it would be the wrong mode's answer arriving by the back door.
-So an autoscaler here is left exactly as it was found, recorded nowhere in the
-descriptor, and a scale-out aimed at a flapping deployment is left to be refuted
-the way any action the evidence does not bear out is refuted: the count is
-re-derived, the service does not recover, and the walk moves on.
+So an autoscaler here is left exactly as it was found, and recorded nowhere in the
+descriptor. What it would take back at once is never asked for: a count over its ceiling
+stops at the ceiling, and a scale-out with no room under it is refused - by the walk's
+gate, off the port's `scaling_of`, and here where the gate could not read it or the count
+got there since. One it takes back later is found out by the wait for it to arrive, which
+reads the count asked for.
 
 What the repository still declares is the size that was too small: `marked_change` says
 why that mitigates without resolving. The count asked for is recorded beside it, which is
@@ -94,6 +97,7 @@ from deployment_platform.policy import (
     is_as_large_as_it_may_be,
     may_ask_for_the_count,
     the_count_to_ask_for,
+    the_largest_count_within,
 )
 from deployment_platform.port import Mark
 from deployment_platform.refusing import a_platform_refusal
@@ -110,7 +114,8 @@ class AlreadyAtItsLargest(ChangeRefused):
 
 
 class ScaleRefused(ChangeRefused):
-    """The platform would not report the size, or would not change it."""
+    """The platform would not report the size, or would not change it - or the
+    deployment is at its autoscaler's ceiling, which is a person's to raise."""
 
 
 class _TheCount:
@@ -118,7 +123,8 @@ class _TheCount:
 
     Under an autoscaler the count is the controller's to move, within a sync period
     of any write. So it says nothing of whose the change is, this action's mark
-    alone does, and nothing is written for it by a put-back.
+    alone does, and nothing is written for it by a put-back. What the controller may
+    move it to at most is read with it, and is what a scale-out stops at.
     """
 
     def the_place(self, service: str, server: ArgoCdServer, /) -> Place:
@@ -131,7 +137,12 @@ class _TheCount:
                      place: Place,
                      server: ArgoCdServer,
                      /) -> Reading[int]:
-        return Reading(place=place, value=server.rollout_of(service).replicas_wanted)
+        # The count last, since it is what somebody may be changing meanwhile.
+        ceiling = (None if place.autoscaler is None
+                   else server.autoscaler_bounds(service, place.autoscaler).ceiling)
+
+        return Reading(place=place, value=server.rollout_of(service).replicas_wanted,
+                       ceiling=ceiling)
 
     def write(self,
               service: str,
@@ -163,40 +174,47 @@ class _WhatAScaleOutDecides:
                                         reading: Reading[int],
                                         /) -> str | None:
         """Held against the count the plan found, not the one read now: an
-        autoscaler may have moved that, and it is doubled again from there."""
+        autoscaler may have moved that, and it is doubled again from there. And against
+        the ceiling as it reads now, which may have come down since the plan."""
         most = self._deployed_as(record.service).most_replicas
 
         if may_ask_for_the_count(record.replicas_asked_for, found=record.was_replicas,
-                                 most=most):
+                                 most=the_largest_count_within(reading.ceiling, most=most)):
             return None
+
+        its_autoscaler_s = ("" if reading.ceiling is None
+                            else f" and the [{reading.ceiling}] its autoscaler may")
 
         return (f"{_named(record.service)} asks for "
                 f"[{record.replicas_asked_for}] replicas from [{record.was_replicas}], which is "
-                f"not twice that within the [{most}] Argus may ask for")
+                f"not more than that and at most twice it, within the [{most}] Argus may ask "
+                f"for{its_autoscaler_s}")
 
     def what_to_write(self,
                       record: ReplicaUndo,
                       reading: Reading[int],
                       left_behind: ReplicaUndo | None,
                       /) -> tuple[ReplicaUndo, int]:
-        """The scale-out, doubled from the count running now: the one the plan found,
-        unless an autoscaler moved it since - its routine move, and nobody's change.
+        """The scale-out as planned, where the count is the one the plan found: what the
+        claim says is asked for is what is asked for. Where an autoscaler moved it
+        since - its routine move, and nobody's change - doubled from where it is now.
 
-        Refused as exhausted where the count is already as large as Argus may make
-        it - and plainly, carrying `left_behind`, where this claim's suspension
-        stands: an exhausted action says it left nothing.
+        Refused there as the plan is where there is no room left
+        (`_refuse_where_there_is_no_room`), carrying `left_behind`.
         """
-        most = self._deployed_as(record.service).most_replicas
         running = record.was_replicas if reading.value is None else reading.value
 
-        if left_behind is not None and is_as_large_as_it_may_be(running, most=most):
-            raise ScaleRefused(a_refusal_saying_what_it_left(
-                _as_large_as_it_may_be(record.service, running, most=most), left_behind
-            ))
+        if running == record.was_replicas and record.replicas_asked_for is not None:
+            return record, record.replicas_asked_for
 
-        _refuse_where_it_is_as_large_as_it_may_be(record.service, running, most=most)
+        most = self._deployed_as(record.service).most_replicas
 
-        asked_for = the_count_to_ask_for(running, most=most)
+        _refuse_where_there_is_no_room(record.service, running, ceiling=reading.ceiling,
+                                       most=most, left_behind=left_behind)
+
+        asked_for = the_count_to_ask_for(
+            running, most=the_largest_count_within(reading.ceiling, most=most)
+        )
 
         return record.model_copy(update={
             "was_replicas": running, "replicas_asked_for": asked_for
@@ -277,8 +295,8 @@ def plan_scale_out(service: str,
     Doubling rather than a figure somebody chose: what a saturated deployment
     needs is more capacity than it has, and the multiple of its current size is
     the only expression of that which does not need to know what the traffic is
-    doing. Bounded by the most Argus may ask for of the service (`deployed_as`), which it
-    reaches rather than exceeds.
+    doing. Bounded by the most Argus may ask for of the service (`deployed_as`) and by the
+    ceiling of the autoscaler that sizes it, which it reaches rather than exceeds.
 
     The count is the one the Deployment is asked to run, read from the live
     resource and not from the repository: after one scale-out the two disagree,
@@ -287,19 +305,21 @@ def plan_scale_out(service: str,
     halve a shop serving three.
 
     Dated by the platform's clock, read before anything it dates. A deployment
-    already at that most raises here, before a claim is written for it.
+    already at either bound raises here, before a claim is written for it.
     """
     most = deployed_as(service).most_replicas
 
     try:
         since = platform.now(service)
-        running = platform.rollout_of(service).replicas_wanted
+        scaling = platform.scaling_of(service)
     except DeploymentPlatformError as error:
         raise _refusing_the_plan(
             f"could not read what [{service}] is running: {said_in_its_words(error)}", error
         ) from error
 
-    _refuse_where_it_is_as_large_as_it_may_be(service, running, most=most)
+    running = scaling.replicas_wanted
+    _refuse_where_there_is_no_room(service, running, ceiling=scaling.ceiling, most=most,
+                                   left_behind=None)
 
     try:
         was_reconciling_itself = platform.is_syncing_itself(service)
@@ -314,27 +334,46 @@ def plan_scale_out(service: str,
             service=service,
             deployed_as=called_there(service, deployed_as),
             was_replicas=running,
-            replicas_asked_for=the_count_to_ask_for(running, most=most),
+            replicas_asked_for=the_count_to_ask_for(
+                running, most=the_largest_count_within(scaling.ceiling, most=most)
+            ),
             was_reconciling_itself=was_reconciling_itself
         ),
         since=since
     )
 
 
-def _refuse_where_it_is_as_large_as_it_may_be(service: str,
-                                              running: int,
-                                              *,
-                                              most: int) -> None:
-    """Raises `AlreadyAtItsLargest` where `running` is at `most` or past it."""
-    if is_as_large_as_it_may_be(running, most=most):
-        raise AlreadyAtItsLargest(
-            an_exhausted_action(_as_large_as_it_may_be(service, running, most=most))
-        )
+def _refuse_where_there_is_no_room(service: str,
+                                   running: int,
+                                   *,
+                                   ceiling: int | None,
+                                   most: int,
+                                   left_behind: ReplicaUndo | None) -> None:
+    """Raises where nothing larger than `running` may be asked for.
 
+    At `ceiling` or past it, `ScaleRefused`, whatever `most` is: what answers the
+    shortfall is a higher ceiling and a person's to raise, so a walk stops for one there
+    rather than try a less likely explanation. At `most` or past it,
+    `AlreadyAtItsLargest`, an exhausted action - and `ScaleRefused` where `left_behind`
+    is something, since an exhausted action says it left nothing.
+    """
+    if ceiling is not None and is_as_large_as_it_may_be(running, most=ceiling):
+        raise ScaleRefused(a_refusal_saying_what_it_left(
+            f"[{service}] is asked to run [{running}] replicas, and its autoscaler may ask "
+            f"for [{ceiling}] at most, so every one added would be taken back - a person has "
+            f"to raise that ceiling first", left_behind
+        ))
 
-def _as_large_as_it_may_be(service: str, running: int, *, most: int) -> str:
-    return (f"[{service}] is running [{running}] replicas, which is as "
-            f"large as Argus may make it ([{most}])")
+    if not is_as_large_as_it_may_be(running, most=most):
+        return
+
+    as_large = (f"[{service}] is running [{running}] replicas, which is as "
+                f"large as Argus may make it ([{most}])")
+
+    if left_behind is not None:
+        raise ScaleRefused(a_refusal_saying_what_it_left(as_large, left_behind))
+
+    raise AlreadyAtItsLargest(an_exhausted_action(as_large))
 
 
 class ScaleOutsOnArgoCd:
@@ -354,8 +393,8 @@ class ScaleOutsOnArgoCd:
         """Asks the Deployment for the count of `planned` (`MarkedChange.make`). Under an
         autoscaler the count is no evidence of whose change it is, so this claim's mark
         alone says the scale-out was made, and a count moved since the plan is doubled
-        from where it is now - refused as exhausted where that is already as large as
-        Argus may make it."""
+        from where it is now, up to the autoscaler's ceiling - refused where there is no
+        room left."""
         return self._change.make(planned, mark)
 
     def was_made(self,

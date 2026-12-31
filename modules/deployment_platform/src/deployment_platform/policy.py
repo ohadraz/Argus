@@ -24,12 +24,21 @@ def the_count_to_ask_for(running: int, *, most: int) -> int:
     return min(running * 2, most)
 
 
+def the_largest_count_within(ceiling: int | None, *, most: int) -> int:
+    """How large a scale-out may make a deployment whose autoscaler's ceiling is
+    `ceiling`: to `most`, or to the ceiling where that is lower - and to `most` where
+    it is `None`, for a deployment no autoscaler sizes. Every replica over the ceiling
+    is taken back."""
+    return most if ceiling is None else min(ceiling, most)
+
+
 def may_ask_for_the_count(asked_for: int | None, *, found: int, most: int) -> bool:
-    """Whether a plan to scale out from `found` may ask for `asked_for`: the count
-    the rule gives, and more than what was found. Never a plan that does not say
-    what it asks for."""
+    """Whether a plan to scale out from `found` may ask for `asked_for`: more than what
+    was found, and no more than the rule gives now. Fewer than it gives now is a plan
+    made while less was allowed, and is as right as it was. Never a plan that does not
+    say what it asks for."""
     return (asked_for is not None
-            and asked_for == the_count_to_ask_for(found, most=most) and asked_for > found)
+            and found < asked_for <= the_count_to_ask_for(found, most=most))
 
 
 def is_as_large_as_it_may_be(running: int, *, most: int) -> bool:

@@ -31,7 +31,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import Protocol
 
-from evidence_contract import PodPlacement, RolloutProgress
+from evidence_contract import PodPlacement, RolloutProgress, ServiceScaling
 from mitigation_contract import (
     AcceleratorPinRestored,
     AcceleratorPinUndo,
@@ -158,6 +158,11 @@ class DeploymentPlatformReads(Protocol):
         new revision read as a restart is an incident said not to be there."""
         ...
 
+    def scaling_of(self, service: str, /) -> ServiceScaling:
+        """How many replicas the service's own deployment is asked to run, and the most
+        the autoscaler that sizes it may ask for: `None` where no autoscaler does."""
+        ...
+
     def placements_of(self, service: str, /) -> list[PodPlacement]:
         """Where each of the service's pods is running, and since when.
 
@@ -282,7 +287,8 @@ class DeploymentPlatformWrites(DeploymentPlatformReads, Protocol):
     #
     # How many is worked out and never asked for: twice the count the platform
     # says is running, and never past the most Argus may ask for of the service
-    # (`deployed.DeployedAs`).
+    # (`deployed.DeployedAs`), nor past the most the autoscaler that sizes it may: every
+    # replica over that is taken back.
     # There is no intent for the reverse: being wrong about adding capacity costs
     # money, and being wrong about removing it costs an outage. A count an
     # autoscaler owns is the controller's, and nobody's to put back.
@@ -290,7 +296,9 @@ class DeploymentPlatformWrites(DeploymentPlatformReads, Protocol):
     # It mitigates and resolves nothing: the traffic that outgrew the deployment
     # is still arriving, and the repository still asks for the size too small.
     #
-    # Exhausted where the deployment is already as large as Argus may make it.
+    # Exhausted where the deployment is already as large as Argus may make it. Refused
+    # plainly where it is as large as its autoscaler may make it, since raising that
+    # ceiling is what answers it, and a person's to do.
     scale_outs: ToldByItsMark[OnAService, ReplicaUndo, CapacityRestored]
 
     # A deployment's autoscaler held still, and let go.

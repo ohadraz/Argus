@@ -32,7 +32,9 @@ from mitigation_contract import (
     an_action_not_said,
     an_action_said,
     to_the_card,
+    what_is_recommended_doing,
     what_the_action_does,
+    which_ceiling,
     which_revisions,
     whose_open_change,
     why_it_was_refused,
@@ -242,6 +244,9 @@ def _said_of_action_refused(event: ActionRefused) -> Said:
     if event.refusal in NAMES_TWO_REVISIONS:
         text += which_revisions(event.deployed_again)
 
+    if event.refusal is Refusal.AT_ITS_AUTOSCALER_S_CEILING:
+        text += which_ceiling(event.autoscaler_ceiling)
+
     return Said(who=who, text=text, emphasis=emphasis)
 
 
@@ -258,7 +263,7 @@ def _said_of_action_recommended(event: ActionRecommended) -> Said:
     # two tenses.
     text = (
         f"Left for a person to do - "
-        f"{what_the_action_does(event.action_type, emphasis)}"
+        f"{what_is_recommended_doing(event.action_type, emphasis, event.autoscaler_ceiling)}"
         f"{for_its_candidate(event.candidate_number)}"
     )
 

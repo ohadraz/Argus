@@ -156,8 +156,13 @@ class ActionKind[A, P](Protocol):
         """
         ...
 
-    def arrival(self, action: A, rollouts: RolloutReader, /) -> HasArrived:
-        """What the wait has to see before this action's change is in force."""
+    def arrival(self, action: A, left_behind: UndoDescriptor | None,
+                rollouts: RolloutReader, /) -> HasArrived:
+        """What the wait has to see before this action's change is in force.
+
+        `left_behind` is what the write produced, or `None` where it left nothing to
+        put back: the one place that says what was asked for, where the action does not.
+        """
         ...
 
 
@@ -462,7 +467,8 @@ class RevertFeatureFlagKind(_LeavesAChange[RevertFeatureFlag, OnAFlag, FlagUndo]
     def intent(self, action: RevertFeatureFlag, /) -> str:
         return f"set flag [{action.flag}] {flag_state_name(enabled=action.enabled)}"
 
-    def arrival(self, action: RevertFeatureFlag, rollouts: RolloutReader, /) -> HasArrived:
+    def arrival(self, action: RevertFeatureFlag, left_behind: UndoDescriptor | None,
+                rollouts: RolloutReader, /) -> HasArrived:
         """Nothing to wait for where the service reads its flags fresh on every
         request, and otherwise for as long as it holds them.
 
@@ -631,7 +637,8 @@ class RestartServiceKind:
     def intent(self, action: RestartService, /) -> str:
         return f"restart [{action.service}]"
 
-    def arrival(self, action: RestartService, rollouts: RolloutReader, /) -> HasArrived:
+    def arrival(self, action: RestartService, left_behind: UndoDescriptor | None,
+                rollouts: RolloutReader, /) -> HasArrived:
         """Whether every pod has been replaced and is available.
 
         The tier that restarted it waited for the first new pod to be made: that says
@@ -683,7 +690,8 @@ class RollBackDeploymentKind(
     def intent(self, action: RollBackDeployment, /) -> str:
         return f"roll [{action.service}] back to its previous revision"
 
-    def arrival(self, action: RollBackDeployment, rollouts: RolloutReader, /) -> HasArrived:
+    def arrival(self, action: RollBackDeployment, left_behind: UndoDescriptor | None,
+                rollouts: RolloutReader, /) -> HasArrived:
         """Whether the revision a rollback returned to has reached every replica,
         and every one is available.
 
@@ -775,7 +783,8 @@ class ScaleOutKind(_PutBackByOneTool[ScaleOut, OnAService, ReplicaUndo, Capacity
     def intent(self, action: ScaleOut, /) -> str:
         return f"scale [{action.service}] out"
 
-    def arrival(self, action: ScaleOut, rollouts: RolloutReader, /) -> HasArrived:
+    def arrival(self, action: ScaleOut, left_behind: UndoDescriptor | None,
+                rollouts: RolloutReader, /) -> HasArrived:
         """Whether the replicas a scale-out asked for are available.
 
         A different question from the rollback's and not a spelling of it. Every
@@ -783,7 +792,10 @@ class ScaleOutKind(_PutBackByOneTool[ScaleOut, OnAService, ReplicaUndo, Capacity
         for have yet to be created, so one answer would be wrong for one of the two actions
         - see `RolloutProgress`.
         """
-        return partial(self._how_the_capacity_is_arriving, rollouts, action.service)
+        asked_for = (left_behind.replicas_asked_for if isinstance(left_behind, ReplicaUndo)
+                     else None)
+
+        return partial(self._how_the_capacity_is_arriving, rollouts, action.service, asked_for)
 
     def put_back_arrival(self, descriptor: ReplicaUndo, rollouts: RolloutReader, /) -> HasArrived:
         """Whether the replicas a scale-out added have gone.
@@ -803,7 +815,10 @@ class ScaleOutKind(_PutBackByOneTool[ScaleOut, OnAService, ReplicaUndo, Capacity
         return (Arrival.ARRIVED if rollouts(service).has_no_more_than_it_asked_for
                 else Arrival.STILL_ARRIVING)
 
-    def _how_the_capacity_is_arriving(self, rollouts: RolloutReader, service: str) -> Arrival:
+    def _how_the_capacity_is_arriving(self,
+                                      rollouts: RolloutReader,
+                                      service: str,
+                                      asked_for: int | None) -> Arrival:
         """The replica count read as a state of arrival, with no regard to a pause.
 
         A pause stops a new template rolling out, and nothing else: the deployment
@@ -818,11 +833,19 @@ class ScaleOutKind(_PutBackByOneTool[ScaleOut, OnAService, ReplicaUndo, Capacity
         went wrong are an arrival - and before either, whether the platform has
         looked at the change at all: until it has, the failure is of the rollout
         before.
+
+        `asked_for` is the count the write asked for, or `None` on a record kept before it
+        was. Fewer than that asked for now is the change written over, and is said before
+        the counts, which are met by the fewer. More is somebody having added to it, and
+        those are waited for too.
         """
         progress = rollouts(service)
 
         if progress.is_awaiting_the_platform:
             return Arrival.STILL_ARRIVING
+
+        if asked_for is not None and progress.replicas_wanted < asked_for:
+            return Arrival.TAKEN_BACK
 
         if progress.has_every_replica_it_asked_for:
             return Arrival.ARRIVED
@@ -889,7 +912,8 @@ class PinAutoscalerKind(
     def intent(self, action: PinAutoscaler, /) -> str:
         return f"stop [{action.service}]'s autoscaler scaling it down"
 
-    def arrival(self, action: PinAutoscaler, rollouts: RolloutReader, /) -> HasArrived:
+    def arrival(self, action: PinAutoscaler, left_behind: UndoDescriptor | None,
+                rollouts: RolloutReader, /) -> HasArrived:
         """Nothing to wait for: an autoscaler's floor is a field on its own object
         rather than a state anything converges on."""
         return an_action_in_force_at_once
@@ -945,7 +969,8 @@ class DiscardCacheEntriesKind:
         # doing it again.
         return f"discard [{action.service}]'s stale cached figures"
 
-    def arrival(self, action: DiscardCacheEntries, rollouts: RolloutReader, /) -> HasArrived:
+    def arrival(self, action: DiscardCacheEntries, left_behind: UndoDescriptor | None,
+                rollouts: RolloutReader, /) -> HasArrived:
         """Nothing to wait for: a discard is answered with how many entries went -
         the store has already done it by the time it says so, and nothing converges
         on an absence."""
@@ -999,7 +1024,8 @@ class PinToAcceleratorKind(
     def intent(self, action: PinToAccelerator, /) -> str:
         return f"hold [{action.service}]'s pods to [{action.accelerator}]"
 
-    def arrival(self, action: PinToAccelerator, rollouts: RolloutReader, /) -> HasArrived:
+    def arrival(self, action: PinToAccelerator, left_behind: UndoDescriptor | None,
+                rollouts: RolloutReader, /) -> HasArrived:
         """Whether every pod has been replaced and is available.
 
         The card is named in the pod template, so holding the deployment to one
@@ -1198,10 +1224,12 @@ def performed_as_recorded(action: Action,
 
 
 def arrival_of(action: Action,
+               left_behind: UndoDescriptor | None,
                *,
                rollouts: RolloutReader,
                kinds: KindOf = kind_of) -> HasArrived:
-    """Which arrival this action has to wait for, chosen by what it changes.
+    """Which arrival this action has to wait for, chosen by what it changes, and told
+    what its write left behind.
 
     Most kinds have nothing to wait for, each for a reason of its own that comes to the
     same thing - every one of them says its reason on its `arrival` - unless the service
@@ -1218,7 +1246,7 @@ def arrival_of(action: Action,
     moment one is taken. `kind_of` is exhaustive, so a further kind of action is a
     type error rather than an action silently judged as though it had arrived.
     """
-    return kinds(action).arrival(action, rollouts)
+    return kinds(action).arrival(action, left_behind, rollouts)
 
 
 def put_back_arrival_of(descriptor: UndoDescriptor,

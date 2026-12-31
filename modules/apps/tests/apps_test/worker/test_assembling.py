@@ -60,7 +60,7 @@ from codefix_agent import CodeFix, explanation_judge_policy
 from core import DeclaredSettings, Fence, Holding, RunLost
 from core.models import AlarmClaim, Alert
 from core.replay import Recorder, Replay
-from evidence_contract import EvidenceWindows, MetricsRead, Window
+from evidence_contract import EvidenceWindows, MetricsRead, ServiceScaling, Window
 from exchange_rate_source.frankfurter import FrankfurterSettings
 from executive_synopsis import SynopsisWriter, synopsis_policy
 from incident_memory import IncidentMemorySettings, RememberedIncident
@@ -742,7 +742,7 @@ def test_a_flag_the_walk_reverts_is_waited_for_as_long_as_the_deployment_says() 
         ) \
         .when(
             lambda: _the_mitigator_asked_by(_the_attempts_of(collaborators).take).arrivals(
-                _a_flag_reverted()
+                _a_flag_reverted(), None
             )()
         ) \
         .then(the_answer_was(Arrival.STILL_ARRIVING))
@@ -798,6 +798,29 @@ def test_the_gate_asks_the_read_tier_whether_the_service_came_back() -> None:
             read.get_metrics_summary.call_args
         )) \
         .then(the_answer_was((False, call(service=SOME_SERVICE, rule="kuki-rule"))))
+
+
+@pytest.mark.unit
+def test_the_walk_asks_the_read_tier_what_scales_the_service() -> None:
+    # Answered from nothing, every scale-out would look to have room.
+    read = create_autospec(ReadTier, instance=True)
+    some_scaling = ServiceScaling(replicas_wanted=5, ceiling=5)
+    read.get_service_scaling.return_value = some_scaling
+
+    Scenario() \
+        .given(
+            collaborators := against(connections_that_must_not_be_opened(), read,
+                                     _a_write_tier_that_must_not_be_reached(), None, Holding(),
+                                     settings=a_configuration(),
+                                     vendors=Vendors.read(as_handed),
+                                     models=_models_that_must_not_be_asked(),
+                                     money=money_that_must_not_be_asked())
+        ) \
+        .when(lambda: (
+            collaborators.mitigation.what_scales(SOME_SERVICE),
+            read.get_service_scaling.call_args
+        )) \
+        .then(the_answer_was((some_scaling, call(SOME_SERVICE))))
 
 
 @pytest.mark.unit

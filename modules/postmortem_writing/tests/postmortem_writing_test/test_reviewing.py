@@ -718,7 +718,8 @@ def test_an_analysis_whose_leader_was_not_argus_s_to_test_says_why_and_is_left_f
 
 @pytest.mark.unit
 @pytest.mark.parametrize("refusal", [Refusal.NOTHING_COULD_CONFIRM_IT, Refusal.METRICS_NOT_READ,
-                                     Refusal.THE_SERVICE_CAME_BACK],
+                                     Refusal.THE_SERVICE_CAME_BACK,
+                                     Refusal.AT_ITS_AUTOSCALER_S_CEILING],
                          ids=lambda refusal: refusal.value)
 def test_an_analysis_whose_leader_s_test_is_recommended_names_the_item_it_is_done_under(
         refusal: Refusal) -> None:

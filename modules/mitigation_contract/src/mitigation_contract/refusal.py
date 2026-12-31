@@ -149,6 +149,11 @@ class Refusal(StrEnum):
     # finding about the incident and not about the action, so the next candidate meets it
     # too.
     THE_SERVICE_CAME_BACK = "the-service-came-back"
+    # A scale-out, on a service that already runs as many replicas as its autoscaler may
+    # ask for: the autoscaler takes back every one added, so nothing would be measured.
+    # The shortfall is real and more capacity answers it, but the ceiling is somebody's
+    # limit on what the service may use, and raising it is theirs.
+    AT_ITS_AUTOSCALER_S_CEILING = "at-its-autoscaler-s-ceiling"
     # The one refusal the claim makes rather than the gate: another change of
     # Argus's to the same subject is still being made or judged, or may still
     # be in place - another incident's, or this one's own from an earlier
@@ -158,12 +163,14 @@ class Refusal(StrEnum):
     SUBJECT_ALREADY_OPEN = "subject-already-open"
 
 
-# The refusals that leave the action standing: the gate recommends it, and the
-# review names the item it is done under.
+# The refusals that leave something for a person to do: the gate recommends the action, or
+# the raising of the ceiling that held it back (`what_is_recommended`), and the review names
+# the item it is done under.
 RECOMMENDED_RATHER_THAN_TAKEN: Final = frozenset({
     Refusal.NOTHING_COULD_CONFIRM_IT,
     Refusal.METRICS_NOT_READ,
-    Refusal.THE_SERVICE_CAME_BACK
+    Refusal.THE_SERVICE_CAME_BACK,
+    Refusal.AT_ITS_AUTOSCALER_S_CEILING
 })
 
 # The refusals that are about two revisions, the one blamed and the one that runs: the
@@ -257,6 +264,13 @@ _WHY_IT_WAS_REFUSED = {
     Refusal.THE_SERVICE_CAME_BACK: "the service came back before the action that would test "
                                    "the candidate was taken, so nothing would say whether it "
                                    "worked, and it is recommended rather than taken",
+    # What is recommended, because it is not the action: scaled out by hand, the service
+    # would lose the replicas the same way. Which ceiling differs per event, and narration
+    # says it after this (`which_ceiling`).
+    Refusal.AT_ITS_AUTOSCALER_S_CEILING: "the service already runs as many replicas as its "
+                                         "autoscaler may ask for, so more would be taken "
+                                         "back, and raising that ceiling is recommended "
+                                         "rather than done",
     # Said with no incident in it, because the review and the candidate's row
     # read it with no event to name one from: whose change it is travels on the
     # event, and narration says it after this (`whose_open_change`). Nor when
@@ -314,6 +328,12 @@ def which_revisions(deployed: DeployedAgain | None) -> str:
     the incident began with and the one that runs, or nothing where neither was kept."""
     return ("" if deployed is None else
             f" - [{deployed.began_with}] is blamed, and [{deployed.running}] is running")
+
+
+def which_ceiling(ceiling: int | None) -> str:
+    """What is said after an `AT_ITS_AUTOSCALER_S_CEILING` refusal's sentence: the most
+    replicas the autoscaler may ask for, or nothing where it was not kept."""
+    return "" if ceiling is None else f" - its ceiling is [{ceiling}]"
 
 
 def an_incident_said_short(incident_id: str) -> str:

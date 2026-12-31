@@ -23,7 +23,7 @@ from incident_events.investigation import (
     RolloutRead,
 )
 from incident_events.lifecycle import AlertAcknowledged
-from incident_events.mitigation import ActionRefused
+from incident_events.mitigation import ActionRecommended, ActionRefused
 
 # What the read tier's own word about a read opened with, where it was stored among
 # the lines the service logged.
@@ -179,6 +179,20 @@ def from_before_a_blamed_deploy_was_compared(raw: Stored) -> Stored:
     return raw
 
 
+def from_before_a_ceiling_refused(raw: Stored) -> Stored:
+    """A refusal stored before a scale-out could be refused at its autoscaler's ceiling. It
+    stands as it was written: every reason it could give is one still. The step is for the
+    reader of the release before, which cannot read the new one."""
+    return raw
+
+
+def from_before_a_ceiling_was_recommended_raised(raw: Stored) -> Stored:
+    """A recommendation stored before one could be to raise an autoscaler's ceiling. It
+    stands as it was written: with no ceiling, what it recommends is its action. The step
+    is for the reader of the release before, which would tell a person to scale out."""
+    return raw
+
+
 def of_no_said_urgency(raw: Stored) -> Stored:
     """An alert's receipt stored before an alert said how soon it is walked. It stands as it was
     written: an alert that says nothing of that is read as one whose sender said
@@ -247,7 +261,9 @@ STEPS_TAKEN: Final[Mapping[type[Event], tuple[Upcaster, ...]]] = {
                     with_no_flag_changed_only_since, with_no_service_back_first,
                     from_before_a_newer_deploy_refused,
                     with_no_action_tried_too_often,
-                    from_before_a_blamed_deploy_was_compared)
+                    from_before_a_blamed_deploy_was_compared,
+                    from_before_a_ceiling_refused),
+    ActionRecommended: (from_before_a_ceiling_was_recommended_raised,)
 }
 
 # What each kind of event can hold, as one word that changes when that does
@@ -274,8 +290,8 @@ HELD_AT: Final[Mapping[str, tuple[int, str]]] = {
     "anchored-on-the-alarm": (1, "45ff7c27091a"),
     "hypothesis-formed": (1, "1e131eb28580"),
     "candidate-selected": (1, "92abd192bbba"),
-    "action-refused": (8, "77ca549ac5f1"),
-    "action-recommended": (1, "18d0f2bb30b1"),
+    "action-refused": (9, "8937e1883cd7"),
+    "action-recommended": (2, "6350ca9047dd"),
     "alarm-disproven": (1, "ed9955cd5eff"),
     "platform-unavailable": (1, "8973ea529199"),
     "retrieval-unanswered": (1, "4de2959fad69"),

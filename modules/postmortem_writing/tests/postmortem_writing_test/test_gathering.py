@@ -106,6 +106,7 @@ from mitigation_contract import (
     Verdict,
     WhatWasTried,
     leaves_something_to_put_back,
+    what_is_recommended,
     what_to_do,
     why_it_was_refused,
 )
@@ -2334,6 +2335,28 @@ def test_an_action_left_for_a_person_is_said_as_an_instruction() -> None:
         ) \
         .then(
             _recommends(what_to_do(ROLL_BACK_DEPLOYMENT, some_service))
+        )
+
+
+@pytest.mark.unit
+def test_a_scale_out_a_ceiling_held_back_leaves_the_ceiling_to_be_raised() -> None:
+    some_service = "io-shop"
+    some_ceiling = 5
+
+    Scenario() \
+        .given(
+            the_recommendation := ActionRecommended(incident_id=DONT_CARE_INCIDENT_ID,
+                                                    hypothesis_id=None,
+                                                    action_type=SCALE_OUT,
+                                                    subject=some_service,
+                                                    autoscaler_ceiling=some_ceiling),
+            an_incident := an_ended_incident(followed_by=[the_recommendation])
+        ) \
+        .when(
+            lambda: gather_evidence(DONT_CARE_INCIDENT_ID, an_incident)
+        ) \
+        .then(
+            _recommends(what_is_recommended(SCALE_OUT, some_service, some_ceiling))
         )
 
 

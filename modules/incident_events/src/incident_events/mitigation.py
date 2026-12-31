@@ -217,8 +217,8 @@ class VerdictReached(Event):
     # tier said: the one reason a reader of this line has for an explanation
     # passed over untested. `None` for a performed action and a person's stop.
     not_performed_because: str | None = None
-    # What putting the change back did, where the attempt was refuted and put
-    # it back, and the undo's own words for it - said on this line because
+    # What putting the change back did, where the attempt put it back, and the
+    # undo's own words for it - said on this line of a refuted one because
     # nothing else live says it: "monthly-spend-feature was put back ON".
     # `None` where no undo was attempted.
     undone: Undone | None = None
@@ -289,6 +289,10 @@ class ActionRefused(Event):
     # `NAMES_TWO_REVISIONS`: whether to go back past both or forward is a person's to
     # choose between the two. Absent for every other refusal.
     deployed_again: DeployedAgain | None = None
+    # The most replicas the service's autoscaler may ask for, where the refusal is that it
+    # runs that many already (`AT_ITS_AUTOSCALER_S_CEILING`). Absent for every other
+    # refusal.
+    autoscaler_ceiling: int | None = None
 
 
 class ActionRecommended(Event):
@@ -318,6 +322,9 @@ class ActionRecommended(Event):
     candidate_number: int | None = None
     action_type: ActionType
     subject: str | None
+    # The ceiling to raise, where the action is a scale-out that the autoscaler would take
+    # back: that is then what is left for a person, and not the action.
+    autoscaler_ceiling: int | None = None
 
 
 class PlatformUnavailable(Event):

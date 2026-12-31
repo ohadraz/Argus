@@ -44,7 +44,13 @@ from core import (
     where_out_of_shape,
     without_a_password,
 )
-from evidence_contract import PlatformSync, PodPlacement, RolloutProgress, RolloutStanding
+from evidence_contract import (
+    PlatformSync,
+    PodPlacement,
+    RolloutProgress,
+    RolloutStanding,
+    ServiceScaling,
+)
 from http_applying import (
     DATE_HEADER,
     known_not_applied,
@@ -99,6 +105,7 @@ from deployment_platform.argocd.served import (
     SourceAddress,
     StartedDeployment,
     SyncedApplication,
+    TargetedAutoscaler,
     TemplatedDeployment,
     TemplatedReplicaSet,
     Tree,
@@ -169,6 +176,9 @@ RESTART_ACTION: Final = "restart"
 DEPLOYMENT_GROUP: Final = "apps"
 DEPLOYMENT_VERSION: Final = "v1"
 DEPLOYMENT_KIND: Final = "Deployment"
+# The resource route's name for the object a request is about. Not `name`, which is the
+# application's.
+_RESOURCE_NAME: Final = "resourceName"
 # What a Deployment keeps its pods in: one for each pod template it was given, in the
 # Deployment's own API group and version.
 REPLICA_SET_KIND: Final = "ReplicaSet"
@@ -526,7 +536,7 @@ class _OneServer[S: ArgoCdServerSettings]:
     def _the_replica_set(self, service: str, node: OwnedNode) -> TemplatedReplicaSet:
         selected = {
             **self._the_deployment_of(service),
-            "resourceName": node.name,
+            _RESOURCE_NAME: node.name,
             NAMESPACE: node.namespace,
             KIND: REPLICA_SET_KIND
         }
@@ -579,6 +589,61 @@ class _OneServer[S: ArgoCdServerSettings]:
 
         return placed
 
+    def scaling_of(self, service: str, /) -> ServiceScaling:
+        """The count the live Deployment asks for, and the ceiling of the autoscaler that
+        sizes it, `None` where none does."""
+        wanted = _the_progress_of(service, self._the_live_deployment(service),
+                                  last_sync=None).replicas_wanted
+        autoscaler = self.autoscaler_of(service)
+
+        return ServiceScaling(
+            replicas_wanted=wanted,
+            ceiling=(None if autoscaler is None
+                     else self.autoscaler_bounds(service, autoscaler).ceiling)
+        )
+
+    def autoscaler_of(self, service: str, /) -> Autoscaler | None:
+        """The autoscaler in the tree that sizes the service's own Deployment.
+
+        An application may run several Deployments, each with one of its own, and the
+        tree says of an autoscaler only its name and where it is: what it sizes is in its
+        live manifest. Kubernetes looks for that in the autoscaler's own namespace, so
+        one in another is passed over unread.
+
+        Matched on kind alone in the tree: a version would refuse a cluster serving
+        `v2beta2` for a reason that has nothing to do with whether it can be pinned.
+        """
+        what = f"[{service}]'s autoscaler"
+        tree = _read_as(Tree, self._tree(service), f"[{service}]'s resource tree")
+        its_deployment = self._the_deployment_of(service)
+
+        for listed in _of_kind(AUTOSCALER_KIND, tree):
+            node = _read_as(AddressedNode, listed, what)
+
+            if node.namespace != its_deployment[NAMESPACE]:
+                continue
+
+            autoscaler = Autoscaler(name=node.name, namespace=node.namespace)
+            sizes = _read_as(TargetedAutoscaler,
+                             self._manifest(service, _addressing(autoscaler)), what).spec.target
+
+            if (sizes.kind, sizes.name) == (DEPLOYMENT_KIND, its_deployment[_RESOURCE_NAME]):
+                return autoscaler
+
+        return None
+
+    def autoscaler_bounds(self,
+                          service: str,
+                          autoscaler: Autoscaler,
+                          /) -> AutoscalerBounds:
+        bounds = _read_as(
+            BoundedAutoscaler,
+            self._manifest(service, _addressing(autoscaler)),
+            f"[{service}]'s autoscaler bounds"
+        ).spec
+
+        return AutoscalerBounds(floor=bounds.min_replicas, ceiling=bounds.max_replicas)
+
     def _the_deployment_of(self, service: str) -> dict[str, str]:
         """The application's own Deployment, as the resource route selects it.
 
@@ -589,7 +654,7 @@ class _OneServer[S: ArgoCdServerSettings]:
         deployed = self._deployed_as(service)
 
         return {
-            "resourceName": deployed.deployment,
+            _RESOURCE_NAME: deployed.deployment,
             NAMESPACE: deployed.namespace or self._settings.argocd_namespace,
             "group": DEPLOYMENT_GROUP,
             "version": DEPLOYMENT_VERSION,
@@ -892,35 +957,6 @@ class ArgoCdClient(_OneServer[ArgoCdSettings]):
 
         return max(readable) if readable else None
 
-    def autoscaler_of(self, service: str, /) -> Autoscaler | None:
-        """The first autoscaler the tree lists, matched on kind alone.
-
-        An application has one horizontal pod autoscaler or none, and matching on
-        a version would refuse a cluster serving `v2beta2` for a reason that has
-        nothing to do with whether it can be pinned.
-        """
-        tree = _read_as(Tree, self._tree(service), f"[{service}]'s resource tree")
-        listed = _of_kind(AUTOSCALER_KIND, tree)
-
-        if not listed:
-            return None
-
-        found = _read_as(AddressedNode, listed[0], f"[{service}]'s autoscaler")
-
-        return Autoscaler(name=found.name, namespace=found.namespace)
-
-    def autoscaler_bounds(self,
-                          service: str,
-                          autoscaler: Autoscaler,
-                          /) -> AutoscalerBounds:
-        bounds = _read_as(
-            BoundedAutoscaler,
-            self._manifest(service, _addressing(autoscaler)),
-            f"[{service}]'s autoscaler bounds"
-        ).spec
-
-        return AutoscalerBounds(floor=bounds.min_replicas, ceiling=bounds.max_replicas)
-
     def set_autoscaler_floor(self,
                              service: str,
                              autoscaler: Autoscaler,
@@ -1063,7 +1099,7 @@ class ArgoCdClient(_OneServer[ArgoCdSettings]):
                              name: str) -> dict[str, Any]:
         return {
             "namespace": namespace,
-            "resourceName": name,
+            _RESOURCE_NAME: name,
             "group": DEPLOYMENT_GROUP,
             "kind": DEPLOYMENT_KIND,
             "action": action
@@ -1148,7 +1184,7 @@ def _addressing(autoscaler: Autoscaler) -> dict[str, str]:
     is the field a real Argo CD reads.
     """
     return {
-        "resourceName": autoscaler.name,
+        _RESOURCE_NAME: autoscaler.name,
         NAMESPACE: autoscaler.namespace,
         "group": AUTOSCALER_GROUP,
         "version": AUTOSCALER_VERSION,

@@ -198,8 +198,9 @@ reaching Code-Fix SHALL go on to the postmortem.
 ### Requirement: An action named and not taken is derived as `RECOMMENDED`, wherever the walk got to afterwards
 
 The system SHALL derive `RECOMMENDED` from a state in which an action was named
-and refused as unconfirmable, because the metrics could not be read, or because
-the service had come back before it was taken, and SHALL derive it in preference to the status the rest of that walk would otherwise produce.
+and refused as unconfirmable, because the metrics could not be read, because
+the service had come back before it was taken, or because it was a scale-out of a service at
+its autoscaler's ceiling, and SHALL derive it in preference to the status the rest of that walk would otherwise produce.
 
 An incident of this kind still goes on to Code-Fix - the fault is in the code
 whether or not anybody may act on it - with its status already `RECOMMENDED`,

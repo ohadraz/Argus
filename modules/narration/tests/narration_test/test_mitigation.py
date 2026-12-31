@@ -42,6 +42,7 @@ from mitigation_contract import (
     Undone,
     Verdict,
     the_actions_through,
+    which_ceiling,
     why_it_was_refused,
 )
 from narration.lines import CandidateNamed, NarrationLine
@@ -688,6 +689,48 @@ def test_a_refusal_of_somebody_elses_service_says_whom_to_ask_and_that_no_fix_is
                                 f"{some_owner} to restore {SOME_DEPENDENCY}, and no code fix "
                                 f"is looked for")
         )
+
+
+@pytest.mark.unit
+def test_a_scale_out_refused_at_a_ceiling_says_the_ceiling() -> None:
+    some_ceiling = 5
+    some_refusal = ActionRefused(
+        incident_id=THE_REFUSING_INCIDENT,
+        hypothesis_id=new_id(),
+        candidate_number=SOME_CANDIDATE_NUMBER,
+        refusal=Refusal.AT_ITS_AUTOSCALER_S_CEILING,
+        autoscaler_ceiling=some_ceiling
+    )
+
+    Scenario() \
+        .given(some_refusal) \
+        .when(lambda: build_narration([some_refusal])) \
+        .then(the_only_line_says(
+            f"Refused to act on {SOME_CANDIDATE_SAID_AS} - "
+            f"{why_it_was_refused(Refusal.AT_ITS_AUTOSCALER_S_CEILING)}"
+            f"{which_ceiling(some_ceiling)}"
+        ))
+
+
+@pytest.mark.unit
+def test_a_scale_out_a_ceiling_held_back_is_recommended_as_raising_it() -> None:
+    some_ceiling = 5
+    some_recommendation = ActionRecommended(
+        incident_id=THE_REFUSING_INCIDENT,
+        hypothesis_id=new_id(),
+        candidate_number=SOME_CANDIDATE_NUMBER,
+        action_type=SCALE_OUT,
+        subject=SOME_SERVICE,
+        autoscaler_ceiling=some_ceiling
+    )
+
+    Scenario() \
+        .given(some_recommendation) \
+        .when(lambda: build_narration([some_recommendation])) \
+        .then(the_only_line_says(
+            f"Left for a person to do - raising {SOME_SERVICE}'s autoscaler ceiling of "
+            f"[{some_ceiling}] for {SOME_CANDIDATE_SAID_AS}"
+        ))
 
 
 @pytest.mark.unit

@@ -26,7 +26,9 @@ out.
 Where an autoscaler owns the count, the count is no evidence of anything: the
 controller moves it between any two reads. A count that moved since the plan is
 doubled from where it is now, and one already at the ceiling there is spent; and
-"made" is this claim's mark on the Deployment alone, whatever count it reads.
+"made" is this claim's mark on the Deployment alone, whatever count it reads. The most
+the autoscaler may ask for bounds the count asked for too, in the plan and in the write:
+the controller takes back every replica over it.
 
 The order is the platform's rule, as the rollback's is. A platform reconciling the
 application itself puts a live replica count straight back at its next sync, so
@@ -79,8 +81,14 @@ from deployment_platform.argocd.scaling import (
     ScaleRefused,
     plan_scale_out,
 )
-from deployment_platform.argocd.server import ArgoCdServer, Autoscaler, MarkedObject, MarkFound
-from evidence_contract import RolloutProgress
+from deployment_platform.argocd.server import (
+    ArgoCdServer,
+    Autoscaler,
+    AutoscalerBounds,
+    MarkedObject,
+    MarkFound,
+)
+from evidence_contract import RolloutProgress, ServiceScaling
 from mitigation_contract import (
     CapacityRestored,
     ChangeRefusalKind,
@@ -162,6 +170,10 @@ A_COUNT_SOMEBODY_SET = TWICE_THAT - 1
 
 # An autoscaler the platform names for the application, where one owns the count.
 SOME_AUTOSCALER = Autoscaler(name="io-shop-cpu", namespace="shopping")
+# What it may ask for, where a case is about nothing it bounds: more than Argus may.
+A_CEILING_PAST_THE_MOST = THE_MOST + 1
+# The fewest it may fall to, which no scale-out reads.
+DONT_CARE_FLOOR = 1
 # A count an autoscaler moved the deployment to between a plan and its write -
 # none of the three above - and one doubling of it, which is still inside the
 # most replicas Argus may ask for.
@@ -202,13 +214,20 @@ def _scale_outs(platform: ArgoCdServer, *, most: int = THE_MOST) -> ScaleOutsOnA
 def a_platform(replicas: int = THE_COUNT_RUNNING,
                *, reconciling_itself: bool = True,
                autoscaler: Autoscaler | None = None,
+               ceiling: int = A_CEILING_PAST_THE_MOST,
                marked: Mapping[MarkedObject, str | MarkFound] | None = None) -> Any:
     """A platform running `replicas`, its objects carrying the claims `marked`
-    names by object - none, unless a case says so."""
+    names by object - none, unless a case says so. `ceiling` is the most its
+    `autoscaler` may ask for, where it has one."""
     platform = create_autospec(ArgoCdServer, instance=True)
     platform.rollout_of.return_value = _running(replicas)
     platform.is_syncing_itself.return_value = reconciling_itself
     platform.autoscaler_of.return_value = autoscaler
+    platform.autoscaler_bounds.return_value = AutoscalerBounds(floor=DONT_CARE_FLOOR,
+                                                               ceiling=ceiling)
+    platform.scaling_of.return_value = ServiceScaling(
+        replicas_wanted=replicas, ceiling=None if autoscaler is None else ceiling
+    )
     platform.now.return_value = SOME_TIME_ON_THE_PLATFORM
     # A write whose answer said no moment, unless a case gives it one.
     platform.scale.return_value = None
@@ -315,6 +334,70 @@ def test_a_plan_that_doubling_would_take_past_the_ceiling_asks_for_the_ceiling()
 
 
 @pytest.mark.unit
+def test_a_plan_that_doubling_would_take_past_its_autoscaler_s_ceiling_asks_for_the_ceiling(
+) -> None:
+    # Every replica over it is taken back, and a count taken back is judged by nobody.
+    the_ceiling = THE_COUNT_RUNNING + 1
+    platform = a_platform(replicas=THE_COUNT_RUNNING, autoscaler=SOME_AUTOSCALER,
+                          ceiling=the_ceiling)
+
+    Scenario() \
+        .given(platform) \
+        .when(lambda: plan_scale_out(SOME_SERVICE, platform, DEPLOYED_AS)) \
+        .then(all_of(
+            _the_plan_records_the_count(THE_COUNT_RUNNING),
+            _the_plan_records_it_asks_for(the_ceiling)
+        ))
+
+
+@pytest.mark.unit
+def test_a_plan_under_a_ceiling_past_the_most_argus_may_ask_for_asks_for_the_most() -> None:
+    platform = a_platform(replicas=THE_MOST - 1, autoscaler=SOME_AUTOSCALER,
+                          ceiling=A_CEILING_PAST_THE_MOST)
+
+    Scenario() \
+        .given(platform) \
+        .when(lambda: plan_scale_out(SOME_SERVICE, platform, DEPLOYED_AS)) \
+        .then(_the_plan_records_it_asks_for(THE_MOST))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("ceiling", [THE_COUNT_RUNNING, THE_COUNT_RUNNING - 1],
+                         ids=["at-it", "past-it"])
+def test_a_deployment_at_its_autoscaler_s_ceiling_is_refused_by_the_plan_as_a_person_s(
+    ceiling: int
+) -> None:
+    # Met where the gate could not read the ceiling, or the count reached it since. Not
+    # as exhausted, which moves a walk on to a less likely explanation: what answers the
+    # likeliest is a higher ceiling, and that is a person's.
+    platform = a_platform(replicas=THE_COUNT_RUNNING, autoscaler=SOME_AUTOSCALER,
+                          ceiling=ceiling)
+
+    Scenario() \
+        .given(platform) \
+        .when(attempting(lambda: plan_scale_out(SOME_SERVICE, platform, DEPLOYED_AS))) \
+        .then(all_of(
+            it_was_refused_as(ScaleRefused),
+            its_kind_is(ChangeRefusalKind.LEFT_BEHIND_KNOWN),
+            what_it_left_is_known(expected=True),
+            it_left_behind(None),
+            the_error_mentioned(f"its autoscaler may ask for [{ceiling}]"),
+            _nothing_was_changed(platform)
+        ))
+
+
+@pytest.mark.unit
+def test_a_deployment_at_the_most_and_at_its_autoscaler_s_ceiling_is_a_person_s() -> None:
+    # As the gate answers it: the ceiling is asked first, whatever else binds.
+    platform = a_platform(replicas=THE_MOST, autoscaler=SOME_AUTOSCALER, ceiling=THE_MOST)
+
+    Scenario() \
+        .given(platform) \
+        .when(attempting(lambda: plan_scale_out(SOME_SERVICE, platform, DEPLOYED_AS))) \
+        .then(its_kind_is(ChangeRefusalKind.LEFT_BEHIND_KNOWN))
+
+
+@pytest.mark.unit
 def test_a_plan_is_dated_by_the_platforms_own_clock() -> None:
     # What a resumed walk asks "has anybody changed it since?" from. The
     # platform's clock rather than the write tier's, because the platform's is the one
@@ -386,7 +469,7 @@ def test_a_deployment_at_the_ceiling_refuses_in_a_way_a_caller_can_recognise() -
 @pytest.mark.unit
 def test_a_platform_that_will_not_answer_is_not_planned_on() -> None:
     platform = a_platform()
-    platform.rollout_of.side_effect = DeploymentPlatformUnavailable(DONT_CARE_PLATFORM_WORDS)
+    platform.scaling_of.side_effect = DeploymentPlatformUnavailable(DONT_CARE_PLATFORM_WORDS)
 
     Scenario() \
         .given(platform) \
@@ -402,7 +485,7 @@ def test_a_count_the_platform_could_not_say_is_refused() -> None:
     # A Deployment with no count in its manifest is one this cannot double, and a
     # guess of one would halve a shop serving three.
     platform = a_platform()
-    platform.rollout_of.side_effect = DeploymentPlatformRefused(DONT_CARE_PLATFORM_WORDS)
+    platform.scaling_of.side_effect = DeploymentPlatformRefused(DONT_CARE_PLATFORM_WORDS)
 
     Scenario() \
         .given(platform) \
@@ -419,7 +502,7 @@ def test_a_platform_that_never_answered_the_read_is_reported_as_unreachable() ->
     # are unavailable and told nothing about a state somebody has to put back,
     # which is exactly what is true.
     platform = a_platform()
-    platform.rollout_of.side_effect = DeploymentPlatformUnavailable(DONT_CARE_PLATFORM_WORDS)
+    platform.scaling_of.side_effect = DeploymentPlatformUnavailable(DONT_CARE_PLATFORM_WORDS)
 
     Scenario() \
         .given(platform) \
@@ -447,7 +530,7 @@ def test_a_platform_that_would_not_say_its_time_is_not_planned_on() -> None:
 def test_a_count_the_platform_would_not_give_is_known_to_have_changed_nothing() -> None:
     # Nothing had been asked to change, so however the read failed, nothing did.
     platform = a_platform()
-    platform.rollout_of.side_effect = DeploymentPlatformRefused(DONT_CARE_PLATFORM_WORDS)
+    platform.scaling_of.side_effect = DeploymentPlatformRefused(DONT_CARE_PLATFORM_WORDS)
 
     Scenario() \
         .given(platform) \
@@ -883,18 +966,17 @@ def test_a_plan_the_rule_does_not_give_is_not_judged_on_a_platform_that_cannot_b
 
 
 @pytest.mark.unit
-@pytest.mark.parametrize("replicas", [THE_COUNT_RUNNING - 1, THE_COUNT_RUNNING,
-                                      TWICE_THAT - 1],
-                         ids=["fewer-than-it-found", "what-it-found", "short-of-the-doubling"])
-def test_a_plan_asking_for_anything_but_the_doubling_is_refused_by_the_write(
+@pytest.mark.parametrize("replicas", [THE_COUNT_RUNNING - 1, THE_COUNT_RUNNING],
+                         ids=["fewer-than-it-found", "what-it-found"])
+def test_a_plan_asking_for_no_more_than_it_found_is_refused_by_the_write(
     replicas: int
 ) -> None:
     # The write takes its count from the plan rather than working it out, so it
-    # holds the plan to the plan step's own rule from the plan's own "was": twice
-    # that, within the ceiling, and larger. A plan asking for less would have a
-    # scale-out shrink the deployment, and one asking for what it found would be
-    # a change judged as though it had been made. Refused plainly, before the
-    # sync switch is touched.
+    # holds the plan to the plan step's own rule from the plan's own "was": larger,
+    # and no larger than twice that and the ceiling allow. A plan asking for less
+    # would have a scale-out shrink the deployment, and one asking for what it found
+    # would be a change judged as though it had been made. Refused plainly, before
+    # the sync switch is touched.
     platform = a_platform(replicas=THE_COUNT_RUNNING)
 
     Scenario() \
@@ -905,6 +987,59 @@ def test_a_plan_asking_for_anything_but_the_doubling_is_refused_by_the_write(
             it_is_refused_as_unreachable(expected=False),
             what_it_left_is_known(expected=True),
             it_left_behind(None),
+            _nothing_was_changed(platform)
+        ))
+
+
+@pytest.mark.unit
+def test_a_plan_made_while_less_was_allowed_is_written_as_it_asked() -> None:
+    # The limit raised since makes a larger count possible and this one no less right.
+    # The claim says what was asked for, so that is what is asked for.
+    fewer_than_twice = TWICE_THAT - 1
+    platform = a_platform(replicas=THE_COUNT_RUNNING)
+
+    Scenario() \
+        .given(a_plan := _a_plan_asking_for(fewer_than_twice)) \
+        .when(lambda: _scale_outs(platform).make(a_plan, SOME_MARK)) \
+        .then(all_of(
+            _it_asked_for(platform, replicas=fewer_than_twice),
+            _it_answered_with(a_plan.descriptor)
+        ))
+
+
+@pytest.mark.unit
+def test_a_plan_whose_autoscaler_s_ceiling_was_raised_since_is_written_as_it_asked() -> None:
+    the_ceiling_then = THE_COUNT_RUNNING + 1
+    platform = a_platform(replicas=THE_COUNT_RUNNING, autoscaler=SOME_AUTOSCALER,
+                          ceiling=THE_MOST)
+
+    Scenario() \
+        .given(a_plan := _a_plan_asking_for(the_ceiling_then)) \
+        .when(lambda: _scale_outs(platform).make(a_plan, SOME_MARK)) \
+        .then(all_of(
+            _it_asked_for(platform, replicas=the_ceiling_then),
+            _it_answered_with(a_plan.descriptor)
+        ))
+
+
+@pytest.mark.unit
+def test_a_plan_whose_autoscaler_s_ceiling_was_lowered_under_it_since_is_refused_by_the_write(
+) -> None:
+    # What it asks for would be taken back. Refused naming both limits, so a person sees
+    # which of them to raise.
+    the_ceiling_now = TWICE_THAT - 1
+    platform = a_platform(replicas=THE_COUNT_RUNNING, autoscaler=SOME_AUTOSCALER,
+                          ceiling=the_ceiling_now)
+
+    Scenario() \
+        .given(a_plan := _a_plan(was_reconciling_itself=True)) \
+        .when(attempting(lambda: _scale_outs(platform).make(a_plan, SOME_MARK))) \
+        .then(all_of(
+            it_was_refused_as(ScaleRefused),
+            what_it_left_is_known(expected=True),
+            it_left_behind(None),
+            the_error_mentioned(f"[{THE_MOST}] Argus may ask for"),
+            the_error_mentioned(f"[{the_ceiling_now}] its autoscaler may"),
             _nothing_was_changed(platform)
         ))
 
@@ -998,6 +1133,82 @@ def test_a_count_an_autoscaler_moved_since_the_plan_is_scaled_out_from_where_it_
                 replicas_asked_for=TWICE_THE_AUTOSCALER_S_COUNT,
                 was_reconciling_itself=True
             ))
+        ))
+
+
+@pytest.mark.unit
+def test_a_count_an_autoscaler_moved_since_the_plan_is_scaled_out_to_its_ceiling_and_no_further(
+) -> None:
+    the_ceiling = A_COUNT_THE_AUTOSCALER_SET + 3
+    platform = a_platform(replicas=A_COUNT_THE_AUTOSCALER_SET, autoscaler=SOME_AUTOSCALER,
+                          ceiling=the_ceiling)
+
+    Scenario() \
+        .given(a_plan := _a_plan(was_reconciling_itself=True)) \
+        .when(lambda: _scale_outs(platform).make(a_plan, SOME_MARK)) \
+        .then(all_of(
+            _it_asked_for(platform, replicas=the_ceiling),
+            _it_answered_with(ReplicaUndo(
+                service=SOME_SERVICE,
+                was_replicas=A_COUNT_THE_AUTOSCALER_SET,
+                replicas_asked_for=the_ceiling,
+                was_reconciling_itself=True
+            ))
+        ))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("suspended_by_this_claim", [False, True],
+                         ids=["nothing-landed", "the-suspension-landed"])
+def test_a_count_an_autoscaler_moved_to_its_own_ceiling_is_refused_as_a_person_s(
+    *, suspended_by_this_claim: bool
+) -> None:
+    # Not spent: Argus may ask for more, and the autoscaler may not.
+    platform = a_platform(
+        replicas=TWICE_THAT, autoscaler=SOME_AUTOSCALER, ceiling=TWICE_THAT,
+        reconciling_itself=not suspended_by_this_claim,
+        marked={MarkedObject.APPLICATION: THIS_CLAIM} if suspended_by_this_claim else {}
+    )
+
+    Scenario() \
+        .given(a_plan := _a_plan(was_reconciling_itself=True)) \
+        .when(attempting(lambda: _scale_outs(platform).make(a_plan, SOME_MARK))) \
+        .then(all_of(
+            it_was_refused_as(ScaleRefused),
+            its_kind_is(ChangeRefusalKind.LEFT_BEHIND_KNOWN),
+            it_left_behind(a_plan.descriptor if suspended_by_this_claim else None),
+            the_error_mentioned(f"its autoscaler may ask for [{TWICE_THAT}]"),
+            _nothing_was_changed(platform)
+        ))
+
+
+@pytest.mark.unit
+def test_an_autoscaler_whose_ceiling_nobody_could_read_has_nothing_written_beside_it() -> None:
+    platform = a_platform(replicas=THE_COUNT_RUNNING, autoscaler=SOME_AUTOSCALER)
+    platform.autoscaler_bounds.side_effect = DeploymentPlatformUnavailable(
+        DONT_CARE_PLATFORM_WORDS
+    )
+
+    Scenario() \
+        .given(a_plan := _a_plan(was_reconciling_itself=True)) \
+        .when(attempting(lambda: _scale_outs(platform).make(a_plan, SOME_MARK))) \
+        .then(all_of(
+            it_was_refused_as(ScaleRefused),
+            it_is_refused_as_unreachable(expected=True),
+            _nothing_was_changed(platform)
+        ))
+
+
+@pytest.mark.unit
+def test_a_service_no_autoscaler_sizes_is_asked_for_no_ceiling() -> None:
+    platform = a_platform(replicas=THE_COUNT_RUNNING, autoscaler=None)
+
+    Scenario() \
+        .given(a_plan := _a_plan(was_reconciling_itself=True)) \
+        .when(lambda: _scale_outs(platform).make(a_plan, SOME_MARK)) \
+        .then(all_of(
+            _it_asked_for(platform, replicas=TWICE_THAT),
+            _no_ceiling_was_asked_for(platform)
         ))
 
 
@@ -1693,6 +1904,19 @@ def _it_is_not_reported_as_an_unreachable_platform() -> Assertion[Exception | No
     return assertion
 
 
+def _no_ceiling_was_asked_for(platform: Any) -> Assertion[object]:
+    def assertion(dont_care_answer: object) -> bool:
+        if platform.autoscaler_bounds.called:
+            raise AssertionError(
+                f"Expected no autoscaler's bounds asked for, and the platform was asked "
+                f"{platform.autoscaler_bounds.call_args_list}."
+            )
+
+        return True
+
+    return assertion
+
+
 def _where_somebody_sets_a_count_while_the_marks_are_read(platform: Any, replicas: int) -> Any:
     """`platform`, holding what it held until the first mark is read and `replicas`
     from then on: somebody's change, made between two of a caller's reads."""
@@ -2251,7 +2475,7 @@ def test_a_plan_the_module_s_own_rule_does_not_give_is_refused_as_the_write_refu
     platform = a_platform(replicas=THE_COUNT_RUNNING)
 
     Scenario() \
-        .given(a_plan := _a_plan_asking_for(THE_COUNT_RUNNING + 1)) \
+        .given(a_plan := _a_plan_asking_for(TWICE_THAT + 1)) \
         .when(attempting(lambda: _scale_outs(platform).was_made(a_plan, THIS_CLAIM))) \
         .then(all_of(
             it_was_refused_as(ScaleRefused),

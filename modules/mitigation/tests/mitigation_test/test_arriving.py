@@ -30,6 +30,8 @@ BETWEEN_LOOKS: Final = 10.0
                  id="after-a-read-that-failed"),
     pytest.param([Arrival.STILL_ARRIVING, Arrival.WILL_NOT_ARRIVE], NotArrived.STOPPED, 1,
                  id="stopped"),
+    pytest.param([Arrival.STILL_ARRIVING, Arrival.TAKEN_BACK], NotArrived.TAKEN_BACK, 1,
+                 id="taken-back"),
     pytest.param([Arrival.STILL_ARRIVING] * 4, NotArrived.RAN_OUT, 3, id="ran-out"),
     pytest.param([Arrival.STILL_ARRIVING] * 3 + [None], NotArrived.NOT_READ, 3,
                  id="not-read-at-the-end"),
@@ -66,7 +68,8 @@ def test_a_change_in_force_on_the_first_look_is_dated_from_when_the_wait_began()
     pytest.param([Arrival.STILL_ARRIVING], NotArrived.NOBODY_WANTS_IT, id="still-arriving"),
     pytest.param([None], NotArrived.NOBODY_WANTS_IT, id="not-read"),
     pytest.param([Arrival.ARRIVED], NOW, id="in-force"),
-    pytest.param([Arrival.WILL_NOT_ARRIVE], NotArrived.STOPPED, id="stopped")
+    pytest.param([Arrival.WILL_NOT_ARRIVE], NotArrived.STOPPED, id="stopped"),
+    pytest.param([Arrival.TAKEN_BACK], NotArrived.TAKEN_BACK, id="taken-back")
 ])
 def test_a_change_nobody_wants_any_more_is_not_waited_for(
         answers: list[Arrival | None], ended: datetime | NotArrived) -> None:

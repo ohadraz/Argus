@@ -157,7 +157,9 @@ def test_an_action_that_works_is_confirmed_however_long_the_new_pods_take_to_ser
                                              recovery_fraction_of_the_rise=0.8),
                 fetch_metrics=service.metrics,
                 read_rule=create_autospec(RuleReader, instance=True),
-                arrivals=lambda action, /: arrival_of(action, rollouts=service.rollout),
+                arrivals=lambda action, left_behind, /: arrival_of(
+                    action, left_behind, rollouts=service.rollout
+                ),
                 writes=the_writes(restart_service=service.restart, make=service.make),
                 undo=an_undo_nobody_calls(),
                 what_else_changed=create_autospec(ReadWhatElseChanged,

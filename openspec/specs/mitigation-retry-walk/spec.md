@@ -71,7 +71,7 @@ Where the wait finds that the service came back, the system SHALL read, before t
 - **THEN** the changes of both services are read
 
 ### Requirement: A rejected candidate is skipped, not fatal
-When the tier gate rejects the action proposed for a candidate - because no action was proposed, or because its kind is not one of the generic mitigations or it is addressed to a service outside the estate Argus may touch - the system SHALL record the rejection, post it for a human, and continue to the next candidate. Where no candidate remains, the walk SHALL escalate, with no further round and no Code-Fix, if a platform an action needed did not answer; it SHALL otherwise investigate again if an attempt was refuted since the latest round began and rounds remain; it SHALL otherwise escalate, with no Code-Fix, if nothing was tried and every candidate that names a cause was refused for a record nobody could read; and SHALL otherwise go on to Code-Fix, the incident escalating once Code-Fix has run. Five refusals SHALL end the mitigation phase whatever candidates remain: the two that say no mitigation answers the candidate's mode, below, and the three that leave a recommendation and go on to Code-Fix - the one that says nothing could confirm any action on the incident, the one that says the metrics could not be read, so nothing says whether anything could, and the one that says the service came back before the action was taken.
+When the tier gate rejects the action proposed for a candidate - because no action was proposed, or because its kind is not one of the generic mitigations or it is addressed to a service outside the estate Argus may touch - the system SHALL record the rejection, post it for a human, and continue to the next candidate. Where no candidate remains, the walk SHALL escalate, with no further round and no Code-Fix, if a platform an action needed did not answer; it SHALL otherwise investigate again if an attempt was refuted since the latest round began and rounds remain; it SHALL otherwise escalate, with no Code-Fix, if nothing was tried and every candidate that names a cause was refused for a record nobody could read; and SHALL otherwise go on to Code-Fix, the incident escalating once Code-Fix has run. Six refusals SHALL end the mitigation phase whatever candidates remain: the two that say no mitigation answers the candidate's mode, below, and the four that leave a recommendation and go on to Code-Fix - the one that says nothing could confirm any action on the incident, the one that says the metrics could not be read, so nothing says whether anything could, the one that says the service came back before the action was taken, and the one that says a scale-out would go over the autoscaler's ceiling.
 
 #### Scenario: A rejected action does not end a walk with candidates left
 - **GIVEN** an incident whose second candidate yields an action addressed to a service outside the estate Argus may touch, and a third candidate
@@ -225,8 +225,13 @@ gave.
 No candidate SHALL be moved past one the gate ends the trying at, and that one
 SHALL keep its place: a mode Argus takes no mitigation for, or an action whose
 result nothing could confirm, or whose metrics could not be read to say whether
-anything could. The walk goes no further than such a candidate, so
-one moved behind it would have been removed.
+anything could, or a scale-out of a service at its autoscaler's ceiling. The walk goes
+no further than such a candidate, so one moved behind it would have been removed.
+
+Whether a scale-out is one of those SHALL be asked of the deployment platform where the
+order is fixed, once, and only where memory recalled an incident and a candidate is
+answered by a scale-out. Where the platform does not say, the scale-out SHALL keep its
+place too.
 
 A past incident is evidence about a past incident. The same flag can break the
 service twice, and a walk that refused to try the only candidate it had - on the
@@ -243,6 +248,13 @@ the means to avoid.
 
 - **GIVEN** a candidate whose action a similar past incident refuted, ranked
   above one whose mode Argus takes no mitigation for
+- **WHEN** the candidate order is fixed
+- **THEN** the refuted candidate is still tried first
+
+#### Scenario: A demoted candidate stays ahead of a scale-out with no room
+
+- **GIVEN** a candidate whose action a similar past incident refuted, ranked
+  above one answered by a scale-out, on a service at its autoscaler's ceiling
 - **WHEN** the candidate order is fixed
 - **THEN** the refuted candidate is still tried first
 

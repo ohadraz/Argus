@@ -98,6 +98,8 @@ EVERY_READ = [
                  id="rollout-state"),
     pytest.param(lambda read: read.get_rollout_progress(DONT_CARE_SERVICE),
                  id="rollout-progress"),
+    pytest.param(lambda read: read.get_service_scaling(DONT_CARE_SERVICE),
+                 id="service-scaling"),
     pytest.param(lambda read: read.get_placements(DONT_CARE_SERVICE),
                  id="placements"),
     pytest.param(lambda read: read.get_service_dependencies(DONT_CARE_SERVICE),

@@ -178,6 +178,13 @@ def with_each_deploy_s_pages_apart(raw: Stored) -> Stored:
     ]}
 
 
+def from_before_a_ceiling_refused(raw: Stored) -> Stored:
+    """A postmortem stored before a scale-out could be refused at its autoscaler's ceiling. It
+    stands as it was written: every reason it gives is one still. The step is for the
+    reader of the release before, which cannot read the new one."""
+    return raw
+
+
 def of_no_said_urgency(raw: Stored) -> Stored:
     """An alert stored before an alert said how soon it is walked. It stands as it was
     written: an alert that says nothing of that is read as one whose sender said
@@ -196,7 +203,8 @@ RECORD_SHAPES: Final = Shapes(upcasters={
                  with_no_flag_changed_only_since, with_no_service_back_first,
                  from_before_a_newer_deploy_refused, with_no_action_tried_too_often,
                  from_before_a_blamed_deploy_was_compared,
-                 with_each_deploy_s_pages_apart),
+                 with_each_deploy_s_pages_apart,
+                 from_before_a_ceiling_refused),
     EXECUTIVE_SYNOPSIS: (),
     FIX_CLAIM: (),
     RECORDED_CALL: ()
@@ -209,7 +217,7 @@ HELD_AT: Final[Mapping[str, tuple[int, str]]] = {
     ALERT: (2, "0690ba39edc6"),
     EVIDENCE: (1, "28e32a4597a3"),
     UNDO_DESCRIPTOR: (3, "a26e5837ebdc"),
-    POSTMORTEM: (12, "e61e93f9d4bb"),
+    POSTMORTEM: (13, "5c4ac7a47d30"),
     EXECUTIVE_SYNOPSIS: (1, "55d5a18a4419"),
     FIX_CLAIM: (1, "a63010f6f5a1"),
     RECORDED_CALL: (1, "0acf45e32b41")

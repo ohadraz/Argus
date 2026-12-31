@@ -36,6 +36,7 @@ from evidence_contract import (
     RolloutProgress,
     RuleSeries,
     ServiceDependency,
+    ServiceScaling,
     Window,
 )
 from fix_contract import CodeOutsideThePatch, SourceSearched
@@ -63,12 +64,14 @@ from read_mcp_server import (
     repository,
     retrieval,
     rollouts,
+    scaling,
 )
 from read_mcp_server.change_source import ChangeSource, ChangeSourceUnavailable
 from read_mcp_server.deploy_history import fetch_deploys
 from read_mcp_server.meaning import IndexUnreachable, PassagesOf
 from read_mcp_server.placements import PlacementUnreadable
 from read_mcp_server.rollouts import RolloutUnreadable
+from read_mcp_server.scaling import ScalingUnreadable
 
 logger = logging.getLogger(__name__)
 
@@ -82,6 +85,7 @@ _ANTICIPATED: tuple[type[Exception], ...] = (
     ChangeSourceUnavailable,
     RepositoryUnreadable,
     RolloutUnreadable,
+    ScalingUnreadable,
     AlertRuleUnreadable,
     ServiceRegisterUnavailable,
     PlacementUnreadable,
@@ -418,6 +422,19 @@ def _register_rollouts_and_code(mcp: TracedMCPServer,
         return rollouts.how_far_the_rollout_has_got(
             service, platform=platform
         )
+
+    @mcp.tool()
+    def get_service_scaling(service: str) -> ServiceScaling:
+        """Returns how many replicas a service is asked to run now, and the most its
+        autoscaler may ask for - no ceiling where no autoscaler sizes it.
+
+        For a caller about to ask for more replicas: an autoscaler at its ceiling takes
+        back any count above it. Not offered to a model.
+
+        A platform that could not be reached raises rather than answering that nothing
+        scales the service. The behavior lives in `scaling.what_scales_the_service`;
+        this is registration only."""
+        return scaling.what_scales_the_service(service, platform=platform)
 
     @mcp.tool()
     def get_code_outside_the_patch(service: str,

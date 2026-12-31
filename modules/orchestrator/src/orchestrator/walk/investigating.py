@@ -11,12 +11,12 @@ the provider rather than two.
 from __future__ import annotations
 
 import logging
-from collections.abc import Callable, Sequence
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import datetime
 from functools import partial
 
-from core import said_in_its_words, to_iso
+from core import to_iso
 from core.models import IncidentStatus
 from evidence_contract import ChangeEvent, FlagChange, ServiceDependency
 from incident_events import (
@@ -29,7 +29,6 @@ from incident_events import (
     FlagChangesRetrieved,
     Publisher,
     RecalledIncident,
-    RetrievalUnanswered,
     SimilarIncidentsRecalled,
     publish,
 )
@@ -40,8 +39,9 @@ from incident_memory import (
 )
 from incident_record import IsStillWanted
 from investigation_contract import Disproof, EstablishedOnset, Findings, Hypothesis
-from mitigation_contract import Circumstances, WhatWouldBeTried
+from mitigation_contract import SCALE_OUT, Circumstances, WhatWouldBeTried
 
+from orchestrator.walk.asking import asked, what_scales_it
 from orchestrator.walk.candidates import (
     the_circumstances,
     the_next_worth_trying,
@@ -55,6 +55,7 @@ from orchestrator.walk.ports import (
     FetchFlagChanges,
     Investigate,
     LeadsOf,
+    ReadWhatScales,
     RecallSimilar,
     RecordHypothesis,
     RecordWeighing,
@@ -95,6 +96,7 @@ def investigator_node(
     fetch_flag_changes: FetchFlagChanges,
     fetch_dependencies: FetchDependencies,
     fetch_deployments: FetchDeployments,
+    what_scales: ReadWhatScales,
     publisher: Publisher,
     still_wanted: IsStillWanted,
     leads_of: LeadsOf,
@@ -180,7 +182,8 @@ def investigator_node(
         minutes_since_the_onset=read.minutes_since_the_onset
     )
 
-    in_order = _the_candidates_in_order(state, findings, circumstances, recalled, publisher)
+    in_order = _the_candidates_in_order(state, findings, circumstances, recalled,
+                                        what_scales, publisher)
     to_try = _the_one_to_try(in_order, state.history)
 
     # Every candidate, not only the one about to be tried. The incident's
@@ -280,7 +283,7 @@ def _what_the_provider_recorded(state: IncidentState,
     then reads exactly like one nobody thought to try, which is the distinction
     `ChannelsUnread` exists to draw and cannot draw on its own.
     """
-    history = _asked(
+    history = asked(
         lambda: fetch_flag_changes(service=state.alert.service, onset=onset),
         state=state, publisher=publisher, unread="flag history could not be read",
         what_was_asked=ASKING_THE_FLAG_PROVIDER
@@ -317,42 +320,11 @@ def _what_the_platform_recorded(state: IncidentState,
     over the flag history's window rather than the Investigator's, held for the
     one mode whose action it decides.
     """
-    return _asked(
+    return asked(
         lambda: fetch_deployments(service=state.alert.service, onset=onset),
         state=state, publisher=publisher, unread="deployment history could not be read",
         what_was_asked="what the platform recorded deploying"
     )
-
-
-def _asked[T](read: Callable[[], T],
-              *,
-              state: IncidentState,
-              publisher: Publisher,
-              unread: str,
-              what_was_asked: str) -> T | None:
-    """What `read` answers, or `None` where it could not be read: said in the log as
-    `unread`, and in the incident's account as `what_was_asked` having gone unanswered.
-
-    Any failure at all. Each of these is asked over the tier boundary, and
-    none is a reason to fail the graph.
-    """
-    try:
-        return read()
-    except Exception as unanswered:
-        logger.warning(unread, exc_info=True, extra={"service": state.alert.service})
-        # No minute, because there is none to name: this is what the round asked
-        # about rather than a minute being judged, and a field filled in to look
-        # complete would put a moment on the page that nothing measured.
-        publish(
-            RetrievalUnanswered(
-                incident_id=state.incident_id,
-                what_was_asked=what_was_asked,
-                because=said_in_its_words(unanswered)
-            ),
-            publisher
-        )
-
-        return None
 
 
 def _what_the_register_lists(state: IncidentState,
@@ -384,7 +356,7 @@ def _what_the_register_lists(state: IncidentState,
     estate: unsaid, a reader finds a register that seems to have listed
     nothing, and looks for the cause in the wrong place.
     """
-    listed = _asked(
+    listed = asked(
         lambda: fetch_dependencies(state.alert.service),
         state=state, publisher=publisher, unread="service register could not be read",
         what_was_asked="what the service register lists the service as calling"
@@ -429,6 +401,7 @@ def _the_candidates_in_order(state: IncidentState,
                              findings: Findings,
                              circumstances: Circumstances,
                              recalled: Sequence[RememberedIncident],
+                             what_scales: ReadWhatScales,
                              publisher: Publisher) -> list[WhatWouldBeTried]:
     """This round's candidates in the order to try them, each beside the action that
     answers it: the model's order, with what memory saw refuted moved back, which is
@@ -437,15 +410,19 @@ def _the_candidates_in_order(state: IncidentState,
     The action is what is matched and not the candidate's own prose, which is why
     `circumstances` has to be in hand first.
     """
+    as_ranked = what_each_would_do(
+        findings.candidates,
+        circumstances,
+        # The two facts the gate will read confirmability off, the second as
+        # this round found it.
+        dated_by_the_alert=state.alert.stated_onset is not None,
+        minutes_since_the_onset=findings.minutes_since_the_onset
+    )
     reordered = demoting_what_was_refuted(
-        what_each_would_do(
-            findings.candidates,
-            circumstances,
-            # The two facts the gate will read confirmability off, the second as
-            # this round found it.
-            dated_by_the_alert=state.alert.stated_onset is not None,
-            minutes_since_the_onset=findings.minutes_since_the_onset
-        ),
+        # Asked only where memory might move something: with nothing recalled the order is
+        # the model's, whatever the answer.
+        _ending_at_a_scale_out_with_no_room(as_ranked, state, what_scales, publisher)
+        if recalled else as_ranked,
         recalled
     )
 
@@ -461,6 +438,35 @@ def _the_candidates_in_order(state: IncidentState,
         )
 
     return reordered.candidates
+
+
+def _ending_at_a_scale_out_with_no_room(as_ranked: list[WhatWouldBeTried],
+                                        state: IncidentState,
+                                        what_scales: ReadWhatScales,
+                                        publisher: Publisher) -> list[WhatWouldBeTried]:
+    """The candidates again, each one a scale-out answers ending the trying where the gate
+    would end it: at the autoscaler's ceiling.
+
+    Ending it too where the platform would not say, though the gate then lets the scale-out
+    through. The gate asks for itself, later, and may be answered; and one said to end the
+    trying for nothing only keeps its place.
+
+    The platform is asked once, since a scale-out is only ever of the alert's service, and
+    not at all where no candidate is answered by one.
+    """
+    if not any(_is_a_scale_out(entry) for entry in as_ranked):
+        return as_ranked
+
+    scaling = what_scales_it(state.alert.service, what_scales, state, publisher)
+    if scaling is not None and not scaling.is_at_its_ceiling:
+        return as_ranked
+
+    return [entry.model_copy(update={"ends_the_trying": True}) if _is_a_scale_out(entry)
+            else entry for entry in as_ranked]
+
+
+def _is_a_scale_out(entry: WhatWouldBeTried) -> bool:
+    return entry.identity is not None and entry.identity.action_type == SCALE_OUT
 
 
 def _the_one_to_try(in_order: Sequence[WhatWouldBeTried], history: WhatWasLearnt) -> _ToTry:

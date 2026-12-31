@@ -82,7 +82,8 @@ had no part in, left in place, and remembered as what works.
 
 The system SHALL end the mitigation phase when an action is refused as
 unconfirmable or because the service has come back, and SHALL NOT try the next
-candidate.
+candidate. A scale-out refused at the autoscaler's ceiling ends it too, for a reason of
+its own (`scale-out-mitigation`).
 
 The other refusals reject a particular action - it is outside the estate, it has
 been tried enough, it is not a generic mitigation - so another candidate is worth
@@ -105,8 +106,8 @@ incident, and a second candidate is no better placed than the first.
 
 The system SHALL derive the status `RECOMMENDED` for an incident in which an
 action was named and none was taken because none could be confirmed, because the
-metrics could not be read, or because the service had come back before one was, and
-that status SHALL be terminal.
+metrics could not be read, because the service had come back before one was, or because
+the only action was a scale-out of a service at its autoscaler's ceiling, and that status SHALL be terminal.
 
 It is not escalation. Escalation is Argus running out of moves and handing over;
 here there is a move and Argus is declining to make it. A reader of an outcome
@@ -124,14 +125,15 @@ to do, or go and do a named thing - and a shared status erases exactly that.
 
 #### Scenario: Running out of candidates is still escalation
 - **GIVEN** an incident in which every candidate was refused for a reason other
-  than confirmability or the service having come back
+  than confirmability, the service having come back or an autoscaler's ceiling
 - **WHEN** its status is derived
 - **THEN** it is `ESCALATED`
 
 ### Requirement: What is still owed is said wherever the incident is reported
 
 The system SHALL state, wherever a `RECOMMENDED` incident is rendered, both the
-action nobody took and why nobody took it.
+action nobody took and why nobody took it - or, where a ceiling held a scale-out back,
+the raising of that ceiling in the action's place.
 
 The status exists to say something is owed. An account that showed the diagnosis
 and omitted the action would leave a reader with a cause and no next step, which

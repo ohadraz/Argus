@@ -83,11 +83,16 @@ class Settled(NamedTuple):
     both as "could not be read" would tell a person to go looking at a monitoring
     system when what had happened was a held rollout. So the sentence is written
     where the finding is made rather than guessed at by whoever reports it.
+
+    `taken_back` is whether the wait ended on the change having been written over before
+    it was in force. It is no longer there, so what Argus stopped for it stands for
+    nothing, which is what the caller has to act on.
     """
 
     verdict: Literal[Verdict.CONFIRMED, Verdict.REFUTED, Verdict.ESCALATED,
                      Verdict.STOPPED]
     because: str
+    taken_back: bool = False
 
 
 # What a blind spot's confirmation adds where the minutes it came back to depart
@@ -1527,8 +1532,10 @@ def _when_the_change_reached_the_service(has_arrived: HasArrived,
     Refuting would mark it tested, put it back and strike the explanation off, on no
     measurement at all - and the explanation may have been the right one. The
     sentences differ because the states do: a platform that has given up is something
-    a person can act on, a wait that ran out may still be converging, and a platform
-    nobody could ask is not a change that had not arrived.
+    a person can act on, a count somebody took back is something else's doing, a wait
+    that ran out may still be converging, and a platform nobody could ask is not a
+    change that had not arrived. Only a count is ever taken back so, and the sentence
+    says so.
     """
     ended = when_it_arrived(has_arrived, now=now, sleep=sleep, still_wanted=still_wanted,
                             started_at=started_at, no_later_than=no_later_than)
@@ -1544,6 +1551,15 @@ def _when_the_change_reached_the_service(has_arrived: HasArrived,
                 Verdict.ESCALATED,
                 "the platform stopped applying the change, so it never applied "
                 "and nothing about it was measured"
+            )
+        case NotArrived.TAKEN_BACK:
+            logger.warning("change taken back")
+
+            return Settled(
+                Verdict.ESCALATED,
+                "the number of replicas asked for was taken back before they were all "
+                "serving, so nothing about the change was measured",
+                taken_back=True
             )
         case NotArrived.NOT_READ:
             logger.warning("nothing was measured before the deadline",

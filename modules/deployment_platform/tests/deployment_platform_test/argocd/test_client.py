@@ -24,7 +24,7 @@ import json
 import logging
 import traceback
 from collections.abc import Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime, timedelta, timezone
 from typing import Any
 
@@ -128,7 +128,8 @@ THE_ROLLBACK = f"{THE_APPLICATION}/rollback"
 THE_RESOURCE_TREE = f"{THE_APPLICATION}/resource-tree"
 THE_MANIFESTS = f"{THE_APPLICATION}/manifests"
 
-SOME_AUTOSCALER = Autoscaler(name="io-shop-hpa", namespace="kuki-namespace")
+# In the Deployment's own namespace: an autoscaler sizes nothing outside its own.
+SOME_AUTOSCALER = Autoscaler(name="io-shop-hpa", namespace=SOME_NAMESPACE)
 # How the autoscaler is addressed on the resource route, read and write alike.
 THE_AUTOSCALER_SELECTORS = {
     "resourceName": SOME_AUTOSCALER.name,
@@ -544,6 +545,21 @@ def _metadata_annotated(annotations: dict[str, str] | None) -> dict[str, Any]:
     return metadata
 
 
+def _an_autoscaler_sizing(deployment: str, kind: str = "Deployment") -> dict[str, Any]:
+    """An autoscaler's live manifest, naming what it sizes."""
+    return {
+        "kind": "HorizontalPodAutoscaler",
+        "spec": {"scaleTargetRef": {"apiVersion": "apps/v1", "kind": kind, "name": deployment},
+                 "minReplicas": 2, "maxReplicas": 10}
+    }
+
+
+def _an_autoscaler_listed(autoscaler: Autoscaler) -> dict[str, Any]:
+    """An autoscaler as the tree lists it, which says nothing of what it sizes."""
+    return {"kind": "HorizontalPodAutoscaler", "name": autoscaler.name,
+            "namespace": autoscaler.namespace}
+
+
 def _a_platform_where(kind: MarkedObject, metadata: dict[str, Any]) -> _Platform:
     """The platform with the object `kind` names carrying `metadata` as its own.
 
@@ -568,9 +584,7 @@ def _a_platform_where(kind: MarkedObject, metadata: dict[str, Any]) -> _Platform
             "namespace": SOME_AUTOSCALER.namespace
         }))) \
         .answering(GET, THE_RESOURCE, _ok(_a_managed_resource({
-            "kind": "HorizontalPodAutoscaler",
-            "metadata": metadata,
-            "spec": {"minReplicas": 2, "maxReplicas": 10}
+            **_an_autoscaler_sizing(SOME_APPLICATION), "metadata": metadata
         })))
 
 
@@ -1659,6 +1673,7 @@ EVERY_ASK_OF_THE_DECLARED_SERVICE = [
     pytest.param(lambda argo_cd: argo_cd.compared_rollout_of(SOME_SERVICE),
                  id="compared-rollout"),
     pytest.param(lambda argo_cd: argo_cd.placements_of(SOME_SERVICE), id="placements"),
+    pytest.param(lambda argo_cd: argo_cd.scaling_of(SOME_SERVICE), id="scaling"),
     pytest.param(lambda argo_cd: argo_cd.newest_pod_started_at(SOME_SERVICE), id="newest-pod"),
     pytest.param(lambda argo_cd: argo_cd.sync_operations_of(SOME_SERVICE), id="syncs"),
     pytest.param(lambda argo_cd: argo_cd.is_syncing_itself(SOME_SERVICE), id="syncing-itself"),
@@ -2148,12 +2163,100 @@ def test_the_autoscaler_is_found_in_the_resource_tree() -> None:
             "name": SOME_AUTOSCALER.name,
             "namespace": SOME_AUTOSCALER.namespace
         }
-    )))
+    ))).answering(GET, THE_RESOURCE,
+                  _ok(_a_managed_resource(_an_autoscaler_sizing(SOME_APPLICATION))))
 
     Scenario() \
         .given(argo_cd := _argo_cd_over(platform)) \
         .when(lambda: argo_cd.autoscaler_of(SOME_APPLICATION)) \
         .then(the_answer_was(SOME_AUTOSCALER))
+
+
+# A worker the same application runs beside the service, and what sizes it.
+A_WORKER = "io-shop-worker"
+THE_WORKER_S_AUTOSCALER = Autoscaler(name="io-shop-worker-hpa", namespace=SOME_NAMESPACE)
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize(("listed", "found"), [
+    pytest.param([THE_WORKER_S_AUTOSCALER, SOME_AUTOSCALER], SOME_AUTOSCALER,
+                 id="both, the worker's first"),
+    pytest.param([SOME_AUTOSCALER, THE_WORKER_S_AUTOSCALER], SOME_AUTOSCALER,
+                 id="both, the service's first"),
+    pytest.param([THE_WORKER_S_AUTOSCALER], None, id="the worker's alone")
+])
+def test_a_service_s_autoscaler_is_the_one_that_sizes_its_own_deployment(
+    listed: list[Autoscaler], found: Autoscaler | None
+) -> None:
+    # An application may run several Deployments. A worker's autoscaler at its ceiling
+    # says nothing of the service, and a floor raised on it holds the wrong one.
+    platform = _Platform() \
+        .answering(GET, THE_RESOURCE_TREE,
+                   _ok(_a_tree_of(*map(_an_autoscaler_listed, listed)))) \
+        .answering(GET, THE_RESOURCE,
+                   _ok(_a_managed_resource(_an_autoscaler_sizing(SOME_APPLICATION))),
+                   named=SOME_AUTOSCALER.name) \
+        .answering(GET, THE_RESOURCE, _ok(_a_managed_resource(_an_autoscaler_sizing(A_WORKER))),
+                   named=THE_WORKER_S_AUTOSCALER.name)
+
+    Scenario() \
+        .given(argo_cd := _argo_cd_over(platform)) \
+        .when(lambda: argo_cd.autoscaler_of(SOME_APPLICATION)) \
+        .then(the_answer_was(found))
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize(("autoscaler", "manifest"), [
+    pytest.param(replace(SOME_AUTOSCALER, namespace="kuki-staging"),
+                 _an_autoscaler_sizing(SOME_APPLICATION),
+                 id="a deployment of the same name in another namespace"),
+    pytest.param(SOME_AUTOSCALER, _an_autoscaler_sizing(SOME_APPLICATION, kind="StatefulSet"),
+                 id="something of the same name that is no deployment")
+])
+def test_an_autoscaler_of_something_with_the_deployment_s_name_is_not_its_own(
+    autoscaler: Autoscaler, manifest: dict[str, Any]
+) -> None:
+    platform = _Platform() \
+        .answering(GET, THE_RESOURCE_TREE, _ok(_a_tree_of(_an_autoscaler_listed(autoscaler)))) \
+        .answering(GET, THE_RESOURCE, _ok(_a_managed_resource(manifest)))
+
+    Scenario() \
+        .given(argo_cd := _argo_cd_over(platform)) \
+        .when(lambda: argo_cd.autoscaler_of(SOME_APPLICATION)) \
+        .then(the_answer_was(None))
+
+
+@pytest.mark.integration
+def test_an_autoscaler_that_says_nothing_of_what_it_sizes_is_refused() -> None:
+    # Passed over, a service at its ceiling would read as one nothing sizes.
+    platform = _Platform() \
+        .answering(GET, THE_RESOURCE_TREE,
+                   _ok(_a_tree_of(_an_autoscaler_listed(SOME_AUTOSCALER)))) \
+        .answering(GET, THE_RESOURCE, _ok(_a_managed_resource({
+            "spec": {"minReplicas": 2, "maxReplicas": 10}
+        })))
+
+    Scenario() \
+        .given(argo_cd := _argo_cd_over(platform)) \
+        .when(attempting(lambda: argo_cd.autoscaler_of(SOME_APPLICATION))) \
+        .then(all_of(an_error_was_raised(DeploymentPlatformRefused),
+                     the_error_mentioned("scaleTargetRef")))
+
+
+@pytest.mark.integration
+def test_a_service_declared_with_a_deployment_of_its_own_is_sized_by_that_one_s_autoscaler(
+) -> None:
+    its_autoscaler = Autoscaler(name="checkout-hpa", namespace=THE_SERVICE_S_NAMESPACE)
+    platform = _Platform() \
+        .answering(GET, f"{THE_DECLARED_APPLICATION}/resource-tree",
+                   _ok(_a_tree_of(_an_autoscaler_listed(its_autoscaler)))) \
+        .answering(GET, f"{THE_DECLARED_APPLICATION}/resource",
+                   _ok(_a_managed_resource(_an_autoscaler_sizing(THE_SERVICE_S_DEPLOYMENT))))
+
+    Scenario() \
+        .given(argo_cd := _argo_cd_over(platform, declaring=(SOME_DECLARED_SERVICE,))) \
+        .when(lambda: argo_cd.autoscaler_of(SOME_SERVICE)) \
+        .then(the_answer_was(its_autoscaler))
 
 
 @pytest.mark.integration
@@ -2575,7 +2678,8 @@ def test_an_answer_that_does_not_say_when_it_was_given_is_refused(
         (MarkedObject.DEPLOYMENT, [(GET, THE_RESOURCE)], THE_DEPLOYMENT_SELECTORS),
         (
             MarkedObject.AUTOSCALER,
-            [(GET, THE_RESOURCE_TREE), (GET, THE_RESOURCE)],
+            # Its manifest once for what it sizes, and once for the mark.
+            [(GET, THE_RESOURCE_TREE), (GET, THE_RESOURCE), (GET, THE_RESOURCE)],
             THE_AUTOSCALER_SELECTORS
         )
     ],
@@ -3795,10 +3899,13 @@ SOME_CONTAINERS_SET_BY_HAND = (
 SOME_NODES = (Node(name=SOME_NODE, card=SOME_CARD), Node(name="cpu-node-1"))
 DONT_CARE_WHEN_THE_POD_SERVING_STARTED = datetime(2026, 11, 25, 9, 6, 2, tzinfo=UTC)
 
+# The autoscaler of the application the server holds, in the namespace its resources are
+# in (`framework.argocd_in_process`).
+THE_AUTOSCALER_HELD = Autoscaler(name="io-shop-hpa", namespace="production")
 # An autoscaler the server does not hold, beside the one it does, and bounds
 # with a floor between them, so that a floor written as the ceiling, or as the
 # ceiling too, is seen.
-SOME_OTHER_AUTOSCALER = Autoscaler(name="kuki-hpa", namespace=SOME_AUTOSCALER.namespace)
+SOME_OTHER_AUTOSCALER = Autoscaler(name="kuki-hpa", namespace=THE_AUTOSCALER_HELD.namespace)
 SOME_BOUNDS = AutoscalerBounds(floor=2, ceiling=8)
 SOME_FLOOR = 5
 SOME_COUNT = 3
@@ -3838,7 +3945,7 @@ EVERY_DATED_ASK = [
     pytest.param(lambda client: client.set_accelerator_pin(SOME_APPLICATION, SOME_CARD,
                                                            SOME_MARK),
                  id="pin"),
-    pytest.param(lambda client: client.set_autoscaler_floor(SOME_APPLICATION, SOME_AUTOSCALER,
+    pytest.param(lambda client: client.set_autoscaler_floor(SOME_APPLICATION, THE_AUTOSCALER_HELD,
                                                             SOME_FLOOR, SOME_MARK),
                  id="floor"),
     pytest.param(lambda client: client.roll_back(SOME_APPLICATION,
@@ -3945,15 +4052,15 @@ def test_a_pin_holds_the_pods_to_a_card_and_its_release_to_none_marked() -> None
 @pytest.mark.integration
 def test_a_floor_raises_the_autoscaler_s_and_nothing_else_of_it_marked() -> None:
     def floor_raised() -> tuple[AutoscalerBounds, MarkFound | None]:
-        a_held.client.set_autoscaler_floor(SOME_APPLICATION, SOME_AUTOSCALER, SOME_FLOOR,
+        a_held.client.set_autoscaler_floor(SOME_APPLICATION, THE_AUTOSCALER_HELD, SOME_FLOOR,
                                          SOME_MARK)
 
-        return (a_held.client.autoscaler_bounds(SOME_APPLICATION, SOME_AUTOSCALER),
+        return (a_held.client.autoscaler_bounds(SOME_APPLICATION, THE_AUTOSCALER_HELD),
                 a_held.client.mark_on(SOME_APPLICATION, MarkedObject.AUTOSCALER))
 
     Scenario() \
         .given(a_held := _a_client_on(_a_server_holding(_a_seeded_application(
-            autoscaler=AutoscalerState(autoscaler=SOME_AUTOSCALER, bounds=SOME_BOUNDS)
+            autoscaler=AutoscalerState(autoscaler=THE_AUTOSCALER_HELD, bounds=SOME_BOUNDS)
         )))) \
         .when(floor_raised) \
         .then(the_answer_was((AutoscalerBounds(floor=SOME_FLOOR, ceiling=SOME_BOUNDS.ceiling),
@@ -3970,7 +4077,7 @@ def test_the_server_answers_with_when_it_answered_by_its_own_clock_to_the_second
     Scenario() \
         .given(a_held := _a_client_on(_a_server_holding(_a_seeded_application(
             syncs_itself=False,
-            autoscaler=AutoscalerState(autoscaler=SOME_AUTOSCALER, bounds=SOME_BOUNDS)
+            autoscaler=AutoscalerState(autoscaler=THE_AUTOSCALER_HELD, bounds=SOME_BOUNDS)
         )))) \
         .when(lambda: dated(a_held.client)) \
         .then(the_answer_was(THE_MOMENT_TO_THE_SECOND))
@@ -3981,7 +4088,7 @@ def test_the_server_answers_with_when_it_answered_by_its_own_clock_to_the_second
 def test_an_object_nobody_marked_carries_no_mark(kind: MarkedObject) -> None:
     Scenario() \
         .given(a_held := _a_client_on(_a_server_holding(_a_seeded_application(
-            autoscaler=AutoscalerState(autoscaler=SOME_AUTOSCALER, bounds=SOME_BOUNDS)
+            autoscaler=AutoscalerState(autoscaler=THE_AUTOSCALER_HELD, bounds=SOME_BOUNDS)
         )))) \
         .when(lambda: a_held.client.mark_on(SOME_APPLICATION, kind)) \
         .then(the_answer_was(None))
@@ -3999,8 +4106,8 @@ def test_an_application_with_no_autoscaler_has_no_mark_on_one_after_its_deployme
 
 @pytest.mark.integration
 @pytest.mark.parametrize(("seeded", "found"), [
-    pytest.param(AutoscalerState(autoscaler=SOME_AUTOSCALER, bounds=SOME_BOUNDS),
-                 SOME_AUTOSCALER, id="one"),
+    pytest.param(AutoscalerState(autoscaler=THE_AUTOSCALER_HELD, bounds=SOME_BOUNDS),
+                 THE_AUTOSCALER_HELD, id="one"),
     pytest.param(None, None, id="none")
 ])
 def test_an_application_s_autoscaler_is_the_one_the_server_holds(
@@ -4196,7 +4303,7 @@ def test_an_autoscaler_the_server_does_not_hold_is_refused(
 ) -> None:
     Scenario() \
         .given(a_held := _a_client_on(_a_server_holding(_a_seeded_application(
-            autoscaler=AutoscalerState(autoscaler=SOME_AUTOSCALER, bounds=SOME_BOUNDS)
+            autoscaler=AutoscalerState(autoscaler=THE_AUTOSCALER_HELD, bounds=SOME_BOUNDS)
         )))) \
         .when(attempting(lambda: asked(a_held.client))) \
         .then(all_of(

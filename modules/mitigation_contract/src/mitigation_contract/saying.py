@@ -106,6 +106,29 @@ def what_to_do(action_type: ActionType, subject: str) -> str:
     assert_never(action_type)
 
 
+def what_is_recommended(action_type: ActionType, subject: str, ceiling: int | None) -> str:
+    """What a person is left to do about an action Argus declined, said as the instruction
+    an action item is.
+
+    The action (`what_to_do`), or, where it was a scale-out held back by the autoscaler's
+    `ceiling`, the raising of that: the scale-out by itself would be taken back from the
+    person as from Argus.
+    """
+    if ceiling is None:
+        return what_to_do(action_type, subject)
+
+    return f"Raise {subject}'s autoscaler ceiling of {ceiling}"
+
+
+def what_is_recommended_doing(action_type: ActionType, subject: str,
+                              ceiling: int | None) -> str:
+    """What `what_is_recommended` tells, named as `what_the_action_does` names an action."""
+    if ceiling is None:
+        return what_the_action_does(action_type, subject)
+
+    return f"raising {subject}'s autoscaler ceiling of [{ceiling}]"
+
+
 def an_action_said(action_type: ActionType) -> str:
     """An action type as a sentence opens.
 

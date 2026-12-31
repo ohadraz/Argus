@@ -811,7 +811,32 @@ def test_a_change_the_platform_stopped_applying_reaches_no_verdict() -> None:
         ) \
         .then(all_of(
             _the_verdict_is(Verdict.ESCALATED),
-            _the_reason_mentions("never applied")
+            _the_reason_mentions("never applied"),
+            _it_is_said_taken_back(expected=False)
+        ))
+
+
+@pytest.mark.unit
+def test_a_change_taken_back_before_it_was_in_force_is_handed_to_a_person(
+    caplog: pytest.LogCaptureFixture
+) -> None:
+    # The candidate was never tested, so it is not refuted; and the platform stopped
+    # nothing, so the reason is not the one above. The first look says it.
+    Scenario() \
+        .when(
+            lambda: what_watching_the_service_settled(
+                _metrics_reading(a_still_failing_window()),
+                lambda: Arrival.TAKEN_BACK,
+                **_watched_with(),
+                now=a_clock_frozen_at(ACTION_TIME)
+            )
+        ) \
+        .then(all_of(
+            _the_verdict_is(Verdict.ESCALATED),
+            _the_reason_mentions("the number of replicas asked for was taken back before they "
+                                 "were all serving, so nothing about the change was measured"),
+            _it_is_said_taken_back(expected=True),
+            one_record_was_logged(caplog, THE_WATCHING, logging.WARNING, "change taken back")
         ))
 
 
@@ -6546,6 +6571,18 @@ def _metrics_reading(window: list[MetricBucket]) -> _ReadTheService:
         return window
 
     return read
+
+
+def _it_is_said_taken_back(*, expected: bool) -> Assertion[Settled]:
+    def assertion(settled: Settled) -> bool:
+        if settled.taken_back is not expected:
+            raise AssertionError(
+                f"Expected the change said taken back [{expected}], got [{settled.taken_back}]."
+            )
+
+        return True
+
+    return assertion
 
 
 def _the_reason_mentions(expected: str) -> Assertion[Settled]:

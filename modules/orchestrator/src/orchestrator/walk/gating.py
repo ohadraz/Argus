@@ -21,16 +21,18 @@ from mitigation_contract import (
     Action,
     Circumstances,
     Refusal,
+    ScaleOut,
     the_identity_of,
     why_it_was_refused,
 )
 
+from orchestrator.walk.asking import what_scales_it
 from orchestrator.walk.candidates import (
     THE_MODE_HAS_NO_MITIGATION,
     why_nothing_could_confirm,
 )
 from orchestrator.walk.deltas import Narration, StateDelta
-from orchestrator.walk.ports import Admit, HasComeBack, RecordOutcome
+from orchestrator.walk.ports import Admit, HasComeBack, ReadWhatScales, RecordOutcome
 from orchestrator.walk.routes import (
     FIXING_ROUTE,
     MITIGATING_ROUTE,
@@ -51,12 +53,14 @@ def tier_gate_node(
     record_outcome: RecordOutcome,
     admit: Admit,
     has_come_back: HasComeBack,
+    what_scales: ReadWhatScales,
     publisher: Publisher
 ) -> StateDelta:
     """Refuses to let an action reach its call unless it is pre-authorised, aimed
-    within the estate, confirmable, and for an incident that is not over (spec §13).
+    within the estate, confirmable, for an incident that is not over, and, where it is a
+    scale-out, one the autoscaler would let stand (spec §13).
 
-    Four questions rather than one, and the reason none of them is answered by
+    Five questions rather than one, and the reason none of them is answered by
     the code that performs the write: a guarantee enforced by the code it
     constrains is a convention, not a guarantee. The first two are the autonomy
     policy's (`mitigation.autonomy.admit`), a module of the Mitigator's package
@@ -66,7 +70,7 @@ def tier_gate_node(
     membership of the closed set of generic mitigations - a kind somebody
     declared and defended - and not any property of the particular action,
     however it is labelled, and then that it is aimed within the estate. The
-    other two are this walk's. An incident with no action at all has nothing
+    other three are this walk's. An incident with no action at all has nothing
     for this stage to admit.
 
     What this returns for an admitted action is nothing. The proof the policy
@@ -81,12 +85,13 @@ def tier_gate_node(
     unauthorised proposal spend the whole of Argus's autonomy. Where nothing follows,
     the node that decides that says so.
 
-    The rest stop instead, because none is a judgement on the action. Three reject
+    The rest stop instead, because none finds the candidate wrong. Three reject
     the possibility of confirming *any* action on this incident - nothing would say
     whether it worked, nobody can read whether anything would, or the service is back
     and would be whatever was done - so the next candidate would be refused for the
     same reason and would overwrite the recommendation with its own on the way past.
-    The others are the diagnosis
+    One is a service at its autoscaler's ceiling: the candidate stands, what answers it is
+    a higher ceiling, and that is a person's to raise. The others are the diagnosis
     saying Argus takes no mitigation for this kind of failure - the fault is in
     another company's service, or the one action that reaches it would undo a
     change somebody meant: the candidate in hand is the likeliest explanation
@@ -95,7 +100,7 @@ def tier_gate_node(
     A refusal the walk moves on from takes the incident nowhere - a rejection is the end
     of this attempt, not of the incident, so the status is `mitigating` before and
     after. The ones that stop do move it, because none is an attempt that failed but an
-    ending: three leave a recommendation and the others a mode Argus takes nothing for,
+    ending: four leave a recommendation and the others a mode Argus takes nothing for,
     and the status derives from each. So this node narrates in exactly those cases and
     in no other, a narration for a move that did not happen being a line in the account
     describing nothing.
@@ -140,6 +145,10 @@ def tier_gate_node(
         minutes_since_the_onset=state.evidence.minutes_since_the_onset,
         has_come_back=partial(has_come_back, state.alert, state.history.onset)
     )
+    ceiling = (_the_ceiling_reached(proposed, what_scales, state, publisher)
+               if refusal is None and isinstance(proposed, ScaleOut) else None)
+    if ceiling is not None:
+        refusal = Refusal.AT_ITS_AUTOSCALER_S_CEILING
 
     if refusal is None:
         return StateDelta()
@@ -175,7 +184,8 @@ def tier_gate_node(
             refusal=refusal,
             dependency=(_the_entry_blamed(candidate, state.evidence.dependencies)
                         if somebody_elses else None),
-            deployed_again=deployed_again
+            deployed_again=deployed_again,
+            autoscaler_ceiling=ceiling
         ),
         publisher
     )
@@ -199,7 +209,8 @@ def tier_gate_node(
                 hypothesis_id=candidate_id,
                 candidate_number=candidate_number,
                 action_type=recommended.action_type,
-                subject=the_identity_of(recommended).subject
+                subject=the_identity_of(recommended).subject,
+                autoscaler_ceiling=ceiling
             ),
             publisher
         )
@@ -235,6 +246,21 @@ def tier_gate_node(
             if recommended is not None else None
         )
     )
+
+
+def _the_ceiling_reached(scale_out: ScaleOut,
+                         what_scales: ReadWhatScales,
+                         state: IncidentState,
+                         publisher: Publisher) -> int | None:
+    """The most replicas the service's autoscaler may ask for, where it runs that many
+    already, or `None` where there is room for more or nothing sizes it.
+
+    `None` too where the platform would not say, which is said: the scale-out goes ahead,
+    and its wait ends by itself where the replicas are taken back.
+    """
+    scaling = what_scales_it(scale_out.service, what_scales, state, publisher)
+
+    return scaling.ceiling if scaling is not None and scaling.is_at_its_ceiling else None
 
 
 def _the_entry_blamed(hypothesis: Hypothesis | None,
@@ -334,8 +360,8 @@ def _why_the_action_cannot_proceed(action: Action | None,
     minute, left as a recommendation, on an incident that reads as handled.
 
     Whether the service has come back is asked last, and only of an action nothing else
-    refused, because it is the one question that takes a read. An investigation and each
-    wait for a verdict last minutes, and in any of them the incident may have ended. The
+    refused, because it takes a read. An investigation and each wait
+    for a verdict last minutes, and in any of them the incident may have ended. The
     action would then be watched on a service that is well, and confirmed by a recovery
     it had no part in.
     """

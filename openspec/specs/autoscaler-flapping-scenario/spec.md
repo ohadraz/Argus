@@ -222,9 +222,11 @@ first served minute.
 The Target Service SHALL let the autoscaler put back a replica count that Argus
 sets directly. A scale-out here is the near-miss - the mode next door, reached by
 a reader who saw pinned utilisation and stopped looking - and the controller
-re-derives the count within the cycle, so the shop returns to flapping, the paging
-rule never reads normal on an evaluation that followed the change, and the
-mitigation is refuted by what the fixture does rather than by a special case.
+re-derives the count within the cycle, so the shop returns to flapping and the paging
+rule never reads normal on an evaluation that followed the change. The mitigation is
+never confirmed, by what the fixture does rather than by a special case: a count taken
+back before its replicas were all serving is not judged at all, and one taken back after
+that is refuted.
 
 That second property is what this scenario adds that no other has. Until now
 nothing in the fixture ever put a replica count back, so the claim that a
@@ -259,9 +261,9 @@ of its second point.
 
 #### Scenario: A mitigation taken on saturation is refuted and put back
 - **GIVEN** a walk that diagnosed demand saturation here and scaled out
-- **WHEN** the outcome is judged
-- **THEN** the hypothesis is refuted, the count Argus set is put back, and the
-  walk moves on to another candidate
+- **WHEN** the count was in force, and the outcome is judged
+- **THEN** the hypothesis is refuted, no count is written back - the count is left to
+  its autoscaler - and the walk moves on to another candidate
 
 ### Requirement: The autoscaler is declared in the repository and live only when staged
 The Target Service's deployment configuration SHALL declare the autoscaler,

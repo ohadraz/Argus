@@ -41,6 +41,7 @@ from orchestrator.walk.ports import (
     LeadsOf,
     MitigationAttempts,
     ProposeFix,
+    ReadWhatScales,
     RecallSimilar,
     RecordHypothesis,
     RecordOutcome,
@@ -76,7 +77,9 @@ class MitigationPorts:
     """What judging a proposed action takes, and performing the one admitted.
 
     One record because they are one decision and its act. The gate is handed the
-    first four alone: it judges, and `attempts` is how something is done.
+    first four alone: it judges, and `attempts` is how something is done. The round that
+    orders the candidates asks `what_scales` too, so that memory puts none of them behind
+    one the gate ends at.
     """
 
     # The autonomy policy the gate asks. A record field because one of its
@@ -86,6 +89,8 @@ class MitigationPorts:
     # Whether the service came back before the action the gate is asked about: the
     # read alone, since the gate judges and does nothing.
     has_come_back: HasComeBack
+    # Whether a scale-out has room, or would be taken back.
+    what_scales: ReadWhatScales
     record_outcome: RecordOutcome
     # The Mitigator's attempt at the action the gate admitted: planned, claimed,
     # taken and recorded through the ledger it was built with, or an earlier

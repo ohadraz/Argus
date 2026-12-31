@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import pytest
 from argus_testkit import Assertion, Scenario, the_answer_was
-from mitigation_contract import Refusal, why_it_was_refused
+from mitigation_contract import Refusal, which_ceiling, why_it_was_refused
 
 
 @pytest.mark.unit
@@ -67,6 +67,9 @@ from mitigation_contract import Refusal, why_it_was_refused
     (Refusal.THE_SERVICE_CAME_BACK,
      "the service came back before the action that would test the candidate was taken, so "
      "nothing would say whether it worked, and it is recommended rather than taken"),
+    (Refusal.AT_ITS_AUTOSCALER_S_CEILING,
+     "the service already runs as many replicas as its autoscaler may ask for, so more "
+     "would be taken back, and raising that ceiling is recommended rather than done"),
     (Refusal.SUBJECT_ALREADY_OPEN,
      "another change of Argus's to the same thing is in progress or may still be in "
      "place, so it was left alone")
@@ -77,7 +80,8 @@ from mitigation_contract import Refusal, why_it_was_refused
         "placement-not-read",
         "somebody-elses-service", "would-undo-a-meant-change", "not-a-generic-mitigation",
         "outside-what-argus-may-touch", "nothing-could-confirm-it",
-        "metrics-not-read", "the-service-came-back", "subject-already-open"])
+        "metrics-not-read", "the-service-came-back", "at-its-autoscaler-s-ceiling",
+        "subject-already-open"])
 def test_each_refusal_is_said_in_its_one_sentence(refusal: Refusal, said: str) -> None:
     # Every one the review can show names what it is about - "the candidate",
     # "the action that would test the candidate" - because a review's reason
@@ -91,6 +95,20 @@ def test_each_refusal_is_said_in_its_one_sentence(refusal: Refusal, said: str) -
     Scenario() \
         .given(refusal) \
         .when(lambda: why_it_was_refused(refusal)) \
+        .then(the_answer_was(said))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("ceiling", "said"), [
+    (5, " - its ceiling is [5]"),
+    (None, "")
+], ids=["kept", "not kept"])
+def test_the_ceiling_a_scale_out_was_refused_at_is_said_after_the_sentence(
+        ceiling: int | None, said: str) -> None:
+    # The person raising it starts from what it is.
+    Scenario() \
+        .given(ceiling) \
+        .when(lambda: which_ceiling(ceiling)) \
         .then(the_answer_was(said))
 
 

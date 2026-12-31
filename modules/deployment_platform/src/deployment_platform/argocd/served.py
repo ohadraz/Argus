@@ -94,6 +94,7 @@ _OBSERVED_GENERATION: Final = "observedGeneration"
 _PAUSED: Final = "paused"
 MIN_REPLICAS: Final = "minReplicas"
 _MAX_REPLICAS: Final = "maxReplicas"
+_SCALE_TARGET: Final = "scaleTargetRef"
 # A Deployment's `status.conditions`, where the platform says it cannot finish.
 # Read by type and status only: the reason is an explanation for a person.
 _CONDITIONS: Final = "conditions"
@@ -466,6 +467,26 @@ class BoundsSpec(ServedShape):
 
     min_replicas: int = Field(alias=MIN_REPLICAS)
     max_replicas: int = Field(alias=_MAX_REPLICAS)
+
+
+class ScaleTarget(ServedShape):
+    """What an autoscaler sizes, by kind and name. Kubernetes requires both, and looks for
+    it in the autoscaler's own namespace."""
+
+    kind: str = Field(alias=KIND)
+    name: str = Field(alias=_METADATA_NAME)
+
+
+class TargetSpec(ServedShape):
+    """An autoscaler's spec, for what it sizes."""
+
+    target: ScaleTarget = Field(alias=_SCALE_TARGET)
+
+
+class TargetedAutoscaler(ServedShape):
+    """An autoscaler, for what it sizes."""
+
+    spec: TargetSpec = Field(alias=SPEC)
 
 
 class BoundedAutoscaler(ServedShape):

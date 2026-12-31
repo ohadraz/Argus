@@ -38,9 +38,16 @@ from evidence_contract import (
     FlagChange,
     Ownership,
     ServiceDependency,
+    ServiceScaling,
     Side,
 )
-from incident_events import ActionRecommended, ActionRefused, IncidentEvent, Publisher
+from incident_events import (
+    ActionRecommended,
+    ActionRefused,
+    IncidentEvent,
+    Publisher,
+    RetrievalUnanswered,
+)
 from investigation_contract import (
     EstablishedOnset,
     FailureMode,
@@ -63,6 +70,7 @@ from mitigation_contract import (
     Refusal,
     RestartService,
     RevertFeatureFlag,
+    ScaleOut,
     why_it_was_refused,
 )
 from orchestrator.walk import ports
@@ -101,6 +109,10 @@ from orchestrator_test.framework.builders import (
 
 DONT_CARE_FLAG = "dont-care-flag"
 DONT_CARE_SERVICE = "dont-care-service"
+# The service `_a_mitigating_incident` is about.
+SOME_SERVICE = "kuki-service"
+SOME_CEILING = 5
+PLATFORM_UNREACHABLE = "The deployment platform could not be reached."
 
 
 @pytest.mark.unit
@@ -946,6 +958,129 @@ def test_an_action_refused_already_is_not_asked_whether_the_service_came_back(
 
 
 @pytest.mark.unit
+@pytest.mark.parametrize("replicas_wanted", [SOME_CEILING, SOME_CEILING + 1],
+                         ids=["at the ceiling", "over it"])
+def test_a_scale_out_of_a_service_at_its_autoscaler_s_ceiling_is_left_to_a_person(
+    replicas_wanted: int, record_outcome: MagicMock
+) -> None:
+    # The autoscaler takes back what is over its ceiling, so the replicas would be gone
+    # before anything about them was measured. What helps is a higher ceiling, which is
+    # somebody's limit on what the service may cost.
+    published: list[IncidentEvent] = []
+    some_action = ScaleOut(service=SOME_SERVICE)
+    some_candidate = a_determined_hypothesis(a_new_id())
+    what_scales = _a_service_scaled(replicas_wanted=replicas_wanted, ceiling=SOME_CEILING)
+
+    Scenario() \
+        .given(an_incident := _a_mitigating_incident(proposing=some_action,
+                                                     about=some_candidate)) \
+        .when(lambda: tier_gate_node(an_incident,
+                                     record_outcome=record_outcome,
+                                     admit=_a_kind_argus_may_take(),
+                                     **_gated_with(what_scales=what_scales,
+                                                   publisher=published.append))) \
+        .then(all_of(
+            _what_scales_it_was_asked_of(what_scales, SOME_SERVICE),
+            _the_action_was_cleared(),
+            _it_was_kept_as_the_recommendation(some_action),
+            _the_recommendation_was_narrated(Refusal.AT_ITS_AUTOSCALER_S_CEILING),
+            _the_refusal_was_published(Refusal.AT_ITS_AUTOSCALER_S_CEILING, published),
+            _the_recommendation_was_published(SOME_SERVICE, published),
+            _the_ceiling_was_said(SOME_CEILING, published),
+            _the_candidate_was_recorded_as_untried(
+                some_candidate, why_it_was_refused(Refusal.AT_ITS_AUTOSCALER_S_CEILING),
+                record_outcome)))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("ceiling", [SOME_CEILING, None],
+                         ids=["under its ceiling", "sized by no autoscaler"])
+def test_a_scale_out_with_room_is_let_through_and_nothing_is_said_of_what_scales_it(
+    ceiling: int | None, record_outcome: MagicMock
+) -> None:
+    published: list[IncidentEvent] = []
+
+    Scenario() \
+        .given(an_incident := _a_mitigating_incident(
+            proposing=ScaleOut(service=SOME_SERVICE))) \
+        .when(lambda: tier_gate_node(
+            an_incident,
+            record_outcome=record_outcome,
+            admit=_a_kind_argus_may_take(),
+            **_gated_with(what_scales=_a_service_scaled(replicas_wanted=SOME_CEILING - 1,
+                                                        ceiling=ceiling),
+                          publisher=published.append)
+        )) \
+        .then(all_of(_the_gate_changed_nothing(),
+                     _no_outcome_was_recorded(record_outcome),
+                     _nothing_was_published(published)))
+
+
+@pytest.mark.unit
+def test_a_scale_out_is_let_through_where_what_scales_the_service_could_not_be_read(
+    record_outcome: MagicMock
+) -> None:
+    # Most services meeting a load have room for it, and the wait after the action ends
+    # by itself where the replicas are taken back. Said, so a reader of that ending knows
+    # the ceiling was asked for.
+    published: list[IncidentEvent] = []
+
+    Scenario() \
+        .given(an_incident := _a_mitigating_incident(
+            proposing=ScaleOut(service=SOME_SERVICE))) \
+        .when(lambda: tier_gate_node(
+            an_incident,
+            record_outcome=record_outcome,
+            admit=_a_kind_argus_may_take(),
+            **_gated_with(what_scales=_a_platform_that_does_not_say(),
+                          publisher=published.append)
+        )) \
+        .then(all_of(_the_gate_changed_nothing(),
+                     _no_outcome_was_recorded(record_outcome),
+                     _it_was_said_to_have_not_answered(PLATFORM_UNREACHABLE, published)))
+
+
+@pytest.mark.unit
+def test_what_scales_the_service_is_not_asked_of_an_action_that_adds_no_replicas(
+    record_outcome: MagicMock
+) -> None:
+    what_scales = _a_service_scaled(replicas_wanted=SOME_CEILING, ceiling=SOME_CEILING)
+
+    Scenario() \
+        .given(an_incident := _a_mitigating_incident(proposing=_a_proposed_action())) \
+        .when(lambda: tier_gate_node(an_incident,
+                                     record_outcome=record_outcome,
+                                     admit=_a_kind_argus_may_take(),
+                                     **_gated_with(what_scales=what_scales))) \
+        .then(all_of(_the_gate_changed_nothing(),
+                     _what_scales_it_was_asked_of(what_scales)))
+
+
+@pytest.mark.unit
+def test_what_scales_the_service_is_not_asked_of_a_scale_out_refused_already(
+    record_outcome: MagicMock
+) -> None:
+    # A service that came back needs no ceiling raised.
+    published: list[IncidentEvent] = []
+    what_scales = _a_service_scaled(replicas_wanted=SOME_CEILING, ceiling=SOME_CEILING)
+
+    Scenario() \
+        .given(an_incident := _a_mitigating_incident(
+            proposing=ScaleOut(service=SOME_SERVICE))) \
+        .when(lambda: tier_gate_node(
+            an_incident,
+            record_outcome=record_outcome,
+            admit=_a_kind_argus_may_take(),
+            **_gated_with(has_come_back=_a_service_that(came_back=True),
+                          what_scales=what_scales,
+                          publisher=published.append)
+        )) \
+        .then(all_of(_the_refusal_was_published(Refusal.THE_SERVICE_CAME_BACK, published),
+                     _what_scales_it_was_asked_of(what_scales),
+                     _the_ceiling_was_said(None, published)))
+
+
+@pytest.mark.unit
 def test_an_action_a_series_dated_is_let_through_though_the_metrics_were_not_read(
     record_outcome: MagicMock
 ) -> None:
@@ -1244,6 +1379,7 @@ class _GatedWith(TypedDict):
     and where an outcome is written down."""
 
     has_come_back: ports.HasComeBack
+    what_scales: ports.ReadWhatScales
     publisher: Publisher
 
 
@@ -1251,14 +1387,16 @@ class _Instead(TypedDict, total=False):
     """Any of `_GatedWith`, named by a case that asks the gate with it instead."""
 
     has_come_back: ports.HasComeBack
+    what_scales: ports.ReadWhatScales
     publisher: Publisher
 
 
 def _gated_with(**instead: Unpack[_Instead]) -> _GatedWith:
     """What the gate is asked with, as a case about something else needs it: a
-    service still in its incident, and a publisher nobody reads. A case names what it
-    asks with instead."""
+    service still in its incident that nothing sizes, and a publisher nobody reads. A
+    case names what it asks with instead."""
     built = _GatedWith(has_come_back=_a_service_that(came_back=False),
+                       what_scales=_a_service_scaled(replicas_wanted=1, ceiling=None),
                        publisher=create_autospec(Publisher, instance=True))
     built.update(instead)
 
@@ -1278,7 +1416,7 @@ def _a_mitigating_incident(proposing: Action | None = None,
                            ) -> IncidentState:
     some_incident_id = a_new_id()
     some_alert = Alert(
-        service="kuki-service",
+        service=SOME_SERVICE,
         alert_name="HighErrorRate",
         stated_onset=dated_by_the_alert
     )
@@ -1393,6 +1531,82 @@ def _it_was_asked_of(has_come_back: MagicMock, *asked: tuple[Alert, EstablishedO
             raise AssertionError(
                 f"Expected whether the service came back to be asked of {list(asked)}, and it "
                 f"was asked of {was_asked}."
+            )
+
+        return True
+
+    return assertion
+
+
+def _a_service_scaled(*, replicas_wanted: int, ceiling: int | None) -> MagicMock:
+    what_scales: MagicMock = create_autospec(ports.ReadWhatScales)
+    what_scales.return_value = ServiceScaling(replicas_wanted=replicas_wanted, ceiling=ceiling)
+
+    return what_scales
+
+
+def _a_platform_that_does_not_say() -> MagicMock:
+    what_scales: MagicMock = create_autospec(ports.ReadWhatScales)
+    what_scales.side_effect = RuntimeError(PLATFORM_UNREACHABLE)
+
+    return what_scales
+
+
+def _what_scales_it_was_asked_of(what_scales: MagicMock, *asked: str) -> Assertion[StateDelta]:
+    def assertion(_updates: StateDelta) -> bool:
+        was_asked = [call.args[0] for call in what_scales.call_args_list]
+
+        if was_asked != list(asked):
+            raise AssertionError(
+                f"Expected what scales the service to be asked of {list(asked)}, and it was "
+                f"asked of {was_asked}."
+            )
+
+        return True
+
+    return assertion
+
+
+def _the_ceiling_was_said(expected: int | None,
+                          published: list[IncidentEvent]) -> Assertion[StateDelta]:
+    """That the refusal and the recommendation beside it both carry the ceiling: the one
+    says why, and the other what a person has to raise."""
+    def assertion(_updates: StateDelta) -> bool:
+        said = [(event.kind, event.autoscaler_ceiling) for event in published
+                if isinstance(event, ActionRefused | ActionRecommended)]
+        both = [("action-refused", expected), ("action-recommended", expected)]
+
+        if said != both:
+            raise AssertionError(f"Expected {both} published, and the gate published {said}.")
+
+        return True
+
+    return assertion
+
+
+def _nothing_was_published(published: list[IncidentEvent]) -> Assertion[StateDelta]:
+    def assertion(_updates: StateDelta) -> bool:
+        if published:
+            raise AssertionError(
+                f"Expected nothing published of an action let through, and the gate "
+                f"published {[event.kind for event in published]}."
+            )
+
+        return True
+
+    return assertion
+
+
+def _it_was_said_to_have_not_answered(because: str, published: list[IncidentEvent]
+                                      ) -> Assertion[StateDelta]:
+    def assertion(_updates: StateDelta) -> bool:
+        said = [event.because if isinstance(event, RetrievalUnanswered) else event.kind
+                for event in published]
+
+        if said != [because]:
+            raise AssertionError(
+                f"Expected one line saying a read did not answer, because [{because}], and "
+                f"the gate published {said}."
             )
 
         return True

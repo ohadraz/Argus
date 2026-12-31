@@ -51,6 +51,7 @@ from evidence_contract import (
     Ownership,
     RecordedPlacement,
     ServiceDependency,
+    ServiceScaling,
     Side,
 )
 from incident_events import (
@@ -121,6 +122,7 @@ SOME_FLAG = "monthly-spend-feature"
 ANOTHER_FLAG = "legacy-checkout-fallback"
 SOME_SERVICE = "kuki-service"
 DONT_CARE_MOMENT = "2026-08-20T11:05:00Z"
+SOME_CEILING = 5
 
 # Every flag these cases name, recorded as having moved. Fixed rather than
 # varied per case: a candidate blaming a flag the provider never recorded is
@@ -1185,6 +1187,133 @@ def test_an_action_refuted_before_is_still_tried_before_a_mode_argus_takes_nothi
 
 
 @pytest.mark.unit
+@pytest.mark.parametrize("replicas_wanted", [SOME_CEILING - 1, SOME_CEILING],
+                         ids=["with room", "at its ceiling"])
+def test_an_action_refuted_before_goes_behind_a_scale_out_only_where_there_is_room_for_it(
+    replicas_wanted: int, investigate: MagicMock
+) -> None:
+    # The gate refuses a scale-out at the autoscaler's ceiling and tries nothing after
+    # it. With the refuted action moved behind it, the incident would be handed over with
+    # nothing tried, on the strength of a different incident's result.
+    an_investigating_incident = _an_investigating_incident()
+    some_shortfall = "requests are outrunning the replicas"
+    what_scales = _a_service_scaled(replicas_wanted=replicas_wanted, ceiling=SOME_CEILING)
+    in_order = ([SOME_FLAG, some_shortfall] if replicas_wanted == SOME_CEILING
+                else [some_shortfall, SOME_FLAG])
+
+    Scenario() \
+        .given(
+            calling(lambda: _the_investigation_returned(
+                investigate,
+                a_candidate_blaming(an_investigating_incident.incident_id, SOME_FLAG),
+                _a_saturation_blamed_on(an_investigating_incident.incident_id, some_shortfall)
+            ))
+        ) \
+        .when(
+            lambda: investigator_node(an_investigating_incident, investigate=investigate,
+                                      **_run_with(
+                                          recall_similar=_an_earlier_incident_that_refuted(
+                                              reverting(SOME_FLAG)
+                                          ),
+                                          what_scales=what_scales
+                                      ))
+        ) \
+        .then(all_of(
+            _what_scales_it_was_asked_of(what_scales, SOME_SERVICE),
+            _the_candidates_are_about(in_order)
+        ))
+
+
+@pytest.mark.unit
+def test_an_action_refuted_before_keeps_its_place_where_the_ceiling_could_not_be_read(
+    investigate: MagicMock
+) -> None:
+    # The gate asks for itself, and may be answered. An order that holds for nothing
+    # tries everything; one that moved for nothing may put an action out of reach.
+    an_investigating_incident = _an_investigating_incident()
+    some_shortfall = "requests are outrunning the replicas"
+    published: Kept[IncidentEvent] = Kept()
+    what_scales = cast(MagicMock, create_autospec(ports.ReadWhatScales, instance=True))
+    what_scales.side_effect = RuntimeError(PLATFORM_UNREACHABLE)
+
+    Scenario() \
+        .given(
+            calling(lambda: _the_investigation_returned(
+                investigate,
+                a_candidate_blaming(an_investigating_incident.incident_id, SOME_FLAG),
+                _a_saturation_blamed_on(an_investigating_incident.incident_id, some_shortfall)
+            ))
+        ) \
+        .when(
+            lambda: investigator_node(an_investigating_incident, investigate=investigate,
+                                      **_run_with(
+                                          recall_similar=_an_earlier_incident_that_refuted(
+                                              reverting(SOME_FLAG)
+                                          ),
+                                          what_scales=what_scales,
+                                          publisher=published.take
+                                      ))
+        ) \
+        .then(all_of(
+            _the_candidates_are_about([SOME_FLAG, some_shortfall]),
+            _the_retrieval_was_said_to_have_not_answered(published, PLATFORM_UNREACHABLE)
+        ))
+
+
+@pytest.mark.unit
+def test_what_scales_the_service_is_not_read_where_memory_holds_nothing(
+    investigate: MagicMock
+) -> None:
+    # Nothing recalled moves nothing, so there is no order for the answer to hold.
+    an_investigating_incident = _an_investigating_incident()
+    what_scales = _a_service_scaled(replicas_wanted=SOME_CEILING, ceiling=SOME_CEILING)
+
+    Scenario() \
+        .given(
+            calling(lambda: _the_investigation_returned(
+                investigate,
+                a_candidate_blaming(an_investigating_incident.incident_id, SOME_FLAG),
+                _a_saturation_blamed_on(an_investigating_incident.incident_id, "dont care")
+            ))
+        ) \
+        .when(
+            lambda: investigator_node(an_investigating_incident, investigate=investigate,
+                                      **_run_with(what_scales=what_scales))
+        ) \
+        .then(_what_scales_it_was_asked_of(what_scales))
+
+
+@pytest.mark.unit
+def test_what_scales_the_service_is_not_read_where_no_candidate_would_scale_it(
+    investigate: MagicMock
+) -> None:
+    an_investigating_incident = _an_investigating_incident()
+    what_scales = _a_service_scaled(replicas_wanted=SOME_CEILING, ceiling=SOME_CEILING)
+
+    Scenario() \
+        .given(
+            calling(lambda: _the_investigation_returned(
+                investigate,
+                a_candidate_blaming(an_investigating_incident.incident_id, SOME_FLAG),
+                a_candidate_blaming(an_investigating_incident.incident_id, ANOTHER_FLAG)
+            ))
+        ) \
+        .when(
+            lambda: investigator_node(an_investigating_incident, investigate=investigate,
+                                      **_run_with(
+                                          recall_similar=_an_earlier_incident_that_refuted(
+                                              reverting(SOME_FLAG)
+                                          ),
+                                          what_scales=what_scales
+                                      ))
+        ) \
+        .then(all_of(
+            _what_scales_it_was_asked_of(what_scales),
+            _the_candidates_are_about([ANOTHER_FLAG, SOME_FLAG])
+        ))
+
+
+@pytest.mark.unit
 def test_an_action_refuted_before_is_still_tried_before_one_nothing_could_confirm(
     investigate: MagicMock
 ) -> None:
@@ -1810,7 +1939,7 @@ def test_a_flag_history_that_could_not_be_read_is_logged_as_a_warning(
                                       **_run_with(fetch_flag_changes=fetch_flag_changes))
         ) \
         .then(
-            one_record_was_logged(caplog, "orchestrator.walk.investigating", logging.WARNING,
+            one_record_was_logged(caplog, "orchestrator.walk.asking", logging.WARNING,
                                   "flag history could not be read", failure=RuntimeError)
         )
 
@@ -1833,7 +1962,7 @@ def test_a_deploy_history_that_could_not_be_read_is_logged_as_a_warning(
                                       **_run_with(fetch_deployments=fetch_deployments))
         ) \
         .then(
-            one_record_was_logged(caplog, "orchestrator.walk.investigating", logging.WARNING,
+            one_record_was_logged(caplog, "orchestrator.walk.asking", logging.WARNING,
                                   "deployment history could not be read",
                                   failure=RuntimeError)
         )
@@ -1859,7 +1988,7 @@ def test_a_register_that_could_not_be_read_is_logged_as_a_warning(
                                       **_run_with(fetch_dependencies=fetch_dependencies))
         ) \
         .then(
-            one_record_was_logged(caplog, "orchestrator.walk.investigating", logging.WARNING,
+            one_record_was_logged(caplog, "orchestrator.walk.asking", logging.WARNING,
                                   "service register could not be read",
                                   values={"service": an_investigating_incident.alert.service},
                                   failure=RuntimeError)
@@ -1893,6 +2022,7 @@ class _RunWith(TypedDict):
     fetch_flag_changes: ports.FetchFlagChanges
     fetch_dependencies: ports.FetchDependencies
     fetch_deployments: ports.FetchDeployments
+    what_scales: ports.ReadWhatScales
     publisher: Publisher
     still_wanted: IsStillWanted
     leads_of: ports.LeadsOf
@@ -1911,6 +2041,7 @@ class _Instead(TypedDict, total=False):
     still_wanted: IsStillWanted
     leads_of: ports.LeadsOf
     record_weighing: ports.RecordWeighing
+    what_scales: ports.ReadWhatScales
 
 
 def _run_with(**instead: Unpack[_Instead]) -> _RunWith:
@@ -1929,6 +2060,7 @@ def _run_with(**instead: Unpack[_Instead]) -> _RunWith:
                      fetch_flag_changes=_a_provider_that_answers(),
                      fetch_dependencies=_a_register_that_answers(),
                      fetch_deployments=_a_platform_that_answers(),
+                     what_scales=_a_service_scaled(replicas_wanted=1, ceiling=None),
                      publisher=create_autospec(Publisher, instance=True),
                      still_wanted=create_autospec(IsStillWanted, instance=True,
                                                   return_value=True),
@@ -1960,6 +2092,28 @@ def _a_platform_that_answers() -> MagicMock:
     fetch.return_value = list(WHAT_THE_PLATFORM_RECORDED)
 
     return fetch
+
+
+def _a_service_scaled(*, replicas_wanted: int, ceiling: int | None) -> MagicMock:
+    what_scales = cast(MagicMock, create_autospec(ports.ReadWhatScales, instance=True))
+    what_scales.return_value = ServiceScaling(replicas_wanted=replicas_wanted, ceiling=ceiling)
+
+    return what_scales
+
+
+def _what_scales_it_was_asked_of(what_scales: MagicMock, *asked: str) -> Assertion[StateDelta]:
+    def assertion(_delta: StateDelta) -> bool:
+        was_asked = [call.args[0] for call in what_scales.call_args_list]
+
+        if was_asked != list(asked):
+            raise AssertionError(
+                f"Expected what scales the service to be asked of {list(asked)}, and it was "
+                f"asked of {was_asked}."
+            )
+
+        return True
+
+    return assertion
 
 
 def _the_provider_cannot_be_reached(fetch_flag_changes: MagicMock) -> None:
@@ -2258,6 +2412,13 @@ def _the_retrieval_was_said_to_have_not_answered(
         return True
 
     return assertion
+
+
+def _a_saturation_blamed_on(incident_id: str, what_ran_out: str) -> Hypothesis:
+    """A candidate answered by a scale-out of the alerting service."""
+    return a_determined_hypothesis(
+        incident_id, failure_mode=FailureMode.DEMAND_SATURATION
+    ).model_copy(update={"subject": what_ran_out})
 
 
 def _an_investigating_incident() -> IncidentState:

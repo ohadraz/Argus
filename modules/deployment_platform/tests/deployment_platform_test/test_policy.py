@@ -22,6 +22,7 @@ from deployment_platform.policy import (
     the_deployment_to_return_to,
     the_first_of_each_stretch,
     the_highest_floor_within,
+    the_largest_count_within,
     what_a_put_back_does,
 )
 
@@ -65,6 +66,21 @@ def test_a_scale_out_asks_for_twice_the_count_and_never_past_the_most(running: i
 
 
 @pytest.mark.unit
+@pytest.mark.parametrize(("ceiling", "largest"), [
+    pytest.param(None, THE_MOST, id="no autoscaler"),
+    pytest.param(THE_MOST - 1, THE_MOST - 1, id="a ceiling under the most"),
+    pytest.param(THE_MOST, THE_MOST, id="a ceiling at the most"),
+    pytest.param(THE_MOST + 1, THE_MOST, id="a ceiling over the most")
+])
+def test_a_deployment_is_made_as_large_as_its_autoscaler_lets_it_be_and_never_past_the_most(
+    ceiling: int | None, largest: int
+) -> None:
+    Scenario() \
+        .when(lambda: the_largest_count_within(ceiling, most=THE_MOST)) \
+        .then(the_answer_was(largest))
+
+
+@pytest.mark.unit
 @pytest.mark.parametrize(("running", "as_large"), [
     (THE_MOST - 1, False), (THE_MOST, True), (THE_MOST + 1, True)
 ])
@@ -92,15 +108,15 @@ def test_a_floor_goes_as_high_as_the_ceiling_and_never_past_the_most(ceiling: in
     pytest.param(THE_MOST // 4, THE_MOST // 2, True, id="twice the count"),
     pytest.param(THE_MOST - 1, THE_MOST, True, id="the most, short of twice the count"),
     pytest.param(THE_MOST // 4, THE_MOST // 2 + 1, False, id="more than twice the count"),
-    pytest.param(THE_MOST // 4, THE_MOST // 2 - 1, False, id="less than twice the count"),
+    pytest.param(THE_MOST // 4, THE_MOST // 2 - 1, True, id="less than twice the count"),
     pytest.param(THE_MOST, THE_MOST, False, id="no more than was found"),
     pytest.param(THE_MOST + 1, THE_MOST, False, id="fewer than was found"),
     pytest.param(THE_MOST // 4, None, False, id="a plan that does not say")
 ])
-def test_a_plan_may_ask_for_the_count_the_rule_gives_and_no_other(found: int,
-                                                                  asked_for: int | None,
-                                                                  *,
-                                                                  may: bool) -> None:
+def test_a_plan_may_ask_for_more_than_it_found_up_to_the_count_the_rule_gives(
+    found: int, asked_for: int | None, *, may: bool
+) -> None:
+    # Fewer than the rule gives now is a plan made while less was allowed.
     Scenario() \
         .when(lambda: may_ask_for_the_count(asked_for, found=found, most=THE_MOST)) \
         .then(the_answer_was(may))

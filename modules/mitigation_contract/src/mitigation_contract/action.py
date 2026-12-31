@@ -1211,7 +1211,7 @@ class Outcome(BaseModel):
     # never left with no reason on it. `None` for a performed action, and for a
     # person's stop, whose own line says why.
     not_performed_because: str | None = None
-    # What putting a refuted change back did, and the undo's own words for it -
+    # What putting the change back did, and the undo's own words for it -
     # "was put back ON", "was left as found: it has been changed from outside
     # since Argus set it". Carried apart from `detail` because the row and the
     # line both keep it: a refutation put back and one left as found are
