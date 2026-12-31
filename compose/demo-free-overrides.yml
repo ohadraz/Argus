@@ -28,13 +28,14 @@ x-after-the-epoch: &after-the-epoch
 
 # What `stack_replay` hands every process but the write tier: the repository at
 # its double (`_GITHUB_AT_THE_DOUBLE`), the code searched both ways, and the
-# clock. The double accepts any repository, token and secret; they are set
+# clock. The repository goes by the name its scenarios deploy it from, so that what ran
+# is known for a commit of it. The double accepts any token and secret; they are set
 # because the tiers refuse to start without them.
 x-reading-the-double: &reading-the-double
   <<: *on-the-demos-clock
   CODE_SEARCH: both
   GITHUB_API_URL: http://stand-ins:8096
-  TARGET_REPOSITORIES: '[{"service": "io-shop", "repository": "ohadraz/repository", "deployed_branch": "main", "source_paths": ["src/io_shop", "tests/io_shop", "deploy"], "test_files": ["test_*.py", "*_test.py"]}]'
+  TARGET_REPOSITORIES: '[{"service": "io-shop", "repository": "ohadraz/Argus-Demo-Target-App", "deployed_branch": "main", "source_paths": ["src/io_shop", "tests/io_shop", "deploy"], "test_files": ["test_*.py", "*_test.py"]}]'
   GITHUB_TOKEN: the-double-never-reads-this
   GITHUB_READ_TOKEN: the-double-never-reads-this-either
   GITHUB_WEBHOOK_SECRET: the-suite-signs-its-pushes-with-this

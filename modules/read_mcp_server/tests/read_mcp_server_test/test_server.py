@@ -142,8 +142,9 @@ WHAT_A_DEPLOYMENT_CHANGED = "get_what_a_deployment_changed"
 # Where a person says which repository holds a service, which a refusal ends in.
 THE_DECLARATION = "TARGET_REPOSITORIES"
 
-# Every tool that reads a service's repository through the code host, what it is
-# asked beside the service, and the read it makes there.
+# Every tool that reads the repository holding a service through the code host, what it
+# is asked beside the service, and the read it makes there. What a deployment changed is
+# none of them: it is compared where the deployment came from.
 EVERY_READ_OF_A_REPOSITORY = [
     pytest.param("search_repository", {"query": SOME_FLAG, "ref": SOME_REF}, "source_at",
                  id="search_repository"),
@@ -155,9 +156,7 @@ EVERY_READ_OF_A_REPOSITORY = [
                  "source_at", id=THE_CODE_OUTSIDE_A_PATCH),
     pytest.param(THE_BRANCH_CONTAINING, {"ref": SOME_REF, "revision": SOME_REVISION},
                  "contains", id=THE_BRANCH_CONTAINING),
-    pytest.param(THE_BRANCH_HEAD, {"branch": SOME_BRANCH}, "head_of", id=THE_BRANCH_HEAD),
-    pytest.param(WHAT_A_DEPLOYMENT_CHANGED, {"revision": SOME_REVISION},
-                 "difference_between", id=WHAT_A_DEPLOYMENT_CHANGED)
+    pytest.param(THE_BRANCH_HEAD, {"branch": SOME_BRANCH}, "head_of", id=THE_BRANCH_HEAD)
 ]
 
 # What a failing port says, which every foreseen failure's answer ends in.
@@ -543,7 +542,6 @@ def test_a_tool_reads_the_repository_that_holds_the_service_it_is_asked_about(
     Scenario() \
         .given(read_tier := _a_read_tier(
             SEARCHING_BY_GREP_ALONE, code=code,
-            platform=_a_platform_that_deployed(SOME_HEAD, SOME_REVISION),
             repository_of=_each_held_in({SOME_SERVICE: SOME_REPOSITORY,
                                          SOME_OTHER_SERVICE: SOME_OTHER_REPOSITORY})
         )) \

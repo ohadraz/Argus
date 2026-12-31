@@ -208,8 +208,11 @@ def test_what_each_deployment_changed_is_evidence_a_step_of_the_cause_may_cite()
      "was compared."),
     (DeploymentComparison.NO_REPOSITORY,
      "Argus was given no repository for io-shop, so what the deployment of 4c810f2 changed "
-     "was not read.")
-], ids=["nothing-before-it", "not-deployed", "no-repository"])
+     "was not read."),
+    (DeploymentComparison.NO_COMMIT,
+     "4c810f2 and the revision of io-shop deployed before it are not known as two commits "
+     "of one repository Argus can read, so what it changed was not read.")
+], ids=["nothing-before-it", "not-deployed", "no-repository", "no-commit"])
 def test_a_deployment_with_no_comparison_behind_it_is_said_in_the_write_up_s_own_words(
         comparison: DeploymentComparison, said: str) -> None:
     # The read tier's answer is the Investigator's: bracketed for a model, and

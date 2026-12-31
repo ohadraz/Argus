@@ -78,15 +78,17 @@ def what_a_deployment_changed(service: str,
     before this one is in that history and in nothing the caller has seen, so a
     caller supplying it would be supplying a guess - and a comparison against a
     guessed base describes the wrong change in exactly the shape the right one has.
-    `repository` is the one that holds the service, where the two are compared, or
-    `None` where Argus was given none for it.
+    `repository` is the one that holds the service's source, or `None` where Argus
+    was given none for it. The two are compared in the one they were deployed from,
+    which the history says and which is another where the manifests have their own.
 
-    Four answers come back as prose rather than as a failure, because each is a
+    Five answers come back as prose rather than as a failure, because each is a
     fact rather than a failure to read one, and each
     leaves the caller with a different next move: a revision no deployment has, a
-    deployment with nothing before it, a service Argus has no repository for, and
-    a deployment that changed nothing. The third is said only of a deployment there
-    is something to compare with, since the first two are true whoever asks. That a
+    deployment with nothing before it, a service Argus has no repository for, two
+    revisions not known as commits of one repository, and a deployment that changed
+    nothing. The third and the fourth are said only of a deployment there is
+    something to compare with, since the first two are true whoever asks. That a
     deployment changed nothing is a conclusion something acts on - it rules the
     deployment out - which is exactly why a repository that could not be compared raises instead.
     """
@@ -120,23 +122,53 @@ def what_a_deployment_changed(service: str,
             f"read. That says nothing for or against this deployment as the cause."
         ], lists_every_file=False, comparison=DeploymentComparison.NO_REPOSITORY)
 
-    difference = code.difference_between(before, revision, repository=repository.name)
+    deployed_from = _the_one_repository_of(before, _the_latest_of(revision, deployed))
+
+    if deployed_from is None:
+        return DeploymentChanges(opening=[
+            f"Revision [{revision}] is a deployment of {service}, but it and the "
+            f"revision deployed before it, [{before.reference}], are not known as two "
+            f"commits of one repository Argus can read, so what it changed cannot be "
+            f"compared. That says nothing for or against this deployment as the cause."
+        ], lists_every_file=False, comparison=DeploymentComparison.NO_COMMIT)
+
+    difference = code.difference_between(before.reference, revision, repository=deployed_from)
 
     return _said(service, difference)
 
 
-def _the_revision_before(revision: str, deployed: list[ChangeEvent]) -> str | None:
-    """The revision `revision` replaced the latest time it went out, or `None`
+def _the_latest_of(revision: str, deployed: list[ChangeEvent]) -> ChangeEvent:
+    """The latest deployment of `revision`, which `deployed`, oldest first, holds."""
+    return next(deploy for deploy in reversed(deployed) if deploy.reference == revision)
+
+
+def _the_one_repository_of(before: ChangeEvent, after: ChangeEvent) -> str | None:
+    """The repository both were deployed from, by owner and name, or `None` where
+    either came from none that is known, or each from another. In whichever case each
+    was written, since a code host takes both for one."""
+    if before.revision_source is None or after.revision_source is None:
+        return None
+
+    deployed_from = after.revision_source.repository
+
+    if before.revision_source.repository.casefold() != deployed_from.casefold():
+        return None
+
+    return deployed_from
+
+
+def _the_revision_before(revision: str, deployed: list[ChangeEvent]) -> ChangeEvent | None:
+    """The deployment `revision` replaced the latest time it went out, or `None`
     where nothing ran before it. `deployed` is oldest first and holds it.
 
     The nearest *other* revision, and not the deployment before: a source edited
     at one revision is a deployment of its own, and the one before it is that very
     revision - which compared with itself changed nothing, and would be ruled out.
     """
-    newest_first = [deploy.reference for deploy in reversed(deployed)]
-    earlier = newest_first[newest_first.index(revision):]
+    newest_first = list(reversed(deployed))
+    earlier = newest_first[newest_first.index(_the_latest_of(revision, deployed)):]
 
-    return next((other for other in earlier if other != revision), None)
+    return next((other for other in earlier if other.reference != revision), None)
 
 
 def _said(service: str, difference: SourceDifference) -> DeploymentChanges:

@@ -52,6 +52,32 @@ of what the deployment shipped, while looking like the whole of it.
 - **THEN** the answer states that there is no earlier deployment to compare it
   against, and it is not reported as a deployment that changed nothing
 
+### Requirement: The two revisions are compared where they were deployed from
+
+The system SHALL compare the two revisions in the repository the deployment history
+says they were deployed from, and SHALL NOT take the repository holding the service's
+source for it. Manifests are often kept in a repository of their own, and a commit of
+one is no commit of the other.
+
+Where the two are not known as commits of one repository Argus can read, the system
+SHALL answer that nothing was compared and why, SHALL say that this clears the
+deployment of nothing, and SHALL NOT ask the code host. A chart's version is no
+commit, a platform may record none, and a service whose manifests moved was deployed
+from two repositories.
+
+#### Scenario: Manifests are in a repository of their own
+- **GIVEN** a service whose source is in one repository and whose two latest
+  deployments were synced from another
+- **WHEN** what the latest changed is requested
+- **THEN** the files that differ between the two in the repository they were synced
+  from are returned
+
+#### Scenario: What was deployed is a chart's version
+- **GIVEN** a deployment whose revision is the version of a chart
+- **WHEN** what it changed is requested
+- **THEN** the answer says that no two commits are known for it and that nothing was
+  compared, and it is not reported as a deployment that changed nothing
+
 ### Requirement: The answer carries what changed in each file, not only which files
 
 The system SHALL return, for each differing file, both its path and the change

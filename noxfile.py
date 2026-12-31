@@ -2418,12 +2418,14 @@ _SLACK_AT_THE_DOUBLE = {
 # work to a person is not a demo if the pull request it hands over is a fixture.
 _GITHUB_AT_THE_DOUBLE = {
     "GITHUB_API_URL": _GITHUB_DOUBLE_BASE_URL,
-    # The shop's repository under a fixture name, which the double accepts as it
-    # accepts any, with the same scoping a deployment sets - so the suite exercises
-    # the filter rather than a repository that happens to hold only service files.
+    # The shop's repository, by the name each scenario's deployments say they came
+    # from: under any other, what ran would be no commit of it, and Code-Fix would not
+    # be told which files have changed since. Scoped as a deployment scopes it, so the
+    # suite exercises the filter rather than a repository that happens to hold only
+    # service files.
     "TARGET_REPOSITORIES": json.dumps([{
         "service": "io-shop",
-        "repository": "ohadraz/repository",
+        "repository": "ohadraz/Argus-Demo-Target-App",
         "deployed_branch": "main",
         "source_paths": ["src/io_shop", "tests/io_shop", "deploy"],
         "test_files": ["test_*.py", "*_test.py"]

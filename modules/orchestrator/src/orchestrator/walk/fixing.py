@@ -18,6 +18,7 @@ from fix_contract import (
     NotTaken,
     OpenedPullRequest,
     ProposedFix,
+    RevisionThatRan,
     Stopped,
 )
 from incident_events import FixAttempted, Narrator, Publisher
@@ -299,9 +300,10 @@ def _the_account_of_a_failure(failure: Exception) -> _Account:
     )
 
 
-def _what_was_running(state: IncidentState) -> str | None:
+def _what_was_running(state: IncidentState) -> RevisionThatRan | None:
     """The revision that was running when the alert fired: the newest deploy
-    the alert came after, or `None` where none is known.
+    the alert came after, with the repository it was deployed from, or `None` where
+    none is known.
 
     Bounded by the alert rather than by the onset. A deploy that stopped a
     series' rows lands after the last row, so the onset would name the
@@ -324,7 +326,13 @@ def _what_was_running(state: IncidentState) -> str | None:
     if not before:
         return None
 
-    return max(before, key=lambda deploy: deploy.occurred_at).reference
+    newest = max(before, key=lambda deploy: deploy.occurred_at)
+
+    return RevisionThatRan(
+        revision=newest.reference,
+        repository=(newest.revision_source.repository
+                    if newest.revision_source is not None else None)
+    )
 
 
 def _said(narrator: Narrator, account: _Account) -> StateDelta:

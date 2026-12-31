@@ -114,6 +114,7 @@ from fix_contract import (
     NotTaken,
     OpenedPullRequest,
     ProposedFix,
+    RevisionThatRan,
     SourceSearched,
     Stopped,
 )
@@ -140,6 +141,7 @@ from codefix_agent_test.framework.repository import (
     SOME_HEAD_OF_THE_BRANCH,
     SOME_PATH,
     SOME_REVISION_THAT_RAN,
+    WHAT_RAN,
     some_repository,
 )
 
@@ -903,7 +905,7 @@ def test_a_revision_the_branch_read_does_not_contain_is_said_before_the_model_re
                 **repository.ports()
             ).propose_fix(
                 DONT_CARE_HYPOTHESIS, DONT_CARE_INCIDENT,
-                **_asked_with(deployed=SOME_REVISION_THAT_RAN)
+                **_asked_with(deployed=WHAT_RAN)
             )
         ) \
         .then(
@@ -917,13 +919,14 @@ def test_a_revision_the_branch_read_does_not_contain_is_said_before_the_model_re
 
 @pytest.mark.unit
 @pytest.mark.parametrize(("containing", "deployed", "unreachable", "held"), [
-    (False, SOME_REVISION_THAT_RAN, False, False),
-    (True, SOME_REVISION_THAT_RAN, False, True),
+    (False, WHAT_RAN, False, False),
+    (True, WHAT_RAN, False, True),
     (False, None, False, None),
-    (True, SOME_REVISION_THAT_RAN, True, None)
+    (True, WHAT_RAN, True, None)
 ], ids=["not-contained", "contained", "nothing-ran", "could-not-be-asked"])
 def test_a_proposal_comes_back_saying_whether_the_branch_read_holds_what_ran(
-        *, containing: bool, deployed: str | None, unreachable: bool, held: bool | None) -> None:
+        *, containing: bool, deployed: RevisionThatRan | None, unreachable: bool,
+        held: bool | None) -> None:
     # The write-up reads it too. A fix written against a branch that does not
     # hold what ran changes nothing that runs once merged - not until a deploy
     # carries it - and only the opening ever knew. `None` where nothing was
@@ -946,6 +949,34 @@ def test_a_proposal_comes_back_saying_whether_the_branch_read_holds_what_ran(
 
 
 @pytest.mark.unit
+def test_what_ran_is_not_looked_for_in_a_repository_it_was_not_deployed_from() -> None:
+    # A commit of the manifests' own repository is none of the source's. Asked for it
+    # here, every file "as it ran" would fail, and the branch would be said not to hold
+    # what ran - of a revision it could never have held.
+    repository = a_repository(containing_what_ran=False)
+    model = a_model_that(submits_a_fix_touching(SOME_PATH), answers_it_works_on_its_own())
+    a_revision_of_the_manifests = RevisionThatRan(revision=SOME_REVISION_THAT_RAN,
+                                                  repository="some-owner/shop-deploy")
+
+    Scenario() \
+        .given(a_revision_of_the_manifests) \
+        .when(
+            lambda: _a_code_fix(
+                repository_of=_held_in(some_repository(name="some-owner/io-shop")),
+                conversations=model.conversations,
+                **repository.ports()
+            ).propose_fix(
+                DONT_CARE_HYPOTHESIS, DONT_CARE_INCIDENT,
+                **_asked_with(deployed=a_revision_of_the_manifests)
+            )
+        ) \
+        .then(all_of(
+            _it_held_what_ran(expected=None),
+            _what_ran_was_looked_for_nowhere(repository)
+        ))
+
+
+@pytest.mark.unit
 def test_nothing_to_change_comes_back_saying_whether_the_branch_read_holds_what_ran() -> None:
     # "Nothing in the code to change" said of a branch that is not what ran is
     # a reading of other code, and the write-up has to know it.
@@ -958,7 +989,7 @@ def test_nothing_to_change_comes_back_saying_whether_the_branch_read_holds_what_
                 **a_repository(containing_what_ran=False).ports()
             ).propose_fix(
                 DONT_CARE_HYPOTHESIS, DONT_CARE_INCIDENT,
-                **_asked_with(deployed=SOME_REVISION_THAT_RAN)
+                **_asked_with(deployed=WHAT_RAN)
             )
         ) \
         .then(_it_held_what_ran(expected=False))
@@ -995,7 +1026,7 @@ def test_a_proposal_comes_back_with_the_files_its_reading_names_as_they_ran() ->
         .when(
             lambda: _a_code_fix(conversations=model.conversations).propose_fix(
                 DONT_CARE_HYPOTHESIS, DONT_CARE_INCIDENT,
-                **_asked_with(deployed=SOME_REVISION_THAT_RAN)
+                **_asked_with(deployed=WHAT_RAN)
             )
         ) \
         .then(_it_found_as_they_ran([FileAsItRan(path=SOME_PATH,
@@ -1014,6 +1045,20 @@ def _what_ran_was_looked_for_at(repository: _Repository,
             raise AssertionError(
                 f"Expected [{ref}] to be asked whether it contains [{revision}], "
                 f"got [{asked}]."
+            )
+
+        return True
+
+    return assertion
+
+
+def _what_ran_was_looked_for_nowhere(repository: _Repository) -> Assertion[Any]:
+    """That the branch was never asked whether it contains a revision."""
+    def assertion(dont_care_result: Any) -> bool:
+        if repository.contains.call_args is not None:
+            raise AssertionError(
+                f"Expected nobody to ask whether the branch contains what ran, "
+                f"got [{repository.contains.call_args}]."
             )
 
         return True
@@ -1096,7 +1141,7 @@ def test_a_file_read_that_is_not_the_file_that_ran_is_said_to_be_another() -> No
                 **repository.ports()
             ).propose_fix(
                 DONT_CARE_HYPOTHESIS, DONT_CARE_INCIDENT,
-                **_asked_with(deployed=SOME_REVISION_THAT_RAN)
+                **_asked_with(deployed=WHAT_RAN)
             )
         ) \
         .then(
@@ -3522,7 +3567,7 @@ def test_the_uses_outside_the_patch_come_back_saying_whether_their_files_ran_as_
                 **repository.ports()
             ).propose_fix(
                 DONT_CARE_HYPOTHESIS, DONT_CARE_INCIDENT,
-                **_asked_with(deployed=SOME_REVISION_THAT_RAN)
+                **_asked_with(deployed=WHAT_RAN)
             )
         ) \
         .then(
@@ -4050,7 +4095,7 @@ def test_directories_the_revision_that_ran_had_no_file_in_do_not_end_the_work() 
                 **repository.ports()
             ).propose_fix(
                 DONT_CARE_HYPOTHESIS, DONT_CARE_INCIDENT,
-                **_asked_with(deployed=SOME_REVISION_THAT_RAN)
+                **_asked_with(deployed=WHAT_RAN)
             )
         ) \
         .then(
@@ -4374,7 +4419,7 @@ def test_every_read_and_write_a_fix_makes_is_of_the_service_it_is_for() -> None:
                 conversations=model.conversations, **repository.ports()
             ).propose_fix(
                 DONT_CARE_HYPOTHESIS, DONT_CARE_INCIDENT,
-                **_asked_with(service=SOME_SERVICE, deployed=SOME_REVISION_THAT_RAN)
+                **_asked_with(service=SOME_SERVICE, deployed=WHAT_RAN)
             )
         ) \
         .then(
@@ -4439,7 +4484,7 @@ def test_a_fix_is_cut_from_the_commit_read_and_not_from_the_revision_that_ran() 
                 **repository.ports()
             ).propose_fix(
                 DONT_CARE_HYPOTHESIS, DONT_CARE_INCIDENT,
-                **_asked_with(deployed=SOME_REVISION_THAT_RAN)
+                **_asked_with(deployed=WHAT_RAN)
             )
         ) \
         .then(
@@ -4471,7 +4516,7 @@ def test_every_read_the_fix_makes_is_at_the_commit_read_or_the_revision_that_ran
                 **repository.ports()
             ).propose_fix(
                 DONT_CARE_HYPOTHESIS, DONT_CARE_INCIDENT,
-                **_asked_with(service=SOME_SERVICE, deployed=SOME_REVISION_THAT_RAN)
+                **_asked_with(service=SOME_SERVICE, deployed=WHAT_RAN)
             )
         ) \
         .then(
@@ -5803,7 +5848,7 @@ class _AskedWith(TypedDict):
     still_wanted: StillWanted
     leads: Leads
     done: Sequence[WhatArgusDid]
-    deployed: str | None
+    deployed: RevisionThatRan | None
     claimed: FixClaimed
     claim: ClaimFix
 
@@ -5815,7 +5860,7 @@ class _Instead(TypedDict, total=False):
     still_wanted: StillWanted
     leads: Leads
     done: Sequence[WhatArgusDid]
-    deployed: str | None
+    deployed: RevisionThatRan | None
     claimed: FixClaimed
     claim: ClaimFix
 

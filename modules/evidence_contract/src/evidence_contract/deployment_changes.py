@@ -37,13 +37,15 @@ def a_changed_file_line(status: str, path: str) -> str:
 class DeploymentComparison(StrEnum):
     """Whether a deployment was compared against the one deployed before it -
     and, where it was not, why: no deployment has the revision asked about, none
-    came before it in the history, or Argus was given no repository to compare the
-    two in."""
+    came before it in the history, Argus was given no repository for the service, or
+    the two are not known as commits of one repository Argus can read - a chart's
+    version is none, and manifests moved to another repository are in two."""
 
     COMPARED = "compared"
     NOT_DEPLOYED = "not-deployed"
     NOTHING_BEFORE_IT = "nothing-before-it"
     NO_REPOSITORY = "no-repository"
+    NO_COMMIT = "no-commit"
 
 
 class NoDiff(StrEnum):
@@ -136,7 +138,8 @@ class DeploymentChanges(BaseModel):
     where nothing was cut off, on either side of the comparison, and every file
     found was named. An answer of no files is one listing every file there is;
     an answer with no comparison behind it - no such deployment, none before it,
-    or no repository to compare in - lists none, and says nothing of any file.
+    or no commits of one repository to compare - lists none, and says nothing of any
+    file.
 
     `comparison` is what tells those two apart: only a comparison is a diff,
     and every reader but the model says the others in its own words. Compared

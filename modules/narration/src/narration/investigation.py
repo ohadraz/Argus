@@ -362,6 +362,9 @@ def _what_a_deployment_read_found(event: DeploymentChangesRead) -> str:
         case DeploymentComparison.NO_REPOSITORY:
             return (f"{asked} - Argus was given no repository for {event.service}, so "
                     f"there was nothing to compare")
+        case DeploymentComparison.NO_COMMIT:
+            return (f"{asked} - it and the revision deployed before it are not known as "
+                    f"two commits of one repository Argus can read, so nothing was compared")
 
 
 def _how_far_it_rolled_out(account: RolloutAccount, beside: str) -> str:

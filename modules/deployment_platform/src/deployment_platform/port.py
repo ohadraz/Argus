@@ -74,6 +74,11 @@ class DeploymentRecord:
     """One deployment the platform recorded of an application, as a reader of
     its history is told it.
 
+    `revision` is what the platform names what it ran by: a commit, where it was
+    synced from a repository, and otherwise whatever it goes by there - a chart's
+    version, for one, which is no commit of anything. `repo_url` is what tells them
+    apart, so nobody takes a revision for a commit without it.
+
     `deployed_at` is when it landed, which is the moment its symptoms could
     start - a time and never its spelling, which is the platform's. `applied` is
     what tells it from another deployment of the same revision: a source edited at

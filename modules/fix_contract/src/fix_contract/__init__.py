@@ -7,7 +7,8 @@ agree about its shape, and a shape kept inside one of them is one the others
 install it to read. So it lives here, naming nothing else in the workspace: how
 Code-Fix's turn ended, the fix as claimed before it is written and as proposed,
 what a search of the source answered it, what it touches outside its own patch,
-the pull request opened for it, and what asking for a fix comes to (`FixAnswer`).
+the pull request opened for it, the revision that was running when the alert fired
+(`RevisionThatRan`), and what asking for a fix comes to (`FixAnswer`).
 A caller names this package and nothing under it.
 """
 
@@ -34,6 +35,9 @@ from fix_contract.pull_request import (
     NOTHING_RECORDED_AFTER_IT_WAS_OPENED,
     OpenedPullRequest,
 )
+from fix_contract.what_ran import (
+    RevisionThatRan,
+)
 
 __all__ = [
     "NOTHING_RECORDED_AFTER_IT_WAS_OPENED",
@@ -51,6 +55,7 @@ __all__ = [
     "NotTaken",
     "OpenedPullRequest",
     "ProposedFix",
+    "RevisionThatRan",
     "SourceSearched",
     "Stopped"
 ]

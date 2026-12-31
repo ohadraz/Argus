@@ -35,6 +35,7 @@ from fix_contract import (
     ClaimFix,
     FixClaimed,
     ProposedFix,
+    RevisionThatRan,
 )
 from incident_events import IncidentEvent, Publisher, StepRunAgain
 from incident_memory import RememberedIncident
@@ -1334,7 +1335,7 @@ def _code_fix_stopping_once_it_has_claimed(handed: list[ClaimedFix | None]
                 still_wanted: StillWanted,
                 leads: Leads,
                 done: Sequence[WhatArgusDid],
-                deployed: str | None,
+                deployed: RevisionThatRan | None,
                 claimed: FixClaimed,
                 claim: ClaimFix) -> ProposedFix:
         handed.append(claimed())
@@ -2227,7 +2228,7 @@ def _a_fix_channel_whose_question_is_traced(asked: list[str],
                 still_wanted: StillWanted,
                 leads: Leads,
                 done: Sequence[WhatArgusDid],
-                deployed: str | None,
+                deployed: RevisionThatRan | None,
                 claimed: FixClaimed,
                 claim: ClaimFix) -> ProposedFix:
         before = len(asked)
@@ -2250,7 +2251,7 @@ def _a_fix_channel_noting_what_it_was_told(told: list[list[ThreadMessage]]
                 still_wanted: StillWanted,
                 leads: Leads,
                 done: Sequence[WhatArgusDid],
-                deployed: str | None,
+                deployed: RevisionThatRan | None,
                 claimed: FixClaimed,
                 claim: ClaimFix) -> ProposedFix:
         told.append(leads())
@@ -2269,7 +2270,7 @@ def _a_fix_channel_that_met_a_newer_claim() -> ports.ProposeFix:
                 still_wanted: StillWanted,
                 leads: Leads,
                 done: Sequence[WhatArgusDid],
-                deployed: str | None,
+                deployed: RevisionThatRan | None,
                 claimed: FixClaimed,
                 claim: ClaimFix) -> ProposedFix:
         raise NewerShape("shape 2 of [fix-claim], and this reader knows up to 1")
@@ -2287,7 +2288,7 @@ def _a_fix_channel_noting_what_argus_did(handed: list[list[WhatArgusDid]]
                 still_wanted: StillWanted,
                 leads: Leads,
                 done: Sequence[WhatArgusDid],
-                deployed: str | None,
+                deployed: RevisionThatRan | None,
                 claimed: FixClaimed,
                 claim: ClaimFix) -> ProposedFix:
         handed.append(list(done))

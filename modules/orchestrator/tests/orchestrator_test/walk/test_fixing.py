@@ -36,7 +36,7 @@ from core import RunLost, parse_iso
 from core.models import Alert, IncidentStatus
 from core.still_wanted import StillWanted
 from core.stored import NewerShape
-from evidence_contract import ChangeEvent, ChangeKind
+from evidence_contract import ChangeEvent, ChangeKind, RevisionSource
 from fix_contract import (
     ClaimedFix,
     ClaimFix,
@@ -51,6 +51,7 @@ from fix_contract import (
     NotTaken,
     OpenedPullRequest,
     ProposedFix,
+    RevisionThatRan,
     Stopped,
 )
 from incident_events import FixAttempted, IncidentEvent, Publisher
@@ -1091,7 +1092,35 @@ def test_the_agent_is_told_the_revision_running_when_the_alert_fired() -> None:
             lambda: codefix_node(an_incident_after_three_deploys, the_agent.propose, **_run_with())
         ) \
         .then(
-            _the_agent_was_told_what_ran(the_agent, THE_REVISION_THAT_RAN)
+            _the_agent_was_told_what_ran(
+                the_agent, RevisionThatRan(revision=THE_REVISION_THAT_RAN, repository=None))
+        )
+
+
+@pytest.mark.unit
+def test_the_agent_is_told_which_repository_what_ran_was_deployed_from() -> None:
+    # A revision alone does not say whose commit it is, and manifests kept in a
+    # repository of their own have commits the source has none of.
+    the_manifests_repository = "some-owner/shop-deploy"
+
+    Scenario() \
+        .given(
+            an_incident_deployed_from_there := _an_incident_in(
+                IncidentStatus.FIXING,
+                alert=Alert(service="kuki", alert_name="HighErrorRate",
+                            started_at=THE_ALERT_FIRED_AT),
+                deployments=[_a_deploy(THE_REVISION_THAT_RAN, "2026-09-27T09:14:00Z",
+                                       deployed_from=the_manifests_repository)]
+            ),
+            the_agent := _AnAgentRememberingWhatItWasAsked()
+        ) \
+        .when(
+            lambda: codefix_node(an_incident_deployed_from_there, the_agent.propose, **_run_with())
+        ) \
+        .then(
+            _the_agent_was_told_what_ran(
+                the_agent, RevisionThatRan(revision=THE_REVISION_THAT_RAN,
+                                           repository=the_manifests_repository))
         )
 
 
@@ -1320,7 +1349,7 @@ class _AnAgentRememberingWhatItWasAsked:
         self.still_wanted: StillWanted | None = None
         self.leads: Leads | None = None
         self.done: Sequence[WhatArgusDid] | None = None
-        self.deployed: str | None = None
+        self.deployed: RevisionThatRan | None = None
         self.claimed: FixClaimed | None = None
         self.claim: ClaimFix | None = None
 
@@ -1332,7 +1361,7 @@ class _AnAgentRememberingWhatItWasAsked:
                 still_wanted: StillWanted,
                 leads: Leads,
                 done: Sequence[WhatArgusDid],
-                deployed: str | None,
+                deployed: RevisionThatRan | None,
                 claimed: FixClaimed,
                 claim: ClaimFix) -> ProposedFix:
         self.hypothesis = hypothesis
@@ -1358,7 +1387,7 @@ def _an_agent_offering(proposal: OpenedPullRequest | None,
                 still_wanted: StillWanted,
                 leads: Leads,
                 done: Sequence[WhatArgusDid],
-                deployed: str | None,
+                deployed: RevisionThatRan | None,
                 claimed: FixClaimed,
                 claim: ClaimFix) -> ProposedFix:
         return ProposedFix(pull_request=proposal, explanation=explaining)
@@ -1375,7 +1404,7 @@ def _an_agent_that_read(branch: str, *, holds_what_ran: bool | None) -> ProposeF
                 still_wanted: StillWanted,
                 leads: Leads,
                 done: Sequence[WhatArgusDid],
-                deployed: str | None,
+                deployed: RevisionThatRan | None,
                 claimed: FixClaimed,
                 claim: ClaimFix) -> ProposedFix:
         return ProposedFix(pull_request=a_pull_request(), explanation="dont care",
@@ -1394,7 +1423,7 @@ def _an_agent_finding(as_it_ran: list[FileAsItRan]) -> ProposeFix:
                 still_wanted: StillWanted,
                 leads: Leads,
                 done: Sequence[WhatArgusDid],
-                deployed: str | None,
+                deployed: RevisionThatRan | None,
                 claimed: FixClaimed,
                 claim: ClaimFix) -> ProposedFix:
         return ProposedFix(pull_request=a_pull_request(), explanation="dont care",
@@ -1413,7 +1442,7 @@ def _an_agent_finding_the_uses(uses_outside: list[CodeUse]) -> ProposeFix:
                 still_wanted: StillWanted,
                 leads: Leads,
                 done: Sequence[WhatArgusDid],
-                deployed: str | None,
+                deployed: RevisionThatRan | None,
                 claimed: FixClaimed,
                 claim: ClaimFix) -> ProposedFix:
         return ProposedFix(pull_request=a_pull_request(), explanation="dont care",
@@ -1432,7 +1461,7 @@ def _an_agent_holding_back(explaining: str = "an explanation") -> ProposeFix:
                 still_wanted: StillWanted,
                 leads: Leads,
                 done: Sequence[WhatArgusDid],
-                deployed: str | None,
+                deployed: RevisionThatRan | None,
                 claimed: FixClaimed,
                 claim: ClaimFix) -> ProposedFix:
         return ProposedFix(pull_request=None, explanation=explaining,
@@ -1456,7 +1485,7 @@ def _an_agent_that_fails(failure: BaseException) -> ProposeFix:
                 still_wanted: StillWanted,
                 leads: Leads,
                 done: Sequence[WhatArgusDid],
-                deployed: str | None,
+                deployed: RevisionThatRan | None,
                 claimed: FixClaimed,
                 claim: ClaimFix) -> ProposedFix:
         raise failure
@@ -1546,11 +1575,17 @@ def _an_incident_in(status: IncidentStatus,
                          ending=None)
 
 
-def _a_deploy(revision: str, at: str) -> ChangeEvent:
+def _a_deploy(revision: str, at: str, *, deployed_from: str | None = None) -> ChangeEvent:
+    """One deployment, from the repository named - or from none the history knows."""
     return ChangeEvent(kind=ChangeKind.DEPLOY,
                        occurred_at=parse_iso(at),
                        reference=revision,
-                       summary="dont-care-summary")
+                       summary="dont-care-summary",
+                       revision_source=(RevisionSource(
+                           repository=deployed_from,
+                           repository_address="dont-care-address",
+                           revision_address="dont-care-address"
+                       ) if deployed_from is not None else None))
 
 
 def _the_agent_was_asked_about_service(agent: _AnAgentRememberingWhatItWasAsked,
@@ -1568,7 +1603,7 @@ def _the_agent_was_asked_about_service(agent: _AnAgentRememberingWhatItWasAsked,
 
 
 def _the_agent_was_told_what_ran(
-    agent: _AnAgentRememberingWhatItWasAsked, revision: str | None
+    agent: _AnAgentRememberingWhatItWasAsked, revision: RevisionThatRan | None
 ) -> Assertion[StateDelta]:
     def assertion(_updates: StateDelta) -> bool:
         if agent.deployed != revision:
@@ -1675,7 +1710,7 @@ def _an_agent_answering(answer: FixAnswer) -> ProposeFix:
                 still_wanted: StillWanted,
                 leads: Leads,
                 done: Sequence[WhatArgusDid],
-                deployed: str | None,
+                deployed: RevisionThatRan | None,
                 claimed: FixClaimed,
                 claim: ClaimFix) -> FixAnswer:
         return answer
@@ -1692,7 +1727,7 @@ def _an_agent_raising(error: Exception) -> ProposeFix:
                still_wanted: StillWanted,
                leads: Leads,
                done: Sequence[WhatArgusDid],
-               deployed: str | None,
+               deployed: RevisionThatRan | None,
                claimed: FixClaimed,
                claim: ClaimFix) -> Any:
         raise error

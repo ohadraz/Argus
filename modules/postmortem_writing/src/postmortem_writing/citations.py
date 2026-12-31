@@ -300,6 +300,10 @@ def _what_a_deployment_read_found(looked_into: DeploymentChangesRecord) -> str:
         case DeploymentComparison.NO_REPOSITORY:
             return (f"Argus was given no repository for {looked_into.service}, so what the "
                     f"deployment of {looked_into.revision} changed was not read.")
+        case DeploymentComparison.NO_COMMIT:
+            return (f"{looked_into.revision} and the revision of {looked_into.service} "
+                    f"deployed before it are not known as two commits of one repository Argus "
+                    f"can read, so what it changed was not read.")
 
 
 def the_changes_labelled(evidence: IncidentEvidence) -> list[CitedChange]:

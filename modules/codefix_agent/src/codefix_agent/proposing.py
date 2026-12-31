@@ -77,6 +77,7 @@ from fix_contract import (
     NotTaken,
     OpenedPullRequest,
     ProposedFix,
+    RevisionThatRan,
     Stopped,
 )
 from investigation_contract import Hypothesis
@@ -322,7 +323,7 @@ class CodeFix:
                     still_wanted: StillWanted,
                     leads: Leads,
                     done: Sequence[WhatArgusDid],
-                    deployed: str | None,
+                    deployed: RevisionThatRan | None,
                     claimed: FixClaimed,
                     claim: ClaimFix) -> FixAnswer:
         """Proposes a fix for `hypothesis` as a draft pull request, or nothing -
@@ -375,7 +376,8 @@ class CodeFix:
 
         `deployed` is the revision running when the alert fired, `None` where none
         is known. Where the commit read has it, each file the model reads that
-        differs at `deployed`, or was not there, says so.
+        differs at `deployed`, or was not there, says so. One deployed from another
+        repository is no commit of this one, and is taken for none known.
 
         A fix is claimed before any of it is written (`claim`): its files, the
         commit every file was read at, the pull request's words and the reading.
@@ -422,7 +424,8 @@ class CodeFix:
                 index_notice=self.index_notice
             )
         )
-        ran = read.at(deployed) if deployed is not None else None
+        ran = (read.at(deployed.revision)
+               if deployed is not None and deployed.is_a_commit_of(repository.name) else None)
         holds_what_ran = whether_it_holds_what_ran(read=read, ran=ran)
         ending = _what_the_model_submitted(
             hypothesis,

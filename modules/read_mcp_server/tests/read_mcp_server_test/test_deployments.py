@@ -45,7 +45,7 @@ from code_host import (
 )
 from core import parse_iso
 from deployment_platform import Applied, DeploymentPlatformReads, DeploymentRecord
-from evidence_contract import DeploymentChanges, DeploymentComparison
+from evidence_contract import DeploymentChanges, DeploymentComparison, RevisionSource
 from read_mcp_server.deployments import (
     MOST_FILES_NAMED,
     MOST_PATCH_LINES_ALL_TOLD,
@@ -55,8 +55,18 @@ from read_mcp_server.deployments import (
 from read_mcp_server_test.framework.builders import a_repository
 
 SOME_SERVICE = "io-shop"
-# The repository that holds it, where the two revisions are compared.
+# The repository that holds its source, and is what it is deployed from too unless a
+# case says otherwise.
 SOME_REPOSITORY = "some-owner/io-shop"
+# One that holds its manifests alone, which is where Argo CD's own guide keeps them.
+THE_MANIFESTS_REPOSITORY = "some-owner/shop-deploy"
+
+# Where the code host these cases ask serves a repository, and a chart repository,
+# which is no repository of any code host.
+THE_CODE_HOST = "https://code-host.invalid/"
+A_CHART_REPOSITORY = "https://charts.invalid/stable"
+A_CHART_VERSION = "1.4.0"
+THE_CHART_VERSION_BEFORE = "1.3.2"
 
 THE_REVISION_DEPLOYED = "0d8e826225f0de73958a8a8dd3d867b2ae249e72"
 THE_REVISION_DEPLOYED_BEFORE = "544cef36a8eaf45c5b030c3d5c21473d8176cef3"
@@ -111,9 +121,10 @@ THE_SCRAPE_REMOVED = "@@ -1,2 +0,0 @@\n-scrape:\n-  port: metrics\n"
 
 
 @pytest.mark.unit
-def test_the_two_revisions_are_compared_in_the_repository_that_holds_the_service() -> None:
-    # A commit of one service's repository is no commit of another's: compared
-    # elsewhere, every deployment would be a repository that could not be read.
+def test_the_two_revisions_are_compared_in_the_repository_they_were_deployed_from() -> None:
+    # A commit of the manifests is no commit of the source: compared in the service's
+    # own repository, every deployment of one whose manifests are kept apart would be
+    # a repository that could not be read.
     code = a_code_host_finding()
 
     Scenario() \
@@ -121,12 +132,61 @@ def test_the_two_revisions_are_compared_in_the_repository_that_holds_the_service
             lambda: what_a_deployment_changed(
                 SOME_SERVICE,
                 THE_REVISION_DEPLOYED,
-                platform=an_application_deployed_twice(),
+                platform=an_application_synced_from(
+                    (THE_REVISION_DEPLOYED_BEFORE, THE_CODE_HOST + THE_MANIFESTS_REPOSITORY),
+                    (THE_REVISION_DEPLOYED, THE_CODE_HOST + THE_MANIFESTS_REPOSITORY)
+                ),
                 code=code,
                 repository=a_repository(SOME_REPOSITORY)
             )
         ) \
-        .then(_the_comparison_was_made_in(code, SOME_REPOSITORY))
+        .then(all_of(
+            _the_comparison_was_made_in(code, THE_MANIFESTS_REPOSITORY),
+            _the_comparison_made_was(code,
+                                     base=THE_REVISION_DEPLOYED_BEFORE,
+                                     head=THE_REVISION_DEPLOYED)
+        ))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("before", "deployed"), [
+    ((THE_CHART_VERSION_BEFORE, A_CHART_REPOSITORY), (A_CHART_VERSION, A_CHART_REPOSITORY)),
+    ((THE_REVISION_DEPLOYED_BEFORE, None), (THE_REVISION_DEPLOYED, None)),
+    ((A_CHART_VERSION, A_CHART_REPOSITORY),
+     (THE_REVISION_DEPLOYED, THE_CODE_HOST + SOME_REPOSITORY)),
+    ((THE_REVISION_DEPLOYED_BEFORE, THE_CODE_HOST + SOME_REPOSITORY),
+     (THE_REVISION_DEPLOYED, THE_CODE_HOST + THE_MANIFESTS_REPOSITORY))
+], ids=["a-chart", "from-nowhere-said", "a-commit-after-a-chart", "another-repository"])
+def test_two_revisions_that_are_no_commits_of_one_repository_are_not_compared_and_it_says_so(
+        before: tuple[str, str | None], deployed: tuple[str, str | None]) -> None:
+    # Word for word, because each part is there to be read: which two they are, why
+    # nothing was compared, and that this clears the deployment of nothing. Asked
+    # anyway, the code host would answer that the repository holds no such commit,
+    # which reads as a repository somebody has to put right.
+    code = a_code_host_finding()
+    revision, _ = deployed
+    revision_before, _ = before
+
+    Scenario() \
+        .when(
+            lambda: what_a_deployment_changed(
+                SOME_SERVICE,
+                revision,
+                platform=an_application_synced_from(before, deployed),
+                code=code,
+                repository=a_repository(SOME_REPOSITORY)
+            )
+        ) \
+        .then(all_of(
+            _the_answer_mentions(
+                f"Revision [{revision}] is a deployment of {SOME_SERVICE}, but it and the "
+                f"revision deployed before it, [{revision_before}], are not known as two "
+                f"commits of one repository Argus can read, so what it changed cannot be "
+                f"compared. That says nothing for or against this deployment as the cause."
+            ),
+            _not_every_file_is_listed(),
+            _no_comparison_was_made(code)
+        ))
 
 
 @pytest.mark.unit
@@ -504,7 +564,7 @@ def test_a_repository_that_could_not_be_compared_raises() -> None:
     # Not an answer saying nothing changed. That answer rules the deployment out
     # as a cause, and a repository nobody could reach supports no such
     # conclusion - it must not arrive looking like one that does.
-    refused = create_autospec(CodeHostReads, instance=True)
+    refused = a_code_host_finding()
     refused.difference_between.side_effect = RepositoryUnreadable("no route to host")
 
     Scenario() \
@@ -821,11 +881,14 @@ def test_a_deployment_with_nothing_before_it_lists_no_file() -> None:
     (THE_REVISION_DEPLOYED_BEFORE, lambda: an_application_deployed_once(),
      DeploymentComparison.NOTHING_BEFORE_IT),
     (A_FLAG_NAME, lambda: an_application_deployed_twice(),
-     DeploymentComparison.NOT_DEPLOYED)
-], ids=["compared", "nothing-before-it", "not-deployed"])
+     DeploymentComparison.NOT_DEPLOYED),
+    (A_CHART_VERSION, lambda: an_application_synced_from(
+        (THE_CHART_VERSION_BEFORE, A_CHART_REPOSITORY), (A_CHART_VERSION, A_CHART_REPOSITORY)
+    ), DeploymentComparison.NO_COMMIT)
+], ids=["compared", "nothing-before-it", "not-deployed", "no-commit"])
 def test_the_answer_says_whether_a_comparison_was_made_and_why_not_where_none_was(
         revision: str, platform: Callable[[], Any], comparison: DeploymentComparison) -> None:
-    # Only a comparison is a diff. The other two answers are facts about the
+    # Only a comparison is a diff. The other three answers are facts about the
     # history, said to a model in its words - and every other reader says them
     # in its own, which it can do only knowing which answer this is.
     Scenario() \
@@ -942,6 +1005,7 @@ def a_code_host_finding(*files: ChangedFile,
     code host's subject and tested there.
     """
     code = create_autospec(CodeHostReads, instance=True)
+    code.where_to_read.side_effect = _the_pages_on_the_code_host
     code.difference_between.return_value = SourceDifference(
         base=THE_REVISION_DEPLOYED_BEFORE,
         head=THE_REVISION_DEPLOYED,
@@ -988,20 +1052,55 @@ def _a_history_of(*deployed: tuple[str, str]) -> Any:
 
 def _a_history_from(*deployed: tuple[str, str, str]) -> Any:
     """The same, each entry with the source it was synced from."""
+    return _a_platform_recording(*(
+        _a_deployment(revision, moment, source=source) for revision, moment, source in deployed
+    ))
+
+
+def an_application_synced_from(before: tuple[str, str | None],
+                               deployed: tuple[str, str | None]) -> Any:
+    """Two deployments, each by its revision and the address of what it was synced
+    from, `None` where the platform did not say."""
+    return _a_platform_recording(
+        _a_deployment(before[0], AN_EARLIER_DEPLOY_MINUTE, repo_url=before[1]),
+        _a_deployment(deployed[0], A_DEPLOY_MINUTE, repo_url=deployed[1])
+    )
+
+
+def _a_deployment(revision: str,
+                  moment: str,
+                  *,
+                  source: str = THE_SOURCE,
+                  repo_url: str | None = THE_CODE_HOST + SOME_REPOSITORY) -> DeploymentRecord:
+    return DeploymentRecord(
+        revision=revision,
+        deployed_at=parse_iso(moment),
+        applied=Applied(revision=revision, source=source),
+        repo_url=repo_url,
+        path=None,
+        initiated_by=None
+    )
+
+
+def _a_platform_recording(*deployed: DeploymentRecord) -> Any:
+    """The platform, whose history of the application is these."""
     platform = create_autospec(DeploymentPlatformReads, instance=True)
-    platform.deployments_of.return_value = [
-        DeploymentRecord(
-            revision=revision,
-            deployed_at=parse_iso(moment),
-            applied=Applied(revision=revision, source=source),
-            repo_url=None,
-            path=None,
-            initiated_by=None
-        )
-        for revision, moment, source in deployed
-    ]
+    platform.deployments_of.return_value = [*deployed]
 
     return platform
+
+
+def _the_pages_on_the_code_host(repo_url: str,
+                                revision: str,
+                                dont_care_path: str | None) -> RevisionSource | None:
+    """Where a revision is read, for a repository the code host serves - and nowhere
+    for an address that is none of its."""
+    if not repo_url.startswith(THE_CODE_HOST):
+        return None
+
+    return RevisionSource(repository=repo_url.removeprefix(THE_CODE_HOST),
+                          repository_address=repo_url,
+                          revision_address=f"{repo_url}/commit/{revision}")
 
 
 def _the_answer_mentions(wanted: str) -> Assertion[DeploymentChanges]:

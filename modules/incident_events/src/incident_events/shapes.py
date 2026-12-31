@@ -15,6 +15,7 @@ from core.stored import Stored, Upcaster
 
 from incident_events.event import Event
 from incident_events.investigation import (
+    DeploymentChangesRead,
     LogsRetrieved,
     MetricsRetrieved,
     RetrievalRequested,
@@ -112,6 +113,14 @@ def with_no_metrics_unread(raw: Stored) -> Stored:
     return raw
 
 
+def with_nothing_deployed_from_no_commit(raw: Stored) -> Stored:
+    """What a deployment changed, stored before the answer could be that its revisions
+    are no two commits of one repository. It stands as it was written: every answer it
+    could hold is one still. The step is for the reader of the release before, which
+    cannot read the new one."""
+    return raw
+
+
 def with_no_flag_changed_only_since(raw: Stored) -> Stored:
     """A refusal stored before a step could be refused because a flag had changed only
     since the incident began. It stands as it was written: every reason it could give
@@ -155,6 +164,7 @@ STEPS_TAKEN: Final[Mapping[type[Event], tuple[Upcaster, ...]]] = {
     RetrievalRequested: (read_whole,),
     LogsRetrieved: (read_whole, with_its_lines_dated),
     MetricsRetrieved: (with_every_figure_reported,),
+    DeploymentChangesRead: (with_nothing_deployed_from_no_commit,),
     RolloutRead: (looked_at, with_none_unavailable, with_none_replaced_alike),
     ActionRefused: (with_no_record_unread, with_no_metrics_unread,
                     with_no_flag_changed_only_since, with_no_service_back_first,
@@ -175,7 +185,7 @@ HELD_AT: Final[Mapping[str, tuple[int, str]]] = {
     "metrics-retrieved": (2, "69c4f392b80a"),
     "logs-retrieved": (3, "66a09ec2d455"),
     "changes-retrieved": (1, "809c2d171942"),
-    "deployment-changes-read": (1, "4945de4fde23"),
+    "deployment-changes-read": (2, "a4d47191d819"),
     "rollout-read": (4, "8e0da19d6278"),
     "service-register-read": (1, "40a178ded5ec"),
     "channels-unread": (1, "35ede8a66c10"),

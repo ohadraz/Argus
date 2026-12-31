@@ -18,7 +18,7 @@ from conversation_contract import Leads, ThreadMessage
 from core.models import Alert, IncidentStatus
 from core.still_wanted import StillWanted
 from evidence_contract import ChangeEvent, FlagHistory, ServiceDependency
-from fix_contract import ClaimedFix, ClaimFix, FixAnswer, FixClaimed
+from fix_contract import ClaimedFix, ClaimFix, FixAnswer, FixClaimed, RevisionThatRan
 from incident_events import IncidentEvent
 from incident_memory import RememberedIncident
 from investigation_contract import EstablishedOnset, Findings, Hypothesis, Reading
@@ -254,8 +254,8 @@ class ProposeFix(Protocol):
     and whether its change still stands - the later word on what the leads
     were weighed as.
 
-    `deployed` is the revision running when the alert fired, `None` where none
-    is known.
+    `deployed` is the revision running when the alert fired and the repository it
+    was deployed from, `None` where none is known.
 
     `claimed` and `claim` are the incident's fix claim, read and written: a
     fix is claimed before any of it is written, and a step run again pushes
@@ -270,7 +270,7 @@ class ProposeFix(Protocol):
                  still_wanted: StillWanted,
                  leads: Leads,
                  done: Sequence[WhatArgusDid],
-                 deployed: str | None,
+                 deployed: RevisionThatRan | None,
                  claimed: FixClaimed,
                  claim: ClaimFix) -> FixAnswer: ...
 
