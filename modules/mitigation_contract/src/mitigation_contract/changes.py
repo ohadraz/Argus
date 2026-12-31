@@ -66,9 +66,13 @@ from mitigation_contract.undo_descriptor import (
 # out from it, so that the three keep that order.
 A_CHANGE_TAKES_AT_MOST: Final = timedelta(minutes=11)
 
-# The names the write tier's tools ask a write's two arguments by. What a plan
-# is asked with is named by the fields of the value it is asked for with.
-_PLANNED: Final = "planned"
+# The names the write tier's tools ask for a plan and for a change's record by, on both
+# ends of the wire. What a plan is asked with is named by the fields of the value it is
+# asked for with.
+PLANNED_ARGUMENT: Final = "planned"
+DESCRIPTOR_ARGUMENT: Final = "descriptor"
+
+# And the state a flag's write is asked for beside its plan.
 _ENABLED: Final = "enabled"
 
 
@@ -221,7 +225,7 @@ class ChangeKind[Asked: BaseModel, Record: UndoDescriptor]:
     def to_make(self, planned: Planned[Record]) -> dict[str, object]:
         """What the write's tool is asked with, by its own names for it: the plan,
         whole, since it is what the write compares the estate with."""
-        return {_PLANNED: planned}
+        return {PLANNED_ARGUMENT: planned}
 
 
 @dataclass(frozen=True, kw_only=True)

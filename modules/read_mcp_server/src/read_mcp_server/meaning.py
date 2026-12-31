@@ -26,7 +26,6 @@ accident.
 from __future__ import annotations
 
 import logging
-import re
 from typing import Final, Protocol
 
 from core.embedding import Embedder
@@ -35,6 +34,7 @@ from core.vector_store import (
     VectorStoreUnavailable,
     VectorStoreUnreachable,
 )
+from evidence_contract import A_WHOLE_COMMIT
 from fix_contract import SourceSearched
 from postgres import Connections
 from repository_index import Found, Freshness, nearest, records
@@ -53,10 +53,6 @@ NOTICE_PREFIX: Final = "note: "
 
 # Between a passage's lines and the definition they are of, on its location line.
 _OF_A_DEFINITION: Final = " in "
-
-# A ref spelled as a whole commit, which is compared as it is. Anything else is a
-# branch, and is looked up: the lookup can only be asked about branches.
-_A_WHOLE_COMMIT: Final = re.compile(r"[0-9a-f]{40}")
 
 # What is said when nobody could find out which commit a branch is at. Said
 # rather than left out, because silence would read as an index known current.
@@ -259,7 +255,9 @@ def _the_notice_of(indexed: str | None, *, ref: str, head_of: HeadOf) -> str:
         return Freshness(indexed_sha=None, deployed_sha=ref).notice or ""
 
     try:
-        deployed = ref if _A_WHOLE_COMMIT.fullmatch(ref) else head_of(ref)
+        # A whole commit is compared as it is. Anything else is a branch, and is looked
+        # up: the lookup can only be asked about branches.
+        deployed = ref if A_WHOLE_COMMIT.fullmatch(ref) else head_of(ref)
     except Exception:
         logger.warning("deployed commit not looked up", extra={"ref": ref}, exc_info=True)
 

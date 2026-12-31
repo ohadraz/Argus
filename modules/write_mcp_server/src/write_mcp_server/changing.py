@@ -47,6 +47,8 @@ from typing import Any, Final
 from deployment_platform import Mark, PlatformChange, ToldByItsMark, ToldByTheAccount
 from mcp.server.mcpserver import Context
 from mitigation_contract import (
+    DESCRIPTOR_ARGUMENT,
+    PLANNED_ARGUMENT,
     THE_CHANGE_KINDS,
     ChangeFound,
     ChangeRefused,
@@ -67,10 +69,8 @@ from write_mcp_server.refusing import no_claim_to_compare_with
 
 type _Call = Context[Any, Any]
 
-# The names a tool takes a plan and a record by, and the one the SDK hands the
-# call itself in by, which it leaves out of what the tool declares.
-_PLANNED: Final = "planned"
-_DESCRIPTOR: Final = "descriptor"
+# The name the SDK hands the call itself in by, which it leaves out of what the tool
+# declares.
 _CTX: Final = "ctx"
 
 # What a tool's description says a change is made to, where a refusal names the
@@ -111,7 +111,7 @@ def serve_a_change_told_by_its_mark[Asked: BaseModel, Record: PlatformUndo, Answ
         f"Argus left it, under the claim the call names. A read, asked holding no run, and "
         f"answered that nobody can say, without asking the platform, where the call names "
         f"no claim.",
-        takes={_DESCRIPTOR: its.record, _CTX: Context[Any, Any]},
+        takes={DESCRIPTOR_ARGUMENT: its.record, _CTX: Context[Any, Any]},
         answers=ChangeFound
     ))
 
@@ -139,7 +139,7 @@ def serve_a_change_told_by_the_account[Asked: BaseModel, Record: PlatformUndo, A
         f"Answers whether {the_change.format(_A_SERVICE)} that Argus made is still as "
         f"Argus left it, against the account Argus signs in as. A read, asked holding no "
         f"run.",
-        takes={_DESCRIPTOR: its.record},
+        takes={DESCRIPTOR_ARGUMENT: its.record},
         answers=ChangeFound
     ))
 
@@ -216,7 +216,7 @@ def _serve_all_but_the_check[Asked: BaseModel, Record: PlatformUndo, Answer: Put
         f"declares what the change moved away from. Answered as made, writing nothing, where "
         f"this action's own change already landed, and refused as changed since where "
         f"somebody else changed the same thing after the plan.",
-        takes={_PLANNED: a_plan, _CTX: Context[Any, Any]},
+        takes={PLANNED_ARGUMENT: a_plan, _CTX: Context[Any, Any]},
         answers=its.record
     ))
     mcp.tool()(_spelled(
@@ -227,7 +227,7 @@ def _serve_all_but_the_check[Asked: BaseModel, Record: PlatformUndo, Answer: Put
         f"carrying the plan where the claim's suspension of the sync stands; refused as "
         f"`{its.make.name}` refuses it where it would. A read, asked holding no run, and "
         f"refused without asking the platform where the call names no claim.",
-        takes={_PLANNED: a_plan, _CTX: Context[Any, Any]},
+        takes={PLANNED_ARGUMENT: a_plan, _CTX: Context[Any, Any]},
         answers=whether_made
     ))
     mcp.change(marked=its.put_back.marked)(_spelled(
@@ -237,7 +237,7 @@ def _serve_all_but_the_check[Asked: BaseModel, Record: PlatformUndo, Answer: Put
         f"answers with which of them it managed: the change itself, and the reconciliation "
         f"that had to be suspended for it to stand. Neither where somebody has changed the "
         f"same thing since, which is left as they set it, and the answer says what was found.",
-        takes={_DESCRIPTOR: its.record, _CTX: Context[Any, Any]},
+        takes={DESCRIPTOR_ARGUMENT: its.record, _CTX: Context[Any, Any]},
         answers=its.answer
     ))
 

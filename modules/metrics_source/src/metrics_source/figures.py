@@ -17,6 +17,7 @@ from enum import Enum, auto
 from typing import Final, get_args
 
 from evidence_contract import (
+    LATENCIES,
     MAY_GO_UNREPORTED,
     RULE_READING_FIELD,
     Measure,
@@ -40,9 +41,6 @@ WHOLE_NUMBERS: Final = frozenset(
     name for name, field in _FIGURES.items()
     if int in (field.annotation, *get_args(field.annotation))
 )
-
-# The figures that are how long requests took, each at a quantile.
-LATENCIES: Final = ("p50_ms", "p95_ms", "p99_ms")
 
 # The share of requests that failed. It is the one figure a minute needs that a service may
 # never have had: a source counts failures from the first on, and a service that has not

@@ -190,6 +190,10 @@ class MetricBucket(BaseModel):
     rule_reading: RuleReading | None = None
 
 
+# The figures that are how long requests took, each at a quantile: one thing, how slowly
+# the service answers, read at three places.
+LATENCIES: Final = ("p50_ms", "p95_ms", "p99_ms")
+
 # The figures of a minute that every service has and perhaps nobody reports, so that an
 # absent one says nothing of the service. Said once beside the type: a source asks whether
 # such a figure was ever there and serves the minutes without it, and no other optional

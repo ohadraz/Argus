@@ -9,14 +9,11 @@ amount written two ways is two figures to a reader comparing them.
 
 from __future__ import annotations
 
-import re
 from datetime import UTC, date, datetime, timedelta
 from typing import Final
 
+from evidence_contract import A_WHOLE_COMMIT
 from wording import said_as_a_day, said_as_a_time
-
-# A whole commit as git names one: forty hex digits, lower case.
-_A_WHOLE_COMMIT: Final = re.compile(r"[0-9a-f]{40}")
 
 # How much of a commit git shows, and so how much a reader pastes back into it.
 _A_SHORT_COMMIT: Final = 7
@@ -69,7 +66,7 @@ def as_revision(revision: str) -> str:
     investigation called it, and a tag or a commit already short would lose
     the part that names it.
     """
-    if _A_WHOLE_COMMIT.fullmatch(revision):
+    if A_WHOLE_COMMIT.fullmatch(revision):
         return revision[:_A_SHORT_COMMIT]
 
     return revision

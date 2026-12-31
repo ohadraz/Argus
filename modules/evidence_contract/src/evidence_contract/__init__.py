@@ -22,6 +22,7 @@ from evidence_contract.alert_rule import (
     ServiceUnderRule,
 )
 from evidence_contract.change_event import (
+    A_WHOLE_COMMIT,
     ChangeEvent,
     ChangeIdentity,
     ChangeKind,
@@ -54,6 +55,7 @@ from evidence_contract.logs_read import (
 )
 from evidence_contract.measure import Measure
 from evidence_contract.metrics import (
+    LATENCIES,
     MAY_GO_UNREPORTED,
     RULE_READING_FIELD,
     THE_MEMORY_WENT_UNREAD,
@@ -91,7 +93,9 @@ from evidence_contract.windows import (
 )
 
 __all__ = [
+    "A_WHOLE_COMMIT",
     "HUNK_HEADER",
+    "LATENCIES",
     "MAY_GO_UNREPORTED",
     "PATCH_LINE_INDENT",
     "RULE_READING_FIELD",

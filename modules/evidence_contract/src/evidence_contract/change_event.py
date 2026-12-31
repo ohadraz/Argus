@@ -1,12 +1,18 @@
 from __future__ import annotations
 
+import re
 from datetime import datetime
 from enum import StrEnum
+from typing import Final
 
 from core import Moment
 from pydantic import BaseModel
 
 from evidence_contract.flag_change import FlagChange
+
+# A whole commit as git names one: forty hex digits, lower case. What a deploy went to, or a
+# ref asked about, may be a branch or a tag instead.
+A_WHOLE_COMMIT: Final = re.compile(r"[0-9a-f]{40}")
 
 
 class ChangeKind(StrEnum):

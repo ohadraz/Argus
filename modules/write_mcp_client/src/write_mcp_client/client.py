@@ -18,7 +18,9 @@ from mcp_transport import (
     WriteMcpEndpoint,
 )
 from mitigation_contract import (
+    DESCRIPTOR_ARGUMENT,
     FLAG_CHANGES,
+    PLANNED_ARGUMENT,
     CacheEntriesDiscarded,
     ChangeFound,
     ChangeKind,
@@ -64,11 +66,6 @@ _A_BRANCH: Final = TypeAdapter(str)
 
 # Where the server's tools are served, under the address the endpoint names.
 _MCP_PATH: Final = "/mcp"
-
-# The names the tier asks the two reads of a claimed change and the put-back by.
-# What a plan and a write are asked with is the kind's row's to say.
-_PLANNED: Final = "planned"
-_DESCRIPTOR: Final = "descriptor"
 
 
 def write_mcp(endpoint: WriteMcpEndpoint,
@@ -288,7 +285,7 @@ class WriteTier:
             its.was_made.name,
             _whether_it_was_made_of(its.record).validate_python,
             asking=Asking.READ,
-            **_on_the_wire({_PLANNED: planned})
+            **_on_the_wire({PLANNED_ARGUMENT: planned})
         )
 
     def still_argus_s[Asked: BaseModel, Record: PlatformUndo, Answer: PutBack](
@@ -307,7 +304,7 @@ class WriteTier:
             its.still_argus_s.name,
             _CHANGE_FOUND.validate_python,
             asking=Asking.READ,
-            **_on_the_wire({_DESCRIPTOR: record})
+            **_on_the_wire({DESCRIPTOR_ARGUMENT: record})
         )
 
     def put_back[Asked: BaseModel, Record: PlatformUndo, Answer: PutBack](
@@ -326,7 +323,7 @@ class WriteTier:
             its.put_back.name,
             TypeAdapter(its.answer).validate_python,
             asking=Asking.CHANGE,
-            **_on_the_wire({_DESCRIPTOR: record})
+            **_on_the_wire({DESCRIPTOR_ARGUMENT: record})
         )
 
     def discard_cache_entries(self, service: str, keys: Sequence[str]) -> CacheEntriesDiscarded:
@@ -434,7 +431,7 @@ class WriteTier:
             FLAG_CHANGES.still_argus_s.name,
             _CHANGE_FOUND.validate_python,
             asking=Asking.READ,
-            **_on_the_wire({_PLANNED: planned, _DESCRIPTOR: descriptor})
+            **_on_the_wire({PLANNED_ARGUMENT: planned, DESCRIPTOR_ARGUMENT: descriptor})
         )
 
     def was_flag_changed_by_others_since(self,

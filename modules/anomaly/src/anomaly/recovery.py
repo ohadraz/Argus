@@ -14,7 +14,7 @@ from statistics import median
 from typing import Final, NamedTuple
 
 from core import the_minute
-from evidence_contract import MetricBucket
+from evidence_contract import LATENCIES, MetricBucket
 
 from anomaly.chance import A_ROUNDING, chance_of_at_most
 from anomaly.departing import (
@@ -46,10 +46,6 @@ _THE_LONGEST_WAIT_TO_RULE_OUT_LUCK: Final = 10
 
 # How many of the calm's minutes are inside the range the service usually keeps to.
 _NEARLY_ALL: Final = 9 / 10
-
-
-# The signals that are one thing read at three places: how slowly the service answers.
-_THE_SLOWNESS: Final = ("p50_ms", "p95_ms", "p99_ms")
 
 
 class _AgainstItsCalm(NamedTuple):
@@ -199,9 +195,9 @@ def _something_of_it_came_back(buckets: Sequence[MetricBucket],
     each = dict(zip(names_of_the_judged_series(buckets), _each_series(buckets, thresholds, onset),
                     strict=True))
     alone = [[judged] for signal, judged in each.items()
-             if signal not in (*_THE_SLOWNESS, THE_MEMORY, *remaining)]
-    the_slowness = ([] if remaining & {*_THE_SLOWNESS} else
-                    [each[signal] for signal in _THE_SLOWNESS])
+             if signal not in (*LATENCIES, THE_MEMORY, *remaining)]
+    the_slowness = ([] if remaining & {*LATENCIES} else
+                    [each[signal] for signal in LATENCIES])
     a_new_process_serves = a_new_process_serves_since(
         buckets, buckets[from_index].bucket_id, buckets[acted_at].bucket_id
     )
@@ -728,7 +724,7 @@ def _the_series_it_is_in(buckets: Sequence[MetricBucket],
                 if any(judged.departed[minute] for minute in its_minutes)}
 
     return {signal: judged for signal, judged in each.items()
-            if signal in departed or (signal in _THE_SLOWNESS and departed & {*_THE_SLOWNESS})}
+            if signal in departed or (signal in LATENCIES and departed & {*LATENCIES})}
 
 
 def _still_up(judged: _AgainstItsCalm,
