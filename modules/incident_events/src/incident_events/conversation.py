@@ -11,6 +11,7 @@ from __future__ import annotations
 from typing import ClassVar, Literal
 
 from conversation_contract import Meaning
+from core import SaidOutside
 from core.models import Reference
 
 from incident_events.event import Event
@@ -61,7 +62,7 @@ class PersonWrote(Event):
     MAY_RULE_OUT: ClassVar[bool] = True
     message: Reference
     person_id: str
-    text: str
+    text: SaidOutside
 
 
 class MessageUnderstood(Event):
@@ -103,7 +104,7 @@ class ResolutionOffered(Event):
     MAY_RULE_OUT: ClassVar[bool] = True
     message: Reference
     person_id: str
-    person_name: str | None
+    person_name: SaidOutside | None
     said: str
 
 
@@ -124,7 +125,7 @@ class WithdrawalOffered(Event):
     MAY_RULE_OUT: ClassVar[bool] = True
     message: Reference
     person_id: str
-    person_name: str | None
+    person_name: SaidOutside | None
     said: str
 
 

@@ -43,6 +43,7 @@ from core.failures import (
 from core.fencing import Fence, Holding, RunLost
 from core.http_credentials import AUTHORIZATION_HEADER, BASIC_SCHEME, BEARER_SCHEME
 from core.ids import UuidStr, new_id
+from core.outside_text import SaidOutside
 from core.timestamps import (
     Moment,
     in_real_time,
@@ -66,6 +67,7 @@ __all__ = [
     "Fence",
     "Holding",
     "Moment",
+    "SaidOutside",
     "Now",
     "PasswordlessAddressStr",
     "RunLost",

@@ -104,6 +104,25 @@ def test_what_was_logged_in_the_window_comes_back_as_written_and_in_the_order_lo
 
 @pytest.mark.unit
 @EVERY_ADAPTER
+def test_an_entry_holding_what_no_column_keeps_is_handed_over_with_the_rest(
+    stand_up: _StandsUp
+) -> None:
+    # A file truncated while it is written opens with nulls, and a logger that cuts an
+    # emoji leaves half of one. Refused for either, the whole window is lost with it.
+    some_entries = (
+        _an_entry("\x00\x00INFO started", at=SOME_START),
+        _an_entry("INFO thank you \ud83d", at=SOME_START + A_MOMENT),
+        _an_entry(SOME_OTHER_WORDS, at=SOME_START + 2 * A_MOMENT)
+    )
+
+    Scenario() \
+        .given(read := stand_up(LogsState(SOME_SERVICE, some_entries))) \
+        .when(lambda: read(SOME_SERVICE, SOME_START, SOME_END)) \
+        .then(the_answer_was(list(some_entries)))
+
+
+@pytest.mark.unit
+@EVERY_ADAPTER
 def test_both_ends_of_the_window_are_inside_it(stand_up: _StandsUp) -> None:
     the_first_inside = _an_entry(SOME_WORDS, at=SOME_START)
     the_last_inside = _an_entry(SOME_OTHER_WORDS, at=SOME_END)

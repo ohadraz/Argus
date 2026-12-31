@@ -10,6 +10,7 @@ refused.
 
 from __future__ import annotations
 
+import json
 from collections.abc import Callable
 from http import HTTPStatus
 from typing import Any
@@ -21,10 +22,12 @@ type Answers = Callable[[httpx2.Request], httpx2.Response]
 
 
 def a_service_answering(body: Any, status: HTTPStatus = HTTPStatus.OK) -> Answers:
-    """A service answering every read with `body` as JSON, at `status`."""
+    """A service answering every read with `body` as JSON, at `status`: escaped, as a
+    character the wire has no bytes for has to be."""
 
     def answer(_: httpx2.Request) -> httpx2.Response:
-        return httpx2.Response(status, json=body)
+        return httpx2.Response(status, content=json.dumps(body),
+                               headers={"Content-Type": "application/json"})
 
     return answer
 

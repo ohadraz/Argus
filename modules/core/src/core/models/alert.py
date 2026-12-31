@@ -6,6 +6,7 @@ from enum import IntEnum, StrEnum
 from pydantic import BaseModel, model_validator
 
 from core.models.reference import Reference
+from core.outside_text import SaidOutside
 
 
 class AlarmClaim(StrEnum):
@@ -53,12 +54,12 @@ class Alert(BaseModel):
     """
 
     service: str
-    alert_name: str
-    severity: str | None = None
+    alert_name: SaidOutside
+    severity: SaidOutside | None = None
     # The severity above as an order among the incidents waiting, read by the sender's
     # adapter, which knows its words. The word stays beside it for whoever reads one.
     urgency: Urgency = Urgency.UNSAID
-    summary: str | None = None
+    summary: SaidOutside | None = None
     started_at: datetime | None = None
     # When the incident began, according to whatever raised the alert - and
     # unset for almost every alert there is, which is the normal case rather

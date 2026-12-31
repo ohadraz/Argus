@@ -58,3 +58,18 @@ def test_a_report_through_argus_s_own_page_naming_a_platform_is_refused(platform
         .when(attempting(lambda: Report(by=DONT_CARE_PERSON, channel=ReportChannel.ARGUS_UI,
                                         platform=platform))) \
         .then(an_error_was_raised(ValidationError))
+
+
+@pytest.mark.unit
+def test_a_persons_note_is_kept_with_what_no_column_holds_replaced() -> None:
+    Scenario() \
+        .given(
+            report := Report(by="some person", channel=ReportChannel.ARGUS_UI,
+                             note="rolled it back \ud83d")
+        ) \
+        .when(
+            lambda: report.note
+        ) \
+        .then(
+            the_answer_was("rolled it back \N{REPLACEMENT CHARACTER}")
+        )

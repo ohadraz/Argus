@@ -7,6 +7,7 @@ JSON, so what comes back has to be what went.
 
 from __future__ import annotations
 
+import json
 from datetime import UTC, datetime, timedelta
 
 import pytest
@@ -48,6 +49,25 @@ def test_a_read_comes_back_from_json_as_it_went() -> None:
             the_answer_was(a_read),
             _its_one_entry_is_dated(the_second(a_moment_with_a_fraction))
         ))
+
+
+@pytest.mark.unit
+def test_an_entry_holding_what_no_column_keeps_can_be_sent_on_and_read_back() -> None:
+    # A null opens a log truncated while it was written, and half an emoji ends a line
+    # cut by a count of characters. Unreplaced, the answer cannot be encoded, or the event
+    # that keeps the read is refused, and the incident goes on without its logs.
+    dont_care_moment = datetime(2026, 9, 4, 22, 15, tzinfo=UTC)
+
+    Scenario() \
+        .given(
+            entry := DatedEntry(at=dont_care_moment, text="\x00INFO thank you \ud83d")
+        ) \
+        .when(
+            lambda: json.loads(entry.model_dump_json().encode())["text"]
+        ) \
+        .then(
+            the_answer_was("\N{REPLACEMENT CHARACTER}INFO thank you \N{REPLACEMENT CHARACTER}")
+        )
 
 
 def _its_one_entry_is_dated(expected: datetime) -> Assertion[LogsRead]:

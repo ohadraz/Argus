@@ -17,7 +17,7 @@ from datetime import datetime
 from enum import StrEnum
 from typing import Final, Literal, Protocol
 
-from core import UuidStr
+from core import SaidOutside, UuidStr
 from core.models import IncidentStatus, Reference
 from pydantic import BaseModel
 
@@ -84,8 +84,8 @@ class ThreadMessage(BaseModel):
     # to want something credited to them - an ending, or a lead the postmortem
     # reports. `None` until then, or where the platform could not say, when
     # their id stands in.
-    person_name: str | None = None
-    text: str
+    person_name: SaidOutside | None = None
+    text: SaidOutside
     # On the stack's clock, as every moment a wait is counted from is.
     written_at: datetime
     # What the intent reader understood it to mean, once it has. `None` until

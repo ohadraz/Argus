@@ -8,7 +8,7 @@ and what may not.
 from __future__ import annotations
 
 import pytest
-from argus_testkit import Assertion, Scenario, an_error_was_raised, attempting
+from argus_testkit import Assertion, Scenario, an_error_was_raised, attempting, the_answer_was
 from core.models.alert import AlarmClaim, Alert
 from core.models.reference import Reference
 from pydantic import ValidationError
@@ -186,6 +186,26 @@ def test_an_alert_keeps_every_name_its_sender_gave_the_incident() -> None:
         ) \
         .then(
             _the_references_were(some_references)
+        )
+
+
+@pytest.mark.unit
+def test_an_alerts_words_are_kept_with_what_no_column_holds_replaced() -> None:
+    # Its texts, and not its names: a service with a character replaced is another one.
+    a_null = "\x00"
+    in_its_place = "\N{REPLACEMENT CHARACTER}"
+
+    Scenario() \
+        .given(
+            alert := Alert(service=f"io-shop{a_null}", alert_name=f"High{a_null}",
+                           severity=f"crit{a_null}", summary=f"Errors rose{a_null}")
+        ) \
+        .when(
+            lambda: (alert.service, alert.alert_name, alert.severity, alert.summary)
+        ) \
+        .then(
+            the_answer_was((f"io-shop{a_null}", f"High{in_its_place}", f"crit{in_its_place}",
+                            f"Errors rose{in_its_place}"))
         )
 
 

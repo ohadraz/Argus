@@ -44,6 +44,10 @@ class LogSource(Protocol):
         An adapter that reads an entry's time out of its text hands the text on
         without it, so the time is said once, in `at`.
 
+        The text is handed over whatever characters are in it, one that could not be
+        sent on or stored among them: replacing those is the read tier's, so that no
+        adapter has to, and an entry is no failure for holding one.
+
         An entry with no time is handed over whatever the window is, since nobody
         can say it is outside it. Nothing at all means the service logged nothing in
         the window, and is never how a failure arrives.

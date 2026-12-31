@@ -70,6 +70,22 @@ def test_a_message_ingested_is_kept_in_the_incidents_record_as_written_and_when(
 
 
 @pytest.mark.component
+def test_a_message_holding_what_no_column_keeps_is_ingested_all_the_same(
+        a_clean_database: None) -> None:
+    # Refused by the database, a person's word that it is over is never heard.
+    incident_id = _an_incident()
+    in_its_place = "\N{REPLACEMENT CHARACTER}"
+
+    Scenario() \
+        .when(lambda: ingest_a_message(incident_id, SOME_MESSAGE, SOME_PERSON,
+                                       f"{SOME_WORDS}\x00", connect_from_env)) \
+        .then(all_of(
+            _it_reports(expected=True),
+            _the_incident_ingested(incident_id, [(SOME_PERSON, f"{SOME_WORDS}{in_its_place}")])
+        ))
+
+
+@pytest.mark.component
 def test_the_account_of_a_message_is_dated_when_the_message_was_written(
         a_clean_database: None) -> None:
     # One moment, kept twice: the wait counts from the record's, and the

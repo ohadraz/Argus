@@ -12,6 +12,7 @@ from __future__ import annotations
 from enum import StrEnum
 from typing import Self
 
+from core import SaidOutside
 from pydantic import BaseModel, model_validator
 
 
@@ -49,10 +50,10 @@ class Report(BaseModel):
     expected.
     """
 
-    by: str
+    by: SaidOutside
     channel: ReportChannel
     platform: str | None = None
-    note: str | None = None
+    note: SaidOutside | None = None
 
     @model_validator(mode="after")
     def _a_platform_exactly_where_one_was_used(self) -> Self:

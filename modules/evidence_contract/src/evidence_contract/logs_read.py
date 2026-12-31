@@ -5,7 +5,7 @@ from __future__ import annotations
 
 from typing import override
 
-from core import Moment, to_iso
+from core import Moment, SaidOutside, to_iso
 from pydantic import BaseModel, ConfigDict
 
 from evidence_contract.window import Window
@@ -26,7 +26,7 @@ class DatedEntry(BaseModel):
     model_config = ConfigDict(frozen=True)
 
     at: Moment
-    text: str
+    text: SaidOutside
 
     @override
     def __str__(self) -> str:
