@@ -199,7 +199,14 @@ def the_incident_asked_for(incident_id: str) -> str:
         raise HTTPException(status_code=404, detail=f"no incident {incident_id}") from not_an_id
 
 
+def the_incident_the_page_goes_on_after(before: str | None = None) -> str | None:
+    """The id in the address of an older page of the history, held to what an id in an
+    incident's own address is - or `None` in that of the newest."""
+    return the_incident_asked_for(before) if before is not None else None
+
+
 type TheIncidentAskedFor = Annotated[str, Depends(the_incident_asked_for)]
+type GoingOnAfter = Annotated[str | None, Depends(the_incident_the_page_goes_on_after)]
 type ReadingAtOneMoment = Annotated[Connections, Depends(a_moment_of)]
 # What everything that polls says the time by, so the page counts on Argus's
 # clock and not on the browser's: a stack may run its own faster.
@@ -386,7 +393,7 @@ def _what_is_happening(connections: Connections) -> _Happening:
 def history_page(request: Request,
                  connections: ReadingAtOneMoment,
                  clock: TheClock,
-                 before: UUID | None = None) -> HTMLResponse:
+                 before: GoingOnAfter) -> HTMLResponse:
     """The incidents Argus has been woken for, newest first and a page at a time:
     the newest, or those that go on after `before`.
 
@@ -413,14 +420,14 @@ def _the_history_in(template: str,
                     request: Request,
                     connections: Connections,
                     clock: Clock,
-                    before: UUID | None = None) -> HTMLResponse:
+                    before: str | None = None) -> HTMLResponse:
     """The history in the template given: the page, or the list its poll swaps
     in. One context for both, so what the page says its poll says too.
 
     Only the newest page asks again. An older one gains no incident, and what the
     poll answers with is the newest, which would take its place."""
     with connections() as work:
-        history = reads.read_history(work, str(before) if before is not None else None)
+        history = reads.read_history(work, before)
 
     return templates.TemplateResponse(
         request,

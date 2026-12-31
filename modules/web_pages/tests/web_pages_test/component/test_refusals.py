@@ -179,9 +179,11 @@ def test_whoever_posts_is_refused_in_json_whatever_it_says_it_accepts() -> None:
     ("GET", "/incidents/{}/postmortem"),
     ("GET", "/incidents/{}/postmortem.pdf"),
     ("GET", "/incidents/{}/synopsis.pdf"),
+    ("GET", "/history?before={}"),
     ("POST", "/incidents/{}/withdraw"),
     ("POST", "/incidents/{}/resolve")
-], ids=["page", "walk", "postmortem", "postmortem-pdf", "synopsis-pdf", "withdraw", "resolve"])
+], ids=["page", "walk", "postmortem", "postmortem-pdf", "synopsis-pdf", "older-history",
+        "withdraw", "resolve"])
 def test_there_is_no_incident_by_part_of_an_id(method: str, address: str) -> None:
     Scenario() \
         .given() \
