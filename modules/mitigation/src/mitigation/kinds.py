@@ -991,19 +991,17 @@ class PinToAcceleratorKind(
         return f"hold [{action.service}]'s pods to [{action.accelerator}]"
 
     def arrival(self, action: PinToAccelerator, rollouts: RolloutReader, /) -> HasArrived:
-        """Nothing to wait for: a pin to a card is in force once the platform holds
-        the selector, with no count of replicas to reach - the pods moving off the
-        card is what the rule that paged is watched for."""
-        return an_action_in_force_at_once
+        """Whether every pod has been replaced and is available.
+
+        The card is named in the pod template, so holding the deployment to one
+        replaces them all, and until it has the old ones go on serving from the card
+        they were on.
+        """
+        return partial(_how_the_pods_are_being_replaced, rollouts, action.service)
 
     def put_back_arrival(self, descriptor: AcceleratorPinUndo, rollouts: RolloutReader, /
                          ) -> HasArrived:
-        """Whether every pod has been replaced and is available.
-
-        The card is named in the pod template, so putting it back replaces them all -
-        and where the change itself is watched for by the rule that paged, nothing
-        watches its put-back.
-        """
+        """The pin's own count: putting the card back replaces every pod too."""
         return partial(_how_the_pods_are_being_replaced, rollouts, descriptor.service)
 
     def put_back_as(self, descriptor: AcceleratorPinUndo, /) -> str:
@@ -1197,9 +1195,9 @@ def arrival_of(action: Action,
     same thing - every one of them says its reason on its `arrival` - unless the service
     holds its flags for a while, which `kinds` is told (`kind_of_where_a_flag_takes`).
     Those that replace a Deployment's pods or change its size wait on different counts -
-    every replica being a new one, for a rollback and a restart, and the replicas asked
-    for existing, for a scale-out - which is why this dispatches rather than handing one
-    check to every kind. A single check would
+    every replica being a new one, for a rollback, a restart and a pin to a card, and the
+    replicas asked for existing, for a scale-out - which is why this dispatches rather
+    than handing one check to every kind. A single check would
     either make the rest wait for a rollout nobody started, or let these be judged on
     minutes their change was not in force for.
 

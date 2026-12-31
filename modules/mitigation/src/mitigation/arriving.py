@@ -46,8 +46,8 @@ class Arrival(StrEnum):
     stopped part way never converges, so a loop holding only "arrived or not"
     would spend the whole of that time to say what the platform said at the
     start. A failed Deployment ends the wait for any change made; a pause ends only
-    one for pods to be replaced - a rollback's, a restart's - because the platform
-    goes on scaling a paused Deployment.
+    one for pods to be replaced - a rollback's, a restart's, a pin's to a card -
+    because the platform goes on scaling a paused Deployment.
 
     Whether the platform has looked at the change yet is asked first, because until
     it has, everything else it reports is of the rollout before. Then the counts: a
