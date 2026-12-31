@@ -9,7 +9,6 @@ from datetime import datetime
 from functools import partial
 from typing import Any, Final, Protocol, assert_never
 
-from core import said_in_its_words
 from incident_events import (
     ActionTaken,
     Actor,
@@ -20,7 +19,6 @@ from incident_events import (
 from mitigation_contract import (
     Action,
     ActionProgress,
-    ChangeFound,
     ClaimedAction,
     Made,
     NotMade,
@@ -54,6 +52,7 @@ from mitigation.attempt_steps import (
 )
 from mitigation.autonomy import Admitted
 from mitigation.kinds import performed_as_recorded
+from mitigation.still_standing import whether_it_still_stands, why_it_is_a_person_s
 from mitigation.trying import NobodyCanSay, stopped_before_it_was_taken
 
 logger = logging.getLogger(__name__)
@@ -70,13 +69,7 @@ _A_CHANGE_MADE_AND_NEVER_RECORDED: Final = (
 _A_CHANGE_NOBODY_CAN_ACCOUNT_FOR: Final = (
     "an earlier attempt claimed this action and nothing can say whether it was carried out"
 )
-_CHANGED_SINCE_IT_WAS_MADE: Final = (
-    "an earlier attempt carried out this action, and it has been changed since"
-)
-_NOBODY_CAN_SAY_IT_STILL_STANDS: Final = (
-    "an earlier attempt carried out this action, and nothing can say whether it still "
-    "stands as it was left"
-)
+_AN_EARLIER_ATTEMPT_CARRIED_IT_OUT: Final = "an earlier attempt carried out this action"
 _THE_METRICS_NO_LONGER_REACH_BACK: Final = (
     "the metrics kept no longer reach back to when the incident began, so whether the "
     "change helped cannot be judged"
@@ -313,13 +306,14 @@ def _the_claim_resumed(attempt: AttemptFor,
                                         untold=announcement.untold)
 
         if isinstance(answer, Made):
-            return _the_found_made_carried_on(attempt, claimed, answer, resumption)
+            return _the_found_made_carried_on(attempt, claimed, planned, answer, resumption)
 
         return _the_claim_taken(attempt, claimed, planned, answer, resumption)
 
 
 def _the_found_made_carried_on(attempt: AttemptFor,
                                claimed: ClaimedAction,
+                               planned: Planned[Any],
                                made: Made[Any],
                                resumption: Resumption) -> AttemptAnswer:
     """A claimed change found made: moved on to made, dated by when the estate
@@ -333,8 +327,8 @@ def _the_found_made_carried_on(attempt: AttemptFor,
                                        undo_descriptor=made.descriptor,
                                        performed_at=made.made_at, acted_at=acted_at)
 
-    return _the_change_watched(attempt, made.descriptor, acted_at, claimed.claimed_at,
-                               resumption, untold=announced.untold)
+    return _the_change_watched(attempt, planned, made.descriptor, acted_at,
+                               claimed.claimed_at, resumption, untold=announced.untold)
 
 
 def _the_claim_taken(attempt: AttemptFor,
@@ -452,36 +446,23 @@ def _the_change_made_resumed(attempt: AttemptFor,
         return _the_resumed_attempt_stops(_A_CHANGE_MADE_AND_NEVER_RECORDED)
 
     with resumption.acting_for(claimed.action_id):
-        found = _whether_it_still_stands(attempt, claimed.planned, descriptor, resumption)
+        a_person_s_because = why_it_is_a_person_s(whether_it_still_stands(
+            resumption.estate.still_argus_s, claimed.planned, descriptor,
+            logged_with={"hypothesis_id": attempt.hypothesis.id}
+        ))
 
-        if found.still_argus_s is not True:
-            return _the_resumed_attempt_stops(_said_with_what_was_found(
-                _CHANGED_SINCE_IT_WAS_MADE if found.still_argus_s is False
-                else _NOBODY_CAN_SAY_IT_STILL_STANDS,
-                found.found
-            ))
+        if a_person_s_because is not None:
+            return _the_resumed_attempt_stops(
+                f"{_AN_EARLIER_ATTEMPT_CARRIED_IT_OUT}, and {a_person_s_because}"
+            )
 
-        return _the_change_watched(attempt, descriptor, _when_it_was_made(claimed),
-                                   claimed.claimed_at, resumption, untold=None)
-
-
-def _whether_it_still_stands(attempt: AttemptFor,
-                             planned: Planned[Any] | None,
-                             descriptor: UndoDescriptor,
-                             resumption: Resumption) -> ChangeFound:
-    """The estate's answer to whether a change made is still as Argus left it -
-    or, where the read itself failed, nobody can say, in its own words. A lost
-    run raises: the incident is another claim's walk."""
-    try:
-        return resumption.estate.still_argus_s(planned, descriptor)
-    except Exception as error:
-        logger.warning("whether a resumed change still stands could not be read",
-                       exc_info=True, extra={"hypothesis_id": attempt.hypothesis.id})
-
-        return ChangeFound(still_argus_s=None, found=said_in_its_words(error))
+        return _the_change_watched(attempt, claimed.planned, descriptor,
+                                   _when_it_was_made(claimed), claimed.claimed_at,
+                                   resumption, untold=None)
 
 
 def _the_change_watched(attempt: AttemptFor,
+                        planned: Planned[Any] | None,
                         descriptor: UndoDescriptor,
                         acted_at: datetime | None,
                         acted_from: datetime,
@@ -513,6 +494,7 @@ def _the_change_watched(attempt: AttemptFor,
             resumption.publisher)
     result = resumption.estate.watch(
         attempt.action,
+        planned,
         performed_as_recorded(attempt.action, descriptor),
         acted_from=acted_from,
         waiting_on=what_the_wait_is_handed(attempt, resumption.still_wanted),
@@ -623,11 +605,6 @@ def _the_metrics_reach_back(attempt: AttemptFor, resumption: Resumption) -> bool
     began = _when_the_incident_began(attempt)
 
     return began is None or resumption.now() - began <= resumption.estate.metrics_window
-
-
-def _said_with_what_was_found(said: str, found: str | None) -> str:
-    """`said`, and what the estate's read found where it said anything."""
-    return said if found is None else f"{said}: {found}"
 
 
 def _the_resumed_attempt_stops(why: str) -> HandedOver:

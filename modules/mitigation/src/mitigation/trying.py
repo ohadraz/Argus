@@ -14,7 +14,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime
 from functools import partial
-from typing import Any, Protocol, TypeIs, assert_never
+from typing import Any, Final, Protocol, TypeIs, assert_never
 
 from anomaly import AnomalyThresholds
 from core import Now, Sleep, said_in_its_words, sleep_on_the_clock, utc_now
@@ -33,6 +33,7 @@ from mitigation_contract import (
     Planned,
     UndoDescriptor,
     changes_something_persistent,
+    whose_sync_is_stopped_for,
 )
 
 from mitigation.actions import (
@@ -54,6 +55,7 @@ from mitigation.kinds import (
     still_argus_s,
 )
 from mitigation.settings import MitigationSettings
+from mitigation.still_standing import whether_it_still_stands, why_it_is_a_person_s
 from mitigation.tier_ports import MetricsFetcher, PerformingWrites, RuleReader
 from mitigation.watching import Settled, what_watching_the_service_settled
 
@@ -74,6 +76,10 @@ type ChangeMade = Callable[[UndoDescriptor | None], None]
 # to say so. Not told for a refutation with nothing to put back, nor for any
 # other verdict.
 type PutBackOwed = Callable[[str], None]
+
+# The verdicts that say what the change did, and so may be drawn only on a change
+# known to have stood through the wait. The others judged nothing.
+_JUDGES_THE_CHANGE: Final = frozenset({Verdict.CONFIRMED, Verdict.REFUTED})
 
 # What a refuted change says of its put-back where a person ended the incident
 # after the watch refuted it and before it could be put back.
@@ -391,8 +397,8 @@ class Mitigator:
         # the action's failure to happen - the change is made by now.
         change_made(performed.undo_descriptor)
 
-        return self.watch(action, performed, acted_from=acted_from, waiting_on=waiting_on,
-                          put_back_owed=put_back_owed)
+        return self.watch(action, plan, performed, acted_from=acted_from,
+                          waiting_on=waiting_on, put_back_owed=put_back_owed)
 
     def plan(self, action: Action, /) -> Planned[Any] | Outcome | None:
         """The change `action` will make, worked out by the write tier before the
@@ -425,6 +431,7 @@ class Mitigator:
 
     def watch(self,
               action: Action,
+              plan: Planned[Any] | None,
               performed: Performed,
               /,
               *,
@@ -441,6 +448,13 @@ class Mitigator:
         `acted_from` matters most here: a resumed walk begins watching minutes
         after the write, so the moment it begins is no date for the action at
         all.
+
+        A change that would be judged is asked after first: whether it is still
+        as Argus left it, from the `plan` it was made on. One somebody changed
+        during the wait, or nobody can say still stands, is handed over with what
+        was found, neither judged nor put back - the minutes that were read are
+        not that change's alone. An action that left nothing to ask after is
+        judged on what the watch found.
 
         A refutation that left something to put back is told to `put_back_owed`
         with what the watch found, *before* anything else is done about it, so a
@@ -471,6 +485,19 @@ class Mitigator:
         )
 
         verdict = settled.verdict
+
+        if verdict in _JUDGES_THE_CHANGE and performed.undo_descriptor is not None:
+            found = whether_it_still_stands(
+                self.still_argus_s, plan, performed.undo_descriptor,
+                logged_with={"action_type": action.action_type}
+            )
+            a_person_s_because = why_it_is_a_person_s(found)
+
+            if a_person_s_because is not None:
+                return _no_longer_argus_s_alone(
+                    performed, settled.because, a_person_s_because,
+                    changed_since=found.still_argus_s is False
+                )
 
         # Every verdict the watching reaches by name, so the put-back is reached by a
         # refutation alone, and a verdict it reaches later is a type error here
@@ -650,9 +677,9 @@ class Mitigator:
                       descriptor: UndoDescriptor,
                       /) -> ChangeFound:
         """Whether the change `descriptor` records, made from `planned`, is still
-        as Argus left it (`mitigation.kinds.still_argus_s`) - what a walk resumed
-        after the worker that made the change died asks before it watches it.
-        Writes nothing."""
+        as Argus left it (`mitigation.kinds.still_argus_s`) - what is asked before
+        a verdict is drawn on it, and by a walk resumed after the worker that made
+        the change died before it watches it. Writes nothing."""
         return still_argus_s(planned, descriptor, writes=self.writes,
                              undoing_kinds=self.undoing_kinds)
 
@@ -673,6 +700,37 @@ def stopped_before_it_was_taken() -> Outcome:
         undo_descriptor=None,
         judged=False,
         performed=False
+    )
+
+
+def _no_longer_argus_s_alone(performed: Performed,
+                             because: str,
+                             why: str,
+                             *,
+                             changed_since: bool) -> Outcome:
+    """What a watched change comes to where it is not known to have stood through the
+    wait: escalated without a verdict, `because` being what the watch found and
+    `why` what stops it being put down to this change.
+
+    Nothing is put back, and the way back is kept. One changed since is recorded as
+    left as found, unless Argus stopped a sync to make it: whether that is still
+    stopped was not asked, so it stays open for a withdrawal to ask, as does one
+    nobody could say still stands.
+    """
+    nothing_else_is_left = whose_sync_is_stopped_for(performed.undo_descriptor) is None
+    left_as_found = changed_since and nothing_else_is_left
+
+    logger.warning("a watched change is not known to stand as it was left")
+
+    return Outcome(
+        verdict=Verdict.ESCALATED,
+        left_behind_known=True,
+        detail=f"{performed.said}, but {why} - when the wait ended, {because}",
+        undo_descriptor=performed.undo_descriptor,
+        judged=False,
+        performed=True,
+        undone=Undone.LEFT_AS_FOUND if left_as_found else None,
+        undone_detail=why if left_as_found else None
     )
 
 

@@ -126,6 +126,9 @@ _A_MINUTE_IN_SECONDS = int(_A_MINUTE.total_seconds())
 # service, a rule or a rollout could not be read, how a kind usually puts a
 # change back, and what an undo found.
 DONT_CARE_WHAT_IT_DID = "dont care what it did"
+SOME_THING_IT_DID = "set flag [some-flag] OFF"
+WHAT_THE_WATCH_FOUND = "the service was back at its own level"
+WHAT_THE_READ_FOUND = "some-account set it at 14:05"
 DONT_CARE_REFUSAL = "dont care why it refused"
 
 DONT_CARE_HOW_IT_IS_PUT_BACK = "to dont care"
@@ -1817,6 +1820,7 @@ def test_a_resumed_watch_does_not_take_rows_restored_before_the_write_answered_a
         ) \
         .when(lambda: _a_mitigator(watch_the_service=watch).watch(
             an_action_setting(DONT_CARE_FLAG, enabled=True),
+            a_plan_of(an_undo_descriptor_for(DONT_CARE_FLAG)),
             Performed(said=DONT_CARE_WHAT_IT_DID,
                       undo_descriptor=an_undo_descriptor_for(DONT_CARE_FLAG)),
             acted_from=_CLAIMED_AT,
@@ -1996,6 +2000,7 @@ def _a_kind_putting_it_back_as(ending: str) -> MagicMock:
     """A kind that ends the sentence of a change put back with these words."""
     kind: MagicMock = create_autospec(UndoableKind, instance=True)
     kind.put_back_as.return_value = ending
+    kind.still_argus_s.return_value = ChangeFound(still_argus_s=True)
 
     return kind
 
@@ -3216,6 +3221,7 @@ def test_a_change_already_made_is_watched_and_judged_as_one_just_made_is() -> No
         ) \
         .when(lambda: _a_mitigator(watch_the_service=_a_watch_settling(Verdict.CONFIRMED)).watch(
             an_action_setting(DONT_CARE_FLAG, enabled=True),
+            a_plan_of(the_change_made),
             Performed(said=DONT_CARE_WHAT_IT_DID, undo_descriptor=the_change_made),
             acted_from=_CLAIMED_AT,
             waiting_on=_an_incident_waited_on(),
@@ -3224,6 +3230,105 @@ def test_a_change_already_made_is_watched_and_judged_as_one_just_made_is() -> No
         .then(
             the_verdict_is(Verdict.CONFIRMED)
         )
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("judged", [Verdict.CONFIRMED, Verdict.REFUTED])
+@pytest.mark.parametrize(
+    ("found", "said", "became"),
+    [
+        pytest.param(ChangeFound(still_argus_s=False, found=WHAT_THE_READ_FOUND),
+                     "it has been changed since", Undone.LEFT_AS_FOUND, id="changed-since"),
+        pytest.param(ChangeFound(still_argus_s=None, found=WHAT_THE_READ_FOUND),
+                     "nothing can say whether it still stands as it was left", None,
+                     id="nobody-can-say")
+    ]
+)
+def test_a_change_not_known_to_have_stood_through_the_wait_is_a_person_s_and_not_judged(
+    judged: _Settles,
+    found: ChangeFound,
+    said: str,
+    became: Undone | None
+) -> None:
+    # A flag a person switched back during the wait: the minutes read after are
+    # theirs as much as Argus's, so neither a recovery nor its want is put down to
+    # the change. Nothing is put back, and the way back is kept for a withdrawal.
+    owed: list[tuple[str, str | None]] = []
+
+    Scenario() \
+        .given(
+            the_change_made := an_undo_descriptor_for(DONT_CARE_FLAG),
+            asking := _a_flag_s_check_answering(found),
+            the_plan := a_plan_of(the_change_made),
+            undo := an_undo_nobody_calls()
+        ) \
+        .when(lambda: _a_mitigator(
+            writes=the_writes(flag_still_argus_s=asking),
+            undo=undo,
+            kinds=_every_action_is(_a_kind_that_did(SOME_THING_IT_DID, the_change_made)),
+            watch_the_service=_a_watch_settling(judged, because=WHAT_THE_WATCH_FOUND)
+        ).take(
+            an_admission_of(an_action_setting(DONT_CARE_FLAG, enabled=True)),
+            **_asked_with(plan=the_plan,
+                          put_back_owed=_each_put_back_owed_kept_in(owed))
+        )) \
+        .then(all_of(
+            _the_write_was_handed(asking, the_plan, the_change_made),
+            the_verdict_is(Verdict.ESCALATED),
+            _it_says_nothing_was_judged(),
+            _it_says_it_was_performed(expected=True),
+            _the_undo_carried_is(the_change_made),
+            _nothing_was_put_back_through(undo),
+            _it_happened_in_order(owed, []),
+            _the_detail_is(f"{SOME_THING_IT_DID}, but {said}: {WHAT_THE_READ_FOUND} - when "
+                           f"the wait ended, {WHAT_THE_WATCH_FOUND}"),
+            _it_became(became)
+        ))
+
+
+@pytest.mark.unit
+def test_a_change_overtaken_beside_a_stopped_sync_is_left_open_for_a_withdrawal() -> None:
+    # Left as found says nothing of Argus's is left beside it, and a sync it stopped
+    # may still be: nobody asked, so the row does not say.
+    Scenario() \
+        .given(
+            asking := a_call_answering(ROLLBACKS, ChangeFound(still_argus_s=False))
+        ) \
+        .when(lambda: _a_mitigator(
+            writes=the_writes(still_argus_s=asking),
+            kinds=_every_action_is(_a_kind_that_did(DONT_CARE_WHAT_IT_DID,
+                                                    WHAT_THE_ROLLBACK_LEFT)),
+            watch_the_service=_a_watch_settling(Verdict.CONFIRMED)
+        ).take(
+            an_admission_of(an_action_setting(DONT_CARE_FLAG, enabled=True)),
+            **_asked_with()
+        )) \
+        .then(all_of(
+            the_verdict_is(Verdict.ESCALATED),
+            _it_became(None)
+        ))
+
+
+@pytest.mark.unit
+def test_a_wait_that_judged_nothing_asks_nothing_of_the_change() -> None:
+    # A person ended the incident: the withdrawal asks whose the change is.
+    Scenario() \
+        .given(
+            asking := _a_flag_s_check_answering(ChangeFound(still_argus_s=False))
+        ) \
+        .when(lambda: _a_mitigator(
+            writes=the_writes(flag_still_argus_s=asking),
+            kinds=_every_action_is(_a_kind_that_did(DONT_CARE_WHAT_IT_DID,
+                                                    an_undo_descriptor_for(DONT_CARE_FLAG))),
+            watch_the_service=_a_watch_settling(Verdict.STOPPED)
+        ).take(
+            an_admission_of(an_action_setting(DONT_CARE_FLAG, enabled=True)),
+            **_asked_with()
+        )) \
+        .then(all_of(
+            the_verdict_is(Verdict.STOPPED),
+            _it_was_never_asked(asking)
+        ))
 
 
 @pytest.mark.unit
@@ -3392,6 +3497,31 @@ def _the_detail_is(expected: str) -> Assertion[Outcome]:
     def assertion(outcome: Outcome) -> bool:
         if outcome.detail != expected:
             raise AssertionError(f"Expected the detail [{expected}], got [{outcome.detail}].")
+
+        return True
+
+    return assertion
+
+
+def _it_was_never_asked(asking: MagicMock) -> Assertion[Outcome]:
+    def assertion(dont_care_outcome: Outcome) -> bool:
+        if asking.called:
+            raise AssertionError(
+                f"Expected the write tier never asked, and it was {asking.call_args_list}."
+            )
+
+        return True
+
+    return assertion
+
+
+def _it_became(expected: Undone | None) -> Assertion[Outcome]:
+    """What the outcome records as having become of the change."""
+    def assertion(outcome: Outcome) -> bool:
+        if outcome.undone != expected:
+            raise AssertionError(
+                f"Expected the change recorded as [{expected}], got [{outcome.undone}]."
+            )
 
         return True
 

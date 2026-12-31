@@ -266,7 +266,8 @@ an undo that overwrote somebody there would be discovered later or not at all.
   provider reports it
 
 #### Scenario: A confirmed action is left in place
-- **GIVEN** a flag was changed and the service recovered
+- **GIVEN** a flag was changed and the service recovered, with the flag still as
+  Argus set it
 - **WHEN** the verdict is formed
 - **THEN** the flag keeps the state the action put it in
 

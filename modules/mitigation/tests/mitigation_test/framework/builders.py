@@ -3,7 +3,7 @@ from __future__ import annotations
 from collections.abc import Callable, Sequence
 from datetime import UTC, datetime, timedelta
 from functools import partial
-from typing import Any
+from typing import Any, cast
 from unittest.mock import MagicMock, create_autospec
 
 import pytest
@@ -19,6 +19,7 @@ from mitigation.trying import UndoChange
 from mitigation_contract import (
     FLAG_CHANGES,
     CacheEntriesDiscarded,
+    ChangeFound,
     FlagUndo,
     OnAFlag,
     Planned,
@@ -517,8 +518,21 @@ def the_writes(**calls: Callable[..., Any]) -> MagicMock:
     they are asked with, so a stand-in for one is built for a row
     (`a_call_answering`), and refuses to be asked through any other: a case that
     quietly performed the wrong kind of action fails on that call.
+
+    Whether a change still stands is the one question answered though nobody named
+    it, as still Argus's: it is asked before every verdict, and that answer is the
+    one under which the verdict is drawn, so a case about a verdict need not name it.
     """
-    return _asked_through(create_autospec(PerformingWrites, instance=True), calls)
+    still_stands = ChangeFound(still_argus_s=True)
+    answered_though_nobody_named_them: dict[str, Callable[..., Any]] = {
+        "still_argus_s": create_autospec(PerformingWrites, instance=True).still_argus_s,
+        "flag_still_argus_s": create_autospec(PerformingWrites, instance=True).flag_still_argus_s
+    }
+    for asked in answered_though_nobody_named_them.values():
+        cast(MagicMock, asked).return_value = still_stands
+
+    return _asked_through(create_autospec(PerformingWrites, instance=True),
+                          answered_though_nobody_named_them | calls)
 
 
 def the_way_back(**calls: Callable[..., Any]) -> MagicMock:

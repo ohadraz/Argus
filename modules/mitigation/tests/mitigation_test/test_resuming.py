@@ -1212,13 +1212,16 @@ def _it_was_asked_whether_made_on(action: Action,
 
 def _the_change_was_watched_as(action: Action,
                                performed: Performed,
-                               estate: Resuming) -> Assertion[AttemptAnswer]:
+                               estate: Resuming,
+                               *,
+                               made_on: Planned[Any] | None) -> Assertion[AttemptAnswer]:
     def assertion(dont_care_answer: AttemptAnswer) -> bool:
         watched = [call.args for call in mocked(estate.watch).call_args_list]
 
-        if watched != [(action, performed)]:
+        if watched != [(action, made_on, performed)]:
             raise AssertionError(
-                f"Expected [{action}] watched once as [{performed}], got {watched}."
+                f"Expected [{action}], made on [{made_on}], watched once as [{performed}], "
+                f"got {watched}."
             )
 
         return True
@@ -1847,7 +1850,7 @@ def test_a_claimed_change_found_made_is_watched_in_the_words_it_was_made_with(
             _the_change_was_watched_as(an_action,
                                        Performed(said=WHAT_THE_REVERT_SAID,
                                                  undo_descriptor=THE_WAY_BACK_THE_ROW_KEPT),
-                                       estate),
+                                       estate, made_on=an_earlier_claim.planned),
             the_action_row_records_the_outcome(Verdict.CONFIRMED, ledger),
             the_verdict_reached_is(Verdict.CONFIRMED)
         ))
@@ -2681,7 +2684,7 @@ def test_a_change_told_as_made_and_still_argus_s_is_watched_and_recorded(
             _the_change_was_watched_as(an_action,
                                        Performed(said=WHAT_THE_REVERT_SAID,
                                                  undo_descriptor=THE_WAY_BACK_THE_ROW_KEPT),
-                                       estate),
+                                       estate, made_on=an_earlier_claim.planned),
             the_action_was_not_taken(take),
             the_action_row_records_the_outcome(Verdict.REFUTED, ledger),
             the_verdict_reached_is(Verdict.REFUTED),
@@ -2946,8 +2949,8 @@ def test_a_change_told_as_made_whose_read_failed_is_logged_with_its_hypothesis(
             refused=None
         )) \
         .then(
-            one_record_was_logged(caplog, "mitigation.resuming", logging.WARNING,
-                                  "whether a resumed change still stands could not be read",
+            one_record_was_logged(caplog, "mitigation.still_standing", logging.WARNING,
+                                  "whether a change still stands could not be read",
                                   values={"hypothesis_id": an_attempt.hypothesis.id},
                                   failure=RuntimeError)
         )
@@ -3397,7 +3400,7 @@ def test_a_change_told_as_made_is_watched_while_the_metrics_reach_back_to_the_ve
         .then(_the_change_was_watched_as(
             an_action_with_an_undo_descriptor(),
             Performed(said=WHAT_THE_REVERT_SAID, undo_descriptor=THE_WAY_BACK_THE_ROW_KEPT),
-            estate))
+            estate, made_on=an_earlier_claim.planned))
 
 
 @pytest.mark.unit
@@ -3506,4 +3509,4 @@ def test_a_change_told_as_made_of_an_incident_nothing_dates_is_watched(
         .then(_the_change_was_watched_as(
             an_action_with_an_undo_descriptor(),
             Performed(said=WHAT_THE_REVERT_SAID, undo_descriptor=THE_WAY_BACK_THE_ROW_KEPT),
-            estate))
+            estate, made_on=an_earlier_claim.planned))

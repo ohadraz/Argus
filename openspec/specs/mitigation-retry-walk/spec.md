@@ -17,7 +17,7 @@ When a mitigation is refuted and an untried candidate that names a cause remains
 - **THEN** no further candidate is tried, the incident is mitigated, and the walk goes on to Code-Fix
 
 ### Requirement: The undo is confirmed before the next attempt begins
-Before taking an action for the next candidate, the system SHALL verify that the refuted action's undo actually took effect, by reading the changed state back from the provider that holds it. An undo whose subject's state cannot be established, or that leaves standing a reconciliation Argus suspended because somebody else has since changed the subject, SHALL escalate the incident at once, and no further action SHALL be taken. A subject somebody else has changed since Argus set it SHALL be left as found - it is no longer Argus's to restore, whatever it holds now - and the attempt SHALL stand refuted, with the walk going on.
+Before taking an action for the next candidate, the system SHALL verify that the refuted action's undo actually took effect, by reading the changed state back from the provider that holds it. An undo whose subject's state cannot be established, or that leaves standing a reconciliation Argus suspended because somebody else has since changed the subject, SHALL escalate the incident at once, and no further action SHALL be taken. A subject found, by the undo itself, to have been changed by somebody else since the attempt was refuted SHALL be left as found - it is no longer Argus's to restore, whatever it holds now - and the attempt SHALL stand refuted, with the walk going on.
 
 #### Scenario: A confirmed undo lets the walk continue
 - **GIVEN** a refuted action whose flag has been put back
@@ -30,9 +30,27 @@ Before taking an action for the next candidate, the system SHALL verify that the
 - **THEN** the incident escalates, the timeline records that the undo could not be confirmed, and no action is taken for any further candidate
 
 #### Scenario: A subject somebody else changed is left as found
-- **GIVEN** a refuted action whose subject was changed by somebody else since
-- **WHEN** the provider reports that change
+- **GIVEN** a refuted action whose subject was changed by somebody else after the attempt was refuted
+- **WHEN** the undo asks and the provider reports that change
 - **THEN** the subject is left as found, the attempt stands refuted, and the walk proceeds to the next candidate
+
+### Requirement: A verdict is drawn only on a change that stood through the wait
+Before an attempt is confirmed or refuted, the system SHALL ask the write tier whether the change is still as Argus left it, by the rule a resumed walk asks it by, and whether or not the walk was interrupted. Where the change has been changed since, or nobody can say whether it still stands, the minutes read are not that change's alone to answer for: the attempt SHALL be left without a verdict, nothing SHALL be put back, and the incident SHALL escalate at once, saying which of the two it was, what was found, and what the service was doing when the wait ended. An action that leaves nothing to put back leaves nothing to ask after, and SHALL be judged on the wait alone.
+
+#### Scenario: A flag a person switched back during the wait
+- **GIVEN** a flag Argus changed, which a person switched back while the service was watched
+- **WHEN** the wait ends with the service recovered, or with it still failing
+- **THEN** the attempt is neither confirmed nor refuted, the flag is left as the person set it, no further candidate is tried, and the incident escalates saying that it was changed since, with what was found
+
+#### Scenario: Nobody can say whether the change still stands
+- **GIVEN** a change that was watched, and a provider that does not answer when asked whether it still stands
+- **WHEN** the wait ends
+- **THEN** the attempt is left without a verdict, nothing is put back, and the incident escalates saying that nothing can say whether the change still stands
+
+#### Scenario: The same change on a walk that was interrupted
+- **GIVEN** a change made by a worker that stopped during the wait, and changed by a person since
+- **WHEN** another worker resumes the attempt, or finishes watching it
+- **THEN** the incident escalates on the same terms
 
 ### Requirement: A rejected candidate is skipped, not fatal
 When the tier gate rejects the action proposed for a candidate - because no action was proposed, because its kind is not one of the generic mitigations or it is addressed to a service outside the estate Argus may touch, or because this incident has already applied it to its subject as often as configured - the system SHALL record the rejection, post it for a human, and continue to the next candidate. Where no candidate remains, the walk SHALL escalate, with no further round and no Code-Fix, if a platform an action needed did not answer; it SHALL otherwise investigate again if an attempt was refuted since the latest round began and rounds remain; it SHALL otherwise escalate, with no Code-Fix, if nothing was tried and every candidate that names a cause was refused for a record nobody could read; and SHALL otherwise go on to Code-Fix, the incident escalating once Code-Fix has run. Five refusals SHALL end the mitigation phase whatever candidates remain: the two that say no mitigation answers the candidate's mode, below, and the three that leave a recommendation and go on to Code-Fix - the one that says nothing could confirm any action on the incident, the one that says the metrics could not be read, so nothing says whether anything could, and the one that says the service came back before the action was taken.

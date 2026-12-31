@@ -138,6 +138,8 @@ class WatchWhatWasPerformed(Protocol):
     watch refutes it (`Mitigator.watch`) - `TakeAction` from the moment its write
     landed, for a change an earlier worker made.
 
+    `plan` is what the change was made on, `None` where its claim kept none:
+    whether it still stands is asked before a verdict is drawn on it.
     Keyword-only after the change, for `TakeAction`'s reasons. `acted_from` is
     `TakeAction`'s too: when the earlier worker's claim was written, never when
     this attempt begins watching, which is minutes after the write was sent.
@@ -145,6 +147,7 @@ class WatchWhatWasPerformed(Protocol):
 
     def __call__(self,
                  action: Action,
+                 plan: Planned[Any] | None,
                  performed: Performed,
                  /,
                  *,
