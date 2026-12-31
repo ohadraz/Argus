@@ -3,7 +3,7 @@
 Behind the Mitigator's one public name, `strategies.py` says which action answers which
 cause, `actions.py` chooses one without touching anything, `trying.py` performs one and
 acts on what the service did (`Mitigator`), `watching.py` waits to see what the service
-did, and `kinds.py` holds what differs between kinds of action - what each asks for, the
+did, and `kinds` holds what differs between kinds of action - what each asks for, the
 words, the wait and the way back. The split follows §13's gate: the Orchestrator has to
 be able to reach the choice without reaching the write.
 

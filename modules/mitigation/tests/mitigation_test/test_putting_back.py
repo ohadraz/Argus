@@ -1,7 +1,8 @@
 """A refuted change's put-back is waited for before anything is tried after it.
 
 What an attempt answers with around the wait, live or resumed. The looks themselves are
-`test_arriving.py`'s, and when each kind's put-back is in force `test_kinds.py`'s.
+`test_arriving.py`'s, and when each kind's put-back is in force
+`kinds/test_choosing.py`'s.
 """
 
 from __future__ import annotations

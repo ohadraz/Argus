@@ -5,7 +5,7 @@ plan and nobody who can say whether it was carried out. The plan is what the
 estate is asked with, and never what is put back: handed to a put-back, the plan
 of a change that never landed turns back on a sync somebody else switched off.
 
-What a put-back does once it is asked for is the kinds' (`test_kinds.py`). Here
+What a put-back does once it is asked for is the kinds' (the suites in `kinds`). Here
 it is which one is asked for, on which record, and what is said of it where the
 kind's own words would claim a change nobody made.
 """

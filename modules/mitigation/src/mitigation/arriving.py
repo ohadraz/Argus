@@ -4,7 +4,7 @@ A change made and a change put back are waited for alike, and each caller says w
 the ending means for it - `watching.py` for the change an attempt is judging,
 `putting_back.py` for a refuted one put back. What a look answers (`Arrival`), and what
 is asked for one (`HasArrived`), are here too; which one a kind of action waits for is
-`kinds.py`'s to say.
+`kinds`'s to say.
 """
 
 from __future__ import annotations
@@ -58,7 +58,7 @@ class Arrival(StrEnum):
     channel precisely because a replica count and a timestamp cannot support it.
 
     Not every action has anything to wait for: each kind that has nothing says why on
-    its `arrival` (`kinds.py`). Those arrive on acknowledgement, and
+    its `arrival` (`kinds`). Those arrive on acknowledgement, and
     `an_action_in_force_at_once` is what says so.
     """
 
@@ -84,7 +84,7 @@ class HasArrived(Protocol):
 def an_action_in_force_at_once() -> Arrival:
     """The arrival of a change that is in force as soon as it is acknowledged.
 
-    Each kind of action that is one says why on its `arrival` (`kinds.py`), for a
+    Each kind of action that is one says why on its `arrival` (`kinds`), for a
     reason of its own that comes to the same thing. A flag is of this kind only where
     `mitigation_flag_in_force_after_seconds` is nothing, which it is unless a
     deployment says otherwise.
