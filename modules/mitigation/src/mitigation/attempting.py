@@ -32,7 +32,7 @@ from mitigation_contract import (
 from mitigation.arriving import PutBackArrivalFor
 from mitigation.attempt_ledger import AttemptLedger
 from mitigation.attempt_steps import (
-    Announced,
+    Announcement,
     AttemptAnswer,
     AttemptCollaborators,
     AttemptFor,
@@ -239,7 +239,7 @@ class Attempts:
         # The announcement, once the agent says the change was made, and whether
         # the account has it - and none for an attempt that ended before its
         # write, which its verdict says instead.
-        announced: list[Announced] = []
+        announcement = Announcement()
 
         # A plan the tier refused is the attempt: nothing is taken, and the
         # refusal is recorded on the claim below exactly as the same refusal from
@@ -257,7 +257,7 @@ class Attempts:
                 # mark.
                 with self.acting_for(action_id):
                     result = taken(attempt, collaborators, admission, planned,
-                                   acted_from=claimed_at, announced=announced)
+                                   acted_from=claimed_at, announcement=announcement)
             except OutcomeUnknown:
                 logger.exception("the action was asked for and its answer was lost",
                                  extra={"action_type": attempt.action.action_type,
@@ -265,19 +265,17 @@ class Attempts:
 
                 return nobody_can_say_whether_it_was_carried_out(attempt, self.ledger,
                                                                  left_behind=None)
-        # When the change was made, for the round that remembers the attempt -
-        # and nothing where none was: an action never performed is no attempt a
-        # later round may be told was refuted.
-        acted_at = announced[0].line.at if announced else None
         logger.info("verdict reached", extra={
             "verdict": result.verdict,
             "action_type": attempt.action.action_type,
             "subject": attempt.action.subject
         })
 
-        return the_attempt_recorded(attempt, result, acted_at, self.ledger,
-                                    self.publisher,
-                                    untold=announced[0].untold if announced else None)
+        # When the change was made, for the round that remembers the attempt -
+        # and nothing where none was: an action never performed is no attempt a
+        # later round may be told was refuted.
+        return the_attempt_recorded(attempt, result, announcement.made_at, self.ledger,
+                                    self.publisher, untold=announcement.untold)
 
     def _the_subject_is_open(self, attempt: AttemptFor, open_in: str | None) -> HandedOver:
         """The incident handed to a person, nothing taken, where the claim was

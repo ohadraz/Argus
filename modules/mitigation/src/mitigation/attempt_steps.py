@@ -116,6 +116,24 @@ class Announced:
         return None if self.told else self.line
 
 
+@dataclass
+class Announcement:
+    """The line of the one change an attempt makes, left here once it is made - and
+    nothing for an attempt that ended before its write."""
+
+    left: Announced | None = None
+
+    @property
+    def made_at(self) -> datetime | None:
+        """When the line says the change was made."""
+        return self.left.line.at if self.left is not None else None
+
+    @property
+    def untold(self) -> ActionTaken | None:
+        """The line where it is still to be told, for the settlement to tell."""
+        return self.left.untold if self.left is not None else None
+
+
 @dataclass(frozen=True)
 class HandedOver:
     """An attempt that ends with the incident handed to a person, carrying no
@@ -135,9 +153,9 @@ def taken(attempt: AttemptFor,
           planned: Planned[Any] | None,
           *,
           acted_from: datetime,
-          announced: list[Announced]) -> Outcome:
+          announcement: Announcement) -> Outcome:
     """Takes the admitted action on its plan, for whichever claim its caller
-    acts for, and answers with what came of it - leaving in `announced` the line
+    acts for, and answers with what came of it - leaving in `announcement` the line
     of the change, where one was made."""
     hypothesis = attempt.hypothesis
 
@@ -152,7 +170,7 @@ def taken(attempt: AttemptFor,
         change_made=partial(
             the_change_was_made,
             collaborators.ledger,
-            announced,
+            announcement,
             collaborators.now,
             incident_id=attempt.incident_id,
             hypothesis_id=hypothesis.id,
@@ -436,7 +454,7 @@ def _whose_dependency_was_acted_on(action: Action,
 
 
 def the_change_was_made(ledger: AttemptLedger,
-                        announced: list[Announced],
+                        announcement: Announcement,
                         now: Now,
                         undo_descriptor: UndoDescriptor | None,
                         *,
@@ -446,7 +464,7 @@ def the_change_was_made(ledger: AttemptLedger,
                         action: Action,
                         alerting_service: str) -> None:
     """Puts on the claim that its change was made, and what would put it back,
-    with the line that says so - and leaves the line in `announced`, with
+    with the line that says so - and leaves the line in `announcement`, with
     whether the account has it.
 
     A write that fails is logged and the attempt goes on. The change is made
@@ -484,7 +502,7 @@ def the_change_was_made(ledger: AttemptLedger,
                        exc_info=True,
                        extra={"hypothesis_id": hypothesis_id})
 
-    announced.append(Announced(line=line, told=told))
+    announcement.left = Announced(line=line, told=told)
 
 
 def _the_line_for(action: Action,

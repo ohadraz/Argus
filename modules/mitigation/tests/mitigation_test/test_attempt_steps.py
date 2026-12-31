@@ -33,6 +33,7 @@ from investigation_contract import EstablishedOnset, Hypothesis
 from mitigation import AttemptFor, AttemptLedger, IncidentWaitedOn
 from mitigation.attempt_steps import (
     Announced,
+    Announcement,
     the_change_was_made,
     the_claim_is_told_made,
     the_claim_is_told_nobody_can_say,
@@ -90,7 +91,7 @@ def test_the_change_is_put_on_the_claim_the_moment_the_agent_says_it_was_made(
         ) \
         .when(lambda: the_change_was_made(
             ledger=ledger,
-            announced=[],
+            announcement=Announcement(),
             now=a_clock_frozen_at(DONT_CARE_NOW),
             undo_descriptor=SOME_WAY_BACK,
             incident_id=an_attempt.incident_id,
@@ -115,7 +116,7 @@ def test_a_change_that_could_not_be_put_on_the_claim_is_logged_and_left_for_the_
     # the attempt over an early copy of the record would leave the world
     # changed and unmeasured - so the failed write is logged. Its line went with
     # it, so the attempt is left the very one, as one nobody was told.
-    announced: list[Announced] = []
+    announcement = Announcement()
 
     Scenario() \
         .given(
@@ -125,7 +126,7 @@ def test_a_change_that_could_not_be_put_on_the_claim_is_logged_and_left_for_the_
         ) \
         .when(lambda: the_change_was_made(
             ledger=ledger,
-            announced=announced,
+            announcement=announcement,
             now=a_clock_frozen_at(DONT_CARE_NOW),
             undo_descriptor=SOME_WAY_BACK,
             incident_id=an_attempt.incident_id,
@@ -137,7 +138,7 @@ def test_a_change_that_could_not_be_put_on_the_claim_is_logged_and_left_for_the_
         .then(all_of(
             one_record_was_logged(caplog, "mitigation.attempt_steps", logging.WARNING,
                                   "the change could not be recorded as made before the wait"),
-            _the_attempt_is_left_the_line_it_handed_over(announced, ledger, told=False)
+            _the_attempt_is_left_the_line_it_handed_over(announcement, ledger, told=False)
         ))
 
 
@@ -151,7 +152,7 @@ def test_a_change_that_could_not_be_put_on_the_claim_of_a_lost_run_is_never_anno
     # for it, which stops there (`test_attempting.py`), rather than being
     # logged past - and a change nobody's walk will watch is left for nobody to
     # tell.
-    announced: list[Announced] = []
+    announcement = Announcement()
 
     Scenario() \
         .given(
@@ -161,7 +162,7 @@ def test_a_change_that_could_not_be_put_on_the_claim_of_a_lost_run_is_never_anno
         ) \
         .when(attempting(lambda: the_change_was_made(
             ledger=ledger,
-            announced=announced,
+            announcement=announcement,
             now=a_clock_frozen_at(DONT_CARE_NOW),
             undo_descriptor=SOME_WAY_BACK,
             incident_id=an_attempt.incident_id,
@@ -173,7 +174,7 @@ def test_a_change_that_could_not_be_put_on_the_claim_of_a_lost_run_is_never_anno
         .then(all_of(
             an_error_was_raised(RunLost),
             _nothing_was_logged(caplog),
-            _the_attempt_is_left_no_line(announced)
+            _the_attempt_is_left_no_line(announcement)
         ))
 
 
@@ -185,7 +186,7 @@ def test_the_change_made_is_put_on_the_claim_as_the_attempt_s_clock_read_before_
     # minutes by, and the line is dated by the reading after it - two readings
     # in that order, whatever they are written in, so the account a replay
     # compares is dated the same every time.
-    announced: list[Announced] = []
+    announcement = Announcement()
     readings = iter([SOME_MOMENT_IT_WAS_MADE, SOME_MOMENT_IT_WAS_ANNOUNCED])
 
     Scenario() \
@@ -194,7 +195,7 @@ def test_the_change_made_is_put_on_the_claim_as_the_attempt_s_clock_read_before_
         ) \
         .when(lambda: the_change_was_made(
             ledger=ledger,
-            announced=announced,
+            announcement=announcement,
             now=lambda: next(readings),
             undo_descriptor=SOME_WAY_BACK,
             incident_id=an_attempt.incident_id,
@@ -218,7 +219,7 @@ def test_the_change_said_made_is_kept_for_the_attempt_that_asked_as_it_was_annou
 ) -> None:
     # The attempt dates itself by the announcement it keeps - the line a
     # reader is told the change by - so what it keeps is what the ledger wrote.
-    announced: list[Announced] = []
+    announcement = Announcement()
 
     Scenario() \
         .given(
@@ -226,7 +227,7 @@ def test_the_change_said_made_is_kept_for_the_attempt_that_asked_as_it_was_annou
         ) \
         .when(lambda: the_change_was_made(
             ledger=ledger,
-            announced=announced,
+            announcement=announcement,
             now=a_clock_frozen_at(DONT_CARE_NOW),
             undo_descriptor=SOME_WAY_BACK,
             incident_id=an_attempt.incident_id,
@@ -235,7 +236,7 @@ def test_the_change_said_made_is_kept_for_the_attempt_that_asked_as_it_was_annou
             action=an_attempt.action,
             alerting_service=an_attempt.alert.service
         )) \
-        .then(_the_attempt_is_left_the_line_it_handed_over(announced, ledger, told=True))
+        .then(_the_attempt_is_left_the_line_it_handed_over(announcement, ledger, told=True))
 
 
 @pytest.mark.unit
@@ -402,7 +403,7 @@ def test_the_attempt_says_what_action_it_took_and_for_which_candidate(
         ) \
         .when(lambda: the_change_was_made(
             ledger=ledger,
-            announced=[],
+            announcement=Announcement(),
             now=a_clock_frozen_at(DONT_CARE_NOW),
             undo_descriptor=SOME_WAY_BACK,
             incident_id=an_attempt.incident_id,
@@ -431,7 +432,7 @@ def test_the_action_announced_says_the_number_of_the_candidate_it_was_for(
         ) \
         .when(lambda: the_change_was_made(
             ledger=ledger,
-            announced=[],
+            announcement=Announcement(),
             now=a_clock_frozen_at(DONT_CARE_NOW),
             undo_descriptor=SOME_WAY_BACK,
             incident_id=an_attempt.incident_id,
@@ -458,7 +459,7 @@ def test_the_attempt_says_which_way_it_moved_the_flag(
         ) \
         .when(lambda: the_change_was_made(
             ledger=ledger,
-            announced=[],
+            announcement=Announcement(),
             now=a_clock_frozen_at(DONT_CARE_NOW),
             undo_descriptor=SOME_WAY_BACK,
             incident_id=an_attempt.incident_id,
@@ -488,7 +489,7 @@ def test_the_attempt_says_which_card_it_held_the_deployment_to(
         ) \
         .when(lambda: the_change_was_made(
             ledger=ledger,
-            announced=[],
+            announcement=Announcement(),
             now=a_clock_frozen_at(DONT_CARE_NOW),
             undo_descriptor=None,
             incident_id=a_pinning_attempt.incident_id,
@@ -518,7 +519,7 @@ def test_an_action_aimed_at_a_dependency_is_announced_as_one(
         ) \
         .when(lambda: the_change_was_made(
             ledger=ledger,
-            announced=[],
+            announcement=Announcement(),
             now=a_clock_frozen_at(DONT_CARE_NOW),
             undo_descriptor=None,
             incident_id=an_attempt_acting_elsewhere.incident_id,
@@ -547,7 +548,7 @@ def test_an_action_on_the_service_that_alerted_is_announced_as_nobodys_dependenc
         ) \
         .when(lambda: the_change_was_made(
             ledger=ledger,
-            announced=[],
+            announcement=Announcement(),
             now=a_clock_frozen_at(DONT_CARE_NOW),
             undo_descriptor=None,
             incident_id=an_attempt_on_the_alerting_service.incident_id,
@@ -582,7 +583,7 @@ def test_a_flag_reverted_is_announced_as_nobodys_dependency(
         ) \
         .when(lambda: the_change_was_made(
             ledger=ledger,
-            announced=[],
+            announcement=Announcement(),
             now=a_clock_frozen_at(DONT_CARE_NOW),
             undo_descriptor=SOME_WAY_BACK,
             incident_id=an_attempt_reverting_a_flag.incident_id,
@@ -839,7 +840,7 @@ def _the_action_was_announced_at(expected: datetime,
     return assertion
 
 
-def _the_attempt_is_left_the_line_it_handed_over(announced: list[Announced],
+def _the_attempt_is_left_the_line_it_handed_over(announcement: Announcement,
                                                  ledger: MagicMock,
                                                  *,
                                                  told: bool) -> Assertion[object]:
@@ -847,10 +848,10 @@ def _the_attempt_is_left_the_line_it_handed_over(announced: list[Announced],
     def assertion(dont_care_result: object) -> bool:
         expected = [Announced(line=line, told=told) for line in the_actions_announced(ledger)]
 
-        if len(expected) != 1 or announced != expected:
+        if len(expected) != 1 or [announcement.left] != expected:
             raise AssertionError(
                 f"Expected the attempt left the one line it handed over, {expected}, got "
-                f"{announced}."
+                f"{announcement}."
             )
 
         return True
@@ -858,10 +859,10 @@ def _the_attempt_is_left_the_line_it_handed_over(announced: list[Announced],
     return assertion
 
 
-def _the_attempt_is_left_no_line(announced: list[Announced]) -> Assertion[object]:
+def _the_attempt_is_left_no_line(announcement: Announcement) -> Assertion[object]:
     def assertion(dont_care_result: object) -> bool:
-        if announced:
-            raise AssertionError(f"Expected the attempt left no line, got {announced}.")
+        if announcement.left is not None:
+            raise AssertionError(f"Expected the attempt left no line, got {announcement}.")
 
         return True
 

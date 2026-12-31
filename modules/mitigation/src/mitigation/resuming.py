@@ -35,7 +35,7 @@ from mitigation_contract import (
 )
 
 from mitigation.attempt_steps import (
-    Announced,
+    Announcement,
     AttemptAnswer,
     AttemptCollaborators,
     AttemptFor,
@@ -289,12 +289,12 @@ def _the_claim_resumed(attempt: AttemptFor,
         _the_plan_is_put_on_the_claim(attempt, planned, resumption)
 
     # The line of a change the read's refusal told of, where it told of one.
-    announced: list[Announced] = []
+    announcement = Announcement()
 
     with resumption.acting_for(claimed.action_id):
         answer = resumption.estate.whether_it_was_made(
             action, planned,
-            change_made=partial(_the_change_was_found_made, resumption, claimed, announced,
+            change_made=partial(_the_change_was_found_made, resumption, claimed, announcement,
                                 attempt=attempt)
         )
 
@@ -310,7 +310,7 @@ def _the_claim_resumed(attempt: AttemptFor,
             return the_attempt_recorded(attempt, answer,
                                         claimed.claimed_at if answer.performed else None,
                                         resumption.ledger, resumption.publisher,
-                                        untold=announced[0].untold if announced else None)
+                                        untold=announcement.untold)
 
         if isinstance(answer, Made):
             return _the_found_made_carried_on(attempt, claimed, answer, resumption)
@@ -368,13 +368,13 @@ def _the_claim_taken(attempt: AttemptFor,
 
     publish(AgentInvoked(incident_id=attempt.incident_id, agent=Actor.MITIGATION),
             resumption.publisher)
-    announced: list[Announced] = []
+    announcement = Announcement()
 
     try:
         # Dated from the claim, as the live attempt dates it: it was written
         # before this write as it was before the one that was lost.
         result = taken(attempt, resumption, resumption.admission, planned,
-                       acted_from=claimed.claimed_at, announced=announced)
+                       acted_from=claimed.claimed_at, announcement=announcement)
     except OutcomeUnknown:
         # As the live attempt handles it: nobody can say whether it was carried
         # out. What the read before it said still stands of the claim's is kept,
@@ -389,10 +389,9 @@ def _the_claim_taken(attempt: AttemptFor,
     if not result.performed and result.undo_descriptor is None and left_behind is not None:
         result = result.model_copy(update={"undo_descriptor": left_behind})
 
-    return the_attempt_recorded(attempt, result,
-                                announced[0].line.at if announced else None,
+    return the_attempt_recorded(attempt, result, announcement.made_at,
                                 resumption.ledger, resumption.publisher,
-                                untold=announced[0].untold if announced else None)
+                                untold=announcement.untold)
 
 
 def _the_retake_refused(attempt: AttemptFor,
@@ -560,7 +559,7 @@ def _the_put_back_resumed(attempt: AttemptFor,
 
 def _the_change_was_found_made(resumption: Resumption,
                                claimed: ClaimedAction,
-                               announced: list[Announced],
+                               announcement: Announcement,
                                undo_descriptor: UndoDescriptor | None,
                                *,
                                attempt: AttemptFor) -> None:
@@ -568,12 +567,12 @@ def _the_change_was_found_made(resumption: Resumption,
     somebody overtook it: put on the claim as made, with what puts it back - at
     no moment, since the refusal gives none and this attempt's clock would date
     it minutes after it happened - and with its line, dated by the claim, the
-    nearest moment the row has. The line is left in `announced`, with whether
+    nearest moment the row has. The line is left in `announcement`, with whether
     the account has it."""
-    announced.append(the_claim_is_told_made(attempt, resumption.ledger,
-                                            undo_descriptor=undo_descriptor,
-                                            performed_at=None,
-                                            acted_at=claimed.claimed_at))
+    announcement.left = the_claim_is_told_made(attempt, resumption.ledger,
+                                               undo_descriptor=undo_descriptor,
+                                               performed_at=None,
+                                               acted_at=claimed.claimed_at)
 
 
 def _the_plan_is_put_on_the_claim(attempt: AttemptFor,
