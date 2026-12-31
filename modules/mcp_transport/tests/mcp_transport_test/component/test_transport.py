@@ -91,6 +91,7 @@ from mcp_transport_test.framework.traced_caller import (
 )
 from mcp_transport_test.framework.transport_double import (
     AN_UNREADABLE_REFUSAL_SAYS,
+    THE_DOUBLE_SPEAKS,
     THE_KEY_A_CRASH_MISSED,
     WHAT_THE_DOUBLE_WAS_TOLD,
     RunningDouble,
@@ -862,6 +863,27 @@ def test_a_server_that_never_answers_the_handshake_is_unreachable_at_the_handsha
             _what_was_raised_was(McpUnreachable),
             _the_double_held(running_double, A_HANDSHAKE, times=TWO_SESSIONS)
         ))
+
+
+@pytest.mark.component
+def test_a_server_that_speaks_another_contract_is_one_no_session_can_be_had_to(
+    running_double: RunningDouble
+) -> None:
+    # While a release goes out the two are of two releases, and what one says the
+    # other reads into shapes of its own. So nothing is asked of it, and whoever
+    # reads why is told which of the two is behind.
+    some_later_contract = THE_DOUBLE_SPEAKS + 1
+
+    Scenario() \
+        .given(
+            running_double
+        ) \
+        .when(
+            _the_failure_of_a_client_speaking(some_later_contract, running_double)
+        ) \
+        .then(
+            _it_says_both_contracts(THE_DOUBLE_SPEAKS, some_later_contract)
+        )
 
 
 @pytest.mark.component
@@ -2127,7 +2149,8 @@ def _asking_while_holding[T](double: RunningDouble,
     """`_asking`, with `held` held by the process for the length of the call."""
     def step() -> T:
         with (
-            McpClient(double.url, answered_within=PATIENT_PAST_ANY_CALL_HERE,
+            McpClient(double.url, contract=THE_DOUBLE_SPEAKS,
+                      answered_within=PATIENT_PAST_ANY_CALL_HERE,
                       holding=holding,
                       receipts=_receipts_nobody_reads()) as client,
             holding.of(held, incident_id=DONT_CARE_INCIDENT_ID)
@@ -2142,7 +2165,8 @@ def _asking_holding[T](double: RunningDouble,
                        ask: Callable[[McpClient], T]) -> Callable[[], T]:
     """`_asking`, by a client handed `holding` - or handed none."""
     def step() -> T:
-        with McpClient(double.url, answered_within=PATIENT_PAST_ANY_CALL_HERE,
+        with McpClient(double.url, contract=THE_DOUBLE_SPEAKS,
+                       answered_within=PATIENT_PAST_ANY_CALL_HERE,
                        holding=holding,
                        receipts=_receipts_nobody_reads()) as client:
             return ask(client)
@@ -2194,7 +2218,8 @@ def _asking[T](double: RunningDouble,
                ask: Callable[[McpClient], T]) -> Callable[[], T]:
     """One client to the double, held for one `when` and closed after it."""
     def step() -> T:
-        with McpClient(double.url, answered_within=PATIENT_PAST_ANY_CALL_HERE,
+        with McpClient(double.url, contract=THE_DOUBLE_SPEAKS,
+                       answered_within=PATIENT_PAST_ANY_CALL_HERE,
                        holding=None,
                        receipts=_receipts_nobody_reads()) as client:
             return ask(client)
@@ -2207,7 +2232,8 @@ def _asking_filing_with[T](double: RunningDouble,
                            ask: Callable[[McpClient], T]) -> Callable[[], T]:
     """`_asking`, by a client handing what was answered to `receipts`."""
     def step() -> T:
-        with McpClient(double.url, answered_within=PATIENT_PAST_ANY_CALL_HERE,
+        with McpClient(double.url, contract=THE_DOUBLE_SPEAKS,
+                       answered_within=PATIENT_PAST_ANY_CALL_HERE,
                        holding=None, receipts=receipts) as client:
             return ask(client)
 
@@ -2225,7 +2251,8 @@ def _asking_a_closed_client(double: RunningDouble,
                             asked: Callable[[McpClient], object]
                             ) -> Callable[[], _AskedOnceClosed]:
     def step() -> _AskedOnceClosed:
-        client = McpClient(double.url, answered_within=PATIENT_PAST_ANY_CALL_HERE, holding=None,
+        client = McpClient(double.url, contract=THE_DOUBLE_SPEAKS,
+                           answered_within=PATIENT_PAST_ANY_CALL_HERE, holding=None,
                            receipts=_receipts_nobody_reads())
         client.close()
         gc.collect()  # what earlier cases left is warned of here, and not below
@@ -2264,7 +2291,8 @@ def _no_coroutine_was_left_unawaited() -> Assertion[_AskedOnceClosed]:
 def _asking_a_client_at(url: str,
                         receipts: Receipts | None = None) -> Callable[[], object]:
     def step() -> object:
-        with McpClient(url, answered_within=PATIENT_PAST_ANY_CALL_HERE, holding=None,
+        with McpClient(url, contract=THE_DOUBLE_SPEAKS,
+                       answered_within=PATIENT_PAST_ANY_CALL_HERE, holding=None,
                        receipts=receipts or _receipts_nobody_reads()) as client:
             return client.call(DONT_CARE_TOOL, SOMETHING.validate_python, asking=Asking.READ)
 
@@ -2273,7 +2301,8 @@ def _asking_a_client_at(url: str,
 
 def _asking_once_only_a_client_at(url: str) -> Callable[[], object]:
     def step() -> object:
-        with McpClient(url, answered_within=PATIENT_PAST_ANY_CALL_HERE, holding=None,
+        with McpClient(url, contract=THE_DOUBLE_SPEAKS,
+                       answered_within=PATIENT_PAST_ANY_CALL_HERE, holding=None,
                        receipts=_receipts_nobody_reads()) as client:
             return client.call(DONT_CARE_TOOL, SOMETHING.validate_python,
                                asking=Asking.CHANGE_ASKED_ONCE)
@@ -2292,7 +2321,8 @@ def _asking_with_no_patience[T](double: RunningDouble,
     answer - and waits as `_asking`'s does for everything else, so the asking a
     case stalls on is the only one that can meet the short bound."""
     def step() -> T:
-        with McpClient(double.url, answered_within=PATIENT_PAST_ANY_CALL_HERE, holding=None,
+        with McpClient(double.url, contract=THE_DOUBLE_SPEAKS,
+                       answered_within=PATIENT_PAST_ANY_CALL_HERE, holding=None,
                        receipts=receipts or _receipts_nobody_reads(),
                        answered_within_for=_giving_up_soon_on(tool, askings)) as client:
             return ask(client)
@@ -2319,7 +2349,8 @@ def _asking_bounded_by_and_told_to_wait_longer[T](
     """`_asking`, by a client built with `SOON_ENOUGH_TO_GIVE_UP` as its bound
     and told every asking may wait `PATIENT_PAST_ANY_CALL_HERE`."""
     def step() -> T:
-        with McpClient(double.url, answered_within=SOON_ENOUGH_TO_GIVE_UP, holding=None,
+        with McpClient(double.url, contract=THE_DOUBLE_SPEAKS,
+                       answered_within=SOON_ENOUGH_TO_GIVE_UP, holding=None,
                        receipts=_receipts_nobody_reads(),
                        answered_within_for=lambda _, __: PATIENT_PAST_ANY_CALL_HERE) as client:
             return ask(client)
@@ -2333,7 +2364,8 @@ def _asking_with_no_patience_for_a_ping[T](double: RunningDouble,
     before a change asked once has waited `SOON_ENOUGH_TO_GIVE_UP` - a ping over
     a session whose server has gone is never answered, refused or not."""
     def step() -> T:
-        with McpClient(double.url, answered_within=PATIENT_PAST_ANY_CALL_HERE, holding=None,
+        with McpClient(double.url, contract=THE_DOUBLE_SPEAKS,
+                       answered_within=PATIENT_PAST_ANY_CALL_HERE, holding=None,
                        receipts=_receipts_nobody_reads(),
                        pinged_within=SOON_ENOUGH_TO_GIVE_UP) as client:
             return ask(client)
@@ -2350,7 +2382,8 @@ def _asking_with_no_patience_for_what_is_not_a_call(
     waited `SOON_ENOUGH_TO_GIVE_UP`, and which waits for a tool's answer past
     anything here."""
     def step() -> _Attempt:
-        with McpClient(double.url, answered_within=PATIENT_PAST_ANY_CALL_HERE, holding=None,
+        with McpClient(double.url, contract=THE_DOUBLE_SPEAKS,
+                       answered_within=PATIENT_PAST_ANY_CALL_HERE, holding=None,
                        receipts=_receipts_nobody_reads(),
                        not_a_call_within=SOON_ENOUGH_TO_GIVE_UP) as client:
             return _on_a_daemon_thread(lambda: ask(client))
@@ -2392,7 +2425,8 @@ def _asking_bounded_only_by[T](double: RunningDouble,
     """`_asking`, by a client given `seconds` as its bound and nothing else - as
     every tier builds its own."""
     def step() -> T:
-        with McpClient(double.url, answered_within=seconds, holding=None,
+        with McpClient(double.url, contract=THE_DOUBLE_SPEAKS,
+                       answered_within=seconds, holding=None,
                        receipts=_receipts_nobody_reads()) as client:
             return ask(client)
 
@@ -2434,7 +2468,8 @@ def _times_stalled_on(double: RunningDouble) -> int:
     """How many askings of `STALLING_TOOL` the double counted, asked by a client
     of its own that waits past any answer here - so a slow count is an answer,
     never a failure of the case it is counted for."""
-    with McpClient(double.url, answered_within=PATIENT_PAST_ANY_CALL_HERE,
+    with McpClient(double.url, contract=THE_DOUBLE_SPEAKS,
+                   answered_within=PATIENT_PAST_ANY_CALL_HERE,
                    holding=None,
                    receipts=_receipts_nobody_reads()) as counting:
         return counting.call("times_stalled", A_COUNT.validate_python, asking=Asking.READ)
@@ -2504,7 +2539,8 @@ def _refused_after_a_stall(tool: str) -> Callable[[McpClient], _Attempt]:
 def _times_asked_stalling_first_on(double: RunningDouble) -> int:
     """How many askings the double's tools that stall at the first counted,
     asked as `_times_stalled_on` asks."""
-    with McpClient(double.url, answered_within=PATIENT_PAST_ANY_CALL_HERE,
+    with McpClient(double.url, contract=THE_DOUBLE_SPEAKS,
+                   answered_within=PATIENT_PAST_ANY_CALL_HERE,
                    holding=None,
                    receipts=_receipts_nobody_reads()) as counting:
         return counting.call("times_asked_stalling_first", A_COUNT.validate_python,
@@ -2620,7 +2656,8 @@ def _asking_over(double: RunningDouble,
     """One call, by a client whose sessions are opened over what `opened`
     builds, closed once it is answered."""
     def step() -> object:
-        with McpClient(double.url, answered_within=PATIENT_PAST_ANY_CALL_HERE, holding=None,
+        with McpClient(double.url, contract=THE_DOUBLE_SPEAKS,
+                       answered_within=PATIENT_PAST_ANY_CALL_HERE, holding=None,
                        receipts=_receipts_nobody_reads(),
                        http_client_waiting=opened) as client:
             return client.call(tool, SOMETHING.validate_python, asking=Asking.READ)
@@ -2636,7 +2673,8 @@ def _asking_over_with_more_patience_for_what_is_not_a_call(
     """`_asking_over`, by a client whose bound for everything that is not a
     call, `MORE_PATIENT_THAN_ANY_CALL_HERE`, is longer than its call bound."""
     def step() -> object:
-        with McpClient(double.url, answered_within=PATIENT_PAST_ANY_CALL_HERE, holding=None,
+        with McpClient(double.url, contract=THE_DOUBLE_SPEAKS,
+                       answered_within=PATIENT_PAST_ANY_CALL_HERE, holding=None,
                        receipts=_receipts_nobody_reads(),
                        not_a_call_within=MORE_PATIENT_THAN_ANY_CALL_HERE,
                        http_client_waiting=opened) as client:
@@ -2709,7 +2747,8 @@ def _asking_from_inside_a_loop(double: RunningDouble, tool: str) -> Callable[[],
         return _Attempt(answer=client.call(tool, SOMETHING.validate_python, asking=Asking.READ))
 
     def step() -> _Attempt:
-        with McpClient(double.url, answered_within=PATIENT_PAST_ANY_CALL_HERE,
+        with McpClient(double.url, contract=THE_DOUBLE_SPEAKS,
+                       answered_within=PATIENT_PAST_ANY_CALL_HERE,
                        holding=None,
                        receipts=_receipts_nobody_reads()) as client:
             return asyncio.run(from_inside_a_loop(client))
@@ -2936,7 +2975,8 @@ def _closing_while_a_call_is_in_flight(
     suite open at interpreter exit.
     """
     def step() -> _Attempt:
-        client = McpClient(double.url, answered_within=PATIENT_PAST_ANY_CALL_HERE, holding=None,
+        client = McpClient(double.url, contract=THE_DOUBLE_SPEAKS,
+                           answered_within=PATIENT_PAST_ANY_CALL_HERE, holding=None,
                            receipts=_receipts_nobody_reads())
         # Opened before the thread starts, so what the close races is a call
         # over a session rather than the opening of one.
@@ -3175,11 +3215,13 @@ def _a_client_reporting_to(double: RunningDouble,
                            observed: Observed,
                            clock: Any) -> McpClient:
     if clock is None:
-        return McpClient(double.url, answered_within=PATIENT_PAST_ANY_CALL_HERE, holding=None,
+        return McpClient(double.url, contract=THE_DOUBLE_SPEAKS,
+                         answered_within=PATIENT_PAST_ANY_CALL_HERE, holding=None,
                          receipts=_receipts_nobody_reads(),
                          tracer=observed.tracer, meter=observed.meter)
 
-    return McpClient(double.url, answered_within=PATIENT_PAST_ANY_CALL_HERE, holding=None,
+    return McpClient(double.url, contract=THE_DOUBLE_SPEAKS,
+                     answered_within=PATIENT_PAST_ANY_CALL_HERE, holding=None,
                      receipts=_receipts_nobody_reads(),
                      tracer=observed.tracer, meter=observed.meter, clock=clock)
 
@@ -3335,6 +3377,39 @@ def _the_server_answered_under_the_sdks_span(tool: str) -> Assertion[AskedTraced
             raise AssertionError(
                 f"Expected the server to answer in the call's trace under the SDK's span "
                 f"{expected}, and it said {asked.answer}."
+            )
+
+        return True
+
+    return assertion
+
+
+def _the_failure_of_a_client_speaking(contract: int,
+                                      double: RunningDouble) -> Callable[[], str]:
+    """What a client speaking `contract` says of the call it could not send."""
+    def step() -> str:
+        with McpClient(double.url, contract=contract,
+                       answered_within=PATIENT_PAST_ANY_CALL_HERE, holding=None,
+                       receipts=_receipts_nobody_reads()) as client:
+            try:
+                answered = client.call(DONT_CARE_TOOL, SOMETHING.validate_python,
+                                       asking=Asking.READ)
+            except McpUnreachable as failure:
+                return str(failure)
+
+        raise AssertionError(f"Expected no session to be had, and the call answered "
+                             f"[{answered}].")
+
+    return step
+
+
+def _it_says_both_contracts(server_s: int, client_s: int) -> Assertion[str]:
+    def assertion(said: str) -> bool:
+        if (f"speaks contract [{server_s}]" not in said
+                or f"this process [{client_s}]" not in said):
+            raise AssertionError(
+                f"Expected the failure to say that the server speaks [{server_s}] and the "
+                f"client [{client_s}], got [{said}]."
             )
 
         return True

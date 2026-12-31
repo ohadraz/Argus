@@ -14,6 +14,11 @@ module rather than at whoever closed the client. One long-lived holder coroutine
 therefore opens both, publishes the session, waits, and closes them on its way
 out; nothing else ever enters or exits them, and what is
 submitted from outside only ever asks over the session it published.
+
+A server and its client are two processes, and while a release goes out they can be of
+two releases. So the server says the number of the contract it speaks as the session
+opens, and one that speaks another is taken for a server no session can be had to:
+nothing is asked of it, and it is tried again as one that is down is.
 """
 
 from __future__ import annotations
@@ -85,6 +90,8 @@ class HeldSession:
     `rebuilt` are awaited by those coroutines alone, on that loop. Nothing is
     opened until the loop is first asked for.
 
+    `contract` is the number of the contract its client speaks.
+
     What each bound is, and what `http_client_waiting` builds, is said where
     they are chosen (`McpClient`); none has a default here.
     """
@@ -92,11 +99,13 @@ class HeldSession:
     def __init__(self,
                  url: str,
                  *,
+                 contract: int,
                  answered_within: float,
                  not_a_call_within: float,
                  pinged_within: float,
                  http_client_waiting: Callable[[float], httpx2.AsyncClient]) -> None:
         self._url = url
+        self._contract = contract
         self._answered_within = answered_within
         self._not_a_call_within = not_a_call_within
         self._pinged_within = pinged_within
@@ -205,7 +214,9 @@ class HeldSession:
         as the failure it was. Callers see `McpUnreachable` rather than waiting
         for a connection that is not coming, and the next rebuild request tries
         again. The log tells the two apart: one sends a reader to the address,
-        the other to a server that was there and went.
+        the other to a server that was there and went. One that answers and speaks
+        another contract is published as a failure too, and its session is used for
+        nothing.
 
         Its HTTP client is one this opens and closes itself, waiting to read as
         long as any answer over it may take (`an_http_client_waiting`): one
@@ -231,9 +242,10 @@ class HeldSession:
                         read, write, read_timeout_seconds=self._not_a_call_within
                     ) as session
                 ):
-                    await session.initialize()
+                    opening = await session.initialize()
                     opened = True
-                    await self._publish(session, None)
+                    refused = self._refused_for_its_contract(opening.server_info.version)
+                    await self._publish(session if refused is None else None, refused)
                     await self._rebuild.wait()
                     self._rebuild.clear()
             except Exception as unreachable:
@@ -248,6 +260,25 @@ class HeldSession:
                     None, McpUnreachable(f"the client for [{self._url}] is closed")
                 )
                 return
+
+    def _refused_for_its_contract(self, spoken: str) -> McpUnreachable | None:
+        """The failure a server that speaks another contract than the client is published
+        as, one that says none among them, as a release before there was a number does -
+        `None` where the two speak one.
+
+        Handed back and not raised: raised where the session is open, it would come out
+        as a group of what every task there ended with, and its words be lost."""
+        if spoken == str(self._contract):
+            return None
+
+        logger.warning("session not used: the server speaks another contract",
+                       extra={"url": self._url, "server_speaks": spoken,
+                              "client_speaks": self._contract})
+
+        return McpUnreachable(
+            f"it speaks contract [{spoken or 'unnumbered'}] and this process "
+            f"[{self._contract}]: they are of two releases, and the one behind has to be replaced"
+        )
 
     async def _publish(self,
                        session: ClientSession | None,
@@ -296,7 +327,8 @@ class HeldSession:
             )
 
         if session is None:
-            raise NothingSent(f"no session to [{self._url}]") from failure
+            why = f": {failure}" if isinstance(failure, McpUnreachable) else ""
+            raise NothingSent(f"no session to [{self._url}]{why}") from failure
 
         return session
 

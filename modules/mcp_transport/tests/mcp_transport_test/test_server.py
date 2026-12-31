@@ -11,10 +11,11 @@ import asyncio
 import logging
 from contextlib import suppress
 from typing import Any, Final, override
-from unittest.mock import create_autospec
+from unittest.mock import Mock, create_autospec
 
 import pytest
 import uvicorn
+from argus_testkit import all_of, the_answer_was
 from argus_testkit.assertions import Assertion
 from argus_testkit.logs import one_record_was_logged
 from argus_testkit.scenario import Scenario, attempting
@@ -22,7 +23,13 @@ from core.telemetry import ARGUS_INCIDENT_ID
 from mcp.client import Client
 from mcp.server.mcpserver import Context
 from mcp.types import CallToolResult, InputRequiredResult
-from mcp_transport import SESSION_IDLE_SECONDS, TracedMCPServer, serving_a_tool_call
+from mcp_transport import (
+    REFUSAL_KEY,
+    SESSION_IDLE_SECONDS,
+    TracedMCPServer,
+    serving_a_tool_call,
+)
+from mitigation_contract import ChangeRefusal, ChangeRefusalKind
 from opentelemetry import baggage
 from opentelemetry.trace import SpanKind
 from starlette.applications import Starlette
@@ -35,6 +42,7 @@ DONT_CARE_TOOL = "say_something"
 # Where a server built here and never served would be served.
 DONT_CARE_HOST = "127.0.0.1"
 DONT_CARE_PORT = 8123
+DONT_CARE_CONTRACT = 1
 
 
 # Where a server is served, where what it is served on is what is asserted.
@@ -48,6 +56,10 @@ SOME_PORT = 8124
 # milliseconds.
 A_TOOL_HELD_OPEN = "held_open"
 LONG_PAST_ANY_ARRIVAL_SECONDS = 30.0
+
+
+# A tool that changes something, for a server that knows less than its caller.
+A_RESTART = "restart"
 
 
 # How the SDK's client is told to open a session by the `initialize` handshake,
@@ -141,7 +153,7 @@ def test_a_server_is_served_with_its_logging_left_to_the_root() -> None:
     Scenario() \
         .given(
             a_server := TracedMCPServer("some-server", host=SOME_HOST, port=SOME_PORT,
-                                        anticipated=(), told={}),
+                                        anticipated=(), contract=DONT_CARE_CONTRACT, told={}),
             run := create_autospec(uvicorn.run)
         ) \
         .when(
@@ -153,6 +165,44 @@ def test_a_server_is_served_with_its_logging_left_to_the_root() -> None:
 
 
 @pytest.mark.unit
+def test_a_server_says_the_contract_it_speaks_as_a_session_opens() -> None:
+    some_contract = 7
+
+    Scenario() \
+        .given(
+            a_server := TracedMCPServer("some-server", host=DONT_CARE_HOST, port=DONT_CARE_PORT,
+                                        anticipated=(), contract=some_contract, told={})
+        ) \
+        .when(
+            lambda: _the_version_said_by(a_server)
+        ) \
+        .then(
+            the_answer_was(str(some_contract))
+        )
+
+
+@pytest.mark.unit
+def test_a_call_naming_an_argument_its_tool_does_not_declare_is_refused_and_leaves_nothing(
+) -> None:
+    # A later release asked for a restart "only if it started before", and this
+    # server knew no such argument: dropped, the service was restarted all the same.
+    restart = Mock()
+
+    Scenario() \
+        .given(
+            a_server := _a_server_restarting_with(restart)
+        ) \
+        .when(
+            lambda: asyncio.run(a_server.call_tool(
+                A_RESTART, {"service": "some-service", "only_if_started_before": "some-moment"}))
+        ) \
+        .then(all_of(
+            _it_was_refused_leaving_nothing(naming="only_if_started_before"),
+            _nothing_was_restarted(restart)
+        ))
+
+
+@pytest.mark.unit
 def test_a_session_with_nothing_in_flight_is_let_go_after_the_idle_bound() -> None:
     # A killed worker never closes its sessions, so a server that kept every
     # session for ever would hold a dead worker's until it restarted. A live
@@ -161,7 +211,7 @@ def test_a_session_with_nothing_in_flight_is_let_go_after_the_idle_bound() -> No
     Scenario() \
         .given(
             a_server := TracedMCPServer("some-server", host=DONT_CARE_HOST, port=DONT_CARE_PORT,
-                                        anticipated=(), told={}),
+                                        anticipated=(), contract=DONT_CARE_CONTRACT, told={}),
             run := create_autospec(uvicorn.run)
         ) \
         .when(
@@ -201,7 +251,7 @@ class _CountingArrivals(TracedMCPServer):
 
     def __init__(self) -> None:
         super().__init__("some-server", host=DONT_CARE_HOST, port=DONT_CARE_PORT, anticipated=(),
-                         told={})
+                         contract=DONT_CARE_CONTRACT, told={})
         self.a_second_arrived = asyncio.Event()
         self._arrived = 0
 
@@ -241,6 +291,61 @@ def _a_server_held_open_until_a_second_call(answered: list[str]) -> TracedMCPSer
         return ["answered"]
 
     return server
+
+
+def _the_version_said_by(server: TracedMCPServer) -> str:
+    async def over_a_session() -> str:
+        async with Client(server, mode=LEGACY_HANDSHAKE) as session:
+            opened_by = session.server_info
+
+            return opened_by.version if opened_by is not None else ""
+
+    return asyncio.run(over_a_session())
+
+
+def _a_server_restarting_with(restart: Mock) -> TracedMCPServer:
+    """A server with one tool, which restarts the service it is asked for."""
+    server = TracedMCPServer("some-server", host=DONT_CARE_HOST, port=DONT_CARE_PORT,
+                             anticipated=(), contract=DONT_CARE_CONTRACT, told={})
+
+    @server.tool(name=A_RESTART)
+    def restarted(service: str) -> list[str]:
+        restart(service)
+
+        return [f"[{service}] restarted"]
+
+    return server
+
+
+def _it_was_refused_leaving_nothing(naming: str) -> Assertion[Any]:
+    """An error that carries the refusal whole, which says that nothing was left
+    behind: one without it is read as nobody knowing whether anything was changed."""
+    def assertion(answered: Any) -> bool:
+        said = answered.structured_content or {}
+
+        if not answered.is_error or REFUSAL_KEY not in said:
+            raise AssertionError(f"Expected the call refused, got {answered!r}.")
+
+        refusal = ChangeRefusal.model_validate(said[REFUSAL_KEY])
+
+        if (refusal.kind is not ChangeRefusalKind.LEFT_BEHIND_KNOWN
+                or refusal.left_behind is not None or naming not in refusal.words):
+            raise AssertionError(f"Expected a refusal of [{naming}] that left nothing, "
+                                 f"got {refusal!r}.")
+
+        return True
+
+    return assertion
+
+
+def _nothing_was_restarted(restart: Mock) -> Assertion[Any]:
+    def assertion(_: Any) -> bool:
+        if restart.called:
+            raise AssertionError(f"Expected nothing restarted, got {restart.call_args_list}.")
+
+        return True
+
+    return assertion
 
 
 def _two_calls_at_once(server: TracedMCPServer, tool: str) -> list[CallToolResult]:

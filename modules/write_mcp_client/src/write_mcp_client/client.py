@@ -23,6 +23,7 @@ from mitigation_contract import (
     DESCRIPTOR_ARGUMENT,
     FLAG_CHANGES,
     PLANNED_ARGUMENT,
+    WRITE_TIER_CONTRACT,
     CacheEntriesDiscarded,
     ChangeFound,
     ChangeKind,
@@ -95,6 +96,7 @@ def write_mcp(endpoint: WriteMcpEndpoint,
     building one.
     """
     return WriteTier(builds_client(f"{endpoint.write_mcp_url}{_MCP_PATH}",
+                                   contract=WRITE_TIER_CONTRACT,
                                    answered_within=endpoint.write_mcp_answered_within_seconds,
                                    holding=holding,
                                    receipts=receipts))

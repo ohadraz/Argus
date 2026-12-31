@@ -37,6 +37,7 @@ from mitigation_contract import (
     AUTOSCALER_PINS,
     ROLLBACKS,
     SCALE_OUTS,
+    WRITE_TIER_CONTRACT,
     CacheEntriesDiscarded,
     ChangeFound,
     FlagUndo,
@@ -153,6 +154,7 @@ def build_server(endpoint: WriteMcpEndpoint,
         host=endpoint.write_mcp_host,
         port=endpoint.write_mcp_port,
         anticipated=_ANTICIPATED,
+        contract=WRITE_TIER_CONTRACT,
         told=told
     )
 

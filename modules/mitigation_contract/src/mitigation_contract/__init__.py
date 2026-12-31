@@ -14,7 +14,8 @@ take, a platform's refusal and the gate's, the row an action leaves, whether its
 change still stands and the sentence that says so, the words an action is said in
 wherever it is told of, the claim a resumed walk reads back, what an attempt found
 out about its candidate, and the candidate, the attempt and the record that name an
-action by its identity.
+action by its identity, and the number the write tier and its client compare as a
+session opens (`WRITE_TIER_CONTRACT`).
 Which actions Argus may take on its own is the Mitigator's policy and no part of
 this. A caller names this package and nothing under it.
 
@@ -160,6 +161,7 @@ from mitigation_contract.taken_action import (
     UnreadableAction,
     nobody_can_account_for,
 )
+from mitigation_contract.tier_contract import WRITE_TIER_CONTRACT
 from mitigation_contract.undo_descriptor import (
     AcceleratorPinUndo,
     AutoscalerUndo,
@@ -268,6 +270,7 @@ __all__ = [
     "Verdict",
     "WhatArgusDid",
     "WhatWasTried",
+    "WRITE_TIER_CONTRACT",
     "WriteTierUnreachable",
     "WhatWouldBeTried",
     "a_change_made_since",

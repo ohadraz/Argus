@@ -40,6 +40,8 @@ is on, and the repository that holds it is this tier's to look up.
 from __future__ import annotations
 
 import asyncio
+import hashlib
+import json
 from collections.abc import Callable, Generator
 from contextlib import contextmanager
 from datetime import UTC, datetime, timedelta
@@ -59,6 +61,7 @@ from mcp.client import Client
 from mcp.types import CallToolResult, RequestParamsMeta, TextContent
 from mcp_transport import ACTION_META_KEY, FENCE_META_KEY, REFUSAL_KEY, WriteMcpEndpoint
 from mitigation_contract import (
+    WRITE_TIER_CONTRACT,
     AcceleratorPinRestored,
     AcceleratorPinUndo,
     AutoscalerUndo,
@@ -1674,6 +1677,51 @@ def _it_failed_in_its_words_alone(foreseen: type[Exception],
                 f"Expected an error said in the words of the [{foreseen.__name__}] "
                 f"raised, ending [{words}], and it answered is_error=[{result.is_error}] "
                 f"saying [{said}]."
+            )
+
+        return True
+
+    return assertion
+
+
+# What the shapes of the contract's present number come to (`_the_shapes_of`). Pinned
+# beside it, so that a shape changed without the number is noticed here and not by a
+# worker of another release reading it wrong.
+THE_SHAPES_OF = {1: "7d4ff0c01b2c1229"}
+
+
+@pytest.mark.unit
+def test_the_shapes_of_the_tier_s_tools_are_those_of_the_contract_it_says_it_speaks() -> None:
+    Scenario() \
+        .when(lambda: _the_shapes_of(_a_server())) \
+        .then(_they_are_those_of_contract(WRITE_TIER_CONTRACT))
+
+
+def _the_shapes_of(server: FencedMCPServer) -> str:
+    """Every tool the tier serves with what it takes and what it answers, as one digest.
+    Less the words around them, which are for a model and a reader to go by."""
+    shapes = {tool.name: [_less_its_words(tool.input_schema), _less_its_words(tool.output_schema)]
+              for tool in asyncio.run(server.list_tools())}
+
+    return hashlib.sha256(json.dumps(shapes, sort_keys=True).encode()).hexdigest()[:16]
+
+
+def _less_its_words(schema: Any) -> Any:
+    """A JSON schema without its titles and descriptions. A property that happens to be
+    named so is a shape of its own, and stays."""
+    if isinstance(schema, dict):
+        return {key: _less_its_words(value) for key, value in schema.items()
+                if not (key in ("title", "description") and isinstance(value, str))}
+
+    return [_less_its_words(each) for each in schema] if isinstance(schema, list) else schema
+
+
+def _they_are_those_of_contract(contract: int) -> Assertion[str]:
+    def assertion(shapes: str) -> bool:
+        if THE_SHAPES_OF.get(contract) != shapes:
+            raise AssertionError(
+                f"Expected the shapes [{THE_SHAPES_OF.get(contract)}] of contract [{contract}], "
+                f"got [{shapes}]: raise the contract's number, and pin these beside it."
             )
 
         return True

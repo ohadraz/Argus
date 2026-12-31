@@ -11,7 +11,7 @@ from argus_testkit.assertions import Assertion
 from argus_testkit.scenario import Scenario, attempting
 from core import to_iso
 from core.replay import Receipts
-from evidence_contract import Window
+from evidence_contract import READ_TIER_CONTRACT, Window
 from mcp.types import Tool
 from mcp_transport import Asking, McpClient, ReadMcpEndpoint
 from read_mcp_client import ReadTier, read_mcp
@@ -132,6 +132,21 @@ def test_a_read_client_waits_for_an_answer_as_long_as_its_endpoint_says() -> Non
         ) \
         .then(
             _it_was_built_waiting(builds, SOME_ANSWER_BOUND)
+        )
+
+
+@pytest.mark.unit
+def test_a_read_client_is_given_no_session_by_a_tier_of_another_contract() -> None:
+    Scenario() \
+        .given(
+            builds := create_autospec(McpClient)
+        ) \
+        .when(
+            lambda: read_mcp(AN_ENDPOINT_WAITING_SOME_BOUND, receipts=_dont_care_receipts(),
+                             builds_client=builds)
+        ) \
+        .then(
+            _it_was_built_speaking(builds, READ_TIER_CONTRACT)
         )
 
 
@@ -376,6 +391,20 @@ def _it_was_built_filing_with(builds: Any, receipts: Any) -> Assertion[object]:
         if files_with is not receipts:
             raise AssertionError(f"Expected the client built filing with [{receipts!r}], and it "
                                  f"was built filing with [{files_with!r}].")
+
+        return True
+
+    return assertion
+
+
+def _it_was_built_speaking(builds: Any, contract: int) -> Assertion[object]:
+    """The one client built was told which contract its tier speaks."""
+    def assertion(dont_care_client: object) -> bool:
+        speaks = builds.call_args.kwargs.get("contract") if builds.call_args else None
+
+        if speaks != contract:
+            raise AssertionError(f"Expected a client built speaking contract [{contract}], "
+                                 f"got [{speaks}].")
 
         return True
 

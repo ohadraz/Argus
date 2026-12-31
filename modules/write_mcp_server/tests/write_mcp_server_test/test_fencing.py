@@ -71,6 +71,7 @@ DONT_CARE_WHY = "another change for the run is still being made"
 # Where a tier built here would be served, which nothing here does.
 DONT_CARE_HOST = "127.0.0.1"
 DONT_CARE_PORT = 8199
+DONT_CARE_CONTRACT = 1
 # How long a change held open waits for the call after it to arrive before it
 # goes on without it: a guard against a hang, never waited out by a case that
 # passes - the second call arrives in milliseconds.
@@ -683,7 +684,8 @@ def _a_tier_making(made: list[str], hold: HoldForAChange) -> FencedMCPServer:
 
 def _a_tier(hold: HoldForAChange) -> FencedMCPServer:
     return FencedMCPServer("some-tier", hold_for_a_change=hold,
-                           host=DONT_CARE_HOST, port=DONT_CARE_PORT, anticipated=(), told={})
+                           host=DONT_CARE_HOST, port=DONT_CARE_PORT, anticipated=(),
+                           contract=DONT_CARE_CONTRACT, told={})
 
 
 def _cancelled_while_being_made(hold: HoldForAChange) -> None:
@@ -729,7 +731,8 @@ class _CountingArrivals(FencedMCPServer):
 
     def __init__(self, hold: HoldForAChange) -> None:
         super().__init__("some-tier", hold_for_a_change=hold,
-                         host=DONT_CARE_HOST, port=DONT_CARE_PORT, anticipated=(), told={})
+                         host=DONT_CARE_HOST, port=DONT_CARE_PORT, anticipated=(),
+                           contract=DONT_CARE_CONTRACT, told={})
         self.a_second_arrived = threading.Event()
         self._arrived = 0
 

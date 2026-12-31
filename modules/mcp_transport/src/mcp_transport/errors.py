@@ -66,7 +66,8 @@ class McpToolError(RuntimeError):
 
 
 class McpUnreachable(RuntimeError):
-    """No session to the server could be had at all.
+    """No session to the server could be had at all: it is not there, or it speaks
+    another contract than this process does.
 
     Not a refusal saying a platform did not answer, and the difference is what
     a caller does next. If no session can be had, every action is unavailable

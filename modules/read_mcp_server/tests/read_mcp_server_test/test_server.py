@@ -21,10 +21,12 @@ question, and each source is handed the name as it was asked.
 from __future__ import annotations
 
 import asyncio
+import hashlib
+import json
 import logging
 from collections.abc import Callable
 from datetime import UTC, datetime
-from typing import Final
+from typing import Any, Final
 from unittest.mock import Mock, create_autospec
 
 import pytest
@@ -48,6 +50,7 @@ from deployment_platform import (
     DeploymentRecord,
 )
 from evidence_contract import (
+    READ_TIER_CONTRACT,
     EvidenceWindows,
     LogEntry,
     Measure,
@@ -1053,6 +1056,51 @@ def _the_tools_exclude(unwanted: str) -> Assertion[list[str]]:
                 f"index, and this deployment offers {sorted(offered)} - a tool "
                 f"that is offered will be called, and one backed by no index "
                 f"answers nothing for every description."
+            )
+
+        return True
+
+    return assertion
+
+
+# What the shapes of the contract's present number come to (`_the_shapes_of`). Pinned
+# beside it, so that a shape changed without the number is noticed here and not by a
+# worker of another release reading it wrong.
+THE_SHAPES_OF = {1: "b682f2093e829dea"}
+
+
+@pytest.mark.unit
+def test_the_shapes_of_the_tier_s_tools_are_those_of_the_contract_it_says_it_speaks() -> None:
+    Scenario() \
+        .when(lambda: _the_shapes_of(_a_read_tier(CodeSearch.BOTH))) \
+        .then(_they_are_those_of_contract(READ_TIER_CONTRACT))
+
+
+def _the_shapes_of(server: MCPServer) -> str:
+    """Every tool the tier serves with what it takes and what it answers, as one digest.
+    Less the words around them, which are for a model and a reader to go by."""
+    shapes = {tool.name: [_less_its_words(tool.input_schema), _less_its_words(tool.output_schema)]
+              for tool in asyncio.run(server.list_tools())}
+
+    return hashlib.sha256(json.dumps(shapes, sort_keys=True).encode()).hexdigest()[:16]
+
+
+def _less_its_words(schema: Any) -> Any:
+    """A JSON schema without its titles and descriptions. A property that happens to be
+    named so is a shape of its own, and stays."""
+    if isinstance(schema, dict):
+        return {key: _less_its_words(value) for key, value in schema.items()
+                if not (key in ("title", "description") and isinstance(value, str))}
+
+    return [_less_its_words(each) for each in schema] if isinstance(schema, list) else schema
+
+
+def _they_are_those_of_contract(contract: int) -> Assertion[str]:
+    def assertion(shapes: str) -> bool:
+        if THE_SHAPES_OF.get(contract) != shapes:
+            raise AssertionError(
+                f"Expected the shapes [{THE_SHAPES_OF.get(contract)}] of contract [{contract}], "
+                f"got [{shapes}]: raise the contract's number, and pin these beside it."
             )
 
         return True

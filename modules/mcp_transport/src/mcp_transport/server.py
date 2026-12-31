@@ -26,7 +26,7 @@ from core.telemetry import (
 from mcp.server.mcpserver import Context, MCPServer
 from mcp.server.mcpserver.exceptions import UnexpectedToolError
 from mcp.types import CallToolResult, InputRequiredResult, TextContent
-from mitigation_contract import ChangeRefusal, ChangeRefused
+from mitigation_contract import ChangeRefusal, ChangeRefused, a_refusal_saying_what_it_left
 from opentelemetry import context, propagate, trace
 from opentelemetry.trace import Span, SpanKind, Tracer
 
@@ -138,6 +138,12 @@ class TracedMCPServer(MCPServer):
     a failure nobody foresaw - a `KeyError` naming nothing but a key - says
     little or nothing without it. `()` for a server whose tools raise none.
 
+    `contract` is the number of the contract its tools are written to, which it says
+    as a session to it opens, as the version MCP has a server give: a client of
+    another is given no session (`session`). And whatever the number, an argument
+    a tool does not declare is refused (`answer`), where the SDK would drop it and
+    make the call without it.
+
     `told` is what this server's process was told of the facts it shares with
     others, each by the name it is configured under. Whoever asks is answered with
     it whole (`McpClient.what_it_was_told`), and nothing here reads it.
@@ -149,9 +155,10 @@ class TracedMCPServer(MCPServer):
                  host: str,
                  port: int,
                  anticipated: tuple[type[Exception], ...],
+                 contract: int,
                  told: Mapping[str, str],
                  **settings: Any) -> None:
-        super().__init__(name, **settings)
+        super().__init__(name, version=str(contract), **settings)
         self._host = host
         self._port = port
         self._anticipated = anticipated
@@ -220,12 +227,27 @@ class TracedMCPServer(MCPServer):
                      context: Context | None) -> CallToolResult | InputRequiredResult:
         """What a call is answered with, inside its span: the tool's own answer.
 
+        A call naming an argument its tool does not declare is refused before the
+        tool runs, and the refusal says it left nothing. Dropped instead, a change
+        asked for on a condition would be made without it.
+
         The one place a server built from this decides more about a call than
         the SDK does, so that whatever it refuses is refused inside the caller's
         trace - and said there, as any tool that raised is. `meta` is the
         request's `_meta`, already read; `context` is the request's, handed on
         to the tool.
         """
+        declared = next((tool.input_schema.get("properties", {})
+                         for tool in await self.list_tools() if tool.name == name), arguments)
+        undeclared = sorted(set(arguments) - set(declared))
+
+        if undeclared:
+            raise ChangeRefused(a_refusal_saying_what_it_left(
+                f"[{name}] takes no {undeclared}, so it was not asked: whoever called it is "
+                f"of another release than this server",
+                left_behind=None
+            ))
+
         return await super().call_tool(name, arguments, context)
 
     def serve(self, run: Callable[..., None] = uvicorn.run) -> None:

@@ -219,6 +219,7 @@ class BuildsClient(Protocol):
                  url: str,
                  /,
                  *,
+                 contract: int,
                  answered_within: float,
                  holding: Holding | None,
                  receipts: Receipts) -> McpClient: ...
@@ -253,6 +254,11 @@ class McpClient:
     `receipts` keeps each call that was answered. Beside `holding` rather than
     read off it, because a client whose calls are made for no claim is asked by
     a walk all the same, and its reads are the walk's to log.
+
+    `contract` is the number of the contract the tier that builds this speaks. A
+    server that says another as a session opens is one no session can be had to
+    (`McpUnreachable`, with both numbers in its words), and has no default here for
+    the reason `answered_within` has none: it is the tier's to know.
 
     `answered_within` is how many seconds a call waits for its answer before it
     is taken to be lost, and it has no default here: how long the slowest tool
@@ -290,6 +296,7 @@ class McpClient:
                  url: str,
                  answered_within: float,
                  *,
+                 contract: int,
                  holding: Holding | None,
                  receipts: Receipts,
                  tracer: Tracer | None = None,
@@ -305,6 +312,7 @@ class McpClient:
         self._answered_within = answered_within
         self._answered_within_for = answered_within_for
         self._session = HeldSession(url,
+                                    contract=contract,
                                     answered_within=answered_within,
                                     not_a_call_within=not_a_call_within,
                                     pinged_within=pinged_within,

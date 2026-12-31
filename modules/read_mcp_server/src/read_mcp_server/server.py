@@ -24,6 +24,7 @@ from core import Moment
 from core.embedding import Embedder
 from deployment_platform import DeploymentPlatformReads
 from evidence_contract import (
+    READ_TIER_CONTRACT,
     AlertRuleStanding,
     ChangeEvent,
     DeploymentChanges,
@@ -136,6 +137,7 @@ def build_server(endpoint: ReadMcpEndpoint,
         host=endpoint.read_mcp_host,
         port=endpoint.read_mcp_port,
         anticipated=_ANTICIPATED,
+        contract=READ_TIER_CONTRACT,
         told=told
     )
 

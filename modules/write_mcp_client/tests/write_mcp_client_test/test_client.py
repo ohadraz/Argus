@@ -45,6 +45,7 @@ from mitigation_contract import (
     ROLLBACKS,
     SCALE_OUTS,
     THE_CHANGE_KINDS,
+    WRITE_TIER_CONTRACT,
     ActionKind,
     ChangeKind,
     ChangeRefusal,
@@ -686,6 +687,21 @@ def test_a_write_client_waits_for_an_answer_as_long_as_its_endpoint_says() -> No
 
 
 @pytest.mark.unit
+def test_a_write_client_is_given_no_session_by_a_tier_of_another_contract() -> None:
+    Scenario() \
+        .given(
+            builds := create_autospec(McpClient)
+        ) \
+        .when(
+            lambda: write_mcp(AN_ENDPOINT_WAITING_SOME_BOUND, holding=Holding(),
+                              receipts=_dont_care_receipts(), builds_client=builds)
+        ) \
+        .then(
+            _it_was_built_speaking(builds, WRITE_TIER_CONTRACT)
+        )
+
+
+@pytest.mark.unit
 def test_a_write_client_makes_its_calls_for_the_run_its_process_holds() -> None:
     # The very holding the process walks its runs under, and not one like it:
     # the client reads the claim off it as each call is made, so one built on
@@ -948,6 +964,20 @@ def _it_was_built_filing_with(builds: Any, receipts: Any) -> Assertion[object]:
         if files_with is not receipts:
             raise AssertionError(f"Expected the client built filing with [{receipts!r}], and it "
                                  f"was built filing with [{files_with!r}].")
+
+        return True
+
+    return assertion
+
+
+def _it_was_built_speaking(builds: Any, contract: int) -> Assertion[object]:
+    """The one client built was told which contract its tier speaks."""
+    def assertion(dont_care_client: object) -> bool:
+        speaks = builds.call_args.kwargs.get("contract") if builds.call_args else None
+
+        if speaks != contract:
+            raise AssertionError(f"Expected a client built speaking contract [{contract}], "
+                                 f"got [{speaks}].")
 
         return True
 

@@ -9,6 +9,7 @@ from agent_runtime import ToolDefinition
 from core import to_iso
 from core.replay import Receipts
 from evidence_contract import (
+    READ_TIER_CONTRACT,
     AlertRuleStanding,
     ChangeEvent,
     DeploymentChanges,
@@ -75,6 +76,7 @@ def read_mcp(endpoint: ReadMcpEndpoint,
     can be asserted without building one.
     """
     return ReadTier(builds_client(f"{endpoint.read_mcp_url}{_MCP_PATH}",
+                                  contract=READ_TIER_CONTRACT,
                                   answered_within=endpoint.read_mcp_answered_within_seconds,
                                   holding=None,
                                   receipts=receipts))

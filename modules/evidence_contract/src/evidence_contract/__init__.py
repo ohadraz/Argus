@@ -11,7 +11,8 @@ watches with what that measures, a level's unit, a change - a deploy or a flag's
 toggle - and what a deployment changed, where the pods ran and how a rollout stands,
 what the service depends on, the window one read is over (`Window`), and how wide
 one may be (`EvidenceWindows`), which the read tier serves and the Investigator
-asks for.
+asks for, and the number the tier and its client compare as a session opens
+(`READ_TIER_CONTRACT`).
 A caller names this package and nothing under it.
 
 A walk's saved state holds these models, and is brought up by no step: a field
@@ -85,6 +86,7 @@ from evidence_contract.service_dependency import (
     Ownership,
     ServiceDependency,
 )
+from evidence_contract.tier_contract import READ_TIER_CONTRACT
 from evidence_contract.unit import (
     Unit,
 )
@@ -101,6 +103,7 @@ __all__ = [
     "LATENCIES",
     "MAY_GO_UNREPORTED",
     "PATCH_LINE_INDENT",
+    "READ_TIER_CONTRACT",
     "RULE_READING_FIELD",
     "THE_MEMORY",
     "THE_MEMORY_WENT_UNREAD",

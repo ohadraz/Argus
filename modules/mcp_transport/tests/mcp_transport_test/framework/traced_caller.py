@@ -34,6 +34,8 @@ from opentelemetry.sdk.trace import ReadableSpan, TracerProvider
 from opentelemetry.sdk.trace.export import SimpleSpanProcessor
 from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
 
+from mcp_transport_test.framework.transport_double import THE_DOUBLE_SPEAKS
+
 # How long the call waits for its answer: past any call the double answers.
 PATIENT_PAST_ANY_CALL: Final = 60.0
 # How long the caller has to start, ask and report before it is taken to hang:
@@ -117,7 +119,8 @@ if __name__ == "__main__":
     _provider.add_span_processor(SimpleSpanProcessor(_exported))
     trace.set_tracer_provider(_provider)
 
-    with McpClient(sys.argv[1], answered_within=PATIENT_PAST_ANY_CALL, holding=None,
+    with McpClient(sys.argv[1], contract=THE_DOUBLE_SPEAKS,
+                   answered_within=PATIENT_PAST_ANY_CALL, holding=None,
                    receipts=create_autospec(Receipts, instance=True)) as _client:
         _answer = _client.call(sys.argv[2], lambda answer: answer, asking=Asking.READ)
 
