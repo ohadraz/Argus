@@ -18,6 +18,7 @@ from __future__ import annotations
 import base64
 import logging
 from typing import Any, Final
+from urllib.parse import quote
 
 from http_applying import raise_for_status
 
@@ -50,6 +51,9 @@ REF_FIELD: Final = "ref"
 # level down is not there.
 RECURSIVE_PARAMETER: Final = "recursive"
 RECURSIVELY: Final = "1"
+
+# The part of a path that leaves the directory it is in.
+_THE_DIRECTORY_ABOVE: Final = ".."
 
 
 def list_repository_files(ref: str,
@@ -125,6 +129,9 @@ def read_repository_file(path: str,
     not exist concludes the module is empty and patches a file that is not the
     file.
 
+    Raises, asking nothing, for a path with a `..` in it: the address it is put in
+    would be read as another repository's.
+
     Raises for a directory, and says it is one: GitHub answers it with a list of
     what it holds rather than refusing it, and whoever asked can only do better
     next time for knowing which it was.
@@ -137,7 +144,14 @@ def read_repository_file(path: str,
     archives beside its source, and decoding one as UTF-8 yields replacement
     characters that reach a model looking like code.
     """
-    url = f"{the_address_of(repository, settings)}/contents/{path}"
+    if _THE_DIRECTORY_ABOVE in path.split("/"):
+        raise RepositoryUnreadable(
+            f"could not read [{path}] at [{ref}]: a path is written from the repository's "
+            f"root, with no [{_THE_DIRECTORY_ABOVE}] in it"
+        )
+
+    # Quoted, all but its slashes: a `#` or a `?` left in it ends the path early.
+    url = f"{the_address_of(repository, settings)}/contents/{quote(path)}"
 
     try:
         response = github.get(

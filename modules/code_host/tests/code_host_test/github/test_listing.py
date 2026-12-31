@@ -49,6 +49,7 @@ from code_host.github.listing import (
 )
 from core import AUTHORIZATION_HEADER, BEARER_SCHEME
 
+from code_host_test.framework.assertions import github_was_asked
 from code_host_test.framework.requests import (
     an_api_over,
     the_addresses_asked_of,
@@ -284,6 +285,73 @@ def test_a_file_is_read_from_the_path_and_ref_asked_about() -> None:
                 _the_request_named_the_ref(repository, some_ref)
             )
         )
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("some_path", "as_it_is_asked_for"), [
+    ("docs/C# client.md", "docs/C%23%20client.md"),
+    ("docs/why?.md", "docs/why%3F.md"),
+    ("docs/100%25.md", "docs/100%2525.md")
+], ids=["a-hash", "a-question-mark", "a-percent-sign"])
+def test_a_file_whose_name_means_something_in_an_address_is_asked_for_by_its_whole_name(
+    some_path: str, as_it_is_asked_for: str
+) -> None:
+    # Unquoted, a `#` or a `?` ends the path there: another file is asked for, or the
+    # same one with no ref - and what comes back is read as this one.
+    some_ref = "main"
+    repository = a_repository_whose_file_says("dont care source")
+
+    Scenario() \
+        .when(
+            lambda: read_repository_file(some_path, some_ref, some_settings(),
+                                         an_api_over(repository), repository=DONT_CARE_REPOSITORY)
+        ) \
+        .then(
+            all_of(
+                _a_request_ended_with(repository,
+                                      f"/contents/{as_it_is_asked_for}?{REF_FIELD}={some_ref}"),
+                _the_request_named_the_ref(repository, some_ref)
+            )
+        )
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("some_path", ["../../../another/repository/contents/kuki.py",
+                                       "src/../kuki.py", ".."])
+def test_a_path_that_leaves_its_directory_is_refused_and_nothing_is_asked(some_path: str) -> None:
+    # Put in the address, it would be read as another repository's. A name that only
+    # holds two dots is a file's like any other.
+    repository = a_repository_whose_file_says("dont care source")
+
+    Scenario() \
+        .when(
+            attempting(lambda: read_repository_file(
+                some_path, DONT_CARE_REF, some_settings(), an_api_over(repository),
+                repository=DONT_CARE_REPOSITORY
+            ))
+        ) \
+        .then(
+            all_of(
+                an_error_was_raised(RepositoryUnreadable),
+                the_error_mentioned("a path is written from the repository's root"),
+                github_was_asked(repository.get, times=0)
+            )
+        )
+
+
+@pytest.mark.unit
+def test_a_file_whose_name_holds_two_dots_is_read() -> None:
+    some_source = "dont care source"
+    repository = a_repository_whose_file_says(some_source)
+
+    Scenario() \
+        .when(
+            lambda: read_repository_file(
+                "docs/v1..v2.md", DONT_CARE_REF, some_settings(), an_api_over(repository),
+                repository=DONT_CARE_REPOSITORY
+            )
+        ) \
+        .then(_the_file_read_says(some_source))
 
 
 @pytest.mark.unit
