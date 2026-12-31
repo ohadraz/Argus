@@ -431,8 +431,8 @@ def _the_candidates_in_order(state: IncidentState,
         publish(
             CandidatesReordered(
                 incident_id=state.incident_id,
-                action_type=reordered.moved.action_type,
-                subject=reordered.moved.subject,
+                action_type=reordered.moved.identity.action_type,
+                subject=reordered.moved.identity.subject,
                 on_the_strength_of=reordered.on_the_strength_of
             ),
             publisher

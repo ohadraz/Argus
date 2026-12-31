@@ -32,6 +32,7 @@ from mitigation_contract import (
     Platform,
     Refusal,
     WhatWouldBeTried,
+    the_experiment_of,
     the_identity_of,
     the_kind,
 )
@@ -172,6 +173,8 @@ def what_each_would_do(candidates: Sequence[Hypothesis],
         WhatWouldBeTried(
             candidate=candidate,
             identity=None if isinstance(answered, Refusal) else the_identity_of(answered),
+            experiment=(None if isinstance(answered, Refusal)
+                        else the_experiment_of(answered, circumstances)),
             ends_the_trying=_the_gate_would_end_it_at(
                 answered,
                 dated_by_the_alert=dated_by_the_alert,

@@ -861,12 +861,45 @@ def test_a_round_blames_no_deploy_made_after_the_onset_it_found(
             lambda: investigator_node(an_investigating_incident, investigate=investigate,
                                       **_run_with(
                                           recall_similar=_an_earlier_incident_that_refuted(
-                                              rolling_back(SOME_SERVICE)
+                                              rolling_back(SOME_SERVICE),
+                                              took_away=the_deploy.reference
                                           ),
                                           fetch_deployments=fetch_deployments
                                       ))
         ) \
         .then(_the_candidates_are_about([some_changed_file, ANOTHER_FLAG]))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("took_away", "the_order"), [
+    (a_deployment().reference, [ANOTHER_FLAG, a_deployment().reference]),
+    ("b" * 40, [a_deployment().reference, ANOTHER_FLAG])
+], ids=["the revision that runs", "another revision"])
+def test_a_rollback_refuted_before_is_tried_later_only_for_the_revision_it_took_away(
+    investigate: MagicMock, fetch_deployments: MagicMock,
+    took_away: str, the_order: list[str]
+) -> None:
+    # The newest deployment this round read is the one a rollback would take away.
+    an_investigating_incident = _an_investigating_incident()
+
+    Scenario() \
+        .given(
+            calling(lambda: _the_investigation_returned(
+                investigate,
+                a_corruption_blamed_on(an_investigating_incident.incident_id,
+                                       a_deployment().reference),
+                a_candidate_blaming(an_investigating_incident.incident_id, ANOTHER_FLAG)))
+        ) \
+        .when(
+            lambda: investigator_node(an_investigating_incident, investigate=investigate,
+                                      **_run_with(
+                                          recall_similar=_an_earlier_incident_that_refuted(
+                                              rolling_back(SOME_SERVICE), took_away=took_away
+                                          ),
+                                          fetch_deployments=fetch_deployments
+                                      ))
+        ) \
+        .then(_the_candidates_are_about(the_order))
 
 
 @pytest.mark.unit
@@ -2156,9 +2189,11 @@ def _the_platform_cannot_be_reached(fetch_deployments: MagicMock) -> None:
 
 def _an_earlier_incident_that_refuted(
     identity: ActionIdentity,
-    incident_id: str = "3f2b1a09-0000-4000-8000-00000000000a"
+    incident_id: str = "3f2b1a09-0000-4000-8000-00000000000a",
+    took_away: str | None = None
 ) -> ports.RecallSimilar:
-    """Memory holding one incident that took this action and did not recover.
+    """Memory holding one incident that took this action and did not recover -
+    a rollback, with the revision it `took_away`.
 
     Everything a search would have needed to find it is arbitrary: the search
     already happened by the time a walk reads one, and what it reads is the
@@ -2172,7 +2207,8 @@ def _an_earlier_incident_that_refuted(
                 described_as="an incident that looked like this one",
                 service=SOME_SERVICE,
                 alert_name="HighErrorRate",
-                tried=[WhatWasTried(identity=identity, verdict=Verdict.REFUTED)]
+                tried=[WhatWasTried(identity=identity, verdict=Verdict.REFUTED,
+                                    took_away=took_away)]
             )
         ]
 

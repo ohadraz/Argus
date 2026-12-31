@@ -32,6 +32,7 @@ from mitigation_contract import (
     ActionIdentity,
     ActionType,
     TakenAction,
+    UndoDescriptor,
     Verdict,
     WhatWasTried,
 )
@@ -43,7 +44,7 @@ DONT_CARE_DESCRIPTION = "checkout began failing after a flag was switched on"
 
 # Both fixed, and neither read by anything under test. An action's moment and
 # the tier it was taken at belong to the incident record; a memory of what was
-# tried keeps the subject and the verdict and nothing else.
+# tried keeps the subject, the verdict and what a rollback took away, and nothing else.
 DONT_CARE_MOMENT = datetime(2026, 8, 30, 10, 14, tzinfo=UTC)
 
 # What the investigation concluded, where a test is about something else. It is
@@ -124,11 +125,13 @@ def an_identity(subject: str,
 
 def a_remembered_incident(incident_id: str = SOME_INCIDENT,
                           tried: list[tuple[ActionIdentity, Verdict]] | None = None,
-                          service: str = DONT_CARE_SERVICE) -> RememberedIncident:
+                          service: str = DONT_CARE_SERVICE,
+                          took_away: str | None = None) -> RememberedIncident:
     """One past incident, as long-term memory holds it.
 
     What an ordering reads is `tried` and nothing else, so everything a search
-    would have needed to find this record is fixed here.
+    would have needed to find this record is fixed here. `took_away` is the
+    revision that what it tried undid, for an incident that tried a rollback.
     """
     return RememberedIncident(
         incident_id=incident_id,
@@ -136,7 +139,7 @@ def a_remembered_incident(incident_id: str = SOME_INCIDENT,
         service=service,
         alert_name=DONT_CARE_ALERT_NAME,
         tried=[
-            WhatWasTried(identity=identity, verdict=verdict)
+            WhatWasTried(identity=identity, verdict=verdict, took_away=took_away)
             for identity, verdict in (tried if tried is not None else [])
         ]
     )
@@ -145,12 +148,14 @@ def a_remembered_incident(incident_id: str = SOME_INCIDENT,
 def an_action(subject: str | None,
               verdict: Verdict | None = None,
               incident_id: str = SOME_INCIDENT,
-              action_type: ActionType = REVERT_FEATURE_FLAG) -> TakenAction:
+              action_type: ActionType = REVERT_FEATURE_FLAG,
+              undo_descriptor: UndoDescriptor | None = None) -> TakenAction:
     """One action as the `action` table holds it.
 
     `verdict` is optional because a row with no outcome is a real state and one
     the composer has to answer for: the action was claimed and the walk stopped
-    between taking it and saying what happened.
+    between taking it and saying what happened. `undo_descriptor` is what the
+    action left to put back, read of a rollback alone.
     """
     return TakenAction(
         id=new_id(),
@@ -159,7 +164,7 @@ def an_action(subject: str | None,
         type=action_type,
         subject=subject,
         has_a_way_back=True,
-        undo_descriptor=None,
+        undo_descriptor=undo_descriptor,
         outcome=verdict,
         taken_at=DONT_CARE_MOMENT
     )

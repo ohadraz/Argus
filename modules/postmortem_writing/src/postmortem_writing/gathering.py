@@ -68,11 +68,11 @@ from incident_events import (
 from investigation_contract import ChannelReading, Hypothesis, RetrievalChannel
 from mitigation_contract import (
     AcceleratorPinUndo,
-    ActionIdentity,
     ActionType,
     AutoscalerUndo,
     ChangeStanding,
     DeploymentRollbackUndo,
+    Experiment,
     FlagUndo,
     ReplicaUndo,
     TakenAction,
@@ -80,7 +80,7 @@ from mitigation_contract import (
     Verdict,
     as_it_was_found,
     how_it_stands,
-    the_identity_recorded,
+    the_experiment_recorded,
     what_became_of,
     what_is_recommended,
     what_the_action_does,
@@ -742,37 +742,39 @@ def _what_was_done(actions: list[TakenAction],
     ]
 
 
-def _what_each_was_before(account: list[IncidentEvent]) -> dict[ActionIdentity, list[Verdict]]:
-    """Each action an earlier incident tried, with the verdict it reached on
-    each incident that tried it - off the recalls this incident made, which
-    carry what each earlier incident had tried when it was read.
+def _what_each_was_before(account: list[IncidentEvent]) -> dict[Experiment, list[Verdict]]:
+    """Each experiment an earlier incident ran, with the verdict it reached on
+    each incident that ran it - off the recalls this incident made, which
+    carry what each earlier incident had tried when it was read. A rollback of
+    no recorded revision is left out: nobody can say which it was.
 
     Once per earlier incident, by the last recall naming it: a walk recalls
     again each round, and the same incident found twice is one incident that
     tried the action, not two.
     """
-    reached: dict[ActionIdentity, dict[str, Verdict]] = {}
+    reached: dict[Experiment, dict[str, Verdict]] = {}
     for event in account:
         if not isinstance(event, SimilarIncidentsRecalled):
             continue
         for earlier in event.recalled:
             for tried in earlier.tried:
-                reached.setdefault(tried.identity, {})[earlier.incident_id] = tried.verdict
+                if (experiment := tried.experiment) is not None:
+                    reached.setdefault(experiment, {})[earlier.incident_id] = tried.verdict
 
-    return {identity: list(by_incident.values()) for identity, by_incident in reached.items()}
+    return {experiment: list(by_incident.values())
+            for experiment, by_incident in reached.items()}
 
 
 def _what_it_was_before(taken_action: TakenAction,
-                        before: Mapping[ActionIdentity, list[Verdict]]) -> list[Verdict]:
+                        before: Mapping[Experiment, list[Verdict]]) -> list[Verdict]:
     """What this action came to on the earlier incidents that tried it -
-    matched on its kind and the thing it was done to together, as memory
-    matches it - and nothing for a row this version cannot read the identity
-    of."""
-    identity = the_identity_recorded(taken_action.type, taken_action.subject or "")
-    if identity is None:
+    matched as memory matches it, a rollback by the revision it took away too -
+    and nothing for a row that does not say which experiment it was."""
+    experiment = the_experiment_recorded(taken_action)
+    if experiment is None:
         return []
 
-    return before.get(identity, [])
+    return before.get(experiment, [])
 
 
 def _where_it_is_said(taken_action: TakenAction,

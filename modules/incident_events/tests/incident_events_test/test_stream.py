@@ -603,6 +603,26 @@ def test_a_recall_read_back_says_what_each_incident_tried() -> None:
 
 
 @pytest.mark.unit
+def test_a_recall_stored_before_a_rollback_said_its_revision_names_none() -> None:
+    # What the walk was shown then: that the service was rolled back, and not from what.
+    the_rollback = WhatWasTried(identity=ActionIdentity(action_type=ROLL_BACK_DEPLOYMENT,
+                                                        subject="some-service"),
+                                verdict=Verdict.REFUTED)
+    published = SimilarIncidentsRecalled(
+        incident_id=new_id(),
+        recalled=[RecalledIncident(incident_id=new_id(), tried=[the_rollback])])
+    as_it_was_stored = published.model_dump(
+        mode="json",
+        exclude={"recalled": {"__all__": {"tried": {"__all__": {"took_away"}}}}}
+    )
+
+    Scenario() \
+        .given(as_it_was_stored) \
+        .when(lambda: parse_stored_event(published.kind, FIRST_SHAPE, as_it_was_stored)) \
+        .then(the_answer_was(published))
+
+
+@pytest.mark.unit
 def test_a_refusal_read_back_names_the_candidate_it_refused() -> None:
     # The autonomy boundary holding is the single most important line Argus
     # publishes, and a refusal loose of the candidate it refused cannot be read

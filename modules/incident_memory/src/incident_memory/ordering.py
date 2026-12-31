@@ -22,7 +22,7 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 
-from mitigation_contract import ActionIdentity, Verdict, WhatWouldBeTried
+from mitigation_contract import Experiment, Verdict, WhatWouldBeTried
 
 from incident_memory.records import RememberedIncident
 
@@ -48,11 +48,11 @@ class Reordering:
     # or neither: a line saying an order changed without saying what changed
     # places is a line a reader cannot check against the list in front of them.
     #
-    # The identity rather than its subject, because the subject is what the
+    # The experiment rather than its subject, because the subject is what the
     # reader cannot check. "Moved checkout down the list" is true of a service
     # somebody restarted and of a flag somebody reverted, and the two are not
     # the same evidence.
-    moved: ActionIdentity | None
+    moved: Experiment | None
     on_the_strength_of: str | None
 
 
@@ -67,6 +67,10 @@ def demoting_what_was_refuted(candidates: Sequence[WhatWouldBeTried],
     write the same prose, so a service restarted on both of them looked like
     two unrelated subjects. Asked of the action, "restarting checkout did not
     help last time" is evidence the walk can act on.
+
+    A rollback is matched by the revision it takes away as well, since rolling
+    back one deployment says nothing of another; one whose revision is not known,
+    here or in the record, matches nothing (`Experiment`).
 
     A candidate that ends the trying stands where it is, refuted before or not,
     and each stretch between two of them is ordered by itself. Moving one back
@@ -103,7 +107,7 @@ def demoting_what_was_refuted(candidates: Sequence[WhatWouldBeTried],
     # held a demoted one, since nothing else gives its place up - and it is
     # looked for by place, because a refuted candidate with nothing to move
     # behind has not moved.
-    moved = next((was.identity for was, now in zip(candidates, reordered, strict=True)
+    moved = next((was.experiment for was, now in zip(candidates, reordered, strict=True)
                   if was is not now), None)
 
     return Reordering(
@@ -114,15 +118,15 @@ def demoting_what_was_refuted(candidates: Sequence[WhatWouldBeTried],
 
 
 def _the_refuted_last(stretch: Sequence[WhatWouldBeTried],
-                      refuted_by: Mapping[ActionIdentity, str]) -> list[WhatWouldBeTried]:
+                      refuted_by: Mapping[Experiment, str]) -> list[WhatWouldBeTried]:
     """These candidates with the ones refuted before behind the rest, each half
     in the order it came in."""
-    return sorted(stretch, key=lambda entry: entry.identity in refuted_by)
+    return sorted(stretch, key=lambda entry: entry.experiment in refuted_by)
 
 
 def _what_refuted_each_action(
     recalled: Sequence[RememberedIncident]
-) -> dict[ActionIdentity, str]:
+) -> dict[Experiment, str]:
     """Each action the nearest incident to judge it refuted, and which incident
     that was.
 
@@ -141,14 +145,15 @@ def _what_refuted_each_action(
     the action.
     """
     judged = {
-        attempt.identity: (attempt.verdict, incident.incident_id)
+        experiment: (attempt.verdict, incident.incident_id)
         # Farthest first, so that what the nearest one says is said last.
         for incident in reversed(recalled)
         for attempt in incident.tried
+        if (experiment := attempt.experiment) is not None
     }
 
     return {
-        identity: incident_id
-        for identity, (verdict, incident_id) in judged.items()
+        experiment: incident_id
+        for experiment, (verdict, incident_id) in judged.items()
         if verdict is Verdict.REFUTED
     }

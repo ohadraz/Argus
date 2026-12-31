@@ -13,19 +13,30 @@ from __future__ import annotations
 
 from typing import Final
 
-from core.stored import Shapes
+from core.stored import Shapes, Stored
 from mitigation_contract import WhatWasTried
 from pydantic import BaseModel
 
+
+def from_before_a_rollback_said_its_revision(raw: Stored) -> Stored:
+    """A record kept before a rollback said which revision it took away. It stands as it was
+    written: one that names none is of a revision nobody recorded, and is matched with no
+    later rollback. The step is for the reader of the release before, which would match a
+    new one with every rollback of the service."""
+    return raw
+
+
 # The record as it is stored, in the row it is filed in and in the store alike,
-# and the steps it has taken from its first shape (`core.stored`): none.
+# and the steps it has taken from its first shape (`core.stored`).
 REMEMBERED_INCIDENT: Final = "remembered-incident"
-MEMORY_SHAPES: Final = Shapes(upcasters={REMEMBERED_INCIDENT: ()})
+MEMORY_SHAPES: Final = Shapes(
+    upcasters={REMEMBERED_INCIDENT: (from_before_a_rollback_said_its_revision,)}
+)
 
 # What the record can hold, as one word that changes when that does
 # (`argus_testkit.digests`), beside the shape it was written down at. A case compares
 # both with the record as it is, so it cannot come to hold something new without a step.
-HELD_AT: Final = (1, "0ef21ed61bf7")
+HELD_AT: Final = (2, "366735c540ed")
 
 
 class RememberedIncident(BaseModel):

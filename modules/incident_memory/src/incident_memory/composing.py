@@ -16,7 +16,13 @@ from __future__ import annotations
 from collections.abc import Sequence
 
 from core.models import Alert
-from mitigation_contract import TakenAction, Verdict, WhatWasTried, the_identity_recorded
+from mitigation_contract import (
+    TakenAction,
+    Verdict,
+    WhatWasTried,
+    the_experiment_recorded,
+    the_identity_recorded,
+)
 
 from incident_memory.records import RememberedIncident
 
@@ -80,6 +86,10 @@ def _what_the_attempt_was_worth(action: TakenAction) -> WhatWasTried | None:
     of action can still be asked for one - and the answer is a record a later
     walk could never match, since matching it means proposing an action of a
     kind this Argus no longer has.
+
+    A rollback whose row does not hold what it found running is kept with no
+    revision: what it was worth is still told, and no later rollback is matched
+    with it.
     """
     if not action.subject:
         return None
@@ -94,4 +104,7 @@ def _what_the_attempt_was_worth(action: TakenAction) -> WhatWasTried | None:
     if identity is None:
         return None
 
-    return WhatWasTried(identity=identity, verdict=outcome)
+    experiment = the_experiment_recorded(action)
+
+    return WhatWasTried(identity=identity, verdict=outcome,
+                        took_away=experiment.took_away if experiment is not None else None)

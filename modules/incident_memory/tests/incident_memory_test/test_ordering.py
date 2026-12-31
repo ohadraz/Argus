@@ -27,7 +27,14 @@ import pytest
 from argus_testkit import Assertion, Scenario, all_of
 from incident_memory.ordering import Reordering, demoting_what_was_refuted
 from incident_memory.records import RememberedIncident
-from mitigation_contract import RESTART_SERVICE, ActionIdentity, Verdict, WhatWouldBeTried
+from mitigation_contract import (
+    RESTART_SERVICE,
+    ROLL_BACK_DEPLOYMENT,
+    ActionIdentity,
+    Experiment,
+    Verdict,
+    WhatWouldBeTried,
+)
 
 from incident_memory_test.framework.builders import (
     DONT_CARE_SUBJECT,
@@ -35,6 +42,9 @@ from incident_memory_test.framework.builders import (
     a_remembered_incident,
     an_identity,
 )
+
+SOME_REVISION = "a" * 40
+ANOTHER_REVISION = "b" * 40
 
 
 @pytest.mark.unit
@@ -490,9 +500,125 @@ def test_an_action_that_helped_the_second_time_it_was_taken_keeps_its_place() ->
         ))
 
 
+@pytest.mark.unit
+def test_a_rollback_refuted_for_one_revision_does_not_move_anothers() -> None:
+    # The kind and the subject are the same and the experiment is not: what was
+    # returned in September says nothing about what was deployed in December.
+    rolling_the_shop_back = an_identity("io-shop", ROLL_BACK_DEPLOYMENT)
+    a_flag_nobody_has_tried = an_identity("payments-fallback")
+
+    Scenario() \
+        .given(
+            what_happened_before := [
+                a_remembered_incident(tried=[(rolling_the_shop_back, Verdict.REFUTED)],
+                                      took_away=SOME_REVISION)
+            ]
+        ) \
+        .when(lambda: demoting_what_was_refuted(
+            [
+                _a_candidate_rolled_back_from(ANOTHER_REVISION, 0.9),
+                _a_candidate_answered_by(a_flag_nobody_has_tried, 0.4)
+            ],
+            what_happened_before
+        )) \
+        .then(all_of(
+            _the_order_is([rolling_the_shop_back, a_flag_nobody_has_tried]),
+            _nothing_was_reordered()
+        ))
+
+
+@pytest.mark.unit
+def test_a_rollback_refuted_for_the_revision_that_runs_again_is_tried_later() -> None:
+    # Deployed again after its rollback did not help: the same experiment.
+    rolling_the_shop_back = an_identity("io-shop", ROLL_BACK_DEPLOYMENT)
+    a_flag_nobody_has_tried = an_identity("payments-fallback")
+
+    Scenario() \
+        .given(
+            what_happened_before := [
+                a_remembered_incident(tried=[(rolling_the_shop_back, Verdict.REFUTED)],
+                                      took_away=SOME_REVISION)
+            ]
+        ) \
+        .when(lambda: demoting_what_was_refuted(
+            [
+                _a_candidate_rolled_back_from(SOME_REVISION, 0.9),
+                _a_candidate_answered_by(a_flag_nobody_has_tried, 0.4)
+            ],
+            what_happened_before
+        )) \
+        .then(all_of(
+            _the_order_is([a_flag_nobody_has_tried, rolling_the_shop_back]),
+            _what_moved_was(rolling_the_shop_back, took_away=SOME_REVISION)
+        ))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("it_took_away", "it_would_take_away"), [
+    (None, SOME_REVISION), (SOME_REVISION, None), (None, None)
+], ids=["the record does not say", "the deployments were not read", "neither is known"])
+def test_a_rollback_of_a_revision_nobody_knows_moves_nothing(
+    it_took_away: str | None,
+    it_would_take_away: str | None
+) -> None:
+    # Nobody can say that it is the same rollback, two that nobody knows included, so
+    # it keeps the place confidence gave it.
+    rolling_the_shop_back = an_identity("io-shop", ROLL_BACK_DEPLOYMENT)
+    a_flag_nobody_has_tried = an_identity("payments-fallback")
+
+    Scenario() \
+        .given(
+            what_happened_before := [
+                a_remembered_incident(tried=[(rolling_the_shop_back, Verdict.REFUTED)],
+                                      took_away=it_took_away)
+            ]
+        ) \
+        .when(lambda: demoting_what_was_refuted(
+            [
+                _a_candidate_rolled_back_from(it_would_take_away, 0.9),
+                _a_candidate_answered_by(a_flag_nobody_has_tried, 0.4)
+            ],
+            what_happened_before
+        )) \
+        .then(all_of(
+            _the_order_is([rolling_the_shop_back, a_flag_nobody_has_tried]),
+            _nothing_was_reordered()
+        ))
+
+
+@pytest.mark.unit
+def test_a_nearer_incidents_rollback_of_another_revision_does_not_answer_for_this_one() -> None:
+    # The nearest that judged this rollback decides, and the nearer one judged another.
+    rolling_the_shop_back = an_identity("io-shop", ROLL_BACK_DEPLOYMENT)
+    a_flag_nobody_has_tried = an_identity("payments-fallback")
+    the_one_that_judged_this_revision = "the-one-last-month"
+
+    Scenario() \
+        .given(
+            the_nearest_first := [
+                a_remembered_incident(tried=[(rolling_the_shop_back, Verdict.CONFIRMED)],
+                                      took_away=ANOTHER_REVISION),
+                a_remembered_incident(incident_id=the_one_that_judged_this_revision,
+                                      tried=[(rolling_the_shop_back, Verdict.REFUTED)],
+                                      took_away=SOME_REVISION)
+            ]
+        ) \
+        .when(lambda: demoting_what_was_refuted(
+            [
+                _a_candidate_rolled_back_from(SOME_REVISION, 0.9),
+                _a_candidate_answered_by(a_flag_nobody_has_tried, 0.4)
+            ],
+            the_nearest_first
+        )) \
+        .then(all_of(
+            _the_order_is([a_flag_nobody_has_tried, rolling_the_shop_back]),
+            _it_was_reordered_on(the_one_that_judged_this_revision)
+        ))
+
+
 def _a_candidate_answered_by(identity: ActionIdentity | None,
                              confidence: float) -> WhatWouldBeTried:
-    """One candidate, beside the action that answers it.
+    """One candidate, beside the action that answers it, which is no rollback.
 
     Every candidate here carries the same subject, and it is deliberate: what
     the ordering compares is the action, so a builder that let the candidate's
@@ -502,6 +628,21 @@ def _a_candidate_answered_by(identity: ActionIdentity | None,
     return WhatWouldBeTried(
         candidate=a_hypothesis(subject=DONT_CARE_SUBJECT, confidence=confidence),
         identity=identity,
+        experiment=Experiment(identity) if identity is not None else None,
+        ends_the_trying=False
+    )
+
+
+def _a_candidate_rolled_back_from(revision: str | None, confidence: float) -> WhatWouldBeTried:
+    """One candidate answered by rolling io-shop back from `revision`, or from one that
+    nobody knows, where the deployments were not read."""
+    rolling_the_shop_back = an_identity("io-shop", ROLL_BACK_DEPLOYMENT)
+
+    return WhatWouldBeTried(
+        candidate=a_hypothesis(subject=DONT_CARE_SUBJECT, confidence=confidence),
+        identity=rolling_the_shop_back,
+        experiment=(Experiment(rolling_the_shop_back, took_away=revision)
+                    if revision is not None else None),
         ends_the_trying=False
     )
 
@@ -552,7 +693,10 @@ def _it_was_reordered_on(incident_id: str) -> Assertion[Reordering]:
     return assertion
 
 
-def _what_moved_was(expected: ActionIdentity) -> Assertion[Reordering]:
+def _what_moved_was(identity: ActionIdentity,
+                    took_away: str | None = None) -> Assertion[Reordering]:
+    expected = Experiment(identity, took_away)
+
     def assertion(reordered: Reordering) -> bool:
         if reordered.moved != expected:
             raise AssertionError(f"Expected [{expected}] moved, got [{reordered.moved}].")

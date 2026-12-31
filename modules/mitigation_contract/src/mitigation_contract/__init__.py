@@ -112,6 +112,11 @@ from mitigation_contract.circumstances import (
 from mitigation_contract.claimed_action import (
     ClaimedAction,
 )
+from mitigation_contract.experiment import (
+    Experiment,
+    the_experiment_of,
+    the_experiment_recorded,
+)
 from mitigation_contract.planned import (
     ChangeFound,
     FlagState,
@@ -238,6 +243,7 @@ __all__ = [
     "DeploymentRollbackUndo",
     "DeployedAgain",
     "DiscardCacheEntries",
+    "Experiment",
     "FlagState",
     "FlagUndo",
     "HowItStands",
@@ -298,6 +304,8 @@ __all__ = [
     "parse_undo_descriptor",
     "said_of_its_sync",
     "the_actions_through",
+    "the_experiment_of",
+    "the_experiment_recorded",
     "the_identity_of",
     "the_identity_recorded",
     "the_kind",

@@ -10,6 +10,7 @@ from __future__ import annotations
 from pydantic import BaseModel
 
 from mitigation_contract.action import ActionIdentity, Verdict
+from mitigation_contract.experiment import Experiment, an_experiment
 
 
 class WhatWasTried(BaseModel):
@@ -19,10 +20,12 @@ class WhatWasTried(BaseModel):
     alone is only half of what was done. A flag reverted and a service
     restarted are different experiments, and a later incident told that
     "checkout" was tried and did not help learns nothing it can act on - it
-    has to know which thing was done to it. The pair is also what the record
-    is compared against: the walk asks what it would do about a candidate and
-    matches the answer here, and a match on half a key is a match that is
-    sometimes right.
+    has to know which thing was done to it.
+
+    `took_away` is the revision a rollback undid: `None` for every other kind, and
+    for a rollback nobody recorded it of, as in a record kept before this was. What
+    a later walk is compared against is the two together (`experiment`): it asks
+    what it would do about a candidate and matches the answer here.
 
     Only a reached verdict is expressible here. `Verdict` also spells the two
     ways no verdict was reached - an action that could not be performed, and one
@@ -34,3 +37,11 @@ class WhatWasTried(BaseModel):
 
     identity: ActionIdentity
     verdict: Verdict
+    took_away: str | None = None
+
+    @property
+    def experiment(self) -> Experiment | None:
+        """What this was, to be compared with what another incident ran or would run -
+        `None` for a rollback of no recorded revision, which nobody can say is the same
+        as another."""
+        return an_experiment(self.identity, self.took_away)

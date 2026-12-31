@@ -34,7 +34,7 @@ from argus_testkit import (
     the_answer_was,
 )
 from core.embedding import Embedder
-from core.stored import Shapes, Stored
+from core.stored import FIRST_SHAPE, Shapes, Stored
 from core.vector_store import (
     Equals,
     Hit,
@@ -53,7 +53,13 @@ from incident_memory.recalling import (
 )
 from incident_memory.records import MEMORY_SHAPES, REMEMBERED_INCIDENT, RememberedIncident
 from incident_memory.settings import IncidentMemorySettings
-from mitigation_contract import REVERT_FEATURE_FLAG, ActionIdentity, Verdict, WhatWasTried
+from mitigation_contract import (
+    REVERT_FEATURE_FLAG,
+    ROLL_BACK_DEPLOYMENT,
+    ActionIdentity,
+    Verdict,
+    WhatWasTried,
+)
 from vector_store_qdrant.indexing import QdrantIndex
 
 from incident_memory_test.framework.assertions import these_incidents_come_back
@@ -512,6 +518,34 @@ def test_a_record_kept_before_shapes_were_recorded_is_read_as_the_first_shape() 
                 some_incident.model_copy(update={"described_as": A_DESCRIPTION_A_STEP_WROTE})
             ])
         )
+
+
+@pytest.mark.unit
+def test_a_rollback_kept_before_its_revision_was_is_recalled_with_none() -> None:
+    # As the first shape kept one: that the service was rolled back, and not from what.
+    # It is still told, and no later rollback is known to be the same.
+    rolling_the_service_back = ActionIdentity(action_type=ROLL_BACK_DEPLOYMENT,
+                                              subject=DONT_CARE_SERVICE)
+    the_incident = a_remembered_incident(tried=[(rolling_the_service_back, Verdict.REFUTED)])
+    as_the_first_shape_kept_it = the_incident.model_dump(
+        mode="json", exclude={"tried": {"__all__": {"took_away"}}}
+    )
+
+    Scenario() \
+        .given(
+            a_store := _a_store_answering([
+                Hit(id="0", score=DONT_CARE_SCORE,
+                    payload={RECORD_FIELD: as_the_first_shape_kept_it, SHAPE_FIELD: FIRST_SHAPE})
+            ])
+        ) \
+        .when(
+            lambda: [(attempt.identity, attempt.experiment)
+                     for incident in recalled(a_store, DONT_CARE_VECTOR,
+                                              service=DONT_CARE_SERVICE, limit=DONT_CARE_LIMIT,
+                                              floor=DONT_CARE_FLOOR)
+                     for attempt in incident.tried]
+        ) \
+        .then(the_answer_was([(rolling_the_service_back, None)]))
 
 
 @pytest.mark.unit

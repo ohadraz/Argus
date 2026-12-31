@@ -802,13 +802,15 @@ One collection per embedding model, one record per finished incident in each:
 {
   incident_id, embedding(described_as),
   service, alert_name,
-  tried: [ { identity: { action_type, subject }, verdict }, ... ]
+  tried: [ { identity: { action_type, subject }, verdict, took_away }, ... ]
 }
 ```
 
 **What is stored is what was done, not what it was.** A cause is re-derivable: the metrics and the logs of the incident in front of you say what broke, and an investigation given long enough reaches it without help. What was *done* about it is not re-derivable at any budget - that Argus set a particular flag and the service did not recover exists nowhere except in the record of the incident that tried it. So the record carries every action Argus took and the verdict each one reached, and carries no opinion about the cause.
 
-**An action is identified by its kind and its subject together, never by either alone.** The subject alone cannot tell a flag reverted from a service restarted, and those are different evidence about the same cause; the kind alone says nothing about blast radius, since restarting one service is no licence to restart another. The pair is the unit the walk compares within an incident and the unit memory compares across them - one question, one type (§13).
+**An action is identified by its kind and its subject together, never by either alone.** The subject alone cannot tell a flag reverted from a service restarted, and those are different evidence about the same cause; the kind alone says nothing about blast radius, since restarting one service is no licence to restart another. The pair is what the walk compares within an incident (§13).
+
+**Memory compares the experiment: the identity and, for a rollback, the revision it took away.** Every rollback of a service has one identity, whichever deployment it took away, and one incident rolls a service back once, so within it the pair is enough. Months apart it is not: that returning one deployment did not help says nothing about returning another. `took_away` is that revision - the one the rollback found running, as the action's row keeps it, and, before the fact, the newest deployment the round read. Where it is not known, on either side, nobody can say that the two are the same rollback: the record is kept and told, and matches nothing.
 
 Every incident that ends is recorded, not only a resolved one. An escalation after three refutations is the more informative of the two: it says three actions were taken and the service stayed broken, which is exactly what the ordering rule below consumes. An incident where no attempt reached a verdict on an action it can identify writes no record - its content would be empty.
 
@@ -818,7 +820,7 @@ The record is composed from the incident's own `ACTION` rows and the alert that 
 
 `described_as` is the text that is embedded and searched. It is assembled rather than written - the alert's own words, then what the investigation concluded and the evidence it cited - so one vector carries both how the monitoring named the incident and what it actually looked like. Assembled rather than composed by a model because its only job is to be matched against, and a join of text already on hand embeds to very nearly the same place at no cost, with no failure mode, and reproducibly.
 
-**Recall informs the order actions are tried in, not the hypotheses.** Before the first action of an incident is proposed, memory is searched with this incident's description, and each candidate is asked of Mitigation what action would answer it; any candidate whose action was taken on a similar past incident and refuted is demoted below the others that can be tried. Where several past incidents judged one action, the most similar of them decides: a confirmation there stands against a refutation on an incident less like this one. Asked of the action rather than of the candidate, because a candidate is prose: what a model calls a leak is worded differently every round, so a restart of the same service looked like two unrelated subjects until the comparison moved to what would be *done* about them. The Investigator is not seeded: what is stored is not a hypothesis, and a model told "this flag failed on a different incident" has nothing to do with it. The mitigation side, choosing what to change next, is the one place the fact changes a decision.
+**Recall informs the order actions are tried in, not the hypotheses.** Before the first action of an incident is proposed, memory is searched with this incident's description, and each candidate is asked of Mitigation what action would answer it; any candidate whose experiment was run on a similar past incident and refuted is demoted below the others that can be tried. Where several past incidents judged one action, the most similar of them decides: a confirmation there stands against a refutation on an incident less like this one. Asked of the action rather than of the candidate, because a candidate is prose: what a model calls a leak is worded differently every round, so a restart of the same service looked like two unrelated subjects until the comparison moved to what would be *done* about them. The Investigator is not seeded: what is stored is not a hypothesis, and a model told "this flag failed on a different incident" has nothing to do with it. The mitigation side, choosing what to change next, is the one place the fact changes a decision.
 
 Demoted, never removed. A past incident is evidence about a past incident, the same flag can break the service twice, and a walk that refused to try the only candidate it had - on the strength of a different incident's result - would end in an escalation it had the means to avoid. The candidates that can be tried are the same with memory and without it; only the order differs. So no candidate moves past one the gate ends the trying at - a mode Argus takes no mitigation for, or an action whose result nothing could confirm, or whose metrics could not be read to say whether anything could, or a scale-out of a service at its autoscaler's ceiling (§13) - because the walk goes no further than that one, and a candidate put behind it would have been removed. Such a candidate keeps its own place as well. Where memory changed an order, the timeline says so and names the record it was changed on the strength of.
 
@@ -1281,9 +1283,8 @@ alone answers a different question: the subject alone cannot tell a flag put
 back from a service restarted, and the kind alone says nothing about blast
 radius, since restarting one service is no licence to restart another. Written
 as two comparisons, either could be dropped by an edit and the limit would go on
-looking like one. It is the same identity long-term memory compares across
-incidents (§11.2) - one question asked at two timescales, so one type answers
-it.
+looking like one. Long-term memory compares it across incidents too, and for a
+rollback the revision it took away beside it (§11.2).
 
 **A mitigation that can go further as well as again is bounded twice.** That
 an incident takes one action on one subject once bounds how many times;

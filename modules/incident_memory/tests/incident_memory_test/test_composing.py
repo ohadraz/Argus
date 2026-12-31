@@ -17,7 +17,14 @@ import pytest
 from argus_testkit import Assertion, Scenario, all_of
 from incident_memory.composing import a_memory_of
 from incident_memory.records import RememberedIncident
-from mitigation_contract import RESTART_SERVICE, ActionIdentity, Verdict
+from mitigation_contract import (
+    RESTART_SERVICE,
+    ROLL_BACK_DEPLOYMENT,
+    ActionIdentity,
+    DeploymentRef,
+    DeploymentRollbackUndo,
+    Verdict,
+)
 
 from incident_memory_test.framework.builders import (
     DONT_CARE_DESCRIPTION,
@@ -193,6 +200,48 @@ def test_an_attempt_of_a_kind_this_version_cannot_read_is_dropped() -> None:
 
 
 @pytest.mark.unit
+def test_a_rollback_is_filed_with_the_revision_it_took_away() -> None:
+    # Two rollbacks of one service are two experiments where they took two revisions
+    # away, and the record is the only place a later walk can read which this was.
+    some_service = "io-shop"
+    the_revision_it_found_running = "a" * 40
+    what_put_it_back = DeploymentRollbackUndo(
+        service=some_service,
+        was_on=DeploymentRef(id="7", revision=the_revision_it_found_running),
+        was_reconciling_itself=True,
+        rolled_back_to=DeploymentRef(id="6", revision="b" * 40)
+    )
+
+    Scenario() \
+        .given(
+            the_rollback := an_action(some_service, Verdict.REFUTED,
+                                      action_type=ROLL_BACK_DEPLOYMENT,
+                                      undo_descriptor=what_put_it_back)
+        ) \
+        .when(lambda: a_memory_of(SOME_INCIDENT, an_alert(), [the_rollback],
+                                  described_as=DONT_CARE_DESCRIPTION)) \
+        .then(_what_it_remembers_taken_away_is([the_revision_it_found_running]))
+
+
+@pytest.mark.unit
+def test_a_rollback_that_left_no_record_is_filed_with_no_revision() -> None:
+    # What it was worth is still said of it; which revision it took away nobody knows.
+    some_service = "io-shop"
+
+    Scenario() \
+        .given(
+            the_rollback := an_action(some_service, Verdict.REFUTED,
+                                      action_type=ROLL_BACK_DEPLOYMENT)
+        ) \
+        .when(lambda: a_memory_of(SOME_INCIDENT, an_alert(), [the_rollback],
+                                  described_as=DONT_CARE_DESCRIPTION)) \
+        .then(all_of(
+            _it_remembers_trying(some_service),
+            _what_it_remembers_taken_away_is([None])
+        ))
+
+
+@pytest.mark.unit
 def test_the_record_carries_what_the_search_narrows_by() -> None:
     # The description is what a later incident is compared against, and the
     # service and alert name are what a search narrows to before it compares
@@ -242,6 +291,22 @@ def _it_remembers_trying(subject: str) -> Assertion[RememberedIncident | None]:
 
         if subject not in subjects:
             raise AssertionError(f"Expected [{subject}] among {subjects}")
+
+        return True
+
+    return assertion
+
+
+def _what_it_remembers_taken_away_is(
+    expected: list[str | None]
+) -> Assertion[RememberedIncident | None]:
+    def assertion(remembered: RememberedIncident | None) -> bool:
+        taken_away = [attempt.took_away for attempt in _a_record(remembered).tried]
+
+        if taken_away != expected:
+            raise AssertionError(
+                f"Expected what each attempt took away to be {expected}, got {taken_away}."
+            )
 
         return True
 

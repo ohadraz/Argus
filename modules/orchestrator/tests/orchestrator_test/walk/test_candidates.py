@@ -55,6 +55,7 @@ from mitigation_contract import (
     ActionIdentity,
     Attempt,
     Circumstances,
+    Experiment,
     WhatWouldBeTried,
 )
 from orchestrator.walk.candidates import (
@@ -590,6 +591,53 @@ def test_a_corruption_candidate_is_answered_by_the_deployment_recorded() -> None
 
 
 @pytest.mark.unit
+@pytest.mark.parametrize(("deployments", "the_experiment"), [
+    ([a_deployment()],
+     Experiment(rolling_back(SOME_SERVICE), took_away=a_deployment().reference)),
+    (None, None)
+], ids=["with the deployments read", "with the deployments unread"])
+def test_a_rollback_is_the_experiment_of_the_revision_it_would_take_away(
+    deployments: list[ChangeEvent] | None,
+    the_experiment: Experiment | None
+) -> None:
+    # Unread, the service would be rolled back all the same, and what is said of that
+    # stands. Which rollback it would be nobody knows, so memory has none to compare.
+    some_incident_id = a_new_id()
+
+    Scenario() \
+        .given(
+            some_circumstances := Circumstances(service=SOME_SERVICE, flag_changes=[],
+                                                deployments=deployments)
+        ) \
+        .when(lambda: what_each_would_do(
+            [a_determined_hypothesis(some_incident_id,
+                                     failure_mode=FailureMode.BAD_DEPLOYMENT)],
+            some_circumstances,
+            dated_by_the_alert=DONT_CARE_DATED_BY_THE_ALERT,
+            minutes_since_the_onset=DONT_CARE_MINUTES
+        )) \
+        .then(all_of(_each_would_do([rolling_back(SOME_SERVICE)]),
+                     _each_would_be_the_experiment([the_experiment])))
+
+
+@pytest.mark.unit
+def test_a_candidate_no_action_answers_is_no_experiment() -> None:
+    # Beside one that is, so that the two are told apart by what answers each.
+    some_incident_id = a_new_id()
+
+    Scenario() \
+        .given(the_flag_that_moved := [_a_change_to(SOME_FLAG)]) \
+        .when(lambda: what_each_would_do(
+            [a_candidate_blaming(some_incident_id, ANOTHER_FLAG),
+             a_candidate_blaming(some_incident_id, SOME_FLAG)],
+            Circumstances(service=SOME_SERVICE, flag_changes=the_flag_that_moved),
+            dated_by_the_alert=DONT_CARE_DATED_BY_THE_ALERT,
+            minutes_since_the_onset=DONT_CARE_MINUTES
+        )) \
+        .then(_each_would_be_the_experiment([None, Experiment(reverting(SOME_FLAG))]))
+
+
+@pytest.mark.unit
 @pytest.mark.parametrize("mode", [
     FailureMode.UPSTREAM_DEPENDENCY_FAILURE,
     FailureMode.MONITORING_CONFIGURATION_DRIFT
@@ -961,8 +1009,9 @@ def _a_change_to(flag: str) -> FlagChange:
 
 def _a_candidate_answered_by(candidate: Hypothesis,
                              identity: ActionIdentity | None) -> WhatWouldBeTried:
-    """One candidate, beside the action the walk would take about it."""
-    return WhatWouldBeTried(candidate=candidate, identity=identity,
+    """One candidate, beside the action the walk would take about it. Which experiment
+    that is is memory's to compare, and no case built on this asks memory anything."""
+    return WhatWouldBeTried(candidate=candidate, identity=identity, experiment=None,
                             ends_the_trying=False)
 
 
@@ -995,6 +1044,22 @@ def _each_would_do(expected: list[ActionIdentity | None]
 
         if identities != expected:
             raise AssertionError(f"Expected {expected}, got {identities}")
+
+        return True
+
+    return assertion
+
+
+def _each_would_be_the_experiment(expected: list[Experiment | None]
+                                  ) -> Assertion[list[WhatWouldBeTried]]:
+    def assertion(answered: list[WhatWouldBeTried]) -> bool:
+        experiments = [entry.experiment for entry in answered]
+
+        if experiments != expected:
+            raise AssertionError(
+                f"Expected the experiment each candidate would be to be {expected}, "
+                f"got {experiments}."
+            )
 
         return True
 

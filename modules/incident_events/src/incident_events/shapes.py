@@ -23,6 +23,7 @@ from incident_events.investigation import (
     RolloutRead,
 )
 from incident_events.lifecycle import AlertAcknowledged
+from incident_events.memory import SimilarIncidentsRecalled
 from incident_events.mitigation import ActionRecommended, ActionRefused
 
 # What the read tier's own word about a read opened with, where it was stored among
@@ -208,6 +209,14 @@ def from_before_a_ceiling_was_recommended_raised(raw: Stored) -> Stored:
     return raw
 
 
+def from_before_a_recalled_rollback_said_its_revision(raw: Stored) -> Stored:
+    """A recall stored before a rollback an earlier incident tried said which revision it took
+    away. It stands as it was written: one that names none is of a revision nobody recorded.
+    The step is for the reader of the release before, which would take every rollback of the
+    service for the same."""
+    return raw
+
+
 def of_no_said_urgency(raw: Stored) -> Stored:
     """An alert's receipt stored before an alert said how soon it is walked. It stands as it was
     written: an alert that says nothing of that is read as one whose sender said
@@ -280,7 +289,8 @@ STEPS_TAKEN: Final[Mapping[type[Event], tuple[Upcaster, ...]]] = {
                     with_no_action_tried_too_often,
                     from_before_a_blamed_deploy_was_compared,
                     from_before_a_ceiling_refused),
-    ActionRecommended: (from_before_a_ceiling_was_recommended_raised,)
+    ActionRecommended: (from_before_a_ceiling_was_recommended_raised,),
+    SimilarIncidentsRecalled: (from_before_a_recalled_rollback_said_its_revision,)
 }
 
 # What each kind of event can hold, as one word that changes when that does
@@ -321,7 +331,7 @@ HELD_AT: Final[Mapping[str, tuple[int, str]]] = {
     "postmortem-written": (1, "1a5c9e29142f"),
     "executive-synopsis-written": (1, "04cdcf67498f"),
     "executive-synopsis-withheld": (1, "14070d42125f"),
-    "similar-incidents-recalled": (1, "0eded39f2b31"),
+    "similar-incidents-recalled": (2, "69a74684817c"),
     "candidates-reordered": (1, "5f2a1c7229a0"),
     "incident-remembered": (1, "9c8aea0586c9"),
     "remembering-failed": (1, "72df52b61758"),

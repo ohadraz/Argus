@@ -176,8 +176,9 @@ attempt in progress.
 ### Requirement: Candidate order is informed by what was tried before
 
 Before the first action of each investigation round is proposed, the system SHALL search long-term memory for records of similar past incidents, and SHALL
-demote any candidate whose action - its kind and its subject - was taken in one
-of them and refuted. Where several of them judged the same action, the most
+demote any candidate whose action - its kind, its subject and, for a rollback, the
+revision it took away - was taken in one of them and refuted. A rollback whose
+revision is not known, in the record or of the candidate, SHALL match no other. Where several of them judged the same action, the most
 similar one SHALL decide. Candidates not demoted SHALL keep the model's ranking
 among themselves, and so SHALL the demoted ones.
 
@@ -198,6 +199,21 @@ it can be compared.
 
 - **GIVEN** a candidate answered by reverting a flag that a similar past incident
   reverted and was confirmed on
+- **WHEN** the candidate order is fixed
+- **THEN** it is not demoted
+
+#### Scenario: Another deployment's rollback keeps its place
+
+- **GIVEN** a candidate answered by rolling a service back, and a similar past
+  incident on which rolling it back took another revision away and was refuted
+- **WHEN** the candidate order is fixed
+- **THEN** it is not demoted
+
+#### Scenario: A rollback recorded with no revision demotes nothing
+
+- **GIVEN** a candidate answered by rolling a service back, and a similar past
+  incident whose record says that rolling it back was refuted and not which
+  revision that took away
 - **WHEN** the candidate order is fixed
 - **THEN** it is not demoted
 

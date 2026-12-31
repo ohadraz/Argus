@@ -3432,9 +3432,9 @@ def test_an_action_carries_the_candidate_it_was_for() -> None:
 
 @pytest.mark.unit
 def test_an_action_carries_what_it_came_to_on_each_earlier_incident_that_tried_it() -> None:
-    # Matched on the kind and the thing it was done to together, as memory
-    # matches it: a service restarted is no repeat of a flag reverted. Once per
-    # earlier incident, though a walk recalls it again each round.
+    # Matched on the experiment, as memory matches it: a service restarted is no repeat
+    # of a flag reverted. Once per earlier incident, though a walk recalls it again each
+    # round.
     the_earlier_incident = "3f2b1a09-0000-4000-8000-00000000000a"
     another_earlier_incident = "3f2b1a09-0000-4000-8000-00000000000b"
     this_action = ActionIdentity(action_type=REVERT_FEATURE_FLAG, subject=SOME_FLAG)
@@ -3465,6 +3465,44 @@ def test_an_action_carries_what_it_came_to_on_each_earlier_incident_that_tried_i
         ) \
         .then(
             the_answer_was([[Verdict.REFUTED]])
+        )
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("took_away", "tried_before"), [
+    (A_ROLLBACK_THAT_SUSPENDED_SYNC.was_on.revision, [Verdict.REFUTED]),
+    (A_ROLLBACK_THAT_SUSPENDED_SYNC.rolled_back_to.revision, []),
+    (None, [])
+], ids=["the same revision", "another revision", "nobody recorded which"])
+def test_a_rollback_was_tried_before_only_where_it_took_the_same_revision_away(
+    took_away: str | None, tried_before: list[Verdict]
+) -> None:
+    # Said of another deployment, "Argus had also rolled it back" would tell a reader
+    # that this one had been tried.
+    the_service = A_ROLLBACK_THAT_SUSPENDED_SYNC.service
+    what_the_earlier_incident_tried = WhatWasTried(
+        identity=ActionIdentity(action_type=ROLL_BACK_DEPLOYMENT, subject=the_service),
+        verdict=Verdict.REFUTED, took_away=took_away
+    )
+
+    Scenario() \
+        .given(
+            an_incident := _an_incident_that_attempted(
+                _an_action_taken(ROLL_BACK_DEPLOYMENT, Verdict.CONFIRMED,
+                                 A_ROLLBACK_THAT_SUSPENDED_SYNC, subject=the_service),
+                followed_by=[SimilarIncidentsRecalled(
+                    incident_id=DONT_CARE_INCIDENT_ID,
+                    recalled=[RecalledIncident(incident_id=new_id(),
+                                               tried=[what_the_earlier_incident_tried])]
+                )]
+            )
+        ) \
+        .when(
+            lambda: [action.tried_before
+                     for action in gather_evidence(DONT_CARE_INCIDENT_ID, an_incident).actions]
+        ) \
+        .then(
+            the_answer_was([tried_before])
         )
 
 

@@ -999,19 +999,18 @@ class AutoscalingRestored(BaseModel):
 class ActionIdentity(BaseModel, frozen=True):
     """What an action *is*, for the purpose of asking whether it was done before.
 
-    The kind and the thing it was done to, together and as one value. Two
-    readers ask that question at two timescales - the gate asks it within one
-    incident, to bound how often a repeatable mitigation may be applied, and
-    long-term memory asks it across incidents, to demote a candidate somebody
-    already tried and refuted (spec §11.2, §13). They are one question, so they
-    compare one type.
+    The kind and the thing it was done to, together and as one value. One
+    incident asks it of itself: the walk, to bound how often a repeatable
+    mitigation may be applied (spec §13). Long-term memory asks it across
+    incidents and compares this and more, since two rollbacks of one service may
+    take two deployments away (`Experiment`, spec §11.2).
 
     Both halves, because either alone answers something else. The subject alone
     cannot tell a flag reverted from a service restarted, and those are
     different evidence about the same cause. The kind alone says nothing about
     blast radius: restarting one service is no licence to restart another.
 
-    Frozen, so it can be a key. Both askers hold a collection of these and ask
+    Frozen, so it can be a key. Whoever asks holds a collection of these and asks
     whether one is in it, and a value that could be edited after it was filed
     under itself would be found under a name it no longer has.
 

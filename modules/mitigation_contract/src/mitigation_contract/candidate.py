@@ -16,6 +16,7 @@ from investigation_contract import Hypothesis
 from pydantic import BaseModel
 
 from mitigation_contract.action import ActionIdentity
+from mitigation_contract.experiment import Experiment
 
 
 class WhatWouldBeTried(BaseModel):
@@ -36,6 +37,11 @@ class WhatWouldBeTried(BaseModel):
     the gate still refuses it, which is where an unanswerable candidate has
     always been accounted for.
 
+    `experiment` is what memory matches, and `identity` what the walk matches
+    within the incident. It is `None` where the identity is, and for a rollback
+    where no deployment was read: the service would be rolled back all the same,
+    and from which revision nobody knows.
+
     `ends_the_trying` is whether the gate would end the walk's trying at this
     candidate rather than pass on to the next, so that whatever sits behind it
     is never tried. Not the same as having no action: a candidate the evidence
@@ -51,6 +57,7 @@ class WhatWouldBeTried(BaseModel):
 
     candidate: Hypothesis
     identity: ActionIdentity | None
+    experiment: Experiment | None
     ends_the_trying: bool
 
 

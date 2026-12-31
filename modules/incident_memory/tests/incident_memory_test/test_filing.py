@@ -37,7 +37,7 @@ from incident_memory.filing import (
     park,
     record_delivered,
 )
-from incident_memory.records import REMEMBERED_INCIDENT, RememberedIncident
+from incident_memory.records import MEMORY_SHAPES, REMEMBERED_INCIDENT, RememberedIncident
 from mitigation_contract import Verdict
 from postgres import ProcessRole, connect_from_env, fence, translating
 from psycopg import sql
@@ -393,7 +393,10 @@ def test_a_record_in_an_older_shape_is_brought_up_before_it_is_handed_over(
     # Read with the shapes of a release one step on: the row is at the shape
     # this release writes, which that release reads as one step behind.
     the_record = a_remembered_incident(SOME_INCIDENT)
-    one_step_on = Shapes(upcasters={REMEMBERED_INCIDENT: [_a_step_writing_the_description]})
+    one_step_on = Shapes(upcasters={
+        REMEMBERED_INCIDENT: [*MEMORY_SHAPES.steps_of(REMEMBERED_INCIDENT),
+                              _a_step_writing_the_description]
+    })
 
     Scenario() \
         .given(
