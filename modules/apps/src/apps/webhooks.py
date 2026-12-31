@@ -23,11 +23,20 @@ from postgres import DatabaseSettings, require_schema_at
 from push_source.github import GitHubPushes, GitHubPushSettings
 from target_repository import RepositorySettings
 from telemetry import start_telemetry
-from web_deliveries import WatchedRepositories, a_webhook_app
+from web_deliveries import HeardChat, HeardOnCall, WatchedRepositories, a_webhook_app
 
 from apps.adapters.alerts import AlertDeliverySettings, the_signed_alert_senders
-from apps.adapters.chat import HEARD_AT, ChatDeliverySettings, the_chat_platform_heard
-from apps.adapters.oncall import OnCallDeliverySettings, the_oncall_platform_heard
+from apps.adapters.chat import (
+    HEARD_AT,
+    ChatDeliverySettings,
+    the_chat_deliveries,
+    the_chat_platform_read,
+)
+from apps.adapters.oncall import (
+    OnCallDeliverySettings,
+    the_oncall_deliveries,
+    the_oncall_platform_read,
+)
 from apps.adapters.trace_backend import TraceBackendSettings, to_the_trace_backend
 from apps.starting.database import BETWEEN_ASKS, once_the_database_answers
 
@@ -54,12 +63,16 @@ def the_app_for(target: RepositorySettings,
     Each sender and platform is built from its own settings and handed to the
     application as its port. The push source holds the secret the deployment was
     given for it, and nothing that reads a repository; which repositories a push may
-    be news of is what `target` declares, and it holds no credential. Where the
-    deployment has no chat platform, or no secret for its alerts, none is registered,
-    and where it has no on-call platform that one is `None`. Building any of them
+    be news of is what `target` declares, and it holds no credential. The on-call and
+    the chat platform are each handed as what they deliver beside what they are asked.
+    Where the deployment has no chat platform, or no secret for its alerts, none is
+    registered, and where it has no on-call platform that one is `None`. One that is
+    configured without a secret is registered and refuses every delivery, in the log:
+    answered as though it did not exist, nobody would learn why. Building any of them
     reaches nothing: each asks its vendor only when a delivery arrives.
     """
-    chat_platform = the_chat_platform_heard(chat)
+    oncall_platform = the_oncall_platform_read(oncall)
+    chat_platform = the_chat_platform_read(chat)
 
     return a_webhook_app(
         database=database,
@@ -69,8 +82,14 @@ def the_app_for(target: RepositorySettings,
         ),
         alert_sources=the_signed_alert_senders(alerts),
         push_sources={GITHUB_PUSHES: GitHubPushes(pushes.github_webhook_secret)},
-        oncall_platform=the_oncall_platform_heard(oncall),
-        chat_platforms={HEARD_AT: chat_platform} if chat_platform is not None else {}
+        oncall_platform=(
+            HeardOnCall(deliveries=the_oncall_deliveries(oncall), platform=oncall_platform)
+            if oncall_platform is not None else None
+        ),
+        chat_platforms=(
+            {HEARD_AT: HeardChat(deliveries=the_chat_deliveries(chat), platform=chat_platform)}
+            if chat_platform is not None else {}
+        )
     )
 
 

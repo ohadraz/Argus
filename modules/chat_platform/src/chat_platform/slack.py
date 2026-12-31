@@ -123,22 +123,27 @@ class SlackDeliverySettings(SlackSettings):
     slack_signing_secret: str = Field(default="")
 
 
-class Slack:
-    """The chat platform, as Slack answers it - what Argus reads from it and
-    what Argus says in it.
+class SlackDeliveries:
+    """What Slack delivers, believed under the app's signing secret and within five
+    minutes of `clock`.
 
-    The signing secret is given separately from the token because most of the
-    processes that ask Slack or post in it are never delivered to, and hold no
-    secret to give: an empty one refuses every delivery.
+    An empty secret refuses every delivery rather than trusting one: what a delivery
+    can say ends an incident, and anybody can sign under a secret nobody set.
     """
 
-    def __init__(self,
-                 settings: SlackSettings,
-                 signing_secret: str,
-                 client_of: ClientOf,
-                 clock: Now) -> None:
+    def __init__(self, signing_secret: str, clock: Now = utc_now) -> None:
         self._secret = signing_secret
         self._clock = clock
+
+    def parse_delivery(self, body: bytes, headers: Mapping[str, str]) -> Delivery:
+        return parse_delivery(body, headers, self._secret, self._clock())
+
+
+class Slack:
+    """The chat platform, as Slack answers it - what Argus asks of it and
+    what Argus says in it."""
+
+    def __init__(self, settings: SlackSettings, client_of: ClientOf) -> None:
         # The SDK wants no trailing slash and appends `/api/...` itself, so a
         # base URL given with one is trimmed rather than refused: it is the same
         # workspace, spelled the way a person writes a URL.
@@ -153,11 +158,6 @@ class Slack:
     def name(self) -> str:
         """Slack, as people know it and as the incident's references file it."""
         return SLACK
-
-    def parse_delivery(self, body: bytes, headers: Mapping[str, str]) -> Delivery:
-        """What one delivery says, believed only under this workspace's secret
-        and within five minutes of this platform's clock."""
-        return parse_delivery(body, headers, self._secret, self._clock())
 
     def person_named(self, person_id: str) -> str | None:
         """What Slack calls this person: their real name, else their display
@@ -204,10 +204,7 @@ def _the_button_for(offer: Offer, said: str) -> list[dict[str, Any]]:
     return a_line_with_a_button(said, offer.label, CONFIRM_ACTION, written)
 
 
-def slack_from(settings: SlackSettings,
-               signing_secret: str,
-               client_of: ClientOf = WebClient,
-               clock: Now = utc_now) -> Slack | None:
+def slack_from(settings: SlackSettings, client_of: ClientOf = WebClient) -> Slack | None:
     """Slack as the chat platform, or `None` where the deployment has none.
 
     Slack is optional, and a deployment holding no token has no chat platform
@@ -217,4 +214,4 @@ def slack_from(settings: SlackSettings,
     if not settings.slack_bot_token:
         return None
 
-    return Slack(settings, signing_secret, client_of, clock)
+    return Slack(settings, client_of)

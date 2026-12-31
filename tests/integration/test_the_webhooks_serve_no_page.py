@@ -21,14 +21,14 @@ import httpx2
 import pytest
 from alert_source import AlertSource
 from argus_testkit import Assertion, Scenario, all_of
-from chat_platform import ChatPlatformReads
+from chat_platform import ChatPlatformDeliveries, ChatPlatformReads
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
-from oncall_source import OnCallPlatform
+from oncall_source import OnCallPlatformDeliveries, OnCallPlatformReads
 from postgres import DatabaseSettings
 from push_source import PushSource
 from target_repository import CodeSearch
-from web_deliveries import WatchedRepositories, a_webhook_app
+from web_deliveries import HeardChat, HeardOnCall, WatchedRepositories, a_webhook_app
 from web_pages import a_page_app
 
 SOME_SENDER = "some-sender"
@@ -51,8 +51,14 @@ def _the_webhook_app() -> FastAPI:
         watched=WatchedRepositories(repositories=(), code_search=CodeSearch.BOTH),
         alert_sources={SOME_SENDER: create_autospec(AlertSource, instance=True, verifies=True)},
         push_sources={SOME_SENDER: create_autospec(PushSource, instance=True)},
-        oncall_platform=create_autospec(OnCallPlatform, instance=True),
-        chat_platforms={SOME_SENDER: create_autospec(ChatPlatformReads, instance=True)}
+        oncall_platform=HeardOnCall(
+            deliveries=create_autospec(OnCallPlatformDeliveries, instance=True),
+            platform=create_autospec(OnCallPlatformReads, instance=True)
+        ),
+        chat_platforms={SOME_SENDER: HeardChat(
+            deliveries=create_autospec(ChatPlatformDeliveries, instance=True),
+            platform=create_autospec(ChatPlatformReads, instance=True)
+        )}
     )
 
 

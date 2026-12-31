@@ -1,16 +1,17 @@
 """The chat platform the incident is talked about in, in both directions.
 
-A port named for the role and split by direction, with one adapter named for
-its vendor: what a person wrote in an incident's thread, which button they
-pressed and what the platform calls them, read by the web application and the
-intent reader; and what Argus says, posted by the Communicator. Only the adapter
-knows an envelope, a header, a field or a method name, and it is chosen and
+Three ports named for the role, with adapters named for their vendor: what a person
+wrote in an incident's thread and which button they pressed, delivered to the webhook
+process alone; what the platform calls itself and them, asked by that process and the
+intent reader; and what Argus says, posted by the Communicator. Only the adapters
+know an envelope, a header, a field or a method name, and they are chosen and
 built in one place for the processes of those three, `apps.adapters.chat`.
 """
 
 from chat_platform.port import (
     ChatDeliveryUnreadable,
     ChatDeliveryUnverified,
+    ChatPlatformDeliveries,
     ChatPlatformReads,
     ChatPlatformUnavailable,
     ChatPlatformWrites,
@@ -28,6 +29,7 @@ from chat_platform.port import (
 __all__ = [
     "ChatDeliveryUnreadable",
     "ChatDeliveryUnverified",
+    "ChatPlatformDeliveries",
     "ChatPlatformReads",
     "ChatPlatformUnavailable",
     "ChatPlatformWrites",

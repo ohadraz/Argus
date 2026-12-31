@@ -32,7 +32,7 @@ from exchange_rate_source import ExchangeRateSource, ExchangeRateSourceUnavailab
 from incident_cost import RateTable
 from oncall_source import (
     Acknowledgement,
-    OnCallPlatform,
+    OnCallPlatformReads,
     OnCallPlatformUnavailable,
     PagedIncident,
     ReportedIncident,
@@ -225,7 +225,7 @@ def test_the_pages_under_a_key_are_filed_with_when_each_was_open() -> None:
     kept: Kept[ReplayEntry] = Kept()
     a_page = PagedIncident(id=SOME_PLATFORM_INCIDENT,
                            lifespan=Lifespan(began_at=SOME_START, ended_at=SOME_END))
-    platform = create_autospec(OnCallPlatform, instance=True)
+    platform = create_autospec(OnCallPlatformReads, instance=True)
     platform.incidents_for.return_value = [a_page]
 
     Scenario() \
@@ -252,7 +252,7 @@ def test_who_responded_is_filed_by_a_number_and_never_by_the_platform_s_id() -> 
         _taken_by(SOME_OTHER_PERSON, minutes_in=10),
         _taken_by(SOME_PERSON, minutes_in=15)
     ])
-    platform = create_autospec(OnCallPlatform, instance=True)
+    platform = create_autospec(OnCallPlatformReads, instance=True)
     platform.reported_incident.return_value = reported
 
     Scenario() \
@@ -281,7 +281,7 @@ def test_who_responded_is_filed_by_a_number_and_never_by_the_platform_s_id() -> 
 @pytest.mark.unit
 def test_the_platform_keeps_its_own_name_and_saying_it_files_nothing() -> None:
     kept: Kept[ReplayEntry] = Kept()
-    platform = create_autospec(OnCallPlatform, instance=True)
+    platform = create_autospec(OnCallPlatformReads, instance=True)
     platform.name = "kuki-platform"
 
     Scenario() \
@@ -425,7 +425,7 @@ def _filed(platform: Any, kept: Kept[ReplayEntry]) -> Any:
 
 def _a_platform_asked_through(failing: Callable[..., Any], lookups: Lookups) -> Any:
     """A platform whose every question is answered by `failing`."""
-    platform = create_autospec(OnCallPlatform, instance=True)
+    platform = create_autospec(OnCallPlatformReads, instance=True)
     platform.incidents_for.side_effect = failing
     platform.reported_incident.side_effect = failing
 

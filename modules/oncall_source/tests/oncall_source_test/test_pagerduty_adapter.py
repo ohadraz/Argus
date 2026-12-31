@@ -69,6 +69,7 @@ from oncall_source.pagerduty_adapter import (
     STATUS,
     USER_REFERENCE,
     PagerDuty,
+    PagerDutyDeliveries,
     incidents_for,
     keys_of,
     pagerduty_from,
@@ -963,7 +964,6 @@ def test_without_a_credential_there_is_no_platform() -> None:
     Scenario() \
         .when(
             lambda: pagerduty_from(_settings_with(api_key=""),
-                                   webhook_secret="dont care",
                                    client_of=a_factory_that_must_not_be_called(
                                        a_client_was_asked_for))
         ) \
@@ -983,8 +983,7 @@ def test_a_report_through_pagerduty_is_said_to_come_from_pagerduty() -> None:
 
     Scenario() \
         .when(
-            lambda: pagerduty_from(_settings_with(api_key="dont care"),
-                                   webhook_secret="dont care")
+            lambda: pagerduty_from(_settings_with(api_key="dont care"))
         ) \
         .then(
             _its_name_is(the_name_people_know_it_by)
@@ -992,30 +991,21 @@ def test_a_report_through_pagerduty_is_said_to_come_from_pagerduty() -> None:
 
 
 @pytest.mark.unit
-def test_the_platform_reads_a_delivery_under_the_secret_it_was_given() -> None:
+def test_a_delivery_is_read_under_the_secret_given_for_it() -> None:
     some_secret = "some-signing-secret"
     some_resolution = ResolvedWithoutAPerson(platform_incident=SOME_INCIDENT, resolved_by=None)
 
     Scenario() \
         .given(
-            platform := _a_platform(webhook_secret=some_secret),
+            deliveries := PagerDutyDeliveries(some_secret),
             delivery := as_pagerduty_sends(some_resolution, signed_with=some_secret)
         ) \
         .when(
-            lambda: platform.parse_delivery(*delivery)
+            lambda: deliveries.parse_delivery(*delivery)
         ) \
         .then(
             _it_answers(some_resolution)
         )
-
-
-def _a_platform(webhook_secret: str) -> PagerDuty:
-    platform = pagerduty_from(_settings_with(api_key="dont care"), webhook_secret=webhook_secret)
-
-    if platform is None:
-        raise AssertionError("Expected a platform to be built for a deployment holding a key.")
-
-    return platform
 
 
 def _the_alerts_of(incident_id: str) -> str:

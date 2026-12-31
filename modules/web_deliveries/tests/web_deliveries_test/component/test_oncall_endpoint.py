@@ -21,7 +21,6 @@ from contextlib import contextmanager
 from datetime import datetime, timedelta
 from http import HTTPStatus as HttpStatus
 from typing import Any
-from unittest.mock import create_autospec
 from uuid import uuid4
 
 import httpx2
@@ -40,7 +39,6 @@ from oncall_source import (
     Irrelevant,
     OnCallDeliveryUnreadable,
     OnCallDeliveryUnverified,
-    OnCallPlatform,
     OnCallPlatformUnavailable,
     ReportedIncident,
     ResolvedByAPerson,
@@ -53,6 +51,7 @@ from web_deliveries_test.framework.application import webhook_app
 from web_deliveries_test.framework.assertions import the_incident_is, the_response_was
 from web_deliveries_test.framework.event_loop import handed_off_the_event_loop, on_an_event_loop
 from web_deliveries_test.framework.observing import observing_the_app, the_span_named
+from web_deliveries_test.framework.platforms import an_oncall_platform
 
 # The on-call platform's name, as its adapter gives it.
 THE_ON_CALL_PLATFORM = "PagerDuty"
@@ -135,10 +134,10 @@ def test_the_platform_is_handed_the_bytes_that_arrived_off_the_event_loop() -> N
 
         return Irrelevant(event="incident.annotated")
 
-    platform = create_autospec(OnCallPlatform, instance=True)
-    platform.parse_delivery.side_effect = parse_delivery
+    heard = an_oncall_platform()
+    heard.deliveries.parse_delivery.side_effect = parse_delivery
 
-    with _the_platform_being(platform), TestClient(webhook_app) as client:
+    with _the_platform_being(heard), TestClient(webhook_app) as client:
         Scenario() \
             .when(lambda: client.post(ONCALL_WEBHOOK, content=some_body)) \
             .then(all_of(
@@ -257,31 +256,31 @@ def _the_platform_saying(delivery: Delivery,
                          paged_at: datetime | None = None) -> Generator[None]:
     """The platform saying `delivery` about a page under `keys`, opened at
     `paged_at` and resolved an hour later."""
-    platform = create_autospec(OnCallPlatform, instance=True)
-    platform.name = THE_ON_CALL_PLATFORM
-    platform.parse_delivery.return_value = delivery
-    platform.resolution_note.return_value = note
+    heard = an_oncall_platform()
+    heard.platform.name = THE_ON_CALL_PLATFORM
+    heard.deliveries.parse_delivery.return_value = delivery
+    heard.platform.resolution_note.return_value = note
 
     if paged_at is not None:
-        platform.reported_incident.return_value = ReportedIncident(
+        heard.platform.reported_incident.return_value = ReportedIncident(
             began_at=paged_at, ended_at=paged_at + timedelta(hours=1), acknowledgements=[]
         )
 
     if isinstance(keys, Exception):
-        platform.keys_of.side_effect = keys
+        heard.platform.keys_of.side_effect = keys
     else:
-        platform.keys_of.return_value = keys
+        heard.platform.keys_of.return_value = keys
 
-    with _the_platform_being(platform):
+    with _the_platform_being(heard):
         yield
 
 
 @contextmanager
 def _the_platform_refusing(refusal: Exception) -> Generator[None]:
-    platform = create_autospec(OnCallPlatform, instance=True)
-    platform.parse_delivery.side_effect = refusal
+    heard = an_oncall_platform()
+    heard.deliveries.parse_delivery.side_effect = refusal
 
-    with _the_platform_being(platform):
+    with _the_platform_being(heard):
         yield
 
 

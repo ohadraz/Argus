@@ -17,7 +17,7 @@ from __future__ import annotations
 
 from collections.abc import Iterator
 from http import HTTPStatus as HttpStatus
-from typing import Any, Final
+from typing import Final
 from unittest.mock import create_autospec
 from uuid import uuid4
 
@@ -25,7 +25,13 @@ import httpx2
 import pytest
 from alert_source import AlertSource
 from argus_testkit import Assertion, Scenario, all_of, calling
-from chat_platform import ChatPlatformReads, Delivery, Pressed, Written
+from chat_platform import (
+    ChatPlatformDeliveries,
+    ChatPlatformReads,
+    Delivery,
+    Pressed,
+    Written,
+)
 from conversation_contract import Meaning, OfferedEnding, ThreadMessage
 from core import utc_now
 from core.models import (
@@ -40,12 +46,23 @@ from core.models import (
 from fastapi.testclient import TestClient
 from incident_events import PersonWrote
 from incident_record.repository import conversation, events, incidents, references, runs
-from oncall_source import OnCallPlatform, ReportedIncident, ResolvedByAPerson
+from oncall_source import (
+    OnCallPlatformDeliveries,
+    OnCallPlatformReads,
+    ReportedIncident,
+    ResolvedByAPerson,
+)
 from postgres import DatabaseSettings, ProcessRole, connect_from_env, set_logins
 from push_source import Pushed, PushSource
 from repository_index.records import get as get_index_record
 from target_repository import PYTEST_COLLECTS, CodeSearch, SuiteNaming, TargetRepository
-from web_deliveries import BRANCH_REF_PREFIX, WatchedRepositories, a_webhook_app
+from web_deliveries import (
+    BRANCH_REF_PREFIX,
+    HeardChat,
+    HeardOnCall,
+    WatchedRepositories,
+    a_webhook_app,
+)
 
 THE_ROLE: Final = ProcessRole.WEBHOOKS
 SOME_PASSWORD: Final = "a password configured for this process"
@@ -208,7 +225,8 @@ def _the_webhook_process(*,
 
     chat = create_autospec(ChatPlatformReads, instance=True)
     chat.name = THE_CHAT_PLATFORM
-    chat.parse_delivery.return_value = told
+    chat_deliveries = create_autospec(ChatPlatformDeliveries, instance=True)
+    chat_deliveries.parse_delivery.return_value = told
 
     return TestClient(a_webhook_app(
         database=DatabaseSettings(database_user=THE_ROLE.value, database_password=SOME_PASSWORD),
@@ -222,22 +240,23 @@ def _the_webhook_process(*,
         alert_sources={SOME_SENDER: alerts},
         push_sources={SOME_SENDER: pushes},
         oncall_platform=_a_platform_whose_page_a_person_resolved(paged_under),
-        chat_platforms={SOME_SENDER: chat}
+        chat_platforms={SOME_SENDER: HeardChat(deliveries=chat_deliveries, platform=chat)}
     ))
 
 
-def _a_platform_whose_page_a_person_resolved(key: str) -> Any:
-    platform = create_autospec(OnCallPlatform, instance=True)
+def _a_platform_whose_page_a_person_resolved(key: str) -> HeardOnCall:
+    deliveries = create_autospec(OnCallPlatformDeliveries, instance=True)
+    deliveries.parse_delivery.return_value = ResolvedByAPerson(platform_incident=SOME_PAGE,
+                                                               by=SOME_NAME)
+    platform = create_autospec(OnCallPlatformReads, instance=True)
     platform.name = THE_ON_CALL_PLATFORM
-    platform.parse_delivery.return_value = ResolvedByAPerson(platform_incident=SOME_PAGE,
-                                                             by=SOME_NAME)
     platform.keys_of.return_value = [key]
     platform.resolution_note.return_value = None
     platform.reported_incident.return_value = ReportedIncident(began_at=utc_now(),
                                                                ended_at=utc_now(),
                                                                acknowledgements=[])
 
-    return platform
+    return HeardOnCall(deliveries=deliveries, platform=platform)
 
 
 def _a_thread() -> Reference:

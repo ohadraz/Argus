@@ -6,7 +6,10 @@ everything above this port asks it questions without knowing which platform, if
 any, answers. Each platform is one adapter named for its vendor, and only that
 adapter knows a route, a header, an event name or a field.
 
-What crosses the port is what a platform *said*, already translated: a
+Two ports, split by who begins: what the platform delivers
+(`OnCallPlatformDeliveries`) and what it is asked (`OnCallPlatformReads`).
+
+What crosses them is what a platform *said*, already translated: a
 delivery is one of the few things Argus acts on or deliberately does not, and
 the rule deciding which - only a person's resolution ends an incident - lives in
 the adapter that can tell a person from an integration, not above it.
@@ -163,7 +166,23 @@ class Irrelevant(BaseModel):
 type Delivery = ResolvedByAPerson | ResolvedWithoutAPerson | Merged | Reopened | Irrelevant
 
 
-class OnCallPlatform(Protocol):
+class OnCallPlatformDeliveries(Protocol):
+    """What the on-call platform delivers, for the one process that hears it.
+
+    Apart from what the platform is asked (`OnCallPlatformReads`): a delivery is
+    believed under a secret, and a process that only asks has none.
+    """
+
+    def parse_delivery(self, body: bytes, headers: Mapping[str, str]) -> Delivery:
+        """What one delivery says, once its signature proves who sent it.
+
+        Raises `OnCallDeliveryUnverified` for a delivery the platform did not
+        sign as it arrived - before any of it is read - and
+        `OnCallDeliveryUnreadable` for one it did, in none of its shapes."""
+        ...
+
+
+class OnCallPlatformReads(Protocol):
     """The on-call platform, for the questions Argus asks it.
 
     Every question that reaches the platform's API raises `OnCallPlatformUnavailable`
@@ -176,14 +195,6 @@ class OnCallPlatform(Protocol):
         """The platform's name, as people know it: where a person's report
         through it is said to have come from, and the source the incident's
         references file its incidents under."""
-        ...
-
-    def parse_delivery(self, body: bytes, headers: Mapping[str, str]) -> Delivery:
-        """What one delivery says, once its signature proves who sent it.
-
-        Raises `OnCallDeliveryUnverified` for a delivery the platform did not
-        sign as it arrived - before any of it is read - and
-        `OnCallDeliveryUnreadable` for one it did, in none of its shapes."""
         ...
 
     def keys_of(self, platform_incident: str) -> list[str]:

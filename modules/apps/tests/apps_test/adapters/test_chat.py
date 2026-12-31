@@ -9,35 +9,13 @@ from __future__ import annotations
 
 import pytest
 from apps.adapters.chat import ChatSettings, the_chat_platform_read
-from argus_testkit import (
-    Scenario,
-    all_of,
-    an_error_was_raised,
-    as_handed,
-    attempting,
-    the_error_mentioned,
-)
-from chat_platform import ChatDeliveryUnverified, ChatPlatformReads
+from argus_testkit import Scenario, as_handed, the_answer_was
 
 
 @pytest.mark.unit
-def test_a_process_that_only_asks_who_somebody_is_believes_no_delivery() -> None:
-    # It holds no secret to believe one under. Were a delivery ever routed to it, a
-    # person's words nobody vouched for could end an incident - so it refuses, and
-    # says that the secret is what it lacks.
+def test_a_deployment_with_no_token_has_no_platform_to_ask() -> None:
+    a_deployment_without_one = as_handed(ChatSettings)(slack_bot_token="")
+
     Scenario() \
-        .given(platform := _the_platform_of_a_process_that_asks()) \
-        .when(attempting(lambda: platform.parse_delivery(b"dont care", headers={}))) \
-        .then(all_of(
-            an_error_was_raised(ChatDeliveryUnverified),
-            the_error_mentioned("no signing secret is configured")
-        ))
-
-
-def _the_platform_of_a_process_that_asks() -> ChatPlatformReads:
-    platform = the_chat_platform_read(as_handed(ChatSettings)(slack_bot_token="dont care"))
-
-    if platform is None:
-        raise AssertionError("Expected a platform to be built for a deployment holding a token.")
-
-    return platform
+        .when(lambda: the_chat_platform_read(a_deployment_without_one)) \
+        .then(the_answer_was(None))

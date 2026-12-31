@@ -30,7 +30,6 @@ from argus_testkit import (
 )
 from chat_platform import Line, Posted
 from chat_platform.slack import Slack, SlackSettings
-from core import utc_now
 from slack_sdk import WebClient
 
 # By address rather than by name: `localhost` resolves to IPv6 first and waits
@@ -238,9 +237,7 @@ def _slack_nothing_reaches() -> Slack:
 def _slack_with(base_url: str, client_of: Callable[..., WebClient]) -> Slack:
     return Slack(
         as_handed(SlackSettings)(slack_bot_token="xoxb-dont-care", slack_base_url=base_url),
-        signing_secret="",
-        client_of=client_of,
-        clock=utc_now
+        client_of=client_of
     )
 
 

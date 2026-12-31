@@ -15,18 +15,18 @@ import httpx2
 import pytest
 from alert_source import AlertSource
 from argus_testkit import Assertion, Scenario, all_of
-from chat_platform import ChatPlatformReads
 from core.models import Alert
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from incident_record.repository import incidents
-from oncall_source import OnCallPlatform
 from postgres import DatabaseSettings, connect_from_env
 from push_source import PushSource
 from target_repository import CodeSearch
 from web_deliveries.pushes import WatchedRepositories
 from web_deliveries.webhooks import a_webhook_app
 from web_serving import LONGEST_DELIVERY
+
+from web_deliveries_test.framework.platforms import a_chat_platform, an_oncall_platform
 
 SOME_SENDER = "some-sender"
 THE_ALERTS_ADDRESSES = ["/webhooks/alerts", f"/webhooks/alerts/{SOME_SENDER}"]
@@ -52,8 +52,8 @@ def _the_webhook_app(alert_sources: Mapping[str, AlertSource] | None = None) -> 
             SOME_SENDER: create_autospec(AlertSource, instance=True, verifies=True)
         },
         push_sources={SOME_SENDER: create_autospec(PushSource, instance=True)},
-        oncall_platform=create_autospec(OnCallPlatform, instance=True),
-        chat_platforms={SOME_SENDER: create_autospec(ChatPlatformReads, instance=True)}
+        oncall_platform=an_oncall_platform(),
+        chat_platforms={SOME_SENDER: a_chat_platform()}
     )
 
 

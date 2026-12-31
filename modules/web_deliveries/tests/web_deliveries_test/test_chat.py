@@ -37,7 +37,6 @@ from argus_testkit import (
 from chat_platform import (
     ChatDeliveryUnreadable,
     ChatDeliveryUnverified,
-    ChatPlatformReads,
     Delivery,
     Handshake,
     Irrelevant,
@@ -56,6 +55,8 @@ from incident_record import (
     Refused,
 )
 from web_deliveries.chat import ChatRecord, receive_chat_delivery
+
+from web_deliveries_test.framework.platforms import a_chat_platform, it_was_asked_nothing
 
 # The chat platform's name, as its adapter gives it - what a reader is
 # told a report came from, and what its references are filed under.
@@ -83,27 +84,29 @@ def _accepted(ending: OfferedEnding, credited_to: str = DONT_CARE_NAME) -> Accep
 
 @pytest.mark.unit
 def test_a_person_writing_in_an_incidents_thread_is_ingested_on_that_incident() -> None:
-    platform = _a_platform(saying=Written(thread=SOME_THREAD, message=SOME_MESSAGE,
-                                          person_id=SOME_PERSON, text=SOME_WORDS))
+    heard = _a_platform(saying=Written(thread=SOME_THREAD, message=SOME_MESSAGE,
+                                       person_id=SOME_PERSON, text=SOME_WORDS))
     record = _a_record(knowing={SOME_THREAD.value: SOME_ARGUS_INCIDENT})
 
     Scenario() \
         .when(lambda: receive_chat_delivery(DONT_CARE_BODY, DONT_CARE_HEADERS,
-                                            platform=platform, record=record)) \
+                                            deliveries=heard.deliveries,
+                                            platform=heard.platform, record=record)) \
         .then(_it_was_ingested(record, SOME_ARGUS_INCIDENT, SOME_MESSAGE, SOME_PERSON,
                                SOME_WORDS))
 
 
 @pytest.mark.unit
 def test_a_message_ingested_is_said(caplog: pytest.LogCaptureFixture) -> None:
-    platform = _a_platform(saying=Written(thread=SOME_THREAD, message=SOME_MESSAGE,
-                                          person_id=SOME_PERSON, text=SOME_WORDS))
+    heard = _a_platform(saying=Written(thread=SOME_THREAD, message=SOME_MESSAGE,
+                                       person_id=SOME_PERSON, text=SOME_WORDS))
     record = _a_record(knowing={SOME_THREAD.value: SOME_ARGUS_INCIDENT})
 
     Scenario() \
         .given(calling(lambda: caplog.set_level(logging.INFO))) \
         .when(lambda: receive_chat_delivery(DONT_CARE_BODY, DONT_CARE_HEADERS,
-                                            platform=platform, record=record)) \
+                                            deliveries=heard.deliveries,
+                                            platform=heard.platform, record=record)) \
         .then(one_record_was_logged(caplog, "web_deliveries.chat", logging.INFO,
                                     "chat message ingested",
                                     values={ARGUS_INCIDENT_ID: SOME_ARGUS_INCIDENT,
@@ -114,14 +117,15 @@ def test_a_message_ingested_is_said(caplog: pytest.LogCaptureFixture) -> None:
 def test_a_message_ingested_before_is_said(caplog: pytest.LogCaptureFixture) -> None:
     # The platform retries a delivery it thinks went unanswered. The record
     # knows the message already, and says so; this module only says it.
-    platform = _a_platform(saying=Written(thread=SOME_THREAD, message=SOME_MESSAGE,
-                                          person_id=SOME_PERSON, text=SOME_WORDS))
+    heard = _a_platform(saying=Written(thread=SOME_THREAD, message=SOME_MESSAGE,
+                                       person_id=SOME_PERSON, text=SOME_WORDS))
     record = _a_record(knowing={SOME_THREAD.value: SOME_ARGUS_INCIDENT}, ingested_before=True)
 
     Scenario() \
         .given(calling(lambda: caplog.set_level(logging.INFO))) \
         .when(lambda: receive_chat_delivery(DONT_CARE_BODY, DONT_CARE_HEADERS,
-                                            platform=platform, record=record)) \
+                                            deliveries=heard.deliveries,
+                                            platform=heard.platform, record=record)) \
         .then(one_record_was_logged(caplog, "web_deliveries.chat", logging.INFO,
                                     "chat message ingested before",
                                     values={ARGUS_INCIDENT_ID: SOME_ARGUS_INCIDENT,
@@ -133,14 +137,15 @@ def test_a_person_writing_in_a_thread_no_incident_holds_is_not_ingested(
         caplog: pytest.LogCaptureFixture) -> None:
     # Argus is in the channel for its war rooms, and people hold other
     # conversations there.
-    platform = _a_platform(saying=Written(thread=SOME_THREAD, message=SOME_MESSAGE,
-                                          person_id=SOME_PERSON, text=SOME_WORDS))
+    heard = _a_platform(saying=Written(thread=SOME_THREAD, message=SOME_MESSAGE,
+                                       person_id=SOME_PERSON, text=SOME_WORDS))
     record = _a_record(knowing={})
 
     Scenario() \
         .given(calling(lambda: caplog.set_level(logging.INFO))) \
         .when(lambda: receive_chat_delivery(DONT_CARE_BODY, DONT_CARE_HEADERS,
-                                            platform=platform, record=record)) \
+                                            deliveries=heard.deliveries,
+                                            platform=heard.platform, record=record)) \
         .then(all_of(
             _nothing_was_ingested(record),
             one_record_was_logged(caplog, "web_deliveries.chat", logging.INFO,
@@ -153,12 +158,13 @@ def test_a_person_writing_in_a_thread_no_incident_holds_is_not_ingested(
 def test_a_press_is_put_to_the_record_as_the_thread_the_message_and_the_person() -> None:
     # The record decides whether the press is accepted, and decides it from
     # these three: where it was pressed, beside what, and by whom.
-    platform = _a_platform(saying=A_PRESS)
+    heard = _a_platform(saying=A_PRESS)
     record = _a_record(knowing={}, answering=NotAccepted(NotAcceptedBecause.NO_OFFER))
 
     Scenario() \
         .when(lambda: receive_chat_delivery(DONT_CARE_BODY, DONT_CARE_HEADERS,
-                                            platform=platform, record=record)) \
+                                            deliveries=heard.deliveries,
+                                            platform=heard.platform, record=record)) \
         .then(_the_press_was_put_as(record, SOME_THREAD, SOME_MESSAGE, SOME_PERSON))
 
 
@@ -167,13 +173,14 @@ def test_an_accepted_offer_to_resolve_resolves_the_incident_as_the_record_credit
     # Credited to whom the record says, through the platform, with the words
     # the offer was made about as the note.
     some_credited = "Some Person"
-    platform = _a_platform(saying=A_PRESS)
+    heard = _a_platform(saying=A_PRESS)
     record = _a_record(knowing={},
                        answering=_accepted(IncidentStatus.RESOLVED, credited_to=some_credited))
 
     Scenario() \
         .when(lambda: receive_chat_delivery(DONT_CARE_BODY, DONT_CARE_HEADERS,
-                                            platform=platform, record=record)) \
+                                            deliveries=heard.deliveries,
+                                            platform=heard.platform, record=record)) \
         .then(all_of(
             _it_was_resolved(record, SOME_ARGUS_INCIDENT,
                              Report(by=some_credited, channel=ReportChannel.CHAT_PLATFORM,
@@ -189,13 +196,14 @@ def test_an_accepted_offer_to_withdraw_withdraws_the_incident_as_the_record_cred
     # which ending the press confirms, so the same button withdraws and
     # resolves nothing.
     some_credited = "Some Person"
-    platform = _a_platform(saying=A_PRESS)
+    heard = _a_platform(saying=A_PRESS)
     record = _a_record(knowing={},
                        answering=_accepted(IncidentStatus.WITHDRAWN, credited_to=some_credited))
 
     Scenario() \
         .when(lambda: receive_chat_delivery(DONT_CARE_BODY, DONT_CARE_HEADERS,
-                                            platform=platform, record=record)) \
+                                            deliveries=heard.deliveries,
+                                            platform=heard.platform, record=record)) \
         .then(all_of(
             _it_was_withdrawn(record, SOME_ARGUS_INCIDENT,
                               Report(by=some_credited, channel=ReportChannel.CHAT_PLATFORM,
@@ -223,13 +231,14 @@ def test_an_accepted_offer_to_withdraw_withdraws_the_incident_as_the_record_cred
 def test_a_press_the_record_does_not_accept_ends_nothing_and_says_why(
         not_accepted: NotAccepted, level: int, logged: str, values: dict[str, str],
         caplog: pytest.LogCaptureFixture) -> None:
-    platform = _a_platform(saying=A_PRESS)
+    heard = _a_platform(saying=A_PRESS)
     record = _a_record(knowing={}, answering=not_accepted)
 
     Scenario() \
         .given(calling(lambda: caplog.set_level(logging.INFO))) \
         .when(lambda: receive_chat_delivery(DONT_CARE_BODY, DONT_CARE_HEADERS,
-                                            platform=platform, record=record)) \
+                                            deliveries=heard.deliveries,
+                                            platform=heard.platform, record=record)) \
         .then(all_of(
             _nothing_ended(record),
             one_record_was_logged(caplog, "web_deliveries.chat", level, logged, values=values)
@@ -245,13 +254,14 @@ def test_a_press_on_an_incident_that_has_already_ended_is_said(
     # can come after the incident ended some other way - or, for a withdrawal,
     # after Code-Fix left it mitigated. The record refuses to move it; this
     # says it did.
-    platform = _a_platform(saying=A_PRESS)
+    heard = _a_platform(saying=A_PRESS)
     record = _a_record(knowing={}, answering=_accepted(ending), ends=False)
 
     Scenario() \
         .given(calling(lambda: caplog.set_level(logging.INFO))) \
         .when(lambda: receive_chat_delivery(DONT_CARE_BODY, DONT_CARE_HEADERS,
-                                            platform=platform, record=record)) \
+                                            deliveries=heard.deliveries,
+                                            platform=heard.platform, record=record)) \
         .then(one_record_was_logged(caplog, "web_deliveries.chat", logging.INFO,
                                     "offer pressed on an ended incident",
                                     values={ARGUS_INCIDENT_ID: SOME_ARGUS_INCIDENT,
@@ -261,11 +271,13 @@ def test_a_press_on_an_incident_that_has_already_ended_is_said(
 @pytest.mark.unit
 def test_the_platform_checking_the_address_is_answered_as_it_asks_to_be() -> None:
     some_answer = {"some-word-of-the-platform-s": "some-value"}
-    platform = _a_platform(saying=Handshake(answer=some_answer))
+    heard = _a_platform(saying=Handshake(answer=some_answer))
 
     Scenario() \
         .when(lambda: receive_chat_delivery(DONT_CARE_BODY, DONT_CARE_HEADERS,
-                                            platform=platform, record=_a_record(knowing={}))) \
+                                            deliveries=heard.deliveries,
+                                            platform=heard.platform,
+                                            record=_a_record(knowing={}))) \
         .then(_it_answers(some_answer))
 
 
@@ -276,14 +288,15 @@ def test_anything_else_is_answered_with_nothing_changes_nothing_and_says_why(
     # conversations - so it is said at debug, where it can be looked for
     # without being read every day.
     some_why = "a message no person wrote"
-    platform = _a_platform(saying=Irrelevant(why=some_why))
+    heard = _a_platform(saying=Irrelevant(why=some_why))
     record = _a_record(knowing={SOME_THREAD.value: SOME_ARGUS_INCIDENT},
                        answering=_accepted(IncidentStatus.RESOLVED))
 
     Scenario() \
         .given(calling(lambda: caplog.set_level(logging.DEBUG))) \
         .when(lambda: receive_chat_delivery(DONT_CARE_BODY, DONT_CARE_HEADERS,
-                                            platform=platform, record=record)) \
+                                            deliveries=heard.deliveries,
+                                            platform=heard.platform, record=record)) \
         .then(all_of(
             _it_answers(None),
             _nothing_was_ingested(record),
@@ -302,23 +315,28 @@ def test_anything_else_is_answered_with_nothing_changes_nothing_and_says_why(
 def test_a_delivery_the_platform_refuses_is_refused_and_changes_nothing(
     refusal: Exception
 ) -> None:
-    platform = _a_platform(saying=A_PRESS)
-    platform.parse_delivery.side_effect = refusal
+    heard = _a_platform(saying=A_PRESS)
+    heard.deliveries.parse_delivery.side_effect = refusal
     record = _a_record(knowing={SOME_THREAD.value: SOME_ARGUS_INCIDENT},
                        answering=_accepted(IncidentStatus.RESOLVED))
 
     Scenario() \
         .when(attempting(lambda: receive_chat_delivery(DONT_CARE_BODY, DONT_CARE_HEADERS,
-                                                       platform=platform, record=record))) \
-        .then(all_of(an_error_was_raised(type(refusal)), _nothing_ended(record)))
+                                                       deliveries=heard.deliveries,
+                                                       platform=heard.platform, record=record))) \
+        .then(all_of(
+            an_error_was_raised(type(refusal)),
+            it_was_asked_nothing(heard.platform),
+            _nothing_ended(record)
+        ))
 
 
 def _a_platform(saying: Delivery) -> Any:
-    platform = create_autospec(ChatPlatformReads, instance=True)
-    platform.name = THE_CHAT_PLATFORM
-    platform.parse_delivery.return_value = saying
+    heard = a_chat_platform()
+    heard.deliveries.parse_delivery.return_value = saying
+    heard.platform.name = THE_CHAT_PLATFORM
 
-    return platform
+    return heard
 
 
 def _a_record(knowing: dict[str, str],

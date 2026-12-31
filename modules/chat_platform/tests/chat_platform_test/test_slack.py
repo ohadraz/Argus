@@ -47,6 +47,7 @@ from chat_platform.slack import (
     REAL_NAME,
     USER,
     Slack,
+    SlackDeliveries,
     SlackDeliverySettings,
     SlackSettings,
     slack_from,
@@ -81,7 +82,6 @@ def test_without_a_bot_token_there_is_no_platform() -> None:
 
     Scenario() \
         .when(lambda: slack_from(_settings_with(bot_token=""),
-                                 signing_secret="dont care",
                                  client_of=a_factory_that_must_not_be_called(
                                      a_client_was_asked_for))) \
         .then(all_of(_it_answers(None), nothing_was_collected(a_client_was_asked_for)))
@@ -93,25 +93,23 @@ def test_a_report_through_slack_is_said_to_come_from_slack() -> None:
     # is told Argus posted in and a person's resolution came from, so its bytes
     # are the claim.
     Scenario() \
-        .when(lambda: slack_from(_settings_with(bot_token="dont care"),
-                                 signing_secret="dont care")) \
+        .when(lambda: slack_from(_settings_with(bot_token="dont care"))) \
         .then(_its_name_is(THE_CHAT_PLATFORM))
 
 
 @pytest.mark.unit
-def test_the_platform_reads_a_delivery_under_its_secret_at_the_moment_its_clock_says() -> None:
+def test_a_delivery_is_read_under_the_secret_given_for_it_at_the_moment_the_clock_says() -> None:
     # A delivery is believed only within five minutes of its signing, so which
-    # clock the platform reads "now" off is part of what it is built with.
+    # clock "now" is read off is part of what they are heard with.
     some_secret = "some-signing-secret"
     some_challenge = "some-challenge"
     some_delivery = json.dumps({TYPE: URL_VERIFICATION, CHALLENGE: some_challenge}).encode()
 
     Scenario() \
-        .given(platform := _a_platform(signing_secret=some_secret,
-                                       clock=lambda: SOME_MOMENT)) \
-        .when(lambda: platform.parse_delivery(some_delivery,
-                                              _signed_by(some_secret, SOME_MOMENT,
-                                                         some_delivery))) \
+        .given(deliveries := SlackDeliveries(some_secret, clock=lambda: SOME_MOMENT)) \
+        .when(lambda: deliveries.parse_delivery(some_delivery,
+                                                _signed_by(some_secret, SOME_MOMENT,
+                                                           some_delivery))) \
         .then(_it_answers(Handshake(answer={"challenge": some_challenge})))
 
 
@@ -169,14 +167,8 @@ def test_a_workspace_that_cannot_be_reached_names_nobody_and_says_so(
                                            failure=type(failure))))
 
 
-def _a_platform(signing_secret: str = "dont care",
-                clock: Any = lambda: SOME_MOMENT,
-                client_of: Any = None) -> Slack:
-    dont_care_workspace = _a_workspace_answering({USER: {}})
-    platform = slack_from(_settings_with(bot_token="dont care"),
-                          signing_secret=signing_secret,
-                          client_of=client_of or dont_care_workspace,
-                          clock=clock)
+def _a_platform(client_of: Any) -> Slack:
+    platform = slack_from(_settings_with(bot_token="dont care"), client_of=client_of)
 
     if platform is None:
         raise AssertionError("Expected a platform to be built for a deployment holding a token.")

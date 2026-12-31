@@ -6,12 +6,13 @@ so everything above this port asks it questions without knowing which platform
 answers. Each platform is one adapter named for its vendor, and only that
 adapter knows an envelope, a header, a field or a method name.
 
-Split by direction, as the deployment platform is split by tier. What Argus
-reads - a delivery, a person's name - is `ChatPlatformReads`, held by the web
-application and the intent reader; what Argus writes - a message, a rewrite of one -
-is `ChatPlatformWrites`, held by the Communicator. One adapter answers both, so
-a button the Communicator posts and the press the web application reads are
-spelled in one place.
+Split by who begins and by direction. What the platform delivers is
+`ChatPlatformDeliveries`, held by the webhook process, which alone has the secret a
+delivery is believed under; what Argus asks it - its name, a person's - is
+`ChatPlatformReads`, held by the webhook process and the intent reader; what Argus
+writes - a message, a rewrite of one - is `ChatPlatformWrites`, held by the
+Communicator. One vendor's adapters answer all three, so a button the Communicator
+posts and the press the webhook process reads are spelled in one place.
 
 What crosses the port is already translated. Going in: a person writing in an
 incident's thread, a person pressing a button Argus posted, or something Argus
@@ -182,15 +183,12 @@ class Posted(NamedTuple):
     worth_another_go: bool = False
 
 
-class ChatPlatformReads(Protocol):
-    """The chat platform, for what Argus receives from it and asks of it."""
+class ChatPlatformDeliveries(Protocol):
+    """What the chat platform delivers, for the one process that hears it.
 
-    @property
-    def name(self) -> str:
-        """The platform's name, as people know it: where a person's report
-        through it is said to have come from, and the source the incident's
-        references file what it said under."""
-        ...
+    Apart from what the platform is asked (`ChatPlatformReads`): a delivery is
+    believed under a secret, and a process that only asks has none.
+    """
 
     def parse_delivery(self, body: bytes, headers: Mapping[str, str]) -> Delivery:
         """What one delivery says, once its signature proves who sent it.
@@ -200,6 +198,17 @@ class ChatPlatformReads(Protocol):
         `ChatDeliveryUnreadable` for one it did, in none of its shapes, and
         `ChatPlatformUnavailable` where the platform has to be asked first and does
         not answer. An adapter that asks it nothing never raises the last."""
+        ...
+
+
+class ChatPlatformReads(Protocol):
+    """The chat platform, for what Argus asks of it."""
+
+    @property
+    def name(self) -> str:
+        """The platform's name, as people know it: where a person's report
+        through it is said to have come from, and the source the incident's
+        references file what it said under."""
         ...
 
     def person_named(self, person_id: str) -> str | None:

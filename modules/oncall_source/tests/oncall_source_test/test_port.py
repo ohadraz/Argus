@@ -34,7 +34,7 @@ from argus_testkit import (
 )
 from core.models import Lifespan
 from oncall_source import Acknowledgement, OnCallPlatformUnavailable, ReportedIncident
-from oncall_source.pagerduty_adapter import PagerDuty
+from oncall_source.pagerduty_adapter import PagerDuty, PagerDutyDeliveries
 from oncall_source.pagerduty_settings import PagerDutySettings
 from oncall_source.port import (
     Delivery,
@@ -42,7 +42,8 @@ from oncall_source.port import (
     Merged,
     OnCallDeliveryUnreadable,
     OnCallDeliveryUnverified,
-    OnCallPlatform,
+    OnCallPlatformDeliveries,
+    OnCallPlatformReads,
     PagedIncident,
     Reopened,
     ResolvedByAPerson,
@@ -102,11 +103,12 @@ A_PORT_NOTHING_LISTENS_ON = "https://127.0.0.1:9"
 
 @dataclass(frozen=True)
 class _Platform:
-    """One row: an adapter answering the port, how a delivery is written and
+    """One row: what answers each of the two ports, how a delivery is written and
     signed as its platform sends it, and how any bytes are signed as it signs
     them."""
 
-    answers: OnCallPlatform
+    hears: OnCallPlatformDeliveries
+    answers: OnCallPlatformReads
     sends: Callable[..., tuple[bytes, dict[str, str]]]
     signs: Callable[[bytes, str], dict[str, str]]
 
@@ -126,7 +128,10 @@ def _in_memory(state: OnCallState,
                *,
                secret: str = THE_SECRET,
                unreachable: bool = False) -> _Platform:
-    return _Platform(InMemoryOnCall(state, secret=secret, unreachable=unreachable),
+    both = InMemoryOnCall(state, secret=secret, unreachable=unreachable)
+
+    return _Platform(both,
+                     both,
                      a_delivery_of,
                      headers_signing)
 
@@ -160,13 +165,13 @@ def _pagerduty(state: OnCallState,
         return client
 
     return _Platform(
+        PagerDutyDeliveries(secret),
         PagerDuty(as_handed(PagerDutySettings)(
                       pagerduty_api_key="dont-care",
                       pagerduty_base_url=(A_PORT_NOTHING_LISTENS_ON if unreachable
                                           else pagerduty),
                       pagerduty_verify_tls=False
                   ),
-                  webhook_secret=secret,
                   client_of=a_client_that_gives_up_at_once if unreachable else RestApiV2Client),
         as_pagerduty_sends,
         lambda body, signed_with: pagerduty_signed(body, secret=signed_with)
@@ -243,7 +248,7 @@ def test_a_delivery_signed_with_the_secret_is_what_it_says(stand_up: _StandsUp,
     Scenario() \
         .given(platform := stand_up(_a_platform(), pagerduty),
                delivery := platform.sends(said, signed_with=THE_SECRET)) \
-        .when(lambda: platform.answers.parse_delivery(*delivery)) \
+        .when(lambda: platform.hears.parse_delivery(*delivery)) \
         .then(the_answer_was(said))
 
 
@@ -257,7 +262,7 @@ def test_a_delivery_of_something_argus_does_not_act_on_is_irrelevant(stand_up: _
         .given(platform := stand_up(_a_platform(), pagerduty),
                delivery := platform.sends(Irrelevant(event="dont-care"),
                                           signed_with=THE_SECRET)) \
-        .when(lambda: platform.answers.parse_delivery(*delivery)) \
+        .when(lambda: platform.hears.parse_delivery(*delivery)) \
         .then(_it_is_irrelevant())
 
 
@@ -276,7 +281,7 @@ def test_a_delivery_the_platform_did_not_sign_as_it_arrived_is_unverified(
         .given(platform := stand_up(_a_platform(), pagerduty),
                delivery := platform.sends(Reopened(platform_incident=SOME_INCIDENT),
                                           signed_with=signed_with)) \
-        .when(attempting(lambda: platform.answers.parse_delivery(
+        .when(attempting(lambda: platform.hears.parse_delivery(
             delivery[0] + b" " if altered else delivery[0], delivery[1]
         ))) \
         .then(an_error_was_raised(OnCallDeliveryUnverified))
@@ -290,7 +295,7 @@ def test_a_delivery_carrying_no_signature_is_unverified(stand_up: _StandsUp,
         .given(platform := stand_up(_a_platform(), pagerduty),
                delivery := platform.sends(Reopened(platform_incident=SOME_INCIDENT),
                                           signed_with=THE_SECRET)) \
-        .when(attempting(lambda: platform.answers.parse_delivery(delivery[0], {}))) \
+        .when(attempting(lambda: platform.hears.parse_delivery(delivery[0], {}))) \
         .then(an_error_was_raised(OnCallDeliveryUnverified))
 
 
@@ -305,7 +310,7 @@ def test_a_platform_holding_no_secret_refuses_even_a_delivery_signed_with_none(
         .given(platform := stand_up(_a_platform(), pagerduty, secret=NO_SECRET),
                delivery := platform.sends(Reopened(platform_incident=SOME_INCIDENT),
                                           signed_with=NO_SECRET)) \
-        .when(attempting(lambda: platform.answers.parse_delivery(*delivery))) \
+        .when(attempting(lambda: platform.hears.parse_delivery(*delivery))) \
         .then(an_error_was_raised(OnCallDeliveryUnverified))
 
 
@@ -327,7 +332,7 @@ def test_a_delivery_signed_in_none_of_the_platforms_shapes_is_unreadable(
     Scenario() \
         .given(platform := stand_up(_a_platform(), pagerduty),
                headers := platform.signs(body, THE_SECRET)) \
-        .when(attempting(lambda: platform.answers.parse_delivery(body, headers))) \
+        .when(attempting(lambda: platform.hears.parse_delivery(body, headers))) \
         .then(an_error_was_raised(OnCallDeliveryUnreadable))
 
 
@@ -469,7 +474,7 @@ EVERY_QUESTION_OF_AN_INCIDENT = pytest.mark.parametrize("asked", [
 @EVERY_ADAPTER
 @EVERY_QUESTION_OF_AN_INCIDENT
 def test_a_question_of_an_incident_the_platform_does_not_hold_is_unavailable(
-    stand_up: _StandsUp, pagerduty: str, asked: Callable[[OnCallPlatform], object]
+    stand_up: _StandsUp, pagerduty: str, asked: Callable[[OnCallPlatformReads], object]
 ) -> None:
     # Not an empty answer: "it has no keys" and "nobody could say" are different
     # answers, and an incident the platform never held can say nothing.
@@ -490,7 +495,7 @@ def test_a_question_of_an_incident_the_platform_does_not_hold_is_unavailable(
     pytest.param(lambda answers: answers.reported_incident(SOME_INCIDENT), id="itself")
 ])
 def test_every_question_of_a_platform_nothing_reaches_is_unavailable(
-    stand_up: _StandsUp, pagerduty: str, asked: Callable[[OnCallPlatform], object]
+    stand_up: _StandsUp, pagerduty: str, asked: Callable[[OnCallPlatformReads], object]
 ) -> None:
     Scenario() \
         .given(platform := stand_up(_a_platform(_a_resolved_incident(keys=(SOME_KEY,))),

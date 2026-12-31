@@ -44,7 +44,7 @@ from incident_cost import RateTable
 from incident_record.repository import incidents, references
 from oncall_source import (
     Acknowledgement,
-    OnCallPlatform,
+    OnCallPlatformReads,
     OnCallPlatformUnavailable,
     PagedIncident,
     ReportedIncident,
@@ -345,7 +345,7 @@ def _a_page(platform_incident: str,
 
 def _a_platform_holding(platform_incident: str, acknowledged_after: timedelta) -> Any:
     """A platform holding one incident, acknowledged once, by one person."""
-    platform = create_autospec(OnCallPlatform, instance=True)
+    platform = create_autospec(OnCallPlatformReads, instance=True)
     platform.name = THE_ON_CALL_PLATFORM
     platform.reported_incident.return_value = ReportedIncident(
         began_at=SOME_BEGINNING,

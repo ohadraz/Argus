@@ -33,6 +33,7 @@ from argus_testkit import (
 from chat_platform import (
     ChatDeliveryUnreadable,
     ChatDeliveryUnverified,
+    ChatPlatformDeliveries,
     ChatPlatformReads,
     ChatPlatformWrites,
     Delivery,
@@ -44,7 +45,7 @@ from chat_platform import (
     Pressed,
     Written,
 )
-from chat_platform.slack import Slack, SlackSettings
+from chat_platform.slack import Slack, SlackDeliveries, SlackSettings
 from chat_platform_double import (
     ChatState,
     InMemoryChat,
@@ -86,15 +87,17 @@ NOT_LONG = 0.1
 
 
 class _BothPorts(ChatPlatformReads, ChatPlatformWrites, Protocol):
-    """What every adapter here answers: both ports, as one object."""
+    """What is asked and what is written, which every adapter here answers as one
+    object."""
 
 
 @dataclass(frozen=True)
 class _Platform:
-    """One row: an adapter answering both ports, how a delivery is written and
+    """One row: what hears deliveries, what answers the other two ports, how one is written and
     signed as its platform sends it, and how any bytes are signed as it signs
     them - under a secret, at a moment."""
 
+    hears: ChatPlatformDeliveries
     answers: _BothPorts
     sends: Callable[..., tuple[bytes, dict[str, str]]]
     signs: Callable[[bytes, str, datetime], dict[str, str]]
@@ -115,8 +118,10 @@ def _in_memory(state: ChatState,
                *,
                secret: str = THE_SECRET,
                unreachable: bool = False) -> _Platform:
-    return _Platform(InMemoryChat(state, secret=secret, clock=lambda: NOW,
-                                  unreachable=unreachable),
+    every_port = InMemoryChat(state, secret=secret, clock=lambda: NOW, unreachable=unreachable)
+
+    return _Platform(every_port,
+                     every_port,
                      a_delivery_of,
                      headers_signing)
 
@@ -147,13 +152,12 @@ def _slack(state: ChatState,
         return WebClient(**{**given, "timeout": NOT_LONG, "retry_handlers": []})
 
     return _Platform(
+        SlackDeliveries(secret, clock=lambda: NOW),
         Slack(as_handed(SlackSettings)(
                   slack_bot_token="xoxb-dont-care",
                   slack_base_url=A_PORT_NOTHING_LISTENS_ON if unreachable else slack
               ),
-              signing_secret=secret,
-              client_of=a_client_that_gives_up_at_once if unreachable else WebClient,
-              clock=lambda: NOW),
+              client_of=a_client_that_gives_up_at_once if unreachable else WebClient),
         as_slack_sends,
         lambda body, signed_with, at: slack_signed(body, secret=signed_with, at=at)
     )
@@ -214,7 +218,7 @@ def test_a_delivery_signed_just_now_is_what_it_says(stand_up: _StandsUp,
     Scenario() \
         .given(platform := stand_up(_a_platform(), slack),
                delivery := platform.sends(said, signed_with=THE_SECRET, at=NOW)) \
-        .when(lambda: platform.answers.parse_delivery(*delivery)) \
+        .when(lambda: platform.hears.parse_delivery(*delivery)) \
         .then(the_answer_was(said))
 
 
@@ -228,7 +232,7 @@ def test_a_delivery_of_something_argus_does_not_act_on_is_irrelevant(stand_up: _
         .given(platform := stand_up(_a_platform(), slack),
                delivery := platform.sends(Irrelevant(why="dont-care"), signed_with=THE_SECRET,
                                           at=NOW)) \
-        .when(lambda: platform.answers.parse_delivery(*delivery)) \
+        .when(lambda: platform.hears.parse_delivery(*delivery)) \
         .then(_it_is_irrelevant())
 
 
@@ -251,7 +255,7 @@ def test_a_delivery_the_platform_did_not_sign_just_now_as_it_arrived_is_unverifi
         .given(platform := stand_up(_a_platform(), slack),
                delivery := platform.sends(A_HANDSHAKE,
                                           signed_with=signed_with, at=at)) \
-        .when(attempting(lambda: platform.answers.parse_delivery(
+        .when(attempting(lambda: platform.hears.parse_delivery(
             delivery[0] + b" " if altered else delivery[0], delivery[1]
         ))) \
         .then(an_error_was_raised(ChatDeliveryUnverified))
@@ -264,7 +268,7 @@ def test_a_delivery_carrying_no_signature_is_unverified(stand_up: _StandsUp, sla
         .given(platform := stand_up(_a_platform(), slack),
                delivery := platform.sends(A_HANDSHAKE,
                                           signed_with=THE_SECRET, at=NOW)) \
-        .when(attempting(lambda: platform.answers.parse_delivery(delivery[0], {}))) \
+        .when(attempting(lambda: platform.hears.parse_delivery(delivery[0], {}))) \
         .then(an_error_was_raised(ChatDeliveryUnverified))
 
 
@@ -279,7 +283,7 @@ def test_a_platform_holding_no_secret_refuses_even_a_delivery_signed_with_none(
         .given(platform := stand_up(_a_platform(), slack, secret=NO_SECRET),
                delivery := platform.sends(A_HANDSHAKE,
                                           signed_with=NO_SECRET, at=NOW)) \
-        .when(attempting(lambda: platform.answers.parse_delivery(*delivery))) \
+        .when(attempting(lambda: platform.hears.parse_delivery(*delivery))) \
         .then(an_error_was_raised(ChatDeliveryUnverified))
 
 
@@ -301,7 +305,7 @@ def test_a_delivery_signed_just_now_in_none_of_the_platforms_shapes_is_unreadabl
     Scenario() \
         .given(platform := stand_up(_a_platform(), slack),
                headers := platform.signs(body, THE_SECRET, NOW)) \
-        .when(attempting(lambda: platform.answers.parse_delivery(body, headers))) \
+        .when(attempting(lambda: platform.hears.parse_delivery(body, headers))) \
         .then(an_error_was_raised(ChatDeliveryUnreadable))
 
 

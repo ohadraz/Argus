@@ -195,32 +195,37 @@ class _User(_PagerDutysShape):
     job_title: str | None = Field(default=None, alias=JOB_TITLE)
 
 
+class PagerDutyDeliveries:
+    """What PagerDuty delivers, believed under the secret its subscription signs with.
+
+    An empty secret refuses every delivery rather than trusting one: what a delivery
+    can say ends an incident, and anybody can sign under a secret nobody set.
+    """
+
+    def __init__(self, webhook_secret: str) -> None:
+        self._webhook_secret = webhook_secret
+
+    def parse_delivery(self, body: bytes, headers: Mapping[str, str]) -> Delivery:
+        return parse_delivery(body, headers, self._webhook_secret)
+
+
 class PagerDuty:
-    """The on-call platform, when it is PagerDuty.
+    """The on-call platform, when it is PagerDuty, for what it is asked.
 
     Holds what each question needs and asks it through the functions below,
     which are where PagerDuty's API is known. Built only for a deployment that
     holds a key - see `pagerduty_from`.
-
-    The webhook secret is given separately from the reading credential because
-    only the process receiving deliveries holds it: the worker reads PagerDuty
-    and never hears from it.
     """
 
     def __init__(self,
                  settings: PagerDutySettings,
-                 webhook_secret: str,
                  client_of: ClientOf = RestApiV2Client) -> None:
         self._settings = settings
-        self._webhook_secret = webhook_secret
         self._client_of = client_of
 
     @property
     def name(self) -> str:
         return PAGERDUTY
-
-    def parse_delivery(self, body: bytes, headers: Mapping[str, str]) -> Delivery:
-        return parse_delivery(body, headers, self._webhook_secret)
 
     def keys_of(self, platform_incident: str) -> list[str]:
         return keys_of(platform_incident, self._settings, self._client_of)
@@ -236,7 +241,6 @@ class PagerDuty:
 
 
 def pagerduty_from(settings: PagerDutySettings,
-                   webhook_secret: str,
                    client_of: ClientOf = RestApiV2Client) -> PagerDuty | None:
     """PagerDuty as the on-call platform, or `None` where the deployment has none.
 
@@ -247,7 +251,7 @@ def pagerduty_from(settings: PagerDutySettings,
     if not settings.pagerduty_api_key:
         return None
 
-    return PagerDuty(settings, webhook_secret, client_of)
+    return PagerDuty(settings, client_of)
 
 
 def keys_of(incident_id: str,

@@ -15,22 +15,39 @@ say, because only it can tell a person's reply from a bot's or an edit. Which
 incident a thread is, and whether a press accepts the offer, are the incident
 record's (`the_incident_of_thread`, `accept_offer`), because they are decisions
 about incidents; this module carries the delivery to them and says what they
-answered. Nothing here knows which platform answered. It holds the port.
+answered. Nothing here knows which platform answered. It holds the ports.
 """
 
 from __future__ import annotations
 
 import logging
 from collections.abc import Mapping
+from dataclasses import dataclass
 from typing import Protocol, assert_never
 
-from chat_platform import ChatPlatformReads, Handshake, Irrelevant, Pressed, Written
+from chat_platform import (
+    ChatPlatformDeliveries,
+    ChatPlatformReads,
+    Handshake,
+    Irrelevant,
+    Pressed,
+    Written,
+)
 from conversation_contract import Report, ReportChannel
 from core.models import IncidentStatus, Reference
 from core.telemetry import ARGUS_INCIDENT_ID
 from incident_record import Accepted, EndedAsSaid, NotAccepted, NotAcceptedBecause, PersonsEnding
 
 logger = logging.getLogger(__name__)
+
+
+@dataclass(frozen=True, kw_only=True)
+class HeardChat:
+    """The chat platform as this application needs it: what it delivers, and what it is
+    asked. One value, so that no deployment has a half of it."""
+
+    deliveries: ChatPlatformDeliveries
+    platform: ChatPlatformReads
 
 
 class ChatRecord(Protocol):
@@ -70,6 +87,7 @@ class ChatRecord(Protocol):
 def receive_chat_delivery(body: bytes,
                           headers: Mapping[str, str],
                           *,
+                          deliveries: ChatPlatformDeliveries,
                           platform: ChatPlatformReads,
                           record: ChatRecord) -> dict[str, str] | None:
     """Acts on one delivery from the chat platform: ingests a person writing
@@ -81,7 +99,7 @@ def receive_chat_delivery(body: bytes,
     none of its shapes; every other outcome returns, because a delivery
     about something Argus does not act on was still received.
     """
-    delivery = platform.parse_delivery(body, headers)
+    delivery = deliveries.parse_delivery(body, headers)
 
     match delivery:
         case Handshake(answer=answer):

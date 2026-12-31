@@ -15,7 +15,6 @@ from alert_source import AlertSource
 from chat_platform import (
     ChatDeliveryUnreadable,
     ChatDeliveryUnverified,
-    ChatPlatformReads,
     ChatPlatformUnavailable,
 )
 from conversation_contract import Report
@@ -37,7 +36,6 @@ from incident_record import (
 from oncall_source import (
     OnCallDeliveryUnreadable,
     OnCallDeliveryUnverified,
-    OnCallPlatform,
     OnCallPlatformUnavailable,
 )
 from postgres import Connections, DatabaseSettings
@@ -53,8 +51,8 @@ from web_serving import (
     refuse_a_second,
 )
 
-from web_deliveries.chat import receive_chat_delivery
-from web_deliveries.oncall import receive_delivery
+from web_deliveries.chat import HeardChat, receive_chat_delivery
+from web_deliveries.oncall import HeardOnCall, receive_delivery
 from web_deliveries.pushes import WatchedRepositories, Watermark, receive_push
 
 logger = logging.getLogger(__name__)
@@ -67,13 +65,14 @@ def a_webhook_app(*,
                   watched: WatchedRepositories,
                   alert_sources: Mapping[str, AlertSource],
                   push_sources: Mapping[str, PushSource],
-                  oncall_platform: OnCallPlatform | None,
-                  chat_platforms: Mapping[str, ChatPlatformReads]) -> FastAPI:
+                  oncall_platform: HeardOnCall | None,
+                  chat_platforms: Mapping[str, HeardChat]) -> FastAPI:
     """The application other systems deliver to, hearing from the senders and platforms
     it is handed, and answering nothing else but whether it is up.
 
     Each arrives already built, typed as its port - the vendor behind it is chosen
-    where the process is assembled (`apps`), and nothing here names one. One whose
+    where the process is assembled (`apps`), and nothing here names one. A platform
+    that is also asked is handed as both of its ports (`HeardOnCall`, `HeardChat`). One whose
     address carries a name arrives in a mapping, by that name, and an empty mapping
     is a deployment that has none: `alert_sources` is heard at
     `/webhooks/alerts/<name>` and at `/webhooks/alerts`, `push_sources` at
@@ -142,34 +141,33 @@ def push_sources_of(request: Request) -> Mapping[str, PushSource]:
     return sources
 
 
-def oncall_platform_of(request: Request) -> OnCallPlatform | None:
+def oncall_platform_of(request: Request) -> HeardOnCall | None:
     """The on-call platform deliveries come from, or `None` where there is none.
 
     A dependency for the reason what the push webhook watches is one: the route says in
     its signature what it reads from, and a test stands a platform in without
     anybody's API.
     """
-    platform: OnCallPlatform | None = request.app.state.oncall_platform
+    platform: HeardOnCall | None = request.app.state.oncall_platform
 
     return platform
 
 
-def chat_platforms_of(request: Request) -> Mapping[str, ChatPlatformReads]:
+def chat_platforms_of(request: Request) -> Mapping[str, HeardChat]:
     """The chat platforms deliveries come from, by the name each one's routes
     carry, and none where the deployment has none.
 
     A dependency for the reason the on-call platform is one.
     """
-    platforms: Mapping[str, ChatPlatformReads] = request.app.state.chat_platforms
+    platforms: Mapping[str, HeardChat] = request.app.state.chat_platforms
 
     return platforms
 
 
 type Watching = Annotated[WatchedRepositories, Depends(watched_of)]
 type UsingPushSources = Annotated[Mapping[str, PushSource], Depends(push_sources_of)]
-type UsingOnCallPlatform = Annotated[OnCallPlatform | None, Depends(oncall_platform_of)]
-type UsingChatPlatforms = Annotated[Mapping[str, ChatPlatformReads],
-                                    Depends(chat_platforms_of)]
+type UsingOnCallPlatform = Annotated[HeardOnCall | None, Depends(oncall_platform_of)]
+type UsingChatPlatforms = Annotated[Mapping[str, HeardChat], Depends(chat_platforms_of)]
 
 
 class Recorded(BaseModel):
@@ -261,7 +259,7 @@ def receive_a_push(source: str,
 @webhook_router.post("/webhooks/oncall", status_code=202)
 def receive_oncall_delivery(request: Request,
                             body: TheBody,
-                            platform: UsingOnCallPlatform,
+                            heard: UsingOnCallPlatform,
                             connections: UsingConnections,
                             ending: EndingAtAPersonsWord) -> Received:
     """Where the on-call platform tells Argus what happened to its incidents.
@@ -283,14 +281,15 @@ def receive_oncall_delivery(request: Request,
     Needs a public URL to be reached at all - an ingress, or a tunnel for a
     demo - which is the deployment's to give it.
     """
-    if platform is None:
+    if heard is None:
         raise HTTPException(status_code=404, detail="no on-call platform is configured")
 
     try:
         receive_delivery(
             body,
             request.headers,
-            platform=platform,
+            deliveries=heard.deliveries,
+            platform=heard.platform,
             record=_TheOnCallRecord(ending, connections)
         )
     except OnCallDeliveryUnverified as refused:
@@ -353,16 +352,17 @@ def receive_chat_delivery_from(platform: str,
     Needs a public URL to be reached at all - an ingress, or a tunnel for a
     demo - which is the deployment's to give it.
     """
-    the_platform = platforms.get(platform)
+    heard = platforms.get(platform)
 
-    if the_platform is None:
+    if heard is None:
         raise HTTPException(status_code=404, detail=f"no chat platform is named {platform}")
 
     try:
         answer = receive_chat_delivery(
             body,
             request.headers,
-            platform=the_platform,
+            deliveries=heard.deliveries,
+            platform=heard.platform,
             record=_TheChatRecord(ending, connections)
         )
     except ChatDeliveryUnverified as refused:

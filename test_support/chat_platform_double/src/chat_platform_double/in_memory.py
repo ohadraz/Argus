@@ -83,8 +83,8 @@ class Said:
 
 
 class InMemoryChat:
-    """A chat platform held in memory, answering both `ChatPlatformReads` and
-    `ChatPlatformWrites`.
+    """A chat platform held in memory, answering `ChatPlatformDeliveries`,
+    `ChatPlatformReads` and `ChatPlatformWrites`.
 
     `secret` is what a delivery must be signed with to be believed, and `clock`
     what its moment is checked against. `unreachable` builds a platform nothing

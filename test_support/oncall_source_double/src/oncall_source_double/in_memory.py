@@ -46,7 +46,8 @@ _DELIVERIES: Final[Mapping[str, type[Delivery]]] = {
 
 
 class InMemoryOnCall:
-    """An on-call platform held in memory, answering `OnCallPlatform`.
+    """An on-call platform held in memory, answering `OnCallPlatformDeliveries` and
+    `OnCallPlatformReads`.
 
     `secret` is what a delivery must be signed with to be believed.
     `unreachable` builds a platform nothing reaches: every question of its

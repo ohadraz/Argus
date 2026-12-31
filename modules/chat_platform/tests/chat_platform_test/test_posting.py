@@ -19,7 +19,6 @@ import pytest
 from argus_testkit import Assertion, Scenario, all_of, as_handed
 from chat_platform import Line, Offer, Posted
 from chat_platform.slack import Slack, SlackSettings
-from core import utc_now
 from core.models import a_chat_message
 from slack_sdk import WebClient
 
@@ -121,14 +120,11 @@ def test_a_delivered_message_answers_with_the_id_slack_gave_it(slack: str) -> No
 def _slack_at(base_url: str) -> Slack:
     """The adapter, aimed at `base_url` as a deployment would aim it.
 
-    A token because a workspace without one builds no platform, and an empty
-    signing secret because nothing here reads a delivery.
+    A token because a workspace without one builds no platform.
     """
     return Slack(
         as_handed(SlackSettings)(slack_bot_token="xoxb-dont-care", slack_base_url=base_url),
-        signing_secret="",
-        client_of=WebClient,
-        clock=utc_now
+        client_of=WebClient
     )
 
 

@@ -76,7 +76,8 @@ class RuleAsDefined(Protocol):
 
 class OnCallReads(Protocol):
     """The on-call platform, for what a postmortem asks of it: which of its incidents
-    are under a key, and one of them as it holds it. Every `OnCallPlatform` is one.
+    are under a key, and one of them as it holds it. Every
+    `OnCallPlatformReads` is one.
 
     Both questions raise `OnCallPlatformUnavailable` where it cannot say.
     """

@@ -9,13 +9,14 @@ a person from an integration; which incidents the page is about is the incident
 record's to say (`incidents_a_page_is_about`), because it is a decision about
 incidents; this module carries the delivery to it and the answer back.
 
-Nothing here knows which platform answered. It holds the port.
+Nothing here knows which platform answered. It holds the ports.
 """
 
 from __future__ import annotations
 
 import logging
 from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
 from typing import Protocol, assert_never
 
 from conversation_contract import Report, ReportChannel
@@ -24,13 +25,24 @@ from incident_record import PersonsEnding, ReadPagesLife
 from oncall_source import (
     Irrelevant,
     Merged,
-    OnCallPlatform,
+    OnCallPlatformDeliveries,
+    OnCallPlatformReads,
     Reopened,
     ResolvedByAPerson,
     ResolvedWithoutAPerson,
 )
 
 logger = logging.getLogger(__name__)
+
+
+@dataclass(frozen=True, kw_only=True)
+class HeardOnCall:
+    """The on-call platform as this application needs it: what it delivers, and what a
+    delivery is matched to an incident by, which it is asked. One value, so that no
+    deployment has a half of it."""
+
+    deliveries: OnCallPlatformDeliveries
+    platform: OnCallPlatformReads
 
 
 class IncidentRecord(Protocol):
@@ -60,10 +72,12 @@ class IncidentRecord(Protocol):
 def receive_delivery(body: bytes,
                      headers: Mapping[str, str],
                      *,
-                     platform: OnCallPlatform,
+                     deliveries: OnCallPlatformDeliveries,
+                     platform: OnCallPlatformReads,
                      record: IncidentRecord) -> None:
     """Acts on one delivery from the on-call platform, if it is a person's
-    resolution of an incident Argus has.
+    resolution of an incident Argus has. `platform` is asked nothing of a delivery
+    that `deliveries` does not believe.
 
     Raises `OnCallDeliveryUnverified` for a delivery the platform did not sign,
     `OnCallDeliveryUnreadable` for one it signed in none of its shapes, and
@@ -72,7 +86,7 @@ def receive_delivery(body: bytes,
     again rather than lost. Every other outcome returns: a delivery about
     something Argus does not act on was still received.
     """
-    delivery = platform.parse_delivery(body, headers)
+    delivery = deliveries.parse_delivery(body, headers)
 
     match delivery:
         case ResolvedByAPerson(platform_incident=platform_incident, by=by):
@@ -108,7 +122,7 @@ def receive_delivery(body: bytes,
 
 def _resolve(platform_incident: str,
              by: str,
-             platform: OnCallPlatform,
+             platform: OnCallPlatformReads,
              record: IncidentRecord) -> None:
     """Resolves every Argus incident a person's resolution is about, if any.
 

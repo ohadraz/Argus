@@ -60,12 +60,17 @@ from core import utc_now
 from core.models import NOTIFICATION_KEY, IncidentStatus
 from fastapi.testclient import TestClient
 from incident_record.repository import incidents, references
-from oncall_source import OnCallPlatform, ReportedIncident, ResolvedByAPerson
+from oncall_source import (
+    OnCallPlatformDeliveries,
+    OnCallPlatformReads,
+    ReportedIncident,
+    ResolvedByAPerson,
+)
 from oncall_source.pagerduty_settings import PagerDutyDeliverySettings
 from postgres import DatabaseSettings, connect_from_env
 from push_source.github import GitHubPushSettings
 from target_repository import RepositorySettings
-from web_deliveries import oncall_platform_of
+from web_deliveries import HeardOnCall, oncall_platform_of
 from web_pages import a_page_app
 
 from tests.framework.grafana import (
@@ -399,20 +404,21 @@ def _the_start_of(incident_id: str) -> datetime:
     return incident.created_at
 
 
-def _a_page_resolved_by_a_person(page: str, keys: list[str], opened_at: datetime) -> Any:
+def _a_page_resolved_by_a_person(page: str, keys: list[str], opened_at: datetime) -> HeardOnCall:
     """The platform, saying a person resolved `page`: opened at `opened_at`,
     carrying `keys`, and resolved now."""
-    platform = create_autospec(OnCallPlatform, instance=True)
+    deliveries = create_autospec(OnCallPlatformDeliveries, instance=True)
+    deliveries.parse_delivery.return_value = ResolvedByAPerson(platform_incident=page,
+                                                               by=SOME_PERSON)
+    platform = create_autospec(OnCallPlatformReads, instance=True)
     platform.name = THE_ON_CALL_PLATFORM
-    platform.parse_delivery.return_value = ResolvedByAPerson(platform_incident=page,
-                                                             by=SOME_PERSON)
     platform.keys_of.return_value = keys
     platform.resolution_note.return_value = None
     platform.reported_incident.return_value = ReportedIncident(began_at=opened_at,
                                                                ended_at=utc_now(),
                                                                acknowledgements=[])
 
-    return platform
+    return HeardOnCall(deliveries=deliveries, platform=platform)
 
 
 def _the_platform_is(platform: Any) -> Any:

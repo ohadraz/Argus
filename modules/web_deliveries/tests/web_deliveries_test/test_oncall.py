@@ -41,7 +41,6 @@ from oncall_source import (
     Merged,
     OnCallDeliveryUnreadable,
     OnCallDeliveryUnverified,
-    OnCallPlatform,
     OnCallPlatformUnavailable,
     Reopened,
     ReportedIncident,
@@ -49,6 +48,8 @@ from oncall_source import (
     ResolvedWithoutAPerson,
 )
 from web_deliveries.oncall import IncidentRecord, receive_delivery
+
+from web_deliveries_test.framework.platforms import an_oncall_platform, it_was_asked_nothing
 
 # The on-call platform's name, as its adapter gives it.
 THE_ON_CALL_PLATFORM = "PagerDuty"
@@ -74,15 +75,16 @@ def test_a_persons_resolution_resolves_the_incident_the_page_is_about() -> None:
     # person, through the platform, with their note.
     some_person = "some person"
     some_note = "rolled the flag back by hand"
-    platform = _a_platform(saying=ResolvedByAPerson(platform_incident=SOME_PLATFORM_INCIDENT,
-                                                    by=some_person),
-                           keys=[SOME_KEY],
-                           note=some_note)
+    heard = _a_platform(saying=ResolvedByAPerson(platform_incident=SOME_PLATFORM_INCIDENT,
+                                                 by=some_person),
+                        keys=[SOME_KEY],
+                        note=some_note)
     record = _a_record(about=[SOME_ARGUS_INCIDENT])
 
     Scenario() \
         .when(lambda: receive_delivery(DONT_CARE_BODY, DONT_CARE_HEADERS,
-                                       platform=platform, record=record)) \
+                                       deliveries=heard.deliveries,
+                                       platform=heard.platform, record=record)) \
         .then(_it_was_resolved(record, SOME_ARGUS_INCIDENT,
                                Report(by=some_person, channel=ReportChannel.ON_CALL_PLATFORM,
                                       platform=THE_ON_CALL_PLATFORM,
@@ -94,14 +96,15 @@ def test_the_record_is_asked_about_the_page_with_its_keys_and_when_it_was_open()
     # The keys are read up front; when the page was open is handed over as a
     # read the record makes only if it needs to, and it reads the platform's
     # own account of the page.
-    platform = _a_platform(saying=ResolvedByAPerson(platform_incident=SOME_PLATFORM_INCIDENT,
-                                                    by=DONT_CARE_PERSON),
-                           keys=[SOME_KEY])
+    heard = _a_platform(saying=ResolvedByAPerson(platform_incident=SOME_PLATFORM_INCIDENT,
+                                                 by=DONT_CARE_PERSON),
+                        keys=[SOME_KEY])
     record = _a_record(about=[SOME_ARGUS_INCIDENT])
 
     Scenario() \
         .when(lambda: receive_delivery(DONT_CARE_BODY, DONT_CARE_HEADERS,
-                                       platform=platform, record=record)) \
+                                       deliveries=heard.deliveries,
+                                       platform=heard.platform, record=record)) \
         .then(_the_record_was_asked_about(
             record, SOME_PLATFORM_INCIDENT, [SOME_KEY],
             Lifespan(began_at=THE_PAGE_OPENED, ended_at=THE_PAGE_RESOLVED)
@@ -112,14 +115,15 @@ def test_the_record_is_asked_about_the_page_with_its_keys_and_when_it_was_open()
 def test_the_platforms_incident_becomes_a_name_for_the_argus_incident() -> None:
     # So that the next question about it - engagement, when the postmortem is
     # written - goes straight to it rather than through the keys again.
-    platform = _a_platform(saying=ResolvedByAPerson(platform_incident=SOME_PLATFORM_INCIDENT,
-                                                    by=DONT_CARE_PERSON),
-                           keys=[SOME_KEY])
+    heard = _a_platform(saying=ResolvedByAPerson(platform_incident=SOME_PLATFORM_INCIDENT,
+                                                 by=DONT_CARE_PERSON),
+                        keys=[SOME_KEY])
     record = _a_record(about=[SOME_ARGUS_INCIDENT])
 
     Scenario() \
         .when(lambda: receive_delivery(DONT_CARE_BODY, DONT_CARE_HEADERS,
-                                       platform=platform, record=record)) \
+                                       deliveries=heard.deliveries,
+                                       platform=heard.platform, record=record)) \
         .then(_it_was_given_the_name(record, SOME_ARGUS_INCIDENT,
                                      Reference(source=THE_ON_CALL_PLATFORM,
                                                kind=ON_CALL_INCIDENT,
@@ -131,14 +135,15 @@ def test_every_incident_the_page_is_about_is_resolved() -> None:
     # Argus said it mitigated the first and the alarm went on, so its reminder
     # opened a second - while the platform kept the one page open across both.
     # The person resolving it is ending both.
-    platform = _a_platform(saying=ResolvedByAPerson(platform_incident=SOME_PLATFORM_INCIDENT,
-                                                    by=DONT_CARE_PERSON),
-                           keys=[SOME_KEY])
+    heard = _a_platform(saying=ResolvedByAPerson(platform_incident=SOME_PLATFORM_INCIDENT,
+                                                 by=DONT_CARE_PERSON),
+                        keys=[SOME_KEY])
     record = _a_record(about=[SOME_ARGUS_INCIDENT, SOME_OTHER_ARGUS_INCIDENT])
 
     Scenario() \
         .when(lambda: receive_delivery(DONT_CARE_BODY, DONT_CARE_HEADERS,
-                                       platform=platform, record=record)) \
+                                       deliveries=heard.deliveries,
+                                       platform=heard.platform, record=record)) \
         .then(_these_were_resolved(record, [SOME_ARGUS_INCIDENT, SOME_OTHER_ARGUS_INCIDENT]))
 
 
@@ -148,15 +153,16 @@ def test_a_resolution_of_a_page_about_no_incident_resolves_nothing(
 ) -> None:
     # The webhook covers every incident on the services it watches, and Argus
     # opened only some of them.
-    platform = _a_platform(saying=ResolvedByAPerson(platform_incident=SOME_PLATFORM_INCIDENT,
-                                                    by=DONT_CARE_PERSON),
-                           keys=["some-key-argus-never-recorded"])
+    heard = _a_platform(saying=ResolvedByAPerson(platform_incident=SOME_PLATFORM_INCIDENT,
+                                                 by=DONT_CARE_PERSON),
+                        keys=["some-key-argus-never-recorded"])
     record = _a_record(about=[])
 
     Scenario() \
         .given(calling(lambda: caplog.set_level(logging.INFO))) \
         .when(lambda: receive_delivery(DONT_CARE_BODY, DONT_CARE_HEADERS,
-                                       platform=platform, record=record)) \
+                                       deliveries=heard.deliveries,
+                                       platform=heard.platform, record=record)) \
         .then(all_of(
             _nothing_was_resolved(record),
             one_record_was_logged(caplog, "web_deliveries.oncall", logging.INFO,
@@ -181,13 +187,14 @@ def test_what_is_not_a_persons_resolution_resolves_nothing_and_is_said(
     # clearing its alert is a metrics signal Argus reads for itself, a merge
     # moved the incident rather than ended it, and a reopen after Argus marked
     # the incident resolved does not unsay the person who resolved it.
-    platform = _a_platform(saying=delivery, keys=[SOME_KEY])
+    heard = _a_platform(saying=delivery, keys=[SOME_KEY])
     record = _a_record(about=[SOME_ARGUS_INCIDENT])
 
     Scenario() \
         .given(calling(lambda: caplog.set_level(logging.INFO))) \
         .when(lambda: receive_delivery(DONT_CARE_BODY, DONT_CARE_HEADERS,
-                                       platform=platform, record=record)) \
+                                       deliveries=heard.deliveries,
+                                       platform=heard.platform, record=record)) \
         .then(all_of(
             _nothing_was_resolved(record),
             one_record_was_logged(caplog, "web_deliveries.oncall", logging.INFO, logged,
@@ -200,13 +207,14 @@ def test_any_other_event_resolves_nothing_and_is_said_where_it_can_be_looked_for
     caplog: pytest.LogCaptureFixture
 ) -> None:
     some_event = "incident.annotated"
-    platform = _a_platform(saying=Irrelevant(event=some_event), keys=[SOME_KEY])
+    heard = _a_platform(saying=Irrelevant(event=some_event), keys=[SOME_KEY])
     record = _a_record(about=[SOME_ARGUS_INCIDENT])
 
     Scenario() \
         .given(calling(lambda: caplog.set_level(logging.DEBUG))) \
         .when(lambda: receive_delivery(DONT_CARE_BODY, DONT_CARE_HEADERS,
-                                       platform=platform, record=record)) \
+                                       deliveries=heard.deliveries,
+                                       platform=heard.platform, record=record)) \
         .then(all_of(
             _nothing_was_resolved(record),
             one_record_was_logged(caplog, "web_deliveries.oncall", logging.DEBUG,
@@ -222,17 +230,21 @@ def test_any_other_event_resolves_nothing_and_is_said_where_it_can_be_looked_for
 def test_a_delivery_the_platform_refuses_is_refused_and_resolves_nothing(
     refusal: Exception
 ) -> None:
-    platform = _a_platform(saying=ResolvedByAPerson(platform_incident=SOME_PLATFORM_INCIDENT,
-                                                    by=DONT_CARE_PERSON),
-                           keys=[SOME_KEY])
-    platform.parse_delivery.side_effect = refusal
+    # And the platform is asked nothing about it: what nobody vouched for buys no
+    # question of the vendor's API.
+    heard = _a_platform(saying=ResolvedByAPerson(platform_incident=SOME_PLATFORM_INCIDENT,
+                                                 by=DONT_CARE_PERSON),
+                        keys=[SOME_KEY])
+    heard.deliveries.parse_delivery.side_effect = refusal
     record = _a_record(about=[SOME_ARGUS_INCIDENT])
 
     Scenario() \
         .when(attempting(lambda: receive_delivery(DONT_CARE_BODY, DONT_CARE_HEADERS,
-                                                  platform=platform, record=record))) \
+                                                  deliveries=heard.deliveries,
+                                                  platform=heard.platform, record=record))) \
         .then(all_of(
             an_error_was_raised(type(refusal)),
+            it_was_asked_nothing(heard.platform),
             _nothing_was_resolved(record)
         ))
 
@@ -247,15 +259,16 @@ def test_a_platform_that_cannot_be_read_mid_match_resolves_nothing_and_says_so(
     # and the platform sends it again - a resolution lost to a blip would be a
     # person's word Argus never heard. The record reads when the page was open
     # where a key is held, as the one here does.
-    platform = _a_platform(saying=ResolvedByAPerson(platform_incident=SOME_PLATFORM_INCIDENT,
-                                                    by=DONT_CARE_PERSON),
-                           keys=[SOME_KEY])
-    getattr(platform, unreadable).side_effect = OnCallPlatformUnavailable("unreachable")
+    heard = _a_platform(saying=ResolvedByAPerson(platform_incident=SOME_PLATFORM_INCIDENT,
+                                                 by=DONT_CARE_PERSON),
+                        keys=[SOME_KEY])
+    getattr(heard.platform, unreadable).side_effect = OnCallPlatformUnavailable("unreachable")
     record = _a_record(about=[SOME_ARGUS_INCIDENT])
 
     Scenario() \
         .when(attempting(lambda: receive_delivery(DONT_CARE_BODY, DONT_CARE_HEADERS,
-                                                  platform=platform, record=record))) \
+                                                  deliveries=heard.deliveries,
+                                                  platform=heard.platform, record=record))) \
         .then(all_of(
             an_error_was_raised(OnCallPlatformUnavailable),
             _nothing_was_resolved(record)
@@ -265,16 +278,16 @@ def test_a_platform_that_cannot_be_read_mid_match_resolves_nothing_and_says_so(
 def _a_platform(saying: Delivery, keys: list[str], note: str | None = None) -> Any:
     """The platform, holding one page under `keys`, open from
     `THE_PAGE_OPENED` until the person resolved it."""
-    platform = create_autospec(OnCallPlatform, instance=True)
-    platform.name = THE_ON_CALL_PLATFORM
-    platform.parse_delivery.return_value = saying
-    platform.keys_of.return_value = keys
-    platform.resolution_note.return_value = note
-    platform.reported_incident.return_value = ReportedIncident(began_at=THE_PAGE_OPENED,
-                                                               ended_at=THE_PAGE_RESOLVED,
-                                                               acknowledgements=[])
+    heard = an_oncall_platform()
+    heard.deliveries.parse_delivery.return_value = saying
+    heard.platform.name = THE_ON_CALL_PLATFORM
+    heard.platform.keys_of.return_value = keys
+    heard.platform.resolution_note.return_value = note
+    heard.platform.reported_incident.return_value = ReportedIncident(
+        began_at=THE_PAGE_OPENED, ended_at=THE_PAGE_RESOLVED, acknowledgements=[]
+    )
 
-    return platform
+    return heard
 
 
 def _a_record(about: list[str]) -> Any:
