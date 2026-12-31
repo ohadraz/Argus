@@ -298,7 +298,8 @@ def _judged(read: _Reading,
         return [], read.faults
 
     if not may_be_sent_back:
-        return grounding.doubts_on(read.shown), {}
+        return grounding.doubts_on(read.shown, logger=logger,
+                                   logged_as="postmortem claim not grounded"), {}
 
     flags = grounding.flags_on(read.shown)
 
@@ -376,8 +377,7 @@ def _the_grounding(grounding_for: GroundingFor, judge: LLMClient, given: Given) 
     """The grounding judge as the write-up's attempts call on it: once an
     answer the checks passed, with its flags as faults - or, on the answer
     kept, its doubts, for the review."""
-    return grounding_for(judge, given.shown, given.labels | given.timeline_rows, WRITE_UP_SCOPE,
-                         logger=logger, logged_as="postmortem claim not grounded")
+    return grounding_for(judge, given.shown, given.labels | given.timeline_rows, WRITE_UP_SCOPE)
 
 
 def _as_faults(flags: list[FlaggedClaim] | None) -> dict[str, list[str]]:

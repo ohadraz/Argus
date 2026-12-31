@@ -181,8 +181,7 @@ def _the_grounding(grounding_for: GroundingFor, judge: LLMClient, asked: Transcr
     record = "\n".join([*(exchange.text for exchange in asked if isinstance(exchange, Ask)),
                         "", "The postmortem it is written from:", document])
 
-    return grounding_for(judge, record, labels, OVERVIEW_SCOPE, logger=logger,
-                         logged_as="executive overview claim not grounded")
+    return grounding_for(judge, record, labels, OVERVIEW_SCOPE)
 
 
 def _reading_of(turn: Turn,

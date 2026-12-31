@@ -1248,15 +1248,14 @@ class Built(NamedTuple):
     record: str
     rows: frozenset[str]
     scope: Sequence[str]
-    logger: str
-    logged_as: str
 
 
 class AGrounding:
     """A grounding that keeps what it was built with, every answer it is asked to
     judge and every answer kept it is asked for its doubts on, flags each answer
     it judges as the next of `flags` says, and doubts every answer kept with
-    `doubting` - `None`, in either, a judge that did not answer."""
+    `doubting` - `None`, in either, a judge that did not answer. Keeps the log each
+    answer's doubts are said in, too, and the words."""
 
     def __init__(self,
                  flags: Sequence[list[FlaggedClaim] | None],
@@ -1266,11 +1265,11 @@ class AGrounding:
         self.built: Kept[Built] = Kept()
         self.judged: Kept[dict[str, str]] = Kept()
         self.doubted: Kept[dict[str, str]] = Kept()
+        self.doubts_said_in: Kept[tuple[str, str]] = Kept()
 
     def __call__(self, judge: LLMClient, record: str, rows: frozenset[str],
-                 scope: Sequence[str], *, logger: logging.Logger,
-                 logged_as: str) -> Flagging:
-        self.built.take(Built(judge, record, rows, scope, logger.name, logged_as))
+                 scope: Sequence[str]) -> Flagging:
+        self.built.take(Built(judge, record, rows, scope))
         return self
 
     def flags_on(self, answer: Mapping[str, str]) -> list[FlaggedClaim] | None:
@@ -1280,8 +1279,13 @@ class AGrounding:
                                  "expected.")
         return self._flags.pop(0)
 
-    def doubts_on(self, answer: Mapping[str, str]) -> list[FlaggedClaim] | None:
+    def doubts_on(self,
+                  answer: Mapping[str, str],
+                  *,
+                  logger: logging.Logger,
+                  logged_as: str) -> list[FlaggedClaim] | None:
         self.doubted.take(dict(answer))
+        self.doubts_said_in.take((logger.name, logged_as))
         return None if self._doubts is None else list(self._doubts)
 
 

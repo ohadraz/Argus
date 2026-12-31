@@ -596,7 +596,9 @@ def test_a_grounding_says_each_doubt_in_its_caller_s_log_in_its_caller_s_words(
         .given(a_grounding := _a_grounding(
             judge=_a_judge_flagging(_a_flag(SOME_CLAIM, [SOME_ROW]),
                                     _a_flag(SOME_OTHER_CLAIM, [SOME_OTHER_ROW])))) \
-        .when(lambda: a_grounding.doubts_on(SOME_ANSWER)) \
+        .when(lambda: a_grounding.doubts_on(SOME_ANSWER,
+                                           logger=logging.getLogger(SOME_LOGGER),
+                                           logged_as=SOME_LOG_MESSAGE)) \
         .then(_the_caller_s_log_said_in_order(caplog, [
             {"fields": [SOME_FIELD], "quote": SOME_CLAIM, "rows": [SOME_ROW],
              "why": SOME_REASON},
@@ -612,7 +614,9 @@ def test_a_grounding_hands_back_the_doubts_its_judge_raised_on_the_answer_kept()
     Scenario() \
         .given(a_grounding := _a_grounding(
             judge=_a_judge_flagging(_a_flag(SOME_CLAIM, [SOME_ROW])))) \
-        .when(lambda: a_grounding.doubts_on(SOME_ANSWER)) \
+        .when(lambda: a_grounding.doubts_on(SOME_ANSWER,
+                                           logger=logging.getLogger(SOME_LOGGER),
+                                           logged_as=SOME_LOG_MESSAGE)) \
         .then(_flagged([FlaggedClaim(quote=SOME_CLAIM, rows=(SOME_ROW,), why=SOME_REASON,
                                      fields=(SOME_FIELD,))]))
 
@@ -627,7 +631,9 @@ def test_a_grounding_whose_judge_did_not_answer_on_the_answer_kept_hands_back_no
                 judge=_a_judge_failing_with(ModelUnavailable(SOME_MESSAGE)))
         ) \
         .when(
-            lambda: a_grounding.doubts_on(SOME_ANSWER)
+            lambda: a_grounding.doubts_on(SOME_ANSWER,
+                                          logger=logging.getLogger(SOME_LOGGER),
+                                          logged_as=SOME_LOG_MESSAGE)
         ) \
         .then(
             _flagged(None)
@@ -667,8 +673,7 @@ def _flags_from(judge: LLMClient,
 
 
 def _a_grounding(*, judge: LLMClient) -> Grounding:
-    return Grounding(judge, SOME_RECORD, SOME_ROWS, SOME_SCOPE,
-                     logger=logging.getLogger(SOME_LOGGER), logged_as=SOME_LOG_MESSAGE)
+    return Grounding(judge, SOME_RECORD, SOME_ROWS, SOME_SCOPE)
 
 
 def _a_flag(quote: str, rows: list[str]) -> dict[str, Any]:

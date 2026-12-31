@@ -191,8 +191,6 @@ class Built(NamedTuple):
     record: str
     rows: frozenset[str]
     scope: Sequence[str]
-    logger: str
-    logged_as: str
 
 
 class AGrounding:
@@ -207,9 +205,8 @@ class AGrounding:
         self.doubted: Kept[dict[str, str]] = Kept()
 
     def __call__(self, judge: LLMClient, record: str, rows: frozenset[str],
-                 scope: Sequence[str], *, logger: logging.Logger,
-                 logged_as: str) -> Flagging:
-        self.built.take(Built(judge, record, rows, scope, logger.name, logged_as))
+                 scope: Sequence[str]) -> Flagging:
+        self.built.take(Built(judge, record, rows, scope))
         return self
 
     def flags_on(self, answer: Mapping[str, str]) -> list[FlaggedClaim] | None:
@@ -219,7 +216,11 @@ class AGrounding:
                                  "expected.")
         return self._flags.pop(0)
 
-    def doubts_on(self, answer: Mapping[str, str]) -> list[FlaggedClaim] | None:
+    def doubts_on(self,
+                  answer: Mapping[str, str],
+                  *,
+                  logger: logging.Logger,
+                  logged_as: str) -> list[FlaggedClaim] | None:
         self.doubted.take(dict(answer))
         return []
 

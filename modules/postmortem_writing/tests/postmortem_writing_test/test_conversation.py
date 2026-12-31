@@ -2581,6 +2581,8 @@ def test_a_claim_flagged_again_after_it_was_sent_back_is_kept_and_doubted_apart_
                 _answered_with(ROOT_CAUSE_FIELD, A_ROOT_CAUSE_CLAIMING_IT),
                 _found_no_fault(),
                 _doubted_once_saying(a_grounding, [A_ROOT_CAUSE_CLAIMING_IT]),
+                _its_doubts_were_said_once_in(a_grounding, THE_CONVERSATION_S_LOGGER,
+                                              "postmortem claim not grounded"),
                 _doubting_exactly([the_doubt])
             )
         )
@@ -2851,10 +2853,9 @@ def test_an_answer_with_faults_kept_when_the_asking_stopped_carries_no_doubt() -
 
 
 @pytest.mark.unit
-def test_the_grounding_is_built_from_the_asks_and_rows_in_the_write_up_s_own_log() -> None:
+def test_the_grounding_is_built_from_the_asks_and_rows() -> None:
     # Its record is what the writer was asked, its rows the labels the answer
-    # could cite - the narration's and the evidence's alike - and its flags
-    # said in this write-up's log, in its words.
+    # could cite - the narration's and the evidence's alike.
     some_evidence = an_evidence_bundle(candidates=[a_candidate(DONT_CARE_WORDS)])
     asks: Kept[Transcript] = Kept()
 
@@ -2873,8 +2874,7 @@ def test_the_grounding_is_built_from_the_asks_and_rows_in_the_write_up_s_own_log
             all_of(
                 built_with(a_grounding, judge=some_judge,
                            rows_holding=[THE_FIRST_ROW, THE_FIRST_CANDIDATE],
-                           scope=WRITE_UP_SCOPE, logger=THE_CONVERSATION_S_LOGGER,
-                           logged_as="postmortem claim not grounded"),
+                           scope=WRITE_UP_SCOPE),
                 _its_record_was_what_the_writer_was_asked(a_grounding, asks)
             )
         )
@@ -3182,6 +3182,20 @@ def _not_asked_for_doubts(grounding: AGrounding) -> Assertion[Reading]:
             raise AssertionError(
                 f"Expected the judge never asked for its doubts, and it was asked on "
                 f"{grounding.doubted.taken}.")
+
+        return True
+
+    return assertion
+
+
+def _its_doubts_were_said_once_in(grounding: AGrounding, logger: str,
+                                  words: str) -> Assertion[Reading]:
+    """In this write-up's log: a reader of the postmortem's looks there."""
+    def assertion(_: Reading) -> bool:
+        if grounding.doubts_said_in.taken != [(logger, words)]:
+            raise AssertionError(
+                f"Expected the doubts said once in [{logger}] as [{words}], got "
+                f"{grounding.doubts_said_in.taken}.")
 
         return True
 

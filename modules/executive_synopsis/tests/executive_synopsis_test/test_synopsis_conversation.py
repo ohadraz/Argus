@@ -99,7 +99,6 @@ SOME_UNGROUNDED_CLAIM = "The flag was switched by hand."
 AN_OVERVIEW_CLAIMING_IT = f"{A_GOOD_OVERVIEW} {SOME_UNGROUNDED_CLAIM}"
 AN_OVERVIEW_CLAIMING_IT_WRITTEN = f"{A_GOOD_OVERVIEW_WRITTEN} {SOME_UNGROUNDED_CLAIM}"
 SOME_REASON_IT_IS_NOT = "the postmortem says nothing of who switched it"
-THE_OVERVIEW_S_LOGGER = "executive_synopsis.synopsis_conversation"
 
 # What a refused overview is counted as, and the checks these cases have it counted
 # under: names a chart is drawn by, so restated here rather than imported.
@@ -650,10 +649,9 @@ def test_an_overview_flagged_on_its_first_attempt_is_sent_on_its_second_unjudged
 
 
 @pytest.mark.unit
-def test_the_grounding_is_built_against_the_postmortem_s_rows_in_the_overview_s_own_log() -> None:
+def test_the_grounding_is_built_against_the_postmortem_s_rows() -> None:
     # Its rows are the postmortem's labels, so a flag citing a row nobody can be
-    # led to is the judge's mistake and dropped; and its flags are said in this
-    # write-up's log, in its words.
+    # led to is the judge's mistake and dropped.
     Scenario() \
         .given(
             a_model := a_model_answering_in_turn({OVERVIEW_FIELD: A_GOOD_OVERVIEW}),
@@ -666,8 +664,7 @@ def test_the_grounding_is_built_against_the_postmortem_s_rows_in_the_overview_s_
         .then(
             all_of(
                 built_with(a_grounding, judge=some_judge, rows_holding=SOME_LABELS,
-                           scope=OVERVIEW_SCOPE, logger=THE_OVERVIEW_S_LOGGER,
-                           logged_as="executive overview claim not grounded"),
+                           scope=OVERVIEW_SCOPE),
                 _its_rows_were(a_grounding, SOME_LABELS)
             )
         )

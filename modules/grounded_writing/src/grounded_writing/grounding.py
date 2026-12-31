@@ -191,7 +191,11 @@ class Flagging(Protocol):
 
     def flags_on(self, answer: Mapping[str, str]) -> list[FlaggedClaim] | None: ...
 
-    def doubts_on(self, answer: Mapping[str, str]) -> list[FlaggedClaim] | None: ...
+    def doubts_on(self,
+                  answer: Mapping[str, str],
+                  *,
+                  logger: logging.Logger,
+                  logged_as: str) -> list[FlaggedClaim] | None: ...
 
 
 class GroundingFor(Protocol):
@@ -202,10 +206,7 @@ class GroundingFor(Protocol):
                  judge: LLMClient,
                  record: str,
                  rows: frozenset[str],
-                 scope: Sequence[str],
-                 *,
-                 logger: logging.Logger,
-                 logged_as: str) -> Flagging: ...
+                 scope: Sequence[str]) -> Flagging: ...
 
 
 class Grounding:
@@ -214,40 +215,38 @@ class Grounding:
     writer's log and handed back for the review.
 
     Built once per write-up with what does not change between its attempts:
-    the record the answer is judged against, the rows a flag may cite, what is
-    not judged, and whose log a flag is said in and in what words - each
-    write-up's own, since a reader of one write-up's log looks there.
+    the record the answer is judged against, the rows a flag may cite, and what is
+    not judged.
     """
 
     def __init__(self,
                  judge: LLMClient,
                  record: str,
                  rows: frozenset[str],
-                 scope: Sequence[str],
-                 *,
-                 logger: logging.Logger,
-                 logged_as: str) -> None:
+                 scope: Sequence[str]) -> None:
         self._judge = judge
         self._record = record
         self._rows = rows
         self._scope = scope
-        self._logger = logger
-        self._logged_as = logged_as
 
     def flags_on(self, answer: Mapping[str, str]) -> list[FlaggedClaim] | None:
         """The judge's flags on `answer`, or `None` where it did not answer."""
         return flags_on(self._judge, record=self._record, answer=answer, rows=self._rows,
                         scope=self._scope)
 
-    def doubts_on(self, answer: Mapping[str, str]) -> list[FlaggedClaim] | None:
-        """The judge's flags on `answer`, the answer kept: each said in the
-        writer's log with the judge's reason, and handed back for the review,
-        where a person settles it. `None` where the judge did not answer, which
-        the review says too."""
+    def doubts_on(self,
+                  answer: Mapping[str, str],
+                  *,
+                  logger: logging.Logger,
+                  logged_as: str) -> list[FlaggedClaim] | None:
+        """The judge's flags on `answer`, the answer kept: each said in `logger`, the
+        writer's own, as `logged_as` and with the judge's reason, and handed back for
+        the review, where a person settles it. `None` where the judge did not answer,
+        which the review says too."""
         doubts = self.flags_on(answer)
 
         for flag in doubts or []:
-            self._logger.warning(self._logged_as, extra={
+            logger.warning(logged_as, extra={
                 "fields": list(flag.fields), "quote": flag.quote,
                 "rows": list(flag.rows), "why": flag.why})
 
