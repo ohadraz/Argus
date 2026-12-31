@@ -13,13 +13,16 @@ service is which minutes after it still logged what it changed.
 Each group is named by its message rather than by its place. A recorded answer
 is replayed in a run that read a different number of lines - one message more
 or fewer - and a label counted by position would then name a different line,
-where one derived from the message names the same one or none at all.
+where one derived from the message names the same one or none at all. A label is
+longer only where two messages read together would share it: each then has one of
+its own, and the shorter one names neither.
 """
 
 from __future__ import annotations
 
 import hashlib
-from collections.abc import Sequence
+from collections import Counter
+from collections.abc import Collection, Sequence
 from datetime import UTC, date, datetime, timedelta
 from typing import Final, NamedTuple
 
@@ -39,9 +42,13 @@ from postmortem_writing.log_reach import the_minute_inside
 # so a message keeps its label in every run that read it.
 LOG_GROUP_PREFIX: Final = "G"
 
-# How much of the digest the label carries. Four hex characters is one name in
-# sixty-five thousand, for an incident reading a few dozen distinct messages.
+# The fewest characters of the digest a label carries. Four hex characters name
+# sixty-five thousand messages, for an incident reading a few dozen, so two
+# rarely start alike - and where they do, those two carry more.
 _DIGEST_LENGTH: Final = 4
+
+# How many characters the whole digest has.
+_WHOLE_DIGEST_LENGTH: Final = 2 * hashlib.sha1().digest_size
 
 # What a `#` a message was logged with is written as in its group's key.
 _ITS_OWN: Final = "0"
@@ -151,8 +158,10 @@ def the_groups_of(entries: Sequence[DatedEntry],
 
     acted = _in_utc(acted_at) if acted_at is not None else None
 
-    return [_a_group(_label_for(key), *_said(occurrences, metrics_stopped_at, metrics_resumed_at,
-                                             acted, day))
+    labels = _the_labels_of(groups)
+
+    return [_a_group(labels[key], *_said(occurrences, metrics_stopped_at, metrics_resumed_at,
+                                         acted, day))
             for key, occurrences in groups.items()]
 
 
@@ -173,19 +182,18 @@ def labels_reaching_into(entries: Sequence[DatedEntry],
     first logged.
 
     Inside by `the_minute_inside`, the rule how far they reach is told by, so a
-    group named here always has a last minute to say.
+    group named here always has a last minute to say. Labelled among every
+    message read, as the groups are: a label is as long as the others make it.
     """
-    keys: list[str] = []
-    reaching: set[str] = set()
+    reaches: dict[str, bool] = {}
     for entry in entries:
         key = _key_of(entry.text)
-        if key not in keys:
-            keys.append(key)
+        reaches[key] = (reaches.get(key, False)
+                        or the_minute_inside(entry.at, since, until) is not None)
 
-        if the_minute_inside(entry.at, since, until) is not None:
-            reaching.add(key)
+    labels = _the_labels_of(reaches)
 
-    return [_label_for(key) for key in keys if key in reaching]
+    return [labels[key] for key, inside in reaches.items() if inside]
 
 
 def _key_of(message: str) -> str:
@@ -200,8 +208,28 @@ def _key_of(message: str) -> str:
                                 for text in _Cut.of(message).between)
 
 
-def _label_for(key: str) -> str:
-    return LOG_GROUP_PREFIX + hashlib.sha1(key.encode()).hexdigest()[:_DIGEST_LENGTH]
+def _the_labels_of(keys: Collection[str]) -> dict[str, str]:
+    """The label of each group, by its key: the start of the key's digest, as
+    short as tells it from every other of `keys` and never shorter than
+    `_DIGEST_LENGTH`.
+
+    Raises `ValueError` where two keys have one digest: under one label, a step
+    citing either would cite both.
+    """
+    labels: dict[str, str] = {}
+    unlabelled = {key: hashlib.sha1(key.encode()).hexdigest() for key in keys}
+
+    for length in range(_DIGEST_LENGTH, _WHOLE_DIGEST_LENGTH + 1):
+        starting_so = Counter(digest[:length] for digest in unlabelled.values())
+        labels |= {key: LOG_GROUP_PREFIX + digest[:length]
+                   for key, digest in unlabelled.items() if starting_so[digest[:length]] == 1}
+        unlabelled = {key: digest
+                      for key, digest in unlabelled.items() if key not in labels}
+
+    if unlabelled:
+        raise ValueError(f"Messages of one digest cannot be told apart: {list(unlabelled)}.")
+
+    return labels
 
 
 class _Cut(NamedTuple):

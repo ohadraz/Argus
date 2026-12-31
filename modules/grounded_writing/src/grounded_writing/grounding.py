@@ -62,8 +62,9 @@ _AROUND_A_LABEL: Final = "[]{} \t\n"
 # {duration}. Not a working such as {T3.1 - alert_raised}, which names two.
 _A_FIGURE: Final = re.compile(r"\{([^{}\s]+)\}")
 # What a row's label or a figure's name looks like - T14, AL1, C1.4, and a
-# log group's G and four hex - as against a line named in its own words.
-_LABEL_SHAPED: Final = re.compile(r"[A-Za-z]{1,3}\d+(?:\.\d+)?|G[0-9a-fA-F]{4}")
+# log group's G and four hex, or as many more as tell two apart, up to a whole
+# digest - as against a line named in its own words.
+_LABEL_SHAPED: Final = re.compile(r"[A-Za-z]{1,3}\d+(?:\.\d+)?|G[0-9a-fA-F]{4,40}")
 
 # The reason a flag is sent back with where the judge gave none to speak of.
 NO_REASON_GIVEN: Final = "the record does not hold it as written"

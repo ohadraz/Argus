@@ -302,6 +302,30 @@ def test_a_log_group_s_minute_off_the_day_it_began_is_written_in_with_its_day() 
 
 
 @pytest.mark.unit
+def test_two_messages_whose_digests_start_alike_each_have_their_own_figures() -> None:
+    # Under one label the two named their figures alike, and a sentence about
+    # the first had a figure of the second written in. The messages, found by
+    # search, are two whose digests start with the same four characters.
+    some_line = f"{to_iso(ONSET)} WARN io-shop: stock queued twice"
+    a_line_whose_digest_starts_alike = (f"{to_iso(ONSET + timedelta(minutes=1))} "
+                                        f"WARN io-shop: stock created first")
+
+    Scenario() \
+        .given(
+            evidence := an_evidence_bundle(
+                log_lines=[some_line, a_line_whose_digest_starts_alike])
+        ) \
+        .when(
+            lambda: [figures_shown(evidence, a_measured_incident())[f"{group.label}.3"].given
+                     for group in grouped(a_log_of(some_line, a_line_whose_digest_starts_alike),
+                                          None, ONSET.date())]
+        ) \
+        .then(
+            the_answer_was([f"{ONSET:%H:%M}", f"{ONSET + timedelta(minutes=1):%H:%M}"])
+        )
+
+
+@pytest.mark.unit
 def test_a_change_only_argus_read_is_told_as_not_the_investigator_s() -> None:
     # Listed among the investigation's own reads with nothing to tell them
     # apart, a flag only Argus's own read of the flag history found was

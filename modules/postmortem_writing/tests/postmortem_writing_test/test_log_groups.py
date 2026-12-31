@@ -12,7 +12,9 @@ another.
 from __future__ import annotations
 
 import re
+from collections import Counter
 from datetime import UTC, date, datetime, timedelta
+from itertools import product
 
 import pytest
 from argus_testkit import Assertion, Scenario, the_answer_was
@@ -35,6 +37,14 @@ SOME_ERROR = "ERROR io-shop: account page request failed - ZeroDivisionError at 
 SOME_RATE = "WARN io-shop: account page error rate at {}% over the last minute"
 SOME_SLOW_CALL = ("WARN io-shop: slow upstream call - io-pricing:8080 took {}ms for "
                   "/baskets/shopper-{} ({} of 40 requests)")
+
+# Two messages whose digests start with the same four characters, 2278, and
+# part at the fifth - found by search, since nothing in a message says how its
+# digest starts - with the labels that tell them apart.
+SOME_MESSAGE = "WARN io-shop: stock queued twice"
+A_MESSAGE_WHOSE_DIGEST_STARTS_ALIKE = "WARN io-shop: stock created first"
+SOME_MESSAGE_S_LABEL = "G2278b"
+THE_LIKE_MESSAGE_S_LABEL = "G2278e"
 
 
 @pytest.mark.unit
@@ -249,7 +259,8 @@ def test_messages_are_listed_in_the_order_they_were_first_logged() -> None:
 def test_a_group_is_labelled_by_its_message_whatever_else_was_read() -> None:
     # The run an answer is replayed in reads a message more or fewer than the
     # one it was recorded in. Labelled by place, every group after the
-    # difference would change its name; labelled by message, none does.
+    # difference would change its name; labelled by message, none does unless
+    # another message's digest starts alike.
     the_error_alone = [f"2026-10-11T23:38:00Z {SOME_ERROR}"]
     with_another_message_first = [f"2026-10-11T23:37:00Z {SOME_RATE.format('1.50')}",
                                   f"2026-10-11T23:41:00Z {SOME_ERROR}"]
@@ -282,6 +293,48 @@ def test_two_messages_are_labelled_apart() -> None:
         ) \
         .then(
             _labels_differ()
+        )
+
+
+@pytest.mark.unit
+def test_a_thousand_messages_have_a_thousand_labels() -> None:
+    # Four characters of a digest name sixty-five thousand messages, and among
+    # a thousand of them some two start alike. The messages differ in letters,
+    # since one is known from another by everything but its numbers.
+    Scenario() \
+        .given(
+            some_lines := [f"2026-10-11T23:38:00Z ERROR io-shop: worker {''.join(name)} stopped"
+                           for name in product("abcdefghij", repeat=3)]
+        ) \
+        .when(
+            lambda: [group.label for group in grouped(a_log_of(*some_lines), None, ONSET_DAY)]
+        ) \
+        .then(
+            _labels_differ()
+        )
+
+
+@pytest.mark.unit
+def test_two_messages_whose_digests_start_alike_are_labelled_by_as_much_as_tells_them_apart(
+        ) -> None:
+    # Longer for the two that would share a label, and for no other: a message
+    # beside them keeps the label it has in every run that did not read them.
+    the_error_alone = [f"2026-10-11T23:38:00Z {SOME_ERROR}"]
+
+    Scenario() \
+        .given(
+            some_lines := [f"2026-10-11T23:37:00Z {SOME_MESSAGE}",
+                           *the_error_alone,
+                           f"2026-10-11T23:39:00Z {A_MESSAGE_WHOSE_DIGEST_STARTS_ALIKE}"]
+        ) \
+        .when(
+            lambda: [group.label for group in grouped(a_log_of(*some_lines), None, ONSET_DAY)]
+        ) \
+        .then(
+            the_answer_was([SOME_MESSAGE_S_LABEL,
+                            _label_of(SOME_ERROR, grouped(a_log_of(*the_error_alone), None,
+                                                          ONSET_DAY)),
+                            THE_LIKE_MESSAGE_S_LABEL])
         )
 
 
@@ -368,6 +421,26 @@ def test_only_a_message_logged_in_or_after_a_stretch_s_first_minute_reaches_into
         .then(
             the_answer_was([_label_of(SOME_RATE.format("#"),
                                       grouped(a_log_of(*some_lines), None, ONSET_DAY))])
+        )
+
+
+@pytest.mark.unit
+def test_a_message_reaching_into_a_stretch_goes_by_the_label_its_group_has() -> None:
+    # The message whose digest starts alike was logged before the stretch, and
+    # reaches nowhere into it: told apart from the messages that do alone, the
+    # one named here would go by a label no group has.
+    some_lines = [f"2026-10-11T23:37:00Z {A_MESSAGE_WHOSE_DIGEST_STARTS_ALIKE}",
+                  f"2026-10-11T23:41:00Z {SOME_MESSAGE}"]
+
+    Scenario() \
+        .given(
+            the_stretch_began := datetime(2026, 10, 11, 23, 40, tzinfo=UTC)
+        ) \
+        .when(
+            lambda: labels_reaching_into(a_log_of(*some_lines), the_stretch_began)
+        ) \
+        .then(
+            the_answer_was([SOME_MESSAGE_S_LABEL])
         )
 
 
@@ -920,8 +993,11 @@ def _the_same_label_twice() -> Assertion[tuple[str, str]]:
 
 def _labels_differ() -> Assertion[list[str]]:
     def assertion(labels: list[str]) -> bool:
-        if len(set(labels)) != len(labels):
-            raise AssertionError(f"Expected every message under a label of its own, got {labels}.")
+        shared = sorted(label for label, messages in Counter(labels).items() if messages > 1)
+
+        if shared:
+            raise AssertionError(f"Expected every message under a label of its own, and of "
+                                 f"{len(labels)} more than one is under each of {shared}.")
 
         return True
 

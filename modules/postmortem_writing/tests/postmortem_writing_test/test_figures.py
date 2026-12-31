@@ -21,7 +21,15 @@ from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 
 import pytest
-from argus_testkit import Assertion, Scenario, all_of, the_answer_was
+from argus_testkit import (
+    Assertion,
+    Scenario,
+    all_of,
+    an_error_was_raised,
+    attempting,
+    the_answer_was,
+    the_error_mentioned,
+)
 from core import to_iso
 from evidence_contract import Unit
 from grounded_writing import Figure, FigureKind, kind_of
@@ -259,6 +267,27 @@ def test_the_figures_in_a_piece_of_evidence_are_named_after_its_label() -> None:
                 "Gbac1.4": Figure(given="15:11–15:42", written="15:11–15:42")
             })
         )
+
+
+@pytest.mark.unit
+def test_a_name_given_twice_is_refused() -> None:
+    # Two messages under one label name their figures alike, and the last one
+    # taken wrote a figure of the wrong message in on the page.
+    some_message = "ERROR io-shop: 5 orders late"
+    another_message = "ERROR io-shop: 7 orders lost"
+
+    Scenario() \
+        .given(
+            some_groups := [(CitedEvidence(label="Gbac1", text=message), (0, len(message)))
+                            for message in (some_message, another_message)]
+        ) \
+        .when(
+            attempting(lambda: the_log_group_figures(some_groups, DONT_CARE_DAY))
+        ) \
+        .then(all_of(
+            an_error_was_raised(ValueError),
+            the_error_mentioned("Gbac1.1")
+        ))
 
 
 @pytest.mark.unit

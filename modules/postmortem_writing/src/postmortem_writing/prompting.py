@@ -45,6 +45,7 @@ from postmortem_writing.figures import (
     HELD_FIGURE,
     figure_named,
     figures_of,
+    named_once,
     the_day_it_began,
     the_evidence_figures,
     the_finding_named,
@@ -120,7 +121,8 @@ def figures_shown(evidence: IncidentEvidence, measured: Measurements) -> dict[st
     the alert said, and what each piece of evidence states.
 
     One list for the asking and the reading of the answer alike - a figure
-    shown and not on it is one the check refuses and nothing writes in.
+    shown and not on it is one the check refuses and nothing writes in. Raises
+    `ValueError` where two figures have one name.
 
     The walk's own lines apart from the rest: a time of day in one is Argus's,
     on a day it said, and in anything else is in its writer's words.
@@ -135,15 +137,14 @@ def figures_shown(evidence: IncidentEvidence, measured: Measurements) -> dict[st
     cause_measured = the_cause_measured(evidence, measured)
     measured_rows = {cited.label for cited, _ in cause_measured}
 
-    return (figures_of(evidence, measured)
-            | the_evidence_figures([cited for cited in listed
-                                    if cited.label not in walked | in_a_group | measured_rows],
-                                   day)
-            | the_narration_figures([cited for cited in listed if cited.label in walked], day)
-            | the_log_group_figures(groups, day)
-            | {name: figure
-               for cited, figures_of_its_kind in cause_measured
-               for name, figure in figures_of_its_kind(cited).items()})
+    return named_once([
+        figures_of(evidence, measured),
+        the_evidence_figures([cited for cited in listed
+                              if cited.label not in walked | in_a_group | measured_rows], day),
+        the_narration_figures([cited for cited in listed if cited.label in walked], day),
+        the_log_group_figures(groups, day),
+        *(figures_of_its_kind(cited) for cited, figures_of_its_kind in cause_measured)
+    ])
 
 
 def _the_walk_s_labels(evidence: IncidentEvidence) -> set[str]:

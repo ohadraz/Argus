@@ -23,7 +23,7 @@ quotes a figure from the incident a recording was made against.
 from __future__ import annotations
 
 import re
-from collections.abc import Iterator, Mapping, Sequence
+from collections.abc import Iterable, Iterator, Mapping, Sequence
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from typing import Final
@@ -494,6 +494,24 @@ def the_finding_named(finding: str) -> str:
     return _said_with_names(finding, _ALERT_FIGURE_PREFIX)
 
 
+def named_once(gathered: Iterable[Mapping[str, Figure]]) -> dict[str, Figure]:
+    """Every figure gathered, by its name.
+
+    Raises `ValueError` naming a name given twice: the answer states a figure by
+    its name alone, so one taken over the other is a figure of something else
+    written in on the page.
+    """
+    figures: dict[str, Figure] = {}
+    for named_so in gathered:
+        for name, figure in named_so.items():
+            if name in figures:
+                raise ValueError(f"Two figures are named [{name}].")
+
+            figures[name] = figure
+
+    return figures
+
+
 def the_evidence_figures(cited: Sequence[CitedEvidence], day: date) -> dict[str, Figure]:
     """The figures each piece of evidence states, named after its label and
     then in the order it states them: `Gbac1.1`, `Gbac1.2`.
@@ -503,9 +521,7 @@ def the_evidence_figures(cited: Sequence[CitedEvidence], day: date) -> dict[str,
     it invented - and the label keeps the name the same in every run the
     evidence reads the same.
     """
-    return {name: figure
-            for each in cited
-            for name, figure in _the_figures_in(each.text, f"{each.label}.", day).items()}
+    return named_once(_the_figures_in(each.text, f"{each.label}.", day) for each in cited)
 
 
 def the_narration_figures(lines: Sequence[CitedEvidence], day: date) -> dict[str, Figure]:
@@ -519,10 +535,8 @@ def the_narration_figures(lines: Sequence[CitedEvidence], day: date) -> dict[str
     instant quoted further along is somebody else's, and so is the zone of a
     time said after it.
     """
-    return {name: figure
-            for each in lines
-            for name, figure in _the_narrated_figures_in(each.text, f"{each.label}.",
-                                                         day).items()}
+    return named_once(_the_narrated_figures_in(each.text, f"{each.label}.", day)
+                      for each in lines)
 
 
 def the_levels_figures(cited: CitedEvidence) -> dict[str, Figure]:
@@ -566,10 +580,8 @@ def the_log_group_figures(groups: Sequence[tuple[CitedEvidence, tuple[int, int]]
     row leaves unsaid. A span's end earlier on the clock than its start is on
     the day after.
     """
-    return {name: figure
-            for cited, quoted in groups
-            for name, figure in _the_grouped_figures_in(cited.text, f"{cited.label}.", quoted,
-                                                        day).items()}
+    return named_once(_the_grouped_figures_in(cited.text, f"{cited.label}.", quoted, day)
+                      for cited, quoted in groups)
 
 
 def _the_grouped_figures_in(text: str, prefix: str, quoted: tuple[int, int],

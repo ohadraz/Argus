@@ -59,10 +59,13 @@ from grounded_writing_test.framework.builders import a_model_answering_in_turn
 
 SOME_ROW = "T8"
 SOME_OTHER_ROW = "T9"
-# A log group's label, as `log_groups` mints one: G and four lower-case hex.
+# A log group's label, as `log_groups` mints one: G and four lower-case hex, or
+# more where two messages would share four.
 SOME_LOG_GROUP = "G7e5d"
-SOME_ROWS = frozenset({SOME_ROW, SOME_OTHER_ROW, SOME_LOG_GROUP})
+SOME_LOG_GROUP_TOLD_APART = "G2278b"
+SOME_ROWS = frozenset({SOME_ROW, SOME_OTHER_ROW, SOME_LOG_GROUP, SOME_LOG_GROUP_TOLD_APART})
 A_ROW_THE_RECORD_DOES_NOT_HAVE = "T99"
+A_LOG_GROUP_THE_RECORD_DOES_NOT_HAVE = "G2278c"
 # A figure's name, as the record prints it after the figure: a row's first
 # figure is named by the row's label and a 1.
 SOME_FIGURE = f"{SOME_ROW}.1"
@@ -137,11 +140,14 @@ def test_a_flag_quoting_the_answer_against_rows_the_record_holds_is_kept(
 
 
 @pytest.mark.unit
-@pytest.mark.parametrize("row_as_cited", [SOME_LOG_GROUP, f"[{SOME_LOG_GROUP}]",
-                                          SOME_LOG_GROUP.upper()],
-                         ids=["as-labelled", "as-the-brief-prints-it", "upper-case"])
+@pytest.mark.parametrize(("row_as_cited", "its_row"), [
+    (SOME_LOG_GROUP, SOME_LOG_GROUP),
+    (f"[{SOME_LOG_GROUP}]", SOME_LOG_GROUP),
+    (SOME_LOG_GROUP.upper(), SOME_LOG_GROUP),
+    (SOME_LOG_GROUP_TOLD_APART.upper(), SOME_LOG_GROUP_TOLD_APART)
+], ids=["as-labelled", "as-the-brief-prints-it", "upper-case", "longer-in-upper-case"])
 def test_a_flag_citing_a_label_with_lower_case_letters_is_kept_as_the_record_spells_it(
-        row_as_cited: str) -> None:
+        row_as_cited: str, its_row: str) -> None:
     # A log group's label carries lower-case letters, and a judge writing it
     # in capitals cited the row all the same. Kept as the record spells it, so
     # the flag names a row the record has.
@@ -153,7 +159,7 @@ def test_a_flag_citing_a_label_with_lower_case_letters_is_kept_as_the_record_spe
             lambda: _flags_from(a_judge)
         ) \
         .then(
-            _flagged([FlaggedClaim(quote=SOME_CLAIM, rows=(SOME_LOG_GROUP,), why=SOME_REASON,
+            _flagged([FlaggedClaim(quote=SOME_CLAIM, rows=(its_row,), why=SOME_REASON,
                                    fields=(SOME_FIELD,))])
         )
 
@@ -255,8 +261,9 @@ def test_a_flag_citing_a_line_in_its_own_words_is_kept_without_it() -> None:
 
 @pytest.mark.unit
 @pytest.mark.parametrize("nobody_s", [A_ROW_THE_RECORD_DOES_NOT_HAVE,
-                                      A_FIGURE_THE_RECORD_DOES_NOT_HAVE],
-                         ids=["a-row", "a-figure"])
+                                      A_FIGURE_THE_RECORD_DOES_NOT_HAVE,
+                                      A_LOG_GROUP_THE_RECORD_DOES_NOT_HAVE],
+                         ids=["a-row", "a-figure", "a-log-group-told-apart"])
 def test_a_flag_citing_a_label_the_record_does_not_have_is_dropped(nobody_s: str) -> None:
     # A contradiction resting on a row or a figure nobody recorded is the
     # judge's own ungrounded claim.
