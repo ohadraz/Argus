@@ -39,7 +39,7 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Callable, Sequence
-from typing import Final, Protocol
+from typing import Final, Protocol, assert_never
 
 from conversation_contract import Meaning, ThreadMessage
 from core.models import IncidentStatus, Reference
@@ -309,8 +309,10 @@ def _the_offer_for(meaning: Meaning
             return ResolutionOffered
         case Meaning.WITHDRAW:
             return WithdrawalOffered
-        case _:
+        case Meaning.QUESTION | Meaning.INFORMATION | Meaning.OTHER:
             return None
+        case _:
+            assert_never(meaning)
 
 
 def _still_accepts(status: IncidentStatus | None, meaning: Meaning) -> bool:

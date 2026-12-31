@@ -7,7 +7,7 @@ import logging
 from dataclasses import dataclass
 from datetime import datetime
 from functools import partial
-from typing import Any, Final, Protocol
+from typing import Any, Final, Protocol, assert_never
 
 from core import said_in_its_words
 from incident_events import (
@@ -228,10 +228,12 @@ def the_earlier_attempt_resumed(attempt: AttemptFor,
             return _the_change_made_resumed(attempt, claimed, resumption)
         case ActionProgress.PUTTING_BACK:
             return _the_put_back_resumed(attempt, claimed, resumption)
-        case _:
-            # Not performed with no outcome recorded against it: a row no attempt
-            # writes, so one nothing here can account for.
+        case ActionProgress.NOT_PERFORMED:
+            # With no outcome recorded against it: a row no attempt writes, so one
+            # nothing here can account for.
             return _the_resumed_attempt_stops(_A_CHANGE_NOBODY_CAN_ACCOUNT_FOR)
+        case _:
+            assert_never(claimed.progress)
 
 
 def _the_claim_resumed(attempt: AttemptFor,

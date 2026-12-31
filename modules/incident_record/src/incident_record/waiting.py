@@ -18,7 +18,7 @@ from __future__ import annotations
 import logging
 from collections.abc import Callable
 from datetime import datetime, timedelta
-from typing import Final, Protocol
+from typing import Final, Protocol, assert_never
 
 from conversation_contract import Meaning, ThreadMessage
 from core import Now, Sleep, sleep_on_the_clock, utc_now
@@ -73,8 +73,10 @@ def accepts_what_was_asked(status: IncidentStatus, meaning: Meaning) -> bool:
             return status.accepts_resolution()
         case Meaning.WITHDRAW:
             return status.accepts_withdrawal()
-        case _:
+        case Meaning.QUESTION | Meaning.INFORMATION | Meaning.OTHER:
             return False
+        case _:
+            assert_never(meaning)
 
 
 def waiting_for_people(messages_of: Callable[[str], list[ThreadMessage]],
