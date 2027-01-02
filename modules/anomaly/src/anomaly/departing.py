@@ -53,7 +53,7 @@ from anomaly.rare_failures import how_high_chance_takes, the_highest_the_rule_le
 # deviations away and the first rounding artefact would read as an incident.
 # Relative rather than absolute for the same reason the whole rule is
 # relative: 10% of a 0.5% error rate and 10% of an 8% one are both "quiet".
-_MINIMUM_SPREAD_AS_FRACTION_OF_BASELINE = 0.1
+_MINIMUM_SPREAD_AS_FRACTION_OF_BASELINE: Final = 0.1
 
 # Where in the quiet stretch the baseline's spread is read off. High enough to
 # reach the calm window's own worst minutes, which is what the spread has to
@@ -62,7 +62,7 @@ _MINIMUM_SPREAD_AS_FRACTION_OF_BASELINE = 0.1
 # exactly that: 200 requests a minute quantises it into half-percent steps, so
 # most quiet minutes report the identical figure and the average deviation
 # between them is zero however much the rate actually moves.
-_QUIET_SPREAD_QUANTILE = 0.9
+_QUIET_SPREAD_QUANTILE: Final = 0.9
 
 # How much of the quiet stretch its lowest minutes are left out of its range and of its
 # step. A restart leaves a minute or two far under the rest, and one of them would widen
@@ -76,7 +76,7 @@ _THE_LOWEST_LEFT_OUT: Final = 0.1
 # the series can express at all: a rate over two hundred requests reports 1.0%
 # and 1.5% and nothing between, so a single step apart is what two identical
 # minutes look like when one of them caught one more failure.
-_WITHIN_THE_NOISE_OF_ITS_OWN_STEPS = 2.0
+_WITHIN_THE_NOISE_OF_ITS_OWN_STEPS: Final = 2.0
 
 # How often chance has to reach a count of failures for it to be noise.
 _RARER_THAN_NOISE: Final = 1 / 1000
@@ -94,8 +94,8 @@ WHAT_MOST_RULES_PAGE_ON: Final = 0.05
 # recognised as one. Below three minutes there are too few readings to say
 # anything about a spread at all, which is what bites on the short windows a
 # demo actually serves.
-_OPENING_AS_FRACTION_OF_WINDOW = 0.1
-_SHORTEST_OPENING = 3
+_OPENING_AS_FRACTION_OF_WINDOW: Final = 0.1
+_SHORTEST_OPENING: Final = 3
 
 # The smallest wobble the opening's baseline is credited with. Far above the
 # figure the quiet half is held to, because the two stretches are measured with
@@ -106,7 +106,7 @@ _SHORTEST_OPENING = 3
 # to know that - so the floor stands in for the noise those minutes were too
 # few to observe. Measured: below about 0.35 that drift reads as an onset;
 # above about 0.5 a real climb is dated late.
-_MINIMUM_OPENING_SPREAD_AS_FRACTION_OF_BASELINE = 0.4
+_MINIMUM_OPENING_SPREAD_AS_FRACTION_OF_BASELINE: Final = 0.4
 
 
 # How many readings from before an incident a series needs for them to be its
@@ -265,9 +265,9 @@ def minutes_departed(buckets: Sequence[MetricBucket],
 # somewhere else - would be one fact said twice, and the copy that drifted would
 # be the one nobody can check: a disproof naming a signal nobody judged reads
 # exactly like one naming a signal that was.
-_THE_SERIES_A_DEPARTURE_APPEARS_IN: tuple[
+_THE_SERIES_A_DEPARTURE_APPEARS_IN: Final[tuple[
     tuple[str, Callable[[MetricBucket], float | None]], ...
-] = (
+]] = (
     ("error_rate", lambda bucket: bucket.error_rate),
     ("p50_ms", lambda bucket: float(bucket.p50_ms)),
     ("p95_ms", lambda bucket: float(bucket.p95_ms)),
@@ -281,7 +281,7 @@ _THE_SERIES_A_DEPARTURE_APPEARS_IN: tuple[
 # Public where the pairs above are not: a caller reporting a judgement needs the
 # names and has no business with the accessors, and a module reading a bucket for
 # itself is a module not using this one's judgement at all.
-THE_JUDGED_SIGNALS: tuple[str, ...] = tuple(
+THE_JUDGED_SIGNALS: Final[tuple[str, ...]] = tuple(
     name for name, _ in _THE_SERIES_A_DEPARTURE_APPEARS_IN
 )
 
@@ -289,7 +289,7 @@ THE_JUDGED_SIGNALS: tuple[str, ...] = tuple(
 _A_SHARE_OF_REQUESTS: Final = "error_rate"
 
 # What the paging rule's own series is reported under, beside the five.
-_THE_RULES_SERIES = RULE_READING_FIELD
+_THE_RULES_SERIES: Final = RULE_READING_FIELD
 
 
 def signals_judged_in(buckets: Sequence[MetricBucket]) -> tuple[str, ...]:
@@ -666,12 +666,12 @@ def _how_far_the_opening_climbs(opening: Sequence[float],
 # began. Neither is discarded in favour of the other: the first is what tells an
 # older resolved episode from the current one, the second is the only one that
 # can see a climb.
-THE_QUIETEST_MINUTES = CalmStretch(
+THE_QUIETEST_MINUTES: Final = CalmStretch(
     minutes=_the_quietest_minutes,
     minimum_spread_as_fraction_of_baseline=_MINIMUM_SPREAD_AS_FRACTION_OF_BASELINE,
     spread=_how_far_the_quiet_minutes_range
 )
-THE_WINDOWS_OPENING = CalmStretch(
+THE_WINDOWS_OPENING: Final = CalmStretch(
     minutes=_the_windows_opening,
     minimum_spread_as_fraction_of_baseline=(
         _MINIMUM_OPENING_SPREAD_AS_FRACTION_OF_BASELINE

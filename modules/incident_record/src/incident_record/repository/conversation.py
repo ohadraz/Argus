@@ -28,7 +28,7 @@ from conversation_contract import (
 from core.models import IncidentStatus, Reference
 from core.stored import the_word
 
-_COLUMNS = ("incident_id, source, kind, value, person_id, person_name, text, written_at, "
+_COLUMNS: Final = ("incident_id, source, kind, value, person_id, person_name, text, written_at, "
             "meaning, offered_ending, offer_expired, standing, standing_reason")
 
 # When to try a message again, kept as a try at it begins, on a message still

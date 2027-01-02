@@ -23,6 +23,7 @@ was in. The process that serves it - its telemetry, its holds, its adapters - is
 from __future__ import annotations
 
 from collections.abc import Mapping
+from typing import Final
 
 from cache_store import CacheStore
 from code_host import BranchNotWritten, CodeHostWrites, PullRequestNotOpened
@@ -61,7 +62,7 @@ from write_mcp_server.fencing import FencedMCPServer, HoldForAChange
 # not answer, a fix the code host would not take, and one for a service this tier
 # was given no repository for. Anything else a tool
 # raises is a failure nobody foresaw, and is said with its type beside it.
-_ANTICIPATED: tuple[type[Exception], ...] = (
+_ANTICIPATED: Final[tuple[type[Exception], ...]] = (
     FlagProviderUnavailable,
     BranchNotWritten,
     PullRequestNotOpened,

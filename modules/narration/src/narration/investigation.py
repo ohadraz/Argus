@@ -66,7 +66,7 @@ _DECLARED_ALIKE: Final = (
 # the flag changes named as the flag provider's history they are read from,
 # since Argus reads that history itself too, and a write-up shown the two under
 # different names took them for two sources and blamed the shorter read.
-_CHANNELS = {
+_CHANNELS: Final = {
     RetrievalChannel.METRICS: "the service's per-minute metrics",
     RetrievalChannel.LOGS: "the service's log lines",
     RetrievalChannel.CHANGES: ("production change events - deploys and releases, and flag "

@@ -4,7 +4,7 @@ around its mark, beside every other fact the line carries.
 
 from __future__ import annotations
 
-from typing import assert_never
+from typing import Final, assert_never
 
 from core.stored import known
 from fix_contract import FixOutcome
@@ -71,7 +71,7 @@ from narration.ruling_out import what_it_rules_out
 
 # How what Code-Fix said of the code is introduced beside its line: a static
 # reading, which no test or run confirmed, and Code-Fix's rather than Argus's.
-_A_READING_NOTHING_RAN = "Code-Fix's reading of the code, which nothing ran"
+_A_READING_NOTHING_RAN: Final = "Code-Fix's reading of the code, which nothing ran"
 
 
 def the_line(event: IncidentEvent, said: Said) -> NarrationLine:

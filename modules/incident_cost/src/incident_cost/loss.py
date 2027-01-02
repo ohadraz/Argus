@@ -34,10 +34,11 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from decimal import Decimal
+from typing import Final
 
 from incident_cost.sources import MoneySources, RateTable
 
-_A_WEEK = timedelta(weeks=1)
+_A_WEEK: Final = timedelta(weeks=1)
 
 
 @dataclass(frozen=True)

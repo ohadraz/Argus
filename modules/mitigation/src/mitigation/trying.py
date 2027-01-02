@@ -93,7 +93,7 @@ _JUDGES_THE_CHANGE: Final = frozenset({Verdict.CONFIRMED, Verdict.REFUTED})
 
 # What a change to be put back says of it where a person ended the incident once the
 # watch was over and before it could be.
-_NOT_PUT_BACK = "was not put back: a person ended the incident before it could be"
+_NOT_PUT_BACK: Final = "was not put back: a person ended the incident before it could be"
 
 logger = logging.getLogger(__name__)
 

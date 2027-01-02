@@ -8,6 +8,7 @@ import logging
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import datetime, timedelta
+from typing import Final
 
 from anomaly import (
     AnomalyThresholds,
@@ -40,7 +41,7 @@ logger = logging.getLogger(__name__)
 # What a blind spot's confirmation adds where the minutes it came back to depart
 # from the service's baseline: a finding of its own, beside a verdict it does not
 # change (spec: unreadable-service-recovery).
-_THE_RETURNED_MINUTES_DEPART = (
+_THE_RETURNED_MINUTES_DEPART: Final = (
     ", and the minutes it came back with depart from the service's baseline - a "
     "finding of their own, which this verdict does not judge"
 )
@@ -49,7 +50,7 @@ _THE_RETURNED_MINUTES_DEPART = (
 # could not be read from it on, for as long as a read may go unanswered.
 # `ESCALATED`, not `REFUTED`: a look that landed before the deadline could have
 # confirmed a recovery, but none was late enough to rule one out.
-_NOT_READ_SINCE_THE_DEADLINE = Settled(
+_NOT_READ_SINCE_THE_DEADLINE: Final = Settled(
     Verdict.ESCALATED,
     "the service could not be read once the time allowed had run out, and every "
     "look before then was too early to rule a recovery out - so nothing was "
@@ -64,14 +65,14 @@ _NOT_READ_SINCE_THE_DEADLINE = Settled(
 # Too little of the window is from before the incident to say what is usual, and
 # the incident is half of it or more: it has pushed the calm out, or the metrics
 # began not long before it did.
-_NOTHING_LEFT_TO_COMPARE_WITH = Settled(
+_NOTHING_LEFT_TO_COMPARE_WITH: Final = Settled(
     Verdict.ESCALATED,
     "the metrics hold too few minutes from before the incident began to say what "
     "is usual for this service - so whether the change helped could not be told"
 )
 
 # The metrics showed the incident when it was dated, and no longer do.
-_THE_INCIDENT_IS_LOST_FROM_THE_WINDOW = Settled(
+_THE_INCIDENT_IS_LOST_FROM_THE_WINDOW: Final = Settled(
     Verdict.ESCALATED,
     "the metrics showed this incident when it was investigated, and nothing in "
     "the minutes read now stands out from the rest - so whether the change "
@@ -80,7 +81,7 @@ _THE_INCIDENT_IS_LOST_FROM_THE_WINDOW = Settled(
 
 # Something moved, and none of it above where the service stood before the
 # incident: that stretch was itself unsettled.
-_AS_UNSETTLED_BEFORE_THE_INCIDENT = Settled(
+_AS_UNSETTLED_BEFORE_THE_INCIDENT: Final = Settled(
     Verdict.ESCALATED,
     "the service was as unsettled in the minutes before the incident as it has "
     "been during it, so there was no usual level to compare with - and whether "
@@ -89,7 +90,7 @@ _AS_UNSETTLED_BEFORE_THE_INCIDENT = Settled(
 
 # Nothing departed, on a service whose error rate moves so far by itself - for want of
 # requests, mostly - that a fault need not have.
-_AN_INCIDENT_COULD_BE_HIDDEN = Settled(
+_AN_INCIDENT_COULD_BE_HIDDEN: Final = Settled(
     Verdict.ESCALATED,
     "the service's error rate moves too far by itself, from one minute to the next, "
     "to show whether it was failing - so whether the change helped could not be told"
@@ -97,7 +98,7 @@ _AN_INCIDENT_COULD_BE_HIDDEN = Settled(
 
 # Every minute since the change was clear, and an incident still going on this
 # service would show as many by luck.
-_CLEAR_FOR_TOO_FEW_MINUTES = Settled(
+_CLEAR_FOR_TOO_FEW_MINUTES: Final = Settled(
     Verdict.ESCALATED,
     "every minute since the change was clear, but there were too few of them to "
     "tell a recovery from luck when the verification wait ran out - so whether "
@@ -107,7 +108,7 @@ _CLEAR_FOR_TOO_FEW_MINUTES = Settled(
 # Part of what was wrong went with the change, and part has not. What has not may
 # be the incident going on or the level this service now runs at, and the two look
 # the same in a window.
-_ONLY_PART_CAME_BACK = Settled(
+_ONLY_PART_CAME_BACK: Final = Settled(
     Verdict.ESCALATED,
     "part of what was wrong cleared once the change was made, and part was still "
     "above its usual level when the verification wait ran out - so whether the "

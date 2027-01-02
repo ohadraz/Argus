@@ -8,7 +8,7 @@ built again where a deployment says how long its services hold their flags.
 from __future__ import annotations
 
 from datetime import timedelta
-from typing import Any, assert_never
+from typing import Any, Final, assert_never
 
 from core import Now, utc_now
 from mitigation_contract import (
@@ -46,13 +46,13 @@ from mitigation.tier_ports import PerformingWrites, PuttingBack, RolloutReader
 # One of each: a kind holds nothing of an action, so every action of a kind is taken
 # by the same instance. A deployment whose service holds its flags has one more
 # (`kind_of_where_a_flag_takes`).
-_REVERT_FEATURE_FLAG = RevertFeatureFlagKind()
-_RESTART_SERVICE = RestartServiceKind()
-_ROLL_BACK_DEPLOYMENT = RollBackDeploymentKind()
-_SCALE_OUT = ScaleOutKind()
-_PIN_AUTOSCALER = PinAutoscalerKind()
-_DISCARD_CACHE_ENTRIES = DiscardCacheEntriesKind()
-_PIN_TO_ACCELERATOR = PinToAcceleratorKind()
+_REVERT_FEATURE_FLAG: Final = RevertFeatureFlagKind()
+_RESTART_SERVICE: Final = RestartServiceKind()
+_ROLL_BACK_DEPLOYMENT: Final = RollBackDeploymentKind()
+_SCALE_OUT: Final = ScaleOutKind()
+_PIN_AUTOSCALER: Final = PinAutoscalerKind()
+_DISCARD_CACHE_ENTRIES: Final = DiscardCacheEntriesKind()
+_PIN_TO_ACCELERATOR: Final = PinToAcceleratorKind()
 
 
 def kind_of(action: Action) -> ActionKind[Any, Any]:

@@ -51,8 +51,8 @@ type CheckpointPool = ConnectionPool[psycopg.Connection[DictRow]]
 # nobody is asking anything of - and the ceiling is what a single walk holds at
 # once: the repository call inside a node, the event that call publishes, and the
 # renewal of the run's claim, with room left over for a second walker.
-_MIN_CONNECTIONS = 1
-_MAX_CONNECTIONS = 10
+_MIN_CONNECTIONS: Final = 1
+_MAX_CONNECTIONS: Final = 10
 
 # What a transaction read at one moment is: one snapshot, taken at its first
 # read, and nothing written under it.

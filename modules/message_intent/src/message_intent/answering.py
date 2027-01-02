@@ -78,7 +78,7 @@ QUESTION_TAG: Final = "question"
 # a model citing those cited no line at all.
 LINE_LABEL_PREFIX: Final = "T"
 
-SUBMIT_ANSWER = ToolDefinition(
+SUBMIT_ANSWER: Final = ToolDefinition(
     name=ANSWER_TOOL_NAME,
     description="Submit your answer to the person's question about the incident.",
     properties={

@@ -221,7 +221,7 @@ STOP_REASON_KEY: Final = "stop_reason"
 # `ModelUnavailable`, it is the caller's to decide about, and a walk that
 # cannot go on without the answer has its run requeued to be tried again
 # minutes later rather than held in a longer silence here.
-TRANSPORT_RETRIES = 2
+TRANSPORT_RETRIES: Final = 2
 
 # The SDK's own bound on making a connection (`DEFAULT_TIMEOUT`), kept for an
 # attempt given a time: the time left bounds the rest, and a hung connect still

@@ -40,7 +40,7 @@ class Settled(NamedTuple):
 
 # What a wait a person ended - resolved or withdrawn - settles as, wherever in a
 # pass it is asked.
-ENDED_DURING_THE_WAIT = Settled(
+ENDED_DURING_THE_WAIT: Final = Settled(
     Verdict.STOPPED,
     "a person ended the incident before the verification wait reached a verdict"
 )

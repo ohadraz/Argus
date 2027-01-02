@@ -5,7 +5,7 @@ the walk run again.
 
 from __future__ import annotations
 
-from typing import assert_never
+from typing import Final, assert_never
 
 from conversation_contract import Report
 from core import to_iso
@@ -28,7 +28,7 @@ from narration.clock import a_moment
 from narration.lines import Said
 from narration.voices import ARGUS, CODEFIX, COMMUNICATOR, INVESTIGATOR, MITIGATION, POSTMORTEM
 
-_AGENTS = {
+_AGENTS: Final = {
     Actor.ORCHESTRATOR: ARGUS,
     Actor.INVESTIGATOR: INVESTIGATOR,
     Actor.MITIGATION: MITIGATION,
@@ -40,7 +40,7 @@ _AGENTS = {
 # Where a person's report reached Argus when it came through Argus's own page,
 # said as the place a reader would go to find whoever made it. A platform's
 # report is said by the platform's own name, which its adapter gave the report.
-_ARGUS_UI = "the Argus UI"
+_ARGUS_UI: Final = "the Argus UI"
 
 # This context's events, by which `narrating` hands one here.
 LifecycleEvent = (

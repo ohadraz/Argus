@@ -7,7 +7,7 @@ from __future__ import annotations
 import logging
 from datetime import datetime, timedelta
 from functools import partial
-from typing import assert_never
+from typing import Final, assert_never
 
 from core import Now, Sleep, said_in_its_words, to_iso
 from core.still_wanted import StillWanted
@@ -27,7 +27,7 @@ logger = logging.getLogger(__name__)
 # How often the service is re-read while waiting for it to answer an action.
 # Metrics are aggregated per minute, so a tighter interval only re-reads the
 # same minutes; a looser one spends the verification budget waiting.
-_SECONDS_BETWEEN_METRIC_READS = 10.0
+_SECONDS_BETWEEN_METRIC_READS: Final = 10.0
 
 
 def what_watching_the_service_settled(watched: Watched, using: WatchingWith, /) -> Settled:

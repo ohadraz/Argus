@@ -139,7 +139,7 @@ _WHICH_ONES_FAILED: Final = (
     "record shows only a share failing: never all of them."
 )
 
-SUBMIT_POSTMORTEM = ToolDefinition(
+SUBMIT_POSTMORTEM: Final = ToolDefinition(
     name=SUBMIT_TOOL_NAME,
     description=(
         "Submit the postmortem for this incident. Every field is required. "

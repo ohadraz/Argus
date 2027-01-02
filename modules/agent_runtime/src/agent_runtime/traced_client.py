@@ -22,7 +22,7 @@ from __future__ import annotations
 
 import json
 import time
-from typing import Any
+from typing import Any, Final
 
 from core import Stopwatch
 from core.telemetry import (
@@ -94,7 +94,7 @@ from agent_runtime.transcript import Ask, Exchange, Notice, ToolResults, Transcr
 from agent_runtime.turn import Turn
 
 # The instrumentation scope every span and instrument here is reported under.
-_SCOPE = __name__
+_SCOPE: Final = __name__
 
 
 class TracedLLMClient:

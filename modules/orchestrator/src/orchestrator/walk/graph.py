@@ -60,8 +60,8 @@ SYNOPSIS_NODE: Final = "synopsis"
 # postmortem, synopsis. Named constants rather than a number in the arithmetic
 # below, because they are facts about the graph a few lines further down, and
 # the day one of them changes is the day this stops being right silently.
-_NODES_PER_ATTEMPT = 4
-_NODES_ENDING_A_WALK = 4
+_NODES_PER_ATTEMPT: Final = 4
+_NODES_ENDING_A_WALK: Final = 4
 
 
 def recursion_limit(max_rounds: int, max_candidates: int) -> int:

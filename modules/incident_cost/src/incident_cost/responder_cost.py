@@ -20,14 +20,14 @@ from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
 from decimal import Decimal
-from typing import Protocol
+from typing import Final, Protocol
 
 from pydantic import BaseModel
 
 from incident_cost.sources import PayBand
 
 # What an annual band is divided by, once the working year is in minutes.
-_MINUTES_AN_HOUR = Decimal(60)
+_MINUTES_AN_HOUR: Final = Decimal(60)
 
 
 class TitleShare(Protocol):

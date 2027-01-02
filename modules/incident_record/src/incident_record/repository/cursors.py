@@ -14,13 +14,15 @@ work, and committing here would take the choice away.
 
 from __future__ import annotations
 
+from typing import Final
+
 import psycopg
 
 # Where the log starts, and what a reader that has never looked is told. Zero
 # rather than null so that no caller has to decide what "nowhere" means - one
 # of them would decide it meant "now", which silently drops everything
 # published before that reader first ran.
-_THE_BEGINNING = 0
+_THE_BEGINNING: Final = 0
 
 
 def get(conn: psycopg.Connection, reader: str) -> int:

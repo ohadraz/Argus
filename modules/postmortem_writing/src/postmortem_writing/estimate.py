@@ -30,10 +30,10 @@ from pydantic import BaseModel
 # the same day's traffic. Not the revenue's: takings are compared over stretches
 # as long as the incident, because an hour scaled to a week turns an ordinary
 # hour's variation into six figures.
-BASELINE_WINDOW = timedelta(hours=1)
+BASELINE_WINDOW: Final = timedelta(hours=1)
 
-_A_WEEK = timedelta(weeks=1)
-_A_MINUTE = timedelta(minutes=1)
+_A_WEEK: Final = timedelta(weeks=1)
+_A_MINUTE: Final = timedelta(minutes=1)
 
 # The furthest back the calm is read for how far the rate varies on its own.
 _LONGEST_CALM: Final = _A_WEEK

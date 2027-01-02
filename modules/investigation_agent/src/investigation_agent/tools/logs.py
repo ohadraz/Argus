@@ -37,12 +37,12 @@ LOGS_TOOL: Final = "get_logs"
 # and the read takes it back.
 CONTAINING_ARG: Final = "containing"
 
-_NOTHING_IN_THIS_WINDOW = "(no log lines in this window)"
+_NOTHING_IN_THIS_WINDOW: Final = "(no log lines in this window)"
 
 # What narrowing costs, said where it is offered: a read narrowed to an error's
 # name leaves out the lines that are not errors, and the line deciding a cause
 # is as often a warning or a notice of what changed.
-_CONTAINING_DESCRIPTION = (
+_CONTAINING_DESCRIPTION: Final = (
     "Only the lines containing this text, matched without regard to case - an error's "
     "name, a component, a flag. Every other line is left out, the service's own account "
     "of what changed among them, so read the window whole before narrowing it. Leave it "

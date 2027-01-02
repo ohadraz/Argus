@@ -27,7 +27,7 @@ from narration.voices import A_PERSON, ARGUS, COMMUNICATOR, INTENT
 
 # What a person's message was read as, said as what it is rather than as the
 # label. "Other" is said as what it means for the person who wrote it.
-_A_MEANING = {
+_A_MEANING: Final = {
     Meaning.RESOLVE: "a resolution",
     Meaning.QUESTION: "a question",
     Meaning.INFORMATION: "new information",

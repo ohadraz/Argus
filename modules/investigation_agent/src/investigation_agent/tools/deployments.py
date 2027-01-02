@@ -46,7 +46,7 @@ DEPLOYMENT_DIFF_TOOL: Final = "get_what_a_deployment_changed"
 # refusing every call.
 REVISION_ARG: Final = "revision"
 
-_NOTHING_CAME_BACK = (
+_NOTHING_CAME_BACK: Final = (
     "The read tier answered about this deployment with nothing at all, which is "
     "not an answer it gives - treat what this deployment changed as unread rather "
     "than as empty."

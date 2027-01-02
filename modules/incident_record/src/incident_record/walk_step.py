@@ -22,8 +22,9 @@ from __future__ import annotations
 from collections.abc import Iterator
 from contextlib import contextmanager
 from contextvars import ContextVar
+from typing import Final
 
-_THE_STEP: ContextVar[int | None] = ContextVar("argus_walk_step", default=None)
+_THE_STEP: Final[ContextVar[int | None]] = ContextVar("argus_walk_step", default=None)
 
 
 @contextmanager

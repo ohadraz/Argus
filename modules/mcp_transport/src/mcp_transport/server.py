@@ -41,7 +41,7 @@ from mcp_transport.errors import (
 logger = logging.getLogger(__name__)
 
 # The instrumentation scope a served call's span is reported under.
-_SCOPE = __name__
+_SCOPE: Final = __name__
 
 # Where a server says what it was told: one resource, which a process reads as it
 # starts. A resource and not a tool, since a tool is listed for a model to choose.

@@ -20,7 +20,7 @@ from mitigation.watching.watched import Watched, WatchingWith
 # More of the service's requests fail since the change than before it, whatever else came
 # back. `REFUTED`, not `ESCALATED`: what the change left is worse than what it found, and
 # putting it back is what ends that.
-_MORE_REQUESTS_FAIL_SINCE = Settled(
+_MORE_REQUESTS_FAIL_SINCE: Final = Settled(
     Verdict.REFUTED,
     "more of the service's requests have been failing since the change than before it"
 )

@@ -15,6 +15,7 @@ from __future__ import annotations
 
 from collections.abc import Iterable
 from itertools import pairwise
+from typing import Final
 
 from core import to_iso
 from evidence_contract import MetricBucket
@@ -31,14 +32,14 @@ from narration.levels import said_as_a_share
 # translate between them. Presentation only - nothing decides anything on it,
 # and the judgement of which minutes departed from the baseline belongs to
 # `anomaly`, which made it while the investigation ran.
-_ELEVATED_ERROR_RATE = 0.05
+_ELEVATED_ERROR_RATE: Final = 0.05
 
 # Where a byte count stops being read in megabytes. A working set is quoted in
 # whichever unit keeps it to three or four digits, which is how every dashboard
 # a reader has seen quotes it - `1946 MB` beside a `2.0 GB` limit is the same
 # fact said in two units, and the comparison is the only reason both are shown.
-_BYTES_PER_MEGABYTE = 1024**2
-_BYTES_PER_GIGABYTE = 1024**3
+_BYTES_PER_MEGABYTE: Final = 1024**2
+_BYTES_PER_GIGABYTE: Final = 1024**3
 
 
 class BucketRow(BaseModel):

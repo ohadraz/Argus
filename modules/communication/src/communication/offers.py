@@ -16,6 +16,8 @@ anywhere else - only the buttons already posted are done with.
 
 from __future__ import annotations
 
+from typing import Final
+
 from core.models import (
     CHAT_RESOLUTION_OFFER,
     CHAT_WITHDRAWAL_OFFER,
@@ -32,7 +34,7 @@ from incident_events import (
 from pydantic import BaseModel
 
 # Both kinds of offer a thread can hold, as the incident's references name them.
-_EVERY_OFFER = frozenset({CHAT_RESOLUTION_OFFER, CHAT_WITHDRAWAL_OFFER})
+_EVERY_OFFER: Final = frozenset({CHAT_RESOLUTION_OFFER, CHAT_WITHDRAWAL_OFFER})
 
 
 class OfferFacts(BaseModel):

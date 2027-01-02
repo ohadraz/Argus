@@ -89,13 +89,13 @@ from postmortem_writing.measuring import Measurements
 
 # What a refusal to act came to, in the resolution's outcome column - and an
 # action a person's ending stopped before it was done.
-NOT_TAKEN = "not taken"
+NOT_TAKEN: Final = "not taken"
 
 # What a switch moves a flag between, as a candidate's state is compared with them.
 _A_FLAG_S_POSITIONS: Final = frozenset({flag_state_name(enabled=True),
                                         flag_state_name(enabled=False)})
 
-REVIEW_THE_FIX = "Review and merge the proposed fix"
+REVIEW_THE_FIX: Final = "Review and merge the proposed fix"
 # The item an incident whose fault is in another company's service is left
 # as: ask whoever the register names to put it right, and to say why it went
 # wrong. Its owner, name and host are the register's; its purpose is not said,

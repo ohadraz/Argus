@@ -15,7 +15,7 @@ it, on its own span and on the metrics it records.
 from __future__ import annotations
 
 from collections.abc import Callable
-from typing import Protocol
+from typing import Final, Protocol
 
 from core.telemetry import (
     ARGUS_AGENT,
@@ -34,7 +34,7 @@ from opentelemetry.util.types import AttributeValue
 from orchestrator.walk.state import IncidentState
 
 # The instrumentation scope a step's span is reported under.
-_SCOPE = __name__
+_SCOPE: Final = __name__
 
 
 class Step[R](Protocol):

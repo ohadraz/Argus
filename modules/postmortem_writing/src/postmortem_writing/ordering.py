@@ -47,7 +47,7 @@ ORDER_FIELD: Final = "order"
 # three has one step in the middle and nowhere for it to go.
 _SHORTEST_TO_ORDER: Final = 4
 
-ORDER_CHAIN = ToolDefinition(
+ORDER_CHAIN: Final = ToolDefinition(
     name=ORDER_TOOL_NAME,
     description=(
         "Give the order the causal chain's steps should be read in, as their "

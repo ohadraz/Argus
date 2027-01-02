@@ -39,7 +39,7 @@ from investigation_agent.tools.windows import window_of, window_properties
 
 CHANGES_TOOL: Final = "get_changes"
 
-_NOTHING_IN_THIS_WINDOW = "(nothing changed in this window)"
+_NOTHING_IN_THIS_WINDOW: Final = "(nothing changed in this window)"
 
 
 def changes_tool() -> ToolDefinition:

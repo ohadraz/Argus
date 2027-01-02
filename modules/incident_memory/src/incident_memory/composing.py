@@ -14,6 +14,7 @@ only thing this record exists to carry.
 from __future__ import annotations
 
 from collections.abc import Sequence
+from typing import Final
 
 from core.models import Alert
 from mitigation_contract import (
@@ -30,7 +31,7 @@ from incident_memory.records import RememberedIncident
 # member of `Verdict` does: the action was never performed, was stopped while the
 # service was still being watched, or ended with a person called - which is said
 # alike of one the service judged and one nobody saw it answer.
-VERDICTS_THAT_JUDGE_AN_ACTION: frozenset[Verdict] = frozenset(
+VERDICTS_THAT_JUDGE_AN_ACTION: Final[frozenset[Verdict]] = frozenset(
     {Verdict.CONFIRMED, Verdict.REFUTED}
 )
 

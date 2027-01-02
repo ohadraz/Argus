@@ -54,7 +54,7 @@ _AN_INCIDENT_OF_ITS_OWN: Final = 10
 # measured against an opening of `n` minutes clears its own threshold at about
 # `1.7n` - so anything inside `2n` is the shape of a window that opened
 # mid-climb, and anything beyond it is a start the window can actually show.
-_OPENINGS_BEFORE_A_START_IS_VISIBLE = 2
+_OPENINGS_BEFORE_A_START_IS_VISIBLE: Final = 2
 
 
 def find_onset(buckets: Sequence[MetricBucket],

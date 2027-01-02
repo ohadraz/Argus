@@ -105,7 +105,7 @@ _RESOURCES_READ_METHOD: Final = "resources/read"
 _TOLD: Final = TypeAdapter(dict[str, str])
 
 # The instrumentation scope a call's span and duration are reported under.
-_SCOPE = __name__
+_SCOPE: Final = __name__
 
 # MCP's own vocabulary, not Argus's. A tool answering with something that is not
 # already a JSON object - a list of log lines, a list of buckets - has it wrapped

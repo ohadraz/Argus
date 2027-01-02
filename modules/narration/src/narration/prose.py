@@ -51,14 +51,14 @@ from narration.clock import a_moment, is_a_moment
 # not say which. Two forms stay unreadable from the words alone and are read
 # the other way: a window with seconds at only one end (`10:14:00-10:16`, an
 # offset) and an offset after a minute (`T10:14+02:00`, left in the sentence).
-_A_TIME_IN_PROSE = re.compile(
+_A_TIME_IN_PROSE: Final = re.compile(
     r"(\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}"
     r"(?:Z|:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:?\d{2}(?!:?\d))?)?)"
     r"|(?<!\d)(\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?Z)"
 )
 
 # A clock time on its own, with or without the wire format's seconds and zone.
-_A_BARE_CLOCK = re.compile(r"\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?Z?")
+_A_BARE_CLOCK: Final = re.compile(r"\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?Z?")
 
 # The day a clock time is put on where no line says which: any will do, since
 # a time said beside nothing is said without one.

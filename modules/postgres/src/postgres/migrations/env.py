@@ -15,6 +15,8 @@ here is written, not generated.
 
 from __future__ import annotations
 
+from typing import Final
+
 from alembic import context
 from postgres.settings import DatabaseSettings
 from sqlalchemy import create_engine, pool
@@ -23,8 +25,8 @@ from sqlalchemy import create_engine, pool
 # psycopg2, which this workspace does not install. The application's own URL is
 # the plain scheme because psycopg reads it directly, so the driver is named
 # here rather than carried in `DatabaseSettings` for one consumer's benefit.
-_PLAIN_SCHEME = "postgresql://"
-_WITH_THE_DRIVER = "postgresql+psycopg://"
+_PLAIN_SCHEME: Final = "postgresql://"
+_WITH_THE_DRIVER: Final = "postgresql+psycopg://"
 
 
 def _the_database_url() -> str:

@@ -23,7 +23,7 @@ from evidence_contract import Window
 WINDOW_START_ARG: Final = "window_start"
 WINDOW_END_ARG: Final = "window_end"
 
-_A_TIMESTAMP = "An ISO-8601 instant, as the evidence writes them: 2026-08-29T22:15:00Z."
+_A_TIMESTAMP: Final = "An ISO-8601 instant, as the evidence writes them: 2026-08-29T22:15:00Z."
 
 
 def window_properties() -> dict[str, Any]:

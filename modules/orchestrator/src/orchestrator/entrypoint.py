@@ -73,7 +73,7 @@ WALK_FAILED_OUTCOME: Final = "failed"
 _EACH_STEP_SAVED_FIRST: Final = "sync"
 
 # The instrumentation scope a walk's span and measurements are reported under.
-_SCOPE = __name__
+_SCOPE: Final = __name__
 
 
 class WalkStoppedShort(Exception):

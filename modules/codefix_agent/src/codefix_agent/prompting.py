@@ -380,7 +380,7 @@ EXPLANATION_INSTRUCTION: Final = (
     "lines do."
 )
 
-SUBMIT_FIX = ToolDefinition(
+SUBMIT_FIX: Final = ToolDefinition(
     name=SUBMIT_TOOL_NAME,
     description=(
         "Submit the code fix for this incident. Give every file you are "
@@ -448,7 +448,7 @@ SUBMIT_FIX = ToolDefinition(
     prose=frozenset({SUMMARY_FIELD, EXPLANATION_FIELD})
 )
 
-REPORT_NOTHING_TO_CHANGE = ToolDefinition(
+REPORT_NOTHING_TO_CHANGE: Final = ToolDefinition(
     name=REPORT_TOOL_NAME,
     description=(
         "Report that you read the code and there is genuinely nothing in it to "
@@ -476,7 +476,7 @@ REPORT_NOTHING_TO_CHANGE = ToolDefinition(
 # the turn that asks would re-bill the whole transcript - whole files - uncached,
 # on every fix. Neutral, so that nothing about code outside the repository is in
 # view while the model decides whether to write a fix at all.
-ANSWER_QUESTION = ToolDefinition(
+ANSWER_QUESTION: Final = ToolDefinition(
     name=ANSWER_TOOL_NAME,
     description=(
         "Answer a yes-or-no question Argus asks about your submission. Use it "

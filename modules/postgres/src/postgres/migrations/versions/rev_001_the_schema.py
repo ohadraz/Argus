@@ -50,7 +50,7 @@ down_revision: str | None = None
 branch_labels: None = None
 depends_on: None = None
 
-_DDL_AS_WRITTEN = """
+_DDL_AS_WRITTEN: Final = """
 CREATE TABLE IF NOT EXISTS incident (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     -- The alert the incident was opened for, as its model dumps it, and the
@@ -1040,7 +1040,7 @@ CREATE TABLE IF NOT EXISTS incident_memory_delivery (
 # The indexes are LangGraph's, made plainly where its setup makes them
 # concurrently: this runs in a transaction, which a concurrent build cannot, and
 # on tables nobody has written to yet it would buy nothing.
-_LANGGRAPH_DDL = """
+_LANGGRAPH_DDL: Final = """
 CREATE TABLE IF NOT EXISTS checkpoint_migrations (
     v INTEGER PRIMARY KEY
 );
@@ -1085,7 +1085,7 @@ INSERT INTO checkpoint_migrations (v) SELECT generate_series(0, 9);
 
 # The tables in this revision that a dependency owns, by the dependency. Stated
 # here, where the tables are declared, rather than in whatever checks them.
-_OWNED_BY_A_DEPENDENCY = {"langgraph-checkpoint-postgres": _LANGGRAPH_DDL}
+_OWNED_BY_A_DEPENDENCY: Final = {"langgraph-checkpoint-postgres": _LANGGRAPH_DDL}
 
 # What keeps a walk whose run was taken back from writing as though it still
 # held it (`core.fencing`). A worker's connection says which claim it
@@ -1104,7 +1104,7 @@ _OWNED_BY_A_DEPENDENCY = {"langgraph-checkpoint-postgres": _LANGGRAPH_DDL}
 # none, which no code reads and so is written here alone. The messages are
 # joined rather than formatted, because the migration's SQL passes through a
 # driver that reads a percent sign as a parameter.
-_FENCING_DDL_AS_WRITTEN = """
+_FENCING_DDL_AS_WRITTEN: Final = """
 CREATE OR REPLACE FUNCTION argus_fence() RETURNS trigger LANGUAGE plpgsql AS $fence$
 DECLARE
     -- Null where this session never set it, empty where it was taken down: the
@@ -1175,7 +1175,7 @@ $fencing$;
 # The schema itself is granted first: a schema created again by a drop grants
 # nobody but its owner the use of it. Advisory locks, the snapshot the relay
 # reads and the settings a worker's fence is said in need no grant at all.
-_ROLES_DDL_AS_WRITTEN = """
+_ROLES_DDL_AS_WRITTEN: Final = """
 DO $roles$
 DECLARE
     role_name TEXT;

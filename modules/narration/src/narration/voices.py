@@ -15,15 +15,15 @@ from typing import Final
 # system talking about its own internals - what happened is that Argus did. Public
 # because the postmortem names whoever acted as the timeline names them.
 ARGUS: Final = "Argus"
-INVESTIGATOR = "Investigator Agent"
+INVESTIGATOR: Final = "Investigator Agent"
 
-MITIGATION = "Mitigator"
+MITIGATION: Final = "Mitigator"
 # Public because the postmortem dates the fix by the line this one wrote, and
 # names it in the fix's own row.
-CODEFIX = "Code-Fix Agent"
-COMMUNICATOR = "Communicator"
-POSTMORTEM = "Postmortem Writer"
-INTENT = "Intent Reader"
+CODEFIX: Final = "Code-Fix Agent"
+COMMUNICATOR: Final = "Communicator"
+POSTMORTEM: Final = "Postmortem Writer"
+INTENT: Final = "Intent Reader"
 # Argus's own parts, as a line names whoever said it - the names a clause gives
 # "the" to, "the Mitigator restarted io-pricing", where Argus and a person go by
 # their names. Public because the postmortem goes on with a line mid-sentence,

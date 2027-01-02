@@ -28,6 +28,7 @@ exist in the world, and which are worth adding next.
 from __future__ import annotations
 
 from enum import StrEnum
+from typing import Final
 
 
 class FailureMode(StrEnum):
@@ -247,7 +248,7 @@ class FailureMode(StrEnum):
 # somebody maintaining the set: what was observed, and what would distinguish
 # it from its nearest neighbour - never what answers it, which the model
 # repeats in a summary asked never to say what to do.
-_WHAT_EACH_MODE_MEANS: dict[FailureMode, str] = {
+_WHAT_EACH_MODE_MEANS: Final[dict[FailureMode, str]] = {
     FailureMode.FEATURE_FLAG_TOGGLE: (
         "a feature flag was switched and the service got worse; the code and "
         "the configuration are both unchanged. Choose this over "

@@ -30,7 +30,7 @@ logger = logging.getLogger(__name__)
 # evaluation read still spanned minutes from before the change. `ESCALATED`, not
 # `REFUTED`: none of them judged anything the change did, so refuting would put
 # back a change that may have worked, on a measurement nobody took.
-_NO_EVALUATION_SINCE_THE_CHANGE = Settled(
+_NO_EVALUATION_SINCE_THE_CHANGE: Final = Settled(
     Verdict.ESCALATED,
     "no evaluation of the rule that fired covered only the time since the change "
     "before the time allowed ran out - so nothing was measured either way"
@@ -39,7 +39,7 @@ _NO_EVALUATION_SINCE_THE_CHANGE = Settled(
 # What it settles as where an evaluation since the change was read before the
 # deadline, and the rule could not be read from it on: that one was too early to rule
 # the rule's stopping out.
-_RULE_NOT_READ_SINCE_THE_DEADLINE = Settled(
+_RULE_NOT_READ_SINCE_THE_DEADLINE: Final = Settled(
     Verdict.ESCALATED,
     "the rule that fired could not be read once the time it allows had run out, "
     "and every evaluation before then was too early to rule its stopping out - "
@@ -49,7 +49,7 @@ _RULE_NOT_READ_SINCE_THE_DEADLINE = Settled(
 # The rule was read, and went on answering by an evaluation from before the one its
 # deadline waits for: that can confirm the change and never refute it, whatever the rule
 # last measured of a service that has gone since.
-_NOT_EVALUATED_BY_THE_DEADLINE = Settled(
+_NOT_EVALUATED_BY_THE_DEADLINE: Final = Settled(
     Verdict.ESCALATED,
     "the rule that fired was not evaluated again by the end of the time it allows, and "
     "every evaluation before then was too early to rule its stopping out - so nothing "
@@ -59,7 +59,7 @@ _NOT_EVALUATED_BY_THE_DEADLINE = Settled(
 # The rule measured the service normal since the change, on what a minute of the service
 # would have made a confirmation, and was firing again by its deadline. `ESCALATED`, not
 # `REFUTED`: the change may have worked and something else gone wrong since.
-_FIRED_AGAIN_WITH_NO_MINUTE_READ_WHILE_QUIET = Settled(
+_FIRED_AGAIN_WITH_NO_MINUTE_READ_WHILE_QUIET: Final = Settled(
     Verdict.ESCALATED,
     "the rule that fired stopped firing after the change and then fired again, and no "
     "minute of the service could be read while it was quiet - so whether the change "
@@ -69,7 +69,7 @@ _FIRED_AGAIN_WITH_NO_MINUTE_READ_WHILE_QUIET = Settled(
 # The same of a rule that found no data, where minutes of the service were read and not
 # the last it would have reported by then: the change may have taken away what the rule
 # counts, or the service may have been away.
-_FIRED_AGAIN_AFTER_FINDING_NO_DATA = Settled(
+_FIRED_AGAIN_AFTER_FINDING_NO_DATA: Final = Settled(
     Verdict.ESCALATED,
     "the rule that fired found no data after the change and then fired again, and "
     "whether the service was still reporting when it found none could not be told - so "
@@ -79,12 +79,12 @@ _FIRED_AGAIN_AFTER_FINDING_NO_DATA = Settled(
 # Where the rule was read and measured nothing of the service, which to say it could not
 # be read would deny. The first is of the whole time since the change, whatever the rule
 # measured from before it; the second, of a rule that measured the service since.
-_NOTHING_MEASURED_BY_THE_RULE = Settled(
+_NOTHING_MEASURED_BY_THE_RULE: Final = Settled(
     Verdict.ESCALATED,
     "the rule that fired measured nothing of the service since the change before the "
     "time allowed ran out - so nothing was measured either way"
 )
-_NOTHING_MEASURED_BY_THE_RULE_SINCE_THE_DEADLINE = Settled(
+_NOTHING_MEASURED_BY_THE_RULE_SINCE_THE_DEADLINE: Final = Settled(
     Verdict.ESCALATED,
     "the rule that fired measured nothing of the service once the time it allows had "
     "run out, and every evaluation before then was too early to rule its stopping out "
@@ -94,7 +94,7 @@ _NOTHING_MEASURED_BY_THE_RULE_SINCE_THE_DEADLINE = Settled(
 # The rule stopped firing for want of data, or on what it may have measured before the
 # change, and no minute of the service was read either: it says the same of a service
 # that came back and of one that stopped reporting.
-_NO_MINUTE_SINCE_THE_CHANGE = Settled(
+_NO_MINUTE_SINCE_THE_CHANGE: Final = Settled(
     Verdict.ESCALATED,
     "the rule that fired stopped firing, but no minute of the service could be read "
     "since the change - so whether it recovered or only stopped reporting could not "
@@ -103,7 +103,7 @@ _NO_MINUTE_SINCE_THE_CHANGE = Settled(
 
 # The same of a rule that found no data, where minutes of the service were read and not
 # the last it would have reported by then.
-_NOT_KNOWN_TO_BE_REPORTING_WHEN_THE_RULE_FOUND_NO_DATA = Settled(
+_NOT_KNOWN_TO_BE_REPORTING_WHEN_THE_RULE_FOUND_NO_DATA: Final = Settled(
     Verdict.ESCALATED,
     "the rule that fired found no data after the change, and whether the service was "
     "still reporting when it was last evaluated could not be told - so neither could "

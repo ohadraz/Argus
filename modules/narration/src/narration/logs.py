@@ -22,14 +22,14 @@ from narration.clock import a_moment, is_a_moment
 # What a log line's level token means, as the Target Service writes them. The
 # page distinguishes warnings and errors from the rest; anything it cannot read
 # a level from is the rest.
-_LEVELS = {"ERROR": "error", "WARN": "warn", "WARNING": "warn", "INFO": "info"}
+_LEVELS: Final = {"ERROR": "error", "WARN": "warn", "WARNING": "warn", "INFO": "info"}
 
 # How far into what the service said to look for that token, past a time its text
 # opens with. A level word appearing later is prose - an entry that mentions an
 # error is not one at error level.
-_LEVEL_IS_WITHIN_THE_FIRST = 2
+_LEVEL_IS_WITHIN_THE_FIRST: Final = 2
 
-_PLAIN = "plain"
+_PLAIN: Final = "plain"
 
 # How much of a stamp, 2026-10-11T14:03:09Z, says which minute it is.
 _UP_TO_THE_MINUTE: Final = len("2026-10-11T14:03")

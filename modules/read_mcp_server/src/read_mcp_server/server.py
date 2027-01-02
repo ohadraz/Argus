@@ -16,7 +16,7 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Mapping
-from typing import Annotated
+from typing import Annotated, Final
 
 from alerting_platform import AlertingPlatform, AlertRuleUnreadable
 from code_host import CodeHostReads, RepositoryUnreadable
@@ -79,7 +79,7 @@ logger = logging.getLogger(__name__)
 # whoever reads them, and so said without their type: a source that would not
 # answer, or answered in a way its tool could not read. Anything else a tool
 # raises is a failure nobody foresaw, and is said with its type beside it.
-_ANTICIPATED: tuple[type[Exception], ...] = (
+_ANTICIPATED: Final[tuple[type[Exception], ...]] = (
     LogSourceUnavailable,
     MetricsSourceUnavailable,
     ChangeSourceUnavailable,

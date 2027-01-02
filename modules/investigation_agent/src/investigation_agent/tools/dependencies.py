@@ -28,7 +28,7 @@ from investigation_agent.tools.results import Served, answered, could_not_be_rea
 
 DEPENDENCIES_TOOL: Final = "get_service_dependencies"
 
-_NOTHING_REGISTERED = (
+_NOTHING_REGISTERED: Final = (
     "The service register holds no dependencies for this service. As far as it "
     "knows, this service calls nothing - which is a fact about the register, and "
     "registers go out of date."

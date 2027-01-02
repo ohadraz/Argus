@@ -25,7 +25,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
 from datetime import datetime
-from typing import Protocol
+from typing import Final, Protocol
 
 from anomaly import the_end_of_the_onset
 from change_attribution import (
@@ -623,7 +623,7 @@ Reasons = Mapping[FailureMode, Refusal]
 # worse here than anywhere else in this mapping: a scale-out against a controller that
 # owns the count is the incident performed by Argus rather than an action that merely
 # fails to help. What separates them is one series, and it is retrievable.
-DEFAULT_STRATEGIES: Strategies = {
+DEFAULT_STRATEGIES: Final[Strategies] = {
     FailureMode.BAD_DEPLOYMENT: RollBackDeploymentStrategy(),
     FailureMode.FEATURE_FLAG_TOGGLE: RevertFeatureFlagStrategy(),
     FailureMode.RESOURCE_LEAK: RestartServiceStrategy(),
@@ -675,7 +675,7 @@ DEFAULT_STRATEGIES: Strategies = {
 # somebody has to build and defend rather than a gap to be filled in. The drift
 # is the opposite case - a rollback reaches it and would bring the sight back,
 # and is declined because the revision it returns is a change somebody meant.
-NO_MITIGATION_BECAUSE: Reasons = {
+NO_MITIGATION_BECAUSE: Final[Reasons] = {
     FailureMode.UPSTREAM_DEPENDENCY_FAILURE: Refusal.SOMEBODY_ELSES_SERVICE,
     FailureMode.MONITORING_CONFIGURATION_DRIFT: Refusal.WOULD_UNDO_A_MEANT_CHANGE
 }

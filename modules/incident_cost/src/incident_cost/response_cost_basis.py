@@ -16,6 +16,7 @@ agree on how it was said.
 from __future__ import annotations
 
 from collections.abc import Sequence
+from typing import Final
 
 from incident_cost.bands_reported import BandsReported
 from incident_cost.conversion_said import (
@@ -29,20 +30,20 @@ from incident_cost.responder_cost import TitleShare
 # becomes a per-minute rate only by being divided by a working year, and that
 # year is a convention somebody configured rather than anything measured - so a
 # reader reproducing the figure needs it stated beside the figure.
-WORKING_YEAR_ASSUMPTION_LABEL = "Working year"
+WORKING_YEAR_ASSUMPTION_LABEL: Final = "Working year"
 
 # How each band the figure rests on announces itself, one line per title. The
 # figure is a midpoint, which is a range collapsed to a point: saying so is what
 # stops the point being read as a measurement. The band's own figures are not
 # said.
-PAY_BAND_ASSUMPTION_LABEL = "Pay band"
+PAY_BAND_ASSUMPTION_LABEL: Final = "Pay band"
 
 # How a title nothing could price announces itself. The cost is absent rather
 # than short, and the absence is only honest while it can say which title
 # caused it.
-UNPRICED_TITLE_ASSUMPTION_LABEL = "Unpriced title"
+UNPRICED_TITLE_ASSUMPTION_LABEL: Final = "Unpriced title"
 
-PAY_BANDS_UNAVAILABLE_ASSUMPTION = (
+PAY_BANDS_UNAVAILABLE_ASSUMPTION: Final = (
     "No responder cost: the pay band source could not be read"
 )
 

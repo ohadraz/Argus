@@ -27,6 +27,7 @@ of a shared response: the synopsis says it too, so it is the document's contract
 from __future__ import annotations
 
 from datetime import timedelta
+from typing import Final
 
 from evidence_contract import THE_MEMORY_WENT_UNREAD
 from incident_cost import (
@@ -47,14 +48,14 @@ from postmortem_writing.sources import EngagementAnswer, NotPaged
 # currency the rate source prices nothing for, and the estimate then covers
 # some of what was taken rather than all of it - which is a real answer, but
 # only while the document says which part is missing.
-EXCLUDED_CURRENCY_ASSUMPTION_LABEL = "Excluded currency"
+EXCLUDED_CURRENCY_ASSUMPTION_LABEL: Final = "Excluded currency"
 
 # How a zero that is the shop's own variation announces itself. Takings that
 # fell short by less than two calm stretches differ by on their own are no loss
 # anyone can tell from an ordinary day - and a zero beside an incident that
 # plainly took less reads as a figure nobody computed unless both amounts are
 # said.
-NORMAL_VARIATION_ASSUMPTION_LABEL = "Normal variation"
+NORMAL_VARIATION_ASSUMPTION_LABEL: Final = "Normal variation"
 
 # Said when a figure is missing because nobody could answer, so that the gap
 # reads as an unanswered question rather than as a measurement of nothing.
@@ -62,23 +63,23 @@ NORMAL_VARIATION_ASSUMPTION_LABEL = "Normal variation"
 # Only the takings can cost the document its estimate. A rate table that never
 # arrived leaves the money that needed no rate, which is a partial figure and
 # not an absent one - so it is disclosed a currency at a time, above.
-REVENUE_UNAVAILABLE_ASSUMPTION = "No loss estimate: the revenue source could not be read"
-ONSET_UNKNOWN_ASSUMPTION = (
+REVENUE_UNAVAILABLE_ASSUMPTION: Final = "No loss estimate: the revenue source could not be read"
+ONSET_UNKNOWN_ASSUMPTION: Final = (
     "No loss estimate: no minute departed from the baseline, so there is no "
     "measured incident to attribute a loss to"
 )
 # The same absence where no minute of the metrics could be read at all: "no
 # minute departed" says of a window nobody saw that it was looked at and calm.
-NOTHING_READ_ASSUMPTION = (
+NOTHING_READ_ASSUMPTION: Final = (
     "No loss estimate: no minute of the service's metrics could be read, so there "
     "is no measured incident to attribute a loss to"
 )
-ENGAGEMENT_UNAVAILABLE_ASSUMPTION = (
+ENGAGEMENT_UNAVAILABLE_ASSUMPTION: Final = (
     "No engineer minutes: no source could say when a person engaged"
 )
 # Said when nobody was paged at all, which is neither of the absences above or
 # below: the on-call source answered, and no incident of its own was this one.
-NOT_PAGED_ASSUMPTION = (
+NOT_PAGED_ASSUMPTION: Final = (
     "No engineer minutes: no on-call incident was linked to this one, so nobody "
     "was paged to respond"
 )

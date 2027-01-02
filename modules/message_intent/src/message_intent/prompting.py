@@ -25,7 +25,7 @@ from conversation_contract import Meaning
 SUBMIT_TOOL_NAME: Final = "submit_meaning"
 MEANING_FIELD: Final = "meaning"
 
-SUBMIT_MEANING = ToolDefinition(
+SUBMIT_MEANING: Final = ToolDefinition(
     name=SUBMIT_TOOL_NAME,
     description=(
         "Submit what the person meant by their message about an incident. "

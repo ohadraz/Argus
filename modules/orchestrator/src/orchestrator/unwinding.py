@@ -23,7 +23,7 @@ from __future__ import annotations
 import logging
 from collections.abc import Callable, Sequence
 from contextlib import AbstractContextManager
-from typing import Protocol, assert_never
+from typing import Final, Protocol, assert_never
 
 from core.stored import NewerShape
 from incident_events import ChangeUndone
@@ -82,7 +82,7 @@ type ActingFor = Callable[[str], AbstractContextManager[None]]
 # settled because a second pass would find the subject changed still and decide
 # the same; what it leaves is a person's to decide, not another pass's. Not
 # `NOT_ESTABLISHED`, which is a change that may still be out there.
-_SETTLED = frozenset({
+_SETTLED: Final = frozenset({
     Undone.RESTORED, Undone.LEFT_AS_FOUND, Undone.LEFT_STANDING, Undone.NO_UNDO_WAS_OWED
 })
 
