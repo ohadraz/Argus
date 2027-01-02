@@ -274,20 +274,15 @@ def keys_of(incident_id: str,
     Raises `OnCallPlatformUnavailable` when the alerts cannot be read, which is a
     different answer from an incident carrying none.
     """
-    try:
-        with (_a_client(settings, client_of) as client,
-              _in_a_shape_this_reads("an incident's alerts", "alert")):
-            alerts = client.list_all(ALERTS_OF_AN_INCIDENT.format(incident_id=incident_id))
+    with (_a_provider_that_can_be_read(), _a_client(settings, client_of) as client,
+          _in_a_shape_this_reads("an incident's alerts", "alert")):
+        alerts = client.list_all(ALERTS_OF_AN_INCIDENT.format(incident_id=incident_id))
 
-            return [
-                key
-                for alert in alerts
-                if (key := _Alert.model_validate(alert).alert_key)
-            ]
-    except PagerDutyError as error:
-        raise OnCallPlatformUnavailable(
-            f"the on-call provider could not be read: {said_in_its_words(error)}"
-        ) from error
+        return [
+            key
+            for alert in alerts
+            if (key := _Alert.model_validate(alert).alert_key)
+        ]
 
 
 def incidents_for(keys: Iterable[str],
@@ -319,17 +314,13 @@ def incidents_for(keys: Iterable[str],
 
 def _incidents_under(key: str, client: RestApiV2Client) -> list[PagedIncident]:
     """Every incident carrying `key`, on any date and any page, oldest first."""
-    try:
-        with _in_a_shape_this_reads("the incidents under a key", "incident"):
-            listed = client.list_all(
-                INCIDENT_LIST, params={INCIDENT_KEY: key, DATE_RANGE: EVERY_DATE}
-            )
+    with (_a_provider_that_can_be_read(),
+          _in_a_shape_this_reads("the incidents under a key", "incident")):
+        listed = client.list_all(
+            INCIDENT_LIST, params={INCIDENT_KEY: key, DATE_RANGE: EVERY_DATE}
+        )
 
-            return [_as_paged(_ListedIncident.model_validate(each)) for each in listed]
-    except PagerDutyError as error:
-        raise OnCallPlatformUnavailable(
-            f"the on-call provider could not be read: {said_in_its_words(error)}"
-        ) from error
+        return [_as_paged(_ListedIncident.model_validate(each)) for each in listed]
 
 
 def _as_paged(incident: _ListedIncident) -> PagedIncident:
@@ -471,14 +462,21 @@ def _the_client(settings: PagerDutySettings, client_of: ClientOf) -> RestApiV2Cl
     return client
 
 
-def _read(client: RestApiV2Client, path: str, **request: Any) -> Any:
-    """One resource, or `OnCallPlatformUnavailable` in Argus's words."""
+@contextmanager
+def _a_provider_that_can_be_read() -> Iterator[None]:
+    """The SDK's own failure said as `OnCallPlatformUnavailable`, in Argus's words."""
     try:
-        return client.rget(path, **request)
+        yield
     except PagerDutyError as error:
         raise OnCallPlatformUnavailable(
             f"the on-call provider could not be read: {said_in_its_words(error)}"
         ) from error
+
+
+def _read(client: RestApiV2Client, path: str, **request: Any) -> Any:
+    """One resource, or `OnCallPlatformUnavailable` in Argus's words."""
+    with _a_provider_that_can_be_read():
+        return client.rget(path, **request)
 
 
 def reported_incident(incident_id: str,
@@ -528,29 +526,25 @@ def _acknowledgements_of(incident_id: str, client: RestApiV2Client) -> list[Ackn
     which is the one thing the count depends on. So is one a service or an
     integration made, acknowledging on its own: nobody responded.
     """
-    try:
-        with _in_a_shape_this_reads("the incident's log", "log entry"):
-            entries = [
-                _LogEntry.model_validate(entry)
-                for entry in client.list_all(
-                    LOG_ENTRIES_OF_AN_INCIDENT.format(incident_id=incident_id)
-                )
-            ]
+    with (_a_provider_that_can_be_read(),
+          _in_a_shape_this_reads("the incident's log", "log entry")):
+        entries = [
+            _LogEntry.model_validate(entry)
+            for entry in client.list_all(
+                LOG_ENTRIES_OF_AN_INCIDENT.format(incident_id=incident_id)
+            )
+        ]
 
-            return [
-                Acknowledgement(
-                    at=_acknowledged_at(entry),
-                    responder_id=responder_id,
-                    job_title=_title_held_by(responder_id, client)
-                )
-                for entry in entries
-                if entry.type == ACKNOWLEDGE_LOG_ENTRY and entry.agent.type == USER_REFERENCE
-                and (responder_id := entry.agent.id)
-            ]
-    except PagerDutyError as error:
-        raise OnCallPlatformUnavailable(
-            f"the on-call provider could not be read: {said_in_its_words(error)}"
-        ) from error
+        return [
+            Acknowledgement(
+                at=_acknowledged_at(entry),
+                responder_id=responder_id,
+                job_title=_title_held_by(responder_id, client)
+            )
+            for entry in entries
+            if entry.type == ACKNOWLEDGE_LOG_ENTRY and entry.agent.type == USER_REFERENCE
+            and (responder_id := entry.agent.id)
+        ]
 
 
 def _acknowledged_at(acknowledgement: _LogEntry) -> datetime:

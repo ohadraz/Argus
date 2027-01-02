@@ -234,12 +234,7 @@ def post_message(channel: str,
         # worked out here, where Slack's own answer is still in hand.
         return _the_refusal_in(refused, channel)
     except NOT_ANSWERED as unreachable:
-        # No answer to read - the transport's own error, for a workspace never
-        # reached or one whose answer was cut short. It says nothing about the
-        # message, so the message is worth sending again.
-        logger.warning("slack could not be reached", exc_info=True, extra={"channel": channel})
-
-        return Posted(None, refusal=said_in_its_words(unreachable), worth_another_go=True)
+        return _no_answer_to_read(unreachable, channel)
 
     said: str | None = answered.get(_TS_FIELD)
 
@@ -265,13 +260,19 @@ def update_message(channel: str,
     except SlackApiError as refused:
         return _the_refusal_in(refused, channel)
     except NOT_ANSWERED as unreachable:
-        logger.warning("slack could not be reached", exc_info=True, extra={"channel": channel})
-
-        return Posted(None, refusal=said_in_its_words(unreachable), worth_another_go=True)
+        return _no_answer_to_read(unreachable, channel)
 
     said: str | None = answered.get(_TS_FIELD)
 
     return Posted(said)
+
+
+def _no_answer_to_read(unreachable: BaseException, channel: str) -> Posted:
+    """The transport's own error, for a workspace never reached or one whose answer was
+    cut short. It says nothing about the message, so the message is worth sending again."""
+    logger.warning("slack could not be reached", exc_info=unreachable, extra={"channel": channel})
+
+    return Posted(None, refusal=said_in_its_words(unreachable), worth_another_go=True)
 
 
 def _the_refusal_in(refused: SlackApiError, channel: str) -> Posted:
