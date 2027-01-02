@@ -16,13 +16,14 @@ module naming a `UuidStr` should not install an HTTP client to do it.
 
 from __future__ import annotations
 
+from http import HTTPMethod
 from typing import Final
 
 import httpx2
 
 # The methods that change nothing however their answer went missing (RFC 9110,
 # 9.2.1): a read that failed is a failure the estate is untouched by.
-_SAFE_METHODS: Final = frozenset({"GET", "HEAD", "OPTIONS"})
+_SAFE_METHODS: Final = frozenset({HTTPMethod.GET, HTTPMethod.HEAD, HTTPMethod.OPTIONS})
 
 # The server saying it could not handle the request at all (RFC 9110, 15.6.4),
 # as against the rest of the 5xx: a fault while handling it, or a gateway that

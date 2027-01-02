@@ -116,6 +116,10 @@ TEMPLATE_HASH_LABEL: Final = "pod-template-hash"
 
 # The resource tree.
 _NODES: Final = "nodes"
+# A resource's kind, by the group, the version and the name Kubernetes gives it. What a
+# request selects a resource by says the same.
+GROUP: Final = "group"
+VERSION: Final = "version"
 KIND: Final = "kind"
 _NAME: Final = "name"
 NAMESPACE: Final = "namespace"

@@ -27,6 +27,7 @@ import json
 import logging
 from collections.abc import Callable
 from datetime import UTC, datetime
+from http import HTTPMethod
 from typing import Annotated, Any, Final, Self, assert_never
 from urllib.parse import quote
 
@@ -67,6 +68,7 @@ from deployment_platform.argocd.served import (
     ANNOTATIONS,
     AUTOMATED,
     ENABLED,
+    GROUP,
     KIND,
     LABELS,
     METADATA,
@@ -79,6 +81,7 @@ from deployment_platform.argocd.served import (
     SYNC_POLICY,
     TEMPLATE,
     TEMPLATE_HASH_LABEL,
+    VERSION,
     WRITTEN_AT_ANNOTATION,
     AddressedNode,
     AskedOperation,
@@ -134,6 +137,12 @@ logger = logging.getLogger(__name__)
 PATCH_REQUEST_NAME: Final = "name"
 PATCH_REQUEST_PATCH: Final = "patch"
 PATCH_REQUEST_TYPE: Final = "patchType"
+# The fields of `ApplicationRollbackRequest`: the application, and the history entry it is
+# to go back to.
+ROLLBACK_REQUEST_NAME: Final = "name"
+ROLLBACK_REQUEST_ID: Final = "id"
+# The field of a request to run a resource action that says which.
+RESOURCE_ACTION_NAME: Final = "action"
 # That route's name for an RFC 7386 merge patch. Not the resource route's
 # `application/merge-patch+json`: the two routes spell the same kind of patch
 # differently, and one constant for both would send one of them a type it refuses.
@@ -665,8 +674,8 @@ class _OneServer[S: ArgoCdServerSettings]:
         return {
             _RESOURCE_NAME: deployed.deployment,
             NAMESPACE: deployed.namespace or self._settings.argocd_namespace,
-            "group": DEPLOYMENT_GROUP,
-            "version": DEPLOYMENT_VERSION,
+            GROUP: DEPLOYMENT_GROUP,
+            VERSION: DEPLOYMENT_VERSION,
             KIND: DEPLOYMENT_KIND
         }
 
@@ -697,13 +706,13 @@ class _OneServer[S: ArgoCdServerSettings]:
              service: str,
              params: dict[str, str] | None = None) -> JsonValue:
         """One read's answer, parsed and not yet read for what it says."""
-        response = self._send("GET", route, service, params=params)
+        response = self._send(HTTPMethod.GET, route, service, params=params)
 
         return _parsed(lambda: _json_in(response.content),
                        f"the answer from [{_said_of(response.request.url)}]")
 
     def _send(self,
-              method: str,
+              method: HTTPMethod,
               route: str,
               service: str,
               params: dict[str, str] | None = None,
@@ -790,7 +799,7 @@ class ArgoCdClient(_OneServer[ArgoCdSettings]):
         process's clock, which a change the platform recorded could fall the
         wrong side of.
         """
-        answered = self._send("GET", self._settings.argocd_application_path, service)
+        answered = self._send(HTTPMethod.GET, self._settings.argocd_application_path, service)
         what = f"the date [{service}] was served with"
         served_at = _parsed(lambda: the_date_on(answered), what)
 
@@ -894,7 +903,7 @@ class ArgoCdClient(_OneServer[ArgoCdSettings]):
         is a number here, being the manifest's own field.
         """
         return self._a_write_dated(
-            "POST",
+            HTTPMethod.POST,
             self._settings.argocd_resource_path,
             service,
             params={
@@ -913,10 +922,11 @@ class ArgoCdClient(_OneServer[ArgoCdSettings]):
         and this process's clock is no stand-in for the platform's.
         """
         return self._a_write_dated(
-            "POST",
+            HTTPMethod.POST,
             self._settings.argocd_rollback_path,
             service,
-            body={"name": self._deployed_as(service).application, "id": to_entry}
+            body={ROLLBACK_REQUEST_NAME: self._deployed_as(service).application,
+                  ROLLBACK_REQUEST_ID: to_entry}
         )
 
     def restart(self, service: str, /) -> None:
@@ -931,7 +941,7 @@ class ArgoCdClient(_OneServer[ArgoCdSettings]):
         deployed = self._deployed_as(service)
 
         self._send(
-            "POST",
+            HTTPMethod.POST,
             self._settings.argocd_resource_action_path,
             service,
             body=self._a_deployment_action(
@@ -982,7 +992,7 @@ class ArgoCdClient(_OneServer[ArgoCdSettings]):
         declaration as though Argus had decided it.
         """
         return self._a_write_dated(
-            "POST",
+            HTTPMethod.POST,
             self._settings.argocd_resource_path,
             service,
             params={**_addressing(autoscaler), PATCH_REQUEST_TYPE: RESOURCE_MERGE_PATCH},
@@ -1064,7 +1074,7 @@ class ArgoCdClient(_OneServer[ArgoCdSettings]):
         none is let go.
         """
         return self._a_write_dated(
-            "POST",
+            HTTPMethod.POST,
             self._settings.argocd_resource_path,
             service,
             params={
@@ -1090,7 +1100,7 @@ class ArgoCdClient(_OneServer[ArgoCdSettings]):
         switch = None if reconciling else False
 
         self._send(
-            "PATCH",
+            HTTPMethod.PATCH,
             self._settings.argocd_application_path,
             service,
             body={
@@ -1107,15 +1117,15 @@ class ArgoCdClient(_OneServer[ArgoCdSettings]):
                              namespace: str,
                              name: str) -> dict[str, Any]:
         return {
-            "namespace": namespace,
+            NAMESPACE: namespace,
             _RESOURCE_NAME: name,
-            "group": DEPLOYMENT_GROUP,
-            "kind": DEPLOYMENT_KIND,
-            "action": action
+            GROUP: DEPLOYMENT_GROUP,
+            KIND: DEPLOYMENT_KIND,
+            RESOURCE_ACTION_NAME: action
         }
 
     def _a_write_dated(self,
-                       method: str,
+                       method: HTTPMethod,
                        route: str,
                        service: str,
                        params: dict[str, str] | None = None,
@@ -1195,8 +1205,8 @@ def _addressing(autoscaler: Autoscaler) -> dict[str, str]:
     return {
         _RESOURCE_NAME: autoscaler.name,
         NAMESPACE: autoscaler.namespace,
-        "group": AUTOSCALER_GROUP,
-        "version": AUTOSCALER_VERSION,
+        GROUP: AUTOSCALER_GROUP,
+        VERSION: AUTOSCALER_VERSION,
         KIND: AUTOSCALER_KIND
     }
 

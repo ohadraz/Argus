@@ -44,6 +44,7 @@ from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from datetime import datetime
 from functools import cached_property, partial
+from http import HTTPMethod, HTTPStatus
 from itertools import takewhile
 from typing import Any, Final, NamedTuple, Self
 
@@ -166,7 +167,7 @@ SEGMENT_UPDATED_EVENT: Final = "segment-updated"
 _THE_SWITCHES: Final = (ENABLED_EVENT, DISABLED_EVENT)
 _OF_A_STRATEGY: Final = (STRATEGY_ADDED_EVENT, STRATEGY_UPDATED_EVENT, STRATEGY_REMOVED_EVENT)
 
-_NOT_FOUND: Final = 404
+_NOT_FOUND: Final = HTTPStatus.NOT_FOUND
 
 # What a token begins with, up to the first of these: the project it is of, or one of
 # two that name no single project - every one there is, and a list the server keeps.
@@ -176,7 +177,7 @@ SEVERAL_PROJECTS: Final = "[]"
 
 # The method the admin write is made with, as the classification of its
 # failure is asked about it.
-_THE_WRITE: Final = "POST"
+_THE_WRITE: Final = HTTPMethod.POST
 
 REQUEST_TIMEOUT_SECONDS: Final = 10.0
 
