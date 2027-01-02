@@ -14,7 +14,7 @@ pages' suite holds each to its route.
 
 from __future__ import annotations
 
-from core import DeclaredSettings
+from core import AddressStr, DeclaredSettings
 from pydantic import Field
 
 
@@ -26,13 +26,13 @@ class ArgusAddressSettings(DeclaredSettings):
     # a proxy the host a request arrived on is not the one a reader can click
     # anyway. Empty means a message carries no link, which is a demo without
     # one rather than a broken one in a channel.
-    argus_base_url: str = Field(default="")
+    argus_base_url: AddressStr = Field(default="")
 
 
 def the_incident_page(argus_at: str, incident_id: str) -> str:
     """Where one incident is told as it goes. Under `argus_at`, or - where that is
     empty - as Argus's own pages address it, as the two below are."""
-    return f"{argus_at.rstrip('/')}/incidents/{incident_id}"
+    return f"{argus_at}/incidents/{incident_id}"
 
 
 def the_postmortem_page(argus_at: str, incident_id: str) -> str:

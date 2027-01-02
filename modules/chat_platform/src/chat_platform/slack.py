@@ -144,10 +144,7 @@ class Slack:
     what Argus says in it."""
 
     def __init__(self, settings: SlackSettings, client_of: ClientOf) -> None:
-        # The SDK wants no trailing slash and appends `/api/...` itself, so a
-        # base URL given with one is trimmed rather than refused: it is the same
-        # workspace, spelled the way a person writes a URL.
-        where = settings.slack_base_url.rstrip("/")
+        where = settings.slack_base_url
         self._client = client_of(
             token=settings.slack_bot_token,
             base_url=f"{where}/api/" if where else WebClient.BASE_URL,

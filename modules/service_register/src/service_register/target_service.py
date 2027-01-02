@@ -11,7 +11,7 @@ port.
 
 from __future__ import annotations
 
-from typing import Any, Final, Protocol
+from typing import Annotated, Any, Final, Protocol
 from urllib.parse import quote
 
 import httpx2
@@ -19,6 +19,7 @@ from core import (
     UNREADABLE,
     AdapterSettings,
     AddressStr,
+    a_route_over,
     said_in_its_words,
     said_with_its_type,
     text_under,
@@ -26,7 +27,7 @@ from core import (
 )
 from evidence_contract import ServiceDependency
 from http_applying import REQUEST_FAILED, open_client, raise_for_status, the_status_said
-from pydantic import Field
+from pydantic import AfterValidator, Field
 
 from service_register.port import ServiceRegisterUnavailable
 
@@ -82,7 +83,9 @@ class TargetServiceRegisterSettings(AdapterSettings):
     # A template, as the deploy reader's paths are, so a register with one route
     # per service and one with a single route are the same setting at different
     # values. A path carrying no placeholder formats to itself.
-    service_registry_service_path: str = "/registry/services/{service}"
+    service_registry_service_path: Annotated[str, AfterValidator(a_route_over("service"))] = (
+        "/registry/services/{service}"
+    )
 
 
 class FetchRegisteredService(Protocol):

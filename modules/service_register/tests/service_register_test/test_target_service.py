@@ -354,6 +354,24 @@ def test_a_register_nobody_said_the_address_of_is_refused(handed: dict[str, str]
 
 
 @pytest.mark.unit
+def test_a_route_of_the_register_s_that_names_anything_else_is_refused_as_it_is_read() -> None:
+    # Read as it stands, the first incident would be what found out, by a bare `KeyError`.
+    a_route_over_another_name = "/registry/services/{name}"
+
+    Scenario() \
+        .given(a_route_over_another_name) \
+        .when(attempting(lambda: as_handed(TargetServiceRegisterSettings)(
+            service_registry_base_url=SOME_BASE_URL,
+            service_registry_service_path=a_route_over_another_name
+        ))) \
+        .then(all_of(
+            an_error_was_raised(ValidationError),
+            the_error_mentioned("service_registry_service_path"),
+            the_error_mentioned("{service}")
+        ))
+
+
+@pytest.mark.unit
 def test_a_register_said_only_the_address_of_is_asked_by_the_demos_route() -> None:
     # Spelled out, because a default derived from the declaration would agree
     # with it whatever it said.

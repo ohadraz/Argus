@@ -84,7 +84,7 @@ def the_looks_an_hour(settings: GitHubReadSettings) -> int | None:
     own number where there is no token, and `None` where there is one, since such an
     answer is then not counted - or where the address is another than GitHub's own,
     whose limits are its operator's."""
-    if settings.github_read_token or settings.github_api_url.rstrip("/") != GITHUB_S_OWN_ADDRESS:
+    if settings.github_read_token or settings.github_api_url != GITHUB_S_OWN_ADDRESS:
         return None
 
     return REQUESTS_AN_HOUR_WITHOUT_A_TOKEN

@@ -1,10 +1,11 @@
-"""An address a deployment configures: which can be read, and how one is said in a log or in
-a failure."""
+"""An address a deployment configures, and a route under one: which can be read, and how an
+address is said in a log or in a failure."""
 
 from __future__ import annotations
 
 import re
 from collections.abc import Callable, Collection
+from string import Formatter
 from typing import Annotated, Final
 from urllib.parse import urlsplit
 
@@ -71,10 +72,45 @@ def _it_can_be_read(address: str, schemes: Collection[str], *, may_name_no_host:
 
 _AS_AN_HTTP_ADDRESS_IS_WRITTEN: Final = "http://host:port or https://host:port"
 
+
+def _with_no_slash_at_its_end(address: str) -> str:
+    """`address` with no slash at its end, since every path joined to one begins with its
+    own."""
+    return address.rstrip("/")
+
+
 # What a setting that holds an address asked over HTTP is declared as.
 AddressStr = Annotated[str, AfterValidator(
     an_address_over("http", "https", written_as=_AS_AN_HTTP_ADDRESS_IS_WRITTEN)
-)]
+), AfterValidator(_with_no_slash_at_its_end)]
+
+
+def a_route_over(placeholder: str) -> Callable[[str], str]:
+    """What answers a route as it was written, and raises `ValueError` where it does
+    not begin with a slash, since the address it is joined to ends in none, or where its
+    braces do not close, or hold anything but `placeholder`. One that names nothing is
+    handed on: it is a route that is the same whatever is asked about."""
+    def as_it_was_written(route: str) -> str:
+        if not route.startswith("/"):
+            raise ValueError(f"a route begins with a slash, and this one is {route!r}")
+
+        try:
+            named = [(name, written, converted)
+                     for _, name, written, converted in Formatter().parse(route)
+                     if name is not None]
+        except ValueError as unread:
+            raise ValueError(f"this is no route that can be read: {unread}") from unread
+
+        others = sorted(name for name, written, converted in named
+                        if name != placeholder or written or converted)
+
+        if others:
+            raise ValueError(f"a route may name {{{placeholder}}}, written just so, and "
+                             f"nothing else, and this one names {others}")
+
+        return route
+
+    return as_it_was_written
 
 
 def _carries_a_user(address: str) -> bool:

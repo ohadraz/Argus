@@ -18,6 +18,7 @@ from core import (
     AddressStr,
     DeclaredSettings,
     PasswordlessAddressStr,
+    a_route_over,
     an_address_over,
     refuse_two_credentials,
     without_a_password,
@@ -44,11 +45,15 @@ class _APlace(BaseModel):
     url: AddressStr
 
 
+_KukiRouteStr = Annotated[str, AfterValidator(a_route_over("kuki"))]
+
+
 class _SomeSettings(DeclaredSettings):
     some_platform_url: AddressStr = ""
     some_keyed_platform_url: PasswordlessAddressStr = ""
     some_kuki_url: _KukiAddressStr = ""
     some_places: tuple[_APlace, ...] = ()
+    some_kuki_path: _KukiRouteStr = "/some/path"
 
 
 @pytest.mark.unit
@@ -101,7 +106,7 @@ def test_where_a_password_cannot_be_told_from_the_rest_the_setting_is_said(addre
 
 @pytest.mark.unit
 @pytest.mark.parametrize("address", [
-    pytest.param("http://some-host:9090/prometheus/", id="a-port-and-a-path"),
+    pytest.param("http://some-host:9090/prometheus", id="a-port-and-a-path"),
     pytest.param("https://some-host", id="a-host-alone"),
     pytest.param("http://bobi:ku%2Fki%40@some-host:9090", id="a-password-percent-encoded"),
     pytest.param("http://[::1]:9090", id="an-ipv6-host"),
@@ -115,6 +120,61 @@ def test_an_address_that_can_be_read_is_kept_as_it_was_written(address: str) -> 
         .given(address) \
         .when(lambda: _SomeSettings(some_platform_url=address).some_platform_url) \
         .then(the_answer_was(address))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("setting", ["some_platform_url", "some_keyed_platform_url"])
+@pytest.mark.parametrize(("address", "read"), [
+    pytest.param("http://some-host:9090/", "http://some-host:9090", id="after-the-host"),
+    pytest.param("http://some-host/prometheus/", "http://some-host/prometheus",
+                 id="after-a-path"),
+    pytest.param("http://some-host//", "http://some-host", id="two-of-them")
+])
+def test_a_slash_at_the_end_of_an_address_is_cut(address: str, read: str, setting: str) -> None:
+    # As one is copied from a browser. Every path asked under it begins with its own.
+    Scenario() \
+        .given(address) \
+        .when(lambda: getattr(_SomeSettings.model_validate({setting: address}), setting)) \
+        .then(the_answer_was(read))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("route", [
+    pytest.param("/some/{kuki}/path", id="its-placeholder"),
+    pytest.param("/{kuki}/{kuki}", id="its-placeholder-twice"),
+    pytest.param("/some/path", id="nothing-named"),
+    pytest.param("/some/{{kuki}}", id="a-brace-that-is-only-a-brace")
+])
+def test_a_route_over_its_placeholder_is_kept_as_it_was_written(route: str) -> None:
+    Scenario() \
+        .given(route) \
+        .when(lambda: _SomeSettings(some_kuki_path=route).some_kuki_path) \
+        .then(the_answer_was(route))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("route", "said"), [
+    pytest.param("/some/{buki}", "names ['buki']", id="another-name"),
+    pytest.param("/{kuki}/{buki}", "names ['buki']", id="another-beside-it"),
+    pytest.param("/some/{}", "names ['']", id="no-name"),
+    pytest.param("/some/{kuki.buki}", "names ['kuki.buki']", id="a-part-of-it"),
+    pytest.param("/some/{kuki:d}", "names ['kuki']", id="written-as-a-number"),
+    pytest.param("/some/{kuki!x}", "names ['kuki']", id="turned-into-something-else"),
+    pytest.param("some/{kuki}", "begins with a slash", id="no-slash-at-its-start"),
+    pytest.param("/some/{kuki", "no route that can be read", id="a-brace-left-open"),
+    pytest.param("/some/kuki}", "no route that can be read", id="a-brace-never-opened")
+])
+def test_a_route_that_could_not_be_filled_is_refused_as_it_is_read(
+    route: str, said: str
+) -> None:
+    Scenario() \
+        .given(route) \
+        .when(attempting(lambda: _SomeSettings(some_kuki_path=route))) \
+        .then(all_of(
+            an_error_was_raised(ValidationError),
+            the_error_mentioned("some_kuki_path"),
+            the_error_mentioned(said)
+        ))
 
 
 @pytest.mark.unit
@@ -201,7 +261,7 @@ def test_a_password_in_the_address_of_a_platform_asked_by_a_key_is_refused_witho
 
 @pytest.mark.unit
 @pytest.mark.parametrize("address", [
-    pytest.param("https://some-host:8097/api/", id="a-port-and-a-path"),
+    pytest.param("https://some-host:8097/api", id="a-port-and-a-path"),
     pytest.param("", id="nothing-at-all")
 ])
 def test_the_address_of_a_platform_asked_by_a_key_is_kept_as_it_was_written(

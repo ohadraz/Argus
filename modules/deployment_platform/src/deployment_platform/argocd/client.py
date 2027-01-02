@@ -27,7 +27,7 @@ import json
 import logging
 from collections.abc import Callable
 from datetime import UTC, datetime
-from typing import Any, Final, Self, assert_never
+from typing import Annotated, Any, Final, Self, assert_never
 from urllib.parse import quote
 
 import httpx2
@@ -37,6 +37,7 @@ from core import (
     UNREADABLE,
     AdapterSettings,
     AddressStr,
+    a_route_over,
     parse_iso,
     refuse_two_credentials,
     said_in_its_words,
@@ -58,7 +59,7 @@ from http_applying import (
     raise_for_status,
     the_date_on,
 )
-from pydantic import Field, JsonValue, ValidationError, model_validator
+from pydantic import AfterValidator, Field, JsonValue, ValidationError, model_validator
 
 from deployment_platform.argocd.served import (
     ACCELERATOR_LABEL,
@@ -240,6 +241,10 @@ ANOTHER_OPERATION_IN_PROGRESS: Final = "another operation is already in progress
 _THE_SERVERS_OWN_FAULT: Final = 500
 
 
+# What a setting that holds one of Argo CD's routes is declared as.
+type _ApplicationRoute = Annotated[str, AfterValidator(a_route_over("application"))]
+
+
 class ArgoCdServerSettings(AdapterSettings):
     """Where the Argo CD server is, and the routes a read goes to - what both
     tiers share, and no credential.
@@ -259,17 +264,19 @@ class ArgoCdServerSettings(AdapterSettings):
     # the credential is shared - and leaves every rollback put-back to a person,
     # since whether a rollback is still Argus's is asked by this name.
     argocd_actor: str = "Argus"
-    argocd_application_path: str = "/api/v1/applications/{application}"
+    argocd_application_path: _ApplicationRoute = "/api/v1/applications/{application}"
     # Where the platform says what is actually *running*, and where an autoscaler
     # is patched - the only place a live replica count can be read, since the
     # values file says what git asks for and the two differ the moment anybody
     # scales.
-    argocd_resource_path: str = "/api/v1/applications/{application}/resource"
+    argocd_resource_path: _ApplicationRoute = "/api/v1/applications/{application}/resource"
     # What an application is made of: its pods, and its autoscaler's own name. A
     # pod's creation time is what confirms a restart landed, and it is per
     # application - restarting a dependency is confirmed by looking at the
     # dependency.
-    argocd_resource_tree_path: str = "/api/v1/applications/{application}/resource-tree"
+    argocd_resource_tree_path: _ApplicationRoute = (
+        "/api/v1/applications/{application}/resource-tree"
+    )
     # Which namespace a service's Deployment lives in, where the service declares
     # none of its own (`DEPLOYED_SERVICES`): the one it is read, scaled and restarted
     # in. One for all three, since a dependency in somebody else's namespace is
@@ -320,7 +327,9 @@ class ArgoCdSettings(ArgoCdServerSettings):
     # original, which takes the same fields as query parameters and is deprecated
     # since Argo CD 3.1. Named for the endpoint rather than for the
     # restart, because the action is told apart by the name in the body.
-    argocd_resource_action_path: str = "/api/v1/applications/{application}/resource/actions/v2"
+    argocd_resource_action_path: _ApplicationRoute = (
+        "/api/v1/applications/{application}/resource/actions/v2"
+    )
     # Where a rollback is asked for.
     #
     # A rollback is three requests, not one - the application is read for which
@@ -331,12 +340,12 @@ class ArgoCdSettings(ArgoCdServerSettings):
     # itself (`PATCH /api/v1/applications/{application}`, Argo CD 3.1 or later),
     # never a write to its spec route, which replaces the whole spec with
     # whatever it is sent.
-    argocd_rollback_path: str = "/api/v1/applications/{application}/rollback"
+    argocd_rollback_path: _ApplicationRoute = "/api/v1/applications/{application}/rollback"
     # What the platform renders an application as at a revision - what git ships,
     # where the resource route says what is running. A put-back of a rollback
     # compares the two's images, because a `kubectl set image` leaves no history
     # entry to find it by.
-    argocd_manifests_path: str = "/api/v1/applications/{application}/manifests"
+    argocd_manifests_path: _ApplicationRoute = "/api/v1/applications/{application}/manifests"
 
     @model_validator(mode="after")
     def _one_credential_at_most(self) -> Self:

@@ -26,6 +26,7 @@ beside it. A bare `record` in the kernel's namespace would say nothing.
 from core.addresses import (
     AddressStr,
     PasswordlessAddressStr,
+    a_route_over,
     an_address_over,
     refuse_two_credentials,
     without_a_password,
@@ -77,6 +78,7 @@ __all__ = [
     "UNREADABLE",
     "UuidStr",
     "WrittenStr",
+    "a_route_over",
     "an_address_over",
     "in_real_time",
     "new_id",

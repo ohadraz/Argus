@@ -397,6 +397,33 @@ def test_an_argo_cd_nobody_said_the_address_of_is_refused(
 
 
 @pytest.mark.unit
+@pytest.mark.parametrize(("settings", "setting"), [
+    (ArgoCdReadSettings, "argocd_application_path"),
+    (ArgoCdReadSettings, "argocd_resource_path"),
+    (ArgoCdReadSettings, "argocd_resource_tree_path"),
+    (ArgoCdSettings, "argocd_resource_action_path"),
+    (ArgoCdSettings, "argocd_rollback_path"),
+    (ArgoCdSettings, "argocd_manifests_path")
+])
+def test_a_route_of_argo_cd_s_that_names_anything_else_is_refused_as_it_is_read(
+    settings: type[ArgoCdReadSettings] | type[ArgoCdSettings], setting: str
+) -> None:
+    # Read as it stands, the first incident would be what found out, by a bare `KeyError`.
+    a_route_over_another_name = "/api/v1/applications/{name}"
+
+    Scenario() \
+        .given(a_route_over_another_name) \
+        .when(attempting(lambda: as_handed(settings).model_validate({
+            "argocd_base_url": DONT_CARE_BASE_URL, setting: a_route_over_another_name
+        }))) \
+        .then(all_of(
+            an_error_was_raised(ValidationError),
+            the_error_mentioned(setting),
+            the_error_mentioned("{application}")
+        ))
+
+
+@pytest.mark.unit
 @pytest.mark.parametrize("signed_in_as", ["bobi:kuki-password", "kuki-password"],
                          ids=["a-user-and-a-password", "a-user-alone"])
 @pytest.mark.parametrize(("settings", "token_in"), [
