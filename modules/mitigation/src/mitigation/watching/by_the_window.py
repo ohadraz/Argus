@@ -157,23 +157,23 @@ class ByTheWindow:
         look is still owed. `buckets` is `None` where the window could not be
         read."""
         if buckets is None:
-            return self.after_an_unanswered_read(asked_at)
+            return self._after_an_unanswered_read(asked_at)
 
         if not self.anything_was_read:
-            self.measure_the_first_window(buckets)
+            self._measure_the_first_window(buckets)
 
         self.anything_was_read = True
 
-        return self.judged_by_the_window(asked_at, buckets)
+        return self._judged_by_the_window(asked_at, buckets)
 
     def is_read_beside_the_rule(self, buckets: list[MetricBucket]) -> None:
         """Keeps what a window read while the rule judges says once and for all: that the
         service was read, and whether its minutes were. The wait's length and its line
         are the rule's, so neither is measured off it."""
         self.anything_was_read = True
-        self.measure_the_sight(buckets)
+        self._measure_the_sight(buckets)
 
-    def after_an_unanswered_read(self, asked_at: datetime) -> Settled | None:
+    def _after_an_unanswered_read(self, asked_at: datetime) -> Settled | None:
         """What a look whose window could not be read settles, where the
         levels judge: no verdict, or `None` while a look is still owed.
 
@@ -213,7 +213,7 @@ class ByTheWindow:
 
         return None
 
-    def measure_the_first_window(self, buckets: list[MetricBucket]) -> None:
+    def _measure_the_first_window(self, buckets: list[MetricBucket]) -> None:
         """How long the wait lasts, read off the first window to come back,
         and that the wait is owed its line - settling nothing, so the same
         look goes on to be judged."""
@@ -242,7 +242,7 @@ class ByTheWindow:
         # 44 ms later.
         self.the_wait_is_owed = True
 
-    def say_the_wait_if_owed(self) -> None:
+    def _say_the_wait_if_owed(self) -> None:
         """The wait's line, said before the first verdict read off the minutes it names,
         and once."""
         if not self.the_wait_is_owed:
@@ -251,17 +251,17 @@ class ByTheWindow:
         self.wait.say_the_wait(until_read_again=self.the_sight_was_absent is True)
         self.the_wait_is_owed = False
 
-    def judged_by_the_window(self,
-                             asked_at: datetime,
-                             buckets: list[MetricBucket]) -> Settled | None:
+    def _judged_by_the_window(self,
+                              asked_at: datetime,
+                              buckets: list[MetricBucket]) -> Settled | None:
         """What one look settles where the window judges: a verdict, or
         `None` while the service is still to be read again."""
-        self.measure_the_sight(buckets)
+        self._measure_the_sight(buckets)
 
         if self.the_sight_was_absent and has_a_reading_since(
             buckets, self.wait.first_minute_begins
         ):
-            return self.the_sight_came_back(buckets)
+            return self._the_sight_came_back(buckets)
 
         # Asked ahead of everything the window says of the incident, since none of it
         # is about this: a failure that began with the change has no level the incident
@@ -269,18 +269,18 @@ class ByTheWindow:
         failing_more_for = self.wait.minutes_failing_more(buckets)
 
         if failing_more_for:
-            self.say_the_wait_if_owed()
+            self._say_the_wait_if_owed()
 
             return self.wait.judged_by_what_fails_since(asked_at, buckets, failing_more_for)
 
-        settled = self.settled_without_a_level_to_judge(buckets)
+        settled = self._settled_without_a_level_to_judge(buckets)
 
         if settled is not None:
             return settled
 
-        return self.judged_by_the_level(asked_at, buckets)
+        return self._judged_by_the_level(asked_at, buckets)
 
-    def measure_the_sight(self, buckets: list[MetricBucket]) -> None:
+    def _measure_the_sight(self, buckets: list[MetricBucket]) -> None:
         """Whether this incident's own minutes were published, off the first window that
         answered.
 
@@ -294,9 +294,9 @@ class ByTheWindow:
                 buckets, self.onset, self.wait.acted_in
             )
 
-    def the_sight_came_back(self, buckets: list[MetricBucket]) -> Settled:
+    def _the_sight_came_back(self, buckets: list[MetricBucket]) -> Settled:
         """What the look that saw a blind spot's rows return settles."""
-        self.say_the_wait_if_owed()
+        self._say_the_wait_if_owed()
 
         # The look that saw the rows back, said as every other look is: left
         # unsaid, the page went from "no new minute read yet" straight to the
@@ -334,8 +334,8 @@ class ByTheWindow:
             + (_THE_RETURNED_MINUTES_DEPART if returned_unwell else "")
         )
 
-    def settled_without_a_level_to_judge(self,
-                                         buckets: list[MetricBucket]) -> Settled | None:
+    def _settled_without_a_level_to_judge(self,
+                                          buckets: list[MetricBucket]) -> Settled | None:
         """What a window settles that holds no level to judge the change by - or `None`
         where it holds one, or where the rows are still to return.
 
@@ -435,9 +435,9 @@ class ByTheWindow:
             + ("" if memory_was_read_throughout(buckets) else f" - {THE_MEMORY_WENT_UNREAD}")
         )
 
-    def judged_by_the_level(self,
-                            asked_at: datetime,
-                            buckets: list[MetricBucket]) -> Settled | None:
+    def _judged_by_the_level(self,
+                             asked_at: datetime,
+                             buckets: list[MetricBucket]) -> Settled | None:
         """What one look settles by the levels of a window: that the service came back,
         what the deadline makes of it where it did not, or `None` before that. Asked of
         a window a level departed in, and of a blind spot whose rows are still to return."""
@@ -465,7 +465,7 @@ class ByTheWindow:
             if recovered else None
         )
 
-        self.say_the_wait_if_owed()
+        self._say_the_wait_if_owed()
 
         self.wait.narrator.say(
             RecoveryChecked,
@@ -495,11 +495,11 @@ class ByTheWindow:
             )
 
         return (
-            self.settled_at_the_windows_deadline(buckets)
+            self._settled_at_the_windows_deadline(buckets)
             if asked_at >= self.wait.deadline else None
         )
 
-    def settled_at_the_windows_deadline(self, buckets: list[MetricBucket]) -> Settled:
+    def _settled_at_the_windows_deadline(self, buckets: list[MetricBucket]) -> Settled:
         """What a level that had not come back by the deadline says of the change."""
         judged_from = self.wait.judged_from
 
@@ -507,7 +507,7 @@ class ByTheWindow:
                                 onset=self.wait.began):
             return _CLEAR_FOR_TOO_FEW_MINUTES
 
-        if not self.nothing_was_restarted(buckets) and has_recovered_in_part_since(
+        if not self._nothing_was_restarted(buckets) and has_recovered_in_part_since(
             buckets, judged_from, self.wait.using.thresholds,
             onset=self.wait.began, acted_in=self.wait.acted_in
         ):
@@ -519,7 +519,7 @@ class ByTheWindow:
             "wait ran out"
         )
 
-    def nothing_was_restarted(self, buckets: list[MetricBucket]) -> bool:
+    def _nothing_was_restarted(self, buckets: list[MetricBucket]) -> bool:
         """Whether the change was a restart of this service and the process from before it
         is known to serve still: what came back since came back by itself. Never of a
         dependency restarted, whose process is not the one these minutes name: that it

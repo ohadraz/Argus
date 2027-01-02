@@ -210,13 +210,13 @@ class ByTheRule:
             self.by_the_window.is_read_beside_the_rule(buckets)
 
         if self.the_rule_needs_longer and asked_at >= self.wait.deadline:
-            return self.judged_in_the_rules_place(asked_at, buckets)
+            return self._judged_in_the_rules_place(asked_at, buckets)
 
-        return self.judged_by_the_rule(asked_at, buckets if buckets is not None else [])
+        return self._judged_by_the_rule(asked_at, buckets if buckets is not None else [])
 
-    def judged_in_the_rules_place(self,
-                                  asked_at: datetime,
-                                  buckets: list[MetricBucket] | None) -> Settled | None:
+    def _judged_in_the_rules_place(self,
+                                   asked_at: datetime,
+                                   buckets: list[MetricBucket] | None) -> Settled | None:
         """What the levels settle once the rule has had the longest it may have, saying
         that they did - or `None` while a look is still owed."""
         settled = self.by_the_window.a_look(asked_at, buckets)
@@ -226,9 +226,9 @@ class ByTheRule:
 
         return settled._replace(because=settled.because + _THE_RULE_NEEDED_LONGER)
 
-    def judged_by_the_rule(self,
-                           asked_at: datetime,
-                           buckets: list[MetricBucket]) -> Settled | None:
+    def _judged_by_the_rule(self,
+                            asked_at: datetime,
+                            buckets: list[MetricBucket]) -> Settled | None:
         """What one look settles where the rule that paged judges: a
         verdict, or `None` while the rule is still to be read again.
 
@@ -245,21 +245,21 @@ class ByTheRule:
         except Exception as rule_unanswered:
             logger.warning("alert rule could not be read", exc_info=True)
 
-            return self.after_the_rule_went_unread(
+            return self._after_the_rule_went_unread(
                 asked_at, buckets, failing_more_for,
                 what_was_asked="the alert rule that fired",
                 because=said_in_its_words(rule_unanswered)
             )
 
         self.the_rule_last_answered = asked_at, standing
-        evaluation = self.what_the_rule_says(standing)
+        evaluation = self._what_the_rule_says(standing)
 
         if evaluation is None:
             logger.warning("alert rule measured nothing of the service",
                            extra={"rule": standing.rule})
             self.the_rule_measured_nothing_at = asked_at
 
-            return self.after_the_rule_went_unread(
+            return self._after_the_rule_went_unread(
                 asked_at, buckets, failing_more_for,
                 what_was_asked="what the alert rule that fired says of the service",
                 because=standing.unmeasured_because
@@ -283,7 +283,7 @@ class ByTheRule:
 
             self.wait.say_the_wait(until_read_again=False)
 
-        self.keep_what_the_rule_said(evaluation)
+        self._keep_what_the_rule_said(evaluation)
 
         if failing_more_for:
             return self.wait.judged_by_what_fails_since(asked_at, buckets, failing_more_for)
@@ -308,9 +308,9 @@ class ByTheRule:
         if evaluation.resolved:
             return Settled(Verdict.CONFIRMED, "the rule that fired stopped firing")
 
-        return self.settled_at_the_rules_deadline(asked_at, evaluation)
+        return self._settled_at_the_rules_deadline(asked_at, evaluation)
 
-    def what_the_rule_says(self, standing: AlertRuleStanding) -> _AnEvaluationOfTheRule | None:
+    def _what_the_rule_says(self, standing: AlertRuleStanding) -> _AnEvaluationOfTheRule | None:
         """What this evaluation says of the change - `None` where the rule measured
         nothing of the service, which is a look that failed."""
         # Matched rather than compared: another answer taken for a rule still firing
@@ -332,7 +332,7 @@ class ByTheRule:
                 # Quiet over a service not known to be still reporting is not yet a
                 # recovery: it may have gone, or have been away and come back as it was.
                 stopped_firing = True
-                a_minute_is_owed = not self.the_service_still_reported_at(
+                a_minute_is_owed = not self._the_service_still_reported_at(
                     standing.evaluated_at
                 )
             case ServiceUnderRule.NOT_NORMAL:
@@ -352,7 +352,7 @@ class ByTheRule:
             a_minute_is_owed=a_minute_is_owed
         )
 
-    def keep_what_the_rule_said(self, evaluation: _AnEvaluationOfTheRule) -> None:
+    def _keep_what_the_rule_said(self, evaluation: _AnEvaluationOfTheRule) -> None:
         """Moves on what the wait remembers of the rule, which is what its deadline
         settles by where no evaluation confirmed the change."""
         self.the_rule_was_read = True
@@ -369,9 +369,9 @@ class ByTheRule:
                 and self.the_minutes_read_since_the_change):
             self.finding_no_data_went_unconfirmed = True
 
-    def settled_at_the_rules_deadline(self,
-                                      asked_at: datetime,
-                                      evaluation: _AnEvaluationOfTheRule) -> Settled | None:
+    def _settled_at_the_rules_deadline(self,
+                                       asked_at: datetime,
+                                       evaluation: _AnEvaluationOfTheRule) -> Settled | None:
         """What a look that confirmed nothing settles once the rule's time has run
         out - `None` before that, and while the look owed at the deadline still is. And
         `None` of a rule that needs longer than it may have, which rules nothing out."""
@@ -397,10 +397,10 @@ class ByTheRule:
             if a_look_is_still_owed:
                 return None
 
-            return self.unconfirmed_to_the_end(evaluation)
+            return self._unconfirmed_to_the_end(evaluation)
 
         if another_was_due:
-            return self.not_evaluated_by_the_deadline()
+            return self._not_evaluated_by_the_deadline()
 
         # Asked first: a minute was read by then, which the other says there was not.
         if self.finding_no_data_went_unconfirmed:
@@ -415,7 +415,7 @@ class ByTheRule:
             "allows ran out"
         )
 
-    def unconfirmed_to_the_end(self, evaluation: _AnEvaluationOfTheRule) -> Settled:
+    def _unconfirmed_to_the_end(self, evaluation: _AnEvaluationOfTheRule) -> Settled:
         """What a rule that went quiet, last read by `evaluation`, settles where nothing was
         read to confirm it with."""
         # The metrics where no minute since the change was read, or where the rule
@@ -434,14 +434,14 @@ class ByTheRule:
             _NO_MINUTE_SINCE_THE_CHANGE
         )
 
-    def not_evaluated_by_the_deadline(self) -> Settled:
+    def _not_evaluated_by_the_deadline(self) -> Settled:
         """What a rule still read by an evaluation before the one its deadline waits for
         settles."""
         logger.warning("nothing was measured after the deadline", extra={MISSING: THE_RULE})
 
         return _NOT_EVALUATED_BY_THE_DEADLINE
 
-    def settled_by_the_rules_last_answer(self) -> Settled | None:
+    def _settled_by_the_rules_last_answer(self) -> Settled | None:
         """What a wait whose last reads of the rule failed settles by what the rule answered
         since the deadline: a person's to judge, in the words the same answer has where the
         last read is it - or `None` where the rule answered at no such look, or its answer
@@ -449,21 +449,21 @@ class ByTheRule:
 
         Never the deadline's own judgement: a quiet answer whose minute was read only after
         it would be taken there for a rule still firing, and the change refuted."""
-        evaluation = self.the_rule_since_the_deadline()
+        evaluation = self._the_rule_since_the_deadline()
 
         if evaluation is None or evaluation.resolved:
             return None
 
         if evaluation.went_unconfirmed:
-            return self.unconfirmed_to_the_end(evaluation)
+            return self._unconfirmed_to_the_end(evaluation)
 
         if (self.an_evaluation_since_the_change_was_read
                 and evaluation.the_next_is_due_at <= self.wait.deadline):
-            return self.not_evaluated_by_the_deadline()
+            return self._not_evaluated_by_the_deadline()
 
         return None
 
-    def the_rule_since_the_deadline(self) -> _AnEvaluationOfTheRule | None:
+    def _the_rule_since_the_deadline(self) -> _AnEvaluationOfTheRule | None:
         """What the rule last answered at a look from the deadline on, held against every
         minute read by now - `None` where it answered at none, or measured nothing."""
         if self.the_rule_last_answered is None:
@@ -471,9 +471,9 @@ class ByTheRule:
 
         answered_at, standing = self.the_rule_last_answered
 
-        return self.what_the_rule_says(standing) if answered_at >= self.wait.deadline else None
+        return self._what_the_rule_says(standing) if answered_at >= self.wait.deadline else None
 
-    def the_service_still_reported_at(self, evaluated_at: datetime) -> bool:
+    def _the_service_still_reported_at(self, evaluated_at: datetime) -> bool:
         """Whether the last minute that was over and reported at `evaluated_at` wholly
         followed the change and is among those any look read.
 
@@ -486,13 +486,13 @@ class ByTheRule:
 
         return the_minute(the_last_one_began) in self.the_minutes_read_since_the_change
 
-    def after_the_rule_went_unread(self,
-                                   asked_at: datetime,
-                                   buckets: list[MetricBucket],
-                                   failing_more_for: int,
-                                   *,
-                                   what_was_asked: str,
-                                   because: str) -> Settled | None:
+    def _after_the_rule_went_unread(self,
+                                    asked_at: datetime,
+                                    buckets: list[MetricBucket],
+                                    failing_more_for: int,
+                                    *,
+                                    what_was_asked: str,
+                                    because: str) -> Settled | None:
         """What one look settles that learned nothing from the rule of the service -
         the read failed, or the rule measured nothing of it, `what_was_asked` and
         `because` saying which: a verdict, or `None` while a look is still owed."""
@@ -535,7 +535,7 @@ class ByTheRule:
         if not self.wait.a_look_is_still_owed_at(asked_at):
             # Asked first: a rule that answered since the deadline was read, and the
             # read that failed last is not what was missing.
-            settled = self.settled_by_the_rules_last_answer()
+            settled = self._settled_by_the_rules_last_answer()
 
             if settled is not None:
                 return settled
