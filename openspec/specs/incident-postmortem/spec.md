@@ -241,7 +241,9 @@ checklist recording what the checks found it fell short of; the grounding
 judge's flags on the answer kept SHALL be logged, and said in the review as
 doubts for a person to settle, never as faults the checks found. Where the judge
 was asked to read the answer kept and did not answer, the review SHALL say so and
-SHALL NOT mark the analysis complete. Where the asking stopped short after the
+SHALL NOT mark the analysis complete. Where the answer kept still has faults the
+checks found, the judge is never asked to read it, and the review SHALL say so.
+Where the asking stopped short after the
 judge flagged the answer kept, the review SHALL name each claim it flagged. A kept
 answer whose causal chain has four or more steps SHALL be put to the model once
 more for the order of its steps, and nothing else - save where
@@ -261,6 +263,12 @@ where it is read stay separate concerns.
 - **WHEN** the grounding judge asked to read it does not answer
 - **THEN** the document is written, the analysis is left for a person rather
   than marked complete, and the review says the judge did not answer
+
+#### Scenario: An answer kept with faults says no judge read it
+- **GIVEN** an answer the checks still find a fault in, kept as the last
+- **WHEN** the review of the document is written
+- **THEN** the analysis is not met, and the review says the judge was not asked
+  to read an answer with faults
 
 #### Scenario: A flagged claim never corrected is named where the asking stopped
 - **GIVEN** an answer the grounding judge flagged a claim of

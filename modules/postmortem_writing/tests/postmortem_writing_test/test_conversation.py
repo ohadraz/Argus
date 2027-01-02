@@ -99,6 +99,7 @@ from postmortem_writing.conversation import (
     WRITE_UP_SCOPE,
     Answered,
     AskingStopped,
+    NotJudged,
     answer_worth_writing,
 )
 from postmortem_writing.evidence import IncidentEvidence
@@ -2736,7 +2737,7 @@ def test_an_answer_kept_whose_judge_did_not_answer_says_so_whichever_answer_it_i
             all_of(
                 _answered_with(ROOT_CAUSE_FIELD, A_GROUNDED_ROOT_CAUSE),
                 _found_no_fault(),
-                _doubting_exactly(None)
+                _doubting_exactly(NotJudged.DID_NOT_ANSWER)
             )
         )
 
@@ -2750,10 +2751,11 @@ def test_an_answer_kept_whose_judge_did_not_answer_says_so_whichever_answer_it_i
                   an_answer_titled_in_two_sentences()],
                  [[A_FLAG_ON_THE_CLAIM]], id="the-third")
 ])
-def test_an_answer_kept_with_faults_says_nothing_of_a_judge_never_asked_of_it(
+def test_an_answer_kept_with_faults_says_its_judge_was_never_asked(
         answers: list[dict[str, Any]], flags: list[list[FlaggedClaim] | None]) -> None:
-    # Its faults say what is wrong with it. That no judge read it is by design,
-    # and is not a judge that did not answer.
+    # Handed on as nothing to doubt, it would read as an answer held against the
+    # record. That no judge read it is by design, and is not a judge that did not
+    # answer.
     Scenario() \
         .given(
             a_model := a_model_answering_in_turn(*answers),
@@ -2766,7 +2768,7 @@ def test_an_answer_kept_with_faults_says_nothing_of_a_judge_never_asked_of_it(
         .then(
             all_of(
                 _kept_faults(at_least=1),
-                _doubting_exactly([]),
+                _doubting_exactly(NotJudged.NOT_ASKED),
                 _not_asked_for_doubts(a_grounding)
             )
         )
@@ -2833,9 +2835,10 @@ def test_a_claim_flagged_when_the_asking_stopped_is_quoted_with_its_figure_writt
 
 
 @pytest.mark.unit
-def test_an_answer_with_faults_kept_when_the_asking_stopped_carries_no_doubt() -> None:
-    # The checks refused it, so no judge read it, and the judge's silence is
-    # not said of it either.
+def test_an_answer_with_faults_kept_when_the_asking_stopped_says_its_judge_was_never_asked(
+        ) -> None:
+    # The checks refused it, so no judge read it - and the judge is not said to
+    # have been silent on it either.
     Scenario() \
         .given(
             a_model := _a_model_answering_then(an_answer_titled_in_two_sentences(),
@@ -2850,7 +2853,7 @@ def test_an_answer_with_faults_kept_when_the_asking_stopped_carries_no_doubt() -
             all_of(
                 _kept_faults(at_least=1),
                 _stopped_as(AskingStopped.DID_NOT_ANSWER),
-                _doubting_exactly([])
+                _doubting_exactly(NotJudged.NOT_ASKED)
             )
         )
 
@@ -3238,11 +3241,12 @@ def _its_doubts_were_said_once_in(grounding: AGrounding, logger: str,
     return assertion
 
 
-def _doubting_exactly(expected: list[FlaggedClaim] | None) -> Assertion[Reading]:
-    """That the answer kept carries exactly these doubts, apart from its faults -
-    `None`, that its judge did not answer."""
+def _doubting_exactly(expected: list[FlaggedClaim] | NotJudged) -> Assertion[Reading]:
+    """That the answer kept carries exactly these doubts, apart from its faults - or
+    why no judge read it."""
     def assertion(reading: Reading) -> bool:
-        doubts = None if reading.doubts is None else list(reading.doubts)
+        doubts = (reading.doubts if isinstance(reading.doubts, NotJudged)
+                  else list(reading.doubts))
 
         if doubts != expected:
             raise AssertionError(

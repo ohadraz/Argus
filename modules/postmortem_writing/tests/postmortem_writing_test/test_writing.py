@@ -69,7 +69,12 @@ from postmortem_writing.citations import (
     the_changes_labelled,
     the_deployment_changes_labelled,
 )
-from postmortem_writing.conversation import Answered, AskingStopped, answer_worth_writing
+from postmortem_writing.conversation import (
+    Answered,
+    AskingStopped,
+    NotJudged,
+    answer_worth_writing,
+)
 from postmortem_writing.detection_lesson import the_detection_lesson
 from postmortem_writing.estimate import DemandLevels, LatencyLevels, LoadLevels
 from postmortem_writing.log_groups import grouped
@@ -562,14 +567,16 @@ def test_the_review_is_handed_what_the_judge_doubts_apart_from_the_faults() -> N
 
 
 @pytest.mark.unit
-def test_the_review_is_told_where_the_judge_did_not_answer() -> None:
+@pytest.mark.parametrize("not_judged", list(NotJudged))
+def test_the_review_is_told_why_no_judge_read_the_answer(not_judged: NotJudged) -> None:
     # Handed on as it is, and never as an empty list, which the review reads as
     # an answer read and nothing doubted.
     a_reviewer = _reviewing_that_returns([])
 
     Scenario() \
         .given(
-            an_answer_nobody_judged := _asking_that_answers(a_submitted_answer(), doubts=None)
+            an_answer_nobody_judged := _asking_that_answers(a_submitted_answer(),
+                                                            doubts=not_judged)
         ) \
         .when(
             lambda: write_postmortem(an_evidence_bundle(),
@@ -583,7 +590,7 @@ def test_the_review_is_told_where_the_judge_did_not_answer() -> None:
                                      **asked_as_usual())
         ) \
         .then(
-            _reviewed_doubting(a_reviewer, None)
+            _reviewed_doubting(a_reviewer, not_judged)
         )
 
 
@@ -2218,7 +2225,7 @@ def _reports_the_readings(deploys: ChannelReading, flags: ChannelReading,
 def _asking_that_answers(answer: SubmittedPostmortem,
                          faults: list[str] | None = None,
                          stopped: AskingStopped | None = None,
-                         doubts: Sequence[FlaggedClaim] | None = ()) -> MagicMock:
+                         doubts: Sequence[FlaggedClaim] | NotJudged = ()) -> MagicMock:
     asking = create_autospec(answer_worth_writing)
     asking.return_value = Answered(answer, faults if faults is not None else [], stopped,
                                    doubts)
@@ -2337,9 +2344,10 @@ def _reviewed_as_written(reviewing: MagicMock,
 
 
 def _reviewed_doubting(reviewing: MagicMock,
-                       doubts: list[FlaggedClaim] | None) -> Assertion[PostmortemDocument]:
-    """The review was handed exactly these flags as the judge's doubts - `None`,
-    that the judge did not answer."""
+                       doubts: list[FlaggedClaim] | NotJudged
+                       ) -> Assertion[PostmortemDocument]:
+    """The review was handed exactly these flags as the judge's doubts, or why no
+    judge read the answer."""
     def assertion(dont_care_document: PostmortemDocument) -> bool:
         told = reviewing.call_args.kwargs["doubts"]
 

@@ -47,7 +47,12 @@ from postmortem_writing.citations import (
     the_files_as_they_ran_labelled,
     the_uses_outside_labelled,
 )
-from postmortem_writing.conversation import Answered, AskingStopped, answer_worth_writing
+from postmortem_writing.conversation import (
+    Answered,
+    AskingStopped,
+    NotJudged,
+    answer_worth_writing,
+)
 from postmortem_writing.detection_lesson import the_detection_lesson
 from postmortem_writing.effort import minutes_by_title
 from postmortem_writing.evidence import IncidentEvidence
@@ -122,7 +127,7 @@ class Review(Protocol):
                  reaches_a_cause: bool,
                  rests_on_an_unrun_reading: bool | None,
                  stopped: AskingStopped | None,
-                 doubts: Sequence[FlaggedClaim] | None) -> list[ReviewCriterion]: ...
+                 doubts: Sequence[FlaggedClaim] | NotJudged) -> list[ReviewCriterion]: ...
 
 
 def write_postmortem(evidence: IncidentEvidence,

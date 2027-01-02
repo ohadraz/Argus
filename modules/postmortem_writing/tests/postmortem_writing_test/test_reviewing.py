@@ -53,7 +53,7 @@ from postmortem_contract import (
     WhatBecame,
 )
 from postmortem_writing.answer import CAUSAL_CHAIN_FIELD, ROOT_CAUSE_FIELD, WENT_WRONG_FIELD
-from postmortem_writing.conversation import AskingStopped
+from postmortem_writing.conversation import AskingStopped, NotJudged
 from postmortem_writing.reviewing import (
     ANALYSIS_COMPLETE,
     IMPACT_ASSESSED,
@@ -80,6 +80,9 @@ SOME_FAULT = "the step [the divisor was zero] cites no evidence"
 # How the review says the grounding judge did not answer.
 THE_JUDGE_DID_NOT_ANSWER = ("the second model that checks this document's claims against "
                             "the incident's record did not answer")
+# And how it says the judge was never asked, the checks having refused the answer.
+THE_JUDGE_WAS_NOT_ASKED = ("the second model that checks this document's claims against "
+                           "the incident's record was not asked to read an answer with faults")
 
 # How long a stretch lasted, wherever nothing reads it.
 DONT_CARE_DURATION = timedelta(minutes=6)
@@ -546,7 +549,8 @@ def test_an_analysis_its_judge_never_read_is_left_for_a_person_saying_so() -> No
             a_complete_document := _a_document()
         ) \
         .when(
-            lambda: review_of(a_complete_document, faults=[], reaches_a_cause=True, doubts=None)
+            lambda: review_of(a_complete_document, faults=[], reaches_a_cause=True,
+                              doubts=NotJudged.DID_NOT_ANSWER)
         ) \
         .then(
             all_of(
@@ -558,19 +562,24 @@ def test_an_analysis_its_judge_never_read_is_left_for_a_person_saying_so() -> No
 
 
 @pytest.mark.unit
-def test_an_analysis_already_short_whose_judge_did_not_answer_stays_short_saying_both() -> None:
+@pytest.mark.parametrize(("not_judged", "said"), [
+    pytest.param(NotJudged.DID_NOT_ANSWER, THE_JUDGE_DID_NOT_ANSWER, id="did-not-answer"),
+    pytest.param(NotJudged.NOT_ASKED, THE_JUDGE_WAS_NOT_ASKED, id="not-asked")
+])
+def test_an_analysis_already_short_that_no_judge_read_stays_short_saying_both(
+        not_judged: NotJudged, said: str) -> None:
+    # Which of the two, since a judge that was never asked has nothing wrong with it.
     Scenario() \
         .given(
             a_complete_document := _a_document()
         ) \
         .when(
             lambda: review_of(a_complete_document, faults=[SOME_FAULT], reaches_a_cause=True,
-                              doubts=None)
+                              doubts=not_judged)
         ) \
         .then(
             _says_because(ANALYSIS_COMPLETE, met=False,
-                          because="the answer still had faults the checks found; "
-                                  f"{THE_JUDGE_DID_NOT_ANSWER}")
+                          because=f"the answer still had faults the checks found; {said}")
         )
 
 

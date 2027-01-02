@@ -152,20 +152,29 @@ class AskingStopped(StrEnum):
     REJECTED = "rejected"
 
 
+class NotJudged(StrEnum):
+    """Why the grounding judge read nothing of the answer kept: it was asked and did
+    not answer, or was not asked, the checks having found faults in the answer already.
+    Neither is an answer read with nothing to doubt."""
+
+    DID_NOT_ANSWER = "did_not_answer"
+    NOT_ASKED = "not_asked"
+
+
 class Answered(NamedTuple):
     """The answer kept, what the checks still found wrong with it, why the
     asking stopped where it stopped short, and what the grounding judge still
     doubts in it - each apart from the faults, since the review says each in
     words of its own, and a doubt is for a person to settle, never a fault the
-    checks found. `doubts` is `None` where the judge was asked to read this
-    answer and did not answer: nobody read it, which is not nothing to doubt.
+    checks found. `doubts` is a `NotJudged` where no judge read this answer,
+    which is not nothing to doubt.
     Where the asking stopped before a claim it flagged could be corrected, the
     claim is a doubt too: it is in the answer kept."""
 
     answer: SubmittedPostmortem
     faults: list[str]
     stopped: AskingStopped | None = None
-    doubts: Sequence[FlaggedClaim] | None = ()
+    doubts: Sequence[FlaggedClaim] | NotJudged = ()
 
 
 def answer_worth_writing(llm: LLMClient,
@@ -198,7 +207,8 @@ def answer_worth_writing(llm: LLMClient,
     reason and returned apart from the faults, for the review to leave to a
     person - nothing has measured how often the judge is right. A judge that
     did not answer sends nothing back, and the answer is kept with that said to
-    the review (`Answered.doubts`).
+    the review (`Answered.doubts`). So is an answer kept with faults, which the judge
+    was never asked to read.
 
     `grounding_for` is how the judge is called on: a seam, so this module's suite
     holds what the judge is handed and when, and leaves the grounding to its own.
@@ -289,36 +299,36 @@ def answer_worth_writing(llm: LLMClient,
 def _judged(read: _Reading,
             grounding: Flagging,
             *,
-            may_be_sent_back: bool) -> tuple[list[FlaggedClaim] | None, dict[str, list[str]]]:
+            may_be_sent_back: bool) -> tuple[list[FlaggedClaim] | NotJudged, dict[str, list[str]]]:
     """What the grounding judge flags in an answer, and every fault the answer is
     found with, by the check that found it.
 
     Asked only of an answer the checks pass. What it flags is a fault while it may
-    still be sent back, and after that a doubt, for the review. The flags are `None`
-    where it did not answer, which is for the review to say."""
+    still be sent back, and after that a doubt, for the review. Where it read nothing,
+    why stands in place of its flags, which is for the review to say."""
     if read.faults:
-        return [], read.faults
+        return NotJudged.NOT_ASKED, read.faults
 
-    if not may_be_sent_back:
-        return grounding.doubts_on(read.shown, logger=logger,
-                                   logged_as="postmortem claim not grounded"), {}
+    flags = (grounding.flags_on(read.shown) if may_be_sent_back
+             else grounding.doubts_on(read.shown, logger=logger,
+                                      logged_as="postmortem claim not grounded"))
+    if flags is None:
+        return NotJudged.DID_NOT_ANSWER, {}
 
-    flags = grounding.flags_on(read.shown)
-
-    return flags, _as_faults(flags)
+    return flags, _as_faults(flags) if may_be_sent_back else {}
 
 
-def _as_the_page_says(doubts: list[FlaggedClaim] | None,
+def _as_the_page_says(doubts: list[FlaggedClaim] | NotJudged,
                       figures: dict[str, Figure],
-                      off_the_page: date | None) -> list[FlaggedClaim] | None:
+                      off_the_page: date | None) -> list[FlaggedClaim] | NotJudged:
     """Each doubt's quote with the figures it names written in, as the page
     says its sentence: the judge quotes the answer as it reads it, placeholders
     kept, and a reader of the review shown `{Gbac1.7}` cannot find the sentence
     on the page. A quote from the two sentences the summary carries is written
     as the summary says them, each instant dated against `off_the_page`, where
-    it needs one. `None`, a judge that did not answer, stays `None`."""
-    if doubts is None:
-        return None
+    it needs one. An answer no judge read has none to say, and stays as it is."""
+    if isinstance(doubts, NotJudged):
+        return doubts
 
     in_the_summary = {CAUSE_IN_PLAIN_WORDS_FIELD, STILL_AT_RISK_FIELD}
 
@@ -382,9 +392,9 @@ def _the_grounding(grounding_for: GroundingFor, judge: LLMClient, given: Given) 
     return grounding_for(judge, given.shown, given.labels | given.timeline_rows, WRITE_UP_SCOPE)
 
 
-def _as_faults(flags: list[FlaggedClaim] | None) -> dict[str, list[str]]:
+def _as_faults(flags: list[FlaggedClaim]) -> dict[str, list[str]]:
     """The judge's flags on an answer, as faults filed under the grounding
-    check - or none, where it raised none or did not answer."""
+    check - or none, where it raised none."""
     return {_GROUNDING: faults_of(flags)} if flags else {}
 
 
