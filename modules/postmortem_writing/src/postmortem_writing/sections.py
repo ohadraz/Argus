@@ -38,6 +38,7 @@ from investigation_contract import ChannelReading
 from mitigation_contract import ActionProgress, Verdict
 from narration import (
     A_PERSON,
+    ARGUS,
     THE_PARTS_OF_ARGUS,
     as_a_clause,
     said_as_a_state,
@@ -85,10 +86,6 @@ from postmortem_writing.labels import (
 from postmortem_writing.log_groups import labels_reaching_into
 from postmortem_writing.log_reach import the_last_minute_logged_inside
 from postmortem_writing.measuring import Measurements
-
-# Who took every action in the record. Only Argus's own actions are recorded as
-# taken; a person's resolution ends the incident, but is no action of record.
-TAKEN_BY = "Argus"
 
 # What a refusal to act came to, in the resolution's outcome column - and an
 # action a person's ending stopped before it was done.
@@ -614,7 +611,7 @@ def resolution_of(evidence: IncidentEvidence) -> list[ResolutionStep]:
     taken = [
         ResolutionStep(at=action.taken_at,
                        action=action.action,
-                       by=TAKEN_BY,
+                       by=ARGUS,
                        has_a_way_back=action.has_a_way_back,
                        outcome=(f"{what_it_came_to(action.verdict, action.progress)}, "
                                 f"{action.standing}"),
@@ -630,7 +627,7 @@ def resolution_of(evidence: IncidentEvidence) -> list[ResolutionStep]:
     declined = [
         ResolutionStep(at=evidence.timeline[refused.line].at,
                        action=said_of_a_line(evidence.timeline[refused.line]),
-                       by=TAKEN_BY,
+                       by=ARGUS,
                        has_a_way_back=False,
                        outcome=NOT_TAKEN,
                        came_to=NOT_TAKEN,
@@ -846,7 +843,7 @@ def record_action_items_of(evidence: IncidentEvidence,
                   else ActionItemType.MITIGATE)
     unproposed = the_unproposed_fix_item(evidence)
     implied = [
-        *(_an_item(ActionItemType.MITIGATE, action.action, owner=TAKEN_BY,
+        *(_an_item(ActionItemType.MITIGATE, action.action, owner=ARGUS,
                    status=ActionItemStatus.DONE)
           for action in evidence.actions if action.verdict == Verdict.CONFIRMED),
         *([_an_item(the_fix_is, REVIEW_THE_FIX, tracking=evidence.pull_request.url)]

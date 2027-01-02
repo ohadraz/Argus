@@ -18,6 +18,7 @@ from core.stored import known
 from evidence_contract import ChangeKind
 from fix_contract import OpenedPullRequest
 from incident_events import THE_CLAIM_WAS_NOT_IN_THE_WINDOW
+from narration import ARGUS
 from postmortem_contract import (
     ActionItemStatus,
     ImpactExtent,
@@ -284,7 +285,7 @@ def _who_was_first_told(postmortem: Postmortem) -> Line | None:
     if told is None:
         return None
 
-    return Line(runs=(Run(text=f"{_ARGUS} posted in {told.platform}, "),
+    return Line(runs=(Run(text=f"{ARGUS} posted in {told.platform}, "),
                       Run.a_moment(told.at)))
 
 
@@ -311,10 +312,10 @@ def _who_ended_it(postmortem: Postmortem,
         return Line(runs=tuple(runs)), resolution.by
 
     if postmortem.disproven_at is not None:
-        return Line(runs=(Run(text=_ARGUS),
+        return Line(runs=(Run(text=ARGUS),
                           Run(text=": closed it as disproven, "),
                           Run.a_moment(postmortem.disproven_at),
-                          Run(text=f" - {THE_CLAIM_WAS_NOT_IN_THE_WINDOW}"))), _ARGUS
+                          Run(text=f" - {THE_CLAIM_WAS_NOT_IN_THE_WINDOW}"))), ARGUS
 
     last = next((step for step in reversed(postmortem.resolution) if step.refused is None),
                 None)
@@ -323,10 +324,10 @@ def _who_ended_it(postmortem: Postmortem,
     before = [ending.at for ending in (last, escalation) if ending is not None]
     if (postmortem.recommended_action and refused is not None
             and all(refused.at > at for at in before)):
-        return _the_recommendation(postmortem.recommended_action, refused.at), _ARGUS
+        return _the_recommendation(postmortem.recommended_action, refused.at), ARGUS
 
     if escalation is not None and (last is None or escalation.at > last.at):
-        return _the_escalation(escalation, postmortem.pull_request), _ARGUS
+        return _the_escalation(escalation, postmortem.pull_request), ARGUS
 
     if last is not None:
         action = as_a_sentence_goes_on(last.action)
@@ -340,7 +341,7 @@ def _who_ended_it(postmortem: Postmortem,
 def _the_escalation(escalation: Escalation, fix: OpenedPullRequest | None) -> Line:
     """Argus handing the incident to a person, when, and what it left them: the
     fix it proposed, where there is one, else the reason it gave."""
-    runs = [Run(text=_ARGUS), Run(text=": escalated to a person, "), Run.a_moment(escalation.at)]
+    runs = [Run(text=ARGUS), Run(text=": escalated to a person, "), Run.a_moment(escalation.at)]
     if fix is not None:
         runs += [Run(text=" - "),
                  Run.a_pull_request(fix).linked_to(fix.url),
@@ -354,12 +355,8 @@ def _the_escalation(escalation: Escalation, fix: OpenedPullRequest | None) -> Li
 def _the_recommendation(action: str, at: datetime) -> Line:
     """Argus handing the incident to a person with the move it worked out and
     declined to make, and when."""
-    return Line(runs=(Run(text=_ARGUS), Run(text=": recommended to a person, "),
+    return Line(runs=(Run(text=ARGUS), Run(text=": recommended to a person, "),
                       Run.a_moment(at), Run(text=f" - {as_a_sentence_goes_on(action)}")))
-
-
-# Who ends an incident by escalating it, or by recommending what to do.
-_ARGUS: Final = "Argus"
 
 
 def _reviewed(postmortem: Postmortem) -> bool:

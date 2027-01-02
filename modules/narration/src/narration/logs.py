@@ -10,6 +10,7 @@ never labelled is still one Argus read.
 from __future__ import annotations
 
 from collections.abc import Iterable, Sequence
+from typing import Final
 
 from core import to_iso
 from evidence_contract import DatedEntry
@@ -30,6 +31,9 @@ _LEVEL_IS_WITHIN_THE_FIRST = 2
 
 _PLAIN = "plain"
 
+# How much of a stamp, 2026-10-11T14:03:09Z, says which minute it is.
+_UP_TO_THE_MINUTE: Final = len("2026-10-11T14:03")
+
 
 class LogLine(BaseModel):
     """One log entry as it was read, split into the columns a table shows.
@@ -45,6 +49,12 @@ class LogLine(BaseModel):
     stamp: str
     when: str
     message: str
+
+    @property
+    def minute(self) -> str:
+        """The stamp up to the minute, which a row is linked to by: the granularity a
+        finding cites and a reader reads at."""
+        return self.stamp[:_UP_TO_THE_MINUTE]
 
 
 def a_log_line(entry: DatedEntry) -> LogLine:
@@ -95,9 +105,5 @@ def what_narrowed_reads_leave_out(texts: Sequence[str]) -> str:
 
 
 def the_minutes_logged(logs: Iterable[LogLine]) -> list[str]:
-    """Every minute the page holds log lines for, so a link lands on a row.
-
-    A log line's stamp is to the second; the anchor is the minute, because that
-    is the granularity a finding cites and the granularity a reader reads at.
-    """
-    return sorted({log.stamp[:16] for log in logs})
+    """Every minute the page holds log lines for, so a link lands on a row."""
+    return sorted({log.minute for log in logs})

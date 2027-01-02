@@ -59,9 +59,10 @@ from narration.showing import (
     the_revisions,
     the_short_forms,
 )
-from narration.voices import A_PERSON, CODEFIX, THE_PARTS_OF_ARGUS
+from narration.voices import A_PERSON, ARGUS, CODEFIX, THE_PARTS_OF_ARGUS
 
 __all__ = [
+    "ARGUS",
     "A_PERSON",
     "ArgusAddressSettings",
     "BucketRow",

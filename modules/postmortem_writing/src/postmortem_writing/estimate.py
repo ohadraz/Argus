@@ -118,7 +118,7 @@ class ErrorRates(BaseModel):
         if self.passed_its_ceiling_within_its_noise:
             return False
 
-        return self._beyond(self.while_broken, self.usual_ceiling)
+        return self._beyond_the_calm(self.while_broken, self.usual_ceiling)
 
     @property
     def passed_its_ceiling_within_its_noise(self) -> bool:
@@ -126,7 +126,7 @@ class ErrorRates(BaseModel):
         long go on their own, with no more requests failed than chance explains -
         the one case the count turns: a stretch no higher than the calm's stays
         that, and one nobody can say of stays unsaid."""
-        return (self._beyond(self.while_broken, self.usual_ceiling) is True
+        return (self._beyond_the_calm(self.while_broken, self.usual_ceiling) is True
                 and self.within_its_own_noise)
 
     @property
@@ -134,11 +134,12 @@ class ErrorRates(BaseModel):
         """Whether the broken stretch's worst minute went higher than the worst
         minutes of stretches as long go on their own - `None` where nobody can
         say how high that is."""
-        return self._beyond(self.at_its_worst, self.usual_worst)
+        return self._beyond_the_calm(self.at_its_worst, self.usual_worst)
 
-    def _beyond(self, level: float, usual: float | None) -> bool | None:
-        """Whether `level` went higher than `usual`, by `_beyond`."""
-        return _beyond(level, usual, self.calm_worst)
+    def _beyond_the_calm(self, level: float, usual: float | None) -> bool | None:
+        """Whether `level` went higher than `usual`, by `_went_higher_than`, given this
+        calm's worst minute."""
+        return _went_higher_than(level, usual, self.calm_worst)
 
     @property
     def rose(self) -> bool | None:
@@ -259,7 +260,7 @@ def _how_high_alone(calm: list[float], length: int) -> _HowHighAlone:
     )
 
 
-def _beyond(level: float, usual: float | None, calm_worst: float | None) -> bool | None:
+def _went_higher_than(level: float, usual: float | None, calm_worst: float | None) -> bool | None:
     """Whether `level` went higher than `usual`, the 95th percentile of
     stretches as long - or, where the calm held too few of those, than its
     worst minute, which none of them passed. At or below that, nobody can
@@ -481,8 +482,9 @@ def latency_over(buckets: list[MetricBucket],
         while_broken = [float(reading(bucket)) for bucket in sides.broken]
         calm = [float(reading(bucket)) for bucket in sides.calm]
         baseline = _mean([float(reading(bucket)) for bucket in sides.the_hour])
-        departed = (all(_beyond(_mean(while_broken),
-                                _how_high_alone(calm, length).ceiling, max(calm)) is True
+        departed = (all(_went_higher_than(_mean(while_broken),
+                                          _how_high_alone(calm, length).ceiling,
+                                          max(calm)) is True
                         for length in (len(while_broken), 1))
                     and not is_within_its_own_noise(_mean(while_broken) - baseline, calm))
 

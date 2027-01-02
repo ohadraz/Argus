@@ -21,17 +21,13 @@ from typing import Final
 
 from core.stored import known
 from fix_contract import OpenedPullRequest
+from narration import ARGUS
 from postmortem_contract import NOT_JUDGED, PostmortemDocument, ResolutionStep
 from wording import as_a_sentence_goes_on
 
 from postmortem_rendering.action_items import the_action_items
 from postmortem_rendering.actions_taken import StepRow, the_actions_taken
 from postmortem_rendering.resolution import ReportedResolution
-
-# Who proposes a fix and whose verdict an action waits on, as the synopsis's
-# reader knows it: Code-Fix and Mitigation are Argus's agents, and the list
-# names Argus wherever Argus acted or judged.
-_ARGUS: Final = "Argus"
 
 # A refused candidate, where its label stood in the refusal's words.
 _A_SUSPECTED_CAUSE: Final = "a suspected cause"
@@ -80,7 +76,7 @@ def _the_line_of(step: ResolutionStep,
     outcome = row.outcome_in_the_table
     if step.came_to == NOT_JUDGED:
         why = f" ({resolution.by} resolved it first)" if resolution is not None else ""
-        outcome = f"{NOT_JUDGED} by {_ARGUS}{why}{row.after_came_to}"
+        outcome = f"{NOT_JUDGED} by {ARGUS}{why}{row.after_came_to}"
 
     return f"{row.by}: {as_a_sentence_goes_on(_the_action_unlabelled(step))} - {outcome}"
 
@@ -94,7 +90,7 @@ def _the_recommending_refusal(step: ResolutionStep, recommended: str) -> str:
 
 def _the_fix_s(pull_request: OpenedPullRequest, fix: StepRow) -> str:
     """The draft fix, proposed by Argus, and what it came to."""
-    return f"{_ARGUS}: proposed a fix, {pull_request.name} - {fix.outcome_in_the_table}"
+    return f"{ARGUS}: proposed a fix, {pull_request.name} - {fix.outcome_in_the_table}"
 
 
 def _the_action_unlabelled(step: ResolutionStep) -> str:

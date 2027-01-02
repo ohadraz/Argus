@@ -12,8 +12,9 @@ from typing import Final
 
 # Who a reader sees on each line. The orchestrator narrates as Argus itself,
 # because from outside "the orchestrator called in the Investigator" is one
-# system talking about its own internals - what happened is that Argus did.
-ARGUS = "Argus"
+# system talking about its own internals - what happened is that Argus did. Public
+# because the postmortem names whoever acted as the timeline names them.
+ARGUS: Final = "Argus"
 INVESTIGATOR = "Investigator Agent"
 
 MITIGATION = "Mitigator"
