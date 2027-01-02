@@ -223,98 +223,24 @@ class Mitigator:
              waiting_on: IncidentWaitedOn,
              change_made: ChangeMade,
              put_back_owed: PutBackOwed) -> Outcome:
-        """Performs the admitted action and answers with what the service then
-        did (spec §7.3).
+        """Performs the admitted action, unless the incident is no longer wanted, and answers
+        with what the service then did (spec §7.3). What follows the write is `watch`'s.
 
-        `admitted` rather than an action, and that is the whole of §13's gate as
-        far as this method is concerned. Only `mitigation.autonomy.admit` builds
-        one, so an action reaching the write here was put to the declared set and
-        to the estate's register first - by whoever called, however they came to
-        call. A bare `Action` does not type-check, and an `Admitted` nobody
-        admitted cannot be built.
+        An action not taken is never `REFUTED`, since nothing was tried. `NOT_ATTEMPTED` and
+        `PLATFORM_UNREACHABLE` let the walk go on, and any other failure is `ESCALATED`,
+        somebody's change since the plan among them. Two are raised: `OutcomeUnknown`, where
+        nobody can say whether the change was made, and `WriteTierUnreachable` where there is a
+        plan, since nothing was sent and a later try can ask after the claim.
 
-        Four things happen in order, and the order is the point. The action is
-        performed, which is the only moment production state changes. The change
-        is waited for, because a platform that has accepted one is not a service
-        that is serving it. The service is then re-read until a minute that began
-        *after* the change was in force can be judged - the newest bucket covers
-        the minute in progress, aggregated over seconds that are mostly
-        pre-change, so a verdict read off it describes the incident rather than
-        the mitigation. And a refuted action is put back, where there is anything
-        to put back.
+        `plan` is what the claim carries and the write compares the estate with, `None` for an
+        action with nothing to plan. `acted_from` is when the claim was written, the latest
+        moment known to come before the write: dated by the answer, the minutes the change
+        brought back could count as minutes from before it.
 
-        Which action is performed is the only thing that differs between kinds.
-        The waiting and the judging are identical, and deliberately so: a restart
-        and a flag revert are answered by the same question - did the service
-        leave the incident's level - asked of the same numbers by the same rule.
-
-        The verdict rests on the same departure rule that located the onset, so
-        Mitigation and the Investigator cannot disagree about whether a given
-        minute was healthy - two parts of Argus that could would be two
-        incidents.
-
-        An action that could not be taken at all is never `REFUTED`: nothing was
-        changed, so there is nothing to judge and nothing to undo, and a verdict
-        here would describe an experiment that never ran. Which of the others
-        it is depends on *why* it could not be taken, and the difference decides
-        whether the walk goes on. A tier that answered that the action has nowhere
-        left to go is `NOT_ATTEMPTED`, and one whose platform did not answer is
-        `PLATFORM_UNREACHABLE`: after either, the walk moves to its next candidate,
-        since neither is a reason to wake somebody. Any other failure, such as a tier
-        that refused after it had changed something, is `ESCALATED`: nobody can say
-        what state production is in.
-
-        A write tier that was not there raises `WriteTierUnreachable` where there is a
-        plan: nothing was sent, and a later try of the run asks after the claim and
-        takes the action. With no plan it is `ESCALATED` too, known to have left
-        nothing.
-
-        A write sent and never answered, which the transport would not ask again
-        (`OutcomeUnknown`), is none of these: nothing can say whether the change
-        was made, and every verdict says something about it. It is raised, before
-        anything is told as made, for the walk to record that nobody can say.
-
-        Asked once more whether anybody still wants it, immediately before the
-        write. The walk asked before its step began, and between that and here
-        sit a claim, two publishes and on a resumed run a provider read - long
-        enough for a person to have said stop. Applying it anyway would change
-        the world after they did, and leave behind something for the withdrawal
-        to put back.
-
-        `change_made` is told once the write has landed, before the wait, with the
-        descriptor the tier returned. Never where an attempt ends before its write,
-        whatever ended it: nothing was made, and told otherwise a caller records a
-        candidate as tried that never was. What a caller does with it is the caller's -
-        this does not guard it, since whether a failure to record may be survived is the
-        recorder's judgement and not the Mitigator's.
-
-        `put_back_owed` is told once the wait has refuted a change that left
-        something to put back, with what the wait found, before the put-back -
-        see `watch`, which is this from the moment the write landed. Unguarded
-        for `change_made`'s reason.
-
-        `plan` is the change the method of that name worked out and the claim
-        carries, which the write compares the estate with before it changes
-        anything - `None` for an action with nothing to plan, a restart or a
-        discard. Required, `None` included, because an action taken on a plan
-        nobody chose would be compared against a state nothing wrote down. A
-        write that finds somebody else has changed the service since the plan
-        escalates without a verdict: somebody is acting on it now, and Argus
-        hands it to a person rather than act beside them. Where this claim's own
-        change had landed before they did - an earlier asking whose answer was
-        lost - it was performed, and is told as made, but neither watched nor put
-        back: what the service does now is no longer Argus's change alone to
-        answer for.
-
-        `acted_from` is when the action's claim was written - after the plan's
-        read and before the write, so the latest moment known to come before the
-        write was sent, on the walk's own clock as the arrival and the deadlines
-        are - and is where the minutes asked whether the incident was ever
-        watched end. Not the moment the write answered: the call can straddle a
-        minute, and a service that restores its rows from its own minute of the
-        change would have them counted as before it. Required, because a caller
-        that forgot it would have the answer's moment stand in for it, and a
-        blind spot refuted by the very rows it brought back.
+        `change_made` is told once the change is made, before the wait, and never for one that
+        was not. `put_back_owed` is told once a change that left something to put back is
+        refuted, before the put-back. Neither is guarded here: whether a failure to record may
+        be survived is the recorder's judgement.
         """
         # The type says so already; this says so to a caller nothing type-checked,
         # before anything is written.

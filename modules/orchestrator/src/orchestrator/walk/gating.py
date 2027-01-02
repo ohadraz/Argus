@@ -324,73 +324,14 @@ def _why_the_action_cannot_proceed(action: Action | None,
                                    ) -> Refusal | None:
     """Which refusal this is, or `None` when there is none to give.
 
-    The rejections reach their statuses for different reasons, and a human reading the
-    incident needs to know which: a kind of failure Argus takes nothing for and why, a
-    change the candidate named that the record does not hold, one that several recorded
-    deploys made, a flag somebody has already put back, a record nobody could read,
-    nothing to do about a cause that does have an answer, something to do that nobody
-    pre-authorised, or something aimed at a service Argus may not touch. Answered as the value, so
-    that the sentence a reader sees is derived from it in one place rather than written
-    here and matched on somewhere else.
+    Asked in the order the questions narrow (spec §13): what to do, where nothing was
+    proposed; whether Argus may do it, and there; whether anything could say afterwards
+    that it worked; and last, because it takes a read, whether the service has come back.
 
-    Those where no action arrived are told apart by asking again what was asked when
-    nothing was proposed, of the same candidate and the same record, which is the whole
-    reason those two are read. The answer is the policy's rather than worked out
-    locally: a gate keeping its own copy of what Argus can do is a second copy to fall
-    out of step with the first.
-
-    Should that answer be an action, which takes a worker upgraded between the two
-    steps, it is not taken: what the gate judges is what was proposed to it, and
-    nothing was.
-
-    Admission is asked of the autonomy policy rather than read off the action.
-    Nothing about an instance can put its kind in or out of the declared set,
-    and an action that could answer for its own admissibility would be one that
-    admits itself. The policy asks the kind and then where it is aimed, in the
-    order the questions narrow, and answers with whichever refused: whether Argus
-    does this sort of thing at all, then whether it may do it *there*.
-
-    The policy is a seam a test replaces, because one of its refusals cannot be
-    reached any other way: every action type Argus has is in the declared set,
-    so a kind nobody pre-authorised cannot be built. A stand-in can only refuse
-    - an admission is built by the policy alone - so replacing it never lets
-    through what the real one would stop.
-
-    Confirmability is asked after both, because it is not a question about the
-    action at all. The kind may be pre-authorised, the subject Argus's to touch,
-    and the action exactly right - and it still
-    must not be taken if nothing would say afterwards whether it worked.
-    Reporting that ahead of the others would tell somebody their register is
-    fine and their declared set is fine about an action that was neither.
-
-    It is known from two facts about the evidence, and it is still one inference
-    rather than a policy with a knob. An onset stated by the alert means the
-    metrics measured none, which means no series departed - so there is no level
-    to watch coming back down. That much has always held. What it does not settle
-    on its own is whether the channel can be watched coming back *at all*,
-    because a channel returns in two ways: a level falling, or a reading
-    existing.
-
-    So the second fact is what is known of the incident's minutes. Where they were
-    read, the channel is already saying everything it will ever say and will
-    say the same thing after the change goes back; the only thing that would
-    answer is whatever raised the alert, running again on a schedule Argus does
-    not control - days away, or never. Where none was published, the channel is
-    saying nothing yet and will say something, and its saying anything is the
-    confirmation. Where nobody could read them, Argus does not know which of
-    the two it is, and the change is left to a person with that as the reason.
-
-    An action taken with nothing to judge it would be taken, reported and never
-    judged, which is worse than one not taken because the incident looks handled.
-    An action *refused* where the readings would have returned is the same cost
-    the other way round: a change Argus could have made and confirmed within a
-    minute, left as a recommendation, on an incident that reads as handled.
-
-    Whether the service has come back is asked last, and only of an action nothing else
-    refused, because it takes a read. An investigation and each wait
-    for a verdict last minutes, and in any of them the incident may have ended. The
-    action would then be watched on a service that is well, and confirmed by a recovery
-    it had no part in.
+    The policy's answers are given as they are, never worked out here: a gate with its own
+    copy of what Argus can do would fall out of step with the first. An action found only
+    now - a worker upgraded between the two steps - is not taken: what is judged is what
+    was proposed.
     """
     if action is None:
         answered = propose_action(hypothesis, circumstances)

@@ -225,119 +225,25 @@ def take_one_run(claimed_by: str,
                  trying_again: TryingAgain,
                  claims: Claims,
                  ask_after: AskAfter) -> bool:
-    """Takes one run if there is one, walks it, and says whether it found any.
+    """Takes one run if there is one, walks it, and says whether it found any. `False` for
+    an empty queue rather than waiting on it: the waiting is the caller's.
 
-    Answers `False` for an empty queue rather than blocking on it, so the
-    waiting is the caller's to decide - a loop that sleeps, a test that does
-    not.
+    How a run ends is spec §7.1's. In short:
+    - An outage, or a row a newer Argus wrote, requeues it, up to `trying_again.attempts`
+      tries. A requeue that cannot be written is raised, and the lease ends the claim.
+    - Any other failure is written on the run and settles it, and is not raised.
+    - A run that holds a failure is put back and settled, never walked.
+    - A run taken back twice is not walked. Taken back three times, nothing is put back.
+    - A withdrawn incident is put back. A resolved one never is.
+    - Before it settles, `ask_after` asks the rules of the alerts that joined it. Where one
+      still has time to stop, the run waits in line until then, and is not walked again.
 
-    A walk that raises because the model, the database or Argus's own write server
-    could not be reached for now is requeued to be tried again, as `trying_again`
-    says. Nothing about the incident is wrong, and the same question a minute later
-    gets an answer: the run is resumed from its checkpoint by whichever claim takes
-    it next, so the incident stays where the walk had taken it and nothing it
-    changed is put back. A requeue the database is still too far away to take is raised, and the
-    run is taken back once its lease ends, as undisturbed. Its last try fails as
-    any other failure does - and the walk is told it is the last
-    (`Holding.on_its_last_try`), so that a write-up the model cannot be reached
-    for ends the write-up rather than the run.
+    `RunLost` is answered here and nowhere else, with nothing written after it. So
+    `holding` must be the one the walk's connections are fenced by: any other fences
+    nothing the walk writes.
 
-    A walk that raises because a row was written by a newer Argus is requeued
-    the same way. During an upgrade workers of both releases claim runs, and
-    the newer one reads what this one cannot. Its tries are counted too: where
-    no such worker comes - the upgrade was undone - the incident has to reach a
-    person rather than wait for ever. A put-back that meets such a row, or finds
-    Argus's own write server away, is requeued so too, and waits though its incident
-    is withdrawn.
-
-    A run whose claims keep ending with nothing settled is not taken up without
-    end: the walk may be what ends the worker, or its end may be what cannot be
-    written, and each time the step it stopped at is paid for again. Taken back
-    twice, its incident is not walked: this claim fails it as a walk that raised
-    is failed, below. Taken back a third time, the putting back may be what ends
-    the worker, so nothing is put back either, and what may still stand is said
-    instead (`say_what_may_still_stand`). A withdrawn incident is never walked,
-    so only the second holds for it. Claims are counted whatever each was doing
-    when it ended, so a run lost twice in its walk has its putting back tried once.
-    A claim that gave its run back, its worker told to stop, is not one of them.
-
-    A walk that failed is over from the moment the failure is on its run, which is
-    before anything it changed is put back: walked again after that, the walk would
-    go on from a change that is no longer there, and judge the service without it.
-    So a run claimed with a failure on it - its worker died, lost the database or the
-    write server, or met a row of a newer Argus while putting back or settling - is
-    put back and settled from there, as its incident stands by then, and never
-    walked. Where the failure cannot be written, nothing is put back: the run is
-    taken back once its lease ends, and walked with its changes still in place.
-
-    Any other walk that raises settles the run as failed and does not re-raise:
-    one incident Argus could not finish must not stop it working on the next,
-    and the failure is recorded where the incident can be read beside it. An
-    incident whose row nobody can read is one of these, which is why nothing
-    here reads the whole incident before the walk does: what is asked of it
-    outside the walk is its trace and where it stands, and neither needs the
-    alert it holds.
-    Before the walk reached an ending, the incident is also escalated and
-    unwound, because a run that failed there is a run that ended without
-    finishing - the same thing a withdrawal makes of one, and the same answer:
-    a change it made may be standing for a reason nobody will now finish
-    judging, and no later run is coming to tidy up after the one that died.
-    After an ending of the walk's own - mitigated, escalated, recommended,
-    disproven - neither: the walk failed in what comes after its ending, the
-    write-up above all, and escalating a mitigated incident or putting back the
-    fix it confirmed would undo what the walk had finished.
-
-    The same question is asked either side of the walk: has a person ended
-    this incident, and how. An incident withdrawn before anybody claimed it is
-    never walked: a person has it in hand, and a walk of it would only stop at
-    its first node. One withdrawn partway through is walked, stops at its next
-    node boundary, and is unwound on the way out. One nobody stopped is walked
-    and leaves the world as the walk left it.
-
-    A resolution is walked whenever it came, and never unwound. The person who
-    reported the incident over is owed the write-up, which only the walk
-    writes, and has the world as it is - putting Argus's changes back behind
-    them would be Argus second-guessing the one report it does not test. That
-    holds for a run that failed too, which is the one place it could slip: a
-    failed run is otherwise unwound.
-
-    Unwinding here rather than inside the walk because it is not part of
-    investigating anything: it is what the process does with an incident that
-    ended without finishing, and it has to happen for a run that was never
-    walked at all.
-
-    The whole run - walk, unwind and settling - is one span continuing the
-    trace the incident kept from its alert, so an incident is one trace however
-    many runs it takes. The run's id is in the baggage beside the incident's,
-    for every log line written anywhere inside it. `tracer` defaults to the
-    process's own.
-
-    No connection is held while the run is walked. The claim takes one and gives
-    it back, and so does each write that ends the run: a walk outlives an outage,
-    and a connection held through one is dead by the time the run's end is to be
-    written on it.
-
-    And all of it is written for this claim of the run (`core.fencing`):
-    the run is what the process is `holding` while it is worked, which fences
-    every connection the walk is handed as it is handed out, and the writes that
-    end the run are fenced with it too, whatever `connections` they are made on
-    (`_writing_for`). A store that
-    refuses a write because the run was taken back meanwhile raises `RunLost`,
-    wherever the write was made, and it is answered here and nowhere else - with
-    nothing written after it. `holding` is the one the walk's connections are
-    fenced by: any other fences nothing the walk writes.
-
-    `claims` is what the claim is made through, so that none is made once the
-    worker is told to stop.
-
-    Alerts of other rules may have joined the incident while it was going on
-    (`incident_record.intake`), and what becomes of each is settled with the run. So
-    before a run settles, whichever way, `ask_after` asks their rules whether they still
-    fire, once the walk and the putting back are over and with the claim still held. Where
-    one still has time to stop, the run is put back in line until that time is over instead
-    of settled, and the claim that takes it next asks again: nothing is walked again, and
-    neither a try nor a claim taken back is counted for it. A withdrawn incident's are left
-    with whoever withdrew it.
+    No connection is held while the run is walked: one held through an outage is dead by
+    the time the run's end is to be written on it.
     """
     # Committed before anything is done about it, and whether or not there was a
     # run to take: a claim nobody else can see yet is a run a second worker takes

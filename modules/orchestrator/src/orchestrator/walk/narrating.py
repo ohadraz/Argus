@@ -46,94 +46,23 @@ def with_status(
     wait_for_people: WaitForPeople,
     stops_for: frozenset[IncidentStatus] = EVERY_PERSONS_ENDING
 ) -> Callable[..., dict[str, Any]]:
-    """Wraps a node so that the status it implies is derived, written and
-    published in one place (spec §7.1, §10).
+    """Wraps a node so that the status it implies is derived, written and published in one
+    place (spec §7.1, §10), and a person's ending is found out in one too.
 
-    The return type is `Callable[...]` rather than the exact one-argument
-    signature, because that is what LangGraph's `add_node` overloads accept.
+    The status is `status_after`'s and the words are the node's. Its `narration` goes with a
+    move and with nothing else, and never into the state. Only here does a `StateDelta`
+    become the mapping LangGraph merges, where a misspelt key would be dropped in silence.
 
-    It takes no publisher. The status and the sentence about it are one write,
-    made by `transition_incident` - a wrapper that published separately would
-    be the second writer this arrangement exists to remove.
+    - An ending in `stops_for` stops the node before it runs, and is answered as the status:
+      left out, the routers would choose the same route again. The postmortem's leaves out a
+      resolution, which is owed its write-up.
+    - `discard` takes back what this step, interrupted, will write again.
+    - The node runs, and the ending is asked again.
+    - `wait_for_people` waits for anybody asked to confirm an ending, before the status is
+      written. A move to an ending of Argus's own is written first, since it takes the offer
+      away.
 
-    Applied at registration time rather than called inside each node, because
-    the guarantee wanted here - a status is written only when the incident
-    enters it - is not one every node can be trusted to remember. It was forgotten
-    twice: a refuted action wrote `fixing` and was overwritten one node later,
-    and an exhausted walk wrote `escalated` on its way into Code-Fix.
-
-    The two inputs come from the two places that know them. The status comes
-    from `status_after`, which is the state machine; the words come from the
-    node, which is the only thing that knows what it just did. Which agent a
-    node belongs to is no longer one of them: the account names its own
-    speaker, and a transition is Argus moving the incident whichever of its
-    agents did the work that moved it.
-
-    **Narration accompanies a transition and nothing else.** A node that moves
-    the incident must return one, and a node that does not may return one that
-    is then unused - which is the case for the two that move on some outcomes
-    and not others. Nothing is written for a node that stayed put: an account of
-    work that settled nothing is the node's own published event now, not a
-    sentence handed here to write into a second table. A new node with something
-    to say and no status to change publishes it itself; returning narration for
-    it would be returning something nobody reads.
-
-    A node returns a `StateDelta` and this is the only place it becomes the mapping
-    LangGraph merges. One boundary rather than one in every node: a key misspelt in a
-    literal type-checks, runs, and silently drops whatever the walk turned on, and
-    `StateDelta` is what makes that a type error instead.
-
-    `narration` is read off the delta and left out of the updates. Passed on it
-    would become a field of `IncidentState`, checkpointed with the incident
-    forever, describing whichever node happened to run last.
-
-    It is also where a walk finds out a person has ended the incident, for the
-    same reason it is where a status is written: every node passes through
-    here, so one question asked once stops all of them. Asked before the node
-    rather than after - a node that has already toggled a flag cannot be
-    stopped by anything done with its return value.
-
-    `stops_for` is which endings stop this node, and it is every person's
-    ending for every node but one. The postmortem stops only for a withdrawal:
-    a person who reported the incident resolved is owed the write-up, and the
-    person who withdrew it is not waiting to be told what Argus made of it.
-    A node that runs on an incident a person already ended moves it nowhere -
-    the row says how it ended, and nothing the node did changes that.
-
-    Once a step is done, the walk waits for anybody Argus has asked to confirm
-    the incident is over (`wait_for_people`) - after the step rather than
-    before the next, so the press the wait was for is heard before the next
-    step is even chosen, and that step is never entered. And before the step's
-    status is written rather than after: a move to act, written while a
-    person's report waits, is announced on the page and in the thread after
-    they said it was over, and reads as Argus pressing on regardless of them.
-    A wait the person's press ended moves the incident nowhere - their ending
-    is the row's. A move that takes away an ending a person could have been
-    offered is the exception, and is written first: the wait reads the row to
-    decide whether an offer still stands, and a row left at `mitigating` while a
-    confirmed mitigation waits would let a press withdraw it - the unwind
-    putting the failure back. Here for the reason the ending is asked here:
-    every node passes through, so no step can follow another while a person is
-    being asked. A wait that waited asks the ending again. The postmortem is
-    handed one that waits for nobody (`waits_for_nobody`), since after it there
-    is no step to hold off; the graph hands every other node the real one.
-
-    The answer is reported into the state rather than swallowed. A node that
-    quietly did nothing leaves every field as it was, and the routers decide
-    from those fields - so the same route would be chosen again, and again,
-    until LangGraph's recursion limit ended the run as failed. The ending in
-    the state is what `stopping_when_a_person_ended_it` reads to route the walk
-    where that ending sends it. No transition is written for it: the row
-    already says it, and whoever ended the incident recorded that.
-
-    `discard` takes back what this step, interrupted, will write again, and
-    runs once the ending has been asked and just before the node: a step a
-    person's ending stops runs nothing, so it keeps what the interrupted
-    step wrote - a change it made, or a write-up stored beside its line.
-    Required, as the wait is: a default would let a node registered without one
-    keep its duplicates with nothing noticing. A discard is the node's own, so
-    it cannot come from what the graph hands every node alike: the graph hands
-    every node its own (`discarding`).
+    `Callable[...]` is what LangGraph's `add_node` overloads accept.
     """
     def run(state: IncidentState) -> dict[str, Any]:
         ending = ended_by_a_person(state.incident_id)

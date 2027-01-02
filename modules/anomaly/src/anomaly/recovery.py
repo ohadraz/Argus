@@ -791,91 +791,23 @@ def _where_it_was_failing(departed: Sequence[bool],
 def find_recovery(buckets: Sequence[MetricBucket],
                   thresholds: AnomalyThresholds,
                   since: datetime | None) -> datetime | None:
-    """The `bucket_id` of the minute the incident ended, or `None` when the
-    window ends with the service still in it (spec §16).
+    """The `bucket_id` of the minute the incident ended, or `None` where the window holds no
+    incident, or ends with the service still in it (spec §16). In the second case every
+    figure measured over the window is a lower bound, and the caller has to say so.
 
-    The other end of `find_onset`, and the moment every measurement of an
-    incident has to be bounded by. A window bounded instead by when the walk
-    closed the incident is bounded by a fact about Argus: the walk stays open
-    through the verification wait, the code-fix attempt and the write-up, so
-    the minutes after the mitigation landed are healthy ones, and an average
-    taken across them describes a service that was mostly fine. That is how a
-    rise in errors came to be reported as *negative*.
+    The first minute to fall below the incident's own level and start a clear run longer
+    than the pauses the incident keeps taking. Read off the metrics, never off when Argus
+    acted or reached its verdict.
 
-    Recovery is read off the metrics rather than off Argus's own timeline - not
-    from the moment an action was applied, and not from the moment a verdict was
-    reached. Those say when Argus acted and when it concluded, and a service does
-    not recover because somebody acted on it; taking them for this would put the
-    same defect back at the other boundary. A verdict that carries a recovery
-    minute is no exception, because that minute was itself read off the metrics -
-    what it is not is the instant the verdict was reached.
-
-    The rule Mitigation's verdict is judged by, stated once here and called from
-    both: a minute counts as the incident while it is still up at the incident's
-    own level - `_minutes_still_at_the_incidents_level`, the hysteresis bar that
-    sits above the departure bar - and the incident is over at the first minute
-    that falls below it and stays below it for longer than this incident has ever
-    paused. A single minute dipping and climbing back is not the end of an
-    incident, for the reason a single minute departing is not the start of one.
-
-    Sharing the rule is worth doing, and it is not what stops the two callers
-    disagreeing. Every input the rule has is a function of the minutes handed to
-    it, so one rule over a window being polled and over a window bounded by an
-    incident's close is two answers. What makes them agree is that the question
-    is asked once: Mitigation calls this on the window it holds, records the
-    minute, and the write-up reads what was recorded rather than asking again.
-
-    Where no minute was ever at the incident's level, the end is where the paging
-    rule's line was left (`_where_the_rules_line_was_left`), and `None` where the
-    incident is not dated from a minute past that line either: a window with no
-    incident in it has no recovery to report, and dating one at its opening would
-    end an incident before it began. `None` too where the window
-    runs out with the service still broken - which is an answer, not a missing
-    one: every figure measured over such a window is a lower bound, and the
-    caller has to say so rather than quietly bounding it at the last minute
-    read.
-
-    Each candidate is judged against the level the incident held *before* that
-    minute, which is why the vector is recomputed per candidate rather than read
-    once. Mitigation bounds the same history at the first minute its change was
-    in force for; here there is no action, and the boundary is the minute being
-    judged - one rule evaluated on what each caller holds, rather than the whole
-    window at one end and a bounded stretch at the other. A level read off the
-    whole window instead lets the minutes *after* a recovery decide how far the
-    service had to fall to have recovered, and a service that sheds most of a
-    rise and holds there then reads as never having recovered at all. See
-    `_the_incidents_own_level`.
-
-    How long a recovery has to hold for is *not* bounded the same way, and the
-    asymmetry is deliberate. `clear_minutes_a_recovery_has_to_show` reads the
-    incident's pauses to the end of the window, because a rhythm that began
-    shortly before the action has repeated only after it and gaps bounded here
-    would not see it. What makes that safe is recurrence rather than a boundary:
-    the clear stretch a recovery is itself accruing happens once, so it cannot
-    inflate the number it is being judged against.
-
-    `since` is the incident's onset, `None` from a caller that holds none. The
-    calm is read from before it, as every question here reads its own, and no
-    end is dated before it. Where the incident began was decided once, by the
-    investigation, and a window re-read for its start finds whichever persisted
-    run it opens on - on a service that flaps, an earlier episode, whose end then
-    dates a recovery from an incident that had not yet begun. The levels are
-    read off the window, that episode included: how far this service falls and
-    how long it pauses are about the service, not about where the scan starts.
-
-    The minute dated is itself the start of a clear stretch long enough to be a
-    recovery. `_stays_clear_of_the_incident` asks whether any such stretch follows
-    and forgives a lone departed minute on the way, which is right for a verdict
-    on an action and wrong for a date: on a service broken two minutes in three
-    whose last bad minute came alone, the pause before that minute was dated the
-    end, a minute before a minute still at the incident's level. Only here, where
-    a minute is being named; `has_recovered_since` keeps asking for any stretch,
-    for the reason its docstring gives. Of a small rise it is the first of the
-    minutes the service is back for as well (`_the_small_rise`).
-
-    Of an incident the paging rule sees in the CPU, never a minute the CPU went unread
-    in: the service may have come back in it, and nothing read says so
-    (`_the_minutes_that_say`).
+    - The level is the one held before the minute judged, and the pauses are read to the
+      window's end, since a rhythm that began late shows only there.
+    - `since` is the incident's onset, `None` from a caller that holds none. The calm is read
+      from before it, and no end is dated before it.
+    - The clear run starts at the minute named. `has_recovered_since` forgives a lone bad
+      minute on the way, which is right for a verdict and wrong for a date.
+    - Where no minute was at the incident's level, the end is where the paging rule's line was
+      left (`_where_the_rules_line_was_left`).
+    - Of an incident seen in the CPU, never a minute the CPU went unread in.
     """
     every_minute = buckets
     buckets = _the_minutes_that_say(buckets, thresholds, onset=since)
@@ -1117,69 +1049,19 @@ def _stays_clear_of_the_incident(buckets: Sequence[MetricBucket],
                                  from_index: int,
                                  thresholds: AnomalyThresholds,
                                  onset: datetime | None) -> bool:
-    """Whether the window's minutes from `from_index` on are the incident being
-    over rather than pausing.
+    """Whether the window's minutes from `from_index` on are the incident being over rather
+    than pausing: the one rule both questions about a recovery are asked through (spec §16).
 
-    The one sentence both questions about recovery are asked through -
-    Mitigation's "has it recovered since I acted" and "which minute did it come
-    back at". Stated once and called twice because two spellings of one judgement
-    drift apart, which is reason enough; it is not what keeps the answers
-    consistent. Every input here is a function of the minutes handed in, so the
-    same sentence over two spans is two answers - and what settles that is the
-    minute being measured once and recorded, not this being one function.
+    The whole window comes in, because how long a clear run has to be is measured off the
+    incident's own pauses, and only what it has to show is read off the minutes since.
 
-    The whole window comes in and the stretch is cut from it here, because the two
-    halves of this read different things. What a run of clear minutes has to prove
-    is a fact about *this incident* - how long it has been known to pause - and
-    only the minutes before the action can say. What the stretch has to show is
-    then read off the minutes since it.
+    A minute is unwell at the incident's level or, where nothing in the window persisted and
+    there is no level, where it departed at all (`_the_unwell_minutes`). A lone unwell minute
+    is not a relapse: the window grows as it is polled, so one noisy last minute would deny a
+    verdict for as long as anybody waited.
 
-    How long is not a number this module owns, and that is the correction. It
-    asked for `anomaly_persistence_minutes` clear minutes, on the reasoning that
-    an incident takes that many departed minutes to begin so leaving one is
-    staying out for as long. The symmetry is decorative: the onset's number is
-    there to stop a single noisy minute in a calm window anchoring an
-    investigation, and recovery has the hysteresis bar for that job already. What
-    the number was actually standing in for is whether the signal oscillates - and
-    applied flat it is wrong in both directions. A service that dropped from a
-    third of its requests failing to half a percent and stayed there is recovered
-    on the first minute, and waiting a second spends a minute of the verification
-    window on a question already answered. A service clear four minutes in every
-    six is recovered on none of them, and two minutes confirms a mitigation in the
-    middle of a lull.
-
-    So the number is measured instead - `clear_minutes_a_recovery_has_to_show`.
-
-    Which minutes count as unwell is the other half, and it turns on whether
-    anything in this window persisted. Where something did, the incident has a
-    level and the hysteresis bar is what a minute is judged against, exactly as
-    before - that is the ordinary case, and it is the one `_subsided_threshold`
-    paid six hours to get right, because a service that has shed most of a rise
-    and held is still above the *departure* bar and must not be read as unwell.
-    Where nothing persisted, there is no level to judge against: every series was
-    excluded to `inf`, so the vector is uniformly clear and the longest clear run
-    is the whole stretch, and no requirement raised against it can fail. That is
-    the window a flapping service produces, and the only vector that can see it is
-    the one that says which minutes departed at all.
-
-    So the question is asked of the departures there and of the level everywhere
-    else. Not a second rule: it is the same sentence read off whichever vector
-    this window has evidence in, and the branch exists because "nothing is at the
-    incident's level" means two opposite things - a service genuinely back at its
-    baseline, and a service nobody can get a level from because it never holds
-    still. See `clear_minutes_a_recovery_has_to_show` for what the second kind is
-    then asked for.
-
-    The departed side keeps the allowance it has, and must. A lone departed minute
-    is not a relapse, for the reason a lone departed minute is not an onset - and
-    the argument is stronger here, because the window Mitigation reads only grows:
-    its last minute is always the freshest sample and always the end of whatever
-    run it is in, so one noisy minute would deny a verdict for as long as anybody
-    waited.
-
-    And clear is not enough where the incident's own minutes are clear of it too. There
-    the service has to be back where it usually is besides, somewhere in the stretch and
-    for as long as `_the_small_rise` says.
+    Where the incident's own minutes read clear too, the service has also to be back where it
+    usually is, for as long as `_the_small_rise` says.
     """
     stretch = _the_unwell_minutes(buckets, still_the_incident, thresholds, onset)[from_index:]
     a_small_rise = _the_small_rise(buckets, thresholds, onset, from_index)
@@ -1199,7 +1081,7 @@ def _the_unwell_minutes(buckets: Sequence[MetricBucket],
                         onset: datetime | None) -> list[bool]:
     """Which minutes count as unwell for a recovery: those at the incident's
     level, or those that departed at all where nothing in the window persisted -
-    see `_stays_clear_of_the_incident`, which says why the two are one question.
+    spec §16 says why the two are one question.
     """
     if _where_the_incident_persisted_from(buckets, thresholds, onset) is None:
         return _minutes_above_the_calm(buckets, thresholds, onset)

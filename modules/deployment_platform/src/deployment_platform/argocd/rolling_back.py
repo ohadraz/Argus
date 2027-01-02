@@ -237,70 +237,23 @@ def roll_back_deployment(planned: Planned[DeploymentRollbackUndo],
                          platform: ArgoCdServer,
                          mark: Mark,
                          argus_account: str) -> DeploymentRollbackUndo:
-    """Makes the rollback `planned` describes, where the platform still stands as
-    the plan found it, and reports what that cost.
+    """Makes the rollback `planned` describes, where the platform still stands as the plan
+    found it, and answers the plan dated by the platform's clock, `None` where the moment is
+    unknown (spec §7.3). Every comparison is made before anything is written:
 
-    The suspension carries `mark`. The rollback cannot: the platform records
-    under whose account it was made - `argus_account`, for Argus's - and its
-    request has nowhere to put more.
+    - The entry the plan found running is still the newest, and no named account asked for a
+      sync: written, to the entry the plan names, where Argus's rule gives that one too.
+    - This rollback was already made, by Argus's entry or sync: answered, nothing written.
+    - Anything else since the plan is somebody's change, and refused. So is this rollback's own
+      sync once terminated.
+    - The platform's own sync is still running, or an id names no entry: refused plainly.
 
-    Every comparison is made before anything is written. A plan naming either
-    deployment by an id that names no entry is refused plainly, nothing written.
-    Then the platform is compared with the plan - a compare and swap. Since the
-    plan, for the history, is every entry after the one the plan found running,
-    by identity rather than by time: the history is append-only and numbered,
-    that entry was its newest when the plan read it, and the platform dates an
-    entry by a clock other than the one that dated the plan. Where that entry
-    has left the history, every entry in it is taken as since, since carrying
-    too much of the claim's out there is safe and carrying too little is not.
-    For syncs, which carry no number, since the plan is by its `since`.
+    With no `argus_account`, whose a named entry since the plan is cannot be said, and the
+    refusal says that. A refusal carries the plan where this claim's work shows it landed.
 
-    The entry the plan found running still the newest, by its number and of its
-    revision, with no sync asked by a named account, is the one case that
-    writes, and only there is the plan held to Argus's own rule: the
-    entry it returns to has to be the one the rule gives over that history, of
-    the revision it names - anything else is refused plainly, nothing written.
-    Written, it is to the entry the plan names, never one worked out again. This
-    rollback already made is answered with the plan and nothing written, its
-    plan not held to the rule - the platform may since have trimmed from its
-    history an entry the rule reads: every
-    entry since the plan Argus's, applying what the entry the plan returns to
-    applied, or - before the platform has written that entry - a sync applying
-    it asked by Argus's account and not yet finished, or one running or
-    finished since the plan. A sync of Argus's that failed is not made, and
-    leaves nothing behind it. Anything else is somebody's change since - any
-    entry since the plan that is not this rollback's among it, named or not,
-    even where it applies what the plan found; a sync another account asked for
-    that is still being run, or started since the plan however it ended; and
-    this rollback's own sync being terminated or ended by termination - by
-    somebody, or by the platform's own sync timeout where one is set, which
-    ends in the same words - which says the rollback was asked: refused with
-    nothing written.
-
-    Every refusal after the platform is read carries the plan where this
-    claim's suspension or rollback shows part of it landed, so a re-ask finding
-    this claim's work out there never says it left nothing. An entry naming
-    nobody is the platform's own sync of a source somebody changed, and is
-    somebody's change like any other. A sync of its own still being run is
-    refused plainly, nothing written, because a rollback asked beside it can
-    only come back as an answer nobody can read. The sync switch is held to the
-    same rule (`sync_switch`).
-
-    With no `argus_account` to look for, Argus's own entries cannot be told from
-    anybody's. Where no named account has deployed or asked for a sync since the
-    plan, the rollback is written as above; where one has, nobody can say whose
-    it was, and the refusal says nothing it cannot establish - not said to be
-    all it left, and carrying the suspension where this claim's still stands.
-
-    The answer is the plan dated, on the platform's own clock, by when the
-    change was made: the rollback's answer, for one written here; for one
-    already made, Argus's entry in the history - unknown where its time cannot
-    be read - else the start of the sync Argus asked for, else nothing - a sync
-    still only asked has no moment yet. `None` is unknown, never a time.
-
-    Raises rather than half-succeeding. A platform that refuses the rollback
-    after sync was suspended leaves the suspension in place and says so -
-    quietly restoring it would hide a state somebody has to know about.
+    The suspension carries `mark`, and the rollback is known by its account. A platform that
+    refuses the rollback leaves the sync suspended, and that is said: restoring it quietly
+    would hide a state somebody has to know about.
     """
     descriptor = planned.descriptor
     service = descriptor.service

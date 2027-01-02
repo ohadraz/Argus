@@ -279,80 +279,21 @@ def unwind_incident(incident_id: str,
                     undo_unaccounted: UndoUnaccountedChange,
                     record_undone: RecordUndone,
                     acting_for: ActingFor) -> None:
-    """Puts back every change the incident made, and says what became of each.
+    """Puts back every change the incident made, each while acting for the row that made it,
+    and says on the account and on that row what became of it (spec §7.3, §10).
 
-    Each put back while acting for the row that made it, so the write tier marks
-    the put-back as that action's, as it marked the change.
+    - One the walk or an earlier pass settled is passed over. One not established is tried
+      again, which is what makes this safe to run twice.
+    - A claim nobody answered is asked after first (`undo_unaccounted`): its plan is what
+      Argus set out to do, not what it did. With no plan it changed nothing.
+    - An action never performed, or that leaves nothing, is passed over in silence. A discard
+      is said, since silence would read as one that never happened.
+    - One known to be made with nothing kept to put it back is said as not established, and so,
+      once, is one whose row cannot be read. A word only a newer Argus knows is left as it is.
 
-    Except a change the walk already settled after judging it - put back, or
-    left as it was found, changed since, with Argus's suspension of
-    reconciliation still standing or not - which its verdict's own line has
-    already said. Put back a second time it was said a second time, the thread
-    reading as the flag still changed until this ran. Every other row is put back whatever
-    the walk made of it, and a change the walk's own undo
-    could not establish is tried again here: the only thing the provider's
-    record can show since Argus wrote is Argus's own, which is nobody else's
-    decision to protect. That is what makes this safe to run twice.
-
-    A change nobody can account for - a claim no worker answered, a write whose
-    answer was lost - is asked after before anything is put back
-    (`undo_unaccounted`). Its row holds the plan, which is what Argus set out to
-    do and not what it did: put back unasked, the plan of a change that never
-    landed would undo a person's. A claim of such a kind that holds no plan
-    changed nothing, since no write goes out before its plan is on the claim,
-    and is passed over.
-
-    Three kinds of action have no descriptor to act on, and they are not the
-    same thing. One leaves nothing to put back at all - a restart changes no
-    persistent state, so there is no change out there and nothing an undo could
-    address. One is of a kind that does leave something, and recorded no
-    descriptor because it was never performed: the gate refused it, or it never
-    reached the provider. Neither is reported as an undo that failed, because
-    asking the provider about a flag nobody set would be inventing a change to
-    undo.
-
-    Unless the row says the change was made. A resumed walk that found a dead
-    worker's change landed can know that and not what it replaced, and silence
-    would tell a person the incident is tidy when somebody has to go and look.
-    Said as not established, the answer an undo gives where it cannot say what
-    the subject holds.
-
-    The third changed something and owes nothing back. A discard of stale
-    cached figures removed a copy of records it never touched, so there is no
-    descriptor by design rather than by accident - writing those figures back
-    would recreate the incident. That one is *said*, where the other two are
-    passed over in silence, and the difference is what a person reading a
-    withdrawn incident can act on: silence here would be the same silence an
-    action that never happened produces, and the two send a reader to opposite
-    places.
-
-    One flag that cannot be read does not stop the rest. This is the last thing
-    that happens to an incident, and a failure that took the remaining changes
-    with it would leave more behind rather than less. Argus's own write server away
-    does stop it, since none of the rest could be put back either: it is raised, the
-    run is tried again, and what this pass settled the next passes over.
-
-    Nor does one change whose row cannot be read. It is said as not
-    established, once however many passes meet it, since nothing else would
-    tell anybody that it may still stand - as a change nothing was kept to put
-    back is, whose row can be read. Where a newer Argus wrote the row,
-    `NewerShape` is raised once every other change is dealt with: a worker of
-    that release can put this one back, so the run is tried again, and what
-    this pass settled the next passes over. Said by the first pass that meets
-    it rather than the last, so that it is on the account however the run ends.
-
-    Where such a row keeps nothing to put the change back, it is said as any
-    change nothing was kept for is, and nobody is waited for: no release could
-    put it back. And where an undo answered for it in a word only a newer
-    release knows, nothing is said or written over that word - the undo said
-    its own line - and the row is left to that release, which can tell whether
-    the change still stands.
-
-    Whatever is said about a change is kept on its row as well, as the walk's
-    own undo keeps it, and in the same write. The row is what the walk page
-    shows a change by, and said only on the timeline, a change a withdrawal put
-    back read on the list of candidates as the step that stopped. It is also
-    what a second pass asks: a change kept as settled here is passed over there.
+    No change stops the rest, but for the write server being away, which is raised at once.
+    Where a newer Argus's row keeps a way back, `NewerShape` is raised once the rest are
+    dealt with. After either the run is tried again.
     """
     def put_back(taken_action: TakenAction, way_back: _WayBack) -> UndoAttempt:
         with acting_for(taken_action.id):
