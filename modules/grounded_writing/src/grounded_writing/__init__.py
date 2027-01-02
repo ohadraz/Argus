@@ -35,6 +35,7 @@ from grounded_writing.figures import (
     is_an_instant,
     kind_of,
     said_with_its_day,
+    the_value_of,
 )
 from grounded_writing.figures_written import (
     A_FIGURE_NAME,
@@ -85,6 +86,7 @@ __all__ = [
     "said_with_its_day",
     "the_judge_brief",
     "the_pull_request_named",
+    "the_value_of",
     "units_against_their_figures",
     "workings_that_make_no_sense",
     "written_in"

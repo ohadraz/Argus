@@ -27,7 +27,13 @@ from datetime import UTC, date, datetime, timedelta
 from typing import Final, NamedTuple
 
 from evidence_contract import DatedEntry
-from grounded_writing import A_NUMBER_LOGGED, AROUND_A_WORD, WHERE_IT_VARIED, is_a_figure
+from grounded_writing import (
+    A_NUMBER_LOGGED,
+    AROUND_A_WORD,
+    WHERE_IT_VARIED,
+    is_a_figure,
+    the_value_of,
+)
 from postmortem_contract import CitedEvidence
 from wording import said_as_a_day
 
@@ -534,10 +540,10 @@ def _how_it_ranged(readings: list[tuple[datetime, str]], unit: str, day: date) -
     if len({value for _, value in readings}) == 1:
         return f"{WHERE_IT_VARIED} was {readings[0][1]}{unit}"
 
-    ordered = sorted(readings, key=lambda reading: float(reading[1]))
+    ordered = sorted(readings, key=lambda reading: the_value_of(reading[1]))
     typical = ordered[(len(ordered) - 1) // 2][1]
-    highest = float(ordered[-1][1])
-    highest_at = [logged_at for logged_at, value in readings if float(value) == highest]
+    highest = the_value_of(ordered[-1][1])
+    highest_at = [logged_at for logged_at, value in readings if the_value_of(value) == highest]
 
     return (f"{WHERE_IT_VARIED} was {ordered[0][1]}{unit} to {ordered[-1][1]}{unit}, "
             f"typically {typical}{unit}{_when_highest(min(highest_at), max(highest_at), day)}")

@@ -139,6 +139,28 @@ def test_what_varied_is_said_as_its_range_its_typical_value_and_its_worst_minute
 
 
 @pytest.mark.unit
+def test_a_number_logged_with_its_thousands_set_apart_ranges_by_what_it_is_worth() -> None:
+    # Cut at its comma, 1,297 was told as a 297 nobody logged - and read as text, or
+    # by its first digits, 912 is the highest of the three.
+    some_query = "INFO io-shop: query took {} ms"
+
+    Scenario() \
+        .given(
+            some_lines := [f"2026-10-11T23:37:00Z {some_query.format('1,297')}",
+                           f"2026-10-11T23:38:00Z {some_query.format('1,310')}",
+                           f"2026-10-11T23:39:00Z {some_query.format('912')}"]
+        ) \
+        .when(
+            lambda: [group.text for group in grouped(a_log_of(*some_lines), None, ONSET_DAY)]
+        ) \
+        .then(
+            the_answer_was([f"{some_query.format('#')} - 3 occurrences in 3 minutes, "
+                            f"23:37–23:39; # was 912 to 1,310, typically 1,297, "
+                            f"highest at 23:38"])
+        )
+
+
+@pytest.mark.unit
 def test_a_highest_value_read_again_is_said_with_the_first_and_the_last_minute_it_was_read(
 ) -> None:
     # Told only the first of the minutes that read the highest, a write-up said

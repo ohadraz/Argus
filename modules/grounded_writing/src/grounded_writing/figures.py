@@ -47,7 +47,14 @@ AROUND_A_WORD: Final = "()[],;:.!?\"'"
 # A number inside a logged message, and what stands for it where the message is
 # shown once for all the times it was logged and the number was not the same in
 # each: `{"left":37}` and `{"left":12}` are shown as `{"left":#}`.
-A_NUMBER_LOGGED: Final = re.compile(r"(\d+(?:\.\d+)?)")
+#
+# One with its thousands set apart is one number only where a reader would read it so:
+# after a space, a bracket, an equals sign or a currency. `[1,200]` is two numbers, and
+# `09:00:00,123` is how Python's `logging` writes a second and its milliseconds.
+A_NUMBER_LOGGED: Final = re.compile(
+    r"((?<![^\s(=$€£¥₪])\d{1,3}(?:,\d{3})+(?:\.\d+)?(?!\d|,\d)"
+    r"|\d+(?:\.\d+)?)"
+)
 WHERE_IT_VARIED: Final = "#"
 
 # An instant as a wire format writes one, which the alert's sender may.
@@ -103,6 +110,12 @@ def is_a_figure(word: str) -> bool:
 
     return (bool(_A_FIGURE.fullmatch(word))
             or (bool(parts) and all(_A_FIGURE.fullmatch(part) for part in parts)))
+
+
+def the_value_of(logged: str) -> float:
+    """What a number found in a log line (`A_NUMBER_LOGGED`) is worth, its thousands set
+    apart or not."""
+    return float(logged.replace(",", ""))
 
 
 def is_an_instant(word: str) -> bool:

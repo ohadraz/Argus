@@ -10,6 +10,7 @@ from datetime import UTC, date, datetime, timedelta, timezone
 import pytest
 from argus_testkit import Assertion, Scenario, the_answer_was
 from grounded_writing.figures import (
+    A_NUMBER_LOGGED,
     Figure,
     FigureKind,
     as_a_reader_says,
@@ -17,6 +18,7 @@ from grounded_writing.figures import (
     is_an_instant,
     kind_of,
     said_with_its_day,
+    the_value_of,
 )
 
 SOME_NAME = "held"
@@ -92,6 +94,62 @@ def test_anything_less_or_more_than_one_instant_is_none(word: str) -> None:
         ) \
         .then(
             _it_was_not_one()
+        )
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("logged", "number"), [
+    ("took 1,297 ms", "1,297"),
+    ("total=1,297", "1,297"),
+    ("charged $1,297.50 twice", "1,297.50"),
+    ("(12,345,678 rows)", "12,345,678"),
+    ("read 1,297, then stopped", "1,297"),
+    ("36.50%", "36.50")
+], ids=["after-a-space", "after-an-equals-sign", "after-a-currency", "in-brackets",
+        "before-a-comma", "with-no-comma"])
+def test_a_number_logged_with_its_thousands_set_apart_is_one_number(logged: str,
+                                                                    number: str) -> None:
+    Scenario() \
+        .when(
+            lambda: A_NUMBER_LOGGED.findall(logged)
+        ) \
+        .then(
+            the_answer_was([number])
+        )
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("logged", "numbers"), [
+    ("[1,200]", ["1", "200"]),
+    ("a,1,200,b", ["1", "200"]),
+    ("shards 1,2,3", ["1", "2", "3"]),
+    ("took 1,2975 ms", ["1", "2975"]),
+    ("09:00:00,123", ["09", "00", "00", "123"])
+], ids=["a-list", "a-row-of-values", "single-digits", "four-digits-after-the-comma",
+        "a-second-and-its-milliseconds"])
+def test_a_comma_that_sets_no_thousands_apart_stands_between_two_numbers(
+        logged: str, numbers: list[str]) -> None:
+    Scenario() \
+        .when(
+            lambda: A_NUMBER_LOGGED.findall(logged)
+        ) \
+        .then(
+            the_answer_was(numbers)
+        )
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("logged", "worth"), [
+    ("912", 912.0), ("36.50", 36.5), ("1,297", 1297.0), ("12,345,678.5", 12345678.5)
+], ids=["a-count", "a-decimal", "thousands", "millions"])
+def test_a_logged_number_is_worth_what_it_says_however_it_is_written(logged: str,
+                                                                     worth: float) -> None:
+    Scenario() \
+        .when(
+            lambda: the_value_of(logged)
+        ) \
+        .then(
+            the_answer_was(worth)
         )
 
 
