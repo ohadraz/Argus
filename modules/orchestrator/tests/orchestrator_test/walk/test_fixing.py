@@ -73,7 +73,7 @@ from orchestrator.walk.ports import (
     ProposeFix,
     WhatArgusDidIn,
 )
-from orchestrator.walk.routes import POSTMORTEM_ROUTE
+from orchestrator.walk.routes import Route
 from orchestrator.walk.state import (
     CandidateCursor,
     IncidentState,
@@ -1223,7 +1223,7 @@ def test_every_incident_that_reaches_code_fix_goes_on_to_the_postmortem() -> Non
     Scenario() \
         .given(a_mitigated_incident := _an_incident_in(IncidentStatus.MITIGATED)) \
         .when(lambda: route_after_codefix(a_mitigated_incident)) \
-        .then(the_route_is(POSTMORTEM_ROUTE))
+        .then(the_route_is(Route.POSTMORTEM))
 
 
 @pytest.mark.unit
@@ -1234,7 +1234,7 @@ def test_an_incident_nothing_could_be_done_for_also_goes_to_the_postmortem() -> 
     Scenario() \
         .given(an_unfixed_incident := _an_incident_in(IncidentStatus.FIXING)) \
         .when(lambda: route_after_codefix(an_unfixed_incident)) \
-        .then(the_route_is(POSTMORTEM_ROUTE))
+        .then(the_route_is(Route.POSTMORTEM))
 
 
 @pytest.mark.unit

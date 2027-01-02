@@ -6,13 +6,13 @@ from collections.abc import Callable
 
 from core.models import IncidentStatus
 
-from orchestrator.walk.routes import RESOLVED_ROUTE, WITHDRAWN_ROUTE
+from orchestrator.walk.routes import Route
 from orchestrator.walk.state import IncidentState
 
 
 def stopping_when_a_person_ended_it(
-    route: Callable[[IncidentState], str]
-) -> Callable[[IncidentState], str]:
+    route: Callable[[IncidentState], Route]
+) -> Callable[[IncidentState], Route]:
     """Wraps a router so an incident a person ended goes where that ending
     sends it, instead of round the walk again.
 
@@ -32,12 +32,12 @@ def stopping_when_a_person_ended_it(
     so every one of those mappings carries both entries, and the destinations
     stay stated where the rest of the graph's shape is.
     """
-    def routed(state: IncidentState) -> str:
+    def routed(state: IncidentState) -> Route:
         if state.status == IncidentStatus.WITHDRAWN:
-            return WITHDRAWN_ROUTE
+            return Route.WITHDRAWN
 
         if state.status == IncidentStatus.RESOLVED:
-            return RESOLVED_ROUTE
+            return Route.RESOLVED
 
         return route(state)
 

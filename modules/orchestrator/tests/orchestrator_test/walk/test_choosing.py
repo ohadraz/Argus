@@ -49,12 +49,7 @@ from mitigation_contract import (
 )
 from orchestrator.walk.choosing import next_candidate_node, route_after_next_candidate
 from orchestrator.walk.deltas import StateDelta
-from orchestrator.walk.routes import (
-    ESCALATED_ROUTE,
-    FIXING_ROUTE,
-    INVESTIGATING_ROUTE,
-    MITIGATING_ROUTE,
-)
+from orchestrator.walk.routes import Route
 from orchestrator.walk.state import (
     ActionInFlight,
     CandidateCursor,
@@ -107,7 +102,7 @@ def test_a_refuted_candidate_hands_over_to_the_next_one() -> None:
         .then(all_of(
             the_updates_carry("candidate_index", 1),
             the_updates_carry("hypothesis", the_next_candidate),
-            _the_walk_goes_to(MITIGATING_ROUTE, a_walk)))
+            _the_walk_goes_to(Route.MITIGATING, a_walk)))
 
 
 @pytest.mark.unit
@@ -231,7 +226,7 @@ def test_a_walk_with_a_candidate_left_carries_on() -> None:
             )
         ) \
         .when(lambda: next_candidate_node(a_walk, SOME_ROUND_BUDGET, _a_publisher_nobody_reads())) \
-        .then(_the_walk_goes_to(MITIGATING_ROUTE, a_walk))
+        .then(_the_walk_goes_to(Route.MITIGATING, a_walk))
 
 
 @pytest.mark.unit
@@ -253,7 +248,7 @@ def test_a_spent_list_buys_another_investigation() -> None:
                                  rounds=1)
         ) \
         .when(lambda: next_candidate_node(a_walk, SOME_ROUND_BUDGET, _a_publisher_nobody_reads())) \
-        .then(_the_walk_goes_to(INVESTIGATING_ROUTE, a_walk))
+        .then(_the_walk_goes_to(Route.INVESTIGATING, a_walk))
 
 
 @pytest.mark.unit
@@ -297,7 +292,7 @@ def test_a_spent_list_with_nothing_tried_since_its_round_looks_for_a_fix() -> No
         ) \
         .when(lambda: next_candidate_node(a_walk_that_changed_nothing, SOME_ROUND_BUDGET,
                                           _a_publisher_nobody_reads())) \
-        .then(_the_walk_goes_to(FIXING_ROUTE, a_walk_that_changed_nothing))
+        .then(_the_walk_goes_to(Route.FIXING, a_walk_that_changed_nothing))
 
 
 @pytest.mark.unit
@@ -319,7 +314,7 @@ def test_a_walk_that_has_used_every_round_ends() -> None:
                                  rounds=_every_round())
         ) \
         .when(lambda: next_candidate_node(a_walk, SOME_ROUND_BUDGET, _a_publisher_nobody_reads())) \
-        .then(_the_walk_goes_to(FIXING_ROUTE, a_walk))
+        .then(_the_walk_goes_to(Route.FIXING, a_walk))
 
 
 @pytest.mark.unit
@@ -347,7 +342,7 @@ def test_a_walk_that_looks_for_a_fix_says_how_many_actions_it_took(
         ) \
         .when(lambda: next_candidate_node(a_walk, SOME_ROUND_BUDGET, _a_publisher_nobody_reads())) \
         .then(all_of(
-            _the_walk_goes_to(FIXING_ROUTE, a_walk),
+            _the_walk_goes_to(Route.FIXING, a_walk),
             _what_it_said_names(how_many)))
 
 
@@ -369,7 +364,7 @@ def test_a_walk_that_looks_for_a_fix_does_not_say_its_actions_were_undone() -> N
         ) \
         .when(lambda: next_candidate_node(a_walk, SOME_ROUND_BUDGET, _a_publisher_nobody_reads())) \
         .then(all_of(
-            _the_walk_goes_to(FIXING_ROUTE, a_walk),
+            _the_walk_goes_to(Route.FIXING, a_walk),
             _what_it_said_does_not_name("undone")))
 
 
@@ -388,7 +383,7 @@ def test_a_walk_with_nothing_left_on_a_reachable_platform_escalates() -> None:
             )
         ) \
         .when(lambda: next_candidate_node(a_walk, SOME_ROUND_BUDGET, _a_publisher_nobody_reads())) \
-        .then(_the_walk_goes_to(ESCALATED_ROUTE, a_walk))
+        .then(_the_walk_goes_to(Route.ESCALATED, a_walk))
 
 
 @pytest.mark.unit
@@ -453,7 +448,7 @@ def test_a_list_refused_whole_for_a_record_nobody_read_goes_to_a_person_saying_w
         ) \
         .when(lambda: next_candidate_node(a_walk, SOME_ROUND_BUDGET, _a_publisher_nobody_reads())) \
         .then(all_of(
-            _the_walk_goes_to(ESCALATED_ROUTE, a_walk),
+            _the_walk_goes_to(Route.ESCALATED, a_walk),
             _it_said("no explanation left can be acted on: the history of the flags, the "
                      "history of the deploys and where the service's replicas run could not be "
                      "read"),
@@ -475,7 +470,7 @@ def test_a_list_only_partly_stopped_by_an_unread_record_looks_for_a_fix() -> Non
         ) \
         .when(lambda: next_candidate_node(a_walk, SOME_ROUND_BUDGET, _a_publisher_nobody_reads())) \
         .then(all_of(
-            _the_walk_goes_to(FIXING_ROUTE, a_walk),
+            _the_walk_goes_to(Route.FIXING, a_walk),
             _what_it_said_does_not_name("could not be read")
         ))
 
@@ -500,7 +495,7 @@ def test_a_doubtful_candidate_is_tried_like_any_other() -> None:
             )
         ) \
         .when(lambda: next_candidate_node(a_walk, SOME_ROUND_BUDGET, _a_publisher_nobody_reads())) \
-        .then(all_of(_the_walk_goes_to(MITIGATING_ROUTE, a_walk),
+        .then(all_of(_the_walk_goes_to(Route.MITIGATING, a_walk),
                      the_updates_carry("hypothesis", a_doubtful_candidate)))
 
 
@@ -549,7 +544,7 @@ def test_a_candidate_naming_no_cause_is_never_tried() -> None:
             )
         ) \
         .when(lambda: next_candidate_node(a_walk, SOME_ROUND_BUDGET, _a_publisher_nobody_reads())) \
-        .then(all_of(_the_walk_goes_to(FIXING_ROUTE, a_walk),
+        .then(all_of(_the_walk_goes_to(Route.FIXING, a_walk),
                      _no_candidate_was_taken_up()))
 
 
@@ -875,7 +870,7 @@ def _a_leak_worded_as(incident_id: str, prose: str) -> Hypothesis:
                       subject=prose)
 
 
-def _the_walk_goes_to(expected: str, state: IncidentState) -> Assertion[StateDelta]:
+def _the_walk_goes_to(expected: Route, state: IncidentState) -> Assertion[StateDelta]:
     """Where the graph takes the state this node produced.
 
     The status is derived rather than read off the updates, because the node no

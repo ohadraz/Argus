@@ -16,12 +16,7 @@ from orchestrator.walk.candidates import (
     what_each_would_do,
 )
 from orchestrator.walk.deltas import Narration, StateDelta
-from orchestrator.walk.routes import (
-    ESCALATED_ROUTE,
-    FIXING_ROUTE,
-    INVESTIGATING_ROUTE,
-    MITIGATING_ROUTE,
-)
+from orchestrator.walk.routes import Route
 from orchestrator.walk.state import (
     IncidentState,
     another_round_is_bought,
@@ -265,12 +260,12 @@ def _what_was_just_tried(state: IncidentState) -> list[Attempt]:
     ]
 
 
-def route_after_next_candidate(state: IncidentState) -> str:
+def route_after_next_candidate(state: IncidentState) -> Route:
     if state.status == IncidentStatus.MITIGATING:
-        return MITIGATING_ROUTE
+        return Route.MITIGATING
 
     if state.status == IncidentStatus.INVESTIGATING:
-        return INVESTIGATING_ROUTE
+        return Route.INVESTIGATING
 
     # Named rather than left to the tail below, which is where it used to land.
     # That was right while nothing could derive an escalation here: the list
@@ -281,6 +276,6 @@ def route_after_next_candidate(state: IncidentState) -> str:
     # is not what failed, while what a person is needed for is that Argus could
     # not act.
     if state.status == IncidentStatus.ESCALATED:
-        return ESCALATED_ROUTE
+        return Route.ESCALATED
 
-    return FIXING_ROUTE
+    return Route.FIXING

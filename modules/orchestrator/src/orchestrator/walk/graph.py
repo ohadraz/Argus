@@ -34,16 +34,7 @@ from orchestrator.walk.mitigating import mitigation_node, route_after_mitigation
 from orchestrator.walk.narrating import waits_for_nobody, with_status
 from orchestrator.walk.proposing import mitigation_proposal_node
 from orchestrator.walk.remembering import remembering_node
-from orchestrator.walk.routes import (
-    ESCALATED_ROUTE,
-    FIXING_ROUTE,
-    INVESTIGATING_ROUTE,
-    MITIGATING_ROUTE,
-    NEXT_CANDIDATE_ROUTE,
-    POSTMORTEM_ROUTE,
-    RESOLVED_ROUTE,
-    WITHDRAWN_ROUTE,
-)
+from orchestrator.walk.routes import Route
 from orchestrator.walk.serializing import the_walks_serializer
 from orchestrator.walk.state import IncidentState
 from orchestrator.walk.stepping import stepped
@@ -339,14 +330,14 @@ def _the_routes(graph: StateGraph[IncidentState]) -> None:
         INVESTIGATOR_NODE,
         stopping_when_a_person_ended_it(route_after_investigation),
         {
-            MITIGATING_ROUTE: MITIGATION_PROPOSAL_NODE,
+            Route.MITIGATING: MITIGATION_PROPOSAL_NODE,
             # A round that named only what the walk had already tried has spent
             # the list, and a spent list goes to Code-Fix from here as it does
             # from the node that runs out of candidates.
-            FIXING_ROUTE: CODEFIX_NODE,
-            ESCALATED_ROUTE: REMEMBERING_NODE,
-            RESOLVED_ROUTE: REMEMBERING_NODE,
-            WITHDRAWN_ROUTE: END
+            Route.FIXING: CODEFIX_NODE,
+            Route.ESCALATED: REMEMBERING_NODE,
+            Route.RESOLVED: REMEMBERING_NODE,
+            Route.WITHDRAWN: END
         }
     )
     # The gate stands between the proposal and the call that performs it
@@ -357,14 +348,14 @@ def _the_routes(graph: StateGraph[IncidentState]) -> None:
         TIER_GATE_NODE,
         stopping_when_a_person_ended_it(route_after_gate),
         {
-            MITIGATING_ROUTE: MITIGATION_NODE,
-            NEXT_CANDIDATE_ROUTE: NEXT_CANDIDATE_NODE,
+            Route.MITIGATING: MITIGATION_NODE,
+            Route.NEXT_CANDIDATE: NEXT_CANDIDATE_NODE,
             # An action the gate left to a person, or a mode Argus takes nothing
             # for. The mitigation phase is over, and what is left is the fault in
             # the code, which is where a mitigation that worked goes too.
-            FIXING_ROUTE: CODEFIX_NODE,
-            RESOLVED_ROUTE: REMEMBERING_NODE,
-            WITHDRAWN_ROUTE: END
+            Route.FIXING: CODEFIX_NODE,
+            Route.RESOLVED: REMEMBERING_NODE,
+            Route.WITHDRAWN: END
         }
     )
     graph.add_conditional_edges(
@@ -375,11 +366,11 @@ def _the_routes(graph: StateGraph[IncidentState]) -> None:
             # postmortem. The symptom is gone; the fault it exposed is still in
             # the code, and a flag holding a bug off is a thing somebody has to
             # come back to unless the bug gets fixed.
-            FIXING_ROUTE: CODEFIX_NODE,
-            NEXT_CANDIDATE_ROUTE: NEXT_CANDIDATE_NODE,
-            ESCALATED_ROUTE: REMEMBERING_NODE,
-            RESOLVED_ROUTE: REMEMBERING_NODE,
-            WITHDRAWN_ROUTE: END
+            Route.FIXING: CODEFIX_NODE,
+            Route.NEXT_CANDIDATE: NEXT_CANDIDATE_NODE,
+            Route.ESCALATED: REMEMBERING_NODE,
+            Route.RESOLVED: REMEMBERING_NODE,
+            Route.WITHDRAWN: END
         }
     )
     # The loop. An attempt that settled nothing goes back to the proposal node
@@ -390,24 +381,24 @@ def _the_routes(graph: StateGraph[IncidentState]) -> None:
         NEXT_CANDIDATE_NODE,
         stopping_when_a_person_ended_it(route_after_next_candidate),
         {
-            MITIGATING_ROUTE: MITIGATION_PROPOSAL_NODE,
-            INVESTIGATING_ROUTE: INVESTIGATOR_NODE,
-            FIXING_ROUTE: CODEFIX_NODE,
+            Route.MITIGATING: MITIGATION_PROPOSAL_NODE,
+            Route.INVESTIGATING: INVESTIGATOR_NODE,
+            Route.FIXING: CODEFIX_NODE,
             # The list spent on a platform that did not answer, or on a record
             # nobody could read. Nothing is left Argus can act on, and the person
             # it goes to is owed the write-up.
-            ESCALATED_ROUTE: REMEMBERING_NODE,
-            RESOLVED_ROUTE: REMEMBERING_NODE,
-            WITHDRAWN_ROUTE: END
+            Route.ESCALATED: REMEMBERING_NODE,
+            Route.RESOLVED: REMEMBERING_NODE,
+            Route.WITHDRAWN: END
         }
     )
     graph.add_conditional_edges(
         CODEFIX_NODE,
         stopping_when_a_person_ended_it(route_after_codefix),
         {
-            POSTMORTEM_ROUTE: REMEMBERING_NODE,
-            RESOLVED_ROUTE: REMEMBERING_NODE,
-            WITHDRAWN_ROUTE: END
+            Route.POSTMORTEM: REMEMBERING_NODE,
+            Route.RESOLVED: REMEMBERING_NODE,
+            Route.WITHDRAWN: END
         }
     )
     # Remembering comes before the write-up rather than after it, so that

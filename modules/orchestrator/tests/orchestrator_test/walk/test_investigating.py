@@ -84,7 +84,7 @@ from orchestrator.walk import ports
 from orchestrator.walk.choosing import nothing_left_to_try
 from orchestrator.walk.deltas import Narration, StateDelta
 from orchestrator.walk.investigating import investigator_node, route_after_investigation
-from orchestrator.walk.routes import ESCALATED_ROUTE, FIXING_ROUTE, MITIGATING_ROUTE
+from orchestrator.walk.routes import Route
 from orchestrator.walk.state import (
     Disproven,
     IncidentState,
@@ -686,7 +686,7 @@ def test_a_disproved_alarm_leaves_the_walk_without_trying_a_mitigation() -> None
     Scenario() \
         .given(a_disproven_incident := _an_incident_in(IncidentStatus.DISPROVEN)) \
         .when(lambda: route_after_investigation(a_disproven_incident)) \
-        .then(the_route_is(ESCALATED_ROUTE))
+        .then(the_route_is(Route.ESCALATED))
 
 
 @pytest.mark.unit
@@ -694,7 +694,7 @@ def test_an_investigation_that_named_a_cause_is_routed_to_the_proposal() -> None
     Scenario() \
         .given(a_mitigating_incident := _an_incident_in(IncidentStatus.MITIGATING)) \
         .when(lambda: route_after_investigation(a_mitigating_incident)) \
-        .then(the_route_is(MITIGATING_ROUTE))
+        .then(the_route_is(Route.MITIGATING))
 
 
 @pytest.mark.unit
@@ -1125,7 +1125,7 @@ def test_an_investigation_that_spent_the_list_goes_on_to_a_fix() -> None:
     Scenario() \
         .given(a_fixing_incident := _an_incident_in(IncidentStatus.FIXING)) \
         .when(lambda: route_after_investigation(a_fixing_incident)) \
-        .then(the_route_is(FIXING_ROUTE))
+        .then(the_route_is(Route.FIXING))
 
 
 @pytest.mark.unit
@@ -1133,7 +1133,7 @@ def test_an_investigation_that_named_none_reaches_a_human() -> None:
     Scenario() \
         .given(an_escalated_incident := _an_incident_in(IncidentStatus.ESCALATED)) \
         .when(lambda: route_after_investigation(an_escalated_incident)) \
-        .then(the_route_is(ESCALATED_ROUTE))
+        .then(the_route_is(Route.ESCALATED))
 
 
 @pytest.mark.unit

@@ -60,7 +60,7 @@ from orchestrator.walk.ports import (
     RecordHypothesis,
     RecordWeighing,
 )
-from orchestrator.walk.routes import ESCALATED_ROUTE, FIXING_ROUTE, MITIGATING_ROUTE
+from orchestrator.walk.routes import Route
 from orchestrator.walk.state import (
     Disproven,
     IncidentState,
@@ -562,13 +562,13 @@ def _what_the_investigation_did(hypothesis: Hypothesis) -> str:
     return "hypothesis formed" if hypothesis.failure_mode is not None else "insufficient evidence"
 
 
-def route_after_investigation(state: IncidentState) -> str:
+def route_after_investigation(state: IncidentState) -> Route:
     if state.status == IncidentStatus.MITIGATING:
-        return MITIGATING_ROUTE
+        return Route.MITIGATING
 
     # A round that named only what the walk had already tried, which spends the
     # list as running out of candidates does.
     if state.status == IncidentStatus.FIXING:
-        return FIXING_ROUTE
+        return Route.FIXING
 
-    return ESCALATED_ROUTE
+    return Route.ESCALATED

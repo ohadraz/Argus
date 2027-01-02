@@ -33,7 +33,7 @@ from orchestrator.walk.ports import (
     ProposeFix,
     WhatArgusDidIn,
 )
-from orchestrator.walk.routes import POSTMORTEM_ROUTE
+from orchestrator.walk.routes import Route
 from orchestrator.walk.state import IncidentState, NoMitigationForTheMode
 
 logger = logging.getLogger(__name__)
@@ -373,7 +373,7 @@ def _led_into(lead_in: str, failure: str) -> str:
     return f"{lead_in}: {failure}" if failure else lead_in
 
 
-def route_after_codefix(state: IncidentState) -> str:
+def route_after_codefix(state: IncidentState) -> Route:
     """Wherever it came from and however it went, the incident gets written up.
 
     One route, because there is one destination. This branched on `resolved`
@@ -382,4 +382,4 @@ def route_after_codefix(state: IncidentState) -> str:
     being called resolved, one nothing sets either. How the incident ended is
     the status's to say; where it goes next was never in doubt.
     """
-    return POSTMORTEM_ROUTE
+    return Route.POSTMORTEM

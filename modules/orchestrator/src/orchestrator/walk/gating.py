@@ -37,11 +37,7 @@ from orchestrator.walk.asking import what_scales_it
 from orchestrator.walk.candidates import why_nothing_could_confirm
 from orchestrator.walk.deltas import Narration, StateDelta
 from orchestrator.walk.ports import Admit, HasComeBack, ReadWhatScales, RecordOutcome
-from orchestrator.walk.routes import (
-    FIXING_ROUTE,
-    MITIGATING_ROUTE,
-    NEXT_CANDIDATE_ROUTE,
-)
+from orchestrator.walk.routes import Route
 from orchestrator.walk.state import (
     IncidentState,
     NoMitigationForTheMode,
@@ -416,7 +412,7 @@ def _why_the_action_cannot_proceed(action: Action | None,
     return Refusal.THE_SERVICE_CAME_BACK if has_come_back() else None
 
 
-def route_after_gate(state: IncidentState) -> str:
+def route_after_gate(state: IncidentState) -> Route:
     """Where the gate sends an incident: on to the action, or on to whatever
     comes after an action that will not be taken.
 
@@ -434,6 +430,6 @@ def route_after_gate(state: IncidentState) -> str:
     only thing anybody gets.
     """
     if isinstance(state.ending, Recommended | NoMitigationForTheMode):
-        return FIXING_ROUTE
+        return Route.FIXING
 
-    return MITIGATING_ROUTE if state.action is not None else NEXT_CANDIDATE_ROUTE
+    return Route.MITIGATING if state.action is not None else Route.NEXT_CANDIDATE

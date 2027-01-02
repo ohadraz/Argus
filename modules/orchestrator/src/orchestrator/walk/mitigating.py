@@ -13,11 +13,7 @@ from mitigation.autonomy import admit
 
 from orchestrator.walk.deltas import Narration, StateDelta
 from orchestrator.walk.ports import MitigationAttempts
-from orchestrator.walk.routes import (
-    ESCALATED_ROUTE,
-    FIXING_ROUTE,
-    NEXT_CANDIDATE_ROUTE,
-)
+from orchestrator.walk.routes import Route
 from orchestrator.walk.state import (
     Confirmed,
     Ending,
@@ -170,7 +166,7 @@ def _nothing_to_act_on() -> StateDelta:
     )
 
 
-def route_after_mitigation(state: IncidentState) -> str:
+def route_after_mitigation(state: IncidentState) -> Route:
     """A confirmed action goes on to look for a permanent fix; anything else
     that left the world intact hands over to the walk.
 
@@ -190,7 +186,7 @@ def route_after_mitigation(state: IncidentState) -> str:
     against a world Argus cannot describe.
     """
     if state.status == IncidentStatus.MITIGATED:
-        return FIXING_ROUTE
+        return Route.FIXING
     if state.status == IncidentStatus.MITIGATING:
-        return NEXT_CANDIDATE_ROUTE
-    return ESCALATED_ROUTE
+        return Route.NEXT_CANDIDATE
+    return Route.ESCALATED

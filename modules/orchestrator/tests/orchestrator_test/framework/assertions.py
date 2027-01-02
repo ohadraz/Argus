@@ -6,6 +6,7 @@ from unittest.mock import MagicMock, call
 from argus_testkit import Assertion
 from incident_events import Actor, AgentInvoked, IncidentEvent
 from orchestrator.walk.deltas import StateDelta
+from orchestrator.walk.routes import Route
 from orchestrator.walk.state import Ending
 from pydantic import BaseModel
 
@@ -67,14 +68,14 @@ def the_result_at(field: str, is_: object) -> Assertion[BaseModel]:
     return assertion
 
 
-def the_route_is(expected: str) -> Assertion[str]:
+def the_route_is(expected: Route) -> Assertion[Route]:
     """Where the walk goes next, named rather than compared.
 
-    A plain string equality, so `the_answer_was` would do the checking - but
-    what a reader of `.then(the_route_is("mitigate"))` needs to know is that
+    A plain equality, so `the_answer_was` would do the checking - but
+    what a reader of `.then(the_route_is(Route.MITIGATING))` needs to know is that
     the subject is the route, and that is the half a generic equality drops.
     """
-    def assertion(route: str) -> bool:
+    def assertion(route: Route) -> bool:
         if route != expected:
             raise AssertionError(f"Expected the route [{expected}], got [{route}].")
 

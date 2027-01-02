@@ -36,7 +36,7 @@ from mitigation_contract import (
 )
 from orchestrator.walk.deltas import StateDelta
 from orchestrator.walk.mitigating import mitigation_node, route_after_mitigation
-from orchestrator.walk.routes import ESCALATED_ROUTE, FIXING_ROUTE, NEXT_CANDIDATE_ROUTE
+from orchestrator.walk.routes import Route
 from orchestrator.walk.state import Confirmed, Ending, Escalated, IncidentState
 
 from orchestrator_test.framework.assertions import (
@@ -381,7 +381,7 @@ def test_an_action_that_stopped_the_symptom_goes_on_to_look_for_a_fix() -> None:
     Scenario() \
         .given(a_mitigated_incident := an_incident_in(IncidentStatus.MITIGATED)) \
         .when(lambda: route_after_mitigation(a_mitigated_incident)) \
-        .then(the_route_is(FIXING_ROUTE))
+        .then(the_route_is(Route.FIXING))
 
 
 @pytest.mark.unit
@@ -392,7 +392,7 @@ def test_a_refuted_action_is_handed_to_the_walk() -> None:
     Scenario() \
         .given(an_incident_being_mitigated := an_incident_in(IncidentStatus.MITIGATING)) \
         .when(lambda: route_after_mitigation(an_incident_being_mitigated)) \
-        .then(the_route_is(NEXT_CANDIDATE_ROUTE))
+        .then(the_route_is(Route.NEXT_CANDIDATE))
 
 
 @pytest.mark.unit
@@ -400,7 +400,7 @@ def test_an_action_that_could_not_be_answered_for_reaches_a_human() -> None:
     Scenario() \
         .given(an_escalated_incident := an_incident_in(IncidentStatus.ESCALATED)) \
         .when(lambda: route_after_mitigation(an_escalated_incident)) \
-        .then(the_route_is(ESCALATED_ROUTE))
+        .then(the_route_is(Route.ESCALATED))
 
 
 def _the_attempt_answers(attempts: MagicMock, answer: AttemptAnswer) -> None:

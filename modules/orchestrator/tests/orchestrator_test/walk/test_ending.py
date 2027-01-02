@@ -25,18 +25,18 @@ from orchestrator.walk.fixing import route_after_codefix
 from orchestrator.walk.gating import route_after_gate
 from orchestrator.walk.investigating import route_after_investigation
 from orchestrator.walk.mitigating import route_after_mitigation
-from orchestrator.walk.routes import FIXING_ROUTE, RESOLVED_ROUTE, WITHDRAWN_ROUTE
+from orchestrator.walk.routes import Route
 from orchestrator.walk.state import IncidentState
 
 from orchestrator_test.framework.assertions import the_route_is
 from orchestrator_test.framework.builders import an_incident_state
 
-type Route = Callable[[IncidentState], str]
+type Router = Callable[[IncidentState], Route]
 
 DONT_CARE_ALERT = Alert(service="kuki", alert_name="HighErrorRate")
 DONT_CARE_INCIDENT_ID = "buki-123"
 
-EVERY_ROUTER: tuple[Route, ...] = (
+EVERY_ROUTER: tuple[Router, ...] = (
     route_after_investigation,
     route_after_gate,
     route_after_mitigation,
@@ -51,7 +51,7 @@ def test_a_withdrawn_incident_is_routed_out_of_the_walk() -> None:
         .given(a_withdrawn_incident := _an_incident_in(IncidentStatus.WITHDRAWN)) \
         .when(lambda: stopping_when_a_person_ended_it(route_after_mitigation)(
             a_withdrawn_incident)) \
-        .then(the_route_is(WITHDRAWN_ROUTE))
+        .then(the_route_is(Route.WITHDRAWN))
 
 
 @pytest.mark.unit
@@ -62,7 +62,7 @@ def test_a_resolved_incident_is_routed_to_be_written_up() -> None:
         .given(a_resolved_incident := _an_incident_in(IncidentStatus.RESOLVED)) \
         .when(lambda: stopping_when_a_person_ended_it(route_after_mitigation)(
             a_resolved_incident)) \
-        .then(the_route_is(RESOLVED_ROUTE))
+        .then(the_route_is(Route.RESOLVED))
 
 
 @pytest.mark.unit
@@ -71,14 +71,14 @@ def test_a_live_incident_is_routed_by_the_router_it_wraps() -> None:
         .given(a_mitigated_incident := _an_incident_in(IncidentStatus.MITIGATED)) \
         .when(lambda: stopping_when_a_person_ended_it(route_after_mitigation)(
             a_mitigated_incident)) \
-        .then(the_route_is(FIXING_ROUTE))
+        .then(the_route_is(Route.FIXING))
 
 
 @pytest.mark.unit
-@pytest.mark.parametrize(("ending", "route"), [(IncidentStatus.WITHDRAWN, WITHDRAWN_ROUTE),
-                                               (IncidentStatus.RESOLVED, RESOLVED_ROUTE)])
+@pytest.mark.parametrize(("ending", "route"), [(IncidentStatus.WITHDRAWN, Route.WITHDRAWN),
+                                               (IncidentStatus.RESOLVED, Route.RESOLVED)])
 def test_every_router_routes_a_persons_ending_the_same_way(ending: IncidentStatus,
-                                                           route: str) -> None:
+                                                           route: Route) -> None:
     Scenario() \
         .given(an_ended_incident := _an_incident_in(ending)) \
         .when(lambda: [stopping_when_a_person_ended_it(router)(an_ended_incident)
@@ -91,10 +91,10 @@ def _an_incident_in(status: IncidentStatus) -> IncidentState:
     return an_incident_state(DONT_CARE_ALERT, status, incident_id=DONT_CARE_INCIDENT_ID)
 
 
-def _the_route_at(position: int, router: Route, expected: str) -> Assertion[list[str]]:
+def _the_route_at(position: int, router: Router, expected: Route) -> Assertion[list[Route]]:
     """One assertion per router, so a router that forgot is named rather than
     reported as "one of five"."""
-    def assertion(routes: list[str]) -> bool:
+    def assertion(routes: list[Route]) -> bool:
         if routes[position] != expected:
             raise AssertionError(
                 f"Expected [{router.__name__}] to route an incident a person ended "

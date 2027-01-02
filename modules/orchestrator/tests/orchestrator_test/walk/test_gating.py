@@ -85,11 +85,7 @@ from orchestrator.walk.candidates import (
 )
 from orchestrator.walk.deltas import StateDelta
 from orchestrator.walk.gating import route_after_gate, tier_gate_node
-from orchestrator.walk.routes import (
-    FIXING_ROUTE,
-    MITIGATING_ROUTE,
-    NEXT_CANDIDATE_ROUTE,
-)
+from orchestrator.walk.routes import Route
 from orchestrator.walk.state import (
     ActionInFlight,
     CandidateCursor,
@@ -275,7 +271,7 @@ def test_an_admitted_action_is_routed_to_the_node_that_performs_it() -> None:
             )
         ) \
         .when(lambda: route_after_gate(an_admitted_incident)) \
-        .then(the_route_is(MITIGATING_ROUTE))
+        .then(the_route_is(Route.MITIGATING))
 
 
 @pytest.mark.unit
@@ -288,7 +284,7 @@ def test_a_rejected_action_is_handed_to_the_walk() -> None:
     Scenario() \
         .given(a_rejected_incident := _a_mitigating_incident()) \
         .when(lambda: route_after_gate(a_rejected_incident)) \
-        .then(the_route_is(NEXT_CANDIDATE_ROUTE))
+        .then(the_route_is(Route.NEXT_CANDIDATE))
 
 
 @pytest.mark.unit
@@ -310,7 +306,7 @@ def test_an_incident_carrying_a_recommendation_stops_trying_candidates() -> None
             .model_copy(update={"ending": Recommended(action=_a_proposed_action())})
         ) \
         .when(lambda: route_after_gate(an_incident_carrying_a_recommendation)) \
-        .then(the_route_is(FIXING_ROUTE))
+        .then(the_route_is(Route.FIXING))
 
 
 @pytest.mark.unit
@@ -327,7 +323,7 @@ def test_an_incident_whose_mode_nothing_answers_stops_trying_candidates() -> Non
             )
         ) \
         .when(lambda: route_after_gate(an_incident_nothing_answers)) \
-        .then(the_route_is(FIXING_ROUTE))
+        .then(the_route_is(Route.FIXING))
 
 
 @pytest.mark.unit
