@@ -294,39 +294,31 @@ class CodeFix:
         uses_outside = the_uses_as_they_ran(read_outside.uses if read_outside is not None else [],
                                             read=read, ran=ran)
 
+        reading = ProposedFix(pull_request=None,
+                              explanation=submitted.explanation,
+                              needs_code_outside=isinstance(submitted, AnswerToTheQuestion),
+                              holds_what_ran=holds_what_ran,
+                              branch_read=repository.deployed_branch,
+                              as_it_ran=as_it_ran,
+                              uses_outside=uses_outside)
+
         if isinstance(submitted, AnswerToTheQuestion):
             # Written and not kept: merged alone it spares nobody. What comes
             # back is what would have to change outside, for whoever takes it
             # there.
             logger.info("fix not kept, it needs code outside the repository")
-            return ProposedFix(pull_request=None,
-                               explanation=submitted.explanation,
-                               needs_code_outside=True,
-                               holds_what_ran=holds_what_ran,
-                               branch_read=repository.deployed_branch,
-                               as_it_ran=as_it_ran,
-                               uses_outside=uses_outside)
+            return reading
 
         patch = submitted.patch()
 
         if not patch:
-            return ProposedFix(pull_request=None, explanation=submitted.explanation,
-                               holds_what_ran=holds_what_ran,
-                               branch_read=repository.deployed_branch,
-                               as_it_ran=as_it_ran)
+            return reading
 
         # The branch and the pull request are changes to the world, and the turn
         # that produced this patch may have been answered after somebody said stop.
         if not still_wanted():
             logger.info("fix not proposed, incident no longer wanted")
             return Stopped()
-
-        reading = ProposedFix(pull_request=None,
-                              explanation=submitted.explanation,
-                              holds_what_ran=holds_what_ran,
-                              branch_read=repository.deployed_branch,
-                              as_it_ran=as_it_ran,
-                              uses_outside=uses_outside)
 
         try:
             standing = claim(ClaimedFix(
