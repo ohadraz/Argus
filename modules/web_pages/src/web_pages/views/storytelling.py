@@ -77,15 +77,8 @@ class ChangeRow(BaseModel):
 
 
 class Story(BaseModel):
-    """One incident's account of itself, arranged for one screen.
-
-    The narration is what happened; the metrics, the logs, the changes and the
-    flag history are what it read, gathered into a table each rather than
-    repeated under every retrieval that returned them. A widening investigation
-    reads overlapping windows, so the same minute comes back several times - and
-    four tables that each say a thing once are readable where a dozen inline
-    fragments saying it again are not.
-    """
+    """One incident's account of itself, arranged for one screen: what happened, and what
+    was read, in a table for each source."""
 
     # Dressed for this page rather than as the renderer handed them over: the
     # class on a marked word and the link beside a line exist because this is a
