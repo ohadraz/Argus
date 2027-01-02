@@ -96,7 +96,7 @@ class ResumeTheAttempt(Protocol):
 
 
 @dataclass(frozen=True)
-class Resumption(AttemptCollaborators):
+class Resumption:
     """What an attempt refused the claim carries into picking the earlier
     attempt up: the policy's answer for the action, this attempt's own plan or
     the refusal of it, and every collaborator it was built with or handed that a
@@ -109,26 +109,10 @@ class Resumption(AttemptCollaborators):
     whichever it is. An attempt the policy refused has no plan of its own: a
     plan is the first step of a new write, and none follows."""
 
+    given: AttemptCollaborators
     admission: Admitted[Action] | Refusal
     planned: Planned[Any] | None
     refused: Outcome | None
-
-    @classmethod
-    def of(cls,
-           collaborators: AttemptCollaborators,
-           *,
-           admission: Admitted[Action] | Refusal,
-           planned: Planned[Any] | None,
-           refused: Outcome | None) -> Resumption:
-        """`collaborators`, with what this attempt carries into picking the
-        earlier attempt up."""
-        return cls(
-            admission=admission, planned=planned, refused=refused,
-            estate=collaborators.estate, ledger=collaborators.ledger,
-            take=collaborators.take, still_wanted=collaborators.still_wanted,
-            acting_for=collaborators.acting_for,
-            publisher=collaborators.publisher, now=collaborators.now
-        )
 
 
 def the_earlier_attempt_resumed(attempt: AttemptFor,
@@ -164,8 +148,8 @@ def the_earlier_attempt_resumed(attempt: AttemptFor,
     only be read as licence to act a second time on a change somebody may
     already have made.
     """
-    resumption = Resumption.of(collaborators, admission=admission, planned=planned,
-                               refused=refused)
+    resumption = Resumption(given=collaborators, admission=admission, planned=planned,
+                            refused=refused)
     hypothesis = attempt.hypothesis
 
     outcome = claimed.outcome if claimed is not None else None
@@ -193,7 +177,7 @@ def the_earlier_attempt_resumed(attempt: AttemptFor,
                 hypothesis_id=hypothesis.id,
                 outcome=outcome
             ),
-            resumption.publisher
+            resumption.given.publisher
         )
 
         return Reached(
@@ -205,7 +189,7 @@ def the_earlier_attempt_resumed(attempt: AttemptFor,
             because=claimed.put_back_because,
             acted_at=_when_it_was_made(claimed),
             unreachable=the_platform_found_unreachable(attempt, outcome,
-                                                       resumption.publisher),
+                                                       resumption.given.publisher),
             course=Course.RESUMED,
             detail=f"an earlier attempt already acted on this explanation: {outcome}",
             put_back=what_was_put_back(outcome, claimed.undone, claimed.undo_descriptor)
@@ -268,13 +252,13 @@ def _the_claim_resumed(attempt: AttemptFor,
         if resumption.refused is not None:
             # The plan was refused, by the dead worker's attempt and by this
             # one: nothing was written, and the refusal is the attempt.
-            result = (resumption.refused if resumption.still_wanted()
+            result = (resumption.refused if resumption.given.still_wanted()
                       else stopped_before_it_was_taken())
 
-            return the_attempt_recorded(attempt, result, None, resumption.ledger,
-                                        resumption.publisher, untold=None)
+            return the_attempt_recorded(attempt, result, None, resumption.given.ledger,
+                                        resumption.given.publisher, untold=None)
 
-        the_claim_is_told_nobody_can_say(attempt, resumption.ledger, undo_descriptor=None)
+        the_claim_is_told_nobody_can_say(attempt, resumption.given.ledger, undo_descriptor=None)
 
         return _the_resumed_attempt_stops(_A_CHANGE_NOBODY_CAN_ACCOUNT_FOR)
 
@@ -284,15 +268,15 @@ def _the_claim_resumed(attempt: AttemptFor,
     # The line of a change the read's refusal told of, where it told of one.
     announcement = Announcement()
 
-    with resumption.acting_for(claimed.action_id):
-        answer = resumption.estate.whether_it_was_made(
+    with resumption.given.acting_for(claimed.action_id):
+        answer = resumption.given.estate.whether_it_was_made(
             action, planned,
             change_made=partial(_the_change_was_found_made, resumption, claimed, announcement,
                                 attempt=attempt)
         )
 
         if isinstance(answer, NobodyCanSay):
-            the_claim_is_told_nobody_can_say(attempt, resumption.ledger,
+            the_claim_is_told_nobody_can_say(attempt, resumption.given.ledger,
                                              undo_descriptor=answer.left_behind)
 
             return _the_resumed_attempt_stops(_A_CHANGE_NOBODY_CAN_ACCOUNT_FOR)
@@ -302,7 +286,7 @@ def _the_claim_resumed(attempt: AttemptFor,
             # overtook it - is dated by the claim, the estate giving no moment.
             return the_attempt_recorded(attempt, answer,
                                         claimed.claimed_at if answer.performed else None,
-                                        resumption.ledger, resumption.publisher,
+                                        resumption.given.ledger, resumption.given.publisher,
                                         untold=announcement.untold)
 
         if isinstance(answer, Made):
@@ -323,7 +307,7 @@ def _the_found_made_carried_on(attempt: AttemptFor,
     is, from its claim: when the estate says it was made is when it was said, and
     can be a minute after the service acted."""
     acted_at = made.made_at if made.made_at is not None else claimed.claimed_at
-    announced = the_claim_is_told_made(attempt, resumption.ledger,
+    announced = the_claim_is_told_made(attempt, resumption.given.ledger,
                                        undo_descriptor=made.descriptor,
                                        performed_at=made.made_at, acted_at=acted_at)
 
@@ -355,19 +339,19 @@ def _the_claim_taken(attempt: AttemptFor,
             Outcome(verdict=Verdict.ESCALATED, detail=_THE_METRICS_NO_LONGER_REACH_BACK,
                     undo_descriptor=left_behind, left_behind_known=True, judged=False,
                     performed=False),
-            None, resumption.ledger, resumption.publisher, untold=None
+            None, resumption.given.ledger, resumption.given.publisher, untold=None
         )
 
         return _the_resumed_attempt_stops(_THE_METRICS_NO_LONGER_REACH_BACK)
 
     publish(AgentInvoked(incident_id=attempt.incident_id, agent=Actor.MITIGATION),
-            resumption.publisher)
+            resumption.given.publisher)
     announcement = Announcement()
 
     try:
         # Dated from the claim, as the live attempt dates it: it was written
         # before this write as it was before the one that was lost.
-        result = taken(attempt, resumption, resumption.admission, planned,
+        result = taken(attempt, resumption.given, resumption.admission, planned,
                        acted_from=claimed.claimed_at, announcement=announcement)
     except OutcomeUnknown:
         # As the live attempt handles it: nobody can say whether it was carried
@@ -377,14 +361,14 @@ def _the_claim_taken(attempt: AttemptFor,
                          extra={"action_type": attempt.action.action_type,
                                 "subject": attempt.action.subject})
 
-        return nobody_can_say_whether_it_was_carried_out(attempt, resumption.ledger,
+        return nobody_can_say_whether_it_was_carried_out(attempt, resumption.given.ledger,
                                                          left_behind=left_behind)
 
     if not result.performed and result.undo_descriptor is None and left_behind is not None:
         result = result.model_copy(update={"undo_descriptor": left_behind})
 
     return the_attempt_recorded(attempt, result, announcement.made_at,
-                                resumption.ledger, resumption.publisher,
+                                resumption.given.ledger, resumption.given.publisher,
                                 untold=announcement.untold)
 
 
@@ -415,7 +399,7 @@ def _the_retake_refused(attempt: AttemptFor,
         Outcome(verdict=Verdict.ESCALATED, detail=because, undo_descriptor=left_behind,
                 left_behind_known=True, judged=False, performed=False,
                 not_performed_because=because),
-        None, resumption.ledger, resumption.publisher, untold=None
+        None, resumption.given.ledger, resumption.given.publisher, untold=None
     )
 
     return _the_resumed_attempt_stops(because)
@@ -445,9 +429,9 @@ def _the_change_made_resumed(attempt: AttemptFor,
     if descriptor is None:
         return _the_resumed_attempt_stops(_A_CHANGE_MADE_AND_NEVER_RECORDED)
 
-    with resumption.acting_for(claimed.action_id):
+    with resumption.given.acting_for(claimed.action_id):
         a_person_s_because = why_it_is_a_person_s(whether_it_still_stands(
-            resumption.estate.still_argus_s, claimed.planned, descriptor,
+            resumption.given.estate.still_argus_s, claimed.planned, descriptor,
             logged_with={"hypothesis_id": attempt.hypothesis.id}
         ))
 
@@ -486,28 +470,28 @@ def _the_change_watched(attempt: AttemptFor,
     if not _the_metrics_reach_back(attempt, resumption):
         # Nothing is settled, so nothing else would tell of it.
         if untold is not None:
-            publish(untold, resumption.publisher)
+            publish(untold, resumption.given.publisher)
 
         return _the_resumed_attempt_stops(_THE_METRICS_NO_LONGER_REACH_BACK)
 
     publish(AgentInvoked(incident_id=attempt.incident_id, agent=Actor.MITIGATION),
-            resumption.publisher)
-    result = resumption.estate.watch(
+            resumption.given.publisher)
+    result = resumption.given.estate.watch(
         attempt.action,
         planned,
         performed_as_recorded(attempt.action, descriptor),
         acted_from=acted_from,
-        waiting_on=what_the_wait_is_handed(attempt, resumption.still_wanted),
+        waiting_on=what_the_wait_is_handed(attempt, resumption.given.still_wanted),
         put_back_owed=partial(
             the_put_back_is_owed,
-            resumption.ledger,
+            resumption.given.ledger,
             incident_id=attempt.incident_id,
             hypothesis_id=attempt.hypothesis.id
         )
     )
 
-    return the_attempt_recorded(attempt, result, acted_at, resumption.ledger,
-                                resumption.publisher, untold=untold)
+    return the_attempt_recorded(attempt, result, acted_at, resumption.given.ledger,
+                                resumption.given.publisher, untold=untold)
 
 
 def _the_put_back_resumed(attempt: AttemptFor,
@@ -525,18 +509,18 @@ def _the_put_back_resumed(attempt: AttemptFor,
         return _the_resumed_attempt_stops(_A_CHANGE_MADE_AND_NEVER_RECORDED)
 
     publish(AgentInvoked(incident_id=attempt.incident_id, agent=Actor.MITIGATION),
-            resumption.publisher)
+            resumption.given.publisher)
 
-    with resumption.acting_for(claimed.action_id):
-        result = resumption.estate.settle(
+    with resumption.given.acting_for(claimed.action_id):
+        result = resumption.given.estate.settle(
             action.action_type,
             performed_as_recorded(action, descriptor),
             because,
-            still_wanted=resumption.still_wanted
+            still_wanted=resumption.given.still_wanted
         )
 
     return the_attempt_recorded(attempt, result, _when_it_was_made(claimed),
-                                resumption.ledger, resumption.publisher, untold=None)
+                                resumption.given.ledger, resumption.given.publisher, untold=None)
 
 
 def _the_change_was_found_made(resumption: Resumption,
@@ -551,7 +535,7 @@ def _the_change_was_found_made(resumption: Resumption,
     it minutes after it happened - and with its line, dated by the claim, the
     nearest moment the row has. The line is left in `announcement`, with whether
     the account has it."""
-    announcement.left = the_claim_is_told_made(attempt, resumption.ledger,
+    announcement.left = the_claim_is_told_made(attempt, resumption.given.ledger,
                                                undo_descriptor=undo_descriptor,
                                                performed_at=None,
                                                acted_at=claimed.claimed_at)
@@ -571,8 +555,8 @@ def _the_plan_is_put_on_the_claim(attempt: AttemptFor,
     carrying the plan, and nothing is made yet, so the run's failure costs only
     its escalation.
     """
-    resumption.ledger.plan(attempt.incident_id, hypothesis_id=attempt.hypothesis.id,
-                           planned=planned)
+    resumption.given.ledger.plan(attempt.incident_id, hypothesis_id=attempt.hypothesis.id,
+                                 planned=planned)
 
 
 def _when_it_was_made(claimed: ClaimedAction) -> datetime | None:
@@ -604,7 +588,7 @@ def _the_metrics_reach_back(attempt: AttemptFor, resumption: Resumption) -> bool
     as the live attempt watches it: no window can be said to have passed it."""
     began = _when_the_incident_began(attempt)
 
-    return began is None or resumption.now() - began <= resumption.estate.metrics_window
+    return began is None or resumption.given.now() - began <= resumption.given.estate.metrics_window
 
 
 def _the_resumed_attempt_stops(why: str) -> HandedOver:
