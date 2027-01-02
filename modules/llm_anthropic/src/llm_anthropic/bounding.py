@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import threading
 from collections.abc import Callable
+from concurrent.futures import Future, wait
 
 from agent_runtime import OutOfTime
 
@@ -31,25 +32,18 @@ def within_the_time[T](attempt: Callable[[threading.Event], T], seconds: float) 
     Raises `OutOfTime` once the wait is over, having set the flag.
     """
     overrun = threading.Event()
-    ended = threading.Event()
-    outcome: list[T] = []
-    failure: list[BaseException] = []
+    answered: Future[T] = Future()
 
     def run() -> None:
         try:
-            outcome.append(attempt(overrun))
+            answered.set_result(attempt(overrun))
         except BaseException as raised:
-            failure.append(raised)
-        finally:
-            ended.set()
+            answered.set_exception(raised)
 
     threading.Thread(target=run, name="model-attempt", daemon=True).start()
 
-    if not ended.wait(max(seconds, 0.0)):
+    if not wait([answered], timeout=max(seconds, 0.0)).done:
         overrun.set()
         raise OutOfTime(f"the model had not answered within the {seconds:.1f} seconds left")
 
-    if failure:
-        raise failure[0]
-
-    return outcome[0]
+    return answered.result()

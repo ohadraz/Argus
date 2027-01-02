@@ -43,12 +43,12 @@ from qdrant_client.models import FieldCondition, Filter, MatchPrefix, MatchValue
 # question: from here up, the same search asked again can be answered.
 THE_STORE_FAILED: Final = 500
 
+# And the one status below it that says the same: asked too often, and answered later.
+TOO_MANY_REQUESTS: Final = HTTPStatus.TOO_MANY_REQUESTS
+
 # What the client lets through bare from an answer that is no JSON: its parser's error
 # where the answer is some other text, and its decoder's where the bytes are no UTF-8.
 AN_ANSWER_THAT_IS_NO_JSON: Final = (JSONDecodeError, UnicodeDecodeError)
-
-# And the one status below it that says the same: asked too often, and answered later.
-TOO_MANY_REQUESTS: Final = HTTPStatus.TOO_MANY_REQUESTS
 
 type ClientFor = Callable[[str], QdrantClient]
 
@@ -115,7 +115,7 @@ class SearchOpenedOnFirstUse:
         self._url = url
         self._collection = collection
         self._client_for = client_for
-        self._opened: list[QdrantSearch] = []
+        self._opened: QdrantSearch | None = None
         self._opening = threading.Lock()
 
     def nearest(self,
@@ -130,10 +130,10 @@ class SearchOpenedOnFirstUse:
 
     def _the_search(self) -> QdrantSearch:
         with self._opening:
-            if not self._opened:
-                self._opened.append(QdrantSearch(self._client_for(self._url), self._collection))
+            if self._opened is None:
+                self._opened = QdrantSearch(self._client_for(self._url), self._collection)
 
-            return self._opened[0]
+            return self._opened
 
 
 @contextmanager
