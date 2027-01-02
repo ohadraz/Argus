@@ -140,7 +140,8 @@ class RevertFeatureFlagKind(LeavesAChange[RevertFeatureFlag, OnAFlag, FlagUndo])
                 )
             )
 
-        planned: Planned[FlagUndo] | Exception | None
+        planned: Planned[FlagUndo] | None = None
+        not_planned: Exception | None = None
 
         try:
             planned = putting_back.plan(
@@ -148,11 +149,12 @@ class RevertFeatureFlagKind(LeavesAChange[RevertFeatureFlag, OnAFlag, FlagUndo])
             )
         except ChangeRefused as refused:
             # Spent is already back, which is as asked if nobody else did it.
-            planned = None if refused.kind is ChangeRefusalKind.EXHAUSTED else refused
+            if refused.kind is not ChangeRefusalKind.EXHAUSTED:
+                not_planned = refused
         except WriteTierUnreachable:
             raise
         except Exception as failed:
-            planned = failed
+            not_planned = failed
 
         try:
             changed = putting_back.was_flag_changed_by_others_since(
@@ -189,25 +191,16 @@ class RevertFeatureFlagKind(LeavesAChange[RevertFeatureFlag, OnAFlag, FlagUndo])
                 )
             )
 
-        try:
-            if isinstance(planned, Exception):
-                raise planned
+        if not_planned is not None:
+            return _not_put_back(descriptor, not_planned)
 
+        try:
             if planned is not None:
                 putting_back.make(self.its, planned)
         except WriteTierUnreachable:
             raise
         except Exception as error:
-            logger.warning("restore failed", exc_info=True, extra={"subject": flag})
-
-            return UndoAttempt(
-                subject=flag,
-                outcome=Undone.NOT_ESTABLISHED,
-                detail=(
-                    f"could not be put back {flag_state_name(enabled=was_enabled)}: "
-                    f"{said_in_its_words(error)}"
-                )
-            )
+            return _not_put_back(descriptor, error)
 
         return UndoAttempt(
             subject=flag,
@@ -217,3 +210,18 @@ class RevertFeatureFlagKind(LeavesAChange[RevertFeatureFlag, OnAFlag, FlagUndo])
 
     def put_back_as(self, descriptor: FlagUndo, /) -> str:
         return flag_state_name(enabled=descriptor.was_enabled)
+
+
+def _not_put_back(descriptor: FlagUndo, because: Exception) -> UndoAttempt:
+    """A flag that is still Argus's and could not be put back, `because` being what its
+    plan or its write raised."""
+    logger.warning("restore failed", exc_info=because, extra={"subject": descriptor.flag})
+
+    return UndoAttempt(
+        subject=descriptor.flag,
+        outcome=Undone.NOT_ESTABLISHED,
+        detail=(
+            f"could not be put back {flag_state_name(enabled=descriptor.was_enabled)}: "
+            f"{said_in_its_words(because)}"
+        )
+    )
