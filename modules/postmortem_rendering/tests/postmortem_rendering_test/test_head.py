@@ -31,6 +31,7 @@ from postmortem_contract import (
 from postmortem_rendering.head import Head, a_head, a_title, the_day_it_is_dated_by
 from postmortem_rendering.lines import Line, Role, Run
 from postmortem_rendering.resolution import Escalation, ReportedResolution
+from postmortem_rendering.section_keys import HeadKey
 
 from postmortem_rendering_test.framework.builders import (
     SOME_DEPLOYED_REVISION,
@@ -198,10 +199,31 @@ def test_the_head_s_rows_are_labelled_in_the_order_a_reader_asks() -> None:
             dont_care_postmortem := a_postmortem()
         ) \
         .when(
-            lambda: a_head(dont_care_postmortem, an_alert(), resolution=None).labels
+            lambda: _the_rows_named(a_head(dont_care_postmortem, an_alert(), resolution=None))
         ) \
         .then(
-            the_answer_was(("Incident", "Date", "Status", "Written by", "Ended by")))
+            the_answer_was([(HeadKey.INCIDENT, "Incident"), (HeadKey.DATE, "Date"),
+                            (HeadKey.STATUS, "Status"), (HeadKey.WRITTEN_BY, "Written by"),
+                            (HeadKey.ENDED_BY, "Ended by")]))
+
+
+@pytest.mark.unit
+def test_each_of_the_head_s_rows_says_the_line_it_is_named_for() -> None:
+    Scenario() \
+        .given(
+            the_head := a_head(a_postmortem(detection=_detected_and_posted_at(SOME_ONSET)),
+                               an_alert(), resolution=None)
+        ) \
+        .when(
+            lambda: {row.key: row.line for row in the_head.rows}
+        ) \
+        .then(
+            the_answer_was({HeadKey.INCIDENT: the_head.incident,
+                            HeadKey.DATE: the_head.date,
+                            HeadKey.STATUS: the_head.status,
+                            HeadKey.WRITTEN_BY: the_head.written_by,
+                            HeadKey.FIRST_TOLD: the_head.first_told,
+                            HeadKey.ENDED_BY: the_head.ended_by}))
 
 
 @pytest.mark.unit
@@ -211,11 +233,13 @@ def test_a_post_argus_made_about_the_incident_is_read_before_who_ended_it() -> N
             some_postmortem := a_postmortem(detection=_detected_and_posted_at(SOME_ONSET))
         ) \
         .when(
-            lambda: a_head(some_postmortem, an_alert(), resolution=None).labels
+            lambda: _the_rows_named(a_head(some_postmortem, an_alert(), resolution=None))
         ) \
         .then(
-            the_answer_was(("Incident", "Date", "Status", "Written by", "First told",
-                            "Ended by")))
+            the_answer_was([(HeadKey.INCIDENT, "Incident"), (HeadKey.DATE, "Date"),
+                            (HeadKey.STATUS, "Status"), (HeadKey.WRITTEN_BY, "Written by"),
+                            (HeadKey.FIRST_TOLD, "First told"),
+                            (HeadKey.ENDED_BY, "Ended by")]))
 
 
 @pytest.mark.unit
@@ -866,11 +890,17 @@ def _detected_and_posted_at(at: datetime) -> Detection:
                        first_told=FirstTold(platform=THE_CHAT_PLATFORM, at=at))
 
 
+def _the_rows_named(head: Head) -> list[tuple[HeadKey, str]]:
+    """Each row's key and what it is called, in the order the rows are read."""
+    return [(row.key, row.label) for row in head.rows]
+
+
 def _has_no_first_told_row() -> Assertion[Head]:
     def assertion(head: Head) -> bool:
-        if head.first_told is not None or "First told" in head.labels:
+        keys = [row.key for row in head.rows]
+        if head.first_told is not None or HeadKey.FIRST_TOLD in keys:
             raise AssertionError(f"Expected no row saying who was first told, got "
-                                 f"{head.labels} with [{head.first_told}].")
+                                 f"{keys} with [{head.first_told}].")
 
         return True
 

@@ -31,6 +31,7 @@ from wording import as_a_sentence_goes_on, said_as_a_time
 from postmortem_rendering.formatting import as_revision, on_the_day_and_clock
 from postmortem_rendering.lines import Line, Role, Run
 from postmortem_rendering.resolution import Escalation, ReportedResolution
+from postmortem_rendering.section_keys import HeadKey
 from postmortem_rendering.supporting import OPENED_AS_A_DRAFT
 from postmortem_rendering.trigger import the_deploy_read_as
 
@@ -41,9 +42,20 @@ _AS_OF: Final = ("Each part is as of when the work it reports ended, which the t
                  "dates; who ended the incident is as of now.")
 
 
+class HeadRow(BaseModel):
+    """One row above the first section: the key a destination knows it by, what the row
+    is called, and what it says."""
+
+    model_config = ConfigDict(frozen=True)
+
+    key: HeadKey
+    label: str
+    line: Line
+
+
 class Head(BaseModel):
-    """The rows above the first section, each a line of the document, and
-    `labels` - what each row is called, in the order the rows are read.
+    """What is said above the first section, each a line of the document, and `rows` -
+    those lines as they are read.
 
     `first_told` is when Argus first posted about the incident where people
     could read it; `None`, and no row, where no post was accepted.
@@ -63,10 +75,15 @@ class Head(BaseModel):
     ended_by_whom: str | None
 
     @property
-    def labels(self) -> tuple[str, ...]:
-        """What each row is called, in the order the rows are read."""
-        return ("Incident", "Date", "Status", "Written by",
-                *(("First told",) if self.first_told is not None else ()), "Ended by")
+    def rows(self) -> tuple[HeadRow, ...]:
+        """Each row, in the order they are read."""
+        return (HeadRow(key=HeadKey.INCIDENT, label="Incident", line=self.incident),
+                HeadRow(key=HeadKey.DATE, label="Date", line=self.date),
+                HeadRow(key=HeadKey.STATUS, label="Status", line=self.status),
+                HeadRow(key=HeadKey.WRITTEN_BY, label="Written by", line=self.written_by),
+                *((HeadRow(key=HeadKey.FIRST_TOLD, label="First told", line=self.first_told),)
+                  if self.first_told is not None else ()),
+                HeadRow(key=HeadKey.ENDED_BY, label="Ended by", line=self.ended_by))
 
 
 def a_title(postmortem: PostmortemDocument | None, alert: Alert) -> Line:

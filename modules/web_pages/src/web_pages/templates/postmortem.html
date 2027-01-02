@@ -114,10 +114,6 @@
    document gives it. The two times a reader most easily takes for each other -
    when the service was broken, and when this was written about it - are
    marked as which. #}
-{% set rows = [("incident", head.incident), ("date", head.date), ("status", head.status),
-               ("written-by", head.written_by)]
-              + ([("first-told", head.first_told)] if head.first_told else [])
-              + [("ended-by", head.ended_by)] %}
 {# The same document as a file to keep, forward and attach - offered only here,
    where there is a document to make one of. #}
 {% set the_pdf = "/incidents/%s/postmortem.pdf" | format(incident.id) %}
@@ -125,9 +121,9 @@
   <p class="incident-id">{{ incident.id }}</p>
   <p class="download"><a class="download-pdf" href="{{ the_pdf }}" data-postmortem-pdf="{{ the_pdf }}" download>download pdf</a></p>
   <dl class="head">
-  {% for key, line in rows %}
-    <dt data-head="{{ key }}"{% if key == "date" %} data-time="incident"{% elif key == "written-by" %} data-time="written"{% endif %}>{{ head.labels[loop.index0] }}</dt>
-    <dd{% if key == "ended-by" and head.ended_by_whom %} data-ended-by="{{ head.ended_by_whom }}"{% endif %}>{{ said(line) }}</dd>
+  {% for row in head.rows %}
+    <dt data-head="{{ row.key }}"{% if row.key == "date" %} data-time="incident"{% elif row.key == "written-by" %} data-time="written"{% endif %}>{{ row.label }}</dt>
+    <dd{% if row.key == "ended-by" and head.ended_by_whom %} data-ended-by="{{ head.ended_by_whom }}"{% endif %}>{{ said(row.line) }}</dd>
   {% endfor %}
   </dl>
 </div>

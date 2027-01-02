@@ -1,10 +1,11 @@
-"""The name every destination knows each section by: the postmortem's and the
-executive synopsis's, each declared once, in the order they are read.
+"""The name every destination knows each section by, and each row of the postmortem's
+head: the postmortem's and the executive synopsis's, each declared once, in the order
+they are read.
 
 Each is a `StrEnum` whose values are the spellings the page has always used -
-its `data-section` attributes and the template's `headings["leads"]` - since a
-member hashes and compares as its string. Every map from a section to how it
-is said or printed is typed by its own enum and never by `str`: the two share
+its `data-section` and `data-head` attributes and the template's
+`headings["leads"]` - since a member hashes and compares as its string. Every map from a
+section to how it is said or printed is typed by its own enum and never by `str`: the two share
 "impact" and "resolution", and a synopsis's part would otherwise find a
 postmortem's section of the same name.
 
@@ -15,6 +16,17 @@ section, and the page already installs this package to show one.
 from __future__ import annotations
 
 from enum import StrEnum
+
+
+class HeadKey(StrEnum):
+    """A row above the postmortem's first section, in the order a reader asks."""
+
+    INCIDENT = "incident"
+    DATE = "date"
+    STATUS = "status"
+    WRITTEN_BY = "written-by"
+    FIRST_TOLD = "first-told"
+    ENDED_BY = "ended-by"
 
 
 class SectionKey(StrEnum):

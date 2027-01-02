@@ -24,13 +24,9 @@ _CELLS: Final = " | "
 def as_text(rendered: RenderedPostmortem) -> str:
     """The whole document: its title, the rows above the first section, then
     each section's heading on a line of its own and what it says under it."""
-    head = rendered.head
-    rows = (head.incident, head.date, head.status, head.written_by,
-            *((head.first_told,) if head.first_told is not None else ()), head.ended_by)
-
     return "\n".join([
         rendered.title.said,
-        *(f"{label}: {row.said}" for label, row in zip(head.labels, rows, strict=True)),
+        *(f"{row.label}: {row.line.said}" for row in rendered.head.rows),
         *(said for key, heading in rendered.headings.items()
           for said in ("", _headed(key, heading, rendered), *_SECTIONS[key](rendered)))
     ])

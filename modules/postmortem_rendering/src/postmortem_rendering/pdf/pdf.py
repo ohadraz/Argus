@@ -77,7 +77,7 @@ from postmortem_rendering.pdf.pdf_text import (
 from postmortem_rendering.pdf.pdf_tiles import tiles
 from postmortem_rendering.rendering import RenderedPostmortem
 from postmortem_rendering.review import Met, ReviewRow
-from postmortem_rendering.section_keys import SectionKey
+from postmortem_rendering.section_keys import HeadKey, SectionKey
 
 # A label's type size in points, the mock's pixel size at 96 to the inch.
 _LABEL_PT: Final = 7.9
@@ -118,23 +118,23 @@ def as_pdf(rendered: RenderedPostmortem) -> bytes:
     return bytes(pdf.output())
 
 
+# The rows of the head set under the title. The two times a reader most easily takes for
+# each other sit there together, each labelled; how finished the document is, when people
+# were first told and who ended the incident go below the rule.
+_UNDER_THE_TITLE: Final = frozenset({HeadKey.INCIDENT, HeadKey.DATE, HeadKey.WRITTEN_BY})
+
+
 def _the_masthead(pdf: Sheet, rendered: RenderedPostmortem) -> None:
     """The first page's head: what the document is and which incident, the
     title, the incident's and the document's times, and Argus's mark in the
     corner - then a teal rule, and how finished it is and who ended it."""
-    head = rendered.head
-    # The two times a reader most easily takes for each other sit together under
-    # the title, each labelled; how finished it is, when people were first told
-    # and who ended it go below the rule.
-    told = (head.first_told,) if head.first_told is not None else ()
-    rows = dict(zip(head.labels, (head.incident, head.date, head.status, head.written_by,
-                                  *told, head.ended_by), strict=True))
-    incident, date, status, written_by, *after = head.labels
+    rows = rendered.head.rows
     a_masthead(pdf, "INCIDENT POSTMORTEM", rendered.incident_id, rendered.title.said,
-               [(label, rows[label]) for label in (incident, date, written_by)],
+               [(row.label, row.line) for row in rows if row.key in _UNDER_THE_TITLE],
                under_the_rule=8.0)
-    for label in (status, *after):
-        a_term(pdf, label, rows[label])
+    for row in rows:
+        if row.key not in _UNDER_THE_TITLE:
+            a_term(pdf, row.label, row.line)
 
 
 # How much of the text under a subheading it is kept with: the first line of

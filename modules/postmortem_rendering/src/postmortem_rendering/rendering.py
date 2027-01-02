@@ -9,7 +9,7 @@ is read here, once, and handed to every part that says it.
 from __future__ import annotations
 
 from collections import Counter
-from collections.abc import Callable, Collection, Mapping, Sequence
+from collections.abc import Callable, Collection, Iterator, Mapping, Sequence
 from datetime import date
 from string import digits
 from typing import Any, Final
@@ -196,23 +196,45 @@ def _said_on(value: Any, day: date) -> Any:
     with `Run.a_moment`, and a section that forgot to pass the day on would
     say its moments as though on another one - which is the defect this ends.
     """
-    if isinstance(value, Run):
-        return value.said_on(day)
+    return _with_each_part(value, lambda part: part.said_on(day) if isinstance(part, Run)
+                           else part)
 
-    if isinstance(value, BaseModel):
-        return value.model_copy(update={name: _said_on(getattr(value, name), day)
-                                        for name in type(value).model_fields})
 
-    if isinstance(value, tuple):
-        return tuple(_said_on(each, day) for each in value)
+def _with_each_part(value: Any, anew: Callable[[Any], Any]) -> Any:
+    """`value` with what `anew` answers in place of every part of it, however deep in a
+    section the part sits. A run is one part: nothing inside it is asked about."""
+    value = anew(value)
 
-    if isinstance(value, list):
-        return [_said_on(each, day) for each in value]
+    match value:
+        case Run():
+            return value
+        case BaseModel():
+            return value.model_copy(update={name: _with_each_part(getattr(value, name), anew)
+                                            for name in type(value).model_fields})
+        case tuple() | list():
+            return type(value)(_with_each_part(each, anew) for each in value)
+        case dict():
+            return {key: _with_each_part(each, anew) for key, each in value.items()}
+        case _:
+            return value
 
-    if isinstance(value, dict):
-        return {key: _said_on(each, day) for key, each in value.items()}
 
-    return value
+def _the_runs_in(value: Any) -> Iterator[Run]:
+    """Every run in `value`, however deep in a section it sits."""
+    match value:
+        case Run():
+            yield value
+        case BaseModel():
+            for name in type(value).model_fields:
+                yield from _the_runs_in(getattr(value, name))
+        case tuple() | list():
+            for each in value:
+                yield from _the_runs_in(each)
+        case dict():
+            for each in value.values():
+                yield from _the_runs_in(each)
+        case _:
+            pass
 
 
 def _without_the_lines_the_next_says(rendered: RenderedPostmortem,
@@ -264,25 +286,11 @@ def _the_labels_cited_in(value: Any, lines: frozenset[str]) -> set[str]:
     """Every label a citation anywhere in `value` leads to, and each of the
     timeline's `lines` the model's prose names - as the page finds one to cut
     out: whole, and outside the code it quotes."""
-    if isinstance(value, Run):
-        if value.role is Role.CITATION and value.address:
-            return {value.address}
+    runs = list(_the_runs_in(value))
 
-        return ({piece.text for piece in _the_prose_cut_at(value, lines)
-                 if piece.role is Role.CITATION}
-                if value.role is Role.PROSE else set())
-
-    if isinstance(value, BaseModel):
-        return {label for name in type(value).model_fields
-                for label in _the_labels_cited_in(getattr(value, name), lines)}
-
-    if isinstance(value, tuple | list):
-        return {label for each in value for label in _the_labels_cited_in(each, lines)}
-
-    if isinstance(value, dict):
-        return {label for each in value.values() for label in _the_labels_cited_in(each, lines)}
-
-    return set()
+    return ({run.address for run in runs if run.role is Role.CITATION and run.address}
+            | {piece.text for run in runs if run.role is Role.PROSE
+               for piece in _the_prose_cut_at(run, lines) if piece.role is Role.CITATION})
 
 
 def _the_prose_cut_at(run: Run, labels: Collection[str]) -> tuple[Run, ...]:
@@ -300,34 +308,20 @@ def _relabelled(value: Any, labels: Mapping[str, str]) -> Any:
     every label of one in the model's prose going by its label in `labels` -
     however deep in a section it sits, as `_said_on` says every moment. Prose
     stays prose, for the page to cut the label it now says out of."""
-    if isinstance(value, Run):
-        if value.role is Role.PROSE:
-            return value.model_copy(update={"text": "".join(
-                labels[piece.text] if piece.role is Role.CITATION else piece.text
-                for piece in _the_prose_cut_at(value, labels))})
+    def by_its_label(part: Any) -> Any:
+        match part:
+            case Run(role=Role.PROSE):
+                return part.model_copy(update={"text": "".join(
+                    labels[piece.text] if piece.role is Role.CITATION else piece.text
+                    for piece in _the_prose_cut_at(part, labels))})
+            case Run(role=Role.CITATION) if said := labels.get(part.address or ""):
+                return part.model_copy(update={"text": said, "address": said})
+            case TimelineRow() if counted := labels.get(part.label or ""):
+                return part.model_copy(update={"label": counted})
+            case _:
+                return part
 
-        if value.role is not Role.CITATION or (said := labels.get(value.address or "")) is None:
-            return value
-
-        return value.model_copy(update={"text": said, "address": said})
-
-    if isinstance(value, TimelineRow) and (counted := labels.get(value.label or "")) is not None:
-        value = value.model_copy(update={"label": counted})
-
-    if isinstance(value, BaseModel):
-        return value.model_copy(update={name: _relabelled(getattr(value, name), labels)
-                                        for name in type(value).model_fields})
-
-    if isinstance(value, tuple):
-        return tuple(_relabelled(each, labels) for each in value)
-
-    if isinstance(value, list):
-        return [_relabelled(each, labels) for each in value]
-
-    if isinstance(value, dict):
-        return {key: _relabelled(each, labels) for key, each in value.items()}
-
-    return value
+    return _with_each_part(value, by_its_label)
 
 
 def _the_summary(postmortem: Postmortem) -> Line | None:
