@@ -423,22 +423,10 @@ def departure_threshold(series: JudgedSeries,
     How the spread is read belongs to the stretch, because the two stretches are
     different shapes of evidence - see `CalmStretch`.
 
-    The value-ordered half reads its range, and that is the correction to this
-    function's history of being wrong. That stretch is the window's lowest half
-    *by value*, so a quantile taken inside it is still below the middle of the
-    series: the 90th percentile of the lowest half is about the 45th of the
-    whole, and the distance from there to the 25th is not a measure of how far
-    ordinary minutes reach. It cannot be, because it never looks at one. On a
-    rate sampled over a couple of hundred requests and quantised into
-    half-percent steps the two quantiles land on the identical figure, the
-    measured spread is exactly zero, and the bar falls back on a floor of a
-    tenth of the baseline - a few thousandths above a level calm minutes clear
-    five times over.
-
-    The cost was paid at both ends. Calm windows reported an onset in a little
-    over half of all runs, and a deployment rollback that had genuinely
-    ended an incident was refused, because the error rate - which never moves
-    in that scenario at all - read as still elevated on every minute after it.
+    The value-ordered half reads its range, not a quantile taken inside it. That
+    stretch is the window's lowest half *by value*, so its 90th percentile is about
+    the 45th of the whole, and the distance from there to the 25th never looks at how
+    far ordinary minutes reach (spec §16).
 
     Neither stretch reaches above the lowest half of the window, and that is
     deliberate. Taking the window's own upper quantile would measure the fault

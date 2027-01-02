@@ -63,8 +63,7 @@ class Narration(BaseModel):
     """What a node says it just did, on its way past.
 
     One sentence, carried to the `StatusChanged` that accounts for the move it
-    made. It used to be four fields, three of them the columns of a second
-    account kept in a table of its own; that table is gone and so is the copy.
+    made.
 
     Two fields for the one sentence, because the two are not always the same:
     `action` is what the node did, and `detail` is what the account should say

@@ -318,10 +318,9 @@ class ArgoCdReadSettings(ArgoCdServerSettings):
 class ArgoCdSettings(ArgoCdServerSettings):
     """The server, the write tier's credential, and the routes a change goes to.
 
-    One set for every request the write tier makes, its reads among them, where
-    there used to be one per action each redeclaring the server and the
-    credential. Read by the write tier's root alone. No read token: the write
-    tier's reads go under the credential that makes its writes.
+    One set for every request the write tier makes, its reads among them. Read by
+    the write tier's root alone. No read token: the write tier's reads go under
+    the credential that makes its writes.
 
     The autoscaler's address is not among them, because it is read from the tree
     rather than configured.

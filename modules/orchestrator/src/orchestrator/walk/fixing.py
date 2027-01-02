@@ -376,10 +376,7 @@ def _led_into(lead_in: str, failure: str) -> str:
 def route_after_codefix(state: IncidentState) -> Route:
     """Wherever it came from and however it went, the incident gets written up.
 
-    One route, because there is one destination. This branched on `resolved`
-    against everything else and both arms reached the postmortem anyway - a
-    distinction the graph could not act on, and since a mitigation stopped
-    being called resolved, one nothing sets either. How the incident ended is
-    the status's to say; where it goes next was never in doubt.
+    One route, because there is one destination. How the incident ended is the
+    status's to say, and where it goes next does not turn on it.
     """
     return Route.POSTMORTEM

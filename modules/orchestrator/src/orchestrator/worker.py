@@ -765,7 +765,7 @@ def _the_incident_needs_a_person(work: UnitOfWork,
     Swallows its own failure, and has to: this runs inside the handler for a
     walk that already failed, and a database that will not take the transition
     would otherwise replace a recorded failure with an unrecorded one. The log
-    is the fallback, which is where this sat in its entirety before.
+    is the fallback.
 
     Not over any ending, and not said about one either. A person who withdrew
     or resolved the incident has it in hand, and a walk that reached an ending

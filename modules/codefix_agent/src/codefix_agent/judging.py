@@ -28,18 +28,11 @@ left out: only results whose call is a read are kept.
 
 And the request departs from the measured one twice: the record and the
 explanation go as two user messages, where the prototype sent one message of
-two blocks; and the adapter marks the brief to be cached, so its 1.7K tokens
-are written to the cache at $5 a million, or read back at $0.20 where another
-submission was judged minutes before. The rest is paid for at the $4 it costs
-uncached: the judge is asked once a walk (`asked_once`), and a request kept for
-a next one that never comes is a quarter more for nothing - $0.93 of the $6.87
-that the 28 judgements recorded by 2026-12-25 cost. A submission judged costs
-the judge's own tokens: 9K-101K in, 2K-6K out, $0.10-0.50 a submission ($1.33
-for the nine measured). A send-back costs about $0.10 more: the resubmission's
-output (feature-flag-toggle: 3,861 tokens, $0.077), that turn written to the
-cache by the request after it (3,602 tokens, $0.018 - as silent-data-corruption's
-was: 7,454 out, 7,323 written next), and a cache read.
-The tool list does not change, so the rest of the cache stands.
+two blocks; and the adapter marks the brief alone to be cached. The judge is asked
+once a walk (`asked_once`), so the rest would be kept for a next request that never
+comes, which costs more than asking uncached. What a judgement costs, and what a
+send-back adds, is in spec §7.4. The tool list does not change, so a send-back leaves
+the rest of the walk's cache standing.
 """
 
 from __future__ import annotations

@@ -177,9 +177,8 @@ class AttemptsOnRecord:
 
         The same pairing a transition gets, for the same reason and in the same
         order: the verdict is written first and the sentence about it second,
-        inside a savepoint. Published separately - and it used to be published
-        *first* - a walk that stopped in between announced a verdict that was
-        never recorded against the action it was about.
+        inside a savepoint. Published separately, a walk that stopped in between
+        would leave one of them without the other.
 
         `untold` is the line of a change made that `mark_performed` did not
         keep, told before the verdict on it and in a savepoint of its own. It is
