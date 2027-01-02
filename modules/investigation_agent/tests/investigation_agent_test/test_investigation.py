@@ -968,7 +968,7 @@ def test_the_opening_message_is_written_from_what_the_loop_measured_and_was_hand
                 [a_reading_already_made],
                 opened_already_elevated=True,
                 how_the_minute_is_known=HowTheMinuteIsKnown.MEASURED,
-                rows_stop_at=to_iso(a_window[-1].bucket_id),
+                rows_stop_at=a_window[-1].bucket_id,
                 could_hide_an_incident=True,
                 placement=RecordedPlacement(onset=parse_iso(the_onset_of(a_window)),
                                             pods=tuple(a_pair_of_pods)),

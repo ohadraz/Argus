@@ -10,7 +10,7 @@ found is `test_investigation.py`'s.
 from __future__ import annotations
 
 from collections.abc import Sequence
-from datetime import timedelta
+from datetime import datetime, timedelta
 from typing import TypedDict, Unpack
 
 import pytest
@@ -161,7 +161,7 @@ def test_the_model_is_told_the_rows_stop_and_when_they_stopped() -> None:
                 an_alert(stated_onset=A_STATED_ONSET_OF_AN_ABSENCE),
                 to_iso(A_STATED_ONSET_OF_AN_ABSENCE), the_window_that_stops,
                 how_the_minute_is_known=HowTheMinuteIsKnown.STATED_BY_THE_ALERT,
-                **_told_with(rows_stop_at=to_iso(the_window_that_stops[-1].bucket_id))
+                **_told_with(rows_stop_at=the_window_that_stops[-1].bucket_id)
             )
         ) \
         .then(
@@ -189,7 +189,7 @@ def test_the_model_is_not_told_a_window_that_stops_is_all_there_is_to_ask_for() 
                 an_alert(stated_onset=A_STATED_ONSET_OF_AN_ABSENCE),
                 to_iso(A_STATED_ONSET_OF_AN_ABSENCE), the_window_that_stops,
                 how_the_minute_is_known=HowTheMinuteIsKnown.STATED_BY_THE_ALERT,
-                **_told_with(rows_stop_at=to_iso(the_window_that_stops[-1].bucket_id))
+                **_told_with(rows_stop_at=the_window_that_stops[-1].bucket_id)
             )
         ) \
         .then(
@@ -283,7 +283,7 @@ def test_the_model_is_told_the_alerts_minute_had_not_been_reported_yet() -> None
             lambda: the_opening_message(
                 an_alert(stated_onset=None), to_iso(the_minute(AN_ALERT_TIME)), a_window,
                 how_the_minute_is_known=HowTheMinuteIsKnown.NOTHING_DATES_IT,
-                **_told_with(rows_stop_at=to_iso(a_window[-1].bucket_id))
+                **_told_with(rows_stop_at=a_window[-1].bucket_id)
             )
         ) \
         .then(
@@ -1261,7 +1261,7 @@ class _ToldWith(TypedDict):
     already_refuted: Sequence[Attempt]
     already_read: Sequence[Reading]
     opened_already_elevated: bool
-    rows_stop_at: str | None
+    rows_stop_at: datetime | None
     could_hide_an_incident: bool
     placement: RecordedPlacement | None
     leads: Sequence[ThreadMessage]
@@ -1274,7 +1274,7 @@ class _Instead(TypedDict, total=False):
     already_refuted: Sequence[Attempt]
     already_read: Sequence[Reading]
     opened_already_elevated: bool
-    rows_stop_at: str | None
+    rows_stop_at: datetime | None
     could_hide_an_incident: bool
     placement: RecordedPlacement | None
     leads: Sequence[ThreadMessage]

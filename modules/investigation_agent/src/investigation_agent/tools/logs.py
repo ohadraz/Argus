@@ -193,7 +193,7 @@ def read_logs(call: ToolCall,
 def _the_start_left_out(read: LogsRead) -> str:
     """The model told, before anything else, that the window it asked for was not
     served whole - from the window that was, whichever ceiling cut it."""
-    minutes = int((read.window.end - read.window.start).total_seconds()) // 60
+    minutes = (read.window.end - read.window.start) // timedelta(minutes=1)
 
     return (f"The window you asked for was wider than the maximum of {minutes} minutes, so it "
             f"was clamped at its start. What follows is the last {minutes} minutes of it, and "

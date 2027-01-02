@@ -16,11 +16,12 @@ the same words.
 from __future__ import annotations
 
 from collections.abc import Sequence
+from datetime import datetime, timedelta
 from typing import Final, Protocol
 
 from agent_runtime import fenced
 from conversation_contract import ThreadMessage, cut_to_fit, labelled
-from core import parse_iso, to_iso
+from core import to_iso
 from core.models import AlarmClaim, Alert
 from evidence_contract import (
     THE_MEMORY_WENT_UNREAD,
@@ -42,8 +43,6 @@ from investigation_agent.minutes import (
 from investigation_agent.onset import which_way_the_rules_series_is_worse
 from investigation_agent.tools import ANSWER_TOOL
 from investigation_agent.tools.weighing import WEIGH_TOOL
-
-_SECONDS_IN_A_MINUTE: Final = 60
 
 # How every lead is to be taken, said wherever leads are shown.
 #
@@ -100,7 +99,7 @@ class OpeningMessage(Protocol):
                  *,
                  opened_already_elevated: bool,
                  how_the_minute_is_known: HowTheMinuteIsKnown,
-                 rows_stop_at: str | None,
+                 rows_stop_at: datetime | None,
                  could_hide_an_incident: bool,
                  placement: RecordedPlacement | None,
                  leads: Sequence[ThreadMessage]) -> str: ...
@@ -114,7 +113,7 @@ def the_opening_message(alert: Alert,
                         *,
                         opened_already_elevated: bool,
                         how_the_minute_is_known: HowTheMinuteIsKnown,
-                        rows_stop_at: str | None,
+                        rows_stop_at: datetime | None,
                         could_hide_an_incident: bool,
                         placement: RecordedPlacement | None,
                         leads: Sequence[ThreadMessage]) -> str:
@@ -355,7 +354,7 @@ def _the_onset_with_no_minute(onset: str,
 def _the_onset_paragraph(alert: Alert,
                          onset: str,
                          how_the_minute_is_known: HowTheMinuteIsKnown,
-                         rows_stop_at: str | None,
+                         rows_stop_at: datetime | None,
                          unread_rule: str | None,
                          no_minute: str | None = None,
                          *,
@@ -423,7 +422,7 @@ def _the_onset_paragraph(alert: Alert,
     if rows_stop_at is not None:
         return (
             f"The incident began at {onset}, stated by the alert rather than "
-            f"measured, and the metrics below stop at {rows_stop_at} - "
+            f"measured, and the metrics below stop at {to_iso(rows_stop_at)} - "
             f"{_how_far_apart(rows_stop_at, alert)}. Nothing covers the minutes "
             f"between, so the rows below describe the service before this began and "
             f"say nothing whatever about it. That the rows stop is what was alerted "
@@ -444,7 +443,7 @@ def _the_onset_paragraph(alert: Alert,
 
 
 def _says_no_series_departs(how_the_minute_is_known: HowTheMinuteIsKnown,
-                            rows_stop_at: str | None) -> bool:
+                            rows_stop_at: datetime | None) -> bool:
     """Whether `_the_onset_paragraph` says of the rows that nothing in them departs."""
     match how_the_minute_is_known:
         case HowTheMinuteIsKnown.MEASURED:
@@ -459,7 +458,7 @@ def _says_no_series_departs(how_the_minute_is_known: HowTheMinuteIsKnown,
 
 def _what_raised_it(alert: Alert,
                     unread_rule: str | None,
-                    rows_stop_at: str | None,
+                    rows_stop_at: datetime | None,
                     *,
                     could_hide_an_incident: bool) -> str:
     """Why nothing in the window dates the incident, said of whatever paged.
@@ -486,7 +485,7 @@ def _what_raised_it(alert: Alert,
     if rows_stop_at is not None and alert.claim is not AlarmClaim.ITS_OWN_FINDING:
         return (
             f"It was raised on a series, and the metrics source had not yet "
-            f"reported the minutes after {rows_stop_at}, the minute the alarm fired "
+            f"reported the minutes after {to_iso(rows_stop_at)}, the minute the alarm fired "
             f"in among them - so whatever it fired on is not in the rows below."
         )
 
@@ -504,7 +503,7 @@ def _what_raised_it(alert: Alert,
     )
 
 
-def _how_far_apart(rows_stop_at: str, alert: Alert) -> str:
+def _how_far_apart(rows_stop_at: datetime, alert: Alert) -> str:
     """The distance from the last row to the alert, said in minutes.
 
     Worked out here because Argus holds both figures and the model holds one: it
@@ -515,9 +514,7 @@ def _how_far_apart(rows_stop_at: str, alert: Alert) -> str:
     if alert.started_at is None:
         return "and the alert does not say when it fired"
 
-    minutes = int(
-        (alert.started_at - parse_iso(rows_stop_at)).total_seconds() // _SECONDS_IN_A_MINUTE
-    )
+    minutes = (alert.started_at - rows_stop_at) // timedelta(minutes=1)
 
     return (
         f"the alert fired at {to_iso(alert.started_at)}, {minutes} minute"
@@ -526,7 +523,7 @@ def _how_far_apart(rows_stop_at: str, alert: Alert) -> str:
 
 
 def _what_the_rows_are(how_the_minute_is_known: HowTheMinuteIsKnown,
-                       rows_stop_at: str | None) -> str:
+                       rows_stop_at: datetime | None) -> str:
     """What the rows below are evidence *of*, which is three questions not one.
 
     The sentence this replaces told a model over any unmeasured window that
@@ -552,7 +549,7 @@ def _what_the_rows_are(how_the_minute_is_known: HowTheMinuteIsKnown,
         return (
             f"These are the minutes the metrics source had reported when it was "
             f"read, and none of them departs from its baseline. The minutes after "
-            f"{rows_stop_at} were not reported yet, so these rows say nothing about "
+            f"{to_iso(rows_stop_at)} were not reported yet, so these rows say nothing about "
             f"them."
         )
 
@@ -560,7 +557,7 @@ def _what_the_rows_are(how_the_minute_is_known: HowTheMinuteIsKnown,
         return (
             f"These are the minutes the service reported before it stopped "
             f"reporting, and none of the minutes it does carry departs from its "
-            f"baseline - which says the service was well up to {rows_stop_at} and "
+            f"baseline - which says the service was well up to {to_iso(rows_stop_at)} and "
             f"says nothing at all about the minutes after it, because there are no "
             f"rows for them. What is missing here is whole minutes rather than "
             f"readings within a minute."

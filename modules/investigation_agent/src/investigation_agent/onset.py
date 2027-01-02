@@ -201,7 +201,7 @@ def a_flat_window_short_of_the_alarms_minute(alert: Alert,
 
 
 def where_the_rows_stop(metric_buckets: list[MetricBucket],
-                        alert: Alert) -> str | None:
+                        alert: Alert) -> datetime | None:
     """The window's last minute, where the window ends before the alert fired.
 
     `None` for every window that runs on to the alert, which is every window a
@@ -218,7 +218,7 @@ def where_the_rows_stop(metric_buckets: list[MetricBucket],
 
     last_minute = metric_buckets[-1].bucket_id
 
-    return to_iso(last_minute) if last_minute < the_minute(alert.started_at) else None
+    return last_minute if last_minute < the_minute(alert.started_at) else None
 
 
 def which_way_the_rules_series_is_worse(metric_buckets: list[MetricBucket]
