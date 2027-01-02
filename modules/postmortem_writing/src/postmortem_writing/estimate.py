@@ -244,12 +244,14 @@ class _HowHighAlone(NamedTuple):
 
 def _how_high_alone(calm: list[float], length: int) -> _HowHighAlone:
     """How high `calm` goes on its own over stretches `length` minutes long."""
-    stretches = [calm[start:start + length] for start in range(len(calm) - length + 1)]
     # Counted apart, though read overlapping: stretches sharing minutes are
     # mostly the same minutes, and say no more of how the rate varies than
-    # the ones that share none.
+    # the ones that share none. Asked before they are laid out, which for an
+    # incident of days is hundreds of megabytes.
     if len(calm) // length < _FEWEST_STRETCHES:
         return _HowHighAlone(ceiling=None, worst=None)
+
+    stretches = [calm[start:start + length] for start in range(len(calm) - length + 1)]
 
     return _HowHighAlone(
         ceiling=_the_95th_percentile([_mean(stretch) for stretch in stretches]),
