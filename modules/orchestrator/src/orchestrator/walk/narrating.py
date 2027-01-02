@@ -32,7 +32,7 @@ EVERY_PERSONS_ENDING: Final = frozenset(
 )
 
 
-def waits_for_nobody(dont_care_incident_id: str, /) -> bool:
+def waits_for_nobody(_incident_id: str, /) -> bool:
     """The wait a node with no next step is handed: the postmortem's."""
     return False
 
