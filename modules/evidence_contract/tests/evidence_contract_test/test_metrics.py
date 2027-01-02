@@ -15,9 +15,19 @@ which of the two a given series is belongs to the rule, not to the number.
 
 from __future__ import annotations
 
+from collections.abc import Set
+
 import pytest
 from argus_testkit import Assertion, Scenario, all_of, an_error_was_raised, attempting
-from evidence_contract import RULE_READING_FIELD, MetricBucket, RuleLine, RuleReading
+from evidence_contract import (
+    LATENCIES,
+    MAY_GO_UNREPORTED,
+    RULE_READING_FIELD,
+    MetricBucket,
+    RuleLine,
+    RuleReading,
+    the_figures_unreported_in,
+)
 from pydantic import ValidationError
 
 SOME_MINUTE = "2026-09-20T12:10:00Z"
@@ -171,6 +181,45 @@ def test_a_bucket_carries_the_paging_rules_line_and_whether_a_reading_on_it_fire
         .when(lambda: a_minute_read_for_a_rule) \
         .then(_the_rule_reading_is(RuleReading(value=0.41, worse_when="below",
                                                line=RuleLine(at=0.8, fires_on_it=True))))
+
+
+@pytest.mark.unit
+def test_every_figure_named_apart_from_its_minute_is_a_field_of_one() -> None:
+    Scenario() \
+        .given(the_figures_named := {*LATENCIES, *MAY_GO_UNREPORTED, RULE_READING_FIELD}) \
+        .when(lambda: the_figures_named - MetricBucket.model_fields.keys()) \
+        .then(_the_figures_are(frozenset()))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("figure", sorted(MAY_GO_UNREPORTED))
+def test_a_minute_says_which_figure_nobody_reported_in_it(figure: str) -> None:
+    Scenario() \
+        .given(a_minute_without_it := a_bucket(**{figure: None})) \
+        .when(lambda: the_figures_unreported_in(a_minute_without_it)) \
+        .then(_the_figures_are(frozenset({figure})))
+
+
+@pytest.mark.unit
+def test_a_figure_a_service_may_not_have_is_none_nobody_reported() -> None:
+    Scenario() \
+        .given(a_minute_with_no_limits_and_no_cache := a_bucket(
+            memory_limit_bytes=None, cpu_limit_cores=None, cache_hit_ratio=None
+        )) \
+        .when(lambda: the_figures_unreported_in(a_minute_with_no_limits_and_no_cache)) \
+        .then(_the_figures_are(frozenset()))
+
+
+def _the_figures_are(expected: frozenset[str]) -> Assertion[Set[str]]:
+    def check(actual: Set[str]) -> bool:
+        if actual != expected:
+            raise AssertionError(
+                f"Expected the figures {sorted(expected)}, got {sorted(actual)}."
+            )
+
+        return True
+
+    return check
 
 
 def _the_rule_reading_is(expected: RuleReading | None) -> Assertion[MetricBucket]:

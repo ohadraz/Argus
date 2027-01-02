@@ -78,6 +78,7 @@ from evidence_contract.metrics import (
     SeriesQuery,
     WorseWhen,
     memory_was_read_throughout,
+    the_figures_unreported_in,
 )
 from evidence_contract.metrics_read import MetricsRead
 from evidence_contract.placement import (
@@ -166,6 +167,7 @@ __all__ = [
     "memory_was_read_throughout",
     "the_changed_file_it_names",
     "the_entries_named",
+    "the_figures_unreported_in",
     "the_identity_of_change",
     "the_switches_among"
 ]

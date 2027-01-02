@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass
 from typing import Final, Literal, NewType
 
@@ -198,13 +198,26 @@ LATENCIES: Final = ("p50_ms", "p95_ms", "p99_ms")
 # go unreported.
 THE_MEMORY: Final = "memory_used_bytes"
 
+# How each figure that can go unreported is read off its minute: reached as the field it
+# is, so that one renamed there is an error here.
+_THE_READING_OF: Final[Mapping[str, Callable[[MetricBucket], float | None]]] = {
+    THE_MEMORY: lambda bucket: bucket.memory_used_bytes,
+    "process_start_time_seconds": lambda bucket: bucket.process_start_time_seconds,
+    "cpu_used_cores": lambda bucket: bucket.cpu_used_cores
+}
+
 # The figures of a minute that every service has and perhaps nobody reports, so that an
 # absent one says nothing of the service. Said once beside the type: a source asks whether
 # such a figure was ever there and serves the minutes without it, and no other optional
 # figure is one, since a service may set no limit and keep no cache.
-MAY_GO_UNREPORTED: Final = frozenset({
-    THE_MEMORY, "process_start_time_seconds", "cpu_used_cores"
-})
+MAY_GO_UNREPORTED: Final = frozenset(_THE_READING_OF)
+
+
+def the_figures_unreported_in(bucket: MetricBucket) -> frozenset[str]:
+    """Which of `MAY_GO_UNREPORTED` this minute has no reading of."""
+    return frozenset(figure for figure, reading in _THE_READING_OF.items()
+                     if reading(bucket) is None)
+
 
 # What is said beside a conclusion that nothing moved, where the memory was not read in
 # every minute it rests on (`memory_was_read_throughout`). The memory alone of the three:

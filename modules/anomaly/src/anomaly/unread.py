@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Sequence
 
-from evidence_contract import MAY_GO_UNREPORTED, MetricBucket
+from evidence_contract import MetricBucket, the_figures_unreported_in
 
 from anomaly.departing import (
     FEWEST_CALM_MINUTES,
@@ -102,7 +102,10 @@ def minutes_unread(buckets: Sequence[MetricBucket]) -> list[bool]:
     that counts failures has no series once new replicas serve, since nothing alive has
     failed, and there no reading is the recovery.
     """
-    reported = [figure for figure in MAY_GO_UNREPORTED
-                if any(getattr(bucket, figure) is not None for bucket in buckets)]
+    if not buckets:
+        return []
 
-    return [any(getattr(bucket, figure) is None for figure in reported) for bucket in buckets]
+    unreported = [the_figures_unreported_in(bucket) for bucket in buckets]
+    never_reported = frozenset.intersection(*unreported)
+
+    return [bool(in_this_minute - never_reported) for in_this_minute in unreported]

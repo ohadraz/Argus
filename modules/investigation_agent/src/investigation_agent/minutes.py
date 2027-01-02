@@ -11,7 +11,12 @@ from datetime import datetime
 from typing import Final
 
 from core import to_iso
-from evidence_contract import RULE_READING_FIELD, MetricBucket, RuleReading
+from evidence_contract import (
+    RULE_READING_FIELD,
+    MetricBucket,
+    RuleReading,
+    the_figures_unreported_in,
+)
 
 from investigation_agent.onset import which_way_the_rules_series_is_worse
 
@@ -50,6 +55,7 @@ def what_an_empty_cell_is(metric_buckets: list[MetricBucket]) -> str:
     """What the empty cells of these minutes' rows say, for beside the rows - and of an
     empty cell for the CPU in use, the memory in use or the process's start, each only
     where a minute has one, that it is unknown."""
+    unreported = frozenset[str]().union(*map(the_figures_unreported_in, metric_buckets))
     what_is_unknown = {
         "cpu_used_cores": _WHAT_AN_EMPTY_CPU_CELL_IS,
         "memory_used_bytes": _WHAT_AN_EMPTY_MEMORY_CELL_IS,
@@ -57,8 +63,7 @@ def what_an_empty_cell_is(metric_buckets: list[MetricBucket]) -> str:
     }
 
     return " ".join([WHAT_AN_EMPTY_CELL_IS, *(
-        said for figure, said in what_is_unknown.items()
-        if any(getattr(bucket, figure) is None for bucket in metric_buckets)
+        said for figure, said in what_is_unknown.items() if figure in unreported
     )])
 
 
