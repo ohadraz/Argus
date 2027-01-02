@@ -771,7 +771,9 @@ def _no_longer_argus_s_alone(performed: Performed,
     nothing_else_is_left = whose_sync_is_stopped_for(performed.undo_descriptor) is None
     left_as_found = changed_since and nothing_else_is_left
 
-    logger.warning("a watched change is not known to stand as it was left")
+    logger.warning("a watched change is not known to stand as it was left",
+                   extra={"change": performed.said, "because": why,
+                          "changed_since": changed_since})
 
     return Outcome(
         verdict=Verdict.ESCALATED,
@@ -795,7 +797,8 @@ def _the_cause_is_not_established(performed: Performed,
     person's to decide. Unjudged, so no fix is asked for the candidate and no later
     incident is told that the change worked.
     """
-    logger.warning("a recovery is not put down to a change, another was made beside it")
+    logger.warning("a recovery is not put down to a change, another was made beside it",
+                   extra={"change": performed.said, "beside": in_words(beside.changes)})
 
     return Outcome(
         verdict=Verdict.ESCALATED,
