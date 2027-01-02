@@ -11,6 +11,7 @@ with nothing beside it says only that something somewhere fell short.
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from typing import TypedDict, Unpack
@@ -95,7 +96,8 @@ def test_a_document_with_everything_meets_all_three_and_leaves_two_to_people() -
             a_complete_document := _a_document()
         ) \
         .when(
-            lambda: review_of(a_complete_document, faults=[], reaches_a_cause=True)
+            lambda: review_of(a_complete_document, faults=[], reaches_a_cause=True,
+                              **_read_through())
         ) \
         .then(
             the_answer_was([
@@ -115,7 +117,8 @@ def test_key_data_is_not_collected_without_a_timeline() -> None:
             a_document_with_no_timeline := _a_document(timeline=[])
         ) \
         .when(
-            lambda: review_of(a_document_with_no_timeline, faults=[], reaches_a_cause=True)
+            lambda: review_of(a_document_with_no_timeline, faults=[], reaches_a_cause=True,
+                              **_read_through())
         ) \
         .then(
             _says_because(KEY_DATA_COLLECTED, met=False, because="there is no timeline")
@@ -132,7 +135,8 @@ def test_key_data_is_not_collected_while_a_step_cites_nothing() -> None:
         ) \
         .when(
             lambda: review_of(a_document_with_an_uncited_step, faults=[SOME_FAULT],
-                              reaches_a_cause=True)
+                              reaches_a_cause=True,
+                              **_read_through())
         ) \
         .then(
             _says_because(KEY_DATA_COLLECTED, met=False,
@@ -153,7 +157,8 @@ def test_key_data_is_not_collected_while_something_ruled_out_cites_nothing() -> 
         ) \
         .when(
             lambda: review_of(a_document_with_an_uncited_ruling, faults=[SOME_FAULT],
-                              reaches_a_cause=True)
+                              reaches_a_cause=True,
+                              **_read_through())
         ) \
         .then(
             _says_because(KEY_DATA_COLLECTED, met=False,
@@ -171,7 +176,8 @@ def test_key_data_of_a_window_that_came_back_empty_is_for_a_person() -> None:
             a_document_nothing_came_back_for := _a_document(impact=_an_impact_of_nothing_read())
         ) \
         .when(
-            lambda: review_of(a_document_nothing_came_back_for, faults=[], reaches_a_cause=False)
+            lambda: review_of(a_document_nothing_came_back_for, faults=[], reaches_a_cause=False,
+                              **_read_through())
         ) \
         .then(
             _says_because(KEY_DATA_COLLECTED, met=None,
@@ -189,7 +195,8 @@ def test_key_data_of_a_window_that_came_back_empty_and_lacks_more_is_not_collect
                                                    timeline=[])
         ) \
         .when(
-            lambda: review_of(a_document_lacking_more, faults=[], reaches_a_cause=False)
+            lambda: review_of(a_document_lacking_more, faults=[], reaches_a_cause=False,
+                              **_read_through())
         ) \
         .then(
             _says_because(KEY_DATA_COLLECTED, met=False,
@@ -207,7 +214,8 @@ def test_impact_is_not_assessed_without_a_loss_figure() -> None:
             a_document_with_no_loss := _a_document(customer_loss_estimate=None)
         ) \
         .when(
-            lambda: review_of(a_document_with_no_loss, faults=[], reaches_a_cause=True)
+            lambda: review_of(a_document_with_no_loss, faults=[], reaches_a_cause=True,
+                              **_read_through())
         ) \
         .then(
             _says_because(IMPACT_ASSESSED, met=False, because="no loss was estimated")
@@ -228,7 +236,8 @@ def test_impact_measured_to_a_close_the_service_was_not_back_by_is_left_for_a_pe
         ) \
         .when(
             lambda: review_of(a_document_that_never_saw_recovery, faults=[],
-                              reaches_a_cause=True)
+                              reaches_a_cause=True,
+                              **_read_through())
         ) \
         .then(
             _says_because(IMPACT_ASSESSED, met=None,
@@ -250,7 +259,8 @@ def test_impact_measured_where_the_metrics_stopped_is_left_for_a_person() -> Non
         ) \
         .when(
             lambda: review_of(a_document_whose_metrics_stopped, faults=[],
-                              reaches_a_cause=True)
+                              reaches_a_cause=True,
+                              **_read_through())
         ) \
         .then(
             _says_because(IMPACT_ASSESSED, met=None,
@@ -273,7 +283,8 @@ def test_impact_measured_to_metrics_that_resumed_not_showing_it_back_is_left_for
         ) \
         .when(
             lambda: review_of(a_document_whose_metrics_resumed, faults=[],
-                              reaches_a_cause=True)
+                              reaches_a_cause=True,
+                              **_read_through())
         ) \
         .then(
             _says_because(IMPACT_ASSESSED, met=None,
@@ -302,7 +313,8 @@ def test_impact_with_no_loss_where_the_metrics_stopped_says_whether_they_measure
                 impact=an_impact(duration=DONT_CARE_DURATION, extent=extent, peak_error_rate=None))
         ) \
         .when(
-            lambda: review_of(a_document_with_no_loss, faults=[], reaches_a_cause=True)
+            lambda: review_of(a_document_with_no_loss, faults=[], reaches_a_cause=True,
+                              **_read_through())
         ) \
         .then(
             _says_because(IMPACT_ASSESSED, met=False, because=f"no loss was estimated; {unended}")
@@ -321,7 +333,8 @@ def test_impact_of_a_disproven_alarm_is_assessed() -> None:
                                              disproven_at=SOME_MOMENT)
         ) \
         .when(
-            lambda: review_of(a_disproven_alarm, faults=[], reaches_a_cause=False)
+            lambda: review_of(a_disproven_alarm, faults=[], reaches_a_cause=False,
+                              **_read_through())
         ) \
         .then(
             _says_because(IMPACT_ASSESSED, met=True, because=None)
@@ -337,7 +350,8 @@ def test_impact_short_twice_over_says_both() -> None:
                 timeline=[_a_marker(TimelineMarker.IMPACT_BEGINS)])
         ) \
         .when(
-            lambda: review_of(a_document_short_twice_over, faults=[], reaches_a_cause=True)
+            lambda: review_of(a_document_short_twice_over, faults=[], reaches_a_cause=True,
+                              **_read_through())
         ) \
         .then(
             _says_because(IMPACT_ASSESSED, met=False,
@@ -354,7 +368,8 @@ def test_an_analysis_of_one_step_is_not_complete() -> None:
             a_document_with_one_step := _a_document(causal_chain=[_a_step("account pages failed")])
         ) \
         .when(
-            lambda: review_of(a_document_with_one_step, faults=[], reaches_a_cause=True)
+            lambda: review_of(a_document_with_one_step, faults=[], reaches_a_cause=True,
+                              **_read_through())
         ) \
         .then(
             _says_because(ANALYSIS_COMPLETE, met=False,
@@ -369,7 +384,8 @@ def test_an_analysis_the_answer_still_had_faults_in_is_not_complete() -> None:
             a_complete_document := _a_document()
         ) \
         .when(
-            lambda: review_of(a_complete_document, faults=[SOME_FAULT], reaches_a_cause=True)
+            lambda: review_of(a_complete_document, faults=[SOME_FAULT], reaches_a_cause=True,
+                              **_read_through())
         ) \
         .then(
             all_of(
@@ -397,7 +413,7 @@ def test_an_analysis_whose_asking_stopped_says_why_and_no_fault_it_never_had(
         ) \
         .when(
             lambda: review_of(a_complete_document, faults=[], reaches_a_cause=True,
-                              stopped=stopped)
+                              **_read_through(stopped=stopped))
         ) \
         .then(
             _says_because(ANALYSIS_COMPLETE, met=False, because=said)
@@ -412,7 +428,7 @@ def test_an_analysis_with_faults_left_when_the_asking_stopped_says_both() -> Non
         ) \
         .when(
             lambda: review_of(a_complete_document, faults=[SOME_FAULT], reaches_a_cause=True,
-                              stopped=AskingStopped.REJECTED)
+                              **_read_through(stopped=AskingStopped.REJECTED))
         ) \
         .then(
             _says_because(ANALYSIS_COMPLETE, met=False,
@@ -436,7 +452,7 @@ def test_an_analysis_the_judge_doubts_a_claim_of_is_left_for_a_person_naming_it(
         ) \
         .when(
             lambda: review_of(a_complete_document, faults=[], reaches_a_cause=True,
-                              doubts=[_a_doubt(some_claim)])
+                              **_read_through(doubts=[_a_doubt(some_claim)]))
         ) \
         .then(
             _says_because(ANALYSIS_COMPLETE, met=None,
@@ -463,7 +479,7 @@ def test_a_doubt_on_an_item_that_went_wrong_says_it_may_only_not_belong_there(
         ) \
         .when(
             lambda: review_of(a_complete_document, faults=[], reaches_a_cause=True,
-                              doubts=[_a_doubt(some_item, fields=fields)])
+                              **_read_through(doubts=[_a_doubt(some_item, fields=fields)]))
         ) \
         .then(
             _says_because(ANALYSIS_COMPLETE, met=None,
@@ -483,7 +499,8 @@ def test_an_analysis_the_judge_doubts_two_claims_of_names_each_in_order() -> Non
         ) \
         .when(
             lambda: review_of(a_complete_document, faults=[], reaches_a_cause=True,
-                              doubts=[_a_doubt(some_claim), _a_doubt(another_claim)])
+                              **_read_through(doubts=[_a_doubt(some_claim),
+                                                      _a_doubt(another_claim)]))
         ) \
         .then(
             _says_because(ANALYSIS_COMPLETE, met=None,
@@ -505,7 +522,7 @@ def test_an_analysis_with_faults_the_judge_also_doubts_a_claim_of_is_not_complet
         ) \
         .when(
             lambda: review_of(a_complete_document, faults=[SOME_FAULT], reaches_a_cause=True,
-                              doubts=[_a_doubt(some_claim)])
+                              **_read_through(doubts=[_a_doubt(some_claim)]))
         ) \
         .then(
             _says_because(ANALYSIS_COMPLETE, met=False,
@@ -531,7 +548,8 @@ def test_an_analysis_resting_on_a_reading_the_judge_also_doubts_is_left_for_a_pe
         ) \
         .when(
             lambda: review_of(a_document_resting_on_a_reading, faults=[], reaches_a_cause=True,
-                              rests_on_an_unrun_reading=True, doubts=[_a_doubt(some_claim)])
+                              **_read_through(rests_on_an_unrun_reading=True,
+                                              doubts=[_a_doubt(some_claim)]))
         ) \
         .then(
             _says_because(ANALYSIS_COMPLETE, met=None,
@@ -550,7 +568,7 @@ def test_an_analysis_its_judge_never_read_is_left_for_a_person_saying_so() -> No
         ) \
         .when(
             lambda: review_of(a_complete_document, faults=[], reaches_a_cause=True,
-                              doubts=NotJudged.DID_NOT_ANSWER)
+                              **_read_through(doubts=NotJudged.DID_NOT_ANSWER))
         ) \
         .then(
             all_of(
@@ -575,7 +593,7 @@ def test_an_analysis_already_short_that_no_judge_read_stays_short_saying_both(
         ) \
         .when(
             lambda: review_of(a_complete_document, faults=[SOME_FAULT], reaches_a_cause=True,
-                              doubts=not_judged)
+                              **_read_through(doubts=not_judged))
         ) \
         .then(
             _says_because(ANALYSIS_COMPLETE, met=False,
@@ -595,8 +613,8 @@ def test_an_analysis_whose_asking_stopped_on_a_flagged_claim_names_the_claim() -
         ) \
         .when(
             lambda: review_of(a_complete_document, faults=[], reaches_a_cause=True,
-                              stopped=AskingStopped.DID_NOT_ANSWER,
-                              doubts=[_a_doubt(some_claim)])
+                              **_read_through(stopped=AskingStopped.DID_NOT_ANSWER,
+                                              doubts=[_a_doubt(some_claim)]))
         ) \
         .then(
             _says_because(ANALYSIS_COMPLETE, met=False,
@@ -617,7 +635,7 @@ def test_a_doubt_on_the_analysis_leaves_the_other_criteria_as_they_were() -> Non
         ) \
         .when(
             lambda: review_of(a_complete_document, faults=[], reaches_a_cause=True,
-                              doubts=[_a_doubt(dont_care_claim)])
+                              **_read_through(doubts=[_a_doubt(dont_care_claim)]))
         ) \
         .then(
             all_of(
@@ -639,7 +657,8 @@ def test_an_analysis_that_tried_no_candidate_is_not_complete() -> None:
             ])
         ) \
         .when(
-            lambda: review_of(a_document_trying_nothing, faults=[], reaches_a_cause=True)
+            lambda: review_of(a_document_trying_nothing, faults=[], reaches_a_cause=True,
+                              **_read_through())
         ) \
         .then(
             _says_because(ANALYSIS_COMPLETE, met=False,
@@ -658,7 +677,8 @@ def test_a_candidate_never_tried_for_a_reason_is_still_one_nobody_tried() -> Non
             ])
         ) \
         .when(
-            lambda: review_of(a_document_trying_nothing, faults=[], reaches_a_cause=True)
+            lambda: review_of(a_document_trying_nothing, faults=[], reaches_a_cause=True,
+                              **_read_through())
         ) \
         .then(
             _says_because(ANALYSIS_COMPLETE, met=False,
@@ -678,7 +698,8 @@ def test_a_row_that_never_recorded_what_became_of_its_cause_is_no_row_to_review(
         ) \
         .when(
             attempting(lambda: review_of(a_document_of_another_release, faults=[],
-                                         reaches_a_cause=True))
+                                         reaches_a_cause=True,
+                                         **_read_through()))
         ) \
         .then(
             an_error_was_raised(ValueError)
@@ -703,7 +724,8 @@ def test_a_candidate_whose_action_was_not_taken_is_still_one_nobody_tried(
             ])
         ) \
         .when(
-            lambda: review_of(a_document_trying_nothing, faults=[], reaches_a_cause=True)
+            lambda: review_of(a_document_trying_nothing, faults=[], reaches_a_cause=True,
+                              **_read_through())
         ) \
         .then(
             _says_because(ANALYSIS_COMPLETE, met=False,
@@ -727,7 +749,8 @@ def test_a_candidate_whose_change_may_have_been_made_is_not_one_nobody_tried(
             ])
         ) \
         .when(
-            lambda: review_of(a_document_trying_something, faults=[], reaches_a_cause=True)
+            lambda: review_of(a_document_trying_something, faults=[], reaches_a_cause=True,
+                              **_read_through())
         ) \
         .then(
             _says_because(ANALYSIS_COMPLETE, met=False, because="no candidate was confirmed")
@@ -755,7 +778,8 @@ def test_an_analysis_whose_leader_was_not_argus_s_to_test_says_why_and_is_left_f
                 resolution=[_a_refusal(refusal)])
         ) \
         .when(
-            lambda: review_of(a_document_refused_its_test, faults=[], reaches_a_cause=True)
+            lambda: review_of(a_document_refused_its_test, faults=[], reaches_a_cause=True,
+                              **_read_through())
         ) \
         .then(
             _says_because(ANALYSIS_COMPLETE, met=None, because=why_it_was_refused(refusal))
@@ -784,7 +808,8 @@ def test_an_analysis_whose_leader_s_test_is_recommended_names_the_item_it_is_don
                                          tracking=None, status=ActionItemStatus.OPEN)])
         ) \
         .when(
-            lambda: review_of(a_document_recommending_its_test, faults=[], reaches_a_cause=True)
+            lambda: review_of(a_document_recommending_its_test, faults=[], reaches_a_cause=True,
+                              **_read_through())
         ) \
         .then(
             _says_because(ANALYSIS_COMPLETE, met=None,
@@ -804,7 +829,8 @@ def test_an_analysis_with_faults_beside_a_held_test_says_both() -> None:
         ) \
         .when(
             lambda: review_of(a_document_refused_its_test, faults=["dont care"],
-                              reaches_a_cause=True)
+                              reaches_a_cause=True,
+                              **_read_through())
         ) \
         .then(
             _says_because(ANALYSIS_COMPLETE, met=False,
@@ -828,7 +854,8 @@ def test_an_analysis_whose_leader_was_short_of_evidence_is_not_complete_whatever
                             _a_refusal(Refusal.NOT_A_GENERIC_MITIGATION)])
         ) \
         .when(
-            lambda: review_of(a_document_short_on_its_leader, faults=[], reaches_a_cause=True)
+            lambda: review_of(a_document_short_on_its_leader, faults=[], reaches_a_cause=True,
+                              **_read_through())
         ) \
         .then(
             _says_because(ANALYSIS_COMPLETE, met=False,
@@ -853,7 +880,8 @@ def test_a_test_refused_as_not_argus_s_names_the_fix_whose_tests_confirm_its_rea
                                          status=ActionItemStatus.OPEN)])
         ) \
         .when(
-            lambda: review_of(a_document_with_a_fix, faults=[], reaches_a_cause=True)
+            lambda: review_of(a_document_with_a_fix, faults=[], reaches_a_cause=True,
+                              **_read_through())
         ) \
         .then(
             _says_because(ANALYSIS_COMPLETE, met=None,
@@ -882,7 +910,8 @@ def test_a_test_refused_as_not_argus_s_beside_a_fix_bringing_no_test_says_it_bri
         ) \
         .when(
             lambda: review_of(a_document_with_a_fix_bringing_no_test, faults=[],
-                              reaches_a_cause=True)
+                              reaches_a_cause=True,
+                              **_read_through())
         ) \
         .then(
             _says_because(ANALYSIS_COMPLETE, met=None,
@@ -906,7 +935,8 @@ def test_a_test_held_back_for_a_change_nothing_recorded_is_left_to_a_person() ->
         ) \
         .when(
             lambda: review_of(a_document_held_for_an_unrecorded_change, faults=[],
-                              reaches_a_cause=True)
+                              reaches_a_cause=True,
+                              **_read_through())
         ) \
         .then(
             _says_because(ANALYSIS_COMPLETE, met=None,
@@ -926,7 +956,8 @@ def test_a_test_with_nothing_left_to_undo_is_left_to_a_person() -> None:
         ) \
         .when(
             lambda: review_of(a_document_whose_flag_was_put_back, faults=[],
-                              reaches_a_cause=True)
+                              reaches_a_cause=True,
+                              **_read_through())
         ) \
         .then(
             _says_because(ANALYSIS_COMPLETE, met=None,
@@ -950,7 +981,8 @@ def test_a_test_held_back_for_a_change_made_since_is_left_to_a_person(
         ) \
         .when(
             lambda: review_of(a_document_whose_test_was_held_back, faults=[],
-                              reaches_a_cause=True)
+                              reaches_a_cause=True,
+                              **_read_through())
         ) \
         .then(
             _says_because(ANALYSIS_COMPLETE, met=None,
@@ -969,7 +1001,8 @@ def test_an_analysis_with_no_mitigation_proposed_is_still_not_complete() -> None
                 resolution=[_a_refusal(Refusal.NO_MITIGATION_PROPOSED)])
         ) \
         .when(
-            lambda: review_of(a_document_that_proposed_nothing, faults=[], reaches_a_cause=True)
+            lambda: review_of(a_document_that_proposed_nothing, faults=[], reaches_a_cause=True,
+                              **_read_through())
         ) \
         .then(
             _says_because(ANALYSIS_COMPLETE, met=False,
@@ -988,7 +1021,8 @@ def test_an_analysis_whose_candidates_were_refuted_is_not_complete() -> None:
         ) \
         .when(
             lambda: review_of(a_document_refuting_its_candidates, faults=[],
-                              reaches_a_cause=True)
+                              reaches_a_cause=True,
+                              **_read_through())
         ) \
         .then(
             _says_because(ANALYSIS_COMPLETE, met=False,
@@ -1014,7 +1048,8 @@ def test_an_analysis_whose_tries_came_to_no_verdict_says_only_that_none_was_conf
                 for place, became in enumerate(results, start=1)])
         ) \
         .when(
-            lambda: review_of(a_document_trying_to_no_end, faults=[], reaches_a_cause=True)
+            lambda: review_of(a_document_trying_to_no_end, faults=[], reaches_a_cause=True,
+                              **_read_through())
         ) \
         .then(
             _says_because(ANALYSIS_COMPLETE, met=False, because="no candidate was confirmed")
@@ -1031,7 +1066,8 @@ def test_an_analysis_that_stops_at_the_change_that_set_it_off_is_not_complete() 
             a_complete_document := _a_document(trigger=_a_trigger())
         ) \
         .when(
-            lambda: review_of(a_complete_document, faults=[], reaches_a_cause=False)
+            lambda: review_of(a_complete_document, faults=[], reaches_a_cause=False,
+                              **_read_through())
         ) \
         .then(
             all_of(
@@ -1053,7 +1089,8 @@ def test_an_analysis_with_no_trigger_established_names_no_change_it_stops_at() -
             a_document_with_no_trigger := _a_document(trigger=None)
         ) \
         .when(
-            lambda: review_of(a_document_with_no_trigger, faults=[], reaches_a_cause=False)
+            lambda: review_of(a_document_with_no_trigger, faults=[], reaches_a_cause=False,
+                              **_read_through())
         ) \
         .then(
             _says_because(ANALYSIS_COMPLETE, met=False,
@@ -1072,7 +1109,8 @@ def test_an_analysis_short_in_several_ways_says_each_in_the_order_checked() -> N
         ) \
         .when(
             lambda: review_of(a_document_short_every_way, faults=[SOME_FAULT],
-                              reaches_a_cause=False)
+                              reaches_a_cause=False,
+                              **_read_through())
         ) \
         .then(
             _says_because(ANALYSIS_COMPLETE, met=False,
@@ -1106,7 +1144,8 @@ def test_a_reading_the_root_cause_already_names_is_left_to_it_beside_the_fix_s_i
         ) \
         .when(
             lambda: review_of(a_document_whose_root_cause_names_the_reading, faults=[],
-                              reaches_a_cause=True, rests_on_an_unrun_reading=True)
+                              reaches_a_cause=True,
+                              **_read_through(rests_on_an_unrun_reading=True))
         ) \
         .then(
             _says_because(ANALYSIS_COMPLETE, met=None,
@@ -1136,7 +1175,8 @@ def test_a_proposed_fix_bringing_no_test_is_said_to_bring_none_beside_the_root_c
         ) \
         .when(
             lambda: review_of(a_document_whose_root_cause_names_the_reading, faults=[],
-                              reaches_a_cause=True, rests_on_an_unrun_reading=True)
+                              reaches_a_cause=True,
+                              **_read_through(rests_on_an_unrun_reading=True))
         ) \
         .then(
             _says_because(ANALYSIS_COMPLETE, met=None,
@@ -1162,7 +1202,8 @@ def test_a_cause_the_answer_says_rests_on_an_unrun_reading_is_left_for_a_person(
         ) \
         .when(
             lambda: review_of(a_document_citing_a_reading_beside_the_error, faults=[],
-                              reaches_a_cause=True, rests_on_an_unrun_reading=True)
+                              reaches_a_cause=True,
+                              **_read_through(rests_on_an_unrun_reading=True))
         ) \
         .then(
             _says_because(ANALYSIS_COMPLETE, met=None,
@@ -1184,7 +1225,8 @@ def test_a_cause_the_answer_says_rests_on_more_than_a_reading_is_judged_on_the_r
         ) \
         .when(
             lambda: review_of(a_document_resting_on_a_reading, faults=[],
-                              reaches_a_cause=True, rests_on_an_unrun_reading=False)
+                              reaches_a_cause=True,
+                              **_read_through(rests_on_an_unrun_reading=False))
         ) \
         .then(
             _says_because(ANALYSIS_COMPLETE, met=True, because=None)
@@ -1217,6 +1259,33 @@ def _says_because(criterion: str, *, met: bool | None,
         return True
 
     return assertion
+
+
+class _HowItWasRead(TypedDict):
+    """What a review is told of how the answer was read, beside its faults and
+    whether its chain reaches a cause."""
+
+    rests_on_an_unrun_reading: bool | None
+    stopped: AskingStopped | None
+    doubts: Sequence[FlaggedClaim] | NotJudged
+
+
+class _ReadInstead(TypedDict, total=False):
+    """Any of `_HowItWasRead`, named by a case that is about it."""
+
+    rests_on_an_unrun_reading: bool | None
+    stopped: AskingStopped | None
+    doubts: Sequence[FlaggedClaim] | NotJudged
+
+
+def _read_through(**instead: Unpack[_ReadInstead]) -> _HowItWasRead:
+    """An answer read to the end that rests on no unrun reading and that its judge
+    doubts nothing of, as a case about something else needs it. A case names what was
+    otherwise instead."""
+    built = _HowItWasRead(rests_on_an_unrun_reading=None, stopped=None, doubts=())
+    built.update(instead)
+
+    return built
 
 
 def _a_doubt(quote: str, *, fields: tuple[str, ...] = (ROOT_CAUSE_FIELD,)) -> FlaggedClaim:

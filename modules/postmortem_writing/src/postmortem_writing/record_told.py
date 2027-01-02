@@ -135,19 +135,20 @@ def _what_the_record_holds_of_a_fix_not_proposed(evidence: IncidentEvidence,
     item repeating one the record holds.
     """
     item = the_unproposed_fix_item(evidence)
+    reading = evidence.code_reading
 
-    if item is None:
+    if item is None or reading is None:
         return []
 
     numbered = {each.text: each.number
                 for each in record_action_items_of(evidence, measured.back_to_normal_at)}
 
-    if evidence.fix_branch_written is None:
+    if reading.branch_written is None:
         return [f"Code-Fix could not put the fix it wrote on a branch: {numbered[item]} is "
                 f"writing it again - do not propose it again."]
 
     return [f"Code-Fix could not propose the fix it wrote: {numbered[item]} is opening its "
-            f"pull request from {evidence.fix_branch_written} - do not propose it again."]
+            f"pull request from {reading.branch_written} - do not propose it again."]
 
 
 def _what_set_it_off(evidence: IncidentEvidence) -> list[str]:

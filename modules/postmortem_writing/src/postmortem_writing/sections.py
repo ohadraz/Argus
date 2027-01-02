@@ -879,13 +879,14 @@ def the_unproposed_fix_item(evidence: IncidentEvidence) -> str | None:
     """The item a fix Code-Fix wrote and could propose nowhere is left as, or
     `None` where no such fix was written: open its pull request from the
     branch it is on, or write it again where it is on none."""
-    if not evidence.fix_unproposed:
+    reading = evidence.code_reading
+    if reading is None or not reading.unproposed:
         return None
 
-    if evidence.fix_branch_written is None:
+    if reading.branch_written is None:
         return WRITE_THE_FIX_ON_NO_BRANCH_AGAIN
 
-    return OPEN_THE_UNPROPOSED_FIX.format(branch=evidence.fix_branch_written)
+    return OPEN_THE_UNPROPOSED_FIX.format(branch=reading.branch_written)
 
 
 def timeline_of(evidence: IncidentEvidence, measured: Measurements) -> list[TimelineEntry]:

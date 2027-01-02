@@ -255,7 +255,8 @@ def write_postmortem(evidence: IncidentEvidence,
         as_it_ran_read=the_files_as_they_ran_labelled(evidence),
         uses_outside_read=the_uses_outside_labelled(evidence),
         cause_measured=the_cause_measured_labelled(evidence, measured),
-        fix_branch_read=evidence.fix_branch_read,
+        fix_branch_read=(evidence.code_reading.branch_read
+                         if evidence.code_reading is not None else None),
         deploys_reading=evidence.deploys_reading,
         flags_reading=evidence.flags_reading,
         logs_reading=evidence.logs_reading

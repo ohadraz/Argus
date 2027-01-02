@@ -8,12 +8,13 @@ import pytest
 from argus_testkit import Scenario
 from core import parse_iso
 from evidence_contract import ChangeEvent, ChangeKind, Ownership, ServiceDependency
-from fix_contract import OpenedPullRequest
+from fix_contract import FixOutcome, OpenedPullRequest
 from mitigation_contract import Verdict
 from postmortem_writing.record_told import the_record_told
 
 from postmortem_writing_test.framework.builders import (
     a_candidate,
+    a_code_reading,
     a_measured_incident,
     an_evidence_bundle,
 )
@@ -116,8 +117,8 @@ def test_the_model_is_told_the_fix_not_kept_is_written_again_by_the_record_s_ite
     # and no check refuses an item repeating one the record holds.
     Scenario() \
         .given(
-            evidence := an_evidence_bundle(actions=[]).model_copy(
-                update={"fix_needs_code_outside": True})
+            evidence := an_evidence_bundle(
+                actions=[], code_reading=a_code_reading(outcome=FixOutcome.NOT_OPENED))
         ) \
         .when(
             lambda: the_record_told(evidence, a_measured_incident())
@@ -164,8 +165,9 @@ def test_the_model_is_told_the_fix_not_proposed_is_proposed_by_the_record_s_item
     # record holds, so the model is told the record's item has it.
     Scenario() \
         .given(
-            evidence := an_evidence_bundle(actions=[]).model_copy(
-                update={"fix_unproposed": True, "fix_branch_written": branch})
+            evidence := an_evidence_bundle(
+                actions=[], code_reading=a_code_reading(outcome=FixOutcome.NOT_POSSIBLE,
+                                                        unproposed=True, branch_written=branch))
         ) \
         .when(
             lambda: the_record_told(evidence, a_measured_incident())

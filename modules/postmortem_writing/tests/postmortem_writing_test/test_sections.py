@@ -26,7 +26,7 @@ from evidence_contract import (
     Side,
     Unit,
 )
-from fix_contract import OpenedPullRequest
+from fix_contract import FixOutcome, OpenedPullRequest
 from incident_events import CandidateSelected
 from investigation_contract import ChannelReading
 from mitigation_contract import ActionProgress, Refusal, Verdict, why_it_was_refused
@@ -87,6 +87,7 @@ from postmortem_writing_test.framework.builders import (
     STARTED_AT,
     a_candidate,
     a_change,
+    a_code_reading,
     a_log_of,
     a_measured_incident,
     a_resolution,
@@ -2994,8 +2995,8 @@ def test_a_fix_written_and_not_kept_is_an_item_to_write_it_again_on_both_sides()
     Scenario() \
         .given(
             evidence := an_evidence_bundle(
-                actions=[an_action("rolled back io-shop", verdict=Verdict.CONFIRMED)]
-            ).model_copy(update={"fix_needs_code_outside": True}),
+                actions=[an_action("rolled back io-shop", verdict=Verdict.CONFIRMED)],
+                code_reading=a_code_reading(outcome=FixOutcome.NOT_OPENED)),
             the_service_back := STARTED_AT + timedelta(minutes=9)
         ) \
         .when(
@@ -3035,8 +3036,9 @@ def test_a_fix_written_and_not_proposed_is_an_item_to_propose_it(
     Scenario() \
         .given(
             evidence := an_evidence_bundle(
-                actions=[an_action("rolled back io-shop", verdict=Verdict.CONFIRMED)]
-            ).model_copy(update={"fix_unproposed": True, "fix_branch_written": branch})
+                actions=[an_action("rolled back io-shop", verdict=Verdict.CONFIRMED)],
+                code_reading=a_code_reading(outcome=FixOutcome.NOT_POSSIBLE, unproposed=True,
+                                            branch_written=branch))
         ) \
         .when(
             lambda: [(each.number, each.text, each.type)

@@ -33,7 +33,7 @@ from evidence_contract import (
     as_a_change,
     the_identity_of_change,
 )
-from fix_contract import FixOutcome, OpenedPullRequest
+from fix_contract import OpenedPullRequest
 from incident_events import (
     ASKING_THE_FLAG_PROVIDER,
     ActionRecommended,
@@ -153,7 +153,6 @@ def gather_evidence(incident_id: str,
     account = snapshot.account
     told = _the_account_told(account)
     where = _where_each_event_is_told(told)
-    reading = _the_reading_that_stands(account)
     changed = _what_changed(account)
     # Off the row rather than the account: the status is how the incident
     # ended, and disproven is an ending nothing moves an incident on from.
@@ -199,15 +198,7 @@ def gather_evidence(incident_id: str,
         change_reading_ended=_how_far_the_changes_were_read(account),
         deployment_changes=_what_each_deployment_changed(account),
         pull_request=_what_was_proposed(account),
-        fix_explanation=reading.explanation if reading is not None else None,
-        fix_branch_read=reading.branch_read if reading is not None else None,
-        fix_holds_what_ran=reading.holds_what_ran if reading is not None else None,
-        fix_needs_code_outside=(reading is not None
-                                and reading.outcome is FixOutcome.NOT_OPENED),
-        fix_unproposed=reading is not None and reading.unproposed,
-        fix_branch_written=reading.branch_written if reading is not None else None,
-        files_as_they_ran=reading.as_it_ran if reading is not None else [],
-        uses_outside=reading.uses_outside if reading is not None else [],
+        code_reading=_the_reading_that_stands(account),
         recommended_action=_what_is_still_owed(account),
         whose_service_failed=_whose_service_failed(account),
         refusals=_what_was_refused(account, where),

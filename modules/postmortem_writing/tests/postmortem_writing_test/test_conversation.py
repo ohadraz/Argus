@@ -113,6 +113,7 @@ from postmortem_writing_test.framework.builders import (
     RECOVERED_AT,
     AGrounding,
     a_candidate,
+    a_code_reading,
     a_grounding_flagging,
     a_lead,
     a_log_of,
@@ -1210,8 +1211,7 @@ def test_a_fault_it_was_told_of_in_one_place_made_in_another_is_asked_for_once_m
         .when(
             lambda: answer_worth_writing(
                 a_model_moving_its_mistake,
-                an_evidence_bundle(fix_explanation="dont care").model_copy(
-                    update={"uses_outside": some_uses}),
+                an_evidence_bundle(code_reading=a_code_reading(uses_outside=some_uses)),
                 a_measured_incident(),
                 **asked_as_usual())
         ) \
@@ -1248,8 +1248,7 @@ def test_a_root_cause_saying_one_role_of_lines_whose_rows_differ_is_asked_for_ag
         .when(
             lambda: answer_worth_writing(
                 a_model_lumping_them,
-                an_evidence_bundle(fix_explanation="dont care").model_copy(
-                    update={"uses_outside": some_uses}),
+                an_evidence_bundle(code_reading=a_code_reading(uses_outside=some_uses)),
                 a_measured_incident(),
                 **asked_as_usual())
         ) \
@@ -1688,11 +1687,10 @@ def test_a_step_resting_on_code_fix_s_reading_alone_is_asked_for_again_naming_wh
         .when(
             lambda: answer_worth_writing(
                 a_model_resting_on_the_reading,
-                an_evidence_bundle(fix_explanation="dont care").model_copy(update={
-                    "files_as_they_ran": [FileAsItRan(
-                        path="deploy/scrape.yaml",
-                        revision="53f02e9f6cb774f7f5869637bcc879941dcbc82d",
-                        as_read=False, content="selector:\n  port: metrics\n")]}),
+                an_evidence_bundle(code_reading=a_code_reading(as_it_ran=[FileAsItRan(
+                    path="deploy/scrape.yaml",
+                    revision="53f02e9f6cb774f7f5869637bcc879941dcbc82d",
+                    as_read=False, content="selector:\n  port: metrics\n")])),
                 a_measured_incident(),
                 **asked_as_usual())
         ) \

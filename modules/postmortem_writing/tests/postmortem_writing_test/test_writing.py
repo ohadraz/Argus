@@ -115,6 +115,7 @@ from postmortem_writing_test.framework.builders import (
     RECOVERED_AT,
     SOME_CURRENCY,
     a_candidate,
+    a_code_reading,
     a_lead,
     a_log_of,
     a_measured_incident,
@@ -143,7 +144,6 @@ DONT_CARE_WORKING_YEAR = 2080.0
 DONT_CARE_SUMMARY = "dont care"
 DONT_CARE_ACTION = "dont care"
 DONT_CARE_STEP = "dont care"
-DONT_CARE_FIX_EXPLANATION = "dont care"
 DONT_CARE_HAD_IT_BEEN_OTHERWISE = "dont care"
 DONT_CARE_SERVICE = "io-shop"
 DONT_CARE_LOG_MESSAGE = "dont care"
@@ -1609,8 +1609,7 @@ def test_the_document_carries_the_files_as_they_ran() -> None:
     Scenario() \
         .given(
             an_incident_s_evidence := an_evidence_bundle(
-                fix_explanation=DONT_CARE_FIX_EXPLANATION).model_copy(update={
-                    "files_as_they_ran": [a_file_as_it_ran]})
+                code_reading=a_code_reading(as_it_ran=[a_file_as_it_ran]))
         ) \
         .when(
             lambda: write_postmortem(an_incident_s_evidence,
@@ -1645,8 +1644,7 @@ def test_the_document_carries_how_the_code_outside_the_patch_uses_what_it_change
     Scenario() \
         .given(
             an_incident_s_evidence := an_evidence_bundle(
-                fix_explanation=DONT_CARE_FIX_EXPLANATION).model_copy(update={
-                    "uses_outside": [a_use]})
+                code_reading=a_code_reading(uses_outside=[a_use]))
         ) \
         .when(
             lambda: write_postmortem(an_incident_s_evidence,
@@ -1677,8 +1675,7 @@ def test_the_document_carries_the_branch_code_fix_read() -> None:
     Scenario() \
         .given(
             an_incident_s_evidence := an_evidence_bundle(
-                fix_explanation=DONT_CARE_FIX_EXPLANATION).model_copy(
-                    update={"fix_branch_read": some_branch})
+                code_reading=a_code_reading(branch_read=some_branch))
         ) \
         .when(
             lambda: write_postmortem(an_incident_s_evidence,

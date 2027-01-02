@@ -18,7 +18,8 @@ import pytest
 from argus_testkit import Assertion, Scenario, all_of, the_answer_was
 from core import to_iso
 from evidence_contract import Quantile, Unit
-from fix_contract import OpenedPullRequest
+from fix_contract import FixOutcome, OpenedPullRequest
+from incident_events import FixAttempted
 from mitigation_contract import ActionProgress, Verdict
 from narration import level_said_in, said_as_money
 from postmortem_contract import said_off_the_page
@@ -30,6 +31,7 @@ from postmortem_writing_test.framework.builders import (
     SOME_CURRENCY,
     STARTED_AT,
     a_candidate,
+    a_code_reading,
     a_measured_incident,
     an_action,
     an_evidence_bundle,
@@ -949,8 +951,9 @@ def test_a_draft_fix_written_against_a_branch_without_what_ran_is_said_to_need_a
         .given(
             evidence := an_evidence_bundle(
                 pull_request=OpenedPullRequest(number=315, url="https://github.invalid/pull/315",
-                                               branch="dont-care")
-            ).model_copy(update={"fix_branch_read": "main", "fix_holds_what_ran": False})
+                                               branch="dont-care"),
+                code_reading=a_code_reading(outcome=FixOutcome.PROPOSED, branch_read="main",
+                                            holds_what_ran=False))
         ) \
         .when(
             lambda: the_executive_summary(evidence, a_measured_incident(), SOME_CAUSE, "")
@@ -968,8 +971,8 @@ def test_a_fix_written_and_not_kept_is_said_with_the_item_that_writes_it_again()
     # with its label: "did not open it" alone read as a draft waiting somewhere.
     Scenario() \
         .given(
-            evidence := an_evidence_bundle(actions=[]).model_copy(
-                update={"fix_needs_code_outside": True})
+            evidence := an_evidence_bundle(
+                actions=[], code_reading=a_code_reading(outcome=FixOutcome.NOT_OPENED))
         ) \
         .when(
             lambda: the_executive_summary(evidence, a_measured_incident(), SOME_CAUSE, "")
@@ -992,8 +995,9 @@ def test_a_fix_written_and_not_proposed_is_said_with_the_item_that_proposes_it(
     # holds is.
     Scenario() \
         .given(
-            evidence := an_evidence_bundle(actions=[]).model_copy(
-                update={"fix_unproposed": True, "fix_branch_written": branch})
+            evidence := an_evidence_bundle(
+                actions=[], code_reading=a_code_reading(outcome=FixOutcome.NOT_POSSIBLE,
+                                                        unproposed=True, branch_written=branch))
         ) \
         .when(
             lambda: the_executive_summary(evidence, a_measured_incident(), SOME_CAUSE, "")
@@ -1011,8 +1015,9 @@ def test_a_draft_fix_whose_branch_is_not_known_to_lack_what_ran_needs_no_deploy_
         .given(
             evidence := an_evidence_bundle(
                 pull_request=OpenedPullRequest(number=315, url="https://github.invalid/pull/315",
-                                               branch="dont-care")
-            ).model_copy(update={"fix_branch_read": "main", "fix_holds_what_ran": holds_what_ran})
+                                               branch="dont-care"),
+                code_reading=a_code_reading(outcome=FixOutcome.PROPOSED, branch_read="main",
+                                            holds_what_ran=holds_what_ran))
         ) \
         .when(
             lambda: the_executive_summary(evidence, a_measured_incident(), SOME_CAUSE, "")
@@ -1110,28 +1115,30 @@ def test_a_summary_said_off_the_page_still_says_somebody_has_to_look_whether_syn
 
 
 @pytest.mark.unit
-@pytest.mark.parametrize(("what_became_of_the_fix", "said"), [
-    pytest.param({"fix_needs_code_outside": True},
+@pytest.mark.parametrize(("the_reading", "said"), [
+    pytest.param(a_code_reading(outcome=FixOutcome.NOT_OPENED),
                  "Code-Fix kept none of the fix it wrote, which helps only once code outside "
                  "the repository changes as well: writing it again is left to a person.",
                  id="not-kept"),
-    pytest.param({"fix_unproposed": True, "fix_branch_written": "argus/fix-abc"},
+    pytest.param(a_code_reading(outcome=FixOutcome.NOT_POSSIBLE, unproposed=True,
+                                branch_written="argus/fix-abc"),
                  "Code-Fix could not propose the fix it wrote: opening its pull request from "
                  "argus/fix-abc is left to a person.",
                  id="left-on-a-branch"),
-    pytest.param({"fix_unproposed": True, "fix_branch_written": None},
+    pytest.param(a_code_reading(outcome=FixOutcome.NOT_POSSIBLE, unproposed=True,
+                                branch_written=None),
                  "Code-Fix could not put the fix it wrote on a branch: writing it again is left "
                  "to a person.",
                  id="on-no-branch")
 ])
 def test_a_fix_left_to_do_is_said_off_the_page_as_left_to_a_person_not_as_an_item(
-        what_became_of_the_fix: dict[str, bool | str | None], said: str) -> None:
+        the_reading: FixAttempted, said: str) -> None:
     # On the page "is AI-1" leads to the item's row. In a channel there is no
     # such row, and a sentence ending on its label asks nobody for anything.
     Scenario() \
         .given(
             summary := the_executive_summary(
-                an_evidence_bundle(actions=[]).model_copy(update=what_became_of_the_fix),
+                an_evidence_bundle(actions=[], code_reading=the_reading),
                 a_measured_incident(), SOME_CAUSE, "")
         ) \
         .when(

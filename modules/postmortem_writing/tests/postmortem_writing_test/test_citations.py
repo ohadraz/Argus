@@ -37,6 +37,7 @@ from postmortem_writing_test.framework.builders import (
     ONSET,
     a_candidate,
     a_change,
+    a_code_reading,
     a_log_of,
     a_measured_incident,
     a_timeline_entry,
@@ -269,10 +270,9 @@ def test_a_file_as_it_ran_is_evidence_listed_directly_beneath_what_code_fix_read
         .given(
             evidence := an_evidence_bundle(
                 timeline=[], log_lines=[], candidates=[], actions=[],
-                fix_explanation="some account of the code").model_copy(
-                update={"files_as_they_ran": [FileAsItRan(
+                code_reading=a_code_reading("some account of the code", as_it_ran=[FileAsItRan(
                     path="deploy/scrape.yaml", revision=SOME_DEPLOYED_REVISION,
-                    as_read=False, content="selector:\n  port: metrics\n")]})
+                    as_read=False, content="selector:\n  port: metrics\n")]))
         ) \
         .when(
             lambda: the_evidence_labelled(evidence, a_measured_incident())
@@ -292,13 +292,12 @@ def test_the_files_as_they_ran_are_labelled_in_the_order_of_their_paths() -> Non
         .given(
             evidence := an_evidence_bundle(
                 timeline=[], log_lines=[], candidates=[], actions=[],
-                fix_explanation="some account of the code").model_copy(
-                update={"files_as_they_ran": [
+                code_reading=a_code_reading("some account of the code", as_it_ran=[
                     FileAsItRan(path="deploy/values-production.yaml",
                                 revision=SOME_DEPLOYED_REVISION, as_read=False,
                                 content="portName: http-metrics\n"),
                     FileAsItRan(path="deploy/scrape.yaml", revision=SOME_DEPLOYED_REVISION,
-                                as_read=False, content="selector:\n  port: metrics\n")]})
+                                as_read=False, content="selector:\n  port: metrics\n")]))
         ) \
         .when(
             lambda: the_evidence_labelled(evidence, a_measured_incident())
@@ -323,11 +322,11 @@ def test_a_file_as_it_ran_opens_at_its_path_where_the_deploy_that_ran_it_can_be_
 
     Scenario() \
         .given(
-            evidence := an_evidence_bundle(fix_explanation="dont care").model_copy(
-                update={"changes": [_a_deploy_of(SOME_DEPLOYED_REVISION, some_pages)],
-                        "files_as_they_ran": [FileAsItRan(
-                            path="deploy/scrape.yaml", revision=SOME_DEPLOYED_REVISION,
-                            as_read=False, content="selector:\n  port: metrics\n")]})
+            evidence := an_evidence_bundle(
+                changes=[_a_deploy_of(SOME_DEPLOYED_REVISION, some_pages)],
+                code_reading=a_code_reading(as_it_ran=[FileAsItRan(
+                    path="deploy/scrape.yaml", revision=SOME_DEPLOYED_REVISION,
+                    as_read=False, content="selector:\n  port: metrics\n")]))
         ) \
         .when(
             lambda: [(cited.path, cited.address)
@@ -350,11 +349,11 @@ def test_a_file_as_it_ran_whose_deploy_cannot_be_opened_opens_nowhere(
     # An address made up for it would lead nowhere.
     Scenario() \
         .given(
-            evidence := an_evidence_bundle(fix_explanation="dont care").model_copy(
-                update={"changes": [_a_deploy_of(SOME_DEPLOYED_REVISION, some_pages)],
-                        "files_as_they_ran": [FileAsItRan(
-                            path="deploy/scrape.yaml", revision=SOME_DEPLOYED_REVISION,
-                            as_read=False, content="selector:\n  port: metrics\n")]})
+            evidence := an_evidence_bundle(
+                changes=[_a_deploy_of(SOME_DEPLOYED_REVISION, some_pages)],
+                code_reading=a_code_reading(as_it_ran=[FileAsItRan(
+                    path="deploy/scrape.yaml", revision=SOME_DEPLOYED_REVISION,
+                    as_read=False, content="selector:\n  port: metrics\n")]))
         ) \
         .when(
             lambda: [cited.address for cited in the_files_as_they_ran_labelled(evidence)]
@@ -374,15 +373,14 @@ def test_the_uses_outside_the_patch_are_evidence_listed_beneath_what_code_fix_re
         .given(
             evidence := an_evidence_bundle(
                 timeline=[], log_lines=[], candidates=[], actions=[],
-                fix_explanation="some account of the code").model_copy(
-                update={"uses_outside": [
+                code_reading=a_code_reading("some account of the code", uses_outside=[
                     CodeUse(name="total_this_month_cents", path="src/io_shop/spend_summary.py",
                             line=47, function="average_spend_per_item_this_month",
                             does="divides with it: account.total_this_month_cents // count"),
                     CodeUse(name="total_this_month_cents",
                             path="src/io_shop/spend_reconciliation.py", line=109,
                             function="reconcile_monthly_totals",
-                            does="compares it with _bought_this_month(account)")]})
+                            does="compares it with _bought_this_month(account)")]))
         ) \
         .when(
             lambda: the_evidence_labelled(evidence, a_measured_incident())

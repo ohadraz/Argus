@@ -473,16 +473,17 @@ def _the_fix_left_unproposed(evidence: IncidentEvidence, numbered: dict[str, str
     """A fix Code-Fix wrote and could propose nowhere, with the record's item
     that proposes it - or nothing where no such fix was written."""
     item = the_unproposed_fix_item(evidence)
+    reading = evidence.code_reading
 
-    if item is None:
+    if item is None or reading is None:
         return []
 
-    if evidence.fix_branch_written is None:
+    if reading.branch_written is None:
         return [f"Code-Fix could not put the fix it wrote on a branch: writing it again is "
                 f"{numbered[item]}."]
 
     return [f"Code-Fix could not propose the fix it wrote: opening its pull request from "
-            f"{evidence.fix_branch_written} is {numbered[item]}."]
+            f"{reading.branch_written} is {numbered[item]}."]
 
 
 def _what_merging_it_alone_does(evidence: IncidentEvidence) -> str:
@@ -494,10 +495,11 @@ def _what_merging_it_alone_does(evidence: IncidentEvidence) -> str:
     write-ups said it in fifteen of fifteen and then in two of five, the rest
     dropping it, and with it that merging alone changes nothing that runs.
     """
-    if evidence.fix_holds_what_ran is not False or evidence.fix_branch_read is None:
+    reading = evidence.code_reading
+    if reading is None or reading.holds_what_ran is not False or reading.branch_read is None:
         return ""
 
-    return (f" It was written against {evidence.fix_branch_read}, which does not contain "
+    return (f" It was written against {reading.branch_read}, which does not contain "
             f"the revision that ran: merged, it changes what runs only once a deploy "
             f"carries it.")
 

@@ -66,9 +66,9 @@ def review_of(document: PostmortemDocument,
               faults: list[str],
               *,
               reaches_a_cause: bool,
-              rests_on_an_unrun_reading: bool | None = None,
-              stopped: AskingStopped | None = None,
-              doubts: Sequence[FlaggedClaim] | NotJudged = ()) -> list[ReviewCriterion]:
+              rests_on_an_unrun_reading: bool | None,
+              stopped: AskingStopped | None,
+              doubts: Sequence[FlaggedClaim] | NotJudged) -> list[ReviewCriterion]:
     """The five criteria, in Google's order, judged against `document`.
 
     `faults` are what the checks still found in the model's answer, and

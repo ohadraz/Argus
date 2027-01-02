@@ -5189,10 +5189,12 @@ def _carries_no_proposal() -> Assertion[IncidentEvidence]:
 
 def _carries_what_code_fix_said(expected: str | None) -> Assertion[IncidentEvidence]:
     def assertion(evidence: IncidentEvidence) -> bool:
-        if evidence.fix_explanation != expected:
+        reading = evidence.code_reading
+
+        if reading is None or reading.explanation != expected:
             raise AssertionError(
                 f"Expected what Code-Fix said of the code to be [{expected}], got "
-                f"[{evidence.fix_explanation}].")
+                f"[{reading}].")
 
         return True
 
@@ -5200,29 +5202,12 @@ def _carries_what_code_fix_said(expected: str | None) -> Assertion[IncidentEvide
 
 
 def _carries_nothing_of_a_reading_of_the_code() -> Assertion[IncidentEvidence]:
-    """Every fact about a reading of the code as it is where there was none:
-    absent where it would say something of the reading, false where it asks
-    whether the reading left something to do, and no files or uses."""
-    wanted: dict[str, object] = {
-        "fix_explanation": None,
-        "fix_branch_read": None,
-        "fix_holds_what_ran": None,
-        "fix_needs_code_outside": False,
-        "fix_unproposed": False,
-        "fix_branch_written": None,
-        "files_as_they_ran": [],
-        "uses_outside": []
-    }
-
+    """No reading, and so no fix of one that needs code outside."""
     def assertion(evidence: IncidentEvidence) -> bool:
-        wrong = {field: (expected, getattr(evidence, field))
-                 for field, expected in wanted.items()
-                 if getattr(evidence, field) != expected}
-
-        if wrong:
+        if evidence.code_reading is not None or evidence.fix_needs_code_outside:
             raise AssertionError(
-                f"Expected nothing of a reading of the code, {wanted}, and these "
-                f"differed (expected, got): {wrong}")
+                f"Expected no reading of the code and no fix needing code outside, got "
+                f"[{evidence.code_reading}] and [{evidence.fix_needs_code_outside}].")
 
         return True
 
@@ -5231,10 +5216,12 @@ def _carries_nothing_of_a_reading_of_the_code() -> Assertion[IncidentEvidence]:
 
 def _carries_as_they_ran(expected: list[FileAsItRan]) -> Assertion[IncidentEvidence]:
     def assertion(evidence: IncidentEvidence) -> bool:
-        if evidence.files_as_they_ran != expected:
+        reading = evidence.code_reading
+
+        if reading is None or reading.as_it_ran != expected:
             raise AssertionError(
                 f"Expected the files Code-Fix's reading names, as they ran, to be "
-                f"{expected}, got {evidence.files_as_they_ran}.")
+                f"{expected}, got [{reading}].")
 
         return True
 
@@ -5243,10 +5230,12 @@ def _carries_as_they_ran(expected: list[FileAsItRan]) -> Assertion[IncidentEvide
 
 def _carries_the_uses_outside(expected: list[CodeUse]) -> Assertion[IncidentEvidence]:
     def assertion(evidence: IncidentEvidence) -> bool:
-        if evidence.uses_outside != expected:
+        reading = evidence.code_reading
+
+        if reading is None or reading.uses_outside != expected:
             raise AssertionError(
                 f"Expected how the code outside Code-Fix's patch uses what it changes "
-                f"to be {expected}, got {evidence.uses_outside}.")
+                f"to be {expected}, got [{reading}].")
 
         return True
 
@@ -5256,12 +5245,13 @@ def _carries_the_uses_outside(expected: list[CodeUse]) -> Assertion[IncidentEvid
 def _carries_what_code_fix_read(branch: str | None,
                                 *, holds_what_ran: bool | None) -> Assertion[IncidentEvidence]:
     def assertion(evidence: IncidentEvidence) -> bool:
-        read = (evidence.fix_branch_read, evidence.fix_holds_what_ran)
+        reading = evidence.code_reading
 
-        if read != (branch, holds_what_ran):
+        if reading is None or (reading.branch_read,
+                               reading.holds_what_ran) != (branch, holds_what_ran):
             raise AssertionError(
                 f"Expected Code-Fix to have read [{branch}], holding what ran "
-                f"[{holds_what_ran}], got {read}.")
+                f"[{holds_what_ran}], got [{reading}].")
 
         return True
 
@@ -5271,12 +5261,13 @@ def _carries_what_code_fix_read(branch: str | None,
 def _carries_a_fix_unproposed_on(*, unproposed: bool,
                                  branch: str | None) -> Assertion[IncidentEvidence]:
     def assertion(evidence: IncidentEvidence) -> bool:
-        if (evidence.fix_unproposed is not unproposed
-                or evidence.fix_branch_written != branch):
+        reading = evidence.code_reading
+
+        if reading is None or (reading.unproposed,
+                               reading.branch_written) != (unproposed, branch):
             raise AssertionError(
                 f"Expected the evidence to carry a fix unproposed [{unproposed}] on "
-                f"[{branch}], got [{evidence.fix_unproposed}] on "
-                f"[{evidence.fix_branch_written}].")
+                f"[{branch}], got [{reading}].")
 
         return True
 

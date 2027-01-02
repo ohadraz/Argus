@@ -24,7 +24,8 @@ from evidence_contract import (
     FileRead,
     ServiceDependency,
 )
-from fix_contract import CodeUse, FileAsItRan, OpenedPullRequest
+from fix_contract import FixOutcome, OpenedPullRequest
+from incident_events import FixAttempted
 from investigation_contract import ChannelReading
 from mitigation_contract import ActionProgress, Refusal, Verdict
 from postmortem_contract import FirstTold, TimelineEntry
@@ -191,6 +192,9 @@ class IncidentEvidence(BaseModel):
     be re-deciding what happened, and what happened was decided while it was
     happening - so what the Postmortem Writer does with these is arrange and label them,
     never judge them again.
+
+    No field has a default: a fact left out where this is built is an error there,
+    rather than an incident the document describes as having none.
     """
 
     incident_id: str
@@ -212,20 +216,20 @@ class IncidentEvidence(BaseModel):
     #
     # `None` where nothing measured one, in which case the alert's own time is
     # the best available answer and the document is written from that.
-    onset_at: datetime | None = None
+    onset_at: datetime | None
     # When the alert said the incident began, where it said - a check that
     # reconciles stored figures dates the fault by the oldest record it found
     # wrong, and finds it on its own schedule. `onset_at` is this where no
     # series measured one, and then the time to the alert is that schedule
     # rather than anything detection took. `None` where the alert said nothing.
-    onset_stated_by_the_alert: datetime | None = None
+    onset_stated_by_the_alert: datetime | None
     # The minute the investigation looked from where nothing dated the incident:
     # the one the alarm fired in. Never an onset, and never read as one - the
     # document dates such an incident from the alert, as it dates any incident
     # nothing measured. Carried for what it says of the walk, that it had a
     # minute to read from, which `onset_at` being `None` does not say. `None`
     # where an onset anchored the walk, or nothing did.
-    anchored_at: datetime | None = None
+    anchored_at: datetime | None
     # When the service came back, as Mitigation recorded it at the time - the
     # onset's counterpart, read off the account for the same reason. The minute
     # was measured on the window the verification wait was polling, and this
@@ -237,23 +241,23 @@ class IncidentEvidence(BaseModel):
     # nobody mitigated, or a confirmation nothing could date. The measurement
     # then falls back to the series, which is the best available answer and the
     # only one there is.
-    recorded_recovery_at: datetime | None = None
+    recorded_recovery_at: datetime | None
     # A person reporting the incident resolved, where one did. Their report is
     # the fact (spec §16), so it ends the incident as said - never a minute the
     # series is searched from, as a recorded recovery is, which would be Argus
     # looking for a level falling to corroborate a claim it does not test.
     # Second to a recorded recovery, not over it: a recovery confirmed before
     # the report is an earlier answer to when the service came back.
-    resolution: ResolutionRecord | None = None
+    resolution: ResolutionRecord | None
     # That a person wrote in the incident's thread something the timeline
     # keeps. A message never stops a step already running, and a model not told
     # so reads the steps after a message as Argus pressing on regardless of it.
-    people_wrote: bool = False
+    people_wrote: bool
     # When Argus first posted about the incident where people could read it, and
     # where. Told only that nobody was paged, a write-up said nobody was told at
     # all, of an incident Argus had announced in its thread. `None` where no post
     # was accepted.
-    first_told: FirstTold | None = None
+    first_told: FirstTold | None
     # That Mitigation watched for the service to come back and never saw it -
     # every look it recorded found it still broken. An answer rather than the
     # absence of one, so the measurement takes it as it takes a recorded minute:
@@ -264,27 +268,27 @@ class IncidentEvidence(BaseModel):
     # `False` where anything else is true: a recovery recorded, one confirmed
     # with nothing to date it by, or nobody watching at all - an incident that
     # escalated before acting, or one nobody mitigated.
-    watched_and_never_recovered: bool = False
+    watched_and_never_recovered: bool
     # That Argus ran out of moves and handed the incident to a person - how the
     # incident ended, which a summary saying only what Argus did would leave
     # reading as one it closed. Argus's own move, never a person's report.
-    escalated: bool = False
+    escalated: bool
     # That Argus closed the incident as disproven: the window held none of what
     # the alarm claimed, so there was no incident - which the document says
     # instead of measuring one from the alert to the close, where it read as a
     # service broken for seconds and never back. The close is the disproof's
     # moment, since the ending is terminal.
-    disproven: bool = False
+    disproven: bool
     # Whether the minutes the alarm was disproven on lacked the memory in use, as the
     # disproof recorded it. Another window than the one `measure` reads, so either can
     # lack it alone. `None` where the incident did not end disproven, or its account
     # holds no disproof.
-    disproof_lacked_the_memory: bool | None = None
+    disproof_lacked_the_memory: bool | None
     # The alert rule that paged, as the alert addressed it. `measure` reads the
     # metrics again over the whole incident, and read for this rule they carry its
     # own series - the one a fault in what the service answers departs in alone.
     # `None` for an incident paged by nothing that named a rule.
-    rule: str | None = None
+    rule: str | None
     # The alert in a line - its name and the service it named, `HighErrorRate
     # on io-shop`. A title rather than the alert's summary, which is the
     # sender's own words and is `alert_finding` below.
@@ -294,7 +298,7 @@ class IncidentEvidence(BaseModel):
     # many disagree, by how much and since when - figures nothing Argus reads
     # again can supply, and which a document without them credits to the
     # investigation or to nobody. `None` where the sender said nothing.
-    alert_finding: str | None = None
+    alert_finding: str | None
     timeline: list[TimelineEntry]
     candidates: list[CandidateRecord]
     actions: list[ActionRecord]
@@ -303,92 +307,77 @@ class IncidentEvidence(BaseModel):
     # though the investigation picks its own windows. What the entries cannot say
     # of themselves: where they stop is where the reading stopped as often as
     # where the service did. `None` where no whole read is recorded.
-    log_reading_ended: datetime | None = None
+    log_reading_ended: datetime | None
     # Each text a read of the logs was narrowed to, once, in the order first
     # asked. Those reads' entries are among `log_entries` and true; what they
     # cannot say is that an entry holding anything else was never logged.
-    logs_narrowed_to: list[str] = []
+    logs_narrowed_to: list[str]
     # What changed on the service, as the investigation read it - what dates
     # the change the confirmed candidate blamed.
-    changes: list[ChangeEvent] = []
+    changes: list[ChangeEvent]
     # Those of `changes` only Argus's own read of the flag provider's history
     # found - not returned by the Investigator's read of the changes where it
     # made one, and never seen by it where it made none. Listed among the
     # investigation's reads with nothing to tell them apart, a write-up
     # credited the Investigator with ruling out a flag it never saw.
-    changes_the_walk_alone_read: list[ChangeEvent] = []
+    changes_the_walk_alone_read: list[ChangeEvent]
     # Where the furthest of the investigation's reads of the changes ended - a
     # window it picks for itself. Told only that a change was the walk's alone,
     # a write-up said the changes feed had failed to return one made past that
     # end, and asked for the feed to be fixed. `None` where no read is recorded.
-    change_reading_ended: datetime | None = None
+    change_reading_ended: datetime | None
     # What each deployment the investigation looked into changed, in the order
     # it first asked - the one thing that tells a broken configuration from bad
     # code, and what names the deploy that carried a change.
-    deployment_changes: list[DeploymentChangesRecord] = []
+    deployment_changes: list[DeploymentChangesRecord]
     # The fix Code-Fix proposed, where it proposed one. Structured rather than
     # left in `timeline` for the model to notice: the address is what a reader
     # of the finished document goes on to open, and a summary is free to be
     # written well without mentioning it.
-    pull_request: OpenedPullRequest | None = None
-    # What Code-Fix said of the code - why its change, or why there was none to
-    # make - where it said anything. The one account of the mechanism read off
-    # the source, and a static reading: nothing ran it.
-    fix_explanation: str | None = None
-    # The branch that reading was made on, and whether it contains the revision
-    # running when the alert fired - `None` for either where it was not
-    # established. A fix written against a branch that does not hold what ran
-    # changes nothing that runs once merged, not until a deploy carries it.
-    fix_branch_read: str | None = None
-    fix_holds_what_ran: bool | None = None
-    # Whether that reading's fix helps only once code outside the repository
-    # changes too - and so was not kept: nothing of it is anywhere to open, and
-    # its change to the repository has to be written again with the one outside.
-    fix_needs_code_outside: bool = False
-    # Whether that reading's fix was written and the repository would take no
-    # proposal of it, and the branch it is on - `None` where the branch was
-    # refused too. GitHub answered 500 to a pull request once, and the fix sat
-    # on its branch with nothing saying it was there to open.
-    fix_unproposed: bool = False
-    fix_branch_written: str | None = None
-    # Each file that reading names, read again at the revision that ran - the
-    # file as it ran where it differs from what was read, and what settles a
-    # reading made on other text. Empty where none was read.
-    files_as_they_ran: list[FileAsItRan] = []
-    # How the code outside that reading's patch uses what it changes, said by
-    # the syntax tree - what the reading got wrong when it surveyed those
-    # readers in its own words. Empty where nothing does.
-    uses_outside: list[CodeUse] = []
+    pull_request: OpenedPullRequest | None
+    # Code-Fix's reading of the code that stands, whole as its event recorded it: what
+    # it said of the code - why its change, or why there was none to make - and every
+    # fact about that one reading, so none is taken off another. A static reading:
+    # nothing ran it. `None` where no attempt said anything of the code.
+    code_reading: FixAttempted | None
     # The action the gate declined because nothing could confirm it, or because the
     # metrics could not be read to say whether anything could. Structured
     # rather than left in `timeline` for the model to notice, for the reason the
     # pull request is: what a reader of the finished document goes on to do is
     # exactly this, and a summary is free to be written well without mentioning
     # it.
-    recommended_action: str | None = None
+    recommended_action: str | None
     # The register's entry for the service whose fault the incident was, where
     # the gate refused to act because that service is another company's and the
     # register lists it: who to ask to restore it is the item that ends the
     # incident, and no code fix was looked for. Off the refusal on the account.
-    whose_service_failed: ServiceDependency | None = None
+    whose_service_failed: ServiceDependency | None
     # Each refusal to act, at the gate or at the claim, by where its line sits
     # in `timeline`. A refusal is a decision about how the incident ended - an
     # action declined, or none there to take - and the resolution lists it
     # beside the actions taken, said and dated as its line is. Empty where
     # Argus refused nothing.
-    refusals: list[RefusalRecord] = []
+    refusals: list[RefusalRecord]
     # What people told the incident in its thread, as leads, each with what the
     # investigation last made of it. Structured rather than left to the
     # timeline's one line per weighing: the document reports the words, the
     # standing and what each changed, and the timeline carries only the second.
-    leads: list[ThreadMessage] = []
+    leads: list[ThreadMessage]
     # What came of reading the deploys, the flags and the logs - what an empty
     # list of each cannot say, which is whether anybody asked and whether
-    # anything came back. Never asked by default, which is what a channel with
-    # nothing in the record about it is.
-    deploys_reading: ChannelReading = ChannelReading.NOT_ASKED
-    flags_reading: ChannelReading = ChannelReading.NOT_ASKED
-    logs_reading: ChannelReading = ChannelReading.NOT_ASKED
+    # anything came back. Not asked, where the record holds nothing about the
+    # channel.
+    deploys_reading: ChannelReading
+    flags_reading: ChannelReading
+    logs_reading: ChannelReading
+
+    @property
+    def fix_needs_code_outside(self) -> bool:
+        """Whether the fix Code-Fix wrote helps only once code outside the repository
+        changes too - and so was not kept: nothing of it is anywhere to open, and its
+        change to the repository has to be written again with the one outside."""
+        return (self.code_reading is not None
+                and self.code_reading.outcome is FixOutcome.NOT_OPENED)
 
     @property
     def credited_action(self) -> ActionRecord | None:

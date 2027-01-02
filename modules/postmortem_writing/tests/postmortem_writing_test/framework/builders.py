@@ -47,7 +47,7 @@ from evidence_contract import (
     Window,
     WorseWhen,
 )
-from fix_contract import OpenedPullRequest
+from fix_contract import CodeUse, FileAsItRan, FixOutcome, OpenedPullRequest
 from grounded_writing import Flagging
 from incident_cost import (
     MoneySources,
@@ -57,7 +57,7 @@ from incident_cost import (
     RateTable,
     Revenue,
 )
-from incident_events import AlertAcknowledged, IncidentEvent, StatusChanged
+from incident_events import AlertAcknowledged, FixAttempted, IncidentEvent, StatusChanged
 from investigation_contract import ChannelReading, Hypothesis
 from mitigation_contract import ActionProgress, TakenAction, Verdict
 from postmortem_contract import IncidentSnapshot, PostmortemDocument, TimelineEntry
@@ -291,6 +291,7 @@ def an_evidence_bundle(started_at: datetime = STARTED_AT,
                        changes: list[ChangeEvent] | None = None,
                        deployment_changes: list[DeploymentChangesRecord] | None = None,
                        fix_explanation: str | None = None,
+                       code_reading: FixAttempted | None = None,
                        pull_request: OpenedPullRequest | None = None,
                        recommended_action: str | None = None,
                        rule: str | None = None,
@@ -314,6 +315,9 @@ def an_evidence_bundle(started_at: datetime = STARTED_AT,
     No pull request by default, because most incidents end without one - a flag
     reverted is the whole fix as often as not, and a bundle that always carried
     a proposal would make the exception look like the rule.
+
+    No reading of the code by default. `fix_explanation` is one Code-Fix said that
+    in, for a test about its words alone; `code_reading` is one given whole.
 
     Nothing recommended by default either, and for the stronger version of that
     reason: a recommendation means Argus reached the end of an incident without
@@ -358,7 +362,8 @@ def an_evidence_bundle(started_at: datetime = STARTED_AT,
         log_entries=a_log_of(*(log_lines if log_lines is not None else [DONT_CARE_LOG_LINE])),
         changes=changes if changes is not None else [],
         deployment_changes=deployment_changes if deployment_changes is not None else [],
-        fix_explanation=fix_explanation,
+        code_reading=(a_code_reading(fix_explanation) if fix_explanation is not None
+                      else code_reading),
         pull_request=pull_request,
         recommended_action=recommended_action,
         rule=rule,
@@ -374,8 +379,42 @@ def an_evidence_bundle(started_at: datetime = STARTED_AT,
         disproven=disproven,
         service=service,
         deploys_reading=deploys_reading,
-        flags_reading=flags_reading
+        flags_reading=flags_reading,
+        logs_reading=ChannelReading.NOT_ASKED,
+        # What no case asks this builder for: one about any of these sets it on the
+        # bundle it gets back.
+        anchored_at=None,
+        first_told=None,
+        disproof_lacked_the_memory=None,
+        alert_finding=None,
+        changes_the_walk_alone_read=[],
+        change_reading_ended=None,
+        whose_service_failed=None,
+        refusals=[]
     )
+
+
+def a_code_reading(explanation: str = "dont care",
+                   *, outcome: FixOutcome = FixOutcome.NOT_WARRANTED,
+                   branch_read: str | None = None,
+                   holds_what_ran: bool | None = None,
+                   as_it_ran: list[FileAsItRan] | None = None,
+                   uses_outside: list[CodeUse] | None = None,
+                   unproposed: bool = False,
+                   branch_written: str | None = None) -> FixAttempted:
+    """Code-Fix's reading of the code, as its event recorded it - one that found
+    nothing to change, unless a test says what came of it, on a branch nobody
+    established, unless a test names it, naming no file and no use."""
+    return FixAttempted(incident_id=DONT_CARE_INCIDENT_ID,
+                        outcome=outcome,
+                        detail="dont care",
+                        explanation=explanation,
+                        branch_read=branch_read,
+                        holds_what_ran=holds_what_ran,
+                        as_it_ran=as_it_ran if as_it_ran is not None else [],
+                        uses_outside=uses_outside if uses_outside is not None else [],
+                        unproposed=unproposed,
+                        branch_written=branch_written)
 
 
 def a_logged_entry(line: str) -> DatedEntry:

@@ -25,6 +25,7 @@ from postmortem_writing_test.framework.builders import (
     ONSET,
     a_candidate,
     a_change,
+    a_code_reading,
     a_log_of,
     a_measured_incident,
     a_timeline_entry,
@@ -509,8 +510,8 @@ def test_a_reading_of_a_branch_that_does_not_hold_what_ran_says_what_merging_it_
     # runs only once a deploy carries it.
     Scenario() \
         .given(
-            evidence := an_evidence_bundle(fix_explanation="dont care").model_copy(
-                update={"fix_branch_read": "main", "fix_holds_what_ran": False})
+            evidence := an_evidence_bundle(
+                code_reading=a_code_reading(branch_read="main", holds_what_ran=False))
         ) \
         .when(
             lambda: the_evidence_told(evidence, a_measured_incident())
@@ -530,8 +531,8 @@ def test_a_reading_whose_branch_holds_what_ran_or_is_not_known_to_says_nothing(
     # note would be a claim the record does not make.
     Scenario() \
         .given(
-            evidence := an_evidence_bundle(fix_explanation="dont care").model_copy(
-                update={"fix_branch_read": "main", "fix_holds_what_ran": holds_what_ran})
+            evidence := an_evidence_bundle(
+                code_reading=a_code_reading(branch_read="main", holds_what_ran=holds_what_ran))
         ) \
         .when(
             lambda: the_evidence_told(evidence, a_measured_incident())
@@ -545,10 +546,10 @@ def test_a_reading_whose_branch_holds_what_ran_or_is_not_known_to_says_nothing(
 def test_a_file_as_it_ran_is_shown_whole_under_a_heading_saying_what_it_is() -> None:
     Scenario() \
         .given(
-            evidence := an_evidence_bundle(fix_explanation="dont care").model_copy(
-                update={"files_as_they_ran": [FileAsItRan(
+            evidence := an_evidence_bundle(
+                code_reading=a_code_reading(as_it_ran=[FileAsItRan(
                     path="deploy/scrape.yaml", revision=SOME_DEPLOYED_REVISION,
-                    as_read=False, content="selector:\n  port: metrics\n")]})
+                    as_read=False, content="selector:\n  port: metrics\n")]))
         ) \
         .when(
             lambda: the_evidence_told(evidence, a_measured_incident())
@@ -568,11 +569,10 @@ def test_a_file_as_it_ran_that_is_what_code_fix_read_is_said_beneath_it_and_not_
     # only three search lines of was said to have been read.
     Scenario() \
         .given(
-            evidence := an_evidence_bundle(fix_explanation="dont care").model_copy(
-                update={"fix_branch_read": "main",
-                        "files_as_they_ran": [FileAsItRan(
-                            path="deploy/scrape.yaml", revision=SOME_DEPLOYED_REVISION,
-                            as_read=True, content=None)]})
+            evidence := an_evidence_bundle(
+                code_reading=a_code_reading(branch_read="main", as_it_ran=[FileAsItRan(
+                    path="deploy/scrape.yaml", revision=SOME_DEPLOYED_REVISION,
+                    as_read=True, content=None)]))
         ) \
         .when(
             lambda: the_evidence_told(evidence, a_measured_incident())
@@ -592,15 +592,12 @@ def test_what_code_fix_says_of_files_that_ran_is_said_to_hold_for_those_files_al
     # to the running revision: "nothing in the running code works it out".
     Scenario() \
         .given(
-            evidence := an_evidence_bundle(fix_explanation="dont care").model_copy(
-                update={"fix_branch_read": "main",
-                        "files_as_they_ran": [
-                            FileAsItRan(path="src/io_shop/spend_summary.py",
-                                        revision=SOME_DEPLOYED_REVISION, as_read=True,
-                                        content=None),
-                            FileAsItRan(path="src/io_shop/accounts.py",
-                                        revision=SOME_DEPLOYED_REVISION, as_read=True,
-                                        content=None)]})
+            evidence := an_evidence_bundle(
+                code_reading=a_code_reading(branch_read="main", as_it_ran=[
+                    FileAsItRan(path="src/io_shop/spend_summary.py",
+                                revision=SOME_DEPLOYED_REVISION, as_read=True, content=None),
+                    FileAsItRan(path="src/io_shop/accounts.py",
+                                revision=SOME_DEPLOYED_REVISION, as_read=True, content=None)]))
         ) \
         .when(
             lambda: the_evidence_told(evidence, a_measured_incident())
@@ -617,12 +614,12 @@ def test_the_uses_outside_the_patch_stand_where_code_fix_says_otherwise_of_them(
     # disagree about one of those lines, the write-up is told which stands.
     Scenario() \
         .given(
-            evidence := an_evidence_bundle(fix_explanation="dont care").model_copy(
-                update={"uses_outside": [
+            evidence := an_evidence_bundle(
+                code_reading=a_code_reading(uses_outside=[
                     CodeUse(name="total_this_month_cents",
                             path="src/io_shop/spend_reconciliation.py", line=109,
                             function="reconcile_monthly_totals",
-                            does="compares it with _bought_this_month(account)")]})
+                            does="compares it with _bought_this_month(account)")]))
         ) \
         .when(
             lambda: the_evidence_told(evidence, a_measured_incident())
@@ -755,11 +752,11 @@ def test_the_uses_outside_the_patch_are_said_to_be_read_on_the_branch_code_fix_r
     # They were read on main, and a write-up applied them to what ran.
     Scenario() \
         .given(
-            evidence := an_evidence_bundle(fix_explanation="dont care").model_copy(
-                update={"fix_branch_read": "main",
-                        "uses_outside": [CodeUse(name="total_this_month_cents",
-                                                 path="src/io_shop/spend_reconciliation.py",
-                                                 line=109, function=None, does="returns it")]})
+            evidence := an_evidence_bundle(
+                code_reading=a_code_reading(branch_read="main", uses_outside=[
+                    CodeUse(name="total_this_month_cents",
+                            path="src/io_shop/spend_reconciliation.py",
+                            line=109, function=None, does="returns it")]))
         ) \
         .when(
             lambda: the_evidence_told(evidence, a_measured_incident())
@@ -797,8 +794,8 @@ def test_what_the_uses_outside_the_patch_say_holds_for_what_ran_where_their_file
 
     Scenario() \
         .given(
-            evidence := an_evidence_bundle(fix_explanation="dont care").model_copy(
-                update={"fix_branch_read": "main", "uses_outside": uses})
+            evidence := an_evidence_bundle(
+                code_reading=a_code_reading(branch_read="main", uses_outside=uses))
         ) \
         .when(
             lambda: the_evidence_told(evidence, a_measured_incident())
@@ -814,11 +811,11 @@ def test_uses_outside_the_patch_compared_with_no_revision_say_nothing_of_what_ra
     # Code-Fix read.
     Scenario() \
         .given(
-            evidence := an_evidence_bundle(fix_explanation="dont care").model_copy(
-                update={"fix_branch_read": "main",
-                        "uses_outside": [CodeUse(name="total_this_month_cents",
-                                                 path="src/io_shop/spend_reconciliation.py",
-                                                 line=109, function=None, does="returns it")]})
+            evidence := an_evidence_bundle(
+                code_reading=a_code_reading(branch_read="main", uses_outside=[
+                    CodeUse(name="total_this_month_cents",
+                            path="src/io_shop/spend_reconciliation.py",
+                            line=109, function=None, does="returns it")]))
         ) \
         .when(
             lambda: the_evidence_told(evidence, a_measured_incident())

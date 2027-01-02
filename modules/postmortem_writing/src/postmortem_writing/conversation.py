@@ -173,8 +173,8 @@ class Answered(NamedTuple):
 
     answer: SubmittedPostmortem
     faults: list[str]
-    stopped: AskingStopped | None = None
-    doubts: Sequence[FlaggedClaim] | NotJudged = ()
+    stopped: AskingStopped | None
+    doubts: Sequence[FlaggedClaim] | NotJudged
 
 
 def answer_worth_writing(llm: LLMClient,
@@ -250,8 +250,9 @@ def answer_worth_writing(llm: LLMClient,
     given = _what_was_given(evidence, measured, figures, shown=_what_was_shown(asked))
     grounding = _the_grounding(grounding_for, judge, given)
     # The answer read last, its faults and what the judge flagged in it, kept if
-    # the asking stops: none before the first turn comes back.
-    nothing_yet = Answered(SubmittedPostmortem(), [])
+    # the asking stops: none before the first turn comes back, which claims nothing and
+    # so leaves nothing to doubt.
+    nothing_yet = Answered(SubmittedPostmortem(), [], stopped=None, doubts=())
     so_far = nothing_yet
     # Every fault the model was sent back with, by the check that found it.
     told: dict[str, list[str]] = {}
@@ -268,7 +269,7 @@ def answer_worth_writing(llm: LLMClient,
             )
             # A turn that called nothing is no answer, and takes no earlier one's place.
             if so_far is nothing_yet or _NO_CALL not in read.faults:
-                so_far = Answered(read.answer, _every_one_of(read.faults),
+                so_far = Answered(read.answer, _every_one_of(read.faults), stopped=None,
                                   doubts=_as_the_page_says(flags, figures, off_the_page))
             # Each kind of fault is sent back once. By the check that found it, since a
             # fault quotes the answer: one the model was told of in other words is new
@@ -456,6 +457,7 @@ def _what_was_given(evidence: IncidentEvidence,
     the_evidence = the_evidence_labelled(evidence, measured)
     changes = the_changes_labelled(evidence)
     short_forms = the_short_forms(changes)
+    reading = evidence.code_reading
     rows = dict(zip(labels_of_the_narration(evidence.timeline), evidence.timeline, strict=True))
 
     return Given(
@@ -470,7 +472,8 @@ def _what_was_given(evidence: IncidentEvidence,
         as_it_ran={cited.label: cited.text.split("\n", 1)[0]
                    for cited in the_files_as_they_ran_labelled(evidence)},
         uses={cited.label: use
-              for cited, use in zip(the_uses_outside_labelled(evidence), evidence.uses_outside,
+              for cited, use in zip(the_uses_outside_labelled(evidence),
+                                    reading.uses_outside if reading is not None else [],
                                     strict=True)},
         read_by_the_walk_alone={
             cited.label: cited.change.reference

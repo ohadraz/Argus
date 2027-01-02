@@ -264,11 +264,12 @@ def _what_its_branch_did_not_hold(evidence: IncidentEvidence) -> str | None:
     nothing it was shown said that merged, the fix changes what runs only once
     a deploy carries it.
     """
-    if evidence.fix_holds_what_ran is not False or evidence.fix_branch_read is None:
+    reading = evidence.code_reading
+    if reading is None or reading.holds_what_ran is not False or reading.branch_read is None:
         return None
 
     return (f"[{label_of(CODE_READING_PREFIX, 1)}] was written against "
-            f"{evidence.fix_branch_read}, which does not contain the revision running "
+            f"{reading.branch_read}, which does not contain the revision running "
             f"when the alert fired: merged, its fix changes what runs only once a "
             f"deploy carries it.")
 
@@ -290,11 +291,11 @@ def _the_diffs_of_what_it_names(evidence: IncidentEvidence,
     a revision whole and again by its short form is naming one revision, and a
     sentence for each spelling told the model the same thing twice.
     """
-    if evidence.fix_explanation is None:
+    if evidence.code_reading is None or evidence.code_reading.explanation is None:
         return None
 
     reading = label_of(CODE_READING_PREFIX, 1)
-    named = A_REVISION.findall(evidence.fix_explanation)
+    named = A_REVISION.findall(evidence.code_reading.explanation)
     tied: dict[str, str] = {}
     for record, diff in zip(evidence.deployment_changes, looked_into, strict=True):
         if not _shows_its_revision_s_diff(record):
@@ -329,12 +330,15 @@ def _what_it_read_as_it_ran(evidence: IncidentEvidence) -> str | None:
     reading names, and one it saw only three search lines of was said to have
     been read.
     """
-    read = [ran for ran in evidence.files_as_they_ran if ran.as_read]
+    if evidence.code_reading is None:
+        return None
+
+    read = [ran for ran in evidence.code_reading.as_it_ran if ran.as_read]
     if not read:
         return None
 
     reading = label_of(CODE_READING_PREFIX, 1)
-    branch = evidence.fix_branch_read or "the branch it read"
+    branch = evidence.code_reading.branch_read or "the branch it read"
     as_it_was = "as it was" if len(read) == 1 else "as they were"
     those = "that file" if len(read) == 1 else "those files"
 
@@ -348,10 +352,11 @@ def _where_the_uses_were_read(evidence: IncidentEvidence) -> str:
     """Where the lines outside Code-Fix's patch were read: on the branch it
     read, where that is known. Said "read off the code" otherwise, which is all
     there is to say."""
-    if evidence.fix_branch_read is None:
+    reading = evidence.code_reading
+    if reading is None or reading.branch_read is None:
         return "read off the code"
 
-    return f"read on {evidence.fix_branch_read}"
+    return f"read on {reading.branch_read}"
 
 
 def _what_the_uses_say_of_what_ran(evidence: IncidentEvidence) -> str | None:
@@ -366,11 +371,14 @@ def _what_the_uses_say_of_what_ran(evidence: IncidentEvidence) -> str | None:
     a line that ran as read was once called false. F1's rest is said not to
     hold all the same - softened, that sentence sent write-ups to read code the
     evidence already showed."""
-    compared = [use for use in evidence.uses_outside if use.revision is not None]
+    if evidence.code_reading is None:
+        return None
+
+    compared = [use for use in evidence.code_reading.uses_outside if use.revision is not None]
     if not compared:
         return None
 
-    branch = evidence.fix_branch_read or "the branch it read"
+    branch = evidence.code_reading.branch_read or "the branch it read"
     revision = short_form(compared[0].revision or "", revisions_of(evidence))
     holding = list(dict.fromkeys(use.path for use in compared if use.as_read))
     not_holding = [path for path in dict.fromkeys(use.path for use in compared)

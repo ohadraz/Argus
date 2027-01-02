@@ -217,7 +217,10 @@ def the_files_as_they_ran_labelled(evidence: IncidentEvidence) -> list[CitedEvid
     so a reader needs somewhere to open it. Nowhere, where no deploy read
     says where its files open.
     """
-    shown = sorted((ran for ran in evidence.files_as_they_ran
+    if evidence.code_reading is None:
+        return []
+
+    shown = sorted((ran for ran in evidence.code_reading.as_it_ran
                     if not ran.as_read and ran.content),
                    key=lambda ran: ran.path)
     # Short as every other revision the document names, so the one revision
@@ -247,11 +250,14 @@ def the_uses_outside_labelled(evidence: IncidentEvidence) -> list[CitedEvidence]
     because the document lists it under the same label the prose cites it by,
     as it does the changes.
     """
+    if evidence.code_reading is None:
+        return []
+
     return [CitedEvidence(label=label_of(USES_OUTSIDE_PREFIX, position),
                           text=f"{use.name} at {use.path}:{use.line}"
                                f"{f', in {use.function}' if use.function else ''}: {use.does}",
                           address=None)
-            for position, use in enumerate(evidence.uses_outside, start=1)]
+            for position, use in enumerate(evidence.code_reading.uses_outside, start=1)]
 
 
 def the_code_reading_labelled(evidence: IncidentEvidence) -> list[CitedEvidence]:
@@ -261,10 +267,11 @@ def the_code_reading_labelled(evidence: IncidentEvidence) -> list[CitedEvidence]
     Public because the document lists it under the same label the prose cites
     it by, as it does the changes.
     """
-    if evidence.fix_explanation is None:
+    reading = evidence.code_reading
+    if reading is None or reading.explanation is None:
         return []
 
-    return [CitedEvidence(label=label_of(CODE_READING_PREFIX, 1), text=evidence.fix_explanation,
+    return [CitedEvidence(label=label_of(CODE_READING_PREFIX, 1), text=reading.explanation,
                           address=None)]
 
 
