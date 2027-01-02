@@ -104,6 +104,14 @@ def a_term(pdf: Sheet, label: str, line: Line, label_width: float = 19.0) -> Non
     pdf.set_left_margin(left)
 
 
+# A section's heading: the space above it, the height of its line, and the space under it.
+_ABOVE_A_HEADING: Final = 6.0
+_A_HEADING_S_LINE: Final = 5.2
+_UNDER_A_HEADING: Final = 2.0
+# How tall it is set, all three.
+A_HEADING: Final = _ABOVE_A_HEADING + _A_HEADING_S_LINE + _UNDER_A_HEADING
+
+
 def a_heading(pdf: Sheet, heading: str, keep_with: float = 0.0) -> None:
     """A section's heading, a teal square before it, kept with what follows -
     at least the start of it, or `keep_with` millimetres of it where the
@@ -112,20 +120,15 @@ def a_heading(pdf: Sheet, heading: str, keep_with: float = 0.0) -> None:
     if pdf.will_page_break(max(26.0, A_HEADING + keep_with)):
         pdf.add_page()
     if pdf.get_y() > BELOW_THE_HEADER + 0.5:
-        pdf.ln(6)
+        pdf.ln(_ABOVE_A_HEADING)
     y = pdf.get_y()
     pdf.set_fill_color(*CLOAK)
     pdf.rect(SIDE, y + 1.5, 2.1, 2.1, style="F")
     pdf.set_x(SIDE + 4.2)
     pdf.set_font(DISPLAY, "", _HEADING_PT)
     pdf.set_text_color(*INK)
-    pdf.cell(0, 5.2, heading, new_x="LMARGIN", new_y="NEXT")
-    pdf.ln(2.0)
-
-
-# How tall a section's heading is set: the space above it, its line, and the
-# space under it.
-A_HEADING: Final = 6.0 + 5.2 + 2.0
+    pdf.cell(0, _A_HEADING_S_LINE, heading, new_x="LMARGIN", new_y="NEXT")
+    pdf.ln(_UNDER_A_HEADING)
 
 
 def fits_a_page_under_its_heading(pdf: Sheet, tall: float, heading: float = A_HEADING) -> bool:

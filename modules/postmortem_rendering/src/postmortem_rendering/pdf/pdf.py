@@ -26,6 +26,7 @@ postmortem's: its masthead, and how each of its sections is set.
 from __future__ import annotations
 
 from collections.abc import Callable, Mapping, Sequence
+from functools import partial
 from typing import Final
 
 from fpdf.fonts import FontFace
@@ -182,6 +183,12 @@ def _the_cause(pdf: Sheet, rendered: RenderedPostmortem) -> None:
         _a_factor(pdf, factor.text.runs, factor.addressed_by)
 
 
+# The height of a line of the small type under a step of the chain, and the space above
+# the small label a list of them goes by.
+_SMALL_LINE: Final = 3.8
+_ABOVE_A_SMALL_LABEL: Final = 0.4
+
+
 def _a_link_in_the_chain(pdf: Sheet, place: str, claim: Sequence[Run], evidence_label: str,
                          evidence: Sequence[Line], ruled_out_label: str,
                          ruled_out: Sequence[RuledOutLine]) -> None:
@@ -202,17 +209,17 @@ def _a_link_in_the_chain(pdf: Sheet, place: str, claim: Sequence[Run], evidence_
         _a_quiet_list(pdf, left + label_width, evidence_label, evidence)
     if ruled_out:
         _a_label_kept_with_its_first_line(pdf)
-        pdf.ln(0.4)
+        pdf.ln(_ABOVE_A_SMALL_LABEL)
         pdf.set_x(left + label_width)
-        written(pdf, 3.8, [a_label(ruled_out_label, SMALL_PT)])
-        pdf.ln(3.8)
+        written(pdf, _SMALL_LINE, [a_label(ruled_out_label, SMALL_PT)])
+        pdf.ln(_SMALL_LINE)
         for ruled in ruled_out:
             pdf.set_x(left + label_width)
-            inline(pdf, ruled.claim.runs, SMALL_PT, 3.8)
-            pdf.ln(3.8)
+            inline(pdf, ruled.claim.runs, SMALL_PT, _SMALL_LINE)
+            pdf.ln(_SMALL_LINE)
             for cited in ruled.evidence:
                 _a_cited_line(pdf, cited)
-                pdf.ln(3.8)
+                pdf.ln(_SMALL_LINE)
     pdf.ln(2.2)
     pdf.set_left_margin(left)
     pdf.set_text_color(*INK)
@@ -222,13 +229,13 @@ def _a_quiet_list(pdf: Sheet, left: float, label: str, cited_lines: Sequence[Lin
     """A label in small bold, and each cited item under it on a line of its
     own - its label leading to its row."""
     _a_label_kept_with_its_first_line(pdf)
-    pdf.ln(0.4)
+    pdf.ln(_ABOVE_A_SMALL_LABEL)
     pdf.set_x(left)
-    written(pdf, 3.8, [a_label(label, SMALL_PT)])
+    written(pdf, _SMALL_LINE, [a_label(label, SMALL_PT)])
     for cited in cited_lines:
-        pdf.ln(3.8)
+        pdf.ln(_SMALL_LINE)
         _a_cited_line(pdf, cited)
-    pdf.ln(3.8)
+    pdf.ln(_SMALL_LINE)
 
 
 def _a_label_kept_with_its_first_line(pdf: Sheet) -> None:
@@ -241,15 +248,15 @@ def _a_label_kept_with_its_first_line(pdf: Sheet) -> None:
 
 # How tall a small label above a list is set with the list's first line: the
 # space above it, its line, and the line under it.
-_A_LABEL_AND_ITS_FIRST_LINE: Final = 0.4 + 3.8 + 3.8
+_A_LABEL_AND_ITS_FIRST_LINE: Final = _ABOVE_A_SMALL_LABEL + 2 * _SMALL_LINE
 
 
 def _a_cited_line(pdf: Sheet, cited: Line) -> None:
     """One cited item, small and quiet, its links in the link colour."""
-    written(pdf, 3.8, [(run, Look(BODY, "", SMALL_PT,
-                                  LINK if run.role in (Role.CITATION, Role.LINK)
-                                  else MUTED, run.text))
-                       for run in cited_runs(pdf, cited.runs)])
+    written(pdf, _SMALL_LINE, [(run, Look(BODY, "", SMALL_PT,
+                                          LINK if run.role in (Role.CITATION, Role.LINK)
+                                          else MUTED, run.text))
+                               for run in cited_runs(pdf, cited.runs)])
 
 
 def _a_factor(pdf: Sheet, text: Sequence[Run], addressed_by: Line | None) -> None:
@@ -436,20 +443,36 @@ def _the_start_of(table_of: Callable[[RenderedPostmortem], Table]
     return kept
 
 
-def _how_tall(pdf: Sheet, lists: Sequence[LessonList], lefts: Sequence[float],
-              width: float) -> float:
-    """How tall the tallest of the lists is set in columns `width` wide, from
-    where the page is now: each set and the document then put back as it was
-    (`offset_rendering`), all in one go, since putting it back is a copy of
-    the whole document. Set with no page breaks, so a list taller than the
-    room left measures as tall as it is."""
+def _set_and_put_back(pdf: Sheet, setting: Callable[[], float]) -> float:
+    """How tall `setting`, which answers where it ended, is set from where the page is
+    now: set with no page breaks, so that what is taller than the room left measures as
+    tall as it is, and the document then put back as it was (`offset_rendering`) - which is
+    a copy of the whole document."""
     top = pdf.get_y()
     with pdf.offset_rendering():
         pdf.set_auto_page_break(False, margin=pdf.b_margin)
-        bottom = max((_a_lessons_column(pdf, lessons, left, top, width)
-                      for lessons, left in zip(lists, lefts, strict=True)),
-                     default=top)
+        bottom = setting()
     return bottom - top
+
+
+def _a_fresh_page_where_it_does_not_fit(pdf: Sheet, tall: float) -> None:
+    """Begins a fresh page where something `tall` does not fit what is left of this one and
+    would fit a whole one."""
+    if pdf.will_page_break(tall) and tall <= pdf.h - pdf.b_margin - BELOW_THE_HEADER:
+        pdf.add_page()
+
+
+def _how_tall(pdf: Sheet, lists: Sequence[LessonList], lefts: Sequence[float],
+              width: float) -> float:
+    """How tall the tallest of the lists is set in columns `width` wide, from
+    where the page is now: all measured in one go, since each measure is a copy of
+    the whole document (`_set_and_put_back`)."""
+    top = pdf.get_y()
+
+    return _set_and_put_back(pdf, lambda: max(
+        (_a_lessons_column(pdf, lessons, left, top, width)
+         for lessons, left in zip(lists, lefts, strict=True)),
+        default=top))
 
 
 def _a_lessons_column(pdf: Sheet, lessons: LessonList, left: float, top: float,
@@ -554,26 +577,15 @@ def _a_reference(pdf: Sheet, label: str, values: Sequence[Sequence[Run]]) -> Non
     begun on a fresh page where they do not fit what is left of this one and
     would fit a whole one, since a value carried over alone is set under no
     label at all. Measured only where there are several, the measure being a
-    copy of the whole document (`offset_rendering`)."""
+    copy of the whole document (`_set_and_put_back`)."""
     if len(values) > 1:
-        tall = _how_tall_a_reference_is(pdf, label, values)
-        if pdf.will_page_break(tall) and tall <= pdf.h - pdf.b_margin - BELOW_THE_HEADER:
-            pdf.add_page()
+        _a_fresh_page_where_it_does_not_fit(
+            pdf, _set_and_put_back(pdf, lambda: _the_reference(pdf, label, values)))
     _the_reference(pdf, label, values)
 
 
-def _how_tall_a_reference_is(pdf: Sheet, label: str, values: Sequence[Sequence[Run]]) -> float:
-    """How tall a reference is set from where the page is now, set with no page
-    breaks and the document then put back as it was."""
-    top = pdf.get_y()
-    with pdf.offset_rendering():
-        pdf.set_auto_page_break(False, margin=pdf.b_margin)
-        _the_reference(pdf, label, values)
-        bottom = pdf.get_y()
-    return bottom - top
-
-
-def _the_reference(pdf: Sheet, label: str, values: Sequence[Sequence[Run]]) -> None:
+def _the_reference(pdf: Sheet, label: str, values: Sequence[Sequence[Run]]) -> float:
+    """The entry set from where the page is now, and where it ends."""
     left, label_width, height = pdf.l_margin, 32.0, 4.4
     pdf.set_x(left)
     pdf.set_font(BODY, "", TABLE_PT)
@@ -589,6 +601,7 @@ def _the_reference(pdf: Sheet, label: str, values: Sequence[Sequence[Run]]) -> N
     pdf.ln(height + 1.1)
     pdf.set_left_margin(left)
     pdf.set_text_color(*INK)
+    return pdf.get_y()
 
 
 def _the_look_in_a_reference(run: Run) -> Look:
@@ -617,44 +630,42 @@ def _the_review(pdf: Sheet, rendered: RenderedPostmortem) -> None:
     if review.absent:
         quiet(pdf, review.absent)
     for row in review.rows:
-        tall = _how_tall_a_review_row_is(pdf, row)
-        if pdf.will_page_break(tall) and tall <= pdf.h - pdf.b_margin - BELOW_THE_HEADER:
-            pdf.add_page()
+        _a_fresh_page_where_it_does_not_fit(
+            pdf, _set_and_put_back(pdf, partial(_a_review_row, pdf, row)))
         _a_review_row(pdf, row)
 
 
-def _a_review_row(pdf: Sheet, row: ReviewRow) -> None:
-    width = WIDTH - 5 - 42
+# The columns a review row's mark and its status are set in, and the space kept between
+# the criterion and the status.
+_MARK_WIDTH: Final = 5
+_STATUS_WIDTH: Final = 40
+_BESIDE_THE_STATUS: Final = 2
+
+
+def _a_review_row(pdf: Sheet, row: ReviewRow) -> float:
+    """The row set from where the page is now, and where it ends."""
+    status_and_space = _STATUS_WIDTH + _BESIDE_THE_STATUS
+    width = WIDTH - _MARK_WIDTH - status_and_space
     right = pdf.r_margin
     y = pdf.get_y()
     pdf.set_font(BODY, "", _LABEL_PT)
     pdf.set_text_color(*MUTED)
-    pdf.set_xy(SIDE + WIDTH - 40, y)
-    pdf.cell(40, LINE, row.meaning, align="R")
+    pdf.set_xy(SIDE + WIDTH - _STATUS_WIDTH, y)
+    pdf.cell(_STATUS_WIDTH, LINE, row.meaning, align="R")
     pdf.set_xy(SIDE, y)
     pdf.set_font(FALLBACK, "B", TEXT_PT)
     pdf.set_text_color(*_MARKED_IN[row.met])
-    pdf.cell(5, LINE, row.mark)
+    pdf.cell(_MARK_WIDTH, LINE, row.mark)
     pdf.set_font(BODY, "", TEXT_PT)
     pdf.set_text_color(*INK)
     pdf.multi_cell(width, LINE, row.criterion, align="L", new_x="LEFT", new_y="NEXT")
     if row.because:
-        pdf.set_right_margin(right + 42)
-        beneath(pdf, row.because.runs, indent=5, colour=MUTED, height=4.0,
+        pdf.set_right_margin(right + status_and_space)
+        beneath(pdf, row.because.runs, indent=_MARK_WIDTH, colour=MUTED, height=4.0,
                 size=_LABEL_PT, after=0)
         pdf.set_right_margin(right)
     pdf.ln(1.2)
-
-
-def _how_tall_a_review_row_is(pdf: Sheet, row: ReviewRow) -> float:
-    """How tall a review row is set from where the page is now, set with no
-    page breaks and the document then put back as it was."""
-    top = pdf.get_y()
-    with pdf.offset_rendering():
-        pdf.set_auto_page_break(False, margin=pdf.b_margin)
-        _a_review_row(pdf, row)
-        bottom = pdf.get_y()
-    return bottom - top
+    return pdf.get_y()
 
 
 # How each section is printed, by the key `render` names it by.
