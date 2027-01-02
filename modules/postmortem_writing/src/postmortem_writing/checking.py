@@ -49,7 +49,7 @@ from collections.abc import Iterable, Sequence
 from functools import partial
 from itertools import pairwise
 from pathlib import PurePosixPath
-from typing import Final
+from typing import Final, NamedTuple
 
 from agent_runtime import Turn, the_calls
 from conversation_contract import ThreadMessage, labelled
@@ -280,6 +280,15 @@ class Given(BaseModel):
     shown: str
 
 
+class Fault(NamedTuple):
+    """One thing to put right, as the model is told it, and the place in the answer it is
+    in, as the check that found it names the place. No place where the rule is one rule
+    wherever it is broken."""
+
+    said: str
+    place: str | None = None
+
+
 def faults_by_check(answer: SubmittedPostmortem,
                     leads: Sequence[ThreadMessage] = (),
                     *,
@@ -293,7 +302,7 @@ def faults_by_check(answer: SubmittedPostmortem,
     is a fault it was never told of. The place is the check's to say - the
     field, the lead, the step, the factor - and a figure's rule is one rule
     wherever the figure sits, so those are by the check alone."""
-    checks: list[partial[_Placed] | partial[list[str]]] = [
+    checks: list[partial[list[Fault]]] = [
         partial(_a_symptom_of_more_than_one_sentence, answer),
         partial(_a_symptom_over_its_words, answer),
         partial(_summary_sentences_of_more_than_one, answer),
@@ -324,10 +333,9 @@ def faults_by_check(answer: SubmittedPostmortem,
     found: dict[str, list[str]] = {}
     for check in checks:
         for fault in check():
-            place, said = fault if isinstance(fault, tuple) else (None, fault)
-            key = (check.func.__name__ if place is None
-                   else f"{check.func.__name__}{_AT_A_PLACE}{place}")
-            found.setdefault(key, []).append(said)
+            key = (check.func.__name__ if fault.place is None
+                   else f"{check.func.__name__}{_AT_A_PLACE}{fault.place}")
+            found.setdefault(key, []).append(fault.said)
 
     return found
 
@@ -338,10 +346,6 @@ def the_checks_of(filed_under: Iterable[str]) -> list[str]:
     step's, which are the incident's and not the check's."""
     return list(dict.fromkeys(filed.partition(_AT_A_PLACE)[0].lstrip("_")
                               for filed in filed_under))
-
-
-# A fault with the place it is in, as the check that found it names the place.
-type _Placed = list[tuple[str, str]]
 
 
 def _a_step_s_place(position: int) -> str:
@@ -374,20 +378,21 @@ def faults_in_the_turn(turn: Turn) -> list[str]:
 
 
 def _leads_left_unanswered(answer: SubmittedPostmortem,
-                           leads: Sequence[ThreadMessage]) -> _Placed:
+                           leads: Sequence[ThreadMessage]) -> list[Fault]:
     """Which leads the answer said nothing about, by the label it knows them by.
 
     A required entry whose names only the incident knows, so no schema holds the
     model to it: the person who wrote a lead is owed the line, and a model told
     which lead it skipped has one thing to put right.
     """
-    return [(label, f"the lead [{label}] was not answered - say in {LEAD_EFFECTS_FIELD} "
-                    f"whether it changed what was done")
+    return [Fault(place=label,
+                  said=f"the lead [{label}] was not answered - say in {LEAD_EFFECTS_FIELD} "
+                       f"whether it changed what was done")
             for label, _lead in labelled(leads)
             if label not in answer.lead_effects]
 
 
-def _a_reading_the_answer_says_otherwise_of(answer: SubmittedPostmortem) -> list[str]:
+def _a_reading_the_answer_says_otherwise_of(answer: SubmittedPostmortem) -> list[Fault]:
     """Where the answer's word on whether its cause rests on a reading nothing
     ran is one its own chain contradicts: no, beside a step citing a reading
     and nothing read that shows the code - so the box would be ticked beside a
@@ -409,15 +414,15 @@ def _a_reading_the_answer_says_otherwise_of(answer: SubmittedPostmortem) -> list
         if any(is_a_code_reading(cited) for step in steps for cited in step.cites):
             return []
 
-        return [f"[{CAUSE_RESTS_ON_AN_UNRUN_READING_FIELD}] says the cause rests on a reading "
-                f"nothing ran, and no {CAUSAL_CHAIN_FIELD} step cites one: cite the "
-                f"{CODE_READING_PREFIX} row it rests on, or answer false"]
+        return [Fault(f"[{CAUSE_RESTS_ON_AN_UNRUN_READING_FIELD}] says the cause rests on a "
+                      f"reading nothing ran, and no {CAUSAL_CHAIN_FIELD} step cites one: cite the "
+                      f"{CODE_READING_PREFIX} row it rests on, or answer false")]
 
-    return [f"the {CAUSAL_CHAIN_FIELD} step [{step.step}] rests on "
-            f"[{', '.join(cited for cited in step.cites if is_a_code_reading(cited))}], a "
-            f"reading nothing ran, with no {AS_IT_RAN_PREFIX} or {DEPLOYMENT_CHANGES_PREFIX} "
-            f"row beside it, and [{CAUSE_RESTS_ON_AN_UNRUN_READING_FIELD}] says the cause rests "
-            f"on more: answer true, or cite the row that shows the code"
+    return [Fault(f"the {CAUSAL_CHAIN_FIELD} step [{step.step}] rests on "
+                  f"[{', '.join(cited for cited in step.cites if is_a_code_reading(cited))}], a "
+                  f"reading nothing ran, with no {AS_IT_RAN_PREFIX} or {DEPLOYMENT_CHANGES_PREFIX} "
+                  f"row beside it, and [{CAUSE_RESTS_ON_AN_UNRUN_READING_FIELD}] says the cause "
+                  f"rests on more: answer true, or cite the row that shows the code")
             for step in steps
             if any(is_a_code_reading(cited) for cited in step.cites)
             and not any(_shows_the_code(cited) for cited in step.cites)]
@@ -430,7 +435,7 @@ def _shows_the_code(label: str) -> bool:
                for prefix in (AS_IT_RAN_PREFIX, DEPLOYMENT_CHANGES_PREFIX))
 
 
-def _a_symptom_of_more_than_one_sentence(answer: SubmittedPostmortem) -> list[str]:
+def _a_symptom_of_more_than_one_sentence(answer: SubmittedPostmortem) -> list[Fault]:
     """The symptom, where it runs past one sentence.
 
     The symptom is the document's title. Asked for in a few words, a write-up
@@ -442,11 +447,11 @@ def _a_symptom_of_more_than_one_sentence(answer: SubmittedPostmortem) -> list[st
     if symptom is None or not _A_SENTENCE_END.search(symptom.strip()):
         return []
 
-    return [f"the {SYMPTOM_FIELD} [{symptom}] is more than one sentence - it is the "
-            f"document's title, so say it in one, of a few words"]
+    return [Fault(f"the {SYMPTOM_FIELD} [{symptom}] is more than one sentence - it is the "
+                  f"document's title, so say it in one, of a few words")]
 
 
-def _a_symptom_over_its_words(answer: SubmittedPostmortem) -> list[str]:
+def _a_symptom_over_its_words(answer: SubmittedPostmortem) -> list[Fault]:
     """The symptom, where it runs past the words the field tells the model.
 
     Asked for a few words, a title ran to twenty, half of it how the fault was
@@ -458,11 +463,11 @@ def _a_symptom_over_its_words(answer: SubmittedPostmortem) -> list[str]:
     if words <= SYMPTOM_WORDS_AT_MOST:
         return []
 
-    return [f"the {SYMPTOM_FIELD} [{symptom}] runs to {words} words: say it in "
-            f"{SYMPTOM_WORDS_AT_MOST} or fewer, as short as it can be"]
+    return [Fault(f"the {SYMPTOM_FIELD} [{symptom}] runs to {words} words: say it in "
+                  f"{SYMPTOM_WORDS_AT_MOST} or fewer, as short as it can be")]
 
 
-def _summary_sentences_of_more_than_one(answer: SubmittedPostmortem) -> _Placed:
+def _summary_sentences_of_more_than_one(answer: SubmittedPostmortem) -> list[Fault]:
     """The cause in plain words and what is still at risk, each where it runs
     past one sentence.
 
@@ -470,14 +475,15 @@ def _summary_sentences_of_more_than_one(answer: SubmittedPostmortem) -> _Placed:
     model is writing the summary again beside the record's own account of
     when, how bad and what was done.
     """
-    return [(field, f"the {field} [{said}] is more than one sentence - it is one sentence of "
-                    f"the executive summary, which says the rest itself, so say it in one")
+    return [Fault(place=field,
+                  said=f"the {field} [{said}] is more than one sentence - it is one sentence of "
+                       f"the executive summary, which says the rest itself, so say it in one")
             for field, said in ((CAUSE_IN_PLAIN_WORDS_FIELD, answer.cause_in_plain_words),
                                 (STILL_AT_RISK_FIELD, answer.still_at_risk))
             if said is not None and _A_SENTENCE_END.search(said.strip())]
 
 
-def _missing_checks_outside_the_factors(answer: SubmittedPostmortem) -> _Placed:
+def _missing_checks_outside_the_factors(answer: SubmittedPostmortem) -> list[Fault]:
     """The root cause and each step of the cause, where it says a check is
     missing.
 
@@ -503,21 +509,21 @@ def _missing_checks_outside_the_factors(answer: SubmittedPostmortem) -> _Placed:
                                                                    start=1))]
             if prose is not None]
 
-    return [(place,
-             f"[{sentence}] says a check is missing - a missing check or safeguard that "
-             f"would have stopped it with the mechanism unchanged is one of the "
-             f"{CONTRIBUTING_FACTORS_FIELD}: say it there, not in the {ROOT_CAUSE_FIELD} or "
-             f"the {CAUSAL_CHAIN_FIELD}. Move only the words saying no check was seen, and "
-             f"keep the rest of the sentence - what the code does - where it is; where the "
-             f"missing check is itself the mechanism, say what the code does rather than "
-             f"what it lacks, and give it no factor: one would only say the "
-             f"{ROOT_CAUSE_FIELD} again")
+    return [Fault(place=place,
+                  said=f"[{sentence}] says a check is missing - a missing check or safeguard that "
+                       f"would have stopped it with the mechanism unchanged is one of the "
+                       f"{CONTRIBUTING_FACTORS_FIELD}: say it there, not in the {ROOT_CAUSE_FIELD} "
+                       f"or the {CAUSAL_CHAIN_FIELD}. Move only the words saying no check was "
+                       "seen, and keep the rest of the sentence - what the code does - where it "
+                       "is; where the missing check is itself the mechanism, say what the code "
+                       "does rather than what it lacks, and give it no factor: one would only say "
+                       f"the {ROOT_CAUSE_FIELD} again")
             for place, prose in said
             for sentence in _A_SENTENCE_END.split(prose.strip())
             if _A_MISSING_CHECK.search(sentence)]
 
 
-def _the_trigger_said_again(answer: SubmittedPostmortem, given: Given) -> list[str]:
+def _the_trigger_said_again(answer: SubmittedPostmortem, given: Given) -> list[Fault]:
     """Each start of the trigger's revision the root cause names.
 
     The document states the trigger in a section of its own, and the brief
@@ -528,14 +534,14 @@ def _the_trigger_said_again(answer: SubmittedPostmortem, given: Given) -> list[s
     if revision is None or answer.root_cause is None:
         return []
 
-    return [f"the {ROOT_CAUSE_FIELD} names [{named}] by its revision - the document states "
-            f"which change set it off; say why that change broke the service"
+    return [Fault(f"the {ROOT_CAUSE_FIELD} names [{named}] by its revision - the document states "
+                  f"which change set it off; say why that change broke the service")
             for named in A_REVISION.findall(answer.root_cause)
             if the_revision_named(named, frozenset({revision})) == revision]
 
 
 def _one_role_said_of_lines_whose_rows_differ(answer: SubmittedPostmortem,
-                                              given: Given) -> _Placed:
+                                              given: Given) -> list[Fault]:
     """Each sentence of the prose that names lines outside Code-Fix's patch of
     both kinds - one taking the field's value, one setting it against what a
     function of its own file returns - and says one role of them all.
@@ -562,10 +568,10 @@ def _one_role_said_of_lines_whose_rows_differ(answer: SubmittedPostmortem,
                                    (HAD_IT_BEEN_OTHERWISE_FIELD,
                                     factor.had_it_been_otherwise)))]
 
-    return [(place,
-             f"the {field} [{sentence}] says one thing of code whose rows differ - "
-             f"{'; '.join(f'[{label}] {given.uses[label].does}' for label in named)} - say of "
-             f"each only what its own row says")
+    return [Fault(place=place,
+                  said=f"the {field} [{sentence}] says one thing of code whose rows differ - "
+                       f"{'; '.join(f'[{label}] {given.uses[label].does}' for label in named)} - "
+                       f"say of each only what its own row says")
             for place, field, prose in said
             if prose is not None
             for sentence in _A_SENTENCE_END.split(prose.strip())
@@ -609,9 +615,17 @@ def _a_list_of_both_kinds_said_to_derive(sentence: str, uses: dict[str, CodeUse]
     return False
 
 
-def _the_lists_in(sentence: str, uses: dict[str, CodeUse]) -> list[tuple[int, set[str]]]:
-    """Each run of names joined by list words alone, as where it ends and the
-    rows it names - the longest name kept where two overlap."""
+class _ListOfNames(NamedTuple):
+    """A run of names joined by list words alone: where in its sentence it ends, and the
+    label of each row it names."""
+
+    end: int
+    rows: set[str]
+
+
+def _the_lists_in(sentence: str, uses: dict[str, CodeUse]) -> list[_ListOfNames]:
+    """Each run of names joined by list words alone - the longest name kept where two
+    overlap."""
     named = sorted(((match.start(), match.end(), label)
                     for label, use in uses.items()
                     for name in _names_of(label, use)
@@ -619,13 +633,15 @@ def _the_lists_in(sentence: str, uses: dict[str, CodeUse]) -> list[tuple[int, se
                         rf"(?<![\w/.]){_in_either_number(name)}(?![\w/])", sentence,
                         re.IGNORECASE)),
                    key=lambda span: (span[0], span[0] - span[1]))
-    lists: list[tuple[int, set[str]]] = []
+    lists: list[_ListOfNames] = []
 
     for start, stop, label in named:
-        if lists and (start < lists[-1][0] or _A_LIST_GAP.fullmatch(sentence[lists[-1][0]:start])):
-            lists[-1] = (max(lists[-1][0], stop), lists[-1][1] | {label})
+        last = lists[-1] if lists else None
+        if last is not None and (start < last.end
+                                 or _A_LIST_GAP.fullmatch(sentence[last.end:start])):
+            lists[-1] = _ListOfNames(end=max(last.end, stop), rows=last.rows | {label})
         else:
-            lists.append((stop, {label}))
+            lists.append(_ListOfNames(end=stop, rows={label}))
 
     return lists
 
@@ -664,7 +680,7 @@ def _in_either_number(name: str) -> str:
     return rf"{re.escape(name)}(?:e?s)?"
 
 
-def _steps_resting_on_nothing(answer: SubmittedPostmortem, given: Given) -> _Placed:
+def _steps_resting_on_nothing(answer: SubmittedPostmortem, given: Given) -> list[Fault]:
     """Each step citing no evidence, each label cited that was never given, and
     each hypothesis cited as though it were evidence.
 
@@ -672,17 +688,19 @@ def _steps_resting_on_nothing(answer: SubmittedPostmortem, given: Given) -> _Pla
     tried. The chain says what happened, so a step rests on what was observed;
     a guess cited there reads as a fact, even beside evidence that is real.
     """
-    faults: _Placed = []
+    faults: list[Fault] = []
 
     for position, step in enumerate(answer.causal_chain or [], start=1):
         place = _a_step_s_place(position)
 
         if not step.cites:
-            faults.append((place, f"the step [{step.step}] in {CAUSAL_CHAIN_FIELD} cites no "
-                                  f"evidence - cite the labels it rests on"))
+            faults.append(Fault(place=place,
+                                said=f"the step [{step.step}] in {CAUSAL_CHAIN_FIELD} cites no "
+                                     f"evidence - cite the labels it rests on"))
 
-        faults.extend((place, _what_is_wrong_with_citing(f"the step [{step.step}]", "step",
-                                                         label, given))
+        faults.extend(Fault(place=place,
+                            said=_what_is_wrong_with_citing(f"the step [{step.step}]", "step",
+                                                            label, given))
                       for label in step.cites
                       if label in given.hypotheses or label not in given.labels)
 
@@ -693,16 +711,18 @@ def _steps_resting_on_nothing(answer: SubmittedPostmortem, given: Given) -> _Pla
             entry = f"what was ruled out, [{ruled.what}],"
 
             if not ruled.cites:
-                faults.append((place, f"{entry} cites no evidence - cite what ruled it out"))
+                faults.append(Fault(place=place,
+                                    said=f"{entry} cites no evidence - cite what ruled it out"))
 
-            faults.extend((place, _what_is_wrong_with_citing(entry, "entry", label, given))
+            faults.extend(Fault(place=place,
+                                said=_what_is_wrong_with_citing(entry, "entry", label, given))
                           for label in ruled.cites
                           if label in given.hypotheses or label not in given.labels)
 
     return faults
 
 
-def _steps_saying_the_symptom_again(answer: SubmittedPostmortem, given: Given) -> _Placed:
+def _steps_saying_the_symptom_again(answer: SubmittedPostmortem, given: Given) -> list[Fault]:
     """Each step after the first resting on what code outside the patch does with
     the figure or on the line that dated the incident, and on nothing else but
     the alert the first step already cites.
@@ -727,18 +747,18 @@ def _steps_saying_the_symptom_again(answer: SubmittedPostmortem, given: Given) -
     def says_no_why(label: str) -> bool:
         return is_a_use_outside(label) or label in dated
 
-    return [(_a_step_s_place(position),
-             f"the step [{step.step}] in {CAUSAL_CHAIN_FIELD} says the symptom again: "
-             f"{', '.join(step.cites)} show what was seen, when it began or what other "
-             f"code does with it, not why it happened - say why, citing the evidence that "
-             f"shows it, or leave the step out")
+    return [Fault(place=_a_step_s_place(position),
+                  said=f"the step [{step.step}] in {CAUSAL_CHAIN_FIELD} says the symptom again: "
+                       f"{', '.join(step.cites)} show what was seen, when it began or what other "
+                       "code does with it, not why it happened - say why, citing the evidence "
+                       f"that shows it, or leave the step out")
             for position, step in enumerate(chain[1:], start=2)
             if any(says_no_why(label) for label in step.cites)
             and all(label in seen or says_no_why(label) for label in step.cites)]
 
 
 def _readings_beside_no_file_as_it_ran(answer: SubmittedPostmortem,
-                                       given: Given) -> _Placed:
+                                       given: Given) -> list[Fault]:
     """Each step citing Code-Fix's reading and none of the files shown as it
     ran, where any was shown.
 
@@ -753,10 +773,10 @@ def _readings_beside_no_file_as_it_ran(answer: SubmittedPostmortem,
     reading = label_of(CODE_READING_PREFIX, 1)
     shown = "; ".join(f"[{label}] {what}" for label, what in given.as_it_ran.items())
 
-    return [(_a_step_s_place(position),
-             f"the {CAUSAL_CHAIN_FIELD} step [{step.step}] cites [{reading}], Code-Fix's "
-             f"reading, and none of the files as they ran - {shown}: cite the one it rests "
-             f"on for what the file says")
+    return [Fault(place=_a_step_s_place(position),
+                  said=f"the {CAUSAL_CHAIN_FIELD} step [{step.step}] cites [{reading}], Code-Fix's "
+                       f"reading, and none of the files as they ran - {shown}: cite the one it "
+                       f"rests on for what the file says")
             for position, step in enumerate(answer.causal_chain or [], start=1)
             if reading in step.cites and not set(step.cites) & set(given.as_it_ran)]
 
@@ -773,7 +793,7 @@ def _what_is_wrong_with_citing(said: str, kind: str, label: str, given: Given) -
     return f"{said} cites [{label}], which is not a label you were given"
 
 
-def _factors_nothing_answers(answer: SubmittedPostmortem, given: Given) -> _Placed:
+def _factors_nothing_answers(answer: SubmittedPostmortem, given: Given) -> list[Fault]:
     """Each factor not under its place's label, naming an item that is not the
     record's, or answered by nothing - and each proposal answering a label no
     factor has.
@@ -790,65 +810,71 @@ def _factors_nothing_answers(answer: SubmittedPostmortem, given: Given) -> _Plac
     labels = {contributing_factor_label(position) for position in range(1, len(factors) + 1)}
     proposals = answer.action_items or []
     answered = {label for item in proposals for label in item.answers}
-    faults: _Placed = []
+    faults: list[Fault] = []
 
     for position, factor in enumerate(factors, start=1):
         placed = contributing_factor_label(position)
         place = _a_factor_s_place(position)
         if factor.label != placed:
-            faults.append((place, f"the contributing factor [{factor.factor}] is labelled "
-                                  f"[{factor.label or 'nothing'}] where its place makes it "
-                                  f"[{placed}] - label the factors CF-1, CF-2 and so on, in "
-                                  f"the order you give them"))
+            faults.append(Fault(place=place,
+                                said=f"the contributing factor [{factor.factor}] is labelled "
+                                     f"[{factor.label or 'nothing'}] where its place makes it "
+                                     f"[{placed}] - label the factors CF-1, CF-2 and so on, in "
+                                     f"the order you give them"))
 
         # A strict tool guarantees a string arrives, not that it says anything.
         if not factor.had_it_been_otherwise.strip():
-            faults.append((place, f"the contributing factor [{factor.factor}] does not say "
-                                  f"what would have gone differently had it been otherwise - "
-                                  f"say it in {HAD_IT_BEEN_OTHERWISE_FIELD}, with what "
-                                  f"{ROOT_CAUSE_FIELD} says still true"))
+            faults.append(Fault(place=place,
+                                said=f"the contributing factor [{factor.factor}] does not say "
+                                     f"what would have gone differently had it been otherwise - "
+                                     f"say it in {HAD_IT_BEEN_OTHERWISE_FIELD}, with what "
+                                     f"{ROOT_CAUSE_FIELD} says still true"))
 
         if not factor.addressed_by and factor.label not in answered:
-            faults.append((place, f"nothing answers the contributing factor [{factor.factor}] "
-                                  f"- name one of the record's action items in its "
-                                  f"{ADDRESSED_BY_FIELD}, or propose one in {ACTION_ITEMS_FIELD} "
-                                  f"whose {ANSWERS_FIELD} name it"))
+            faults.append(Fault(place=place,
+                                said=f"nothing answers the contributing factor [{factor.factor}] "
+                                     f"- name one of the record's action items in its "
+                                     f"{ADDRESSED_BY_FIELD}, or propose one in "
+                                     f"{ACTION_ITEMS_FIELD} whose {ANSWERS_FIELD} name it"))
 
-        faults.extend((place, f"the contributing factor [{factor.factor}] names [{number}] in "
-                              f"its {ADDRESSED_BY_FIELD}, which is not one of the record's "
-                              f"action items - an item you propose names the factors it "
-                              f"answers, in its {ANSWERS_FIELD}")
+        faults.extend(Fault(place=place,
+                            said=f"the contributing factor [{factor.factor}] names [{number}] in "
+                                 f"its {ADDRESSED_BY_FIELD}, which is not one of the record's "
+                                 f"action items - an item you propose names the factors it "
+                                 f"answers, in its {ANSWERS_FIELD}")
                       for number in factor.addressed_by if number not in on_record)
 
-    faults.extend((the_place_of(ACTION_ITEMS_FIELD, position),
-                   f"the action item [{item.item}] answers [{label}], which is not the label "
-                   f"of one of your contributing factors")
+    faults.extend(Fault(place=the_place_of(ACTION_ITEMS_FIELD, position),
+                        said=f"the action item [{item.item}] answers [{label}], which is not the "
+                             f"label of one of your contributing factors")
                   for position, item in enumerate(proposals, start=1)
                   for label in item.answers if label not in labels)
 
     return faults
 
 
-def _factor_labels_in_the_prose(answer: SubmittedPostmortem) -> list[str]:
+def _factor_labels_in_the_prose(answer: SubmittedPostmortem) -> list[Fault]:
     """Each factor's label written into a sentence the document publishes.
 
     The reader never sees a factor's label - the document says which items
     answer a factor by their numbers - so one written in the prose is a name
     that leads nowhere.
     """
-    return [f"your answer writes [{label}] in its prose - a factor's label is for an "
-            f"item's {ANSWERS_FIELD} alone, and the reader never sees it: say the factor "
-            f"in words"
+    return [Fault(f"your answer writes [{label}] in its prose - a factor's label is for an "
+                  f"item's {ANSWERS_FIELD} alone, and the reader never sees it: say the factor "
+                  f"in words")
             for prose in answer.sentences() for label in _A_FACTOR_S_LABEL.findall(prose)]
 
 
-def _numbers_in_digits(answer: SubmittedPostmortem, given: Given) -> list[str]:
+def _numbers_in_digits(answer: SubmittedPostmortem, given: Given) -> list[Fault]:
     """Every word of the prose that is a figure written in digits
     (`numbers_in_digits`)."""
-    return numbers_in_digits(answer.sentences(), given.revisions, _STATE_IT_BY_ITS_NAME)
+    return [Fault(said)
+            for said in numbers_in_digits(answer.sentences(), given.revisions,
+                                          _STATE_IT_BY_ITS_NAME)]
 
 
-def _ranges_after_an_opening_or_a_moment(answer: SubmittedPostmortem, given: Given) -> list[str]:
+def _ranges_after_an_opening_or_a_moment(answer: SubmittedPostmortem, given: Given) -> list[Fault]:
     """Each figure written in as a range that the prose opens a range, or
     places a moment, before.
 
@@ -861,11 +887,11 @@ def _ranges_after_an_opening_or_a_moment(answer: SubmittedPostmortem, given: Giv
     the sentence reads.
     """
     return [
-        (f"your answer writes [{before} {{{name}}}] - [{{{name}}}] is a set of minutes and "
-         f"says its own: write it alone, or say in"
-         if given.figures[name].a_set_of_minutes else
-         f"your answer writes [{before} {{{name}}}] - [{{{name}}}] is a range and says "
-         f"its own: write it alone, or say over or during")
+        Fault(f"your answer writes [{before} {{{name}}}] - [{{{name}}}] is a set of minutes and "
+              f"says its own: write it alone, or say in"
+              if given.figures[name].a_set_of_minutes else
+              f"your answer writes [{before} {{{name}}}] - [{{{name}}}] is a range and says "
+              f"its own: write it alone, or say over or during")
         for prose in answer.sentences()
         for before, word in pairwise(["", *prose.split()])
         if before.strip(AROUND_A_WORD).lower() in _WORDS_A_RANGE_MAY_NOT_FOLLOW
@@ -876,7 +902,7 @@ def _ranges_after_an_opening_or_a_moment(answer: SubmittedPostmortem, given: Giv
     ]
 
 
-def _spans_called_one_unit_of_time(answer: SubmittedPostmortem, given: Given) -> list[str]:
+def _spans_called_one_unit_of_time(answer: SubmittedPostmortem, given: Given) -> list[Fault]:
     """Each figure holding more than one minute that the prose calls one unit of
     time: "the minute of {G}", where G writes in as "13:34–13:41".
 
@@ -885,9 +911,9 @@ def _spans_called_one_unit_of_time(answer: SubmittedPostmortem, given: Given) ->
     is its own, since neither "over" nor "during" fits after "the minute of".
     """
     return [
-        f"your answer writes [{the} {unit} {of} {{{name}}}] - [{{{name}}}] holds more than "
-        f"one minute, so it is no single {unit.lower()}: say which {unit.lower()} of it, as "
-        f"[the first {unit.lower()} of {{{name}}}], or say [in {{{name}}}]"
+        Fault(f"your answer writes [{the} {unit} {of} {{{name}}}] - [{{{name}}}] holds more than "
+              f"one minute, so it is no single {unit.lower()}: say which {unit.lower()} of it, as "
+              f"[the first {unit.lower()} of {{{name}}}], or say [in {{{name}}}]")
         for prose in answer.sentences()
         for the, unit, of, word in _in_fours(prose.split())
         if the.strip(AROUND_A_WORD).lower() == _THE
@@ -913,39 +939,41 @@ def _more_than_one_minute(figure: Figure) -> bool:
     return _A_RANGE_DASH.search(figure.written) is not None
 
 
-def _figures_spelled_out(answer: SubmittedPostmortem) -> list[str]:
+def _figures_spelled_out(answer: SubmittedPostmortem) -> list[Fault]:
     """Every run of number words in the prose that says one figure
     (`figures_spelled_out`)."""
-    return figures_spelled_out(answer.sentences(), _STATE_IT_BY_ITS_NAME)
+    return [Fault(said) for said in figures_spelled_out(answer.sentences(), _STATE_IT_BY_ITS_NAME)]
 
 
-def _figures_said_in_a_word(answer: SubmittedPostmortem) -> list[str]:
+def _figures_said_in_a_word(answer: SubmittedPostmortem) -> list[Fault]:
     """Every figure the prose says in one word, as it says it
     (`figures_said_in_a_word`)."""
-    return figures_said_in_a_word(answer.sentences(), _STATE_IT_BY_ITS_NAME)
+    return [Fault(said)
+            for said in figures_said_in_a_word(answer.sentences(), _STATE_IT_BY_ITS_NAME)]
 
 
-def _figures_nobody_gave(answer: SubmittedPostmortem, given: Given) -> list[str]:
+def _figures_nobody_gave(answer: SubmittedPostmortem, given: Given) -> list[Fault]:
     """Each figure's name in the prose that names no figure the incident gave
     (`figures_nobody_gave`)."""
-    return figures_nobody_gave(answer.sentences(), given.figures, given.quoted,
-                               _NAME_IT_AS_SHOWN)
+    return [Fault(said)
+            for said in figures_nobody_gave(answer.sentences(), given.figures, given.quoted,
+                                            _NAME_IT_AS_SHOWN)]
 
 
-def _braces_nobody_gave(answer: SubmittedPostmortem, given: Given) -> list[str]:
+def _braces_nobody_gave(answer: SubmittedPostmortem, given: Given) -> list[Fault]:
     """Whatever the prose has in braces that is no figure's name, no working of
     two and nothing the model was shown in them (`braces_nobody_gave`)."""
     return [
-        f"your answer writes [{written}] - only one figure's name, exactly as it is shown "
-        f"after the figure, or a working of two such names ({{a - b}}, {{a / b}}) goes in "
-        f"braces, unless you quote the evidence's own exactly: name a figure, or say the "
-        f"size with no number in it"
+        Fault(f"your answer writes [{written}] - only one figure's name, exactly as it is shown "
+              f"after the figure, or a working of two such names ({{a - b}}, {{a / b}}) goes in "
+              f"braces, unless you quote the evidence's own exactly: name a figure, or say the "
+              f"size with no number in it")
         for prose in answer.sentences()
         for written in braces_nobody_gave(prose, given.shown, given.figures)
     ]
 
 
-def _workings_that_make_no_sense(answer: SubmittedPostmortem, given: Given) -> list[str]:
+def _workings_that_make_no_sense(answer: SubmittedPostmortem, given: Given) -> list[Fault]:
     """Each working the prose asks for that works out to nothing, with why.
 
     Left in, it would reach the page in braces: nothing can be written in for
@@ -953,7 +981,7 @@ def _workings_that_make_no_sense(answer: SubmittedPostmortem, given: Given) -> l
     quoted back, `{total - paid}`: that is the evidence's text.
     """
     return [
-        f"your answer asks for [{written}], but {why}; or name one figure"
+        Fault(f"your answer asks for [{written}], but {why}; or name one figure")
         for prose in answer.sentences()
         for written, why in workings_that_make_no_sense(prose, given.figures,
                                                         kinds=MEASURED_FIGURE_KINDS)
@@ -961,7 +989,7 @@ def _workings_that_make_no_sense(answer: SubmittedPostmortem, given: Given) -> l
     ]
 
 
-def _units_against_their_figures(answer: SubmittedPostmortem, given: Given) -> list[str]:
+def _units_against_their_figures(answer: SubmittedPostmortem, given: Given) -> list[Fault]:
     """Each figure the prose follows with another unit of what its own measures.
 
     Written in, "{series_before} seconds" on a figure of 215 ms reads "215 ms
@@ -970,8 +998,8 @@ def _units_against_their_figures(answer: SubmittedPostmortem, given: Given) -> l
     once (`written_in`).
     """
     return [
-        f"your answer writes [{written}], but the document writes that figure in "
-        f"with its own unit, {unit}: write the name alone"
+        Fault(f"your answer writes [{written}], but the document writes that figure in "
+              f"with its own unit, {unit}: write the name alone")
         for prose in answer.sentences()
         for written, unit in units_against_their_figures(prose, given.figures,
                                                          kinds=MEASURED_FIGURE_KINDS,
@@ -991,7 +1019,7 @@ def rates_named_in(lines: Sequence[str]) -> frozenset[str]:
                      for found in _A_LOGGED_RATE.finditer(line.lower()))
 
 
-def _the_service_s_rate_called_a_log_s(answer: SubmittedPostmortem, given: Given) -> list[str]:
+def _the_service_s_rate_called_a_log_s(answer: SubmittedPostmortem, given: Given) -> list[Fault]:
     """Each sentence giving the service's error rate over all its requests as a
     rate the service's own logs name.
 
@@ -1007,21 +1035,21 @@ def _the_service_s_rate_called_a_log_s(answer: SubmittedPostmortem, given: Given
             spelled = r"[ -]".join(re.escape(word) for word in re.split(r"[ -]", name))
             for found in re.finditer(rf"{spelled}[^.{{}}]{{0,80}}({_THE_SERVICE_S_RATE.pattern})",
                                      prose, re.IGNORECASE):
-                faults.append(f"your answer gives [{found.group(1)}] as the {name}, but that "
-                              f"figure is the service's error rate over all its requests - say "
-                              f"it as the service's")
+                faults.append(Fault(
+                    f"your answer gives [{found.group(1)}] as the {name}, but that figure is the "
+                    f"service's error rate over all its requests - say it as the service's"))
     return faults
 
 
-def _revisions_nobody_read(answer: SubmittedPostmortem, given: Given) -> list[str]:
+def _revisions_nobody_read(answer: SubmittedPostmortem, given: Given) -> list[Fault]:
     """Each revision the prose names that starts like none the incident read.
 
     One a few characters off has been written as the real one before this is
     asked (`revisions`), so what is left is a name nothing can be looked up by.
     """
     return [
-        f"your answer names revision [{named}], which is none the incident read - "
-        f"name a revision as the evidence gives it"
+        Fault(f"your answer names revision [{named}], which is none the incident read - "
+              f"name a revision as the evidence gives it")
         for prose in answer.sentences()
         for named in unknown_revisions_in(prose, given.revisions)
     ]
@@ -1035,7 +1063,7 @@ def names_the_flag(prose: str, flag: str) -> bool:
 
 
 def _the_investigator_beside_what_it_never_read(answer: SubmittedPostmortem,
-                                                given: Given) -> _Placed:
+                                                given: Given) -> list[Fault]:
     """Each item naming the Investigator beside a change it never read.
 
     Only Argus's own read of the flag provider's history found such a change,
@@ -1048,7 +1076,7 @@ def _the_investigator_beside_what_it_never_read(answer: SubmittedPostmortem,
     if not given.read_by_the_walk_alone:
         return []
 
-    faults: _Placed = []
+    faults: list[Fault] = []
     for place, item in answer.placed_sentences():
         if not _THE_INVESTIGATOR.search(item):
             continue
@@ -1058,16 +1086,17 @@ def _the_investigator_beside_what_it_never_read(answer: SubmittedPostmortem,
         beside = named or (list(given.read_by_the_walk_alone)
                            if _ANOTHER_FLAG.search(item) else [])
         if beside:
-            faults.append((place,
-                           f"[{item}] names the Investigator beside [{', '.join(beside)}], found "
-                           f"only by Argus's read of the flag provider's history - the "
-                           f"Investigator never read it: credit it to that read, or leave the "
-                           f"Investigator out of this item"))
+            faults.append(Fault(place=place,
+                                said=f"[{item}] names the Investigator beside "
+                                     f"[{', '.join(beside)}], found only by Argus's read of the "
+                                     "flag provider's history - the Investigator never read it: "
+                                     "credit it to that read, or leave the Investigator out of "
+                                     "this item"))
 
     return faults
 
 
-def _moments_timed_out_of_shape(answer: SubmittedPostmortem, given: Given) -> _Placed:
+def _moments_timed_out_of_shape(answer: SubmittedPostmortem, given: Given) -> list[Fault]:
     """Each item of what went well the document cannot time as it stands: one
     saying a span of its own, or one timed by a row that is not the
     timeline's, or not opening with who did it.
@@ -1085,27 +1114,30 @@ def _moments_timed_out_of_shape(answer: SubmittedPostmortem, given: Given) -> _P
     if answer.lessons is None or answer.went_well_timed_by is None:
         return []
 
-    faults: _Placed = []
+    faults: list[Fault] = []
     for position, (item, row) in enumerate(zip(answer.lessons.went_well, answer.went_well_timed_by,
                                                strict=False), start=1):
         place = the_place_of(WENT_WELL_FIELD, position)
         if place in answer.said_by_code:
             continue
         if _A_WORKING.search(item):
-            faults.append((place, f"[{item}] says a span of its own: the document says how "
-                                  f"long after the alert a moment came, ahead of the item, "
-                                  f"off the row named in {TIMED_BY_FIELD} - leave the span out"))
+            faults.append(Fault(place=place,
+                                said=f"[{item}] says a span of its own: the document says how "
+                                     f"long after the alert a moment came, ahead of the item, "
+                                     f"off the row named in {TIMED_BY_FIELD} - leave the span out"))
         if row is None:
             continue
 
         if row not in given.timeline_rows:
-            faults.append((place, f"[{item}] is timed by [{row}], which is no row of the "
-                                  f"timeline: name the T or XW row it happened on, or leave "
-                                  f"{TIMED_BY_FIELD} out"))
+            faults.append(Fault(place=place,
+                                said=f"[{item}] is timed by [{row}], which is no row of the "
+                                     f"timeline: name the T or XW row it happened on, or leave "
+                                     f"{TIMED_BY_FIELD} out"))
         if (_A_WORD_S_TAIL.sub("", item.split(" ", 1)[0])
                 not in _A_TIMED_ITEM_S_OPENINGS | given.speakers):
-            faults.append((place, f"[{item}] is timed by [{row}], so the document says its "
-                                  f"time ahead of it: begin it with who did it, as the row "
-                                  f"names them"))
+            faults.append(Fault(place=place,
+                                said=f"[{item}] is timed by [{row}], so the document says its "
+                                     f"time ahead of it: begin it with who did it, as the row "
+                                     f"names them"))
 
     return faults
