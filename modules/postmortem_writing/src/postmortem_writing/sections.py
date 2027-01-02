@@ -301,7 +301,7 @@ def _the_rule_series_before_the_alert(measured: Measurements) -> RuleSeriesBefor
                                     is_the_error_rate=measured.rule_watches.is_the_error_rate)
 
 
-def trigger_of(evidence: IncidentEvidence) -> Trigger | None:
+def trigger_of(evidence: IncidentEvidence, measured: Measurements) -> Trigger | None:
     """The change the confirmed candidate blamed, dated where a change was read.
 
     The deploy its rollback took away, where that one is of what it blames
@@ -309,7 +309,8 @@ def trigger_of(evidence: IncidentEvidence) -> Trigger | None:
 
     The latest change to that subject by the end of the onset, because a flag
     toggled last week and again this morning was triggered this morning, and one
-    somebody switched back since was not triggered by that. The latest of all
+    somebody switched back since was not triggered by that. A deploy made later
+    too, where the metrics stopped (`_that_could_have_begun_it`). The latest of all
     where none came by then, or no onset was measured. Of a flag both switched and
     given to others, the latest of the kind the candidate says
     (`_of_the_kind_it_says`). A change is to the subject
@@ -356,12 +357,14 @@ def trigger_of(evidence: IncidentEvidence) -> Trigger | None:
                       and (change.kind is not ChangeKind.DEPLOY or change in put_out
                            or _changed_the_settings_alone(change, evidence))]
     found = _the_one_rolled_back(to_the_subject, blamed) or max(
-        _of_the_kind_it_says(_by_the_onset(to_the_subject, evidence) or to_the_subject,
-                             blamed.from_state, blamed.to_state),
+        _of_the_kind_it_says(
+            _that_could_have_begun_it(to_the_subject, evidence, measured) or to_the_subject,
+            blamed.from_state, blamed.to_state),
         key=lambda each: each[1].occurred_at, default=None)
     latest = found[1] if found is not None else None
 
-    carrier = _the_deploy_that_carried(blamed, evidence) if latest is None else None
+    carrier = (_the_deploy_that_carried(blamed, evidence, measured)
+               if latest is None else None)
     moved = bool(blamed.from_state or blamed.to_state)
     if latest is None and carrier is None and (suspect is not None or not moved):
         return None
@@ -385,14 +388,14 @@ def trigger_of(evidence: IncidentEvidence) -> Trigger | None:
                              if found is not None else None))
 
 
-def why_no_trigger(evidence: IncidentEvidence) -> NoTrigger | None:
+def why_no_trigger(evidence: IncidentEvidence, measured: Measurements) -> NoTrigger | None:
     """Why the confirmed cause came to no trigger, where it did - `None` where
     nothing was confirmed, which "no trigger was established" says truly, and
     where there is a trigger.
 
     The first that holds, in this order: deploys read that changed what it
-    blames, more than one by the onset or only after it - facts about what was
-    read, which come before anything about what was not; a cause in another
+    blames, more than one that could have begun it or only after the onset -
+    facts about what was read, which come before anything about what was not; a cause in another
     service, whose deploys are never read, named by the service it blames and
     not by what in it the cause names; a cause naming nothing; a deploy or a
     flag history unread or unanswered; the alerting service blamed whole; and,
@@ -406,7 +409,7 @@ def why_no_trigger(evidence: IncidentEvidence) -> NoTrigger | None:
     judge is shown the page.
     """
     confirmed = _the_confirmed(evidence.candidates)
-    if confirmed is None or trigger_of(evidence) is not None:
+    if confirmed is None or trigger_of(evidence, measured) is not None:
         return None
 
     candidate = label_of(CANDIDATE_PREFIX, next(
@@ -414,16 +417,17 @@ def why_no_trigger(evidence: IncidentEvidence) -> NoTrigger | None:
         if each is confirmed))
     subject = confirmed.subject
     carriers = _the_deploys_that_carried(confirmed, evidence)
-    by_the_onset = _by_the_onset(carriers, evidence)
+    in_time = _that_could_have_begun_it(carriers, evidence, measured)
 
-    if len(by_the_onset) > 1:
+    if len(in_time) > 1:
         return NoTrigger(why=(WhyNoTrigger.CARRIED_BY_SEVERAL_BY_THE_ONSET
                               if evidence.onset_at is not None
+                              and measured.metrics_stopped_at is None
                               else WhyNoTrigger.CARRIED_BY_SEVERAL),
                          candidate=candidate, subject=subject,
-                         deploys=_the_labels_of(by_the_onset))
+                         deploys=_the_labels_of(in_time))
 
-    if carriers and not by_the_onset:
+    if carriers and not in_time:
         return NoTrigger(why=WhyNoTrigger.CARRIED_AFTER_THE_ONSET,
                          candidate=candidate, subject=subject,
                          deploys=_the_labels_of(carriers))
@@ -514,22 +518,22 @@ def _the_revision_deployed_before(deploy: ChangeEvent, evidence: IncidentEvidenc
 
 
 def _the_deploy_that_carried(blamed: CandidateRecord,
-                             evidence: IncidentEvidence) -> tuple[int, ChangeEvent] | None:
+                             evidence: IncidentEvidence,
+                             measured: Measurements) -> tuple[int, ChangeEvent] | None:
     """The deploy that carried the setting the candidate blamed, and its place
     among the changes read - or `None` where not exactly one did.
 
     A setting is no change's reference, so what carried it is found in what each
-    deploy changed (`change_attribution`), among those made by the end of the
-    onset (`_by_the_onset`) - a change made after the incident began did not
-    begin it. Two such deploys and the diffs cannot say which, and a trigger
-    credited to either would be a guess said as a finding. A confirmed rollback
-    of one of them does say which (`_the_one_rolled_back`).
+    deploy changed (`change_attribution`), among those that could have begun the
+    incident (`_that_could_have_begun_it`). Two such deploys and the diffs cannot
+    say which, and a trigger credited to either would be a guess said as a finding.
+    A confirmed rollback of one of them does say which (`_the_one_rolled_back`).
     """
     carriers = _the_deploys_that_carried(blamed, evidence)
-    by_the_onset = _by_the_onset(carriers, evidence)
+    in_time = _that_could_have_begun_it(carriers, evidence, measured)
 
     return _the_one_rolled_back(carriers, blamed) or (
-        by_the_onset[0] if len(by_the_onset) == 1 else None)
+        in_time[0] if len(in_time) == 1 else None)
 
 
 def _the_one_rolled_back(changes: list[tuple[int, ChangeEvent]],
@@ -572,14 +576,22 @@ def _the_files_each_changed(evidence: IncidentEvidence) -> Mapping[str, Sequence
     return {read.revision: read.files for read in evidence.deployment_changes}
 
 
-def _by_the_onset(changes: list[tuple[int, ChangeEvent]],
-                  evidence: IncidentEvidence) -> list[tuple[int, ChangeEvent]]:
+def _that_could_have_begun_it(changes: list[tuple[int, ChangeEvent]],
+                              evidence: IncidentEvidence,
+                              measured: Measurements) -> list[tuple[int, ChangeEvent]]:
     """Those of `changes` made by the end of the onset (`the_end_of_the_onset`)
     - every one where none was measured. With its minute where the onset is
-    dated to one: a deploy a few seconds into the minute it broke began it."""
+    dated to one: a deploy a few seconds into the minute it broke began it.
+
+    And every deploy made by the alert, where the metrics stopped: the onset is then
+    their last reading, and the deploy that stopped them was made after it. None after
+    the alert began what it already reports, a person's fix or Argus's rollback included."""
     return [(position, change) for position, change in changes
             if evidence.onset_at is None
-            or change.occurred_at <= the_end_of_the_onset(evidence.onset_at)]
+            or change.occurred_at <= the_end_of_the_onset(evidence.onset_at)
+            or (measured.metrics_stopped_at is not None
+                and change.kind is ChangeKind.DEPLOY
+                and change.occurred_at <= evidence.alerted_at)]
 
 
 def _of_the_kind_it_says(changes: list[tuple[int, ChangeEvent]],

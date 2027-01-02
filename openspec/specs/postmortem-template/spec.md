@@ -100,7 +100,11 @@ established. A revision synced again while it ran SHALL count once, and is dated
 the deployment that put it out: the sync after it changed nothing.
 Where a confirmed rollback took away a deploy that made what the candidate
 blames, Trigger SHALL name that deploy, whenever it was made and whichever
-others made it too.
+others made it too. Otherwise a deploy counts where it was made by the onset -
+and, where the service's metrics stopped, where it was made by the alert: the
+onset is then their last reading, which the deploy that stopped them came after,
+and nothing made after the alert began what it reports. Where more than one that counts changed the file or the setting
+blamed, Trigger SHALL name none of them as what set it off.
 
 #### Scenario: The blamed revision was synced again before the onset
 - **GIVEN** a confirmed candidate blaming a revision, or a file its diff changed, and
@@ -113,6 +117,26 @@ others made it too.
   before the onset and one after it, and a rollback that took the second away
 - **WHEN** the postmortem is written
 - **THEN** Trigger names the second
+
+#### Scenario: The metrics stopped, and a deploy came after their last reading
+- **GIVEN** metrics that stopped, a leading candidate never tested that blames a
+  file, and one deploy that changed the file, made after the last reading and
+  before the alert
+- **WHEN** the postmortem is written
+- **THEN** Trigger names that deploy, opening "Suspected, not confirmed:"
+
+#### Scenario: The metrics stopped, and deploys before and after changed the file
+- **GIVEN** metrics that stopped, and a confirmed candidate blaming a file that
+  one deploy changed before the last reading and another between it and the
+  alert, neither rolled back
+- **WHEN** the postmortem is written
+- **THEN** Trigger names neither as what set it off, and says both changed it
+
+#### Scenario: The metrics stopped, and a person's fix came after the alert
+- **GIVEN** metrics that stopped, a deploy made before the alert that changed the
+  file blamed, and another made after the alert that changed it back
+- **WHEN** the postmortem is written
+- **THEN** Trigger names the first
 
 #### Scenario: A confirmed flag change
 - **GIVEN** a confirmed candidate blaming a flag that went from off to on

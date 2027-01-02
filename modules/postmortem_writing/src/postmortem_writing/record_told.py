@@ -35,7 +35,7 @@ def the_record_told(evidence: IncidentEvidence, measured: Measurements) -> list[
         *_what_the_record_holds_of_a_fix_not_kept(evidence, measured),
         *_what_the_record_holds_of_a_fix_not_proposed(evidence, measured),
         *_what_the_record_holds_of_whom_to_ask(evidence, measured),
-        *_what_set_it_off(evidence)
+        *_what_set_it_off(evidence, measured)
     ]
 
 
@@ -151,7 +151,7 @@ def _what_the_record_holds_of_a_fix_not_proposed(evidence: IncidentEvidence,
             f"pull request from {reading.branch_written} - do not propose it again."]
 
 
-def _what_set_it_off(evidence: IncidentEvidence) -> list[str]:
+def _what_set_it_off(evidence: IncidentEvidence, measured: Measurements) -> list[str]:
     """Which change the document states set the incident off - or nothing,
     where it states none.
 
@@ -162,11 +162,11 @@ def _what_set_it_off(evidence: IncidentEvidence) -> list[str]:
     is right, and "do not open with it" contradicted the brief's own account of
     what the root cause is.
     """
-    trigger = trigger_of(evidence)
+    trigger = trigger_of(evidence, measured)
     if trigger is None:
         return []
 
-    change = the_change_that_set_it_off(evidence)
+    change = the_change_that_set_it_off(evidence, measured)
     named = (f"the change [{change.label}]" if change is not None
              else _the_move_of(trigger.subject, trigger.from_state, trigger.to_state))
     suspected = " - suspected, not confirmed" if trigger.suspected else ""
@@ -183,7 +183,8 @@ def _the_move_of(subject: str, from_state: str | None, to_state: str | None) -> 
     return f"{subject} went from {from_state or 'unknown'} to {to_state or 'unknown'}"
 
 
-def the_change_that_set_it_off(evidence: IncidentEvidence) -> CitedChange | None:
+def the_change_that_set_it_off(evidence: IncidentEvidence,
+                               measured: Measurements) -> CitedChange | None:
     """The change read that the document states set the incident off, under
     the label the model is shown it by - the deploy that carried it where one
     did, and the change dating the trigger otherwise. `None` where no trigger
@@ -192,7 +193,7 @@ def the_change_that_set_it_off(evidence: IncidentEvidence) -> CitedChange | None
     Public because the answer is held to it (`conversation`): a root cause
     naming that deploy's revision says the trigger again.
     """
-    trigger = trigger_of(evidence)
+    trigger = trigger_of(evidence, measured)
     if trigger is None:
         return None
 

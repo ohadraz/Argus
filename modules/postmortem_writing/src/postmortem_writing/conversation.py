@@ -467,7 +467,7 @@ def _what_was_given(evidence: IncidentEvidence,
                              for label in (cited.label, *cited.also)),
         items_on_record=len(record_action_items_of(evidence, measured.back_to_normal_at)),
         revisions=revisions_of(evidence),
-        trigger_revision=_the_deploy_s_revision(the_change_that_set_it_off(evidence)),
+        trigger_revision=_the_deploy_s_revision(the_change_that_set_it_off(evidence, measured)),
         figures=figures,
         as_it_ran={cited.label: cited.text.split("\n", 1)[0]
                    for cited in the_files_as_they_ran_labelled(evidence)},

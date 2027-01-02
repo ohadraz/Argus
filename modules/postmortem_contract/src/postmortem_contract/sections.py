@@ -774,8 +774,9 @@ class WhyNoTrigger(StrEnum):
     where nothing was confirmed.
 
     - `CARRIED_BY_SEVERAL_BY_THE_ONSET`, `CARRIED_BY_SEVERAL`: more than one
-      deploy read changed what it blames, by the onset or - with no onset -
-      at all, and which set it off a diff cannot say.
+      deploy read changed what it blames, by the onset or - with no onset, or
+      where the metrics stopped at it - at all, and which set it off a diff
+      cannot say.
     - `CARRIED_AFTER_THE_ONSET`: only deploys after the onset changed it.
     - `ANOTHER_SERVICE_S_DEPLOYS_UNREAD`: it blames a service other than the
       one alerting, and only the alerting service's deploys are read.

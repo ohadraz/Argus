@@ -142,6 +142,11 @@ SOME_PERSON_NAMED = "Some Person"
 SOME_LINE = "Read back 0 production changes"
 SOME_LINE_OPENING_WITH_AN_ACRONYM = "CPU rose past its line"
 
+# What an incident measured to: its metrics read throughout, or stopped at the onset,
+# which is then the minute of their last reading.
+WATCHED_THROUGHOUT = a_measured_incident()
+THE_METRICS_STOPPED = a_measured_incident(metrics_stopped_at=ONSET)
+
 
 @pytest.mark.unit
 def test_detection_states_how_long_the_alert_took_after_the_onset() -> None:
@@ -314,7 +319,7 @@ def test_the_trigger_is_the_change_the_confirmed_candidate_blamed() -> None:
                 ])
         ) \
         .when(
-            lambda: trigger_of(evidence)
+            lambda: trigger_of(evidence, WATCHED_THROUGHOUT)
         ) \
         .then(
             the_answer_was(Trigger(subject=SOME_FLAG,
@@ -351,7 +356,8 @@ def test_a_flag_switched_on_and_widened_was_triggered_by_the_one_the_cause_names
                              update={"kind": ChangeKind.FLAG_AUDIENCE})])
         ) \
         .when(
-            lambda: [(trigger.kind, trigger.dated_by) for trigger in [trigger_of(evidence)]
+            lambda: [(trigger.kind, trigger.dated_by)
+                     for trigger in [trigger_of(evidence, WATCHED_THROUGHOUT)]
                      if trigger is not None]
         ) \
         .then(
@@ -373,7 +379,8 @@ def test_a_widening_the_cause_names_is_not_dated_by_a_later_switch() -> None:
                          a_change(SOME_FLAG)])
         ) \
         .when(
-            lambda: [(trigger.kind, trigger.dated_by) for trigger in [trigger_of(evidence)]
+            lambda: [(trigger.kind, trigger.dated_by)
+                     for trigger in [trigger_of(evidence, WATCHED_THROUGHOUT)]
                      if trigger is not None]
         ) \
         .then(
@@ -400,7 +407,7 @@ def test_a_flag_somebody_put_back_after_the_onset_was_triggered_by_whoever_switc
                                   occurred_at=to_iso(ONSET + timedelta(minutes=5)))])
         ) \
         .when(
-            lambda: trigger_of(evidence)
+            lambda: trigger_of(evidence, WATCHED_THROUGHOUT)
         ) \
         .then(
             the_answer_was(Trigger(subject=SOME_FLAG,
@@ -427,7 +434,7 @@ def test_a_trigger_changed_only_after_the_onset_is_the_latest_change_to_it() -> 
                          a_change(SOME_FLAG, occurred_at=to_iso(ONSET + timedelta(minutes=3)))])
         ) \
         .when(
-            lambda: getattr(trigger_of(evidence), "dated_by", None)
+            lambda: getattr(trigger_of(evidence, WATCHED_THROUGHOUT), "dated_by", None)
         ) \
         .then(
             the_answer_was("P2")
@@ -450,7 +457,7 @@ def test_the_trigger_names_who_made_the_change() -> None:
                                      actor="kuki")])
         ) \
         .when(
-            lambda: getattr(trigger_of(evidence), "actor", None)
+            lambda: getattr(trigger_of(evidence, WATCHED_THROUGHOUT), "actor", None)
         ) \
         .then(
             the_answer_was("kuki")
@@ -471,7 +478,7 @@ def test_a_trigger_no_change_dates_is_undated() -> None:
                 changes=[])
         ) \
         .when(
-            lambda: trigger_of(evidence)
+            lambda: trigger_of(evidence, WATCHED_THROUGHOUT)
         ) \
         .then(
             the_answer_was(Trigger(subject=SOME_FLAG,
@@ -495,7 +502,7 @@ def test_a_confirmed_candidate_that_names_no_change_is_no_trigger() -> None:
                 changes=[])
         ) \
         .when(
-            lambda: trigger_of(evidence)
+            lambda: trigger_of(evidence, WATCHED_THROUGHOUT)
         ) \
         .then(
             the_answer_was(None)
@@ -521,7 +528,7 @@ def test_a_revision_is_dated_by_the_deploy_that_put_it_out() -> None:
                          _a_deploy_of(SOME_REVISION, at=the_deploy)])
         ) \
         .when(
-            lambda: getattr(trigger_of(evidence), "changed_at", None)
+            lambda: getattr(trigger_of(evidence, WATCHED_THROUGHOUT), "changed_at", None)
         ) \
         .then(
             the_answer_was(parse_iso(the_deploy))
@@ -549,7 +556,7 @@ def test_a_revision_is_found_among_the_words_of_the_state_it_moved_to() -> None:
                          _a_deploy_of(SOME_EARLIER_REVISION, at="2026-10-12T02:35:00Z")])
         ) \
         .when(
-            lambda: getattr(trigger_of(evidence), "changed_at", None)
+            lambda: getattr(trigger_of(evidence, WATCHED_THROUGHOUT), "changed_at", None)
         ) \
         .then(
             the_answer_was(parse_iso(the_deploy))
@@ -572,7 +579,7 @@ def test_a_revision_blamed_by_name_moved_from_the_one_deployed_before_it() -> No
                          _a_deploy_of("some-later-revision", at="2026-10-15T23:41:00Z")])
         ) \
         .when(
-            lambda: _the_move(trigger_of(evidence))
+            lambda: _the_move(trigger_of(evidence, WATCHED_THROUGHOUT))
         ) \
         .then(
             the_answer_was((SOME_EARLIER_REVISION, SOME_REVISION))
@@ -591,8 +598,8 @@ def test_a_revision_blamed_by_a_short_sha_is_dated_and_said_whole() -> None:
                          _a_deploy_of(SOME_REVISION, at=the_deploy)])
         ) \
         .when(
-            lambda: (_the_move(trigger_of(evidence)),
-                     getattr(trigger_of(evidence), "changed_at", None))
+            lambda: (_the_move(trigger_of(evidence, WATCHED_THROUGHOUT)),
+                     getattr(trigger_of(evidence, WATCHED_THROUGHOUT), "changed_at", None))
         ) \
         .then(
             the_answer_was(((SOME_EARLIER_REVISION, SOME_REVISION), parse_iso(the_deploy)))
@@ -622,8 +629,8 @@ def test_a_revision_synced_again_before_the_onset_is_dated_by_its_first_deploy(
                 deployment_changes=[_what_the_deploy_of(SOME_REVISION, _A_CHANGE)])
         ) \
         .when(
-            lambda: (getattr(trigger_of(evidence), "changed_at", None),
-                     getattr(trigger_of(evidence), "actor", None))
+            lambda: (getattr(trigger_of(evidence, WATCHED_THROUGHOUT), "changed_at", None),
+                     getattr(trigger_of(evidence, WATCHED_THROUGHOUT), "actor", None))
         ) \
         .then(
             the_answer_was((parse_iso(the_deploy), whoever_deployed_it))
@@ -646,7 +653,7 @@ def test_a_revision_deployed_again_over_another_is_dated_by_the_latest_time_by_t
                          _a_deploy_of(SOME_REVISION, at=the_return)])
         ) \
         .when(
-            lambda: getattr(trigger_of(evidence), "changed_at", None)
+            lambda: getattr(trigger_of(evidence, WATCHED_THROUGHOUT), "changed_at", None)
         ) \
         .then(
             the_answer_was(parse_iso(the_return))
@@ -666,7 +673,7 @@ def test_a_flag_switched_between_two_deploys_is_not_what_the_second_replaced() -
                          _a_deploy_of(SOME_REVISION, at="2026-10-15T19:41:00Z")])
         ) \
         .when(
-            lambda: _the_move(trigger_of(evidence))
+            lambda: _the_move(trigger_of(evidence, WATCHED_THROUGHOUT))
         ) \
         .then(
             the_answer_was((SOME_EARLIER_REVISION, SOME_REVISION))
@@ -684,7 +691,7 @@ def test_a_revision_blamed_by_name_with_no_deploy_read_before_it_moved_from_unkn
                 changes=[_a_deploy_of(SOME_REVISION, at="2026-10-15T19:41:00Z")])
         ) \
         .when(
-            lambda: _the_move(trigger_of(evidence))
+            lambda: _the_move(trigger_of(evidence, WATCHED_THROUGHOUT))
         ) \
         .then(
             the_answer_was((None, SOME_REVISION))
@@ -704,7 +711,7 @@ def test_a_revision_blamed_by_name_did_not_replace_itself() -> None:
                          _a_deploy_of(SOME_REVISION, at="2026-10-15T19:51:00Z")])
         ) \
         .when(
-            lambda: _the_move(trigger_of(evidence))
+            lambda: _the_move(trigger_of(evidence, WATCHED_THROUGHOUT))
         ) \
         .then(
             the_answer_was((SOME_EARLIER_REVISION, SOME_REVISION))
@@ -727,7 +734,7 @@ def test_settings_changed_at_one_revision_moved_from_that_revision_to_itself() -
                 deployment_changes=[_the_settings_alone(SOME_REVISION, at=the_settings_changed)])
         ) \
         .when(
-            lambda: _the_move(trigger_of(evidence))
+            lambda: _the_move(trigger_of(evidence, WATCHED_THROUGHOUT))
         ) \
         .then(
             the_answer_was((SOME_REVISION, SOME_REVISION))
@@ -754,7 +761,7 @@ def test_settings_changed_and_then_synced_again_are_the_trigger_and_not_the_sync
                 deployment_changes=[_the_settings_alone(SOME_REVISION, at=the_settings_changed)])
         ) \
         .when(
-            lambda: trigger_of(evidence)
+            lambda: trigger_of(evidence, WATCHED_THROUGHOUT)
         ) \
         .then(
             the_answer_was(Trigger(subject=SOME_REVISION,
@@ -783,7 +790,7 @@ def test_settings_changed_after_the_onset_are_not_what_set_it_off() -> None:
                                                         at="2026-10-15T19:51:00Z")])
         ) \
         .when(
-            lambda: _the_move(trigger_of(evidence))
+            lambda: _the_move(trigger_of(evidence, WATCHED_THROUGHOUT))
         ) \
         .then(
             the_answer_was((SOME_EARLIER_REVISION, SOME_REVISION))
@@ -804,7 +811,7 @@ def test_a_reference_that_is_only_part_of_a_word_dates_nothing() -> None:
                 changes=[_a_deploy_of(SOME_REVISION[:7], at="2026-10-12T02:07:00Z")])
         ) \
         .when(
-            lambda: getattr(trigger_of(evidence), "changed_at", None)
+            lambda: getattr(trigger_of(evidence, WATCHED_THROUGHOUT), "changed_at", None)
         ) \
         .then(
             the_answer_was(None)
@@ -825,7 +832,7 @@ def test_a_change_that_names_nothing_dates_nothing() -> None:
                 changes=[_a_deploy_of("", at="2026-10-12T02:07:00Z")])
         ) \
         .when(
-            lambda: getattr(trigger_of(evidence), "changed_at", None)
+            lambda: getattr(trigger_of(evidence, WATCHED_THROUGHOUT), "changed_at", None)
         ) \
         .then(
             the_answer_was(None)
@@ -844,7 +851,7 @@ def test_no_confirmed_candidate_establishes_no_trigger() -> None:
                 changes=[_a_change_to(SOME_FLAG, at="2026-09-02T11:59:52Z")])
         ) \
         .when(
-            lambda: trigger_of(evidence)
+            lambda: trigger_of(evidence, WATCHED_THROUGHOUT)
         ) \
         .then(
             the_answer_was(None)
@@ -867,7 +874,7 @@ def test_a_leading_candidate_never_tested_names_a_suspected_trigger() -> None:
                 changes=[_a_change_to(SOME_FLAG, at=the_change)])
         ) \
         .when(
-            lambda: trigger_of(evidence)
+            lambda: trigger_of(evidence, WATCHED_THROUGHOUT)
         ) \
         .then(
             the_answer_was(Trigger(subject=SOME_FLAG,
@@ -897,7 +904,7 @@ def test_a_trigger_names_its_own_change_where_another_shares_its_instant() -> No
                          _a_change_to(SOME_FLAG, at=the_instant)])
         ) \
         .when(
-            lambda: getattr(trigger_of(evidence), "dated_by", None)
+            lambda: getattr(trigger_of(evidence, WATCHED_THROUGHOUT), "dated_by", None)
         ) \
         .then(
             the_answer_was("P2")
@@ -916,7 +923,7 @@ def test_a_suspect_whose_change_was_never_read_is_no_trigger() -> None:
                 changes=[])
         ) \
         .when(
-            lambda: trigger_of(evidence)
+            lambda: trigger_of(evidence, WATCHED_THROUGHOUT)
         ) \
         .then(
             the_answer_was(None)
@@ -948,7 +955,7 @@ def test_a_suspect_named_in_words_is_carried_by_the_deploy_that_moved_its_value(
                     "+    portName: http-metrics"])])
         ) \
         .when(
-            lambda: trigger_of(evidence)
+            lambda: trigger_of(evidence, WATCHED_THROUGHOUT)
         ) \
         .then(
             the_answer_was(Trigger(subject="metrics port name",
@@ -988,7 +995,7 @@ def test_a_value_moving_on_a_key_the_setting_s_name_does_not_share_carries_nothi
                                                         ["@@ -1,3 +1,3 @@", *moved])])
         ) \
         .when(
-            lambda: trigger_of(evidence)
+            lambda: trigger_of(evidence, WATCHED_THROUGHOUT)
         ) \
         .then(
             the_answer_was(None)
@@ -1012,7 +1019,7 @@ def test_a_deploy_that_left_the_setting_as_it_was_is_not_credited_for_a_key_like
                     "+  modelVersion: v2"])])
         ) \
         .when(
-            lambda: trigger_of(evidence)
+            lambda: trigger_of(evidence, WATCHED_THROUGHOUT)
         ) \
         .then(
             the_answer_was(None)
@@ -1043,7 +1050,7 @@ def test_a_setting_a_deploy_carried_is_dated_and_credited_as_that_deploy() -> No
                     "+  model: v2"])])
         ) \
         .when(
-            lambda: trigger_of(evidence)
+            lambda: trigger_of(evidence, WATCHED_THROUGHOUT)
         ) \
         .then(
             the_answer_was(Trigger(subject="categoriser.model",
@@ -1079,7 +1086,7 @@ def test_a_setting_whose_section_only_the_hunk_s_header_names_is_carried_by_its_
                     "+  port: 6380"])])
         ) \
         .when(
-            lambda: getattr(trigger_of(evidence), "carried_by", None)
+            lambda: getattr(trigger_of(evidence, WATCHED_THROUGHOUT), "carried_by", None)
         ) \
         .then(
             the_answer_was("P1")
@@ -1112,7 +1119,7 @@ def test_a_hunk_s_header_that_does_not_settle_the_section_carries_nothing(
                 deployment_changes=[_what_the_deploy_of(SOME_REVISION, changed)])
         ) \
         .when(
-            lambda: getattr(trigger_of(evidence), "carried_by", None)
+            lambda: getattr(trigger_of(evidence, WATCHED_THROUGHOUT), "carried_by", None)
         ) \
         .then(
             the_answer_was(None)
@@ -1140,7 +1147,7 @@ def test_a_setting_of_the_same_last_name_moving_elsewhere_carries_nothing() -> N
                     "+  model: v2"])])
         ) \
         .when(
-            lambda: getattr(trigger_of(evidence), "carried_by", None)
+            lambda: getattr(trigger_of(evidence, WATCHED_THROUGHOUT), "carried_by", None)
         ) \
         .then(
             the_answer_was(None)
@@ -1164,7 +1171,7 @@ def test_a_setting_moving_between_longer_values_carries_nothing(moved: list[str]
                     "@@ -61,7 +61,7 @@ cache:", " database:", *moved])])
         ) \
         .when(
-            lambda: getattr(trigger_of(evidence), "carried_by", None)
+            lambda: getattr(trigger_of(evidence, WATCHED_THROUGHOUT), "carried_by", None)
         ) \
         .then(
             the_answer_was(None)
@@ -1189,7 +1196,7 @@ def test_a_setting_two_deploys_both_moved_carries_neither() -> None:
                                     _what_the_deploy_of(SOME_REVISION, the_move)])
         ) \
         .when(
-            lambda: getattr(trigger_of(evidence), "carried_by", None)
+            lambda: getattr(trigger_of(evidence, WATCHED_THROUGHOUT), "carried_by", None)
         ) \
         .then(
             the_answer_was(None)
@@ -1211,7 +1218,7 @@ def test_a_deploy_after_the_onset_carried_nothing_that_began_it() -> None:
                     " categoriser:", "-  model: v1", "+  model: v2"])])
         ) \
         .when(
-            lambda: getattr(trigger_of(evidence), "carried_by", None)
+            lambda: getattr(trigger_of(evidence, WATCHED_THROUGHOUT), "carried_by", None)
         ) \
         .then(
             the_answer_was(None)
@@ -1236,7 +1243,7 @@ def test_a_deploy_inside_the_onset_s_minute_carried_what_began_it() -> None:
                     " categoriser:", "-  model: v1", "+  model: v2"])])
         ) \
         .when(
-            lambda: getattr(trigger_of(evidence), "carried_by", None)
+            lambda: getattr(trigger_of(evidence, WATCHED_THROUGHOUT), "carried_by", None)
         ) \
         .then(
             the_answer_was("P1")
@@ -1263,7 +1270,7 @@ def test_a_comment_or_a_blank_line_over_a_setting_does_not_hide_its_parent() -> 
                     "+  model: v2"])])
         ) \
         .when(
-            lambda: getattr(trigger_of(evidence), "carried_by", None)
+            lambda: getattr(trigger_of(evidence, WATCHED_THROUGHOUT), "carried_by", None)
         ) \
         .then(
             the_answer_was("P1")
@@ -1287,7 +1294,7 @@ def test_a_setting_written_flat_is_carried_by_the_deploy_that_moved_it() -> None
                     "+categoriser.model: v2"])])
         ) \
         .when(
-            lambda: getattr(trigger_of(evidence), "carried_by", None)
+            lambda: getattr(trigger_of(evidence, WATCHED_THROUGHOUT), "carried_by", None)
         ) \
         .then(
             the_answer_was("P1")
@@ -1317,7 +1324,7 @@ def test_a_setting_named_with_its_file_is_carried_by_the_deploy_that_moved_it_th
                     "+    portName: http-metrics"])])
         ) \
         .when(
-            lambda: getattr(trigger_of(evidence), "carried_by", None)
+            lambda: getattr(trigger_of(evidence, WATCHED_THROUGHOUT), "carried_by", None)
         ) \
         .then(
             the_answer_was("P1")
@@ -1348,7 +1355,7 @@ def test_a_setting_is_carried_by_the_deploy_that_moved_it_and_not_by_its_file_s_
                                     for revision, patch in zip(revisions, patches, strict=True)])
         ) \
         .when(
-            lambda: getattr(trigger_of(evidence), "carried_by", None)
+            lambda: getattr(trigger_of(evidence, WATCHED_THROUGHOUT), "carried_by", None)
         ) \
         .then(
             the_answer_was(carried_by)
@@ -1384,7 +1391,8 @@ def test_the_deploy_that_changed_the_source_code_blamed_is_the_trigger(
                 flags_reading=ChannelReading.READ)
         ) \
         .when(
-            lambda: (getattr(trigger_of(evidence), "carried_by", None), why_no_trigger(evidence))
+            lambda: (getattr(trigger_of(evidence, WATCHED_THROUGHOUT), "carried_by", None),
+                     why_no_trigger(evidence, WATCHED_THROUGHOUT))
         ) \
         .then(
             the_answer_was(("P2", None))
@@ -1408,7 +1416,7 @@ def test_two_deploys_that_changed_the_function_blamed_are_both_named() -> None:
                 flags_reading=ChannelReading.READ)
         ) \
         .when(
-            lambda: getattr(why_no_trigger(evidence), "deploys", None)
+            lambda: getattr(why_no_trigger(evidence, WATCHED_THROUGHOUT), "deploys", None)
         ) \
         .then(
             the_answer_was(["P1", "P2"])
@@ -1435,7 +1443,7 @@ def test_a_setting_named_with_its_file_moving_in_another_file_carries_nothing() 
                     "+    portName: http-metrics"])])
         ) \
         .when(
-            lambda: getattr(trigger_of(evidence), "carried_by", None)
+            lambda: getattr(trigger_of(evidence, WATCHED_THROUGHOUT), "carried_by", None)
         ) \
         .then(
             the_answer_was(None)
@@ -1464,7 +1472,7 @@ def test_a_file_s_setting_with_no_states_is_carried_by_the_deploy_that_changed_i
                     "+    portName: http-metrics"])])
         ) \
         .when(
-            lambda: trigger_of(evidence)
+            lambda: trigger_of(evidence, WATCHED_THROUGHOUT)
         ) \
         .then(
             the_answer_was(Trigger(subject="deploy/values-production.yaml:ports.metrics.portName",
@@ -1497,7 +1505,7 @@ def test_a_file_s_setting_with_no_states_is_not_carried_by_another_change_to_it(
                     "     portName: metrics"])])
         ) \
         .when(
-            lambda: trigger_of(evidence)
+            lambda: trigger_of(evidence, WATCHED_THROUGHOUT)
         ) \
         .then(
             the_answer_was(None)
@@ -1523,7 +1531,7 @@ def test_a_comment_naming_a_file_s_setting_does_not_carry_it() -> None:
                     "     portName: metrics"])])
         ) \
         .when(
-            lambda: trigger_of(evidence)
+            lambda: trigger_of(evidence, WATCHED_THROUGHOUT)
         ) \
         .then(
             the_answer_was(None)
@@ -1548,7 +1556,7 @@ def test_a_comment_moving_between_a_setting_s_states_does_not_carry_it() -> None
                     "   model: v1"])])
         ) \
         .when(
-            lambda: getattr(trigger_of(evidence), "carried_by", None)
+            lambda: getattr(trigger_of(evidence, WATCHED_THROUGHOUT), "carried_by", None)
         ) \
         .then(
             the_answer_was(None)
@@ -1572,7 +1580,7 @@ def test_a_value_followed_by_a_comment_is_carried_by_the_deploy_that_moved_it() 
                     "+    portName: http-metrics  # the platform's convention"])])
         ) \
         .when(
-            lambda: getattr(trigger_of(evidence), "carried_by", None)
+            lambda: getattr(trigger_of(evidence, WATCHED_THROUGHOUT), "carried_by", None)
         ) \
         .then(
             the_answer_was("P1")
@@ -1597,7 +1605,7 @@ def test_a_comment_naming_a_setting_in_words_does_not_hide_its_value_moving() ->
                     "+    portName: http-metrics"])])
         ) \
         .when(
-            lambda: getattr(trigger_of(evidence), "carried_by", None)
+            lambda: getattr(trigger_of(evidence, WATCHED_THROUGHOUT), "carried_by", None)
         ) \
         .then(
             the_answer_was("P1")
@@ -1625,7 +1633,7 @@ def test_a_file_s_setting_set_off_by_a_space_is_carried_by_the_deploy_that_moved
                                                         ["@@ -1,3 +1,3 @@", *changed])])
         ) \
         .when(
-            lambda: getattr(trigger_of(evidence), "carried_by", None)
+            lambda: getattr(trigger_of(evidence, WATCHED_THROUGHOUT), "carried_by", None)
         ) \
         .then(
             the_answer_was("P1")
@@ -1658,7 +1666,7 @@ def test_a_setting_in_another_file_carries_nothing(subject: str) -> None:
                     "+    portName: http-metrics"])])
         ) \
         .when(
-            lambda: getattr(trigger_of(evidence), "carried_by", None)
+            lambda: getattr(trigger_of(evidence, WATCHED_THROUGHOUT), "carried_by", None)
         ) \
         .then(
             the_answer_was(None)
@@ -1688,7 +1696,7 @@ def test_a_file_named_with_states_is_carried_by_the_deploy_moving_one_key_betwee
                     "+    portName: http-metrics"])])
         ) \
         .when(
-            lambda: trigger_of(evidence)
+            lambda: trigger_of(evidence, WATCHED_THROUGHOUT)
         ) \
         .then(
             the_answer_was(Trigger(subject="deploy/values-production.yaml",
@@ -1723,7 +1731,7 @@ def test_a_file_named_with_states_two_of_its_keys_moved_between_carries_nothing(
                     "+  selects: http-metrics"])])
         ) \
         .when(
-            lambda: getattr(trigger_of(evidence), "carried_by", None)
+            lambda: getattr(trigger_of(evidence, WATCHED_THROUGHOUT), "carried_by", None)
         ) \
         .then(
             the_answer_was(None)
@@ -1748,7 +1756,7 @@ def test_a_suspect_naming_a_file_is_carried_by_the_deploy_that_changed_it() -> N
                     "+  portName: http-metrics"])])
         ) \
         .when(
-            lambda: trigger_of(evidence)
+            lambda: trigger_of(evidence, WATCHED_THROUGHOUT)
         ) \
         .then(
             the_answer_was(Trigger(subject="deploy/values-production.yaml",
@@ -1787,7 +1795,7 @@ def test_a_suspect_naming_a_file_named_alone_is_carried_by_the_deploy_that_named
                     SOME_REVISION, [FileRead(path=SOME_FILE, status=SOME_STATUS)], sentence)])
         ) \
         .when(
-            lambda: trigger_of(evidence)
+            lambda: trigger_of(evidence, WATCHED_THROUGHOUT)
         ) \
         .then(
             the_answer_was(Trigger(subject=SOME_FILE,
@@ -1815,7 +1823,7 @@ def test_a_file_named_only_inside_a_deploys_patch_was_not_changed_by_it() -> Non
                     "   portName: metrics"])])
         ) \
         .when(
-            lambda: trigger_of(evidence)
+            lambda: trigger_of(evidence, WATCHED_THROUGHOUT)
         ) \
         .then(
             the_answer_was(None)
@@ -1833,7 +1841,7 @@ def test_a_trigger_established_leaves_nothing_to_say_why_there_is_none() -> None
                 changes=[_a_change_to(SOME_FLAG, at="2026-09-02T11:58:00Z")])
         ) \
         .when(
-            lambda: why_no_trigger(evidence)
+            lambda: why_no_trigger(evidence, WATCHED_THROUGHOUT)
         ) \
         .then(
             the_answer_was(None)
@@ -1851,7 +1859,7 @@ def test_nothing_confirmed_leaves_nothing_to_say_why_there_is_no_trigger() -> No
                                         tested=True, result=Verdict.REFUTED)])
         ) \
         .when(
-            lambda: why_no_trigger(evidence)
+            lambda: why_no_trigger(evidence, WATCHED_THROUGHOUT)
         ) \
         .then(
             the_answer_was(None)
@@ -1882,7 +1890,7 @@ def test_a_file_two_deploys_changed_by_the_onset_names_both() -> None:
                 flags_reading=ChannelReading.READ)
         ) \
         .when(
-            lambda: why_no_trigger(evidence)
+            lambda: why_no_trigger(evidence, WATCHED_THROUGHOUT)
         ) \
         .then(
             the_answer_was(NoTrigger(why=WhyNoTrigger.CARRIED_BY_SEVERAL_BY_THE_ONSET,
@@ -1910,7 +1918,7 @@ def test_a_file_two_deploys_changed_with_no_onset_names_both_and_no_moment() -> 
                 flags_reading=ChannelReading.READ)
         ) \
         .when(
-            lambda: why_no_trigger(evidence)
+            lambda: why_no_trigger(evidence, WATCHED_THROUGHOUT)
         ) \
         .then(
             the_answer_was(NoTrigger(why=WhyNoTrigger.CARRIED_BY_SEVERAL,
@@ -1944,9 +1952,9 @@ def test_the_deploy_whose_rollback_was_confirmed_is_the_one_that_set_it_off(
                                     _what_the_deploy_of(SOME_REVISION, _A_CHANGE)])
         ) \
         .when(
-            lambda: (getattr(trigger_of(evidence), "changed_at", None),
-                     getattr(trigger_of(evidence), "carried_by", None),
-                     why_no_trigger(evidence))
+            lambda: (getattr(trigger_of(evidence, WATCHED_THROUGHOUT), "changed_at", None),
+                     getattr(trigger_of(evidence, WATCHED_THROUGHOUT), "carried_by", None),
+                     why_no_trigger(evidence, WATCHED_THROUGHOUT))
         ) \
         .then(
             the_answer_was((parse_iso(the_deploy), f"P{some_earlier_deploys + 1}", None))
@@ -1968,8 +1976,8 @@ def test_of_two_deploys_a_cause_names_the_one_rolled_back_set_it_off() -> None:
                          _a_deploy_of(SOME_REVISION, at=the_deploy)])
         ) \
         .when(
-            lambda: (getattr(trigger_of(evidence), "changed_at", None),
-                     getattr(trigger_of(evidence), "dated_by", None))
+            lambda: (getattr(trigger_of(evidence, WATCHED_THROUGHOUT), "changed_at", None),
+                     getattr(trigger_of(evidence, WATCHED_THROUGHOUT), "dated_by", None))
         ) \
         .then(
             the_answer_was((parse_iso(the_deploy), "P3"))
@@ -1988,10 +1996,138 @@ def test_a_rollback_never_confirmed_says_nothing_of_which_deploy_set_it_off() ->
                 deployment_changes=[_what_the_deploy_of(SOME_REVISION, _A_CHANGE)])
         ) \
         .when(
-            lambda: trigger_of(evidence)
+            lambda: trigger_of(evidence, WATCHED_THROUGHOUT)
         ) \
         .then(
             the_answer_was(None)
+        )
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("result", "suspected"), [(Verdict.CONFIRMED, False), (None, True)],
+                         ids=["confirmed", "never-tested"])
+def test_where_the_metrics_stopped_the_one_deploy_that_changed_it_set_it_off_whenever_made(
+        result: Verdict | None, *, suspected: bool) -> None:
+    # Their last reading is before the deploy that stopped them, so its being made later
+    # says nothing against it.
+    Scenario() \
+        .given(
+            the_deploy := to_iso(ONSET + timedelta(minutes=4)),
+            evidence := an_evidence_bundle(
+                onset_at=ONSET,
+                candidates=[a_candidate("dont care", subject=SOME_FILE,
+                                        tested=result is not None, result=result)],
+                changes=[_a_deploy_of(SOME_REVISION, at=the_deploy)],
+                deployment_changes=[_what_the_deploy_of(SOME_REVISION, _A_CHANGE)])
+        ) \
+        .when(
+            lambda: [(trigger.changed_at, trigger.carried_by, trigger.suspected)
+                     for trigger in [trigger_of(evidence, THE_METRICS_STOPPED)]
+                     if trigger is not None]
+        ) \
+        .then(
+            the_answer_was([(parse_iso(the_deploy), "P1", suspected)])
+        )
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("result", [Verdict.CONFIRMED, None], ids=["confirmed", "never-tested"])
+def test_where_the_metrics_stopped_a_deploy_before_and_one_after_set_nothing_off(
+        result: Verdict | None) -> None:
+    # Either could have stopped them, and the earlier is not it for being earlier.
+    Scenario() \
+        .given(
+            evidence := an_evidence_bundle(
+                onset_at=ONSET,
+                candidates=[a_candidate("dont care", subject=SOME_FILE,
+                                        tested=result is not None, result=result)],
+                changes=[_a_deploy_of(SOME_EARLIER_REVISION,
+                                      at=to_iso(ONSET - timedelta(days=1))),
+                         _a_deploy_of(SOME_REVISION, at=to_iso(ONSET + timedelta(minutes=4)))],
+                deployment_changes=[_what_the_deploy_of(SOME_EARLIER_REVISION, _A_CHANGE),
+                                    _what_the_deploy_of(SOME_REVISION, _A_CHANGE)])
+        ) \
+        .when(
+            lambda: trigger_of(evidence, THE_METRICS_STOPPED)
+        ) \
+        .then(
+            the_answer_was(None)
+        )
+
+
+@pytest.mark.unit
+def test_where_the_metrics_stopped_both_deploys_are_named_and_no_moment() -> None:
+    # Said to have changed it by the onset, the later of the two would be misdated.
+    Scenario() \
+        .given(
+            evidence := an_evidence_bundle(
+                onset_at=ONSET,
+                candidates=[a_candidate("dont care", subject=SOME_FILE,
+                                        tested=True, result=Verdict.CONFIRMED)],
+                changes=[_a_deploy_of(SOME_EARLIER_REVISION,
+                                      at=to_iso(ONSET - timedelta(days=1))),
+                         _a_deploy_of(SOME_REVISION, at=to_iso(ONSET + timedelta(minutes=4)))],
+                deployment_changes=[_what_the_deploy_of(SOME_EARLIER_REVISION, _A_CHANGE),
+                                    _what_the_deploy_of(SOME_REVISION, _A_CHANGE)],
+                deploys_reading=ChannelReading.READ,
+                flags_reading=ChannelReading.READ)
+        ) \
+        .when(
+            lambda: why_no_trigger(evidence, THE_METRICS_STOPPED)
+        ) \
+        .then(
+            the_answer_was(NoTrigger(why=WhyNoTrigger.CARRIED_BY_SEVERAL,
+                                     candidate="C1",
+                                     subject=SOME_FILE,
+                                     deploys=["P1", "P2"]))
+        )
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("revisions_read", "carried_by"), [
+    ([SOME_REVISION, SOME_EARLIER_REVISION], "P1"), ([SOME_EARLIER_REVISION], None)
+], ids=["both-read", "only-the-later-read"])
+def test_where_the_metrics_stopped_a_deploy_made_since_the_alert_set_nothing_off(
+        revisions_read: list[str], carried_by: str | None) -> None:
+    # A person who fixes it deploys too, and changes the same file back. Argus did nothing.
+    Scenario() \
+        .given(
+            the_alert := ONSET + timedelta(minutes=5),
+            evidence := an_evidence_bundle(
+                onset_at=ONSET,
+                alerted_at=the_alert,
+                candidates=[a_candidate("dont care", subject=SOME_FILE)],
+                actions=[],
+                changes=[_a_deploy_of(SOME_REVISION, at=to_iso(the_alert - timedelta(minutes=1))),
+                         _a_deploy_of(SOME_EARLIER_REVISION,
+                                      at=to_iso(the_alert + timedelta(minutes=10)))],
+                deployment_changes=[_what_the_deploy_of(revision, _A_CHANGE)
+                                    for revision in revisions_read])
+        ) \
+        .when(
+            lambda: getattr(trigger_of(evidence, THE_METRICS_STOPPED), "carried_by", None)
+        ) \
+        .then(
+            the_answer_was(carried_by)
+        )
+
+
+@pytest.mark.unit
+def test_where_the_metrics_stopped_a_flag_switched_since_is_still_not_what_did_it() -> None:
+    Scenario() \
+        .given(
+            the_switch := to_iso(ONSET - timedelta(minutes=2)),
+            evidence := an_evidence_bundle(
+                onset_at=ONSET,
+                candidates=[a_candidate("dont care", subject=SOME_FLAG)],
+                changes=[_a_change_to(SOME_FLAG, at=the_switch),
+                         _a_change_to(SOME_FLAG, at=to_iso(ONSET + timedelta(minutes=4)))])
+        ) \
+        .when(
+            lambda: getattr(trigger_of(evidence, THE_METRICS_STOPPED), "changed_at", None)
+        ) \
+        .then(
+            the_answer_was(parse_iso(the_switch))
         )
 
 
@@ -2011,7 +2147,7 @@ def test_a_file_changed_only_after_the_onset_names_the_deploys_that_changed_it()
                 flags_reading=ChannelReading.READ)
         ) \
         .when(
-            lambda: why_no_trigger(evidence)
+            lambda: why_no_trigger(evidence, WATCHED_THROUGHOUT)
         ) \
         .then(
             the_answer_was(NoTrigger(why=WhyNoTrigger.CARRIED_AFTER_THE_ONSET,
@@ -2037,7 +2173,7 @@ def test_a_cause_in_another_service_names_the_service_whose_deploys_went_unread(
                 flags_reading=ChannelReading.READ)
         ) \
         .when(
-            lambda: why_no_trigger(evidence)
+            lambda: why_no_trigger(evidence, WATCHED_THROUGHOUT)
         ) \
         .then(
             the_answer_was(NoTrigger(why=WhyNoTrigger.ANOTHER_SERVICE_S_DEPLOYS_UNREAD,
@@ -2062,7 +2198,7 @@ def test_another_service_is_named_by_the_service_that_failed_not_by_what_the_cau
                 flags_reading=ChannelReading.READ)
         ) \
         .when(
-            lambda: getattr(why_no_trigger(evidence), "service", None)
+            lambda: getattr(why_no_trigger(evidence, WATCHED_THROUGHOUT), "service", None)
         ) \
         .then(
             the_answer_was(SOME_DEPENDENCY)
@@ -2085,7 +2221,7 @@ def test_a_cause_in_another_service_naming_nothing_specific_is_still_that_servic
                 flags_reading=ChannelReading.READ)
         ) \
         .when(
-            lambda: getattr(why_no_trigger(evidence), "why", None)
+            lambda: getattr(why_no_trigger(evidence, WATCHED_THROUGHOUT), "why", None)
         ) \
         .then(
             the_answer_was(WhyNoTrigger.ANOTHER_SERVICE_S_DEPLOYS_UNREAD)
@@ -2114,7 +2250,7 @@ def test_a_cause_in_another_service_two_deploys_read_changed_names_both() -> Non
                 flags_reading=ChannelReading.READ)
         ) \
         .when(
-            lambda: getattr(why_no_trigger(evidence), "why", None)
+            lambda: getattr(why_no_trigger(evidence, WATCHED_THROUGHOUT), "why", None)
         ) \
         .then(
             the_answer_was(WhyNoTrigger.CARRIED_BY_SEVERAL_BY_THE_ONSET)
@@ -2132,7 +2268,7 @@ def test_a_cause_that_names_nothing_specific_says_so() -> None:
                 flags_reading=ChannelReading.READ)
         ) \
         .when(
-            lambda: why_no_trigger(evidence)
+            lambda: why_no_trigger(evidence, WATCHED_THROUGHOUT)
         ) \
         .then(
             the_answer_was(NoTrigger(why=WhyNoTrigger.NAMES_NOTHING_SPECIFIC,
@@ -2153,7 +2289,7 @@ def test_a_cause_whose_deploys_nobody_asked_for_says_what_went_unread() -> None:
                 flags_reading=ChannelReading.READ)
         ) \
         .when(
-            lambda: why_no_trigger(evidence)
+            lambda: why_no_trigger(evidence, WATCHED_THROUGHOUT)
         ) \
         .then(
             the_answer_was(NoTrigger(why=WhyNoTrigger.CHANGES_UNREAD, candidate="C1"))
@@ -2174,7 +2310,7 @@ def test_a_file_whose_deploys_nobody_asked_for_is_not_said_to_have_none_in_a_win
                 flags_reading=ChannelReading.READ)
         ) \
         .when(
-            lambda: why_no_trigger(evidence)
+            lambda: why_no_trigger(evidence, WATCHED_THROUGHOUT)
         ) \
         .then(
             the_answer_was(NoTrigger(why=WhyNoTrigger.CHANGES_UNREAD, candidate="C1"))
@@ -2194,7 +2330,7 @@ def test_a_file_whose_deploys_went_unanswered_is_not_said_to_have_none_in_a_wind
                 flags_reading=ChannelReading.READ)
         ) \
         .when(
-            lambda: why_no_trigger(evidence)
+            lambda: why_no_trigger(evidence, WATCHED_THROUGHOUT)
         ) \
         .then(
             the_answer_was(NoTrigger(why=WhyNoTrigger.CHANGES_UNREAD, candidate="C1"))
@@ -2212,7 +2348,7 @@ def test_a_cause_whose_flag_history_went_unanswered_says_so() -> None:
                 flags_reading=ChannelReading.UNANSWERED)
         ) \
         .when(
-            lambda: why_no_trigger(evidence)
+            lambda: why_no_trigger(evidence, WATCHED_THROUGHOUT)
         ) \
         .then(
             the_answer_was(NoTrigger(why=WhyNoTrigger.CHANGES_UNREAD, candidate="C1"))
@@ -2232,7 +2368,7 @@ def test_a_flag_history_read_only_since_argus_acted_was_read() -> None:
                 flags_reading=ChannelReading.ONLY_SINCE_ARGUS_ACTED)
         ) \
         .when(
-            lambda: getattr(why_no_trigger(evidence), "why", None)
+            lambda: getattr(why_no_trigger(evidence, WATCHED_THROUGHOUT), "why", None)
         ) \
         .then(
             the_answer_was(WhyNoTrigger.NOT_TIED)
@@ -2254,7 +2390,7 @@ def test_a_cause_blaming_the_service_itself_says_it_names_no_change_to_it() -> N
                 flags_reading=ChannelReading.READ)
         ) \
         .when(
-            lambda: why_no_trigger(evidence)
+            lambda: why_no_trigger(evidence, WATCHED_THROUGHOUT)
         ) \
         .then(
             the_answer_was(NoTrigger(why=WhyNoTrigger.THE_SERVICE_ITSELF,
@@ -2276,7 +2412,7 @@ def test_a_file_no_deploy_read_in_full_changed_says_none_did() -> None:
                 flags_reading=ChannelReading.READ)
         ) \
         .when(
-            lambda: why_no_trigger(evidence)
+            lambda: why_no_trigger(evidence, WATCHED_THROUGHOUT)
         ) \
         .then(
             the_answer_was(NoTrigger(why=WhyNoTrigger.NO_DEPLOY_READ_CHANGED_IT,
@@ -2306,7 +2442,7 @@ def test_a_function_whose_file_changed_and_that_nothing_placed_is_said_to_be_unt
                 flags_reading=ChannelReading.READ)
         ) \
         .when(
-            lambda: why_no_trigger(evidence)
+            lambda: why_no_trigger(evidence, WATCHED_THROUGHOUT)
         ) \
         .then(
             the_answer_was(NoTrigger(why=WhyNoTrigger.NOT_TIED,
@@ -2333,7 +2469,7 @@ def test_a_function_whose_file_only_a_deploy_not_read_in_full_changed_names_that
                 flags_reading=ChannelReading.READ)
         ) \
         .when(
-            lambda: why_no_trigger(evidence)
+            lambda: why_no_trigger(evidence, WATCHED_THROUGHOUT)
         ) \
         .then(
             the_answer_was(NoTrigger(why=WhyNoTrigger.NOT_EVERY_DEPLOY_READ_IN_FULL,
@@ -2356,7 +2492,7 @@ def test_a_file_with_no_deploys_read_says_none_came_back() -> None:
                 flags_reading=ChannelReading.READ)
         ) \
         .when(
-            lambda: why_no_trigger(evidence)
+            lambda: why_no_trigger(evidence, WATCHED_THROUGHOUT)
         ) \
         .then(
             the_answer_was(NoTrigger(why=WhyNoTrigger.NO_DEPLOYS_READ, candidate="C1"))
@@ -2383,7 +2519,7 @@ def test_a_file_a_deploy_was_not_read_in_full_for_names_that_deploy() -> None:
                 flags_reading=ChannelReading.READ)
         ) \
         .when(
-            lambda: why_no_trigger(evidence)
+            lambda: why_no_trigger(evidence, WATCHED_THROUGHOUT)
         ) \
         .then(
             the_answer_was(NoTrigger(why=WhyNoTrigger.NOT_EVERY_DEPLOY_READ_IN_FULL,
@@ -2405,7 +2541,7 @@ def test_a_file_no_deploy_was_read_in_full_for_names_each() -> None:
                 flags_reading=ChannelReading.READ)
         ) \
         .when(
-            lambda: why_no_trigger(evidence)
+            lambda: why_no_trigger(evidence, WATCHED_THROUGHOUT)
         ) \
         .then(
             the_answer_was(NoTrigger(why=WhyNoTrigger.NO_DEPLOY_READ_IN_FULL,
@@ -2429,7 +2565,7 @@ def test_any_other_cause_could_not_be_tied_to_a_change_read(subject: str) -> Non
                 flags_reading=ChannelReading.READ)
         ) \
         .when(
-            lambda: why_no_trigger(evidence)
+            lambda: why_no_trigger(evidence, WATCHED_THROUGHOUT)
         ) \
         .then(
             the_answer_was(NoTrigger(why=WhyNoTrigger.NOT_TIED,
@@ -2452,7 +2588,7 @@ def test_the_cause_without_a_trigger_is_named_by_its_own_label() -> None:
                 flags_reading=ChannelReading.READ)
         ) \
         .when(
-            lambda: getattr(why_no_trigger(evidence), "candidate", None)
+            lambda: getattr(why_no_trigger(evidence, WATCHED_THROUGHOUT), "candidate", None)
         ) \
         .then(
             the_answer_was("C2")

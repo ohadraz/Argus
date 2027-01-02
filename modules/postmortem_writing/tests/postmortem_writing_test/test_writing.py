@@ -730,7 +730,7 @@ def test_the_sections_the_record_holds_are_the_sections_published() -> None:
                            detection_of(an_incident_s_evidence)),
                 _publishes("the trigger",
                            lambda document: document.trigger,
-                           trigger_of(an_incident_s_evidence)),
+                           trigger_of(an_incident_s_evidence, a_measured_incident())),
                 _publishes("the resolution",
                            lambda document: document.resolution,
                            resolution_of(an_incident_s_evidence)),
@@ -764,7 +764,7 @@ def test_why_a_confirmed_cause_has_no_trigger_is_published() -> None:
         .then(
             _publishes("why there is no trigger",
                        lambda document: document.no_trigger,
-                       why_no_trigger(an_incident_s_evidence))
+                       why_no_trigger(an_incident_s_evidence, a_measured_incident()))
         )
 
 
