@@ -4,9 +4,7 @@ Proposing is policy, and policy has no lifetime: which action answers which
 cause is a fact about Argus, not about the process it is running in. So a
 strategy is built here, at import, and carries nothing that has to be reached
 over a network. Performing an action is the other half and is not here - that
-is I/O, it already has its seam in the Orchestrator's `Collaborators`, and a
-registry built to dispatch between one member would be the second action type's
-machinery bought before the second action type.
+is I/O, and it is each kind's own, chosen in `mitigation.kinds.choosing`.
 
 One question is asked of a strategy: `propose_action` holds a cause and asks
 what to do about it. Whether Argus may then take that action unasked is a
@@ -443,10 +441,8 @@ class DiscardCacheEntriesStrategy:
 
     So this is the one strategy that reads `stale_entry_keys`, and where there are
     none it refuses: the mode is right and the evidence did not say what to act on.
-    A discard of nothing
-    would reach the store, be refused by it, and be reported as a store that could
-    not be reached - which would narrow the walk away from every action on a store
-    that is perfectly well.
+    A discard of nothing would be refused by the write tier, with nothing asked of the
+    store.
     """
 
     def propose(self,

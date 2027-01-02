@@ -270,8 +270,8 @@ def the_attempt_recorded(attempt: AttemptFor,
         # The candidate this attempt is about, named while it is still in hand.
         # Recovering it later means matching the flag the action and the
         # hypothesis happen to share, which the walk makes unambiguous only by
-        # refusing to act on one subject twice - a rule about not retrying a
-        # move, not about identity.
+        # refusing to take one action on one subject twice - a rule about not
+        # retrying a move, not about identity.
         hypothesis_id=hypothesis.id,
         outcome=outcome,
         undo_descriptor=result.undo_descriptor,

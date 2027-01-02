@@ -231,9 +231,11 @@ class ReadTier:
         naming a guess - and a diff against a guessed base describes the wrong change
         in the shape a right one has.
 
-        A revision no deployment has, a deployment with nothing before it, and a
-        deployment that changed nothing all come back as answers, because each is a
-        fact about the deployment history and each calls for something different.
+        A revision no deployment has, a deployment of the settings alone, a
+        deployment with nothing before it, a service Argus was given no repository
+        for, two revisions not known as commits of one repository, and a deployment
+        that changed nothing all come back as answers, because each is a fact rather
+        than a failure to read one and each calls for something different.
         Raises when the repository could not be compared: "it changed nothing" rules a
         deployment out as a cause, and an outage is not evidence for that.
         """
