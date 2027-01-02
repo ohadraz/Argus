@@ -661,7 +661,10 @@ def _what_was_considered(considered: list[Hypothesis],
 
 
 def _a_candidate(hypothesis: Hypothesis, action: TakenAction | None) -> CandidateRecord:
-    """One candidate as recorded, with how far its action got - where it had one."""
+    """One candidate as recorded, with how far its action got and the revision it took
+    away - where it had one."""
+    experiment = the_experiment_recorded(action) if action is not None else None
+
     return CandidateRecord(summary=hypothesis.summary,
                            failure_mode=hypothesis.failure_mode,
                            confidence=hypothesis.confidence,
@@ -670,6 +673,7 @@ def _a_candidate(hypothesis: Hypothesis, action: TakenAction | None) -> Candidat
                            to_state=hypothesis.to_state,
                            tested=hypothesis.tested,
                            result=hypothesis.result,
+                           took_away=experiment.took_away if experiment is not None else None,
                            progress=action.progress if action is not None else None,
                            verdict_recorded=action is not None and action.outcome is not None,
                            faulting_service=hypothesis.faulting_service)

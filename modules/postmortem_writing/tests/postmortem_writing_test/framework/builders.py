@@ -467,10 +467,12 @@ def a_candidate(summary: str,
                 result: str | None = None,
                 confidence: float | None = 0.8,
                 failure_mode: str = "feature-flag-toggle",
-                faulting_service: str | None = None) -> CandidateRecord:
+                faulting_service: str | None = None,
+                took_away: str | None = None) -> CandidateRecord:
     """One candidate the investigation ranked - never tried, unless a test
-    says what became of it, and blaming no other service, unless a test
-    names the one it blames."""
+    says what became of it, blaming no other service, unless a test names the
+    one it blames, and with no deployment rolled back for it, unless a test
+    names the revision that was."""
     return CandidateRecord(summary=summary,
                            failure_mode=failure_mode,
                            confidence=confidence,
@@ -479,6 +481,7 @@ def a_candidate(summary: str,
                            to_state=to_state,
                            tested=tested,
                            result=result,
+                           took_away=took_away,
                            faulting_service=faulting_service)
 
 

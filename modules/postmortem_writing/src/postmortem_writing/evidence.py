@@ -49,6 +49,9 @@ class CandidateRecord(BaseModel):
     to_state: str | None
     tested: bool
     result: str | None
+    # The revision that the rollback testing it took away, as its row holds it - `None`
+    # where no rollback did, or the row does not say.
+    took_away: str | None
     # How far Argus's action to test it got - `None` where none was claimed. A
     # test a person's ending stopped leaves `tested` false, since nothing was
     # measured, and without this the candidate reads as never tried.

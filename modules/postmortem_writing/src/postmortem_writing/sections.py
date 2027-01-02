@@ -304,6 +304,9 @@ def _the_rule_series_before_the_alert(measured: Measurements) -> RuleSeriesBefor
 def trigger_of(evidence: IncidentEvidence) -> Trigger | None:
     """The change the confirmed candidate blamed, dated where a change was read.
 
+    The deploy its rollback took away, where that one is of what it blames
+    (`_the_one_rolled_back`), whenever it was made. Otherwise:
+
     The latest change to that subject by the end of the onset, because a flag
     toggled last week and again this morning was triggered this morning, and one
     somebody switched back since was not triggered by that. The latest of all
@@ -352,9 +355,10 @@ def trigger_of(evidence: IncidentEvidence) -> Trigger | None:
                       if change in named
                       and (change.kind is not ChangeKind.DEPLOY or change in put_out
                            or _changed_the_settings_alone(change, evidence))]
-    found = max(_of_the_kind_it_says(_by_the_onset(to_the_subject, evidence) or to_the_subject,
-                                     blamed.from_state, blamed.to_state),
-                key=lambda each: each[1].occurred_at, default=None)
+    found = _the_one_rolled_back(to_the_subject, blamed) or max(
+        _of_the_kind_it_says(_by_the_onset(to_the_subject, evidence) or to_the_subject,
+                             blamed.from_state, blamed.to_state),
+        key=lambda each: each[1].occurred_at, default=None)
     latest = found[1] if found is not None else None
 
     carrier = _the_deploy_that_carried(blamed, evidence) if latest is None else None
@@ -518,11 +522,30 @@ def _the_deploy_that_carried(blamed: CandidateRecord,
     deploy changed (`change_attribution`), among those made by the end of the
     onset (`_by_the_onset`) - a change made after the incident began did not
     begin it. Two such deploys and the diffs cannot say which, and a trigger
-    credited to either would be a guess said as a finding.
+    credited to either would be a guess said as a finding. A confirmed rollback
+    of one of them does say which (`_the_one_rolled_back`).
     """
-    carriers = _by_the_onset(_the_deploys_that_carried(blamed, evidence), evidence)
+    carriers = _the_deploys_that_carried(blamed, evidence)
+    by_the_onset = _by_the_onset(carriers, evidence)
 
-    return carriers[0] if len(carriers) == 1 else None
+    return _the_one_rolled_back(carriers, blamed) or (
+        by_the_onset[0] if len(by_the_onset) == 1 else None)
+
+
+def _the_one_rolled_back(changes: list[tuple[int, ChangeEvent]],
+                         blamed: CandidateRecord) -> tuple[int, ChangeEvent] | None:
+    """The latest of `changes` that put out the revision a confirmed rollback took away,
+    or `None` where none did.
+
+    The service came back as that deploy was taken away, which outweighs the minute it was
+    made in: where a deploy stopped the metrics, the onset is their last reading, and the
+    deploy can be recorded after it."""
+    if blamed.result != Verdict.CONFIRMED or blamed.took_away is None:
+        return None
+
+    return next((each for each in reversed(changes)
+                 if each[1].kind is ChangeKind.DEPLOY
+                 and each[1].reference == blamed.took_away), None)
 
 
 def _the_deploys_that_carried(blamed: CandidateRecord,

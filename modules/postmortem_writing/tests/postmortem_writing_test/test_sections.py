@@ -1921,6 +1921,81 @@ def test_a_file_two_deploys_changed_with_no_onset_names_both_and_no_moment() -> 
 
 
 @pytest.mark.unit
+@pytest.mark.parametrize("minutes_from_the_onset", [-1, 4], ids=[
+    "by-the-onset", "after-the-metrics-stopped"])
+@pytest.mark.parametrize("some_earlier_deploys", [0, 1], ids=[
+    "alone", "after-an-earlier-one-to-the-same-file"])
+def test_the_deploy_whose_rollback_was_confirmed_is_the_one_that_set_it_off(
+        minutes_from_the_onset: int, some_earlier_deploys: int) -> None:
+    # The service came back as it was taken away, which no diff and no minute says so
+    # well: metrics that a deploy stopped are dated from their last reading, before it.
+    Scenario() \
+        .given(
+            the_deploy := to_iso(ONSET + timedelta(minutes=minutes_from_the_onset)),
+            evidence := an_evidence_bundle(
+                onset_at=ONSET,
+                candidates=[a_candidate("dont care", subject=SOME_FILE, tested=True,
+                                        result=Verdict.CONFIRMED, took_away=SOME_REVISION)],
+                changes=[*[_a_deploy_of(SOME_EARLIER_REVISION,
+                                        at=to_iso(ONSET - timedelta(days=1)))]
+                         * some_earlier_deploys,
+                         _a_deploy_of(SOME_REVISION, at=the_deploy)],
+                deployment_changes=[_what_the_deploy_of(SOME_EARLIER_REVISION, _A_CHANGE),
+                                    _what_the_deploy_of(SOME_REVISION, _A_CHANGE)])
+        ) \
+        .when(
+            lambda: (getattr(trigger_of(evidence), "changed_at", None),
+                     getattr(trigger_of(evidence), "carried_by", None),
+                     why_no_trigger(evidence))
+        ) \
+        .then(
+            the_answer_was((parse_iso(the_deploy), f"P{some_earlier_deploys + 1}", None))
+        )
+
+
+@pytest.mark.unit
+def test_of_two_deploys_a_cause_names_the_one_rolled_back_set_it_off() -> None:
+    Scenario() \
+        .given(
+            the_deploy := to_iso(ONSET + timedelta(minutes=4)),
+            evidence := an_evidence_bundle(
+                onset_at=ONSET,
+                candidates=[a_candidate("dont care", subject=SOME_REVISION, tested=True,
+                                        result=Verdict.CONFIRMED, took_away=SOME_REVISION)],
+                changes=[_a_deploy_of(SOME_REVISION, at=to_iso(ONSET - timedelta(days=2))),
+                         _a_deploy_of(SOME_EARLIER_REVISION,
+                                      at=to_iso(ONSET - timedelta(days=1))),
+                         _a_deploy_of(SOME_REVISION, at=the_deploy)])
+        ) \
+        .when(
+            lambda: (getattr(trigger_of(evidence), "changed_at", None),
+                     getattr(trigger_of(evidence), "dated_by", None))
+        ) \
+        .then(
+            the_answer_was((parse_iso(the_deploy), "P3"))
+        )
+
+
+@pytest.mark.unit
+def test_a_rollback_never_confirmed_says_nothing_of_which_deploy_set_it_off() -> None:
+    Scenario() \
+        .given(
+            evidence := an_evidence_bundle(
+                onset_at=ONSET,
+                candidates=[a_candidate("dont care", subject=SOME_FILE,
+                                        took_away=SOME_REVISION)],
+                changes=[_a_deploy_of(SOME_REVISION, at=to_iso(ONSET + timedelta(minutes=4)))],
+                deployment_changes=[_what_the_deploy_of(SOME_REVISION, _A_CHANGE)])
+        ) \
+        .when(
+            lambda: trigger_of(evidence)
+        ) \
+        .then(
+            the_answer_was(None)
+        )
+
+
+@pytest.mark.unit
 def test_a_file_changed_only_after_the_onset_names_the_deploys_that_changed_it() -> None:
     # A change made after the incident began did not begin it - but it is
     # tied to the cause, and the reader is owed which one it was.

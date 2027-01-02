@@ -98,12 +98,21 @@ from what was read or went unread, or from what it blames where that is the
 reason. Otherwise Trigger SHALL say no trigger was
 established. A revision synced again while it ran SHALL count once, and is dated by
 the deployment that put it out: the sync after it changed nothing.
+Where a confirmed rollback took away a deploy that made what the candidate
+blames, Trigger SHALL name that deploy, whenever it was made and whichever
+others made it too.
 
 #### Scenario: The blamed revision was synced again before the onset
 - **GIVEN** a confirmed candidate blaming a revision, or a file its diff changed, and
   that revision deployed by one person and synced again by another, both before the onset
 - **WHEN** the postmortem is written
 - **THEN** Trigger is dated by the first of the two, and names who made it
+
+#### Scenario: A confirmed rollback says which deploy it was
+- **GIVEN** a confirmed candidate blaming a file that two deploys changed, one
+  before the onset and one after it, and a rollback that took the second away
+- **WHEN** the postmortem is written
+- **THEN** Trigger names the second
 
 #### Scenario: A confirmed flag change
 - **GIVEN** a confirmed candidate blaming a flag that went from off to on

@@ -315,7 +315,8 @@ def test_a_candidate_carries_what_it_blamed_and_what_became_of_it() -> None:
                 from_state="off",
                 to_state="on",
                 tested=True,
-                result=Verdict.CONFIRMED
+                result=Verdict.CONFIRMED,
+                took_away=None
             )])
         )
 
@@ -1748,6 +1749,27 @@ def test_the_evidence_says_when_argus_first_posted_where_people_could_read_it() 
         ) \
         .then(
             _told_in_its_thread(the_recorded_thread, THE_CHAT_PLATFORM)
+        )
+
+
+@pytest.mark.unit
+def test_a_candidate_says_which_revision_the_rollback_testing_it_took_away() -> None:
+    Scenario() \
+        .given(
+            a_rollback := _an_action_taken(
+                ROLL_BACK_DEPLOYMENT, Verdict.CONFIRMED, A_ROLLBACK_THAT_SUSPENDED_SYNC,
+                subject=A_ROLLBACK_THAT_SUSPENDED_SYNC.service),
+            an_incident := an_ended_incident(
+                candidates=[a_rollback.candidate, _a_candidate("an untried cause", confidence=0.1)],
+                actions=[a_rollback.action]
+            )
+        ) \
+        .when(
+            lambda: [candidate.took_away for candidate in
+                     gather_evidence(DONT_CARE_INCIDENT_ID, an_incident).candidates]
+        ) \
+        .then(
+            the_answer_was([A_ROLLBACK_THAT_SUSPENDED_SYNC.was_on.revision, None])
         )
 
 
