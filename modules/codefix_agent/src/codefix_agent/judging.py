@@ -65,6 +65,7 @@ from agent_runtime import (
     the_claims_flagged,
 )
 from conversation_contract import ThreadMessage
+from core import said_in_its_words
 from core.replay import Recorder
 
 from codefix_agent.opening import a_lead_as_handed
@@ -259,7 +260,7 @@ def claims_flagged_in_the_explanation(converse: Conversation,
         flagged = the_claims_flagged(converse, asked, within=within)
     except JudgeDidNotAnswer as failure:
         logger.log(logging.ERROR if failure.rejected else logging.WARNING, DID_NOT_ANSWER,
-                   extra={"failure": str(failure)})
+                   extra={"failure": said_in_its_words(failure)})
         return None
 
     return [flag for flag in flagged if is_quoted_in(flag.quote, explanation)]

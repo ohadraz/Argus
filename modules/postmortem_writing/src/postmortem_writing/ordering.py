@@ -33,6 +33,7 @@ from agent_runtime import (
     Turn,
     the_call,
 )
+from core import said_in_its_words
 
 from postmortem_writing.answer import SubmittedStep
 
@@ -84,10 +85,12 @@ def put_in_order(llm: LLMClient, chain: Sequence[SubmittedStep]) -> list[Submitt
     try:
         answered = llm.converse(ordering_asked(chain), [ORDER_CHAIN])
     except (ModelDidNotAnswer, ModelUnavailable) as unanswered:
-        logger.warning("causal chain left unordered", extra={"failure": str(unanswered)})
+        logger.warning("causal chain left unordered",
+                       extra={"failure": said_in_its_words(unanswered)})
         return list(chain)
     except RequestRejected as rejected:
-        logger.error("causal chain left unordered", extra={"failure": str(rejected)})
+        logger.error("causal chain left unordered",
+                     extra={"failure": said_in_its_words(rejected)})
         return list(chain)
 
     return in_its_order(chain, answered)

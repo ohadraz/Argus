@@ -25,6 +25,7 @@ from http import HTTPStatus
 from json import JSONDecodeError
 from typing import Final
 
+from core import said_in_its_words
 from core.vector_store import (
     Condition,
     Equals,
@@ -198,13 +199,13 @@ def failures_translated() -> Iterator[None]:
     try:
         yield
     except (ResponseHandlingException, *AN_ANSWER_THAT_IS_NO_JSON) as failure:
-        raise VectorStoreUnreachable(str(failure)) from failure
+        raise VectorStoreUnreachable(said_in_its_words(failure)) from failure
     except QdrantException as failure:
-        raise VectorStoreUnavailable(str(failure)) from failure
+        raise VectorStoreUnavailable(said_in_its_words(failure)) from failure
     except UnexpectedResponse as failure:
         status = failure.status_code or 0
 
         if status >= THE_STORE_FAILED or status == TOO_MANY_REQUESTS:
-            raise VectorStoreUnavailable(str(failure)) from failure
+            raise VectorStoreUnavailable(said_in_its_words(failure)) from failure
 
-        raise VectorQueryRefused(str(failure)) from failure
+        raise VectorQueryRefused(said_in_its_words(failure)) from failure

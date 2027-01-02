@@ -21,7 +21,7 @@ from datetime import datetime
 from decimal import Decimal
 from typing import Any, Final
 
-from core import UNREADABLE, said_with_its_type, text_under
+from core import UNREADABLE, said_in_its_words, said_with_its_type, text_under
 from stripe import HTTPClient, RequestsClient, StripeClient, StripeError
 
 from revenue_source.port import Charge, RevenueSourceUnavailable
@@ -224,7 +224,7 @@ def _drawn_from(client: StripeClient,
                     yield _a_charge_read_from(reported)
         except StripeError as error:
             raise RevenueSourceUnavailable(
-                f"the payment provider could not be read: {error}"
+                f"the payment provider could not be read: {said_in_its_words(error)}"
             ) from error
 
 

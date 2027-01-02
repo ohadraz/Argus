@@ -27,7 +27,13 @@ from http import HTTPStatus
 from typing import Any, Final
 
 import httpx2
-from core import UNREADABLE, parse_iso, said_with_its_type, where_out_of_shape
+from core import (
+    UNREADABLE,
+    parse_iso,
+    said_in_its_words,
+    said_with_its_type,
+    where_out_of_shape,
+)
 from core.models import Lifespan
 from pagerduty import Error as PagerDutyError
 from pagerduty import RestApiV2Client, UrlError
@@ -280,7 +286,7 @@ def keys_of(incident_id: str,
             ]
     except PagerDutyError as error:
         raise OnCallPlatformUnavailable(
-            f"the on-call provider could not be read: {error}"
+            f"the on-call provider could not be read: {said_in_its_words(error)}"
         ) from error
 
 
@@ -322,7 +328,7 @@ def _incidents_under(key: str, client: RestApiV2Client) -> list[PagedIncident]:
             return [_as_paged(_ListedIncident.model_validate(each)) for each in listed]
     except PagerDutyError as error:
         raise OnCallPlatformUnavailable(
-            f"the on-call provider could not be read: {error}"
+            f"the on-call provider could not be read: {said_in_its_words(error)}"
         ) from error
 
 
@@ -471,7 +477,7 @@ def _read(client: RestApiV2Client, path: str, **request: Any) -> Any:
         return client.rget(path, **request)
     except PagerDutyError as error:
         raise OnCallPlatformUnavailable(
-            f"the on-call provider could not be read: {error}"
+            f"the on-call provider could not be read: {said_in_its_words(error)}"
         ) from error
 
 
@@ -543,7 +549,7 @@ def _acknowledgements_of(incident_id: str, client: RestApiV2Client) -> list[Ackn
             ]
     except PagerDutyError as error:
         raise OnCallPlatformUnavailable(
-            f"the on-call provider could not be read: {error}"
+            f"the on-call provider could not be read: {said_in_its_words(error)}"
         ) from error
 
 

@@ -19,6 +19,7 @@ from collections.abc import Mapping
 from http.client import HTTPException
 from typing import Any, Final
 
+from core import said_in_its_words
 from slack_sdk import WebClient
 from slack_sdk.errors import SlackApiError
 
@@ -238,7 +239,7 @@ def post_message(channel: str,
         # message, so the message is worth sending again.
         logger.warning("slack could not be reached", exc_info=True, extra={"channel": channel})
 
-        return Posted(None, refusal=str(unreachable), worth_another_go=True)
+        return Posted(None, refusal=said_in_its_words(unreachable), worth_another_go=True)
 
     said: str | None = answered.get(_TS_FIELD)
 
@@ -266,7 +267,7 @@ def update_message(channel: str,
     except NOT_ANSWERED as unreachable:
         logger.warning("slack could not be reached", exc_info=True, extra={"channel": channel})
 
-        return Posted(None, refusal=str(unreachable), worth_another_go=True)
+        return Posted(None, refusal=said_in_its_words(unreachable), worth_another_go=True)
 
     said: str | None = answered.get(_TS_FIELD)
 

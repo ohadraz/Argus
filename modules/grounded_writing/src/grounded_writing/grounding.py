@@ -49,6 +49,7 @@ from agent_runtime import (
     is_quoted_in,
     the_claims_flagged,
 )
+from core import said_in_its_words
 
 logger = logging.getLogger(__name__)
 
@@ -179,7 +180,7 @@ def flags_on(judge: LLMClient,
         flagged = the_claims_flagged(judge.converse, _asked(record, answer, scope))
     except JudgeDidNotAnswer as failure:
         logger.log(logging.ERROR if failure.rejected else logging.WARNING, DID_NOT_ANSWER,
-                   extra={"failure": str(failure)})
+                   extra={"failure": said_in_its_words(failure)})
         return None
 
     return [kept for flag in flagged

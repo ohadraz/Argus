@@ -17,6 +17,7 @@ from collections.abc import Generator, Iterator, Sequence
 from contextlib import contextmanager
 from typing import Final
 
+from core import said_in_its_words
 from core.vector_store import (
     Condition,
     Held,
@@ -221,11 +222,11 @@ def _unreadable_answers_translated() -> Iterator[None]:
             yield
         except ResponseHandlingException as failure:
             if isinstance(failure.source, ValueError):
-                raise VectorStoreUnreadable(str(failure)) from failure
+                raise VectorStoreUnreadable(said_in_its_words(failure)) from failure
 
             raise
         except AN_ANSWER_THAT_IS_NO_JSON as failure:
-            raise VectorStoreUnreadable(str(failure)) from failure
+            raise VectorStoreUnreadable(said_in_its_words(failure)) from failure
 
 
 @contextmanager

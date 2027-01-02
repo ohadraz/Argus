@@ -19,6 +19,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Final
 
+from core import said_in_its_words
 from core.embedding import Embedder, Fits
 
 from embedding_fastembed.failures import ModelNotFetched
@@ -83,7 +84,7 @@ def load(model_name: str, *, fetch: Callable[[str], None] = _fetch) -> None:
         fetch(model_name)
     except Exception as error:
         raise ModelNotFetched(
-            f"could not download the embedding model [{model_name}]: {error}"
+            f"could not download the embedding model [{model_name}]: {said_in_its_words(error)}"
         ) from error
 
     _the_model(model_name)

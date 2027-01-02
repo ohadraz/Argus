@@ -19,6 +19,8 @@ from __future__ import annotations
 import re
 from typing import Final
 
+from core import said_in_its_words
+
 from agent_runtime.calls import the_call
 from agent_runtime.client import Conversation, ModelDidNotAnswer, ModelUnavailable, RequestRejected
 from agent_runtime.flagged_claim import FlaggedClaim
@@ -127,7 +129,7 @@ def the_claims_flagged(converse: Conversation,
         turn = converse(asked, [JUDGE_CLAIMS], within=within)
     except (ModelDidNotAnswer, ModelUnavailable, RequestRejected) as failure:
         raise JudgeDidNotAnswer(
-            str(failure), rejected=isinstance(failure, RequestRejected)
+            said_in_its_words(failure), rejected=isinstance(failure, RequestRejected)
         ) from failure
 
     call = the_call(turn, JUDGE_TOOL_NAME)

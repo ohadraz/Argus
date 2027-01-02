@@ -36,6 +36,7 @@ import logging
 from collections.abc import Callable
 from enum import Enum, auto
 
+from core import said_in_its_words
 from mitigation_contract import PlatformUndo
 
 from deployment_platform.argocd.logged import whose_it_is
@@ -114,7 +115,7 @@ def suspend_where_it_is_to_be(service: str,
         platform.suspend_sync(service, mark)
     except DeploymentPlatformError as error:
         raise refusing(
-            f"could not suspend the sync of [{service}]: {error}", error
+            f"could not suspend the sync of [{service}]: {said_in_its_words(error)}", error
         ) from error
 
 
