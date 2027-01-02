@@ -107,15 +107,15 @@ LONGER_THAN_ANY_CHANGE: Final = A_CHANGE_TAKES_AT_MOST + timedelta(minutes=4)
 # Every other change is usually over within this wait, so one asked of another
 # process is waited out and made: that redo is crash-resume's to answer, not
 # this.
-LONGER_THAN_ANY_CLAIM: Final = "5s"
+LONGER_THAN_ANY_CLAIM: Final = timedelta(seconds=5)
 
-# How long, in seconds, a change waits for the database to take its connection
+# How long a change waits for the database to take its connection
 # at each address its host resolves to, each tried in turn, before it is
 # refused as one whose run could not be asked after. The database is beside
 # the tier and answers in milliseconds; this bounds one that does not, which
 # would otherwise hold the change - and every call for its run queued behind
 # it - for as long as the network takes to give up.
-LONGER_THAN_ANY_CONNECT: Final = 5
+LONGER_THAN_ANY_CONNECT: Final = timedelta(seconds=5)
 
 
 class FencedMCPServer(TracedMCPServer):
@@ -257,15 +257,15 @@ class FencedMCPServer(TracedMCPServer):
 
 
 def _said_as_postgres_says_it(wait: timedelta) -> str:
-    """A duration as a Postgres setting takes one, in whole seconds."""
-    return f"{int(wait.total_seconds())}s"
+    """A duration as a Postgres setting takes one, in whole milliseconds."""
+    return f"{wait // timedelta(milliseconds=1)}ms"
 
 
 @contextmanager
 def holds_in_the_database(
     settings: DatabaseSettings,
-    wait: str = LONGER_THAN_ANY_CLAIM,
-    idle: str = _said_as_postgres_says_it(LONGER_THAN_ANY_CHANGE),
+    wait: timedelta = LONGER_THAN_ANY_CLAIM,
+    idle: timedelta = LONGER_THAN_ANY_CHANGE,
     required: Callable[[DatabaseSettings], None] = require_schema_at
 ) -> Generator[HoldForAChange]:
     """The run asked after and kept on a connection of the change's own.
@@ -274,8 +274,8 @@ def holds_in_the_database(
     so the connection commits each statement as it is said and holds nothing
     the event log would wait behind. The database closes it if nothing is said
     on it for `idle`, which lets the run go, and a run already held is waited
-    for no longer than `wait` - both said as Postgres says a duration, and
-    both the tier's own bounds unless a caller has reason to say shorter ones.
+    for no longer than `wait` - both the tier's own bounds unless a caller has
+    reason to say shorter ones.
     The connection is waited for no longer than `LONGER_THAN_ANY_CONNECT` at
     each address the database's host resolves to, and a database that takes
     longer at every one is a run that could not be asked after.
@@ -298,8 +298,9 @@ def holds_in_the_database(
         with (
             connect(settings, connection={
                 "autocommit": True,
-                "connect_timeout": LONGER_THAN_ANY_CONNECT,
-                "options": f"-c idle_session_timeout={idle} -c lock_timeout={wait}"
+                "connect_timeout": LONGER_THAN_ANY_CONNECT // timedelta(seconds=1),
+                "options": f"-c idle_session_timeout={_said_as_postgres_says_it(idle)} "
+                           f"-c lock_timeout={_said_as_postgres_says_it(wait)}"
             }) as conn,
             run_queue_on(conn).hold_for_a_change(held) as still_held
         ):

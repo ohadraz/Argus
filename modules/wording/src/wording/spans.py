@@ -20,14 +20,13 @@ def said_as_a_span(span: timedelta) -> str:
     Exact to the second, like every instant the model reads: what it is given
     is the measurement, not a rounding of it.
     """
-    seconds = span // timedelta(seconds=1)
-
-    if seconds < 1:
+    if span < timedelta(seconds=1):
         return "less than a second"
 
-    days, seconds = divmod(seconds, 24 * 60 * 60)
-    hours, seconds = divmod(seconds, 60 * 60)
-    minutes, seconds = divmod(seconds, 60)
+    days, left = divmod(span, timedelta(days=1))
+    hours, left = divmod(left, timedelta(hours=1))
+    minutes, left = divmod(left, timedelta(minutes=1))
+    seconds = left // timedelta(seconds=1)
 
     return " ".join(f"{count} {unit}{'s' if count != 1 else ''}"
                     for count, unit in ((days, "day"), (hours, "hour"),

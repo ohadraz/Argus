@@ -165,7 +165,7 @@ def test_a_second_change_for_a_run_the_tier_holds_is_refused_once_the_tiers_wait
         connect_from_env() as conn,
         holds_in_the_database(
             DatabaseSettings(),
-            wait=_said_as_postgres_says_it(A_MOMENT_FOR_A_CHANGE_TO_WAIT)
+            wait=A_MOMENT_FOR_A_CHANGE_TO_WAIT
         ) as hold_for_a_change,
         ExitStack() as the_change
     ):
@@ -197,7 +197,7 @@ def test_a_run_held_on_a_connection_gone_idle_past_the_tiers_bound_is_let_go() -
         connect_from_env() as conn,
         holds_in_the_database(
             DatabaseSettings(),
-            idle=_said_as_postgres_says_it(A_MOMENT_TO_SIT_IDLE)
+            idle=A_MOMENT_TO_SIT_IDLE
         ) as hold_for_a_change,
         ExitStack() as the_change
     ):
@@ -258,11 +258,6 @@ def _the_run_was_left_as_it_was(as_it_was: Kept[Run | None]) -> Assertion[Any]:
         return True
 
     return assertion
-
-
-def _said_as_postgres_says_it(wait: timedelta) -> str:
-    """A duration as a Postgres setting takes it, in milliseconds."""
-    return f"{int(wait.total_seconds() * 1000)}ms"
 
 
 def _a_second_hold_entered(hold_for_a_change: HoldForAChange,

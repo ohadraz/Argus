@@ -19,9 +19,14 @@ from mitigation.tier_ports import MetricsFetcher, RuleReader
 
 logger = logging.getLogger(__name__)
 
-# How many minutes late the newest one may be and the service still be reporting: the one
-# due as the read was made may not have been written yet.
+# How far back, in minutes, the newest one may begin and the service still be reporting,
+# beside the source's own lag. The minute the read is made in is not over, so it is never
+# there to read.
+_THE_MINUTE_NOT_OVER: Final = 1
+# The one due as the read was made may not have been written yet.
 _A_MINUTE_ON_ITS_WAY: Final = 1
+# A minute is dated by where it begins, and the read is made some way into one.
+_THE_PART_OF_A_MINUTE_GONE: Final = 1
 
 
 def the_rule_that_judges(alert: Alert) -> str | None:
@@ -57,7 +62,8 @@ def has_come_back(alert: Alert,
     try:
         buckets = fetch_metrics(service=alert.service, rule=rule)
         oldest_that_will_do = now() - timedelta(
-            minutes=1 + reporting_lag_minutes + _A_MINUTE_ON_ITS_WAY + 1
+            minutes=(_THE_MINUTE_NOT_OVER + reporting_lag_minutes + _A_MINUTE_ON_ITS_WAY
+                     + _THE_PART_OF_A_MINUTE_GONE)
         )
 
         if (find_recovery(buckets, thresholds, since=onset.minute) is None

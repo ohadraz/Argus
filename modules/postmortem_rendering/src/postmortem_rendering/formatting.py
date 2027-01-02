@@ -31,14 +31,13 @@ def as_span(span: timedelta) -> str:
     a sentence has to be the same second in both, and a second not yet over is
     not one to claim.
     """
-    seconds = span // timedelta(seconds=1)
-
-    if seconds < 1:
+    if span < timedelta(seconds=1):
         return "less than a second"
 
-    days, seconds = divmod(seconds, 86400)
-    hours, seconds = divmod(seconds, 3600)
-    minutes, seconds = divmod(seconds, 60)
+    days, left = divmod(span, timedelta(days=1))
+    hours, left = divmod(left, timedelta(hours=1))
+    minutes, left = divmod(left, timedelta(minutes=1))
+    seconds = left // timedelta(seconds=1)
 
     if days:
         return f"{days}d {hours}h {minutes}m {seconds}s"
