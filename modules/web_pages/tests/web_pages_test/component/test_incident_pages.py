@@ -57,6 +57,7 @@ from mitigation_contract import (
     ActionType,
     Claimed,
     FlagUndo,
+    Outcome,
     Refusal,
     Undone,
     Verdict,
@@ -4210,16 +4211,14 @@ def _an_attempt_taken_for(conn: psycopg.Connection,
     )
     assert isinstance(claimed, Claimed), f"Expected the action claimed, got {claimed!r}."
     taken_actions.complete(
-        conn,
-        incident_id,
-        hypothesis_id=hypothesis_id,
-        outcome=outcome,
-        undo_descriptor=(FlagUndo(flag=DONT_CARE_SUBJECT, was_enabled=True) if performed
-                         else None),
-        performed=performed,
-        left_behind_known=True,
-        undone=undone,
-        reconciliation_put_back=None
+        conn, incident_id, hypothesis_id=hypothesis_id,
+        settled=Outcome(
+            verdict=outcome, detail="dont-care-detail", judged=False,
+            undo_descriptor=FlagUndo(flag=DONT_CARE_SUBJECT, was_enabled=True) if performed
+                         else None,
+            performed=performed, left_behind_known=True, undone=undone,
+            reconciliation_put_back=None
+        )
     )
 
 

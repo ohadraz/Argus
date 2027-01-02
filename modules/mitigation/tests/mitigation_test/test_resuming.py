@@ -2028,7 +2028,9 @@ def test_a_claimed_change_found_changed_since_is_recorded_as_the_live_write_s_re
     an_action = an_action_with_an_undo_descriptor()
     the_changed_since_outcome = Outcome(
         verdict=Verdict.ESCALATED, detail="dont care", left_behind_known=True,
-        undo_descriptor=THE_WAY_BACK_THE_ROW_KEPT, performed=True, judged=False)
+        undo_descriptor=THE_WAY_BACK_THE_ROW_KEPT, performed=True, judged=False,
+        undone=None,
+        reconciliation_put_back=None)
 
     Scenario() \
         .given(
@@ -2546,7 +2548,7 @@ def _never_recorded_untaken(ledger: MagicMock) -> Assertion[AttemptAnswer]:
     """No settlement of the row says the change was not performed."""
     def assertion(dont_care_answer: AttemptAnswer) -> bool:
         untaken = [call.kwargs for call in ledger.settle.call_args_list
-                   if call.kwargs.get("performed") is False]
+                   if not call.kwargs["settled"].performed]
 
         if untaken:
             raise AssertionError(

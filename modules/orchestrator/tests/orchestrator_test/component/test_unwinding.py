@@ -21,6 +21,7 @@ from incident_record.repository import events, hypotheses, incidents, taken_acti
 from mitigation_contract import (
     REVERT_FEATURE_FLAG,
     FlagUndo,
+    Outcome,
     TakenAction,
     Undone,
     UnreadableAction,
@@ -180,15 +181,12 @@ def _a_change_a_withdrawn_walk_left() -> tuple[str, str]:
             planned=None
         )
         taken_actions.complete(
-            conn,
-            incident_id,
-            hypothesis_id=candidate.id,
-            outcome=Verdict.STOPPED,
-            undo_descriptor=FlagUndo(flag=SOME_FLAG, was_enabled=True),
-            performed=True,
-            left_behind_known=True,
-            undone=None,
-            reconciliation_put_back=None
+            conn, incident_id, hypothesis_id=candidate.id,
+            settled=Outcome(
+                verdict=Verdict.STOPPED, detail="dont-care-detail", judged=False,
+                undo_descriptor=FlagUndo(flag=SOME_FLAG, was_enabled=True), performed=True,
+                left_behind_known=True, undone=None, reconciliation_put_back=None
+            )
         )
 
         return incident_id, taken_actions.get_by_incident(conn, incident_id)[0].id

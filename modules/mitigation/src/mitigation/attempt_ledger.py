@@ -20,10 +20,9 @@ from mitigation_contract import (
     CandidateResult,
     ClaimAnswer,
     ClaimedAction,
+    Outcome,
     Planned,
     UndoDescriptor,
-    Undone,
-    Verdict,
 )
 
 
@@ -133,18 +132,13 @@ class AttemptLedger(Protocol):
     def settle(self,
                incident_id: str,
                hypothesis_id: str,
-               outcome: Verdict,
-               undo_descriptor: UndoDescriptor | None,
-               narrating: VerdictReached,
+               settled: Outcome,
                *,
-               performed: bool,
-               left_behind_known: bool,
-               undone: Undone | None,
-               reconciliation_put_back: bool | None,
+               narrating: VerdictReached,
                learnt: CandidateResult | None,
                untold: ActionTaken | None) -> None:
-        """Records what came of an action already claimed, and what its candidate
-        learnt of it, and says so.
+        """Records what came of an action already claimed, as its attempt `settled`
+        it, and what its candidate learnt of it, and says so.
 
         `narrating` because the verdict and the line reporting it are one fact,
         and two writes of one fact can end up disagreeing about it: the verdict
@@ -160,14 +154,6 @@ class AttemptLedger(Protocol):
         keep, said before the verdict's - `None` where the account has it, or
         there was no change. As the verdict's own line, one that cannot be
         written costs the settlement nothing.
-
-        `left_behind_known` is whether the descriptor is the whole of what the
-        attempt left behind. `undone` is what the attempt's own putting back
-        did, `None` where it attempted none, and `reconciliation_put_back`
-        whether that left the reconciliation Argus suspended as Argus found it -
-        `None` where nobody answered. None of them is defaulted, for the reason
-        `Outcome`'s are not: a settlement that forgot one would say something
-        nobody decided.
         """
         ...
 

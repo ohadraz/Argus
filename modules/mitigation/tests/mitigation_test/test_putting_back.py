@@ -312,7 +312,8 @@ def _the_claim_settled_as(undone: Undone) -> ClaimedAction:
 def _an_outcome(verdict: Verdict, undone: Undone | None) -> Outcome:
     return Outcome(verdict=verdict, detail="dont care", because=SOME_FINDING,
                    undo_descriptor=A_FLAG_PUT_BACK, judged=True, performed=True,
-                   left_behind_known=True, undone=undone)
+                   left_behind_known=True, undone=undone,
+                   reconciliation_put_back=None)
 
 
 def _nothing_to_plan(*_: object, **__: object) -> None:
@@ -350,8 +351,8 @@ def _the_row_was_settled_as(an_attempt: _AnAttempt,
                             outcome: Verdict,
                             undone: Undone) -> Assertion[object]:
     def check(_: object) -> bool:
-        settled = _a_mock(an_attempt.attempts.ledger).settle.call_args.kwargs
-        got = (settled["outcome"], settled["undone"])
+        settled = _a_mock(an_attempt.attempts.ledger).settle.call_args.kwargs["settled"]
+        got = (settled.verdict, settled.undone)
 
         if got != (outcome, undone):
             raise AssertionError(f"Expected the row settled as [{outcome}] and [{undone}], "

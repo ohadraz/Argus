@@ -124,6 +124,7 @@ from mitigation_test.framework.assertions import (
     the_settlement_tells_of_the_change_the_claim_was_not_told_of,
     the_verdict_reached_is,
     the_verdict_s_line_says_why_it_was_not_performed,
+    what_the_claim_was_settled_as,
 )
 from mitigation_test.framework.attempts import (
     DONT_CARE_FLAG,
@@ -1960,7 +1961,9 @@ def _an_agent_that_tells_of_the_change(undo_descriptor: UndoDescriptor,
         change_made(undo_descriptor)
 
         return Outcome(verdict=verdict, detail="dont care", undo_descriptor=undo_descriptor,
-                       judged=True, performed=True, left_behind_known=True)
+                       judged=True, performed=True, left_behind_known=True,
+                       undone=None,
+                       reconciliation_put_back=None)
 
     return cast(ports.TakeAction, take)
 
@@ -1979,7 +1982,8 @@ def _an_agent_that_owes_a_put_back(undo_descriptor: UndoDescriptor,
 
         return Outcome(verdict=Verdict.REFUTED, detail="dont care", because=because,
                        undo_descriptor=undo_descriptor, undone=Undone.RESTORED,
-                       judged=True, performed=True, left_behind_known=True)
+                       judged=True, performed=True, left_behind_known=True,
+                       reconciliation_put_back=None)
 
     return cast(ports.TakeAction, take)
 
@@ -2184,9 +2188,9 @@ def _putting_it_back_was_kept_as(expected: Undone,
                                  said: str,
                                  ledger: MagicMock) -> Assertion[AttemptAnswer]:
     def assertion(dont_care_answer: AttemptAnswer) -> bool:
-        kept = the_settlement(ledger)
-        narrating = kept["narrating"]
-        found = (kept["undone"], narrating.undone, narrating.undone_detail)
+        kept = what_the_claim_was_settled_as(ledger)
+        narrating = the_settlement(ledger)["narrating"]
+        found = (kept.undone, narrating.undone, narrating.undone_detail)
 
         if found != (expected, expected, said):
             raise AssertionError(
@@ -2204,7 +2208,7 @@ def _whether_its_reconciliation_came_back_was_kept_as(*, expected: bool | None,
                                                       ledger: MagicMock
                                                       ) -> Assertion[AttemptAnswer]:
     def assertion(dont_care_answer: AttemptAnswer) -> bool:
-        kept = the_settlement(ledger).get("reconciliation_put_back")
+        kept = what_the_claim_was_settled_as(ledger).reconciliation_put_back
 
         if kept is not expected:
             raise AssertionError(

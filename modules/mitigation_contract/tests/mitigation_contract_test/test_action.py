@@ -245,12 +245,12 @@ def test_an_outcome_a_verdict_does_spell_is_refused() -> None:
 
 
 @pytest.mark.unit
-@pytest.mark.parametrize("unsaid", ["judged", "performed"])
-def test_an_outcome_leaving_out_whether_it_was_judged_or_performed_is_refused(
-        unsaid: str) -> None:
-    # Left out, either would have to be guessed, and a guess of true marks a
+@pytest.mark.parametrize("unsaid", ["judged", "performed", "undo_descriptor",
+                                    "left_behind_known", "undone", "reconciliation_put_back"])
+def test_an_outcome_leaving_out_what_its_attempt_has_to_say_is_refused(unsaid: str) -> None:
+    # Left out, each would have to be guessed. A guess that it was judged marks a
     # cause nobody tested as tested - which long-term memory then learns as one
-    # ruled out.
+    # ruled out - and a guess of no way back loses a change somebody has to undo.
     everything_but_it = {fact: said for fact, said in _an_outcome_s_facts().items()
                          if fact != unsaid}
 
@@ -1029,7 +1029,10 @@ def _an_outcome_s_facts(*, judged: bool = True, performed: bool = True) -> dict[
         "detail": "dont care",
         "judged": judged,
         "performed": performed,
-        "left_behind_known": True
+        "left_behind_known": True,
+        "undo_descriptor": None,
+        "undone": None,
+        "reconciliation_put_back": None
     }
 
 

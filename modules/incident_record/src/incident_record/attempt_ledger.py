@@ -25,10 +25,9 @@ from mitigation_contract import (
     CandidateResult,
     ClaimAnswer,
     ClaimedAction,
+    Outcome,
     Planned,
     UndoDescriptor,
-    Undone,
-    Verdict,
 )
 from postgres import Connections, unit_of_work
 from postgres.driver import driver_of
@@ -168,14 +167,9 @@ class AttemptsOnRecord:
     def settle(self,
                incident_id: str,
                hypothesis_id: str,
-               outcome: Verdict,
-               undo_descriptor: UndoDescriptor | None,
-               narrating: VerdictReached,
+               settled: Outcome,
                *,
-               performed: bool,
-               left_behind_known: bool,
-               undone: Undone | None,
-               reconciliation_put_back: bool | None,
+               narrating: VerdictReached,
                learnt: CandidateResult | None,
                untold: ActionTaken | None) -> None:
         """Records what came of the action and what its candidate learnt of it,
@@ -193,11 +187,7 @@ class AttemptsOnRecord:
         all - its commit's answer lost - the account refuses it a second time.
         """
         with unit_of_work(self._connections) as work:
-            taken_actions.complete(driver_of(work), incident_id,
-                                   hypothesis_id=hypothesis_id, outcome=outcome,
-                                   undo_descriptor=undo_descriptor, performed=performed,
-                                   left_behind_known=left_behind_known, undone=undone,
-                                   reconciliation_put_back=reconciliation_put_back)
+            taken_actions.complete(driver_of(work), incident_id, hypothesis_id, settled)
 
             if learnt is not None:
                 hypotheses.record_outcome(driver_of(work), hypothesis_id,

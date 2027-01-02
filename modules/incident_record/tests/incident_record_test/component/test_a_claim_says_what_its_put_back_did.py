@@ -15,6 +15,7 @@ from mitigation_contract import REVERT_FEATURE_FLAG, ClaimedAction, FlagUndo, Un
 from postgres import connect_from_env
 
 from incident_record_test.framework.builders import DONT_CARE_ALERT, an_incident_created_for
+from incident_record_test.framework.finished_actions import an_outcome
 
 DONT_CARE_FLAG = "dont-care-flag"
 
@@ -38,9 +39,12 @@ def test_a_settled_claim_says_what_its_put_back_did(undone: Undone | None) -> No
 
     def settled_and_read_back() -> Undone | None:
         ledger.settle(
-            incident_id, hypothesis_id=a_candidate.id, outcome=Verdict.REFUTED,
-            undo_descriptor=FlagUndo(flag=DONT_CARE_FLAG, was_enabled=True), performed=True,
-            left_behind_known=True, undone=undone, reconciliation_put_back=None, learnt=None,
+            incident_id, hypothesis_id=a_candidate.id,
+            settled=an_outcome(
+                Verdict.REFUTED, undo_descriptor=FlagUndo(flag=DONT_CARE_FLAG, was_enabled=True),
+                performed=True, left_behind_known=True, undone=undone
+            ),
+            learnt=None,
             untold=None,
             narrating=VerdictReached(incident_id=incident_id, hypothesis_id=a_candidate.id,
                                      outcome=Verdict.REFUTED,

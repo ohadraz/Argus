@@ -273,19 +273,7 @@ def the_attempt_recorded(attempt: AttemptFor,
         # refusing to take one action on one subject twice - a rule about not
         # retrying a move, not about identity.
         hypothesis_id=hypothesis.id,
-        outcome=outcome,
-        undo_descriptor=result.undo_descriptor,
-        performed=result.performed,
-        # What tells a refusal that asked for no change from one nobody can
-        # account for, which the write-up says differently.
-        left_behind_known=result.left_behind_known,
-        # What putting a refuted change back did, so the cleanup after the
-        # incident does not put it back a second time.
-        undone=result.undone,
-        # And which half of it came back, which the outcome alone cannot say
-        # where it is not established. On the row and not the line: the line's
-        # words already say which half remains.
-        reconciliation_put_back=result.reconciliation_put_back,
+        settled=result,
         learnt=_what_the_candidate_learnt(result),
         untold=untold,
         narrating=VerdictReached(

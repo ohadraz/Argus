@@ -53,6 +53,7 @@ from incident_record_test.framework.builders import an_incident_created_for
 from incident_record_test.framework.finished_actions import (
     a_claim_on_record,
     a_finished_action_on_record,
+    an_outcome,
 )
 
 SOME_INSTANT = datetime(2026, 10, 26, 18, 4, 49, 35000, tzinfo=UTC)
@@ -471,15 +472,11 @@ def test_a_completed_action_leaves_the_plan_its_claim_kept() -> None:
             ) \
             .when(
                 lambda: taken_actions.complete(
-                    conn,
-                    incident_id,
-                    hypothesis_id=hypothesis_id,
-                    outcome=Verdict.REFUTED,
-                    undo_descriptor=THE_ROLLBACK_AS_MADE,
-                    left_behind_known=True,
-                    undone=Undone.RESTORED,
-                    reconciliation_put_back=None,
-                    performed=True
+                    conn, incident_id, hypothesis_id=hypothesis_id,
+                    settled=an_outcome(
+                        Verdict.REFUTED, undo_descriptor=THE_ROLLBACK_AS_MADE, performed=True,
+                        left_behind_known=True, undone=Undone.RESTORED
+                    )
                 )
             ) \
             .then(
@@ -520,15 +517,11 @@ def test_a_completed_action_is_kept_with_its_outcome_and_undo_descriptor() -> No
             ) \
             .when(
                 lambda: taken_actions.complete(
-                    conn,
-                    incident_id,
-                    hypothesis_id=dont_care_hypothesis_id,
-                    outcome=Verdict.CONFIRMED,
-                    undo_descriptor=some_undo_descriptor,
-                    performed=True,
-                    left_behind_known=True,
-                    undone=None,
-                    reconciliation_put_back=None
+                    conn, incident_id, hypothesis_id=dont_care_hypothesis_id,
+                    settled=an_outcome(
+                        Verdict.CONFIRMED, undo_descriptor=some_undo_descriptor, performed=True,
+                        left_behind_known=True
+                    )
                 )
             ) \
             .then(all_of(
@@ -563,15 +556,11 @@ def test_an_action_with_nothing_to_undo_is_recorded_without_a_descriptor() -> No
             ) \
             .when(
                 lambda: taken_actions.complete(
-                    conn,
-                    incident_id,
-                    hypothesis_id=dont_care_hypothesis_id,
-                    outcome=Verdict.ESCALATED,
-                    undo_descriptor=None,
-                    performed=True,
-                    left_behind_known=True,
-                    undone=None,
-                    reconciliation_put_back=None
+                    conn, incident_id, hypothesis_id=dont_care_hypothesis_id,
+                    settled=an_outcome(
+                        Verdict.ESCALATED, undo_descriptor=None, performed=True,
+                        left_behind_known=True
+                    )
                 )
             ) \
             .then(
@@ -606,15 +595,11 @@ def test_a_completed_action_says_whether_it_was_performed(*, performed: bool,
             ) \
             .when(
                 lambda: taken_actions.complete(
-                    conn,
-                    incident_id,
-                    hypothesis_id=dont_care_hypothesis_id,
-                    outcome=Verdict.STOPPED,
-                    undo_descriptor=None,
-                    performed=performed,
-                    left_behind_known=True,
-                    undone=None,
-                    reconciliation_put_back=None
+                    conn, incident_id, hypothesis_id=dont_care_hypothesis_id,
+                    settled=an_outcome(
+                        Verdict.STOPPED, undo_descriptor=None, performed=performed,
+                        left_behind_known=True
+                    )
                 )
             ) \
             .then(
@@ -648,15 +633,11 @@ def test_a_completed_action_says_whether_what_it_left_is_known(
             ) \
             .when(
                 lambda: taken_actions.complete(
-                    conn,
-                    incident_id,
-                    hypothesis_id=dont_care_hypothesis_id,
-                    outcome=Verdict.ESCALATED,
-                    undo_descriptor=None,
-                    performed=False,
-                    left_behind_known=left_behind_known,
-                    undone=None,
-                    reconciliation_put_back=None
+                    conn, incident_id, hypothesis_id=dont_care_hypothesis_id,
+                    settled=an_outcome(
+                        Verdict.ESCALATED, undo_descriptor=None, performed=False,
+                        left_behind_known=left_behind_known
+                    )
                 )
             ) \
             .then(
@@ -691,15 +672,12 @@ def test_a_completed_action_says_what_its_own_putting_back_did(
             ) \
             .when(
                 lambda: taken_actions.complete(
-                    conn,
-                    incident_id,
-                    hypothesis_id=dont_care_hypothesis_id,
-                    outcome=Verdict.REFUTED,
-                    undo_descriptor=FlagUndo(flag=some_flag, was_enabled=True),
-                    performed=True,
-                    left_behind_known=True,
-                    undone=undone,
-                    reconciliation_put_back=None
+                    conn, incident_id, hypothesis_id=dont_care_hypothesis_id,
+                    settled=an_outcome(
+                        Verdict.REFUTED,
+                        undo_descriptor=FlagUndo(flag=some_flag, was_enabled=True), performed=True,
+                        left_behind_known=True, undone=undone
+                    )
                 )
             ) \
             .then(
@@ -764,15 +742,12 @@ def test_a_completed_action_keeps_whether_its_own_putting_back_restored_its_reco
             ) \
             .when(
                 lambda: taken_actions.complete(
-                    conn,
-                    incident_id,
-                    hypothesis_id=dont_care_hypothesis_id,
-                    outcome=Verdict.ESCALATED,
-                    undo_descriptor=THE_ROLLBACK_AS_MADE,
-                    performed=True,
-                    left_behind_known=True,
-                    undone=Undone.NOT_ESTABLISHED,
-                    reconciliation_put_back=reconciliation_put_back
+                    conn, incident_id, hypothesis_id=dont_care_hypothesis_id,
+                    settled=an_outcome(
+                        Verdict.ESCALATED, undo_descriptor=THE_ROLLBACK_AS_MADE, performed=True,
+                        left_behind_known=True, undone=Undone.NOT_ESTABLISHED,
+                        reconciliation_put_back=reconciliation_put_back
+                    )
                 )
             ) \
             .then(
@@ -804,15 +779,11 @@ def test_an_action_nothing_put_back_says_nothing_of_whether_its_reconciliation_c
             ) \
             .when(
                 lambda: taken_actions.complete(
-                    conn,
-                    incident_id,
-                    hypothesis_id=dont_care_hypothesis_id,
-                    outcome=Verdict.STOPPED,
-                    undo_descriptor=THE_ROLLBACK_AS_MADE,
-                    performed=True,
-                    left_behind_known=True,
-                    undone=None,
-                    reconciliation_put_back=None
+                    conn, incident_id, hypothesis_id=dont_care_hypothesis_id,
+                    settled=an_outcome(
+                        Verdict.STOPPED, undo_descriptor=THE_ROLLBACK_AS_MADE, performed=True,
+                        left_behind_known=True
+                    )
                 )
             ) \
             .then(
@@ -1235,17 +1206,14 @@ def test_an_action_names_the_subject_it_changed() -> None:
             ) \
             .when(
                 lambda: taken_actions.complete(
-                    conn,
-                    incident_id,
-                    hypothesis_id=dont_care_hypothesis_id,
-                    outcome=Verdict.CONFIRMED,
-                    undo_descriptor=FlagUndo(
-                        flag=the_flag_that_was_changed, was_enabled=True
-                    ),
-                    performed=True,
-                    left_behind_known=True,
-                    undone=None,
-                    reconciliation_put_back=None
+                    conn, incident_id, hypothesis_id=dont_care_hypothesis_id,
+                    settled=an_outcome(
+                        Verdict.CONFIRMED,
+                        undo_descriptor=FlagUndo(
+                            flag=the_flag_that_was_changed, was_enabled=True
+                        ),
+                        performed=True, left_behind_known=True
+                    )
                 )
             ) \
             .then(all_of(
@@ -1320,15 +1288,12 @@ def test_an_action_names_the_candidate_it_was_taken_for() -> None:
             ) \
             .when(
                 lambda: taken_actions.complete(
-                    conn,
-                    incident_id,
-                    hypothesis_id=hypothesis_id,
-                    outcome=Verdict.REFUTED,
-                    undo_descriptor=FlagUndo(flag="monthly-spend-feature", was_enabled=False),
-                    performed=True,
-                    left_behind_known=True,
-                    undone=None,
-                    reconciliation_put_back=None
+                    conn, incident_id, hypothesis_id=hypothesis_id,
+                    settled=an_outcome(
+                        Verdict.REFUTED,
+                        undo_descriptor=FlagUndo(flag="monthly-spend-feature", was_enabled=False),
+                        performed=True, left_behind_known=True
+                    )
                 )
             ) \
             .then(
@@ -1558,15 +1523,12 @@ def test_a_completed_action_leaves_no_column_of_its_row_empty() -> None:
             ) \
             .when(
                 lambda: taken_actions.complete(
-                    conn,
-                    incident_id,
-                    hypothesis_id=hypothesis_id,
-                    outcome=Verdict.REFUTED,
-                    undo_descriptor=THE_ROLLBACK_AS_MADE,
-                    left_behind_known=True,
-                    undone=Undone.RESTORED,
-                    reconciliation_put_back=True,
-                    performed=True
+                    conn, incident_id, hypothesis_id=hypothesis_id,
+                    settled=an_outcome(
+                        Verdict.REFUTED, undo_descriptor=THE_ROLLBACK_AS_MADE, performed=True,
+                        left_behind_known=True, undone=Undone.RESTORED,
+                        reconciliation_put_back=True
+                    )
                 )
             ) \
             .then(
@@ -2484,18 +2446,24 @@ def _an_action_never_performed(conn: psycopg.Connection,
                                incident_id: str,
                                hypothesis_id: str) -> None:
     _a_claim(conn, incident_id, hypothesis_id)
-    taken_actions.complete(conn, incident_id, hypothesis_id=hypothesis_id,
-                           outcome=Verdict.PLATFORM_UNREACHABLE, undo_descriptor=None,
-                           performed=False, left_behind_known=True,
-                           undone=None, reconciliation_put_back=None)
+    taken_actions.complete(
+        conn, incident_id, hypothesis_id=hypothesis_id,
+        settled=an_outcome(
+            Verdict.PLATFORM_UNREACHABLE, undo_descriptor=None, performed=False,
+            left_behind_known=True
+        )
+    )
 
 
 def _an_action_completed(conn: psycopg.Connection, incident_id: str, hypothesis_id: str) -> None:
     _a_change_made(conn, incident_id, hypothesis_id)
-    taken_actions.complete(conn, incident_id, hypothesis_id=hypothesis_id,
-                           outcome=Verdict.CONFIRMED, undo_descriptor=THE_ROLLBACK_AS_MADE,
-                           left_behind_known=True,
-                           undone=None, reconciliation_put_back=None, performed=True)
+    taken_actions.complete(
+        conn, incident_id, hypothesis_id=hypothesis_id,
+        settled=an_outcome(
+            Verdict.CONFIRMED, undo_descriptor=THE_ROLLBACK_AS_MADE, performed=True,
+            left_behind_known=True
+        )
+    )
 
 
 @pytest.mark.integration
@@ -2668,15 +2636,11 @@ def test_a_put_back_that_never_ran_completes_the_action_still_owing_it() -> None
             ) \
             .when(
                 lambda: taken_actions.complete(
-                    conn,
-                    incident_id,
-                    hypothesis_id=hypothesis_id,
-                    outcome=Verdict.REFUTED,
-                    undo_descriptor=THE_ROLLBACK_AS_MADE,
-                    left_behind_known=True,
-                    undone=None,
-                    reconciliation_put_back=None,
-                    performed=True
+                    conn, incident_id, hypothesis_id=hypothesis_id,
+                    settled=an_outcome(
+                        Verdict.REFUTED, undo_descriptor=THE_ROLLBACK_AS_MADE, performed=True,
+                        left_behind_known=True
+                    )
                 )
             ) \
             .then(all_of(
@@ -2710,15 +2674,11 @@ def test_a_put_back_that_ran_completes_the_action_as_performed(undone: Undone,
             ) \
             .when(
                 lambda: taken_actions.complete(
-                    conn,
-                    incident_id,
-                    hypothesis_id=hypothesis_id,
-                    outcome=verdict,
-                    undo_descriptor=THE_ROLLBACK_AS_MADE,
-                    left_behind_known=True,
-                    undone=undone,
-                    reconciliation_put_back=None,
-                    performed=True
+                    conn, incident_id, hypothesis_id=hypothesis_id,
+                    settled=an_outcome(
+                        verdict, undo_descriptor=THE_ROLLBACK_AS_MADE, performed=True,
+                        left_behind_known=True, undone=undone
+                    )
                 )
             ) \
             .then(all_of(
@@ -2917,10 +2877,13 @@ def _completed(outcome: Verdict,
     `undone`."""
     def completed(conn: psycopg.Connection, incident_id: str, hypothesis_id: str) -> None:
         _claimed(conn, incident_id, hypothesis_id)
-        taken_actions.complete(conn, incident_id, hypothesis_id=hypothesis_id,
-                               outcome=outcome, undo_descriptor=undo_descriptor,
-                               performed=performed, left_behind_known=left_behind_known,
-                               undone=undone, reconciliation_put_back=None)
+        taken_actions.complete(
+            conn, incident_id, hypothesis_id=hypothesis_id,
+            settled=an_outcome(
+                outcome, undo_descriptor=undo_descriptor, performed=performed,
+                left_behind_known=left_behind_known, undone=undone
+            )
+        )
 
     return completed
 
@@ -2948,10 +2911,13 @@ def _a_restart_never_performed(conn: psycopg.Connection,
     left: only that a restart has no way back makes it hold nothing."""
     nothing_to_put_back = None
     _a_restart_claimed(conn, incident_id, hypothesis_id)
-    taken_actions.complete(conn, incident_id, hypothesis_id=hypothesis_id,
-                           outcome=Verdict.PLATFORM_UNREACHABLE,
-                           undo_descriptor=nothing_to_put_back, performed=False,
-                           left_behind_known=False, undone=None, reconciliation_put_back=None)
+    taken_actions.complete(
+        conn, incident_id, hypothesis_id=hypothesis_id,
+        settled=an_outcome(
+            Verdict.PLATFORM_UNREACHABLE, undo_descriptor=nothing_to_put_back, performed=False,
+            left_behind_known=False
+        )
+    )
 
 
 # Every way a change may still stand on its subject: in flight, made, owed
@@ -3245,10 +3211,13 @@ def test_a_restart_holds_nothing_open_once_it_has_an_outcome() -> None:
 
         def a_restart_made_and_judged() -> None:
             _a_restart_claimed(conn, the_first, the_first_s_candidate)
-            taken_actions.complete(conn, the_first, hypothesis_id=the_first_s_candidate,
-                                   outcome=Verdict.CONFIRMED, undo_descriptor=nothing_to_put_back,
-                                   left_behind_known=True,
-                                   undone=None, reconciliation_put_back=None, performed=True)
+            taken_actions.complete(
+                conn, the_first, hypothesis_id=the_first_s_candidate,
+                settled=an_outcome(
+                    Verdict.CONFIRMED, undo_descriptor=nothing_to_put_back, performed=True,
+                    left_behind_known=True
+                )
+            )
 
         Scenario() \
             .given(

@@ -376,17 +376,20 @@ def take_one_run(claimed_by: str,
                            extra={"taken_back": claimed.taken_back})
 
         nothing_put_back = claimed.taken_back >= _TAKEN_BACK_TOO_OFTEN_TO_PUT_BACK
-        settle_the_failure = partial(
-            _settle_the_failure, claimed,
-            left_to_a_later_claim=((StoreUnavailable,) if nothing_put_back
-                                   else A_LATER_TRY_MAY_PASS),
+        worked = _RunWorked(
+            run=claimed, lease=lease, connections=connections,
             unwind=(_saying_what_may_still_stand(connections) if nothing_put_back
                     else unwind),
-            ended_by_a_person=ended_by_a_person, connections=connections, lease=lease,
+            ended_by_a_person=ended_by_a_person, ask_after=ask_after
+        )
+        settle_the_failure = partial(
+            _settle_the_failure, worked,
+            left_to_a_later_claim=((StoreUnavailable,) if nothing_put_back
+                                   else A_LATER_TRY_MAY_PASS),
             # Whether a worker of a newer release may be the next to claim the run, for
             # an alert that only it can read. Not once this is the run's last try, or its
             # claims are spent.
-            ask_after=ask_after, a_newer_argus_may_come=not (last_try or nothing_put_back)
+            a_newer_argus_may_come=not (last_try or nothing_put_back)
         )
 
         # Round the settling as well as the walk: either may be told that the run
@@ -400,13 +403,11 @@ def take_one_run(claimed_by: str,
                     else claimed.failure_reason
                 )
             else:
-                _walk_to_its_end(claimed, walk, unwind, ended_by_a_person, connections,
-                                 lease=lease,
+                _walk_to_its_end(worked, walk,
                                  trying_again=trying_again,
                                  last_try=last_try,
                                  nothing_put_back=nothing_put_back,
-                                 settle_the_failure=settle_the_failure,
-                                 ask_after=ask_after)
+                                 settle_the_failure=settle_the_failure)
         except RunLost:
             # Said once, whichever write was told it, and nothing is written about the
             # run after it.
@@ -415,18 +416,28 @@ def take_one_run(claimed_by: str,
     return True
 
 
-def _walk_to_its_end(claimed: Run,
+@dataclass(frozen=True, kw_only=True)
+class _RunWorked:
+    """A claimed run, and what both its walk and the settling of its failure need.
+
+    `unwind` puts back what the run changed, or, where its putting back may be what ends
+    the worker, says what may still stand."""
+
+    run: Run
+    lease: timedelta
+    connections: Connections
+    unwind: Unwind
+    ended_by_a_person: EndedByAPerson
+    ask_after: AskAfter
+
+
+def _walk_to_its_end(worked: _RunWorked,
                      walk: Walk,
-                     unwind: Unwind,
-                     ended_by_a_person: EndedByAPerson,
-                     connections: Connections,
                      *,
-                     lease: timedelta,
                      trying_again: TryingAgain,
                      last_try: bool,
                      nothing_put_back: bool,
-                     settle_the_failure: Callable[[str], None],
-                     ask_after: AskAfter) -> None:
+                     settle_the_failure: Callable[[str], None]) -> None:
     """Walks a claimed run and settles how it ended: finished, failed, or requeued
     to be tried again. Which of them is `take_one_run`'s to describe, and why.
 
@@ -434,14 +445,15 @@ def _walk_to_its_end(claimed: Run,
     `RunLost`, where the run was taken back and nothing more may be written about
     it, and a failure to write how the run ended, which leaves it to the claim that
     takes it back."""
+    claimed, connections = worked.run, worked.connections
     # Whether what fails is the putting back, whose wait a withdrawal does
     # not end: it is the withdrawal's own work that has to wait.
     putting_back = False
 
     try:
-        with _the_claim_kept_alive(claimed, lease, connections):
+        with _the_claim_kept_alive(claimed, worked.lease, connections):
             to_be_walked = (
-                ended_by_a_person(claimed.incident_id) is not IncidentStatus.WITHDRAWN
+                worked.ended_by_a_person(claimed.incident_id) is not IncidentStatus.WITHDRAWN
             )
 
             if nothing_put_back or (
@@ -452,12 +464,12 @@ def _walk_to_its_end(claimed: Run,
             if to_be_walked:
                 walk(claimed.incident_id)
 
-            if ended_by_a_person(claimed.incident_id) is IncidentStatus.WITHDRAWN:
+            if worked.ended_by_a_person(claimed.incident_id) is IncidentStatus.WITHDRAWN:
                 logger.info("incident withdrawn, unwinding", extra={"walked": to_be_walked})
                 putting_back = True
-                unwind(claimed.incident_id)
+                worked.unwind(claimed.incident_id)
 
-            answered = ask_after(claimed.incident_id, last_try=last_try)
+            answered = worked.ask_after(claimed.incident_id, last_try=last_try)
     except Exception as failure:
         if isinstance(failure, A_LATER_TRY_MAY_PASS) and not last_try:
             _requeue_to_try_again(claimed, failure, trying_again, connections,
@@ -601,15 +613,10 @@ def _record_the_failure(held: Run, reason: str, connections: Connections) -> Non
         _still_this_claims(written=run_queue_on(work).record_the_failure(held, reason))
 
 
-def _settle_the_failure(held: Run,
+def _settle_the_failure(worked: _RunWorked,
                         reason: str,
-                        unwind: Unwind,
-                        ended_by_a_person: EndedByAPerson,
-                        connections: Connections,
-                        lease: timedelta,
-                        left_to_a_later_claim: tuple[type[Exception], ...],
-                        ask_after: AskAfter,
                         *,
+                        left_to_a_later_claim: tuple[type[Exception], ...],
                         a_newer_argus_may_come: bool) -> None:
     """Puts back what a failed walk changed and settles its run as failed for
     `reason`, which the run already holds - or, where the run was taken back,
@@ -639,12 +646,14 @@ def _settle_the_failure(held: Run,
     was, and while asking, and not while settling: a renewal just after it would find a
     run nobody holds, and say it was lost.
     """
-    with _the_claim_kept_alive(held, lease, connections):
-        if _to_be_put_back(connections, held.incident_id, left_to_a_later_claim):
-            _put_back_what_it_changed(unwind, ended_by_a_person, held.incident_id,
-                                      left_to_a_later_claim)
+    held, connections = worked.run, worked.connections
 
-        answered = _asked_after(ask_after, held.incident_id, left_to_a_later_claim,
+    with _the_claim_kept_alive(held, worked.lease, connections):
+        if _to_be_put_back(connections, held.incident_id, left_to_a_later_claim):
+            _put_back_what_it_changed(worked.unwind, worked.ended_by_a_person,
+                                      held.incident_id, left_to_a_later_claim)
+
+        answered = _asked_after(worked.ask_after, held.incident_id, left_to_a_later_claim,
                                 last_try=not a_newer_argus_may_come)
 
     if not _put_back_until_a_rule_has_had_its_time(held, answered, connections):

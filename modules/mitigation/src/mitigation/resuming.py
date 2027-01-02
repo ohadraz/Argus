@@ -338,7 +338,9 @@ def _the_claim_taken(attempt: AttemptFor,
             attempt,
             Outcome(verdict=Verdict.ESCALATED, detail=_THE_METRICS_NO_LONGER_REACH_BACK,
                     undo_descriptor=left_behind, left_behind_known=True, judged=False,
-                    performed=False),
+                    performed=False,
+                    undone=None,
+                    reconciliation_put_back=None),
             None, resumption.given.ledger, resumption.given.publisher, untold=None
         )
 
@@ -398,7 +400,9 @@ def _the_retake_refused(attempt: AttemptFor,
         attempt,
         Outcome(verdict=Verdict.ESCALATED, detail=because, undo_descriptor=left_behind,
                 left_behind_known=True, judged=False, performed=False,
-                not_performed_because=because),
+                not_performed_because=because,
+                undone=None,
+                reconciliation_put_back=None),
         None, resumption.given.ledger, resumption.given.publisher, untold=None
     )
 

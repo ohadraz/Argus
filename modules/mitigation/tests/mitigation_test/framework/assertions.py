@@ -360,6 +360,11 @@ def the_claim_was_advanced_to[R](expected: ActionProgress,
     return assertion
 
 
+def what_the_claim_was_settled_as(ledger: MagicMock) -> Outcome:
+    """What the attempt said came of its action, as the ledger was handed it."""
+    return cast(Outcome, the_settlement(ledger)["settled"])
+
+
 def the_settlement(ledger: MagicMock) -> dict[str, Any]:
     """What the claim was settled with - a failed expectation, rather than an
     `AttributeError` that stops every assertion after it, where it never was."""
@@ -401,7 +406,7 @@ def the_action_row_records_whether_it_was_performed(*, expected: bool,
                                                     ledger: MagicMock
                                                     ) -> Assertion[AttemptAnswer]:
     def assertion(dont_care_answer: AttemptAnswer) -> bool:
-        recorded = the_settlement(ledger)["performed"]
+        recorded = what_the_claim_was_settled_as(ledger).performed
         if recorded is not expected:
             raise AssertionError(
                 f"Expected the action row to record performed as {expected}, it "
@@ -417,7 +422,7 @@ def the_action_row_records_whether_what_it_left_is_known(*, expected: bool,
                                                          ledger: MagicMock
                                                          ) -> Assertion[AttemptAnswer]:
     def assertion(dont_care_answer: AttemptAnswer) -> bool:
-        recorded = the_settlement(ledger)["left_behind_known"]
+        recorded = what_the_claim_was_settled_as(ledger).left_behind_known
         if recorded is not expected:
             raise AssertionError(
                 f"Expected the action row to record what the attempt left behind as "
@@ -433,7 +438,7 @@ def the_action_row_records_whether_what_it_left_is_known(*, expected: bool,
 def the_action_row_records_the_way_back(expected: UndoDescriptor | None,
                                         ledger: MagicMock) -> Assertion[AttemptAnswer]:
     def assertion(dont_care_answer: AttemptAnswer) -> bool:
-        recorded = the_settlement(ledger)["undo_descriptor"]
+        recorded = what_the_claim_was_settled_as(ledger).undo_descriptor
         if recorded != expected:
             raise AssertionError(
                 f"Expected the action row to record {expected}, it recorded "
@@ -448,7 +453,7 @@ def the_action_row_records_the_way_back(expected: UndoDescriptor | None,
 def the_action_row_records_the_outcome(expected: str,
                                        ledger: MagicMock) -> Assertion[AttemptAnswer]:
     def assertion(dont_care_answer: AttemptAnswer) -> bool:
-        recorded = the_settlement(ledger)["outcome"]
+        recorded = what_the_claim_was_settled_as(ledger).verdict
         if recorded != expected:
             raise AssertionError(
                 f"Expected the action row to record [{expected}], it recorded "

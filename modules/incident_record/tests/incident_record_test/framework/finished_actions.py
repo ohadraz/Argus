@@ -16,6 +16,7 @@ from mitigation_contract import (
     REVERT_FEATURE_FLAG,
     ActionType,
     Claimed,
+    Outcome,
     UndoDescriptor,
     Undone,
     Verdict,
@@ -63,6 +64,23 @@ def a_finished_action_on_record(conn: psycopg.Connection,
     Raises as `a_claim_on_record` does."""
     a_claim_on_record(conn, incident_id, hypothesis_id,
                       action_type=action_type, subject=subject, at=at)
-    taken_actions.complete(conn, incident_id, hypothesis_id, outcome, undo_descriptor,
-                           performed=performed, left_behind_known=True, undone=undone,
-                           reconciliation_put_back=None)
+    taken_actions.complete(conn, incident_id, hypothesis_id,
+                           an_outcome(outcome, undo_descriptor=undo_descriptor,
+                                      performed=performed, left_behind_known=True,
+                                      undone=undone))
+
+
+def an_outcome(verdict: Verdict,
+               *,
+               undo_descriptor: UndoDescriptor | None,
+               performed: bool,
+               left_behind_known: bool,
+               undone: Undone | None = None,
+               reconciliation_put_back: bool | None = None) -> Outcome:
+    """What an attempt answered with, as far as its row keeps it: nothing put back
+    unless the case says so, and nothing said to have been judged, which no row of an
+    action keeps."""
+    return Outcome(verdict=verdict, detail="dont-care-detail", judged=False,
+                   undo_descriptor=undo_descriptor, performed=performed,
+                   left_behind_known=left_behind_known, undone=undone,
+                   reconciliation_put_back=reconciliation_put_back)

@@ -22,13 +22,13 @@ from mitigation_contract import (
     AlreadyClaimed,
     ClaimAnswer,
     Claimed,
+    Outcome,
     Planned,
     SubjectOpen,
     TakenAction,
     UndoDescriptor,
     Undone,
     UnreadableAction,
-    Verdict,
     leaves_something_to_put_back,
     nobody_can_account_for,
     the_kind,
@@ -168,25 +168,10 @@ def complete(
     conn: psycopg.Connection,
     incident_id: str,
     hypothesis_id: str,
-    outcome: Verdict,
-    undo_descriptor: UndoDescriptor | None,
-    *,
-    performed: bool,
-    left_behind_known: bool,
-    undone: Undone | None,
-    reconciliation_put_back: bool | None
+    settled: Outcome
 ) -> None:
     """Records what came of an action already claimed (spec §11.1, §13), and
-    whether it was performed at all.
-
-    Everything the attempt says of itself is required, `None` included: a row
-    that assumed any of it would be an account the attempt never gave.
-
-    A `Verdict` going in, for the reason `claim` takes an `ActionType`: every
-    caller is holding the verdict its own attempt just reached, so nothing is
-    lost by refusing a spelling that means nothing - and what that buys the
-    readers is the guarantee that an outcome none of them can resolve was
-    written by a version that is gone, rather than by this one this morning.
+    whether it was performed at all, as its attempt `settled` it.
 
     An absent descriptor is stored as NULL: an action that never reached the
     provider changed nothing, and a row offering a way back from a change that
@@ -232,15 +217,15 @@ def complete(
             "                  reconciliation_put_back = %(reconciliation_put_back)s "
             " WHERE incident_id = %(incident)s AND hypothesis_id = %(hypothesis)s",
             {
-                "outcome": outcome,
-                "undo": _as_column(undo_descriptor),
-                "undo_shape": _the_shape_of(undo_descriptor),
+                "outcome": settled.verdict,
+                "undo": _as_column(settled.undo_descriptor),
+                "undo_shape": _the_shape_of(settled.undo_descriptor),
                 "owed": ActionProgress.PUTTING_BACK,
-                "progress": (ActionProgress.PERFORMED if performed
+                "progress": (ActionProgress.PERFORMED if settled.performed
                              else ActionProgress.NOT_PERFORMED),
-                "known": left_behind_known,
-                "undone": undone,
-                "reconciliation_put_back": reconciliation_put_back,
+                "known": settled.left_behind_known,
+                "undone": settled.undone,
+                "reconciliation_put_back": settled.reconciliation_put_back,
                 "incident": incident_id,
                 "hypothesis": hypothesis_id
             }

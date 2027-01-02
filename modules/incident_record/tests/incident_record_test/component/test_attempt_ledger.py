@@ -62,6 +62,7 @@ from postgres import UnitOfWork, connect_from_env
 from postgres.driver import driver_of
 
 from incident_record_test.framework.builders import DONT_CARE_ALERT, an_incident_created_for
+from incident_record_test.framework.finished_actions import an_outcome
 
 DONT_CARE_ACTION: Final = REVERT_FEATURE_FLAG
 DONT_CARE_FLAG = "dont-care-flag"
@@ -115,14 +116,11 @@ def test_a_verdict_is_not_durable_before_the_line_that_narrates_it() -> None:
         ) \
         .when(
             lambda: ledger.settle(
-                incident_id,
-                hypothesis_id=a_candidate.id,
-                outcome=some_outcome,
-                undo_descriptor=DONT_CARE_UNDO_DESCRIPTOR,
-                performed=True,
-                left_behind_known=True,
-                undone=None,
-                reconciliation_put_back=None,
+                incident_id, hypothesis_id=a_candidate.id,
+                settled=an_outcome(
+                    some_outcome, undo_descriptor=DONT_CARE_UNDO_DESCRIPTOR, performed=True,
+                    left_behind_known=True
+                ),
                 learnt=None,
                 untold=None,
                 narrating=VerdictReached(
@@ -169,14 +167,11 @@ def test_what_a_candidate_learnt_is_written_in_the_commit_that_settles_its_actio
         ) \
         .when(
             lambda: ledger.settle(
-                incident_id,
-                hypothesis_id=a_candidate.id,
-                outcome=some_outcome,
-                undo_descriptor=DONT_CARE_UNDO_DESCRIPTOR,
-                performed=True,
-                left_behind_known=True,
-                undone=None,
-                reconciliation_put_back=None,
+                incident_id, hypothesis_id=a_candidate.id,
+                settled=an_outcome(
+                    some_outcome, undo_descriptor=DONT_CARE_UNDO_DESCRIPTOR, performed=True,
+                    left_behind_known=True
+                ),
                 learnt=what_it_learnt,
                 untold=None,
                 narrating=VerdictReached(
@@ -215,14 +210,11 @@ def test_a_settlement_that_judged_nothing_leaves_its_candidate_as_it_was() -> No
         ) \
         .when(
             lambda: ledger.settle(
-                incident_id,
-                hypothesis_id=a_candidate.id,
-                outcome=some_outcome,
-                undo_descriptor=DONT_CARE_UNDO_DESCRIPTOR,
-                performed=True,
-                left_behind_known=True,
-                undone=None,
-                reconciliation_put_back=None,
+                incident_id, hypothesis_id=a_candidate.id,
+                settled=an_outcome(
+                    some_outcome, undo_descriptor=DONT_CARE_UNDO_DESCRIPTOR, performed=True,
+                    left_behind_known=True
+                ),
                 learnt=None,
                 untold=None,
                 narrating=VerdictReached(
@@ -320,14 +312,11 @@ def test_a_verdict_survives_a_narration_that_could_not_be_written() -> None:
         ) \
         .when(
             lambda: ledger.settle(
-                incident_id,
-                hypothesis_id=a_candidate.id,
-                outcome=some_outcome,
-                undo_descriptor=DONT_CARE_UNDO_DESCRIPTOR,
-                performed=True,
-                left_behind_known=True,
-                undone=None,
-                reconciliation_put_back=None,
+                incident_id, hypothesis_id=a_candidate.id,
+                settled=an_outcome(
+                    some_outcome, undo_descriptor=DONT_CARE_UNDO_DESCRIPTOR, performed=True,
+                    left_behind_known=True
+                ),
                 learnt=None,
                 untold=None,
                 narrating=VerdictReached(
@@ -367,14 +356,12 @@ def test_a_verdict_keeps_whether_its_put_back_restored_the_reconciliation() -> N
         ) \
         .when(
             lambda: ledger.settle(
-                incident_id,
-                hypothesis_id=a_candidate.id,
-                outcome=some_outcome,
-                undo_descriptor=DONT_CARE_UNDO_DESCRIPTOR,
-                performed=True,
-                left_behind_known=True,
-                undone=Undone.NOT_ESTABLISHED,
-                reconciliation_put_back=True,
+                incident_id, hypothesis_id=a_candidate.id,
+                settled=an_outcome(
+                    some_outcome, undo_descriptor=DONT_CARE_UNDO_DESCRIPTOR, performed=True,
+                    left_behind_known=True, undone=Undone.NOT_ESTABLISHED,
+                    reconciliation_put_back=True
+                ),
                 learnt=None,
                 untold=None,
                 narrating=VerdictReached(
@@ -413,14 +400,11 @@ def test_a_change_nobody_was_told_of_is_told_as_it_is_settled_before_its_verdict
         ) \
         .when(
             lambda: ledger.settle(
-                incident_id,
-                hypothesis_id=a_candidate.id,
-                outcome=the_verdict_s_line.outcome,
-                undo_descriptor=DONT_CARE_UNDO_DESCRIPTOR,
-                performed=True,
-                left_behind_known=True,
-                undone=None,
-                reconciliation_put_back=None,
+                incident_id, hypothesis_id=a_candidate.id,
+                settled=an_outcome(
+                    the_verdict_s_line.outcome, undo_descriptor=DONT_CARE_UNDO_DESCRIPTOR,
+                    performed=True, left_behind_known=True
+                ),
                 learnt=None,
                 untold=the_change_s_line,
                 narrating=the_verdict_s_line
@@ -447,14 +431,11 @@ def test_a_settlement_stands_with_its_verdict_told_where_the_change_still_cannot
         ) \
         .when(
             lambda: ledger.settle(
-                incident_id,
-                hypothesis_id=a_candidate.id,
-                outcome=the_verdict_s_line.outcome,
-                undo_descriptor=DONT_CARE_UNDO_DESCRIPTOR,
-                performed=True,
-                left_behind_known=True,
-                undone=None,
-                reconciliation_put_back=None,
+                incident_id, hypothesis_id=a_candidate.id,
+                settled=an_outcome(
+                    the_verdict_s_line.outcome, undo_descriptor=DONT_CARE_UNDO_DESCRIPTOR,
+                    performed=True, left_behind_known=True
+                ),
                 learnt=None,
                 untold=_the_line_for_a_change_made_for(a_candidate),
                 narrating=the_verdict_s_line
@@ -491,14 +472,11 @@ def test_a_change_told_after_all_is_not_told_a_second_time_as_it_is_settled() ->
         ) \
         .when(
             lambda: ledger.settle(
-                incident_id,
-                hypothesis_id=a_candidate.id,
-                outcome=the_verdict_s_line.outcome,
-                undo_descriptor=DONT_CARE_UNDO_DESCRIPTOR,
-                performed=True,
-                left_behind_known=True,
-                undone=None,
-                reconciliation_put_back=None,
+                incident_id, hypothesis_id=a_candidate.id,
+                settled=an_outcome(
+                    the_verdict_s_line.outcome, undo_descriptor=DONT_CARE_UNDO_DESCRIPTOR,
+                    performed=True, left_behind_known=True
+                ),
                 learnt=None,
                 untold=the_change_s_line,
                 narrating=the_verdict_s_line

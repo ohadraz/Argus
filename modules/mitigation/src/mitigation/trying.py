@@ -512,7 +512,9 @@ class Mitigator:
                     # sentence lands in `detail`, where every reader of the incident
                     # meets it.
                     detail=f"{performed.said} and {settled.because}{_what_went_unread(beside)}",
-                    undo_descriptor=performed.undo_descriptor
+                    undo_descriptor=performed.undo_descriptor,
+                    undone=None,
+                    reconciliation_put_back=None
                 )
 
             # The one change that is not there to be left where it is.
@@ -542,7 +544,9 @@ class Mitigator:
                     # wait that took no reading is one a later incident is taught to
                     # try last.
                     judged=False,
-                    performed=True
+                    performed=True,
+                    undone=None,
+                    reconciliation_put_back=None
                 )
 
             # Left where it is, carrying what would put it back. Undoing it here
@@ -561,7 +565,9 @@ class Mitigator:
                     # candidate's row instead of a list of verdicts that has to be
                     # kept in step with this one.
                     judged=False,
-                    performed=True
+                    performed=True,
+                    undone=None,
+                    reconciliation_put_back=None
                 )
 
             case Verdict.REFUTED:
@@ -616,7 +622,8 @@ class Mitigator:
                 detail=f"{performed.said}, but {because}, and it {_NOT_PUT_BACK}",
                 undo_descriptor=undo_descriptor,
                 undone=None,
-                undone_detail=_NOT_PUT_BACK
+                undone_detail=_NOT_PUT_BACK,
+                reconciliation_put_back=None
             )
 
         return _undone(performed, self.undo, self.undoing_kinds, action_type, because)
@@ -750,7 +757,9 @@ def stopped_before_it_was_taken() -> Outcome:
         detail="a person ended the incident before the action was taken",
         undo_descriptor=None,
         judged=False,
-        performed=False
+        performed=False,
+        undone=None,
+        reconciliation_put_back=None
     )
 
 
@@ -783,7 +792,8 @@ def _no_longer_argus_s_alone(performed: Performed,
         judged=False,
         performed=True,
         undone=Undone.LEFT_AS_FOUND if left_as_found else None,
-        undone_detail=why if left_as_found else None
+        undone_detail=why if left_as_found else None,
+        reconciliation_put_back=None
     )
 
 
@@ -808,7 +818,9 @@ def _the_cause_is_not_established(performed: Performed,
                f"{in_words(beside.changes)}{_what_went_unread(beside)}",
         undo_descriptor=performed.undo_descriptor,
         judged=False,
-        performed=True
+        performed=True,
+        undone=None,
+        reconciliation_put_back=None
     )
 
 
@@ -857,7 +869,9 @@ def _changed_since(changed: ChangeRefused, intent: str) -> Outcome:
             detail=f"the change to {intent} landed, and was overtaken since - {words}",
             undo_descriptor=changed.undo_descriptor,
             judged=False,
-            performed=True
+            performed=True,
+            undone=None,
+            reconciliation_put_back=None
         )
 
     return Outcome(
@@ -867,7 +881,9 @@ def _changed_since(changed: ChangeRefused, intent: str) -> Outcome:
         not_performed_because=words,
         undo_descriptor=changed.undo_descriptor,
         judged=False,
-        performed=False
+        performed=False,
+        undone=None,
+        reconciliation_put_back=None
     )
 
 
@@ -914,7 +930,10 @@ def _not_performed(error: Exception,
             # candidate's row can read it: nothing was tested, so nothing about
             # this explanation may be recorded as having been.
             judged=False,
-            performed=False
+            performed=False,
+            undo_descriptor=None,
+            undone=None,
+            reconciliation_put_back=None
         )
 
     if isinstance(error, ChangeRefused) and error.kind is ChangeRefusalKind.PLATFORM_UNREACHABLE:
@@ -955,7 +974,9 @@ def _not_performed(error: Exception,
             # explains why - and it must be a candidate still worth trying when
             # the platform comes back, not one the record says was ruled out.
             judged=False,
-            performed=False
+            performed=False,
+            undone=None,
+            reconciliation_put_back=None
         )
 
     logger.warning("action could not be performed", exc_info=error,
@@ -981,7 +1002,9 @@ def _not_performed(error: Exception,
         # foresaw, which is the best reason for it to say what it knows rather
         # than let the verdict be read for it.
         judged=False,
-        performed=False
+        performed=False,
+        undone=None,
+        reconciliation_put_back=None
     )
 
 
@@ -1059,7 +1082,10 @@ def _undone(performed: Performed,
             detail=(
                 f"{taken}, but {because}, and "
                 f"{_why_nothing_was_put_back(action_type)}"
-            )
+            ),
+            undo_descriptor=None,
+            undone=None,
+            reconciliation_put_back=None
         )
 
     attempt = undo(undo_descriptor)

@@ -1712,7 +1712,9 @@ def _actions_that(*verdicts: Verdict) -> TakeAction:
                        undo_descriptor=the_way_back,
                        judged=True,
                        performed=True,
-                       left_behind_known=True)
+                       left_behind_known=True,
+                       undone=None,
+                       reconciliation_put_back=None)
 
     return take
 
@@ -1821,7 +1823,10 @@ def _a_watch_that(verdict: Verdict) -> Callable[..., Outcome]:
     """A watch, or a put-back, that answers `verdict` whatever it is handed."""
     def watching(*dont_care_args: object, **dont_care_keywords: object) -> Outcome:
         return Outcome(verdict=verdict, detail="dont care", judged=True, performed=True,
-                       left_behind_known=True)
+                       left_behind_known=True,
+                       undo_descriptor=None,
+                       undone=None,
+                       reconciliation_put_back=None)
 
     return watching
 

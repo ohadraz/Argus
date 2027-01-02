@@ -252,7 +252,10 @@ def a_plan_refused_as(verdict: Verdict) -> Outcome:
                    not_performed_because=SOME_REFUSAL_AT_THE_PLAN,
                    judged=False,
                    performed=False,
-                   left_behind_known=True)
+                   left_behind_known=True,
+                   undo_descriptor=None,
+                   undone=None,
+                   reconciliation_put_back=None)
 
 
 def the_claim_cannot_be_written(ledger: MagicMock) -> None:
@@ -306,7 +309,8 @@ def an_outcome(verdict: Verdict,
                undo_descriptor: UndoDescriptor | None = THE_WAY_BACK_THE_ROW_KEPT,
                undone: Undone | None = None) -> Outcome:
     return Outcome(verdict=verdict, detail="dont care", undo_descriptor=undo_descriptor,
-                   judged=True, performed=True, left_behind_known=True, undone=undone)
+                   judged=True, performed=True, left_behind_known=True, undone=undone,
+                   reconciliation_put_back=None)
 
 
 def mocked(port: object) -> MagicMock:

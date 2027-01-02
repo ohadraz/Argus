@@ -1174,15 +1174,15 @@ class Outcome(BaseModel):
     would put the distinction into a stored vocabulary and give
     `incident_memory` a value to order by, for a difference nobody branches on.
 
-    `judged`, `performed` and `left_behind_known` are said by every ending and
-    default to nothing: one that forgot would claim to have tested a cause
+    What the action's row keeps, and whether anything was judged, is said by every
+    ending and defaults to nothing: one that forgot would claim to have tested a cause
     nobody tested, or to know an estate nobody asked. An outcome judged of an
     action never performed is refused, since nothing was changed to judge.
     """
 
     verdict: Verdict
     detail: str
-    undo_descriptor: UndoDescriptor | None = None
+    undo_descriptor: UndoDescriptor | None
     judged: bool
     # Whether the action was performed at all - false where the attempt ended
     # before the action itself was done, though it may have changed something
@@ -1218,7 +1218,7 @@ class Outcome(BaseModel):
     # line both keep it: a refutation put back and one left as found are
     # different states of the estate. `None` where no undo was
     # attempted.
-    undone: Undone | None = None
+    undone: Undone | None
     undone_detail: str | None = None
     # Whether that putting back left the reconciliation Argus suspended as Argus
     # found it - true also where reconciliation was off and left off. Kept on
@@ -1226,7 +1226,7 @@ class Outcome(BaseModel):
     # established where either fails and the outcome cannot say which half
     # remains. `None` where no undo was attempted, for a kind that suspends no
     # reconciliation, and for an undo that raised.
-    reconciliation_put_back: bool | None = None
+    reconciliation_put_back: bool | None
 
     @model_validator(mode="after")
     def _judged_only_where_performed(self) -> Outcome:
