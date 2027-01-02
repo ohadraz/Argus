@@ -77,16 +77,23 @@ def test_an_order_moving_the_first_or_last_step_leaves_the_chain_as_written(
 @pytest.mark.parametrize("order", [(1, 2, 2, 4), (1, 3, 4), (1, 3, 2, 4, 5), (1, 5, 2, 4)],
                          ids=["a-step-twice", "a-step-left-out", "a-step-added",
                               "a-step-that-is-none"])
-def test_an_order_that_is_not_the_same_steps_rearranged_leaves_the_chain_as_written(
-        order: tuple[int, ...]) -> None:
+def test_an_order_that_is_not_the_same_steps_rearranged_leaves_the_chain_and_is_logged(
+        order: tuple[int, ...], caplog: pytest.LogCaptureFixture) -> None:
     # Only a rearrangement is taken: anything else would drop a step the model
-    # wrote, or say one twice.
+    # wrote, or say one twice. The call was paid for, and a chain left as it was
+    # reads as one that was ordered, unless it is said.
     Scenario() \
         .when(
             lambda: in_its_order(SOME_CHAIN, _an_order(*order))
         ) \
         .then(
-            the_answer_was(SOME_CHAIN)
+            all_of(
+                the_answer_was(SOME_CHAIN),
+                one_record_was_logged(caplog, "postmortem_writing.ordering", logging.WARNING,
+                                      "causal chain left unordered",
+                                      {"failure": "the model gave no order of the same "
+                                                  "4 steps with both ends in place"})
+            )
         )
 
 

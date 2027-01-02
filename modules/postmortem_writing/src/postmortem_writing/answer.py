@@ -9,6 +9,7 @@ back.
 
 from __future__ import annotations
 
+import logging
 from collections.abc import Callable, Iterable, Iterator
 from typing import Any, Final
 
@@ -16,6 +17,8 @@ from postmortem_contract import ActionItemType, Lessons
 from pydantic import BaseModel, field_validator, model_validator
 
 from postmortem_writing.labels import is_a_code_reading
+
+logger = logging.getLogger(__name__)
 
 # The tool's name and its fields, named once. Both ends of the exchange read
 # them - the definition offered to the model, and the reader taking the call
@@ -385,9 +388,16 @@ class SubmittedPostmortem(BaseModel):
     @classmethod
     def _each_item_of_a_declared_kind(cls, value: Any) -> Any:
         """The proposals of one of the four kinds. Any other word is a proposal
-        nobody can file, and costs that proposal alone: which words a schema
-        allows is not held to before the answer gets here."""
+        nobody can file, and costs that proposal alone, with a warning: which words a
+        schema allows is not held to before the answer gets here."""
         kinds = {kind.value for kind in ActionItemType}
+        left_out = [entry[ITEM_TYPE_FIELD] for entry in value
+                    if not isinstance(entry, SubmittedItem)
+                    and entry[ITEM_TYPE_FIELD] not in kinds]
+
+        if left_out:
+            logger.warning("action items left out, of a kind nobody declared",
+                           extra={"kinds": left_out})
 
         return [entry for entry in value
                 if isinstance(entry, SubmittedItem) or entry[ITEM_TYPE_FIELD] in kinds]

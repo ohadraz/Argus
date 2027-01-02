@@ -20,6 +20,7 @@ import pytest
 from argus_testkit import Scenario, as_handed, the_answer_was
 from core import TelemetrySettings
 from telemetry import Destination, Signal, destinations_for
+from telemetry.destinations import headers_skipped
 
 DONT_CARE_DIRECTORY = "telemetry"
 
@@ -104,6 +105,75 @@ def test_a_vendors_backend_handed_over_is_sent_to_after_the_general_one() -> Non
                 f"{some_endpoint}/v1/traces",
                 some_vendors_traces.endpoint
             ])
+        )
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("configured, skipped", [
+    pytest.param("x-team=argus,Authorization:Basic abc", [2], id="no-equals-sign"),
+    pytest.param("Authorization:Basic YWJj=,x-team=argus", [1],
+                 id="an-equals-sign-in-the-value-alone"),
+    pytest.param("c29tZS1zZWNyZXQ=,x-team=argus", [1], id="a-credential-alone-padded-by-one"),
+    pytest.param("c29tZS1zZWNyZQ==,x-team=argus", [1], id="a-credential-alone-padded-by-two"),
+    pytest.param("=abc", [1], id="no-name"),
+    pytest.param("x-team=argus, x-api-key=a=b,", [], id="all-read-and-a-comma-at-the-end"),
+    pytest.param("", [], id="none-configured")
+])
+def test_a_header_that_is_no_name_and_value_is_skipped_and_told_by_its_place(
+        configured: str, skipped: list[int]) -> None:
+    # By its place, because its words may be the credential itself.
+    Scenario() \
+        .when(
+            lambda: headers_skipped(configured)
+        ) \
+        .then(
+            the_answer_was(skipped)
+        )
+
+
+@pytest.mark.unit
+def test_a_credential_typed_with_a_colon_is_never_taken_for_a_header_s_name() -> None:
+    # The padding of a Basic credential ends in an equals sign, so the pair does split:
+    # what stands before it is the credential, and a header's name is what a log says.
+    Scenario() \
+        .given(
+            settings_with_a_header_typed_wrong := _settings(
+                otel_exporter_otlp_endpoint="http://collector.example:4318",
+                otel_exporter_otlp_headers="Authorization:Basic YWJj="
+            )
+        ) \
+        .when(
+            lambda: [destination.headers for destination
+                     in destinations_for(settings_with_a_header_typed_wrong, also=())]
+        ) \
+        .then(
+            the_answer_was([{}, {}, {}])
+        )
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("headers, said", [
+    pytest.param({"x-team": "some-team", "authorization": "some-credential"},
+                 "traces to http://collector.example/v1/traces "
+                 "with ['authorization', 'x-team']", id="headers"),
+    pytest.param({}, "traces to http://collector.example/v1/traces with no header",
+                 id="no-header")
+])
+def test_a_destination_is_said_with_no_password_and_its_headers_by_name(
+        headers: dict[str, str], said: str) -> None:
+    Scenario() \
+        .given(
+            a_destination := Destination(
+                signal=Signal.TRACES,
+                endpoint="http://some-user:some-password@collector.example/v1/traces",
+                headers=headers
+            )
+        ) \
+        .when(
+            lambda: a_destination.said
+        ) \
+        .then(
+            the_answer_was(said)
         )
 
 

@@ -88,6 +88,23 @@ with start_telemetry(TelemetrySettings(
         pass
 """
 
+# The child whose headers were typed wrong: the second is written with a colon. It says
+# its run directory, and ends.
+SOME_CREDENTIAL = "some-credential-nobody-may-read"
+_A_PROCESS_WITH_A_HEADER_TYPED_WRONG = f"""
+import sys
+from core import TelemetrySettings
+from telemetry import start_telemetry
+
+with start_telemetry(TelemetrySettings(
+    telemetry_directory=sys.argv[1],
+    otel_exporter_otlp_endpoint="",
+    otel_exporter_otlp_headers="x-team=argus,Authorization:Basic {SOME_CREDENTIAL}",
+    log_level="INFO"
+), "argus-dont-care", also=()) as telemetry:
+    print(telemetry.run_directory, flush=True)
+"""
+
 # Where the vendor reads traces, below the receiver's address: any path, since
 # the claim is that the destination's endpoint is used exactly as handed over.
 SOME_VENDOR_S_TRACES_PATH = "/some-vendor/v1/traces"
@@ -201,6 +218,24 @@ def test_a_vendor_s_backend_a_root_hands_over_is_sent_the_process_s_traces(
             )
 
 
+@pytest.mark.component
+def test_a_header_typed_wrong_is_said_once_logging_is_on_and_never_quoted(
+    tmp_path: Path
+) -> None:
+    # The settings are read before anything is listening. Said then, the line would be
+    # lost; and its words may be the credential, so it says the place.
+    Scenario() \
+        .when(
+            lambda: _a_process_with_a_header_typed_wrong(tmp_path)
+        ) \
+        .then(
+            all_of(
+                _its_logs_say("telemetry headers skipped, not written as name=value"),
+                _its_logs_never_hold(SOME_CREDENTIAL)
+            )
+        )
+
+
 class _Received:
     """The paths a receiver on the loopback was posted to, and its address."""
 
@@ -246,6 +281,17 @@ def _a_process_sending_to(endpoint: str, directory: Path) -> int:
         timeout=LONG_ENOUGH_TO_SEND,
         check=False
     ).returncode
+
+
+def _a_process_with_a_header_typed_wrong(directory: Path) -> Path:
+    """Runs that child to the end of its `main`. Returns its run directory."""
+    return Path(subprocess.run(
+        [sys.executable, "-c", _A_PROCESS_WITH_A_HEADER_TYPED_WRONG, str(directory)],
+        stdout=subprocess.PIPE,
+        text=True,
+        timeout=LONG_ENOUGH_TO_SEND,
+        check=True
+    ).stdout.strip())
 
 
 def _it_was_sent_to(path: str, received: _Received) -> Assertion[int]:
@@ -363,6 +409,19 @@ def _its_logs_never_say(message: str) -> Assertion[Path]:
         if message in messages:
             raise AssertionError(
                 f"Expected the process's logs never to say [{message}], and they said {messages}."
+            )
+
+        return True
+
+    return assertion
+
+
+def _its_logs_never_hold(words: str) -> Assertion[Path]:
+    """That no line of the run's `logs.jsonl` holds `words`, in its message or beside it."""
+    def assertion(run_directory: Path) -> bool:
+        if words in (run_directory / "logs.jsonl").read_text(encoding="utf-8"):
+            raise AssertionError(
+                f"Expected the process's logs never to hold [{words}], and they do."
             )
 
         return True

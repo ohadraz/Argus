@@ -41,7 +41,7 @@ from opentelemetry import baggage, context
 from opentelemetry.sdk._logs import LoggerProvider
 from opentelemetry.sdk.metrics import MeterProvider
 from opentelemetry.sdk.trace import TracerProvider
-from telemetry import Telemetry, telemetry_for
+from telemetry import Destination, Signal, Telemetry, telemetry_for
 
 SOME_SERVICE = "argus-worker"
 SOME_START = datetime(2026, 10, 8, 15, 14, 3, tzinfo=UTC)
@@ -230,6 +230,36 @@ def test_a_process_says_it_started_and_that_it_stopped(
 
 
 @pytest.mark.unit
+def test_a_process_says_as_it_starts_where_its_telemetry_goes(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    # A backend left out of `.env`, or half configured, sends nothing and fails nowhere.
+    # The list is where somebody asking why it is empty can see it is not there.
+    Scenario() \
+        .given(
+            calling(lambda: caplog.set_level(logging.INFO)),
+            a_telemetry := telemetry_for(
+                _settings_writing_under(tmp_path), DONT_CARE_SERVICE,
+                also=[Destination(signal=Signal.TRACES,
+                                  endpoint="http://some-user:some-password@some-vendor.example",
+                                  headers={"authorization": SOME_TOKEN})],
+                started_at=SOME_START, pid=DONT_CARE_PID, console=io.StringIO()
+            )
+        ) \
+        .when(
+            lambda: _entered_and_left(a_telemetry)
+        ) \
+        .then(
+            one_record_was_logged(
+                caplog, "telemetry.wiring", logging.INFO, "service started",
+                values={"telemetry_sent_to": [
+                    "traces to http://some-vendor.example with ['authorization']"
+                ]}
+            )
+        )
+
+
+@pytest.mark.unit
 @pytest.mark.parametrize("stop", [SystemExit(0), SystemExit(), KeyboardInterrupt()])
 def test_a_process_stopped_on_purpose_says_it_stopped(
     stop: BaseException, tmp_path: Path, caplog: pytest.LogCaptureFixture
@@ -332,7 +362,7 @@ def test_a_signal_held_up_by_its_backend_keeps_no_other_from_being_written(held_
     Scenario() \
         .given(a_telemetry := Telemetry(
             DONT_CARE_SERVICE, providers["traces"], providers["metrics"], providers["logs"],
-            run_directory=None, console=io.StringIO()
+            run_directory=None, console=io.StringIO(), sent_to=[]
         )) \
         .when(a_telemetry.close) \
         .then(lambda _: _the_others_were_written_meanwhile(written_meanwhile))

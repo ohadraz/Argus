@@ -11,8 +11,10 @@ so a field one of them left out would be prose the other's rule never sees.
 
 from __future__ import annotations
 
+import logging
+
 import pytest
-from argus_testkit import Assertion, Scenario, all_of, the_answer_was
+from argus_testkit import Assertion, Scenario, all_of, one_record_was_logged, the_answer_was
 from postmortem_contract import ActionItemType, Lessons
 from postmortem_writing.answer import (
     ACTION_ITEMS_FIELD,
@@ -418,7 +420,8 @@ def test_a_contributing_factor_is_read_with_its_label_and_the_record_s_items_tha
 
 
 @pytest.mark.unit
-def test_a_proposed_item_of_a_kind_nobody_declared_costs_only_itself() -> None:
+def test_a_proposed_item_of_a_kind_nobody_declared_costs_only_itself_and_is_logged(
+        caplog: pytest.LogCaptureFixture) -> None:
     # The four kinds are Google's, and a fifth is a proposal nobody can file.
     a_fifth_kind = "vibes"
 
@@ -438,8 +441,13 @@ def test_a_proposed_item_of_a_kind_nobody_declared_costs_only_itself() -> None:
                 a_submission_proposing_two).action_items
         ) \
         .then(
-            the_answer_was([SubmittedItem(item="add a test for an empty month",
-                                          type=ActionItemType.PREVENT)])
+            all_of(
+                the_answer_was([SubmittedItem(item="add a test for an empty month",
+                                              type=ActionItemType.PREVENT)]),
+                one_record_was_logged(caplog, "postmortem_writing.answer", logging.WARNING,
+                                      "action items left out, of a kind nobody declared",
+                                      {"kinds": [a_fifth_kind]})
+            )
         )
 
 

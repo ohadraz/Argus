@@ -51,7 +51,7 @@ from opentelemetry.sdk.resources import SERVICE_NAME, Resource
 from opentelemetry.sdk.trace import TracerProvider
 from opentelemetry.sdk.trace.export import BatchSpanProcessor
 
-from telemetry.destinations import Destination, Signal, destinations_for
+from telemetry.destinations import Destination, Signal, destinations_for, headers_skipped
 from telemetry.levels import apply_levels
 from telemetry.records import ConsoleFormatter, Redacted, StampedFromBaggage
 
@@ -78,6 +78,9 @@ _STOPPED: Final = "service stopped"
 _DIED: Final = "service died"
 _SERVICE_KEY: Final = "service"
 
+# What the first line says beside it: every backend the telemetry is sent to.
+_SENT_TO_KEY: Final = "telemetry_sent_to"
+
 # What `sys.exit` is given by a process that ends with nothing wrong. Any other code
 # is a failure, and what a process is started again for.
 _NOTHING_WRONG: Final = (None, 0)
@@ -98,6 +101,10 @@ class Telemetry:
     `run_directory` is `None` when the directory could not be made, which is a
     process writing no files rather than a process that failed to start.
 
+    `sent_to` is every backend it sends to, as a log may say it (`Destination.said`).
+    The process's first line carries it, so one that was configured by half is seen to
+    be missing.
+
     Two handlers, each carrying the same two filters, so the console and
     `logs.jsonl` never disagree about what a record said:
     - `log_handler` hands each record to OTel's log pipeline, on the thread
@@ -115,12 +122,14 @@ class Telemetry:
                  meter_provider: MeterProvider,
                  logger_provider: LoggerProvider,
                  run_directory: Path | None,
-                 console: TextIO) -> None:
+                 console: TextIO,
+                 sent_to: Sequence[str]) -> None:
         self.service = service
         self.tracer_provider = tracer_provider
         self.meter_provider = meter_provider
         self.logger_provider = logger_provider
         self.run_directory = run_directory
+        self._sent_to = list(sent_to)
 
         self.log_handler = LoggingHandler(logger_provider=logger_provider)
         self.log_handler.addFilter(_not_the_sdks_own)
@@ -136,8 +145,9 @@ class Telemetry:
             handler.addFilter(StampedFromBaggage())
 
     def __enter__(self) -> Telemetry:
-        """What a `main` runs inside: the process's first line is that it started."""
-        logger.info(_STARTED, extra={_SERVICE_KEY: self.service})
+        """What a `main` runs inside: the process's first line is that it started, and
+        where its telemetry goes."""
+        logger.info(_STARTED, extra={_SERVICE_KEY: self.service, _SENT_TO_KEY: self._sent_to})
 
         return self
 
@@ -221,7 +231,8 @@ def telemetry_for(settings: TelemetrySettings,
         meter_provider=_a_meter_provider(resource, run_directory, destinations),
         logger_provider=_a_logger_provider(resource, run_directory, destinations),
         run_directory=run_directory,
-        console=console if console is not None else sys.stderr
+        console=console if console is not None else sys.stderr,
+        sent_to=[destination.said for destination in destinations]
     )
 
 
@@ -235,7 +246,8 @@ def start_telemetry(settings: TelemetrySettings,
     each `logging` record to `logs.jsonl`, with the trace it was written in,
     and to the console. The root's level is the settings' own, and the chatty
     libraries are held at WARNING (`apply_levels`). Nothing else in a process
-    configures logging.
+    configures logging. A header that was skipped is said here and not where it is
+    read, which is before there is a handler to say it to.
 
     Once per process, at the top of `main`, as the `with` the rest of `main`
     runs inside - which is what says the process started, stopped or died, and
@@ -255,6 +267,11 @@ def start_telemetry(settings: TelemetrySettings,
     logging.getLogger().addHandler(telemetry.log_handler)
     logging.getLogger().addHandler(telemetry.console_handler)
     _closed_when_stopped(telemetry)
+    skipped = headers_skipped(settings.otel_exporter_otlp_headers)
+
+    if skipped:
+        logger.warning("telemetry headers skipped, not written as name=value",
+                       extra={"places": skipped})
 
     return telemetry
 

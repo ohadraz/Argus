@@ -40,6 +40,10 @@ When `OTEL_EXPORTER_OTLP_ENDPOINT` is set, the system SHALL export traces, metri
 - **WHEN** `OTEL_EXPORTER_OTLP_ENDPOINT` is set
 - **THEN** an OTLP/HTTP exporter is installed for traces, metrics and logs, alongside the file exporters
 
+#### Scenario: A header that cannot be read
+- **WHEN** one of the general backend's headers is not written as a name, an equals sign and a value
+- **THEN** it is left out, the process starts, and a warning says which one by its place and never by its words
+
 ### Requirement: Langfuse receives traces when configured
 When `LANGFUSE_BASE_URL`, `LANGFUSE_PUBLIC_KEY` and `LANGFUSE_SECRET_KEY` are all set, the system SHALL export traces to Langfuse's OTLP traces endpoint, `<base>/api/public/otel/v1/traces`, authenticated with HTTP Basic auth from the two keys, in addition to the files. Metrics and logs SHALL NOT be sent to Langfuse. When any of the three is empty, nothing SHALL be sent to Langfuse.
 
@@ -49,7 +53,7 @@ When `LANGFUSE_BASE_URL`, `LANGFUSE_PUBLIC_KEY` and `LANGFUSE_SECRET_KEY` are al
 
 #### Scenario: Langfuse partly configured
 - **WHEN** only some of the three Langfuse settings are set
-- **THEN** no Langfuse exporter is installed
+- **THEN** no Langfuse exporter is installed, and the process's first log line, which lists every backend its telemetry is sent to, has none of Langfuse's
 
 #### Scenario: Both backends configured
 - **WHEN** both the general backend and Langfuse are configured

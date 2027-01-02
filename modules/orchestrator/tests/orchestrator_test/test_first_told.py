@@ -10,10 +10,11 @@ than its bound, and not at all with a bound of nothing.
 
 from __future__ import annotations
 
+import logging
 from collections.abc import Callable, Iterator
 
 import pytest
-from argus_testkit import Assertion, Scenario, all_of
+from argus_testkit import Assertion, Scenario, all_of, one_record_was_logged
 from orchestrator.first_told import ASKED_EVERY_SECONDS, waiting_to_have_told
 
 SOME_INCIDENT = "7d2c55e1-0000-4000-8000-0000000000aa"
@@ -61,9 +62,11 @@ def test_a_reader_still_behind_is_asked_again_until_it_has_passed() -> None:
 
 
 @pytest.mark.unit
-def test_a_reader_that_never_catches_up_is_given_up_on_at_the_bound() -> None:
+def test_a_reader_that_never_catches_up_is_given_up_on_at_the_bound_and_it_is_logged(
+        caplog: pytest.LogCaptureFixture) -> None:
     # Given up on rather than failed: the write-up goes ahead from what the
-    # record holds - no post, where none was accepted.
+    # record holds - no post, where none was accepted. Unsaid, a document that
+    # says nobody was told would have nothing beside it to say why.
     asked: list[str] = []
     slept: list[float] = []
 
@@ -74,13 +77,17 @@ def test_a_reader_that_never_catches_up_is_given_up_on_at_the_bound() -> None:
                                          now=_a_clock_moved_by(slept),
                                          sleep=slept.append)(SOME_INCIDENT)
         ) \
-        .then(
-            _it_waited_out_the_bound(slept, SOME_BOUND_SECONDS)
-        )
+        .then(all_of(
+            _it_waited_out_the_bound(slept, SOME_BOUND_SECONDS),
+            one_record_was_logged(caplog, "orchestrator.first_told", logging.WARNING,
+                                  "the channel had not been told in time, writing up without it",
+                                  {"waited_seconds": SOME_BOUND_SECONDS})
+        ))
 
 
 @pytest.mark.unit
-def test_a_bound_of_nothing_asks_nothing() -> None:
+def test_a_bound_of_nothing_asks_nothing_and_logs_nothing(
+        caplog: pytest.LogCaptureFixture) -> None:
     # Where no relay runs, a deployment sets the bound to nothing, and the
     # write-up neither asks a reader that does not exist nor waits for one.
     asked: list[str] = []
@@ -95,7 +102,8 @@ def test_a_bound_of_nothing_asks_nothing() -> None:
         ) \
         .then(all_of(
             _it_asked_about(asked, []),
-            _it_slept(slept, [])
+            _it_slept(slept, []),
+            _nothing_was_logged(caplog)
         ))
 
 
@@ -116,6 +124,17 @@ def _a_reader_answering(asked: list[str],
 def _a_clock_moved_by(slept: list[float]) -> Callable[[], float]:
     """A clock that reads as much time gone as has been slept, and no more."""
     return lambda: sum(slept)
+
+
+def _nothing_was_logged(caplog: pytest.LogCaptureFixture) -> Assertion[None]:
+    def assertion(_: None) -> bool:
+        if caplog.messages:
+            raise AssertionError(f"Expected nothing to be logged, and this was: "
+                                 f"{caplog.messages}.")
+
+        return True
+
+    return assertion
 
 
 def _it_asked_about(asked: list[str], expected: list[str]) -> Assertion[None]:

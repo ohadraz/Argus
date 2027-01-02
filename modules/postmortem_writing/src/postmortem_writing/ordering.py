@@ -72,10 +72,11 @@ def put_in_order(llm: LLMClient, chain: Sequence[SubmittedStep]) -> list[Submitt
     steps rearranged with both ends in place, the model gave no answer or
     could not be reached for now, or the API rejected the request.
 
-    Those three are caught: the write-up is kept by then, and an order not
-    suggested is no reason to lose it. No answer and no model are logged as a
-    warning. A rejection is logged as an error, as the write-up's own is: it is
-    a request built wrong, or in a replay a recording that no longer matches.
+    The last three are caught: the write-up is kept by then, and an order not
+    suggested is no reason to lose it. No answer, no model and an order that is not
+    taken are logged as a warning. A rejection is logged as an error, as the
+    write-up's own is: it is a request built wrong, or in a replay a recording that no
+    longer matches.
     """
     if len(chain) < _SHORTEST_TO_ORDER:
         return list(chain)
@@ -107,7 +108,7 @@ def ordering_asked(chain: Sequence[SubmittedStep]) -> Transcript:
 def in_its_order(chain: Sequence[SubmittedStep], answered: Turn) -> list[SubmittedStep]:
     """The chain in the order `answered` gives, where that is every step once
     by its whole number, the first first and the last last - and as written
-    otherwise.
+    otherwise, with a warning.
 
     A whole number and nothing that compares equal to one: a string among them
     cannot be sorted, a float equal to its step's number fails as an index, and
@@ -122,6 +123,10 @@ def in_its_order(chain: Sequence[SubmittedStep], answered: Turn) -> list[Submitt
             or sorted(order) != numbers
             or order[0] != numbers[0]
             or order[-1] != numbers[-1]):
+        logger.warning("causal chain left unordered", extra={
+            "failure": f"the model gave no order of the same {len(chain)} steps with both "
+                       f"ends in place"
+        })
         return list(chain)
 
     return [chain[number - 1] for number in order]
