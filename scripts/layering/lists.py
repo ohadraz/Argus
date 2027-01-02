@@ -169,6 +169,8 @@ THE_DOORS: Mapping[str, str] = {
     "core.stored": "how a stored row is brought up to the shape it is read in",
     "core.telemetry": "the names telemetry is spelled in",
     "core.vector_store": "the vector store's ports, which name no third party",
+    "agent_runtime.json_schema": "JSON Schema's own words, which every agent that writes a "
+                                 "tool's arguments by hand writes them in",
     # The vendors' adapters, their settings and the words of their wires.
     "alert_source.grafana": "Grafana's adapter",
     "alerting_platform.grafana": "Grafana's adapter",
@@ -394,9 +396,9 @@ IMPORTED_WHEN_CALLED: Mapping[tuple[str, str], str] = {
 # matches is reported stale.
 SHAPED_LIKE_ITS_VENDOR: dict[str, dict[str, tuple[frozenset[str], str]]] = {
     "agent_runtime.tool_definition": {
-        "ToolDefinition": (frozenset({"name", "description", "properties", "required"}),
-                           "a tool as every model API and MCP describe one: a name, a "
-                           "description, and JSON Schema's properties and required")
+        "ToolDefinition": (frozenset({"name", "description"}),
+                           "a tool as every model API and MCP describe one: a name and a "
+                           "description")
     },
     "agent_runtime.turn": {
         "ToolCall": (frozenset({"id", "name"}),

@@ -14,6 +14,7 @@ from datetime import datetime, timedelta
 from typing import Final, NamedTuple
 
 from agent_runtime import ToolCall, ToolDefinition
+from agent_runtime.json_schema import DESCRIPTION_KEY, STRING_TYPE, TYPE_KEY
 from core import to_iso
 from evidence_contract import DatedEntry, EvidenceWindows, LogsRead
 from incident_events import LogsRetrieved, Narrator, RetrievalRequested
@@ -63,7 +64,7 @@ def logs_tool() -> ToolDefinition:
         ),
         properties={
             **window_properties(),
-            CONTAINING_ARG: {"type": "string", "description": _CONTAINING_DESCRIPTION}
+            CONTAINING_ARG: {TYPE_KEY: STRING_TYPE, DESCRIPTION_KEY: _CONTAINING_DESCRIPTION}
         },
         required=[]
     )

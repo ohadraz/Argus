@@ -45,6 +45,15 @@ from agent_runtime import (
     Turn,
     Verbatim,
 )
+from agent_runtime.json_schema import (
+    ADDITIONAL_PROPERTIES_KEY,
+    ARRAY_TYPE,
+    OBJECT_TYPE,
+    PROPERTIES_KEY,
+    REQUIRED_KEY,
+    STRING_TYPE,
+    TYPE_KEY,
+)
 from anthropic.types import (
     ContentBlock,
     Message,
@@ -67,8 +76,6 @@ from argus_testkit import (
     the_error_mentioned,
 )
 from llm_anthropic import (
-    ADDITIONAL_PROPERTIES_KEY,
-    ARRAY_TYPE,
     ASSISTANT_ROLE,
     CONTENT_KEY,
     DESCRIPTION_KEY,
@@ -80,12 +87,8 @@ from llm_anthropic import (
     INPUT_TRANSFORMATIONS_KEY,
     IS_ERROR_KEY,
     NAME_KEY,
-    OBJECT_TYPE,
-    PROPERTIES_KEY,
-    REQUIRED_KEY,
     ROLE_KEY,
     STRICT_KEY,
-    STRING_TYPE,
     SYSTEM_ROLE,
     TAKE_A_SYSTEM_MESSAGE,
     TEXT_KEY,
@@ -97,7 +100,6 @@ from llm_anthropic import (
     TOOL_USE_STOP_REASON,
     TOOL_USE_TYPE,
     TYPE_FIELD,
-    TYPE_KEY,
     USER_ROLE,
     NoticeChannel,
     a_notice_channel_for,

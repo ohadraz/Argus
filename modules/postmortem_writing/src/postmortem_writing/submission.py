@@ -15,6 +15,18 @@ from collections.abc import Sequence
 from typing import Any, Final
 
 from agent_runtime import ToolDefinition
+from agent_runtime.json_schema import (
+    ARRAY_TYPE,
+    BOOLEAN_TYPE,
+    DESCRIPTION_KEY,
+    ENUM_KEY,
+    ITEMS_KEY,
+    OBJECT_TYPE,
+    PROPERTIES_KEY,
+    REQUIRED_KEY,
+    STRING_TYPE,
+    TYPE_KEY,
+)
 from conversation_contract import ThreadMessage
 from postmortem_contract import ActionItemType, LogsInTheGap
 
@@ -71,13 +83,13 @@ def _a_list_of(item_properties: dict[str, Any],
                description: str) -> dict[str, Any]:
     """An array-of-objects property, each object in the shape given."""
     return {
-        "type": "array",
-        "items": {"type": "object", "properties": item_properties, "required": required},
-        "description": description
+        TYPE_KEY: ARRAY_TYPE,
+        ITEMS_KEY: {TYPE_KEY: OBJECT_TYPE, PROPERTIES_KEY: item_properties, REQUIRED_KEY: required},
+        DESCRIPTION_KEY: description
     }
 
 
-_SENTENCES: Final[dict[str, Any]] = {"type": "array", "items": {"type": "string"}}
+_SENTENCES: Final[dict[str, Any]] = {TYPE_KEY: ARRAY_TYPE, ITEMS_KEY: {TYPE_KEY: STRING_TYPE}}
 
 # What a check the record does not show is written as, said in the two fields a
 # missing safeguard is written in. Said once in the tool's description, a
@@ -155,8 +167,8 @@ SUBMIT_POSTMORTEM = ToolDefinition(
     ),
     properties={
         ROOT_CAUSE_FIELD: {
-            "type": "string",
-            "description": (
+            TYPE_KEY: STRING_TYPE,
+            DESCRIPTION_KEY: (
                 "What caused the incident, in one or two sentences, written "
                 "for an engineer who was not on the call: the mechanism - why the "
                 "change that set it off broke the service, as far as the evidence "
@@ -176,8 +188,8 @@ SUBMIT_POSTMORTEM = ToolDefinition(
         # Code writes the record's part of it now (`summary`); these are the two
         # sentences it cannot.
         CAUSE_IN_PLAIN_WORDS_FIELD: {
-            "type": "string",
-            "description": (
+            TYPE_KEY: STRING_TYPE,
+            DESCRIPTION_KEY: (
                 "What caused the incident, in one sentence for a reader who does not "
                 "work on the service: no component names unless they are unavoidable. "
                 "When it began, for how long, how bad it got, what customers lost and "
@@ -189,8 +201,8 @@ SUBMIT_POSTMORTEM = ToolDefinition(
             )
         },
         STILL_AT_RISK_FIELD: {
-            "type": "string",
-            "description": (
+            TYPE_KEY: STRING_TYPE,
+            DESCRIPTION_KEY: (
                 "What was still at risk at the end of the time Argus held the incident, "
                 "in one sentence for the same reader - what the fault still in place "
                 "then could yet do, or the same thing able to happen again. Empty where "
@@ -203,8 +215,8 @@ SUBMIT_POSTMORTEM = ToolDefinition(
             )
         },
         SYMPTOM_FIELD: {
-            "type": "string",
-            "description": (
+            TYPE_KEY: STRING_TYPE,
+            DESCRIPTION_KEY: (
                 "What went wrong as somebody using the service saw it, as short as "
                 "it can be: it is the document's title. One sentence with no number "
                 f"in it, never over {SYMPTOM_WORDS_AT_MOST} words - the thing that "
@@ -219,23 +231,23 @@ SUBMIT_POSTMORTEM = ToolDefinition(
             )
         },
         ASSUMPTIONS_FIELD: {
-            "type": "array",
-            "items": {"type": "string"},
-            "description": (
+            TYPE_KEY: ARRAY_TYPE,
+            ITEMS_KEY: {TYPE_KEY: STRING_TYPE},
+            DESCRIPTION_KEY: (
                 "Anything else the reader should know was assumed rather than "
                 "measured. Empty is a valid answer."
             )
         },
         CAUSAL_CHAIN_FIELD: _a_list_of(
-            {STEP_FIELD: {"type": "string"},
+            {STEP_FIELD: {TYPE_KEY: STRING_TYPE},
              CITES_FIELD: {**_SENTENCES,
-                           "description": ("The labels of the evidence that shows "
+                           DESCRIPTION_KEY: ("The labels of the evidence that shows "
                                            "this step: T3, G3fa2. Not rows that "
                                            "merely happened at the same time.")},
              RULED_OUT_FIELD: _a_list_of(
-                 {WHAT_FIELD: {"type": "string"},
+                 {WHAT_FIELD: {TYPE_KEY: STRING_TYPE},
                   CITES_FIELD: {**_SENTENCES,
-                                "description": "The labels of what ruled it out."}},
+                                DESCRIPTION_KEY: "The labels of what ruled it out."}},
                  [WHAT_FIELD, CITES_FIELD],
                  "What else the record ruled out at this step, each what it was and "
                  "why. Empty on every step but the one that ties the incident to the "
@@ -279,17 +291,17 @@ SUBMIT_POSTMORTEM = ToolDefinition(
         ),
         CONTRIBUTING_FACTORS_FIELD: _a_list_of(
             {LABEL_FIELD: {
-                 "type": "string",
-                 "description": (
+                 TYPE_KEY: STRING_TYPE,
+                 DESCRIPTION_KEY: (
                      "CF-1 for the first factor, CF-2 for the next, and so on in the "
                      f"order you give them. Written here and in an item's {ANSWERS_FIELD}, "
                      "never in your prose: the reader never sees it."
                  )
              },
-             FACTOR_FIELD: {"type": "string"},
+             FACTOR_FIELD: {TYPE_KEY: STRING_TYPE},
              HAD_IT_BEEN_OTHERWISE_FIELD: {
-                 "type": "string",
-                 "description": (
+                 TYPE_KEY: STRING_TYPE,
+                 DESCRIPTION_KEY: (
                      "What would have gone differently had this been otherwise - "
                      "stopped, shortened or caught sooner - with what "
                      f"{ROOT_CAUSE_FIELD} says still true. A factor that only says the "
@@ -298,7 +310,7 @@ SUBMIT_POSTMORTEM = ToolDefinition(
              },
              ADDRESSED_BY_FIELD: {
                  **_SENTENCES,
-                 "description": (
+                 DESCRIPTION_KEY: (
                      "The record's own action items that answer it, by the numbers the "
                      "record gives them: AI-1. Empty where none of them does. Never an "
                      "item you propose: that item names, in its own "
@@ -324,11 +336,11 @@ SUBMIT_POSTMORTEM = ToolDefinition(
             f"{ANSWERS_FIELD} name it."
         ),
         ACTION_ITEMS_FIELD: _a_list_of(
-            {ITEM_FIELD: {"type": "string"},
-             ITEM_TYPE_FIELD: {"type": "string",
-                               "enum": [kind.value for kind in ActionItemType]},
+            {ITEM_FIELD: {TYPE_KEY: STRING_TYPE},
+             ITEM_TYPE_FIELD: {TYPE_KEY: STRING_TYPE,
+                               ENUM_KEY: [kind.value for kind in ActionItemType]},
              ANSWERS_FIELD: {**_SENTENCES,
-                             "description": (
+                             DESCRIPTION_KEY: (
                                  "The labels of the contributing factors it answers: "
                                  "CF-1. Empty where it answers none."
                              )}},
@@ -347,17 +359,17 @@ SUBMIT_POSTMORTEM = ToolDefinition(
             "the fix."
         ),
         LESSONS_FIELD: {
-            "type": "object",
+            TYPE_KEY: OBJECT_TYPE,
             # How soon is said by code (`timing`), off the row the model names:
             # set by the model, a span timed the wrong clause in two of nine
             # write-ups of one incident. In no words either: a write-up praised
             # Argus for acting "within seconds" when it took 41. And one thing
             # per item, since one time is said for the whole of it.
-            "properties": {WENT_WELL_FIELD: _a_list_of(
-                               {ITEM_FIELD: {"type": "string"},
+            PROPERTIES_KEY: {WENT_WELL_FIELD: _a_list_of(
+                               {ITEM_FIELD: {TYPE_KEY: STRING_TYPE},
                                 TIMED_BY_FIELD: {
-                                    "type": "string",
-                                    "description": (
+                                    TYPE_KEY: STRING_TYPE,
+                                    DESCRIPTION_KEY: (
                                         "The T or XW row the item happened on (T13), "
                                         "where when it happened is part of why it went "
                                         "well: the document says how long after the "
@@ -382,14 +394,14 @@ SUBMIT_POSTMORTEM = ToolDefinition(
                            ),
                            WENT_WRONG_FIELD: {
                                **_SENTENCES,
-                               "description": WENT_WRONG_DESCRIPTION
+                               DESCRIPTION_KEY: WENT_WRONG_DESCRIPTION
                            },
                            # Told only that any list may be empty, write-ups
                            # filled this one with what kind of fault it was
                            # and with a limit of the evidence - neither luck.
                            GOT_LUCKY_FIELD: {
                                **_SENTENCES,
-                               "description": (
+                               DESCRIPTION_KEY: (
                                    "Something the record shows went the fortunate way "
                                    "by chance, and how it kept the harm down - never "
                                    "what would have happened otherwise. "
@@ -402,12 +414,12 @@ SUBMIT_POSTMORTEM = ToolDefinition(
                                    "the document says how it did."
                                )
                            }},
-            "required": [WENT_WELL_FIELD, WENT_WRONG_FIELD, GOT_LUCKY_FIELD],
+            REQUIRED_KEY: [WENT_WELL_FIELD, WENT_WRONG_FIELD, GOT_LUCKY_FIELD],
             # Asked to weigh it, three write-ups of one incident in a row
             # weighed nothing. Every part of it is measured, so code writes
             # that lesson (`detection_lesson`), and none of the lists is the
             # place to say it again.
-            "description": (
+            DESCRIPTION_KEY: (
                 "What went well, what went wrong, and where the incident got "
                 "lucky - a risk that went unnoticed this time. Any list may be "
                 f"empty. {_A_SAFEGUARD_NOBODY_SAW} How soon the alert came is "
@@ -416,8 +428,8 @@ SUBMIT_POSTMORTEM = ToolDefinition(
             )
         },
         REACHES_A_CAUSE_FIELD: {
-            "type": "boolean",
-            "description": (
+            TYPE_KEY: BOOLEAN_TYPE,
+            DESCRIPTION_KEY: (
                 "Whether the chain says why the change that set the incident off "
                 "broke the service, rather than stopping at that change. A step "
                 "resting on F rows - a reading of the code nothing ran - counts: "
@@ -429,8 +441,8 @@ SUBMIT_POSTMORTEM = ToolDefinition(
             )
         },
         CAUSE_RESTS_ON_AN_UNRUN_READING_FIELD: {
-            "type": "boolean",
-            "description": (
+            TYPE_KEY: BOOLEAN_TYPE,
+            DESCRIPTION_KEY: (
                 f"Whether the mechanism in {ROOT_CAUSE_FIELD} rests on an F row - a "
                 "reading of the code nothing ran - with no S or D row showing what it "
                 "rests on. Where you answer true, the document says itself, beside the "
@@ -517,25 +529,25 @@ def submit_postmortem_for(leads: Sequence[ThreadMessage],
 
 # Where what each lead changed is said, offered only where people wrote any.
 _LEAD_EFFECTS: Final[dict[str, Any]] = {
-    "type": "array",
-    "items": {
-        "type": "object",
-        "properties": {
+    TYPE_KEY: ARRAY_TYPE,
+    ITEMS_KEY: {
+        TYPE_KEY: OBJECT_TYPE,
+        PROPERTIES_KEY: {
             LEAD_FIELD: {
-                "type": "string",
-                "description": "The lead's label, as the incident gives it: L1, L2."
+                TYPE_KEY: STRING_TYPE,
+                DESCRIPTION_KEY: "The lead's label, as the incident gives it: L1, L2."
             },
             EFFECT_FIELD: {
-                "type": "string",
-                "description": (
+                TYPE_KEY: STRING_TYPE,
+                DESCRIPTION_KEY: (
                     "One sentence: whether this lead changed what was "
                     "done, and how - or that it did not."
                 )
             }
         },
-        "required": [LEAD_FIELD, EFFECT_FIELD]
+        REQUIRED_KEY: [LEAD_FIELD, EFFECT_FIELD]
     },
-    "description": (
+    DESCRIPTION_KEY: (
         "One entry for every lead people wrote in the incident's thread, "
         "saying whether it changed what was done."
     )
@@ -547,8 +559,8 @@ _LEAD_EFFECTS: Final[dict[str, Any]] = {
 # next, two to four times in five; answered here and said by the document, no
 # write-up of five said it anywhere else.
 _LOGS_SHOW_SERVING_AS_BEFORE: Final[dict[str, Any]] = {
-    "type": "boolean",
-    "description": (
+    TYPE_KEY: BOOLEAN_TYPE,
+    DESCRIPTION_KEY: (
         "Whether the log lines that reach into the stretch the metrics did not "
         "watch show the service serving as it had before the metrics stopped. The "
         "document writes that sentence itself, bounded to when the logs were read."
@@ -559,8 +571,8 @@ _LOGS_SHOW_SERVING_AS_BEFORE: Final[dict[str, Any]] = {
 # while nothing ended the harm. Left to the action items, it was left out of one
 # write-up in four, while the same write-up's still_at_risk said the harm went on.
 _STOPS_THE_HARM: Final[dict[str, Any]] = {
-    "type": "string",
-    "description": (
+    TYPE_KEY: STRING_TYPE,
+    DESCRIPTION_KEY: (
         "One action item, said as the one thing to do: what stops the harm the record "
         "shows going on once the action that did not help was put back, and how to "
         "confirm at the service that it took effect. Not how long it is kept: the "
@@ -575,8 +587,8 @@ _STOPS_THE_HARM: Final[dict[str, Any]] = {
 # that never reached the service filed it under what went wrong and asked nobody
 # to find out why, which every write-up of the incident before it had.
 _WHY_IT_DID_NOT_HELP: Final[dict[str, Any]] = {
-    "type": "string",
-    "description": (
+    TYPE_KEY: STRING_TYPE,
+    DESCRIPTION_KEY: (
         "One action item: what to find out about why the action that was put back did "
         "not help - whether it reached the service, and if it did, why it did not end "
         "the harm. The document already lists that the Mitigator is to confirm a "

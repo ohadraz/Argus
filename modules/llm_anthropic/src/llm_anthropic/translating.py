@@ -36,6 +36,14 @@ from agent_runtime import (
     Verbatim,
     with_escapes_resolved,
 )
+from agent_runtime.json_schema import (
+    ADDITIONAL_PROPERTIES_KEY,
+    ARRAY_TYPE,
+    OBJECT_TYPE,
+    PROPERTIES_KEY,
+    REQUIRED_KEY,
+    TYPE_KEY,
+)
 from anthropic.types import (
     CacheControlEphemeralParam,
     ContentBlockParam,
@@ -140,15 +148,6 @@ NAME_KEY: Final = "name"
 DESCRIPTION_KEY: Final = "description"
 INPUT_SCHEMA_KEY: Final = "input_schema"
 STRICT_KEY: Final = "strict"
-
-# And JSON Schema's, for the part of the offer that stamps it strict.
-TYPE_KEY: Final = "type"
-PROPERTIES_KEY: Final = "properties"
-REQUIRED_KEY: Final = "required"
-ADDITIONAL_PROPERTIES_KEY: Final = "additionalProperties"
-OBJECT_TYPE: Final = "object"
-ARRAY_TYPE: Final = "array"
-STRING_TYPE: Final = "string"
 
 # Anthropic's words for a message and the blocks in it, which this module
 # writes by key rather than by keyword. `TYPE_FIELD` is the `type` every block,

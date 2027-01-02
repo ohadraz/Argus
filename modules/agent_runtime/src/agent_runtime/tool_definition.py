@@ -5,16 +5,13 @@ from typing import Any, Final
 
 from pydantic import BaseModel, Field, model_validator
 
-# JSON Schema's own vocabulary, which is what a tool's arguments are written
-# in whoever is offered them. How an offer is laid out for one provider - the
-# keys around the schema, whether it is strict - is that provider's adapter's
-# to say (`llm_anthropic`), and nothing here renders one.
-_TYPE_KEY: Final = "type"
-_PROPERTIES_KEY: Final = "properties"
-_REQUIRED_KEY: Final = "required"
-_ADDITIONAL_PROPERTIES_KEY: Final = "additionalProperties"
-
-_OBJECT_TYPE: Final = "object"
+from agent_runtime.json_schema import (
+    ADDITIONAL_PROPERTIES_KEY,
+    OBJECT_TYPE,
+    PROPERTIES_KEY,
+    REQUIRED_KEY,
+    TYPE_KEY,
+)
 
 # A schema keyword a generator writes on every node - pydantic's, under the
 # MCP SDK's server - which strict tool use lists no support for and no model needs.
@@ -114,7 +111,7 @@ class ToolDefinition(BaseModel):
         key, one naming none - which strict tool use cannot say: stamped strict,
         it would take only the keys it named, and those may be none at all.
         """
-        for argument, schema in input_schema.get(_PROPERTIES_KEY, {}).items():
+        for argument, schema in input_schema.get(PROPERTIES_KEY, {}).items():
             if _anywhere_in(schema, _refers_elsewhere):
                 raise ValueError(f"tool {name!r} argument {argument!r} is defined "
                                  f"elsewhere in its schema, which an offer does not carry")
@@ -127,8 +124,8 @@ class ToolDefinition(BaseModel):
             name=name,
             description=description or "",
             properties={argument: _untitled(schema)
-                        for argument, schema in input_schema.get(_PROPERTIES_KEY, {}).items()},
-            required=list(input_schema.get(_REQUIRED_KEY, []))
+                        for argument, schema in input_schema.get(PROPERTIES_KEY, {}).items()},
+            required=list(input_schema.get(REQUIRED_KEY, []))
         )
 
     def without(self, *arguments: str) -> ToolDefinition:
@@ -173,10 +170,10 @@ def _refers_elsewhere(node: dict[str, Any]) -> bool:
 def _takes_keys_it_does_not_name(node: dict[str, Any]) -> bool:
     """An object open to keys beyond those it names - a map among them, whose
     keys are anybody's - or one naming no keys at all."""
-    if node.get(_ADDITIONAL_PROPERTIES_KEY, False) is not False:
+    if node.get(ADDITIONAL_PROPERTIES_KEY, False) is not False:
         return True
 
-    return node.get(_TYPE_KEY) == _OBJECT_TYPE and _PROPERTIES_KEY not in node
+    return node.get(TYPE_KEY) == OBJECT_TYPE and PROPERTIES_KEY not in node
 
 
 def _untitled(schema: Any) -> Any:
@@ -188,7 +185,7 @@ def _untitled(schema: Any) -> Any:
     if isinstance(schema, dict):
         return {
             key: ({argument: _untitled(value) for argument, value in inner.items()}
-                  if key == _PROPERTIES_KEY and isinstance(inner, dict)
+                  if key == PROPERTIES_KEY and isinstance(inner, dict)
                   else _untitled(inner))
             for key, inner in schema.items()
             if key != _TITLE_KEY

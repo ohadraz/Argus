@@ -13,6 +13,7 @@ from datetime import datetime
 from typing import Any, Final
 
 from agent_runtime import ToolCall
+from agent_runtime.json_schema import DESCRIPTION_KEY, STRING_TYPE, TYPE_KEY
 from core import parse_iso, to_iso
 from evidence_contract import Window
 
@@ -21,10 +22,6 @@ from evidence_contract import Window
 # point of offering a strict schema.
 WINDOW_START_ARG: Final = "window_start"
 WINDOW_END_ARG: Final = "window_end"
-
-# JSON Schema's own vocabulary, named here because this is one of the two
-# modules that writes a schema fragment by hand.
-_STRING_TYPE: Final = "string"
 
 _A_TIMESTAMP = "An ISO-8601 instant, as the evidence writes them: 2026-08-29T22:15:00Z."
 
@@ -38,12 +35,12 @@ def window_properties() -> dict[str, Any]:
     """
     return {
         WINDOW_START_ARG: {
-            "type": _STRING_TYPE,
-            "description": f"Where the window begins. {_A_TIMESTAMP}"
+            TYPE_KEY: STRING_TYPE,
+            DESCRIPTION_KEY: f"Where the window begins. {_A_TIMESTAMP}"
         },
         WINDOW_END_ARG: {
-            "type": _STRING_TYPE,
-            "description": f"Where the window ends. {_A_TIMESTAMP}"
+            TYPE_KEY: STRING_TYPE,
+            DESCRIPTION_KEY: f"Where the window ends. {_A_TIMESTAMP}"
         }
     }
 

@@ -21,13 +21,20 @@ from uuid import uuid4
 import anthropic
 import httpx2
 import pytest
+from agent_runtime.json_schema import (
+    ADDITIONAL_PROPERTIES_KEY,
+    OBJECT_TYPE,
+    PROPERTIES_KEY,
+    REQUIRED_KEY,
+    STRING_TYPE,
+    TYPE_KEY,
+)
 from anthropic.types import MessageParam, ToolParam
 from anthropic_double.server import DEFAULT_BASE_URL
 from anthropic_double.streaming import SSE_MEDIA_TYPE, from_stream
 from argus_testkit import Assertion, Scenario, all_of, calling
 from investigation_agent import investigator_tools
 from llm_anthropic import (
-    ADDITIONAL_PROPERTIES_KEY,
     ASSISTANT_ROLE,
     CONTENT_KEY,
     DESCRIPTION_KEY,
@@ -43,19 +50,14 @@ from llm_anthropic import (
     MODEL,
     MODEL_KEY,
     NAME_KEY,
-    OBJECT_TYPE,
-    PROPERTIES_KEY,
-    REQUIRED_KEY,
     ROLE_KEY,
     STREAM_KEY,
     STRICT_KEY,
-    STRING_TYPE,
     TOOL_RESULT_TYPE,
     TOOL_USE_ID_KEY,
     TOOL_USE_STOP_REASON,
     TOOL_USE_TYPE,
     TOOLS_KEY,
-    TYPE_KEY,
     USER_ROLE,
     AnthropicSettings,
     to_tool,

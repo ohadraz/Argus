@@ -33,6 +33,7 @@ from agent_runtime import (
     Turn,
     the_call,
 )
+from agent_runtime.json_schema import ARRAY_TYPE, DESCRIPTION_KEY, INTEGER_TYPE, ITEMS_KEY, TYPE_KEY
 from core import said_in_its_words
 
 from postmortem_writing.answer import SubmittedStep
@@ -54,9 +55,9 @@ ORDER_CHAIN = ToolDefinition(
     ),
     properties={
         ORDER_FIELD: {
-            "type": "array",
-            "items": {"type": "integer"},
-            "description": (
+            TYPE_KEY: ARRAY_TYPE,
+            ITEMS_KEY: {TYPE_KEY: INTEGER_TYPE},
+            DESCRIPTION_KEY: (
                 "Every step's number, each once, in the order that makes each step "
                 "answer why the step directly before it happened. The first and the "
                 "last stay where they are."

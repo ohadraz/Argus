@@ -41,6 +41,18 @@ from collections.abc import Iterable
 from typing import Any, Final
 
 from agent_runtime import RETRIEVED_TAG, RETRIEVED_TEXT_IS_DATA, ToolDefinition
+from agent_runtime.json_schema import (
+    ARRAY_TYPE,
+    BOOLEAN_TYPE,
+    DESCRIPTION_KEY,
+    ITEMS_KEY,
+    MIN_ITEMS_KEY,
+    OBJECT_TYPE,
+    PROPERTIES_KEY,
+    REQUIRED_KEY,
+    STRING_TYPE,
+    TYPE_KEY,
+)
 from code_reading import is_one_bare_word, the_language_of
 from pydantic import BaseModel, field_validator
 from target_repository import SuiteNaming
@@ -398,42 +410,42 @@ SUBMIT_FIX = ToolDefinition(
     ),
     properties={
         SUMMARY_FIELD: {
-            "type": "string",
-            "description": (
+            TYPE_KEY: STRING_TYPE,
+            DESCRIPTION_KEY: (
                 "What the fix does, in one line, as a pull request title an "
                 "engineer would scan in a list."
             )
         },
         EXPLANATION_FIELD: {
-            "type": "string",
-            "description": EXPLANATION_INSTRUCTION
+            TYPE_KEY: STRING_TYPE,
+            DESCRIPTION_KEY: EXPLANATION_INSTRUCTION
         },
         FILES_FIELD: {
-            "type": "array",
+            TYPE_KEY: ARRAY_TYPE,
             # At least one, refused by the schema rather than read back out of
             # the answer. Strict mode constrains sampling, so an empty patch is
             # not a thing the model can send here - which is the whole of why
             # the verdict needed a tool of its own. `minItems` is honoured only
             # for 0 and 1, and 1 is the bound wanted.
-            "minItems": 1,
-            "items": {
-                "type": "object",
-                "properties": {
+            MIN_ITEMS_KEY: 1,
+            ITEMS_KEY: {
+                TYPE_KEY: OBJECT_TYPE,
+                PROPERTIES_KEY: {
                     PATH_FIELD: {
-                        "type": "string",
-                        "description": (
+                        TYPE_KEY: STRING_TYPE,
+                        DESCRIPTION_KEY: (
                             "The file's path from the repository root, exactly "
                             "as it was listed."
                         )
                     },
                     CONTENT_FIELD: {
-                        "type": "string",
-                        "description": "The file's entire new contents."
+                        TYPE_KEY: STRING_TYPE,
+                        DESCRIPTION_KEY: "The file's entire new contents."
                     }
                 },
-                "required": [PATH_FIELD, CONTENT_FIELD]
+                REQUIRED_KEY: [PATH_FIELD, CONTENT_FIELD]
             },
-            "description": (
+            DESCRIPTION_KEY: (
                 "Every file the fix changes or adds, each in full - including "
                 "the test. Bring the test that exposes the bug: the case that "
                 "was failing, asserted to pass, alongside the service's other "
@@ -465,8 +477,8 @@ REPORT_NOTHING_TO_CHANGE = ToolDefinition(
     ),
     properties={
         EXPLANATION_FIELD: {
-            "type": "string",
-            "description": (
+            TYPE_KEY: STRING_TYPE,
+            DESCRIPTION_KEY: (
                 "What you read, and why none of it needs changing. Written for "
                 "the person who has to accept that no fix is coming."
             )
@@ -488,10 +500,10 @@ ANSWER_QUESTION = ToolDefinition(
         "only when asked."
     ),
     properties={
-        ANSWER_FIELD: {"type": "boolean", "description": "true for yes, false for no."},
+        ANSWER_FIELD: {TYPE_KEY: BOOLEAN_TYPE, DESCRIPTION_KEY: "true for yes, false for no."},
         EXPLANATION_FIELD: {
-            "type": "string",
-            "description": "Why, in a few sentences."
+            TYPE_KEY: STRING_TYPE,
+            DESCRIPTION_KEY: "Why, in a few sentences."
         }
     },
     required=[ANSWER_FIELD, EXPLANATION_FIELD],

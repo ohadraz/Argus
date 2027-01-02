@@ -15,6 +15,7 @@ from __future__ import annotations
 from typing import Final
 
 from agent_runtime import Ask, ToolDefinition, Transcript
+from agent_runtime.json_schema import DESCRIPTION_KEY, ENUM_KEY, STRING_TYPE, TYPE_KEY
 from conversation_contract import Meaning
 
 # The tool's name and its one field, named once. Both ends of the exchange use
@@ -32,9 +33,9 @@ SUBMIT_MEANING = ToolDefinition(
     ),
     properties={
         MEANING_FIELD: {
-            "type": "string",
-            "enum": [str(meaning) for meaning in Meaning],
-            "description": (
+            TYPE_KEY: STRING_TYPE,
+            ENUM_KEY: [str(meaning) for meaning in Meaning],
+            DESCRIPTION_KEY: (
                 f"`{Meaning.RESOLVE}` if they say the incident is over - they "
                 f"ended it, or saw it end. `{Meaning.QUESTION}` if they ask "
                 f"something about it. `{Meaning.INFORMATION}` if they tell you "

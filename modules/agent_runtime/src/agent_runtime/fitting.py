@@ -14,22 +14,21 @@ import json
 from collections.abc import Callable, Mapping
 from typing import Any, Final, NoReturn
 
+from agent_runtime.json_schema import (
+    ANY_OF_KEY,
+    ARRAY_TYPE,
+    BOOLEAN_TYPE,
+    INTEGER_TYPE,
+    ITEMS_KEY,
+    NULL_TYPE,
+    NUMBER_TYPE,
+    OBJECT_TYPE,
+    PROPERTIES_KEY,
+    REQUIRED_KEY,
+    STRING_TYPE,
+    TYPE_KEY,
+)
 from agent_runtime.tool_definition import ToolDefinition
-
-# JSON Schema's own words, as many of them as say a value's shape.
-_TYPE_KEY: Final = "type"
-_PROPERTIES_KEY: Final = "properties"
-_REQUIRED_KEY: Final = "required"
-_ITEMS_KEY: Final = "items"
-_ANY_OF_KEY: Final = "anyOf"
-
-_OBJECT_TYPE: Final = "object"
-_ARRAY_TYPE: Final = "array"
-_STRING_TYPE: Final = "string"
-_BOOLEAN_TYPE: Final = "boolean"
-_NULL_TYPE: Final = "null"
-_INTEGER_TYPE: Final = "integer"
-_NUMBER_TYPE: Final = "number"
 
 
 def _is_a_number(value: object) -> bool:
@@ -45,25 +44,25 @@ def _is_an_integer(value: object) -> bool:
 
 # What each of JSON Schema's types is, once the JSON has been read.
 _IS_OF: Final[Mapping[str, Callable[[object], bool]]] = {
-    _OBJECT_TYPE: lambda value: isinstance(value, dict),
-    _ARRAY_TYPE: lambda value: isinstance(value, list),
-    _STRING_TYPE: lambda value: isinstance(value, str),
-    _BOOLEAN_TYPE: lambda value: isinstance(value, bool),
-    _NULL_TYPE: lambda value: value is None,
-    _INTEGER_TYPE: _is_an_integer,
-    _NUMBER_TYPE: _is_a_number
+    OBJECT_TYPE: lambda value: isinstance(value, dict),
+    ARRAY_TYPE: lambda value: isinstance(value, list),
+    STRING_TYPE: lambda value: isinstance(value, str),
+    BOOLEAN_TYPE: lambda value: isinstance(value, bool),
+    NULL_TYPE: lambda value: value is None,
+    INTEGER_TYPE: _is_an_integer,
+    NUMBER_TYPE: _is_a_number
 }
 
 # Each type as it is said, in the order a value is named by: a number is said as
 # one whether or not it is whole.
 _SAID: Final[Mapping[str, str]] = {
-    _OBJECT_TYPE: "an object",
-    _ARRAY_TYPE: "an array",
-    _STRING_TYPE: "a string",
-    _BOOLEAN_TYPE: "a boolean",
-    _NULL_TYPE: "null",
-    _NUMBER_TYPE: "a number",
-    _INTEGER_TYPE: "an integer"
+    OBJECT_TYPE: "an object",
+    ARRAY_TYPE: "an array",
+    STRING_TYPE: "a string",
+    BOOLEAN_TYPE: "a boolean",
+    NULL_TYPE: "null",
+    NUMBER_TYPE: "a number",
+    INTEGER_TYPE: "an integer"
 }
 
 
@@ -91,10 +90,10 @@ def _read(value: Any, schema: Mapping[str, Any]) -> Any:
     it against.
     """
     types = _the_types_of(schema)
-    if isinstance(value, str) and types and _STRING_TYPE not in types:
+    if isinstance(value, str) and types and STRING_TYPE not in types:
         value = _the_value_in(value, types)
 
-    offered = [one for one in schema.get(_ANY_OF_KEY, [])
+    offered = [one for one in schema.get(ANY_OF_KEY, [])
                if any(_is_of(value, name) for name in _the_types_of(one))]
     if offered:
         readings = [_read(value, one) for one in offered]
@@ -103,10 +102,10 @@ def _read(value: Any, schema: Mapping[str, Any]) -> Any:
                      if not _unfit(reading, one, "")), readings[0])
 
     if isinstance(value, dict):
-        return _keys_read(value, schema.get(_PROPERTIES_KEY, {}))
+        return _keys_read(value, schema.get(PROPERTIES_KEY, {}))
 
     if isinstance(value, list):
-        return [_read(item, schema.get(_ITEMS_KEY, {})) for item in value]
+        return [_read(item, schema.get(ITEMS_KEY, {})) for item in value]
 
     return value
 
@@ -155,19 +154,19 @@ def _unfit(value: Any, schema: Mapping[str, Any], place: str) -> list[str]:
     if types and not any(_is_of(value, name) for name in types):
         return [f"{place} is {_what_is(value)}, not {' or '.join(map(_as_it_is_said, types))}"]
 
-    offered = schema.get(_ANY_OF_KEY, [])
+    offered = schema.get(ANY_OF_KEY, [])
     unfits = [_unfit(value, one, place) for one in offered
               if any(_is_of(value, name) for name in _the_types_of(one)) or not _the_types_of(one)]
     if unfits and all(unfits):
         return unfits[0]
 
     if isinstance(value, dict):
-        return _unfit_keys(value, schema.get(_PROPERTIES_KEY, {}),
-                           schema.get(_REQUIRED_KEY, []), within=f"{place}.")
+        return _unfit_keys(value, schema.get(PROPERTIES_KEY, {}),
+                           schema.get(REQUIRED_KEY, []), within=f"{place}.")
 
     if isinstance(value, list):
         return [unfit for position, item in enumerate(value)
-                for unfit in _unfit(item, schema.get(_ITEMS_KEY, {}), f"{place}[{position}]")]
+                for unfit in _unfit(item, schema.get(ITEMS_KEY, {}), f"{place}[{position}]")]
 
     return []
 
@@ -175,13 +174,13 @@ def _unfit(value: Any, schema: Mapping[str, Any], place: str) -> list[str]:
 def _the_types_of(schema: Mapping[str, Any]) -> list[str]:
     """Every type a schema allows, whichever way it says them: one, a list of
     them, or those of each schema it offers. None where it does not say."""
-    named = schema.get(_TYPE_KEY)
+    named = schema.get(TYPE_KEY)
     if isinstance(named, str):
         return [named]
     if named is not None:
         return list(named)
 
-    offered = [_the_types_of(one) for one in schema.get(_ANY_OF_KEY, [])]
+    offered = [_the_types_of(one) for one in schema.get(ANY_OF_KEY, [])]
 
     return [name for types in offered for name in types] if all(offered) else []
 

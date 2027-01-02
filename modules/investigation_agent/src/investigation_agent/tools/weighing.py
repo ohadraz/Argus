@@ -16,6 +16,7 @@ from __future__ import annotations
 from typing import Final
 
 from agent_runtime import ToolDefinition
+from agent_runtime.json_schema import DESCRIPTION_KEY, ENUM_KEY, STRING_TYPE, TYPE_KEY
 from conversation_contract import Standing
 
 from investigation_agent.tools.answer import ANSWER_TOOL
@@ -25,9 +26,6 @@ WEIGH_TOOL: Final = "weigh_lead"
 LEAD_ARG: Final = "lead"
 STANDING_ARG: Final = "standing"
 REASON_ARG: Final = "reason"
-
-# JSON Schema's own vocabulary, as `answer` names it.
-_STRING_TYPE: Final = "string"
 
 
 def weigh_lead_tool() -> ToolDefinition:
@@ -47,17 +45,17 @@ def weigh_lead_tool() -> ToolDefinition:
         ),
         properties={
             LEAD_ARG: {
-                "type": _STRING_TYPE,
-                "description": "The lead's label, as it was shown to you - L1, L2, ..."
+                TYPE_KEY: STRING_TYPE,
+                DESCRIPTION_KEY: "The lead's label, as it was shown to you - L1, L2, ..."
             },
             STANDING_ARG: {
-                "type": _STRING_TYPE,
-                "enum": [standing.value for standing in Standing],
-                "description": "Where it stands against what you have read."
+                TYPE_KEY: STRING_TYPE,
+                ENUM_KEY: [standing.value for standing in Standing],
+                DESCRIPTION_KEY: "Where it stands against what you have read."
             },
             REASON_ARG: {
-                "type": _STRING_TYPE,
-                "description": (
+                TYPE_KEY: STRING_TYPE,
+                DESCRIPTION_KEY: (
                     "Why, in one sentence naming what you read - the person who wrote "
                     "it is told this."
                 )

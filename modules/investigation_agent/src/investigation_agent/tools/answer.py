@@ -17,19 +17,26 @@ from __future__ import annotations
 from typing import Any, Final
 
 from agent_runtime import ToolDefinition
+from agent_runtime.json_schema import (
+    ADDITIONAL_PROPERTIES_KEY,
+    ANY_OF_KEY,
+    ARRAY_TYPE,
+    DESCRIPTION_KEY,
+    ENUM_KEY,
+    ITEMS_KEY,
+    NULL_TYPE,
+    NUMBER_TYPE,
+    OBJECT_TYPE,
+    PROPERTIES_KEY,
+    REQUIRED_KEY,
+    STRING_TYPE,
+    TYPE_KEY,
+)
 from investigation_contract import FailureMode
 
 ANSWER_TOOL: Final = "final_answer"
 
 HYPOTHESES_ARG: Final = "hypotheses"
-
-# JSON Schema's own vocabulary, named here because this is the module that
-# writes the one schema Argus does not derive from a model.
-_STRING_TYPE: Final = "string"
-_NUMBER_TYPE: Final = "number"
-_ARRAY_TYPE: Final = "array"
-_OBJECT_TYPE: Final = "object"
-_NULL_TYPE: Final = "null"
 
 # The taxonomy, rendered once at import rather than per call. An enum reaches a
 # schema as a list of names, and a name is all the model gets to tell two modes
@@ -53,12 +60,12 @@ def answer_tool() -> ToolDefinition:
         ),
         properties={
             HYPOTHESES_ARG: {
-                "type": _ARRAY_TYPE,
-                "description": (
+                TYPE_KEY: ARRAY_TYPE,
+                DESCRIPTION_KEY: (
                     "The competing accounts of this same evidence, most likely "
                     "first. Never empty."
                 ),
-                "items": _one_explanation()
+                ITEMS_KEY: _one_explanation()
             }
         },
         required=[HYPOTHESES_ARG],
@@ -79,21 +86,21 @@ def _one_thing_it_rests_on() -> dict[str, Any]:
     instant, and a plausible time invented for it would be worse than none.
     """
     return {
-        "type": _OBJECT_TYPE,
-        "properties": {
+        TYPE_KEY: OBJECT_TYPE,
+        PROPERTIES_KEY: {
             "claim": {
-                "type": _STRING_TYPE,
-                "description": (
+                TYPE_KEY: STRING_TYPE,
+                DESCRIPTION_KEY: (
                     "The line, bucket or absence this rests on, quoted rather "
                     "than paraphrased."
                 )
             },
             "at": {
-                "anyOf": [
-                    {"type": _STRING_TYPE},
-                    {"type": _NULL_TYPE}
+                ANY_OF_KEY: [
+                    {TYPE_KEY: STRING_TYPE},
+                    {TYPE_KEY: NULL_TYPE}
                 ],
-                "description": (
+                DESCRIPTION_KEY: (
                     "When it happened, copied from the evidence in the wire "
                     "format the tools speak - 2026-08-30T12:30:00Z. Null when "
                     "the claim names no moment, such as nothing having changed "
@@ -101,8 +108,8 @@ def _one_thing_it_rests_on() -> dict[str, Any]:
                 )
             }
         },
-        "required": ["claim", "at"],
-        "additionalProperties": False
+        REQUIRED_KEY: ["claim", "at"],
+        ADDITIONAL_PROPERTIES_KEY: False
     }
 
 
@@ -120,11 +127,11 @@ def _a_state(description: str) -> dict[str, Any]:
     change it never described.
     """
     return {
-        "anyOf": [
-            {"type": _STRING_TYPE},
-            {"type": _NULL_TYPE}
+        ANY_OF_KEY: [
+            {TYPE_KEY: STRING_TYPE},
+            {TYPE_KEY: NULL_TYPE}
         ],
-        "description": description
+        DESCRIPTION_KEY: description
     }
 
 
@@ -136,11 +143,11 @@ def _one_explanation() -> dict[str, Any]:
     something it can arrive at by omitting a field.
     """
     return {
-        "type": _OBJECT_TYPE,
-        "properties": {
+        TYPE_KEY: OBJECT_TYPE,
+        PROPERTIES_KEY: {
             "summary": {
-                "type": _STRING_TYPE,
-                "description": (
+                TYPE_KEY: STRING_TYPE,
+                DESCRIPTION_KEY: (
                     "One or two sentences: what happened and, if known, why. Never "
                     "what to do about it - no fix, revert, rollback or next step - "
                     "and not as the way an alternative differs: tell an alternative "
@@ -155,11 +162,11 @@ def _one_explanation() -> dict[str, Any]:
                 # API rejects: it checks each enum value against the declared
                 # type and will not accept a list there. The nullable half is
                 # its own branch.
-                "anyOf": [
-                    {"type": _STRING_TYPE, "enum": [cause.value for cause in FailureMode]},
-                    {"type": _NULL_TYPE}
+                ANY_OF_KEY: [
+                    {TYPE_KEY: STRING_TYPE, ENUM_KEY: [cause.value for cause in FailureMode]},
+                    {TYPE_KEY: NULL_TYPE}
                 ],
-                "description": (
+                DESCRIPTION_KEY: (
                     "The cause, if the evidence identifies one. Null when it "
                     "does not, which is a valid answer and not a failure. "
                     + _WHAT_THE_CAUSES_MEAN
@@ -170,26 +177,26 @@ def _one_explanation() -> dict[str, Any]:
                 # or `maximum`: a strict tool schema rejects bounds on a
                 # number. So the range is asked for in the description rather
                 # than declared, and it is the model's to respect.
-                "anyOf": [
-                    {"type": _NUMBER_TYPE},
-                    {"type": _NULL_TYPE}
+                ANY_OF_KEY: [
+                    {TYPE_KEY: NUMBER_TYPE},
+                    {TYPE_KEY: NULL_TYPE}
                 ],
-                "description": (
+                DESCRIPTION_KEY: (
                     "Your probability that this cause is the real one, given this "
                     "evidence, between 0 and 1. Null exactly when failure_mode is null."
                 )
             },
             "supporting_evidence": {
-                "type": _ARRAY_TYPE,
-                "items": _one_thing_it_rests_on(),
-                "description": (
+                TYPE_KEY: ARRAY_TYPE,
+                ITEMS_KEY: _one_thing_it_rests_on(),
+                DESCRIPTION_KEY: (
                     "The exact lines or buckets this rests on, quoted rather than "
                     "paraphrased. Empty when no cause was determined."
                 )
             },
             "subject": {
-                "type": [_STRING_TYPE, _NULL_TYPE],
-                "description": (
+                TYPE_KEY: [STRING_TYPE, NULL_TYPE],
+                DESCRIPTION_KEY: (
                     "The specific thing the cause names, as one name with no spaces: "
                     "a feature flag, a revision or a service copied verbatim from the "
                     "evidence, a file by its path in the repository, or a key nested "
@@ -212,8 +219,8 @@ def _one_explanation() -> dict[str, Any]:
                 "half a transition describes a position rather than a move."
             ),
             "faulting_service": {
-                "type": [_STRING_TYPE, _NULL_TYPE],
-                "description": (
+                TYPE_KEY: [STRING_TYPE, NULL_TYPE],
+                DESCRIPTION_KEY: (
                     "The name of the service the fault is in, when that is not "
                     "the service the alert is about - copied verbatim from the "
                     "service register, not from a log line or a host name. "
@@ -225,7 +232,7 @@ def _one_explanation() -> dict[str, Any]:
                 )
             }
         },
-        "required": [
+        REQUIRED_KEY: [
             "summary",
             "failure_mode",
             "confidence",
@@ -235,5 +242,5 @@ def _one_explanation() -> dict[str, Any]:
             "to_state",
             "faulting_service"
         ],
-        "additionalProperties": False
+        ADDITIONAL_PROPERTIES_KEY: False
     }

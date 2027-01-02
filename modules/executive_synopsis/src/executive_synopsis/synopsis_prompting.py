@@ -20,6 +20,7 @@ from enum import StrEnum
 from typing import Final
 
 from agent_runtime import Ask, ModelPolicy, Reasoning, ToolDefinition, Transcript
+from agent_runtime.json_schema import STRING_TYPE, TYPE_KEY
 from evidence_contract import THE_MEMORY_WENT_UNREAD
 from postmortem_contract import SynopsisFigure
 from wording import as_a_sentence_opens, said_as_a_list
@@ -129,7 +130,7 @@ SUBMIT_EXECUTIVE_OVERVIEW: Final = ToolDefinition(
         "Submit the overview of the executive synopsis: one short paragraph in plain "
         "words, naming figures rather than writing them."
     ),
-    properties={OVERVIEW_FIELD: {"type": "string"}},
+    properties={OVERVIEW_FIELD: {TYPE_KEY: STRING_TYPE}},
     required=[OVERVIEW_FIELD],
     prose=frozenset({OVERVIEW_FIELD})
 )

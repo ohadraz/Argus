@@ -46,6 +46,14 @@ from agent_runtime import (
     fenced,
     the_call,
 )
+from agent_runtime.json_schema import (
+    ARRAY_TYPE,
+    BOOLEAN_TYPE,
+    DESCRIPTION_KEY,
+    ITEMS_KEY,
+    STRING_TYPE,
+    TYPE_KEY,
+)
 from core import to_iso
 from narration import NarrationLine, said_in_full
 from wording import said_as_a_day, said_as_a_list, said_as_a_time
@@ -75,25 +83,25 @@ SUBMIT_ANSWER = ToolDefinition(
     description="Submit your answer to the person's question about the incident.",
     properties={
         ANSWER_FIELD: {
-            "type": "string",
-            "description": (
+            TYPE_KEY: STRING_TYPE,
+            DESCRIPTION_KEY: (
                 "The answer, as it will be posted in the thread: a few plain "
                 "sentences, addressed to the person who asked. Leave it empty "
                 f"when {SILENT_FIELD} is true."
             )
         },
         RESTS_ON_FIELD: {
-            "type": "array",
-            "items": {"type": "string"},
-            "description": (
+            TYPE_KEY: ARRAY_TYPE,
+            ITEMS_KEY: {TYPE_KEY: STRING_TYPE},
+            DESCRIPTION_KEY: (
                 "The label of every timeline line the answer rests on, as the "
                 f"line begins with it ({LINE_LABEL_PREFIX}1, {LINE_LABEL_PREFIX}2, "
                 f"...) - at least one. Leave it empty when {SILENT_FIELD} is true."
             )
         },
         SILENT_FIELD: {
-            "type": "boolean",
-            "description": (
+            TYPE_KEY: BOOLEAN_TYPE,
+            DESCRIPTION_KEY: (
                 "True when no line of the timeline answers the question; Argus "
                 "then tells the person so in its own words."
             )

@@ -24,6 +24,16 @@ from core import said_in_its_words
 from agent_runtime.calls import the_call
 from agent_runtime.client import Conversation, ModelDidNotAnswer, ModelUnavailable, RequestRejected
 from agent_runtime.flagged_claim import FlaggedClaim
+from agent_runtime.json_schema import (
+    ARRAY_TYPE,
+    DESCRIPTION_KEY,
+    ITEMS_KEY,
+    OBJECT_TYPE,
+    PROPERTIES_KEY,
+    REQUIRED_KEY,
+    STRING_TYPE,
+    TYPE_KEY,
+)
 from agent_runtime.tool_definition import ToolDefinition
 from agent_runtime.transcript import Transcript
 
@@ -54,33 +64,33 @@ JUDGE_CLAIMS: Final = ToolDefinition(
     ),
     properties={
         SUPPORTED_FIELD: {
-            "type": "array",
-            "items": {
-                "type": "object",
-                "properties": {
-                    QUOTE_FIELD: {"type": "string"},
-                    ROWS_FIELD: {"type": "array", "items": {"type": "string"}}
+            TYPE_KEY: ARRAY_TYPE,
+            ITEMS_KEY: {
+                TYPE_KEY: OBJECT_TYPE,
+                PROPERTIES_KEY: {
+                    QUOTE_FIELD: {TYPE_KEY: STRING_TYPE},
+                    ROWS_FIELD: {TYPE_KEY: ARRAY_TYPE, ITEMS_KEY: {TYPE_KEY: STRING_TYPE}}
                 },
-                "required": [QUOTE_FIELD, ROWS_FIELD]
+                REQUIRED_KEY: [QUOTE_FIELD, ROWS_FIELD]
             }
         },
         FLAGS_FIELD: {
-            "type": "array",
-            "items": {
-                "type": "object",
+            TYPE_KEY: ARRAY_TYPE,
+            ITEMS_KEY: {
+                TYPE_KEY: OBJECT_TYPE,
                 # The reason before the rows: properties are written in the
                 # schema's order, and a reason left to the end of a flag came
                 # back empty.
-                "properties": {
-                    QUOTE_FIELD: {"type": "string"},
+                PROPERTIES_KEY: {
+                    QUOTE_FIELD: {TYPE_KEY: STRING_TYPE},
                     WHY_FIELD: {
-                        "type": "string",
-                        "description": "One sentence: what the record holds instead. Never "
+                        TYPE_KEY: STRING_TYPE,
+                        DESCRIPTION_KEY: "One sentence: what the record holds instead. Never "
                                        "empty."
                     },
-                    ROWS_FIELD: {"type": "array", "items": {"type": "string"}}
+                    ROWS_FIELD: {TYPE_KEY: ARRAY_TYPE, ITEMS_KEY: {TYPE_KEY: STRING_TYPE}}
                 },
-                "required": [QUOTE_FIELD, WHY_FIELD, ROWS_FIELD]
+                REQUIRED_KEY: [QUOTE_FIELD, WHY_FIELD, ROWS_FIELD]
             }
         }
     },
